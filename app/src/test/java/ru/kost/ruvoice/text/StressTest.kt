@@ -71,6 +71,13 @@ class StressTest {
         assertEquals("м+ама-то", s.apply("м+ама-то"))
     }
 
+    @Test fun userDictHyphenatedWordKeepsStressInEachPart() {
+        // «аддис-абеба адд+ис-аб+еба»: ударение у каждой части, раньше вторая теряла «+»; лишний «+» внутри части — нет
+        val s = Stress(d, firstVowel, mapOf("аддис-абеба" to "адд+ис-аб+еба", "мама" to "м+ам+а"))
+        assertEquals("Адд+ис-Аб+еба", s.apply("Аддис-Абеба"))
+        assertEquals("м+ама", s.apply("мама"))
+    }
+
     @Test fun nbspTreatedAsWordSeparator() {
         // NBSP (U+00A0): JVM \s его не матчит, Python \s матчит. «в» без гласной остаётся как есть,
         // у «доме» firstVowel-заглушка ставит ударение перед первой гласной («о»): «д+оме».

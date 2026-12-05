@@ -170,13 +170,18 @@ object Dicts {
         return "$name ($n)"
     }
 
-    /** Строгий UTF-8 (BOM срезается); не декодируется — windows-1251, как у Демагога. */
+    /** UTF-8 (BOM срезается); файл в windows-1251, как у Демагога, — cp1251. Пара битых байт на большой UTF-8
+     * файл — всё ещё UTF-8 с «�» на их месте: раньше один такой байт превращал весь список в кракозябры. */
     fun decode(bytes: ByteArray): String {
         val body = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) bytes.copyOfRange(3, bytes.size) else bytes
         return try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(body)).toString()
-        } catch (e: CharacterCodingException) { String(body, CP1251) }
+        } catch (e: CharacterCodingException) {
+            // у русского текста в cp1251 битая почти каждая буква, у UTF-8 с порчей — единицы на тысячи символов
+            val lenient = String(body, Charsets.UTF_8)
+            if (lenient.count { it == '�' } * 1000 <= lenient.length) lenient else String(body, CP1251)
+        }
     }
 
     /** Текст импортируемого файла → содержимое списка: переводы строк \n; для ударений строки

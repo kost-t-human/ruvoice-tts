@@ -661,12 +661,17 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         // и «узнает» из словаря не нашлось бы; авторское «ё» в тексте так и остаётся другим словом
         val src = wordRe.findAll(original).map { it.value.replace("+", "").lowercase() }.toList()
         fun key(i: Int, orig: String) = src.getOrNull(i)?.takeIf { it.replace('ё', 'е') == orig.lowercase().replace('ё', 'е') } ?: orig.lowercase()
+        // регистр по исходному слову; первый «+» в каждой части через дефис («адд+ис-аб+еба»), лишние внутри части — прочь
         fun cased(orig: String, value: String): String {
-            val stressIdx = value.indexOf('+')
-            val out = value.replace("+", "")
-                .mapIndexed { k, c -> if (k < orig.length && orig[k].isLowerCase()) c.lowercaseChar() else if (k < orig.length) c.uppercaseChar() else c }
-                .joinToString("")
-            return if (stressIdx >= 0) out.substring(0, stressIdx) + "+" + out.substring(stressIdx) else out
+            val sb = StringBuilder(value.length)
+            var k = 0; var placed = false
+            for (c in value) {
+                if (c == '+') { if (!placed) sb.append('+'); placed = true; continue }
+                if (c == '-') placed = false
+                sb.append(if (k < orig.length && orig[k].isLowerCase()) c.lowercaseChar() else if (k < orig.length) c.uppercaseChar() else c)
+                k++
+            }
+            return sb.toString()
         }
         var i = 0   // номер слова без дефисов, как в src
         return dictWordRe.replace(sentence) { m ->

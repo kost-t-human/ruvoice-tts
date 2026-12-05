@@ -269,6 +269,15 @@ class DictsTest {
         assertEquals("твор+ог", Dicts.decode("твор+ог".toByteArray(charset("windows-1251"))))
     }
 
+    @Test fun decodeUtf8WithStrayBadByteStaysUtf8() {
+        // один битый байт на большой UTF-8 список: остальное читается как было, на месте байта «�»
+        val good = (1..200).joinToString("\n") { "твор+ог$it" }
+        val out = Dicts.decode(good.toByteArray() + byteArrayOf(0xFF.toByte()) + "\nм+ама".toByteArray())
+        assertTrue(out.startsWith("твор+ог1\n")); assertTrue(out.endsWith("�\nм+ама"))
+        // короткий cp1251 по-прежнему cp1251
+        assertEquals("мама", Dicts.decode("мама".toByteArray(charset("windows-1251"))))
+    }
+
     @Test fun freeNameAddsCounterWhenTaken() {
         val dir = tmp.root.resolve("dicts/stress").apply { mkdirs() }
         assertEquals("Книга", Dicts.freeName(tmp.root, Dicts.Kind.STRESS, "Книга"))
