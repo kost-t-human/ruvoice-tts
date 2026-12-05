@@ -319,7 +319,7 @@
     <string name="rule_sr_phrase_disk_hint">Short screen reader phrases («Кнопка» (button), «Назад» (back), app shortcut names) are saved as audio on the phone, up to 24 MB, and play right away even when the system has restarted the engine and the model is still loading. Turning this off deletes the saved audio.</string>
     <string name="fg_screen_reader">Ready for the screen reader</string>
     <string name="sr_keep_loaded_pauses_hint">While a screen reader is on, models are not unloaded, even if unloading is turned on above. The same setting is in the More options menu (⋮) at the top right, under “Reading rules”, “Screen reading (TalkBack)”.</string>
-    <string name="sr_sliders_hint">Rate and pitch multiply TalkBack\'s own rate and pitch and are used instead of the Voice tab sliders. Volume multiplies the overall volume from the Voice tab. These sliders do not affect books. The resulting rate goes up to 6 times normal for the screen reader and 3 times for books.</string>
+    <string name="sr_sliders_hint">Rate and pitch multiply TalkBack\'s own rate and pitch and are used instead of the Voice tab sliders. Volume multiplies the overall volume from the Voice tab. These sliders do not affect books. The resulting rate goes up to 6 times normal for both the screen reader and books.</string>
     <string name="sr_rate">Screen reading rate</string>
     <string name="sr_pitch">Screen reading pitch</string>
     <string name="sr_volume">Screen reading volume</string>

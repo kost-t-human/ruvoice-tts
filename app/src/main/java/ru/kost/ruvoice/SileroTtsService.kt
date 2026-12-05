@@ -560,9 +560,8 @@ class SileroTtsService : TextToSpeechService() {
             // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»)
             val screenReader = caller != null && ScreenReaders.isScreenReader(prefs, caller)
             caller?.let { prefs.rememberCaller(it) }
-            // TalkBack шлёт темп до ×6 (и умножает на системный) — для чтеца потолок ×6, книгам ×3 как было
-            val rate = if (screenReader) (request.speechRate / 100f * prefs.srRate).coerceIn(0.5f, SR_MAX_RATE)
-                else (request.speechRate / 100f * prefs.rate).coerceIn(0.5f, 3f)
+            // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
+            val rate = (request.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
             val pitch = (request.pitch / 100f * (if (screenReader) prefs.srPitch else prefs.pitch)).coerceIn(0.5f, 2f)
             // громкость читалки (KEY_PARAM_VOLUME) применяет сам плеер Android; наша — поверх, в звуке модели.
             // У чтеца своя громкость — множитель поверх общей: крутят общую, слышно и в TalkBack

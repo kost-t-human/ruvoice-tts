@@ -139,7 +139,7 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             voiceKept = false; voiceView.missing(null, ""); picked?.let { voiceView.bound(it) }
         }
         v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)])
-        v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, getString(R.string.quote_rate))
+        v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, getString(R.string.quote_rate), to = SileroTtsService.SR_MAX_RATE)
         v.rateSlider(R.id.pitch, R.id.pitchValue, prefs.pitch, getString(R.string.quote_pitch))
         v.rateSlider(R.id.volume, R.id.volumeValue, prefs.volume, getString(R.string.volume), to = 3f)
         v.findViewById<Button>(R.id.sysTtsSettings).setOnClickListener { requireContext().openSysTtsSettings(v) }
