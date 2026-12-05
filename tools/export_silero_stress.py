@@ -78,6 +78,7 @@ def export_json():
                  'homo_start': t.homo_start_id, 'homo_end': t.homo_end_id, 'max_len': t.model_max_length},
         'phrases': phrases(),
     })
+    sys.path.insert(0, HERE); import gram_homo_fix; gram_homo_fix.apply(data)   # tools/gram_homo_fix.txt
     with open(path, 'w', encoding='utf-8') as f: json.dump(data, f, ensure_ascii=False)
 
 

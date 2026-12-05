@@ -79,7 +79,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         // слитное слово сдвинуло бы ему счёт слов, а «давай» из словаря пусть сначала получит своё ударение
         if (rules.on("accentor")) step("ka", fuseKa(s, source))
         // твёрдое [э] в заимствованиях — после всех ударений, чтобы модель и словари видели обычное «е»
-        if (rules.on("hard_e") && hardE != null) step("hard_e", hardE.apply(s))
+        if (rules.on("hard_e") && hardE != null) step("hard_e", hardE.apply(s, source))
         return s
     }
 

@@ -17,29 +17,38 @@ class HardE(lines: List<String>) {
     private val words = HashMap<String, String>()
     private val stems = HashMap<String, String>()
     private var maxStem = 0
+    // «_кеша = кэша» — только строчными: «Кеша» с заглавной — имя, мягко. Нормализатор опускает регистр, поэтому смотрим в source
+    private val lowerOnly = HashSet<String>()
 
     init {
         for (line in lines) {
             val (k, v) = Replacements.split(line) ?: continue
-            val key = k.lowercase(); val value = v.lowercase().replace("*", "")
+            val key = k.lowercase().removePrefix("_").also { if (k.startsWith('_')) lowerOnly += it }; val value = v.lowercase().replace("*", "")
             if (key.endsWith('*')) { stems[key.dropLast(1)] = value; maxStem = maxOf(maxStem, key.length - 1) } else words[key] = value
         }
     }
 
     private val wordRe = Regex("[а-яё+]+", RegexOption.IGNORE_CASE)
 
-    fun apply(accented: String): String = wordRe.replace(accented) { m -> word(m.value) }
+    /** source — текст до нормализации (регистр): «_»-слово, которое там стоит с заглавной, не трогаем.
+     *  ponytail: одно слово в предложении и с заглавной, и со строчной — оба останутся мягкими, на практике не встречается. */
+    fun apply(accented: String, source: String = accented): String {
+        val capped = if (lowerOnly.isEmpty()) emptySet() else
+            wordRe.findAll(source).map { it.value }.filter { it[0].isUpperCase() }.map { it.lowercase() }.filter { it in lowerOnly }.toSet()
+        return wordRe.replace(accented) { m -> word(m.value, capped) }
+    }
 
-    private fun rewrite(lower: String): String {
+    private fun rewrite(lower: String, capped: Set<String>): String {
+        if (lower in capped) return lower
         words[lower]?.let { return it }
         for (n in minOf(lower.length, maxStem) downTo 1) stems[lower.substring(0, n)]?.let { return it + lower.substring(n) }
         return lower
     }
 
-    private fun word(w: String): String {
+    private fun word(w: String, capped: Set<String>): String {
         val plus = w.indices.filter { w[it] == '+' }
         val bare = if (plus.isEmpty()) w else w.replace("+", "")
-        val out = rewrite(bare.lowercase())
+        val out = rewrite(bare.lowercase(), capped)
         if (out.length != bare.length) return w   // правило не сохранило длину — не рискуем
         val cased = StringBuilder(w.length)
         for (i in bare.indices) cased.append(if (bare[i].isUpperCase()) out[i].uppercaseChar() else out[i])

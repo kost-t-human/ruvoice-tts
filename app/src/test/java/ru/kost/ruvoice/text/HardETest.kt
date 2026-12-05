@@ -26,6 +26,13 @@ class HardETest {
         assertEquals("ст+ен, ф+орте, ст+ек, б+ел, тир+е, +эре, ст+энд, из т+еста, т+эстами", h.apply("ст+ен, ф+орте, ст+ек, б+ел, тир+е, +эре, ст+енд, из т+еста, т+естами"))
     }
 
+    @Test fun lowerOnlyKeepsCapitalizedName() {
+        // «_кеша»: со строчной — кэш, «Кеша» с заглавной (и в начале фразы) — имя, мягко; регистр из source
+        assertEquals("нет к+эша", h.apply("нет к+еша", "Нет кеша"))
+        assertEquals("к+еша пришёл", h.apply("к+еша пришёл", "Кеша пришёл"))
+        assertEquals("к+эша", h.apply("к+еша"))
+    }
+
     @Test fun stressAppliesItAfterDictionaries() {
         val d = TestData.data()
         val firstVowel = object : StressModels {

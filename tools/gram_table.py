@@ -13,7 +13,7 @@
       (в бр+ови, в к+ости, в с+ени, в щ+ели) и «связи» (на св+язи / в связ+и спорно). Без «в/на» такое слово —
       всегда g (ана́лиз кр+ови), кроме совпадающих с глаголом (бреду́): у них только l.
 Варианты с иным различием (м+орщило/морщ+ило — просто два допустимых ударения) не берутся."""
-import json, os, collections
+import json, os, sys, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'app/build/aot_forms.tsv'); JSON = os.path.join(ROOT, 'app/src/main/assets/silero/silero_ru.json')
@@ -116,5 +116,6 @@ if __name__ == '__main__':
     gram, stat = build()
     with open(JSON, encoding='utf-8') as f: d = json.load(f)
     d['gram'] = gram
+    sys.path.insert(0, HERE); import gram_homo_fix; gram_homo_fix.apply(d)   # tools/gram_homo_fix.txt
     with open(JSON, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False)
     print(dict(stat), 'всего', len(gram), '→', JSON)
