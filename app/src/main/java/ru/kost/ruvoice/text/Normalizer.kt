@@ -178,8 +178,8 @@ object Normalizer {
     private val spacedLettersRe = Regex("""(?<![\p{L}_])\p{L}(?:_\p{L}){2,}(?![\p{L}_])""")
     // Растяжка гласной через дефис: «бра-а-а-а-т» → «браааат», «Не-е-ет» → «Нееет» — с дефисами модель читает по слогам.
     // Только одиночная гласная между дефисами или в конце («по-обезьяньи» не трогаем); согласные («Р-р-р») — нет:
-    // слитно звучит не лучше (проверено на слух 03.12.2026).
-    private val stretchRe = Regex("""([аеёиоуыэюя])(?:-\1)+(?:-(?=\p{L})|(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    // слитно звучит не лучше (проверено на слух 03.12.2026). «і», «ї», «є» — для украинского и белорусского («Ні-і-і»).
+    private val stretchRe = Regex("""([аеёиоуыэюяіїє])(?:-\1)+(?:-(?=\p{L})|(?!\p{L}))""", RegexOption.IGNORE_CASE)
     /** [mathMinus] — минус «−» в пробелах оставить знаком ([TextLayer.mathMinus]), тире делать только из дефиса. */
     fun punctuation(text: String, rules: Rules = Rules(), mathMinus: Boolean = false): String {
         if (!rules.on("punct")) return text

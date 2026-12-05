@@ -523,6 +523,8 @@
     <string name="rule_punct_hint">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Всё. . . Дальше» is split into sentences at every dot.</string>
     <string name="rule_stretch">Vowel stretched with hyphens read as one word</string>
     <string name="rule_stretch_hint">«Бра-а-а-а-т», «Не-е-ет» are sent to the model joined, «браааат», «нееет»: with hyphens it reads them syllable by syllable, stuttering. Vowels only. «Р-р-р» and «по-обезьяньи» are left alone. When off, as in the text.</string>
+    <string name="rule_stretch_hint_be">«Та-а-ак», «Не-е-е» are sent to the model joined, «тааак», «неее»: with hyphens it reads them syllable by syllable, stuttering. Vowels only. «Р-р-р» and «па-англійску» are left alone. When off, as in the text.</string>
+    <string name="rule_stretch_hint_uk">«Та-а-ак», «Ні-і-і» are sent to the model joined, «тааак», «нііі»: with hyphens it reads them syllable by syllable, stuttering. Vowels only. «Р-р-р» and «по-особливому» are left alone. When off, as in the text.</string>
     <string name="rule_punct_hint_be">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Усё. . . Далей» is split into sentences at every dot.</string>
     <string name="rule_punct_hint_uk">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Усе. . . Далі» is split into sentences at every dot.</string>
     <string name="rule_ssml">SSML markup</string>

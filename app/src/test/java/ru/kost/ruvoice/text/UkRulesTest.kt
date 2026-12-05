@@ -86,6 +86,12 @@ class UkRulesTest {
             "sections", "spell_cyr", "cases", "codes", "spoons", "thousands", "footnotes", "emoji", "link_domain", "read_links"), read.keys)
     }
 
+    @Test fun stretchVowel() {
+        // растяжка через дефис как у русского, «і» тоже; выключено: дефисы как в тексте
+        assertEquals("нііі, тааак.", full("Ні-і-і, та-а-ак."))
+        assertEquals("ні-і-і, та-а-ак.", full("Ні-і-і, та-а-ак.", off("stretch")))
+    }
+
     @Test fun unsupportedKeysDoNotChangeOutput() {
         assertTrue(UkLayer.unsupported.all { it in Rules.KEYS })
         for (k in UkLayer.unsupported) {

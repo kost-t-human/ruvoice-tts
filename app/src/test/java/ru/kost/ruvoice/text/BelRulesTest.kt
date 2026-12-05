@@ -78,6 +78,12 @@ class BelRulesTest {
     /** Путь сервиса: Splitter (его Normalizer.punctuation читает общие ключи, symbol_names) и слой. */
     private fun full(t: String, r: Rules) = Splitter.sentences(t, r).joinToString(" | ") { prep(it, r) }
 
+    @Test fun stretchVowel() {
+        // растяжка через дефис как у русского; выключено: дефисы как в тексте
+        assertEquals("неее, тааак.", full("Не-е-е, та-а-ак.", Rules()))
+        assertEquals("не-е-е, та-а-ак.", full("Не-е-е, та-а-ак.", off("stretch")))
+    }
+
     @Test fun unsupportedKeysDoNotChangeOutput() {
         assertTrue(BeLayer.unsupported.all { it in Rules.KEYS })
         // акцентор белорусский тоже читает (LangStress), он не в списке
