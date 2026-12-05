@@ -176,6 +176,10 @@ object Normalizer {
     private val hyphenPrefixes = setOf("кое", "кой", "из", "по", "во", "в")
     // Разрядка подчёркиваниями: «в_н_е в_с_я_к_о_г_о» → «вне всякого»
     private val spacedLettersRe = Regex("""(?<![\p{L}_])\p{L}(?:_\p{L}){2,}(?![\p{L}_])""")
+    // Растяжка гласной через дефис: «бра-а-а-а-т» → «браааат», «Не-е-ет» → «Нееет» — с дефисами модель читает по слогам.
+    // Только одиночная гласная между дефисами или в конце («по-обезьяньи» не трогаем); согласные («Р-р-р») — нет:
+    // слитно звучит не лучше (проверено на слух 03.12.2026).
+    private val stretchRe = Regex("""([аеёиоуыэюя])(?:-\1)+(?:-(?=\p{L})|(?!\p{L}))""", RegexOption.IGNORE_CASE)
     /** [mathMinus] — минус «−» в пробелах оставить знаком ([TextLayer.mathMinus]), тире делать только из дефиса. */
     fun punctuation(text: String, rules: Rules = Rules(), mathMinus: Boolean = false): String {
         if (!rules.on("punct")) return text
@@ -186,6 +190,7 @@ object Normalizer {
             if (a.lowercase() in hyphenPrefixes || b.lowercase() in hyphenParticles || compound) "$a-$b" else a + b
         } else text
         if ('_' in s) s = spacedLettersRe.replace(s) { it.value.replace("_", "") }
+        if ('-' in s && rules.on("stretch")) s = stretchRe.replace(s) { it.value.replace("-", "").let { v -> v[0] + v.substring(1).lowercase() } }
         s = multiExclQuestRe.replace(s) { if ('?' in it.value && '!' in it.value) "?!" else it.value.first().toString() }
         s = ellipsisRe.replace(s, "…")
         // внутри адреса не трогаем: «?ids=1,2&sort=asc,desc» с пробелом после запятой рвался, хвост читался отдельно

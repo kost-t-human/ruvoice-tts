@@ -66,8 +66,8 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
             "degrees", "currency", "fractions", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
             "abbrev", "spell_cyr", "class_letter", "spell_lat", "letter_digit", "latin", "homoglyphs",
             "en_proxy_books", "en_proxy_sr",
-            "dehyphen", "soft_break", "punct", "ssml",
-            "gram", "first_pl", "homo", "accentor", "yo", "hard_e", "prefix_space", "end_dot", "end_oxy", "short_word", "intonation", "focus", "exclaim", "question",
+            "dehyphen", "soft_break", "punct", "stretch", "ssml",
+            "gram", "first_pl", "homo", "accentor", "yo", "hard_e", "prefix_space", "double_k", "end_dot", "end_oxy", "short_word", "intonation", "focus", "exclaim", "question",
             "pause_semicolon", "pause_parens", "pause_min", "fast_cores",
             "verbose_log",
         )

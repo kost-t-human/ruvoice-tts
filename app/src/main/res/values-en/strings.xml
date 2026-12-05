@@ -521,6 +521,8 @@
     <string name="rule_soft_break_hint">A single line break before a lowercase letter (common in text from PDF files) is treated as a space, not as a new paragraph. When off, each line is a separate paragraph.</string>
     <string name="rule_punct">Punctuation cleanup</string>
     <string name="rule_punct_hint">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Всё. . . Дальше» is split into sentences at every dot.</string>
+    <string name="rule_stretch">Vowel stretched with hyphens read as one word</string>
+    <string name="rule_stretch_hint">«Бра-а-а-а-т», «Не-е-ет» are sent to the model joined, «браааат», «нееет»: with hyphens it reads them syllable by syllable, stuttering. Vowels only. «Р-р-р» and «по-обезьяньи» are left alone. When off, as in the text.</string>
     <string name="rule_punct_hint_be">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Усё. . . Далей» is split into sentences at every dot.</string>
     <string name="rule_punct_hint_uk">«!!!» becomes «!», «. . .» becomes «…», a hyphen with spaces around it becomes a dash. When off, «Усе. . . Далі» is split into sentences at every dot.</string>
     <string name="rule_ssml">SSML markup</string>
@@ -541,6 +543,8 @@
     <string name="rule_hard_e_hint">In some borrowed words the consonant before «е» is pronounced hard, as if written «э»: тест is said «тэст». Such words (энергия, тест, компьютер, проект, a Wiktionary list based on the pronunciation dictionary, about a thousand words with their derivatives) get «э» after the stress is placed. When off, the model reads «е» soft.</string>
     <string name="rule_prefix_space">Hyphen after a prefix read as a space</string>
     <string name="rule_prefix_space_hint">«Из-под», «по-другому», «во-первых» are sent to the model as «из под», «по другому»: the model stretches a hyphen into a pause, and with a space it sounds smoother. Only for the unstressed prefixes во-, по-, из-. «кто-то», «чёрно-белый» are left alone. When off, the hyphen stays, as in the text.</string>
+    <string name="rule_double_k">Double «кк» read as one «к»</string>
+    <string name="rule_double_k_hint">«Пиноккио», «Никки», «Маккартни» are sent to the model with one «к»: it reads the double one as «пк». In Russian «кк» sounds like a single [к] anyway: хоккей, аккорд. When off, as in the text.</string>
     <string name="rule_end_dot">Period after a phrase without final punctuation</string>
     <string name="rule_end_dot_hint">The model drags out the last vowel, and without punctuation at the end the stress moves onto it: «страдала» sounds like «страдалá». A chunk without a final mark (a single word, a menu item) is sent to the model with a period, without adding a pause. A word stressed on its last syllable is left alone. When off, the text goes as it is.</string>
     <string name="rule_end_dot_hint_be">The model drags out the last vowel, and without punctuation at the end the stress moves onto it: «кніга» sounds like «кнігá». A chunk without a final mark (a single word, a menu item) is sent to the model with a period, without adding a pause. A word stressed on its last syllable is left alone. When off, the text goes as it is.</string>

@@ -44,6 +44,28 @@ class RulesTest {
         assertEquals("от латинского homo", n("от лат. homo"))
     }
 
+    @Test fun stretchVowel() {
+        // «бра-а-а-а-т» с дефисами модель читала по слогам; гласная слитно, согласные и «по-обезьяньи» — как были (03.12.2026)
+        assertEquals("ну, браааат.", p("Ну, бра-а-а-а-т."))
+        assertEquals("нееет!", p("Не-е-ет!"))
+        assertEquals("ааа!", p("А-а-а!"))
+        assertEquals(p("по-обезьяньи, р-р-р"), Normalizer.prepare("по-обезьяньи, р-р-р", TestData.data().allowed, Rules(off = setOf("stretch"))))
+    }
+
+    @Test fun numberCompoundStaysOneWord() {
+        // «4-угольным» — одно слово «четырёхугольным»: однословная запись «угольным = +угольным» (у́гольный склад) его не задевает
+        assertEquals("здание было четырёхугольным.", p("Здание было 4-угольным."))
+    }
+
+    @Test fun doubleK() {
+        // «Пиноккио», «Никки»: «кк» модель читает как «пк» (на слух 03.12.2026)
+        val m = object : StressModels {
+            override fun accentor(words: List<String>) = Pair(Array(words.size) { FloatArray(10) }, Array(words.size) { FloatArray(7) })
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
+        }
+        assertEquals("пин+окио и Н+ики", Stress(TestData.data(), m).forModel("пин+оккио и Н+икки"))
+    }
+
     @Test fun imageMark() {
         // «(- Иллюстрация -)» от AlReaderX комкалось на быстром темпе (жалоба 08.10.2026)
         assertEquals("иллюстрация.", p("(- Иллюстрация -)"))

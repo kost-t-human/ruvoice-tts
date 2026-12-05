@@ -506,7 +506,12 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * Только русский путь: у слоя со своими ударениями ключа нет ([BeLayer.unsupported]), «по-русски» в белорусском
      * тексте идёт как есть. */
     private val prefixHyphenRe = Regex("(?<![а-яё+])(во|по|из)-(?=[а-яё])", RegexOption.IGNORE_CASE)
-    fun forModel(accented: String) = if (own == null && rules.on("prefix_space")) prefixHyphenRe.replace(accented, "$1 ") else accented
+    fun forModel(accented: String): String {
+        var s = if (own == null && rules.on("prefix_space")) prefixHyphenRe.replace(accented, "$1 ") else accented
+        // «Пиноккио», «Никки»: двойное «кк» модель читает как «пк»; в русском оно и так звучит одним [к] (хоккей, аккорд)
+        if (own == null && rules.on("double_k")) s = s.replace("кк", "к").replace("Кк", "К")
+        return s
+    }
 
     /** Последняя гласная входа модели всегда тянется (13 кадров) и без знака в конце перетягивает ударение:
      * «страд+ала» звучит «страдал+а», с точкой — верно. Перед точкой наоборот: ударная последняя гласная
