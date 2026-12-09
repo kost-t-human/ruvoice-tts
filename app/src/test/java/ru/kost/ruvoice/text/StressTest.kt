@@ -397,6 +397,24 @@ class StressTest {
         assertEquals("тр+ёх", s.apply("трёх"))
     }
 
+    @Test fun yoFirstPartUnstressed() {
+        // 09.12.2026: «самол+ётостроения» — первая часть из списка; модель видит «е», ударение — лучшая гласная второй части,
+        // даже если в первой вероятность выше; «шёлковый» (вторая часть на «в») и слова не из списка — по-старому, на «ё»
+        val seen = ArrayList<String>()
+        val m = object : StressModels {
+            override fun accentor(words: List<String>) = Pair(
+                Array(words.size) { FloatArray(10).also { it[1] = 1f; it[5] = 0.9f } }, Array(words.size) { FloatArray(7).also { it[0] = 1f } })
+                .also { seen += words }
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size) { 0.9f }
+        }
+        assertEquals("Самолётостро+ения ш+ёлковый вес+ёлого", Stress(d, m).apply("Самолётостроения шёлковый весёлого"))
+        assertEquals("самолетостроения", seen[0])
+        // суффиксы «-ов-/-оват-» и «приёмочный» — на «ё»; «тёмноволосый» (вторая часть на «в», но не суффикс) — во второй части
+        assertEquals("ш+ёлковыми зел+ёноватый при+ёмочный тёмнов+олосый ж+ёсткостью",
+            Stress(d, m).apply("шёлковыми зелёноватый приёмочный тёмноволосый жёсткостью"))
+        assert("темноволосый" in seen && "шелковыми" !in seen)
+    }
+
     @Test fun systemStressFixesOct28() {
         // жалобы 28.10.2026: однозначные слова, модель ставила иначе
         val dict = ru.kost.ruvoice.DictCache.stress(listOf(File(TestData.root(), "app/src/main/assets/dicts/stress/Системный.txt")))

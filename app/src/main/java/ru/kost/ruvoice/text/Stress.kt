@@ -606,10 +606,20 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * 155 слов из словаря с форума, 08.12.2026). Модель видит «двух…» и ставит ударение во второй части: 152 из 155 верно,
      * на «трёх…»/«трех…» как есть — 24. Первая гласная «двух» в выходе модели — гласная перед второй частью. */
     private val numPrefixRe = Regex("(тр[её]х|четыр[её]х)([а-яё]*[аоуыэиеяёю][а-яё]*)")
+    /** То же у сложных слов с «ё» в первой части: «самол+ётостроения», «плат+ёжеспособный», «т+ёмноволосый». Модель видит слово
+     * через «е», ударение — лучшая гласная второй части. Только перечисленные первые части: общее правило (любая «ё» перед
+     * соединительной «о/е») цепляло имена («Бёрдеттом», «Гёмстеттер»). Суффиксы «-ов-/-оват-/-ость» — нет: «шёлковыми», «зелёноватый»,
+     * «жёсткостью», ударение на «ё»; «приёмочный» — тоже. Список собран из AOT, Викисловаря, книг и eyo_safe.txt (откуда «ё»
+     * ставит сама аппка). По AOT и Викисловарю (09.12.2026): на 113 тыс. слов с ударной «ё» срабатывает только
+     * на «зелёноармеец» (там «ё» и правда побочная), на безударной верно 427 из 526, раньше 0. ponytail: список, дополнять по жалобам. */
+    private val yoPrefixRe = Regex("((?:не|по)?(?:шёлко|самолёто|вертолёто|платёже|тёмно|чёрно|колёсо|щётко|плёнко|лепёшко|казённо|" +
+        "зелёно|амёбо|флёрдо|жёлче|перекрёстно|вперёд|щёлоче|лёссо|приёмо(?!ч)|веретёно|счёто|жёстко|объёмно|дёгте))" +
+        "(?!ват|ст(?:ь|и|ью|ей|ям|ями|ях)$|в[аеиоуыя][а-я]{0,2}$)([а-яё]*[аоуыэиеяёю][а-яё]*)")
+    private fun yoPrefix(w: String) = yoPrefixRe.matchEntire(w)?.takeIf { it.groupValues[2].length >= 4 }
 
     private fun accentorPass(sentence: String): String {
         val (raw, clean, mask) = tokenize(sentence)
-        val batch = clean.filterIndexed { i, _ -> mask[i] }.map { w -> numPrefixRe.matchEntire(w)?.let { "двух" + it.groupValues[2] } ?: w }
+        val batch = clean.filterIndexed { i, _ -> mask[i] }.map { w -> numPrefixRe.matchEntire(w)?.let { "двух" + it.groupValues[2] } ?: yoPrefix(w)?.let { w.replace('ё', 'е') } ?: w }
         val (stressProbs, yoProbs) = if (batch.isEmpty()) Pair(emptyArray(), emptyArray()) else models.accentor(batch)
         trace?.let { t -> for ((k, w) in batch.withIndex()) t += "  $w: " + stressProbs[k].take(w.count { it in vowels }.coerceAtLeast(1)).joinToString(" ") { "%.2f".format(it) } }
         val out = StringBuilder()
@@ -631,6 +641,14 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
                 val v = rest.indices.filter { rest[it] in vowels }
                 val pred = (sp.indices.maxByOrNull { sp[it] } ?: 0) - 1   // гласные «двух…» без «у»
                 val k = if ('ё' in rest) pl + rest.indexOf('ё') else if (pred in v.indices && sp[pred + 1] > 0.5f) pl + v[pred] else -1
+                if (k >= 0) { out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
+            }
+            val yoPre = if (!haveStress && haveYo) yoPrefix(lower) else null
+            if (yoPre != null) {
+                val pl = yoPre.groupValues[1].length; val rest = yoPre.groupValues[2]
+                val v = lower.indices.filter { lower[it] in vowels }
+                val best = v.indices.filter { it < sp.size && v[it] >= pl }.maxByOrNull { sp[it] }
+                val k = if ('ё' in rest) pl + rest.indexOf('ё') else best?.let { v[it] } ?: -1
                 if (k >= 0) { out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
             }
             if (!haveStress && haveYo) {
