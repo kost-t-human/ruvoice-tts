@@ -382,6 +382,21 @@ class StressTest {
         assertEquals("н+омер сч+ёта", Stress(d, yo2).apply("н+омер сч+ета"))
         assertEquals("су+ёт", Stress(d, yo2).apply("сует"))
     }
+    @Test fun numPrefixYoUnstressed() {
+        // 08.12.2026: «тр+ёхметровый» — «+» вставал на «ё» первой части; модель видит «двух…», ударение во второй части
+        val seen = ArrayList<String>()
+        val third = object : StressModels {
+            override fun accentor(words: List<String>) = Pair(
+                Array(words.size) { FloatArray(10).also { it[2] = 1f } }, Array(words.size) { FloatArray(7).also { it[0] = 1f } })
+                .also { seen += words }
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size) { 0.9f }
+        }
+        val s = Stress(d, third)
+        assertEquals("трёхметр+овый Четырехметр+овая трёхзв+ёздный", s.apply("трёхметровый Четырехметровая трёхзвёздный"))
+        assertEquals(listOf("двухметровый", "двухметровая", "двухзвёздный"), seen)
+        assertEquals("тр+ёх", s.apply("трёх"))
+    }
+
     @Test fun systemStressFixesOct28() {
         // жалобы 28.10.2026: однозначные слова, модель ставила иначе
         val dict = ru.kost.ruvoice.DictCache.stress(listOf(File(TestData.root(), "app/src/main/assets/dicts/stress/Системный.txt")))

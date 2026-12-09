@@ -602,9 +602,14 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         return w.substring(0, excStress) + "+" + w.substring(excStress)
     }
 
+    /** «трёхметровый», «четырёхдневный»: «ё» в первой части безударная, а ветка haveYo ставила на неё «+» («тр+ёхметровый»,
+     * 155 слов из словаря с форума, 08.12.2026). Модель видит «двух…» и ставит ударение во второй части: 152 из 155 верно,
+     * на «трёх…»/«трех…» как есть — 24. Первая гласная «двух» в выходе модели — гласная перед второй частью. */
+    private val numPrefixRe = Regex("(тр[её]х|четыр[её]х)([а-яё]*[аоуыэиеяёю][а-яё]*)")
+
     private fun accentorPass(sentence: String): String {
         val (raw, clean, mask) = tokenize(sentence)
-        val batch = clean.filterIndexed { i, _ -> mask[i] }
+        val batch = clean.filterIndexed { i, _ -> mask[i] }.map { w -> numPrefixRe.matchEntire(w)?.let { "двух" + it.groupValues[2] } ?: w }
         val (stressProbs, yoProbs) = if (batch.isEmpty()) Pair(emptyArray(), emptyArray()) else models.accentor(batch)
         trace?.let { t -> for ((k, w) in batch.withIndex()) t += "  $w: " + stressProbs[k].take(w.count { it in vowels }.coerceAtLeast(1)).joinToString(" ") { "%.2f".format(it) } }
         val out = StringBuilder()
@@ -620,6 +625,14 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             val lower = rawWord.lowercase()
             val haveStress = '+' in lower; val haveYo = 'ё' in lower
             if (haveStress && haveYo) { out.append(rawWord); continue }
+            val num = if (!haveStress && cleanWord !in d.exceptions) numPrefixRe.matchEntire(lower) else null
+            if (num != null) {
+                val pl = num.groupValues[1].length; val rest = num.groupValues[2]
+                val v = rest.indices.filter { rest[it] in vowels }
+                val pred = (sp.indices.maxByOrNull { sp[it] } ?: 0) - 1   // гласные «двух…» без «у»
+                val k = if ('ё' in rest) pl + rest.indexOf('ё') else if (pred in v.indices && sp[pred + 1] > 0.5f) pl + v[pred] else -1
+                if (k >= 0) { out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
+            }
             if (!haveStress && haveYo) {
                 val yoPos = lower.indices.filter { lower[it] == 'ё' }
                 for ((k, p) in yoPos.withIndex()) rawWord = rawWord.substring(0, p + k) + "+" + rawWord.substring(p + k)
