@@ -29,16 +29,50 @@ object Book {
         return s.replace('\u0000', '\n').replace(controlRe, "")
     }
 
+    /** epub — главы по spine из .opf: в архиве файлы часто лежат не по порядку чтения, и книга собиралась вперемешку
+     * (жалоба 15.12.2026, «первые главы в конце»). Без .opf и для fb2.zip — порядок архива. */
     private fun zip(bytes: ByteArray): String = buildString {
+        val files = LinkedHashMap<String, ByteArray>()
         ZipInputStream(bytes.inputStream()).use { zip ->
             generateSequence { zip.nextEntry }.forEach { e ->
-                when (e.name.lowercase().substringAfterLast('.')) {
-                    "xhtml", "html", "htm" -> append(strip(decode(zip.readBytes()))).append('\n')
-                    "fb2" -> append(fb2(decode(zip.readBytes()))).append('\n')
-                }
+                val ext = e.name.lowercase().substringAfterLast('.')
+                if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
+            }
+        }
+        val order = spine(files) ?: files.keys.toList()
+        for (name in order) {
+            val b = files[name] ?: continue
+            when (name.lowercase().substringAfterLast('.')) {
+                "xhtml", "html", "htm" -> append(strip(decode(b))).append('\n')
+                "fb2" -> append(fb2(decode(b))).append('\n')
             }
         }
     }
+
+    /** Имена файлов архива в порядке spine первого .opf; null — opf нет или spine пуст. */
+    private fun spine(files: Map<String, ByteArray>): List<String>? {
+        val (opfName, opfBytes) = files.entries.firstOrNull { it.key.lowercase().endsWith(".opf") } ?: return null
+        val opf = decode(opfBytes)
+        val dir = opfName.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+        val hrefs = itemRe.findAll(opf).mapNotNull { m ->
+            val id = attr(m.value, "id"); val href = attr(m.value, "href")
+            if (id != null && href != null) id to href else null
+        }.toMap()
+        val order = itemrefRe.findAll(opf).mapNotNull { attr(it.value, "idref")?.let(hrefs::get) }
+            .map { href -> java.net.URLDecoder.decode(href.substringBefore('#'), "UTF-8") }
+            .map { href -> normalize(dir + href) }.toList()
+        return order.takeIf { it.isNotEmpty() }
+    }
+
+    private fun attr(tag: String, name: String) = Regex("\\s$name\\s*=\\s*[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1)
+    /** «OEBPS/text/../ch1.xhtml» → «OEBPS/ch1.xhtml». */
+    private fun normalize(path: String): String {
+        val out = ArrayList<String>()
+        for (p in path.split('/')) when (p) { "", "." -> {}; ".." -> if (out.isNotEmpty()) out.removeAt(out.size - 1); else -> out += p }
+        return out.joinToString("/")
+    }
+    private val itemRe = Regex("<(?:\\w+:)?item\\b[^>]*>")
+    private val itemrefRe = Regex("<(?:\\w+:)?itemref\\b[^>]*>")
 
     fun strip(html: String): String = html.replace(skipRe, "").replace(breakRe, "\n").replace(tagRe, "")
         .replace(entityRe) { m -> entity(m.groupValues[1]) ?: m.value }

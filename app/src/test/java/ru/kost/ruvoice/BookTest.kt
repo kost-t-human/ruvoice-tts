@@ -26,6 +26,21 @@ class BookTest {
         assertEquals(listOf("Гарри шёл.", "Рон", "Джинни"), lines)
     }
 
+    /** Главы по spine из .opf, а не по порядку файлов в архиве (жалоба 15.12.2026: «первые главы в конце»). */
+    @Test fun epubFollowsSpineOrder() {
+        val buf = ByteArrayOutputStream()
+        ZipOutputStream(buf).use { z ->
+            z.putNextEntry(ZipEntry("OEBPS/Text/ch2.xhtml")); z.write("<html><body><p>Вторая</p></body></html>".toByteArray())
+            z.putNextEntry(ZipEntry("OEBPS/Text/ch%201.xhtml".replace("%20", " "))); z.write("<html><body><p>Первая</p></body></html>".toByteArray())
+            z.putNextEntry(ZipEntry("OEBPS/content.opf")); z.write("""<package><manifest>
+                <item id="c2" href="Text/ch2.xhtml" media-type="application/xhtml+xml"/>
+                <item href="Text/ch%201.xhtml" id="c1" media-type="application/xhtml+xml"/>
+                </manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>""".toByteArray())
+        }
+        val lines = Book.text(buf.toByteArray()).lines().map { it.trim() }.filter { it.isNotEmpty() }
+        assertEquals(listOf("Первая", "Вторая"), lines)
+    }
+
     @Test fun txtAsIs() {
         assertEquals("Просто Гарри.\n", Book.text("Просто Гарри.\n".toByteArray()))
     }
