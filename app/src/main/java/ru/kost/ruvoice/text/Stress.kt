@@ -607,7 +607,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
     private val plusE = setOf("сует", "съем", "мел", "стек",
         // ё-омографы из жалоб 14.12.2026: «Н+ебо!» без контекста акцентор делал «нёбо», «более соверш+енная» — «совершённая»,
         // «из ноздр+ей» — «ноздрёй», «не см+ел» — «смёл»; «+» им ставят фразы и правила системного словаря
-        "небо", "ноздрей", "смел") + listOf("ый", "ая", "ое", "ой", "ым", "ую", "ых", "ые", "ыми", "ого", "ому", "ом", "ою").map { "совершенн$it" }
+        "небо", "ноздрей", "смел", "клешней", "ступней", "простыней", "соплей") + listOf("ый", "ая", "ое", "ой", "ым", "ую", "ых", "ые", "ыми", "ого", "ому", "ом", "ою").map { "совершенн$it" }
 
     private fun tokenize(sentence: String): Triple<List<String>, List<String>, List<Boolean>> {
         val tokens = ArrayList<String>(); val inputs = ArrayList<String>(); val mask = ArrayList<Boolean>()
