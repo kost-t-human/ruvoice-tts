@@ -26,6 +26,12 @@ class StressTest {
         assertEquals("+а м+ама", Stress(d, firstVowel).apply("а мама"))
     }
 
+    /** Растяжка «Ка-а-амил» → «Кааамил»: ударение как у «Камил», серия гласных возвращается; две подряд не схлопываются. */
+    @Test fun stretchedVowelStressedAsPlainWord() {
+        val s = Stress(d, firstVowel, mapOf("камил" to "кам+ил"))
+        assertEquals("Кааам+ил, н+ееет +и к+ооператив", s.apply("Кааамил, нееет и кооператив"))
+    }
+
     @Test fun userStressIsKept() {
         assertEquals("мам+а", Stress(d, firstVowel).apply("мам+а"))
     }

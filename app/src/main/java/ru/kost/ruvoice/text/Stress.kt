@@ -64,7 +64,34 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         return kaRe.replace(s) { m -> if (m.groupValues[1].replace("+", "").lowercase().replace('ё', 'е') in words) m.groupValues[1] + "ка" else m.value }
     }
 
+    /** Растяжка «Ка-а-амил» → «Кааамил» (правило stretch): такого слова нет ни в словарях, ни у модели, ударение уходит
+     * куда попало (жалоба 14.12.2026). Серию из трёх и больше одинаковых гласных схлопываем до одной, слово получает
+     * ударение как обычное («Кам+ил»), потом серию возвращаем: «Кааам+ил», «н+еееет». Две подряд не трогаем: «кооператив». */
+    private val runRe = Regex("([аоуыэиеяёю])\\1{2,}", RegexOption.IGNORE_CASE)
     private fun ruApply(sentence: String, source: String): String {
+        if (!runRe.containsMatchIn(sentence)) return ruApplyPlain(sentence, source)
+        fun key(w: String) = w.replace("+", "").lowercase().replace('ё', 'е')
+        val counts = ArrayList<Pair<String, IntArray>>()   // схлопнутое слово → сколько букв было на месте каждой его буквы
+        val collapsed = wordRe.replace(sentence) { m ->
+            if (!runRe.containsMatchIn(m.value)) return@replace m.value
+            val w = m.value.replace("+", ""); val cnt = ArrayList<Int>(); var i = 0
+            while (i < w.length) {
+                var j = i + 1
+                while (j < w.length && w[j].lowercaseChar() == w[i].lowercaseChar()) j++
+                if (j - i >= 3 && w[i].lowercaseChar() in vowels) { cnt += j - i; i = j } else { cnt += 1; i++ }
+            }
+            runRe.replace(m.value) { it.value.take(1) }.also { counts += key(it) to cnt.toIntArray() }
+        }
+        val s = ruApplyPlain(collapsed, runRe.replace(source) { it.value.take(1) })
+        return wordRe.replace(s) { m ->
+            val k = counts.indexOfFirst { it.first == key(m.value) }
+            if (k < 0) return@replace m.value
+            val cnt = counts.removeAt(k).second; var j = 0
+            buildString { for (c in m.value) if (c == '+') append(c) else { append(c); repeat(cnt[j++] - 1) { append(c.lowercaseChar()) } } }
+        }
+    }
+
+    private fun ruApplyPlain(sentence: String, source: String): String {
         var s = sentence
         fun step(name: String, next: String) { trace?.add("$name: $next"); s = next }
         trace?.add("input: $sentence")
