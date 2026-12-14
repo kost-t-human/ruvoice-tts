@@ -21,6 +21,13 @@ class PipelineTest {
         assertEquals("Эмма впала в к+ому.", Pipeline.plan("Эмма впала\u00a0в\u00a0кому.", d, 0, 0, r).single().text)
     }
 
+    /** «то есть = т+оесть» из системного словаря не цепляет «-то» перед «есть» (жалоба 14.12.2026). */
+    @Test fun systemToEstNotAfterHyphen() {
+        val r = Replacements.parse(File(TestData.root(), "app/src/main/assets/dicts/replace/Системный.txt").readLines())
+        assertEquals(listOf("кт+ото есть, т+оесть был.", "шт+ото есть."),
+            Pipeline.plan("Кто-то есть, то есть был. Что-то есть.", d, 0, 0, r).map { it.text })
+    }
+
     @Test fun plainTextToSentencesWithPauses() {
         val s = Pipeline.plan("Раз. Два!\nТри?", d, sentencePauseMs = 100, paragraphPauseMs = 300)
         assertEquals(listOf(

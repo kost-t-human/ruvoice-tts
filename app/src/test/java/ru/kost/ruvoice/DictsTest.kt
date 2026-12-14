@@ -235,7 +235,8 @@ class DictsTest {
         // ударение на предлоге: предлог слеплен со следующим словом («н+абок»), иначе оба звучат ударно
         val clitic = phrases.dropWhile { !it.startsWith("# Ударение на предлоге") }.mapNotNull { Replacements.split(it) }
         assertTrue(clitic.size > 100)
-        assertTrue(clitic.all { (k, v) -> v.replace("+", "").replace(" ", "") == k.replace(" ", "") && v.split(" ").any { it.length > 1 && it.indexOf('+') in 0..3 && ' ' !in it } })
+        // regex-ключ («~…то есть» не после дефиса) буквами не сверить
+        assertTrue(clitic.filter { !it.first.startsWith("~") }.all { (k, v) -> v.replace("+", "").replace(" ", "") == k.replace(" ", "") && v.split(" ").any { it.length > 1 && it.indexOf('+') in 0..3 && ' ' !in it } })
         assertEquals("Он н+ебыл дома и ворочался с б+оку н+абок.", r.apply("Он не был дома и ворочался с боку на бок."))
         assertEquals("Сражаться н+ескем, спросить н+еского.", r.apply("Сражаться не с кем, спросить не с кого."))
         assertEquals("Корабль спустили н+аводу, а он сидел н+огу н+аногу.", r.apply("Корабль спустили на воду, а он сидел ногу на ногу."))   // маска «*» в ключе и замене
