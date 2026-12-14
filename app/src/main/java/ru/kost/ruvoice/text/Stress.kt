@@ -243,11 +243,17 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         return '-' !in v && v !in vseCmpNot && (v.endsWith("ее") || v in vseCmp)
     }
     private val samNameRe = Regex("самого\\s+(\\p{L})", RegexOption.IGNORE_CASE)
+    /** «самому» — «сам», когда дальше имя с заглавной или одушевлённое существительное в дат. («самом+у Андрею», «самом+у императору»;
+     * BERT: «с+амому»). По narusco+СинТагРус 132:25, весь «с+амому» — перед прилагательным («самому большому») или после
+     * «к/по/тому/этому/же» («к с+амому краю», «тому самому Герострату») (жалоба 14.12.2026). */
+    private val samDatRe = Regex("самому\\s+(\\p{L})", RegexOption.IGNORE_CASE)
+    private val samDatPlace = setOf("к", "ко", "по", "тому", "этому", "же", "одному", "самому")
     /** start — sentence начинается с начала предложения (сегменты конвейера — да; обрывки словарей в GramPassCorpusTest — нет). */
     internal fun gramPass(sentence: String, start: Boolean = true, source: String = sentence): String {
         if (d.gram.isEmpty()) return sentence
         // регистр слова после «самого» — из исходного текста, по порядку вхождений
         val samCaps = samNameRe.findAll(source).map { it.groupValues[1][0].isUpperCase() }.toList(); var samI = 0
+        val samDatCaps = samDatRe.findAll(source).map { it.groupValues[1][0].isUpperCase() }.toList(); var samDatI = 0
         val sb = StringBuilder(sentence)
         var prev = ""; var prev2 = ""; var prev3 = ""; var prev4 = ""; var prevStart = -1; var prevEnd = -1; var offset = 0
         var chainHead = ""   // слово перед цепочкой прилагательных во мн. ч., кончающейся на prev
@@ -319,9 +325,19 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
                 for (c in half) if (c == '+') out.append('+') else { out.append(if (raw[k].isUpperCase()) c.uppercaseChar() else c); k++ }
                 sb.replace(start, start + raw.length, out.toString()); offset += out.length - raw.length
             }
+            if (e == null && w == "самому" && nxt.isNotEmpty()) {
+                val caps = samDatCaps.getOrNull(samDatI++) ?: false
+                val t = morph?.tags(nxt) ?: 0
+                val nounDat = Morph.isNoun(t) && Morph.animate(t) && !Morph.isAdjective(t) && (Morph.nounCases(t, false) + Morph.nounCases(t, true)).contains(Case.DAT)
+                if (prev !in samDatPlace && (caps || nounDat)) { sb.insert(m.range.first + offset + 5, '+'); offset++ }   // «самом+у Андрею»
+            }
             if (e == null && w == "самого" && nxt.isNotEmpty()) {
                 val caps = samCaps.getOrNull(samI++) ?: false
-                if (caps && prev !in samPlace) { sb.insert(m.range.first + offset + 5, '+'); offset++ }   // «самог+о Зарецкого»
+                // и перед одушевлённым существительным в род.: «самог+о мерзавца» (жалоба 14.12.2026); по narusco+СинТагРус без
+                // samPlace все «с+амого» перед прилагательным, но место без предлога бывает: «достигли с+амого дна» — потому только одушевлённые
+                val t = morph?.tags(nxt) ?: 0
+                val nounGen = Morph.isNoun(t) && Morph.animate(t) && !Morph.isAdjective(t) && (Morph.nounCases(t, false) + Morph.nounCases(t, true)).contains(Case.GEN)
+                if ((caps || nounGen) && prev !in samPlace) { sb.insert(m.range.first + offset + 5, '+'); offset++ }   // «самог+о Зарецкого»
             }
             if (vse) { sb.insert(prevStart + prevOffset + 2, '+'); offset++ }
             else if (adjacent && prev == "все" && vseYo(w)) {   // «все сильнее» → «вс+ё сильнее»
@@ -531,8 +547,8 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
     /** Дефис после такой приставки модель растягивает в паузу («из-п+од», «по-друг+ому» на слух хуже, чем через пробел).
      * Подменяем только в символах для модели: длина та же, accented с дефисом остаётся для tokens/align/подсветки.
      * Только русский путь: у слоя со своими ударениями ключа нет ([BeLayer.unsupported]), «по-русски» в белорусском
-     * тексте идёт как есть. */
-    private val prefixHyphenRe = Regex("(?<![а-яё+])(во|по|из)-(?=[а-яё])", RegexOption.IGNORE_CASE)
+     * тексте идёт как есть. «в-третьих», «в-четвёртых» — так же (жалоба 14.12.2026). */
+    private val prefixHyphenRe = Regex("(?<![а-яё+])(во|по|из|в)-(?=[а-яё])", RegexOption.IGNORE_CASE)
     fun forModel(accented: String): String {
         var s = if (own == null && rules.on("prefix_space")) prefixHyphenRe.replace(accented, "$1 ") else accented
         // «Пиноккио», «Никки»: двойное «кк» модель читает как «пк»; в русском оно и так звучит одним [к] (хоккей, аккорд)

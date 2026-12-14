@@ -167,6 +167,7 @@ class RulesOffTest {
         assertEquals("Из-п+од по-др+угому кт+о-то в+о-п+ервых", accented)
         assertEquals("Из п+од по др+угому кт+о-то в+о-п+ервых", stress.forModel(accented))
         assertEquals(accented, Stress(d, firstVowel, rules = off("prefix_space")).forModel(accented))
+        assertEquals("в тр+етьих", stress.forModel("в-тр+етьих"))   // жалоба 14.12.2026
     }
 
     /** Конец входа модели: кусок без знака — с точкой, кроме слова с ударением на последний слог; end_oxy снимает точку
