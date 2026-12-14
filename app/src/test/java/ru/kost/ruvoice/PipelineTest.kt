@@ -28,6 +28,15 @@ class PipelineTest {
             Pipeline.plan("Кто-то есть, то есть был. Что-то есть.", d, 0, 0, r).map { it.text })
     }
 
+    /** ё-омографы из жалобы 14.12.2026: системные правила ставят «+е», Stress.plusE не даёт акцентору сделать из него «ё». */
+    @Test fun systemYoHomographRules() {
+        val r = Replacements.parse(File(TestData.root(), "app/src/main/assets/dicts/replace/Системный.txt").readLines())
+        assertEquals(listOf("Более соверш+енная броня, совершенное преступление.", "Пар шёл из ноздр+ей, левой ноздрей.",
+            "Он не см+ел даже кашлянуть, никто не см+ел отказывать.", "н+ебо!", "– гот+ов?", "Горечь обжигает небо."),
+            Pipeline.plan("Более совершенная броня, совершенное преступление. Пар шёл из ноздрей, левой ноздрей. " +
+                "Он не смел даже кашлянуть, никто не смел отказывать. Небо! – Готов? Горечь обжигает небо.", d, 0, 0, r).map { it.text })
+    }
+
     @Test fun plainTextToSentencesWithPauses() {
         val s = Pipeline.plan("Раз. Два!\nТри?", d, sentencePauseMs = 100, paragraphPauseMs = 300)
         assertEquals(listOf(

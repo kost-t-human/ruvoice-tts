@@ -32,6 +32,17 @@ class StressTest {
         assertEquals("Кааам+ил, н+ееет +и к+ооператив", s.apply("Кааамил, нееет и кооператив"))
     }
 
+    /** Явное «+е» у слова из plusE остаётся «е», хотя акцентор хочет «ё» на ударной гласной; у прочих слов — «ё». */
+    @Test fun plusEKeepsE() {
+        val yoOnSecondE = object : StressModels {
+            override fun accentor(words: List<String>) = Pair(Array(words.size) { FloatArray(10) }, Array(words.size) { FloatArray(7).also { it[2] = 1f } })
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
+        }
+        val s = Stress(d, yoOnSecondE, rules = Rules(setOf("homo", "gram")))
+        assertEquals("соверш+енная", s.apply("соверш+енная"))
+        assertEquals("зел+ёный", s.apply("зел+еный"))
+    }
+
     @Test fun userStressIsKept() {
         assertEquals("мам+а", Stress(d, firstVowel).apply("мам+а"))
     }
