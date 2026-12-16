@@ -94,7 +94,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         while (i >= 0) {
             val end = i + key.length
             val ok = !rule.isWord || ((i == 0 || !wordChar(lower[i - 1])) && (end == lower.length || !wordChar(lower[end])))
-            if (ok) {
+            // «+озера» уже размечено другой фразой — второе «+» дало бы «++озера»
+            if (ok && !(rule.stressOnly && i > 0 && lower[i - 1] == '+')) {
                 val out = sb ?: StringBuilder(text.length).also { sb = it }
                 out.append(text, last, i)
                 if (rule.stressOnly) { var k = i; for (c in rule.value) if (c == '+') out.append('+') else out.append(text[k++]) } else out.append(rule.value)
