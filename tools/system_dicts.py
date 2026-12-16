@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Системный словарь приложения: tools/stress_fixes.txt, tools/wiki_names.txt, tools/lib_names.txt, tools/phrases_extra.txt, tools/phrases_clitic.txt и tools/homo_regex.txt → assets/dicts/{stress,replace}/Системный.txt.
+"""Системный словарь приложения: tools/stress_fixes.txt, tools/wiki_names.txt, tools/lib_names.txt, tools/phrases_extra.txt и tools/phrases_clitic.txt → assets/dicts/{stress,replace}/Системный.txt.
 В аппке это обычные списки «Системный» на вкладках «Ударения» и «Замены»: их нельзя удалить и править,
 но можно выключить; при старте файл в данных приложения обновляется из assets, если отличается.
 Запуск: python3 tools/system_dicts.py (export_silero_stress.py вызывает сам)."""
@@ -215,9 +215,6 @@ def main():
         o.write('# Ударение на предлоге: слеплено в одно слово, «н+абок» (tools/phrases_clitic.txt)\n')
         for line in open(os.path.join(HERE, 'phrases_clitic.txt'), encoding='utf-8'):
             if '=' in line.split('#', 1)[0]: o.write(line.strip() + '\n'); n += 1
-        o.write('# Омографы по контексту (tools/homo_regex.txt)\n')
-        for line in open(os.path.join(HERE, 'homo_regex.txt'), encoding='utf-8'):
-            if line.startswith('~'): o.write(line.strip() + '\n'); n += 1
     print(f'системный словарь: ударений {len(fixes)}, имён {len(names)}, из библиотеки {len(lib)}, фраз {n} → {ASSETS}')
 
 
