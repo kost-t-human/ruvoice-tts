@@ -11,7 +11,7 @@ object Pcm {
         v.coerceIn(-32767, 32767).toShort()
     }
 
-    /** Потолок усиления: и ползунка «Громкость», и всей суммы поправок английского. */
+    /** Потолок ползунка «Громкость». */
     const val MAX_GAIN = 3f
 
     /** Громкость голоса: множитель поверх того, что даёт модель. Если пик и после множителя под [CEIL] — ровно в g раз
@@ -112,9 +112,10 @@ object Pcm {
     fun matchGain(reference: Float, other: Float): Float =
         if (reference <= 0f || other <= 0f) 1f else (reference / other).coerceIn(0.5f, 2f)
 
-    /** Итог для английского куска: выравнивание × громкость английского × общая, не больше [MAX_GAIN].
-     * Без потолка три множителя по ×2 дают ×8 — ограничитель такое уже не вытягивает. */
-    fun englishGain(match: Float, enVolume: Float, volume: Float): Float = (match * enVolume * volume).coerceIn(0.125f, MAX_GAIN)
+    /** Итог для английского куска: выравнивание × громкость английского × общая. Без общего потолка: при ×3 на всё
+     * произведение ползунок английского переставал действовать (тихий движок, подгон ×2, общая ×1,5 — с ×1 до ×2 ноль дБ,
+     * при общей ×3 английский на 6 дБ тише русского; жалоба 17.12.2026). Каждый множитель ограничен сам, пики держит [gain]. */
+    fun englishGain(match: Float, enVolume: Float, volume: Float): Float = match * enVolume * volume
 
     fun toFloat(pcm: ShortArray): FloatArray = FloatArray(pcm.size) { pcm[it] / 32767f }
 

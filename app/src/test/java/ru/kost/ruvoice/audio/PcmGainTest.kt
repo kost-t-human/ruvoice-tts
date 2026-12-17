@@ -59,8 +59,13 @@ class PcmGainTest {
         assertEquals(0.3f, a[0], 1e-5f); assertEquals(0.3f, a[sr - 1], 1e-5f)
     }
 
-    @Test fun englishGainCapped() {
-        assertEquals(Pcm.MAX_GAIN, Pcm.englishGain(2f, 2f, 2f), 0f)
-        assertEquals(1.5f, Pcm.englishGain(1.5f, 1f, 1f), 1e-6f)
+    /** Тихий английский движок и поднятая общая громкость: ползунок английского всё ещё делает громче (жалоба 17.12.2026). */
+    @Test fun englishVolumeWorksWithLoudOverall() {
+        val src = FloatArray(sr) { (0.2 * Math.sin(it * 0.05) * (0.3 + 0.7 * Math.abs(Math.sin(it * 0.0008)))).toFloat() }
+        for (volume in listOf(1f, 1.5f, 2f, 3f)) {
+            val levels = listOf(1f, 1.5f, 2f).map { en -> src.copyOf().also { Pcm.gain(it, Pcm.englishGain(2f, en, volume), sr) } }
+                .onEach { a -> assertTrue(a.all { Math.abs(it) <= 0.97f }) }.map { Pcm.voicedRms(it, sr) }
+            assertTrue("общая $volume: $levels", levels[1] > levels[0] * 1.05f && levels[2] > levels[1])
+        }
     }
 }

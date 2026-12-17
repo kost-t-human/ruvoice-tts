@@ -2133,6 +2133,7 @@ object Normalizer {
         Regex("""(?<=(?:\d|млн|млрд|тыс)\.? {1,2})л\.\s*н\.(?![\p{L}])""") to "лет назад",
         Regex("""(?<![\p{L}\d])Т\.\s*(?=\d)""") to "том ",
         Regex("""(?<![\p{L}\d])ст\.\s*(?=\d)""", RegexOption.IGNORE_CASE) to "статья ",
+        Regex("""(?<![\p{L}\d])([нН]а)\s+с\.\s*(?=\d)""") to "$1 странице ",
         Regex("""(?<![\p{L}\d])с\.\s*(?=\d)""") to "страница ",
         Regex("""(?<![\p{L}\d])Mr\.(?![\p{L}])""") to "мистер",
         Regex("""(?<![\p{L}\d])Mrs\.(?![\p{L}])""") to "миссис",
@@ -2422,14 +2423,27 @@ object Normalizer {
         val word = oblForms.getValue(key.lowercase())[case.ordinal]
         (if (prep.isEmpty()) "" else "$prep ") + adj + " " + word + if (m.value.endsWith(".")) dotAfter(text, m) else ""
     }
-    // «Прим. пер.» — примечание переводчика; «на прим. сербы» — например
-    private val primPerRe = Regex("""(?<![\p{L}])([пП])рим\.\s*пер\.""")
+    // «Прим. пер.», «Примеч. ред.», «(примеч. авт.)» — чьё примечание; «на прим. сербы» — например (жалоба 17.12.2026:
+    // «Примеч.» читалось «приме́ч» и рвало предложение, «Прим. ред.» — «прим. ред.»)
+    private val primWhose = mapOf("пер" to "переводчика", "перев" to "переводчика", "ред" to "редактора", "авт" to "автора", "сост" to "составителя")
+    private val primWhoseRe = Regex("""(?<![\p{L}])([пП])рим(?:еч)?\.\s*(науч\.\s*)?(перев|пер|ред|авт|сост)(?:\.|(?![\p{L}.]))""")
+    // «Прим. автора», «см. примеч. к с. 5», «(примеч. ниже)», «и примеч. С. Н. Шубинского». Голое «прим.» раскрываем только
+    // перед такими словами: «один из моих прим.» — слово. Номер следом («примеч. 5») — nounAbbrev, с падежом
+    private val primWordRe = Regex("""(?:(?<![\p{L}])([вВ])\s+)?(?<![\p{L}])([пП])рим(?:еч\.(?!\s*(?:№\s*)?\d)|\.(?=\s*(?::|(?:к|автор\p{L}*|перевод\p{L}*|редак\p{L}*|ниже|выше)(?![\p{L}]))))""")
+    private val initialAheadRe = Regex("""^\s*[А-ЯЁ]\.""")
     private val naPrimRe = Regex("""(?<![\p{L}])([нН])а\s+прим\.(?=\s+[а-яё])""")
     // «Шафарик. Т. I. С. 315.», «Т. 3. С. 45.» — «С.» после тома в выходных данных — страница (сам по себе «С. 6» — инициал)
     private val pageAfterTomeRe = Regex("""(?<=(?:том|Том|т\.|Т\.)\s(?:[IVXLC]{1,8}|\d{1,4})\.?,?\s)С\.\s*(?=\d)""")
     private val pageRangeAheadRe = Regex("""^\d+\s*[-–—]\s*\d+""")
     private fun nounAbbrevs(text: String): String {
-        var s = primPerRe.replace(text) { "${if (it.groupValues[1] == "П") "П" else "п"}римечание переводчика" }
+        var s = primWhoseRe.replace(text) { m ->
+            m.groupValues[1] + "римечание " + (if (m.groupValues[2].isEmpty()) "" else "научного ") + primWhose.getValue(m.groupValues[3]) + dotAfter(text, m)
+        }
+        s = primWordRe.replace(s) { m ->
+            val (v, p) = m.destructured
+            // «сост. и примеч. С. Н. Шубинского» в выходных данных — примечания, чьи-то
+            (if (v.isEmpty()) "" else "$v ") + p + "римечани" + (if (v.isNotEmpty()) "и" else if (initialAheadRe.containsMatchIn(s.substring(m.range.last + 1))) "я" else "е" + dotAfter(s, m))
+        }.replace("римеч.", "рим.")
         s = naPrimRe.replace(s) { "${it.groupValues[1]}апример" }
         s = pageAfterTomeRe.replace(s) { m -> if (pageRangeAheadRe.containsMatchIn(s.substring(m.range.last + 1))) "страницы " else "страница " }
         return nounAbbrev(oblAbbrev(s))
