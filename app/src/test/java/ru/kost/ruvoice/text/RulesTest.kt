@@ -64,6 +64,9 @@ class RulesTest {
             override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
         }
         assertEquals("пин+окио и Н+ики", Stress(TestData.data(), m).forModel("пин+оккио и Н+икки"))
+        // «чч» модель тянет как долгое «щ», «тч» — тот же [ч:], длина строки не меняется (жалоба 17.12.2026)
+        assertEquals("карп+атчо, путч+ини, чччч!", Stress(TestData.data(), m).forModel("карп+аччо, пучч+ини, чччч!"))
+        assertEquals("карп+аччо", Stress(TestData.data(), m, rules = Rules(setOf("double_k"))).forModel("карп+аччо"))
     }
 
     @Test fun imageMark() {

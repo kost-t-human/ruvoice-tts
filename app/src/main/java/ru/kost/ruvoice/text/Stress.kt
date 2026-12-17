@@ -549,10 +549,13 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * Только русский путь: у слоя со своими ударениями ключа нет ([BeLayer.unsupported]), «по-русски» в белорусском
      * тексте идёт как есть. «в-третьих», «в-четвёртых» — так же (жалоба 14.12.2026). */
     private val prefixHyphenRe = Regex("(?<![а-яё+])(во|по|из|в)-(?=[а-яё])", RegexOption.IGNORE_CASE)
+    private val doubleChRe = Regex("(?<=[аеёиоуыэюя])чч(?!ч)", RegexOption.IGNORE_CASE)
     fun forModel(accented: String): String {
         var s = if (own == null && rules.on("prefix_space")) prefixHyphenRe.replace(accented, "$1 ") else accented
         // «Пиноккио», «Никки»: двойное «кк» модель читает как «пк»; в русском оно и так звучит одним [к] (хоккей, аккорд)
-        if (own == null && rules.on("double_k")) s = s.replace("кк", "к").replace("Кк", "К")
+        // «Карпаччо», «Фибоначчи»: «чч» модель тянет сплошным шипением без смычки, слышно долгое «щ»; «тч» она читает со смычкой,
+        // и это тот же звук [ч:] («лётчик»), длина та же (замер по пяти голосам, 17.12.2026)
+        if (own == null && rules.on("double_k")) s = s.replace("кк", "к").replace("Кк", "К").replace(doubleChRe, "тч")
         return s
     }
 
