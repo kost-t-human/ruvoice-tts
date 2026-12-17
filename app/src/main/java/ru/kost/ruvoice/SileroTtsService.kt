@@ -537,6 +537,7 @@ class SileroTtsService : TextToSpeechService() {
         // (Background started FGS: Disallowed), а нужен он именно тогда — там процесс уводят
         // в Restricted и синтез перестаёт успевать за воспроизведением.
         handler.post { enterForeground() }
+        keepCpu(this, CPU_REQUEST_MS)
         val t0 = System.currentTimeMillis()
         firstAudioAt = 0L
         try {
@@ -608,7 +609,7 @@ class SileroTtsService : TextToSpeechService() {
             // фразы чтеца — ещё и с диска (правило sr_phrase_disk): переживают перезапуск процесса
             val diskCache = screenReader && baseRules.on("sr_phrase_disk")
             if (screenReader && !diskCache) phrases.clearDisk()
-            cacheKey?.let { phrases.get(it, diskCache) }?.let { hit ->
+            fun playHit(hit: PhraseCache.Entry) {
                 // в кэше начало без среза: срез зависит от того, шло ли чтение подряд
                 val cut = leadCut(hit.pcm)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -617,8 +618,11 @@ class SileroTtsService : TextToSpeechService() {
                 callback.done()
                 note("запрос ${request.charSequenceText.length} симв. из кэша, ${System.currentTimeMillis() - t0} мс, звук ${hit.pcm.size * 1000L / sr} мс" +
                     (caller?.let { ", от ${it.pkg}" + if (screenReader) " (экранный чтец)" else "" } ?: ""))
-                return
             }
+            val cached = cacheKey?.let { phrases.get(it, diskCache) }
+            // книге готовый звук отдаём ниже, после заготовки следующего куска: иначе за каждым повторным «— Да.» следующая
+            // фраза считалась с нуля, 2–3 с тишины на A32 вместо 0,3 (17.12.2026)
+            if (cached != null && (screenReader || !rules.on("prefetch") || !models.loaded)) { playHit(cached); return }
             val d = models.data
             val wanted = Speaker.resolve(wantedName, d, packs()) ?: run { callback.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return }
             val voice = load(wanted)
@@ -815,6 +819,7 @@ class SileroTtsService : TextToSpeechService() {
             // пока звучат наши. Позже (на последнем сегменте) — уже после emit предпоследнего, то есть почти в конце
             // звука, и длинный первый сегмент следующего куска не успевал (A32, zhora: пауза 3,4 с, 10.10.2026).
             val startPrefetch = { if (canPrefetch) { prefetcher = request.callerUid to prefetchNext; prefetchNext() } }
+            if (cached != null) { pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return }
             var next: Future<SegOut?>? = null
             // выход посреди запроса (чтец перебил) — заранее поставленный сегмент не нужен
             try { for ((si, seg) in segments.withIndex()) {
@@ -879,6 +884,7 @@ class SileroTtsService : TextToSpeechService() {
             callback.error()
         } finally {
             scheduleUnload()
+            keepCpu(this, CPU_TAIL_MS) // до следующего куска читалки; не пришёл — замок снимется сам
         }
     }
 
@@ -971,6 +977,20 @@ class SileroTtsService : TextToSpeechService() {
         @Volatile var sileroLevel = 0f
         /** Кэш коротких фраз — на процесс, переживает пересоздание сервиса. */
         val phrases = PhraseCache()
+        /** Процессор не засыпает, пока читаем. При погасшем экране его держит только замок системного микшера (AudioMix), а тот
+         * живёт, пока идёт звук: кончился звук раньше, чем посчитан следующий кусок (пауза между фразами, загрузка модели,
+         * медленный телефон), — телефон засыпал посреди счёта (A32 на батарее: первый звук через 26,6 с, из них 13,2 с сон; 17.12.2026).
+         * Один на процесс, без счётчика: каждый вызов заново отмеряет срок, забытым остаться не может. */
+        private var cpuLock: PowerManager.WakeLock? = null
+        private fun keepCpu(c: Context, ms: Long) = synchronized(cpuGuard) {
+            val l = cpuLock ?: c.applicationContext.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:synth").apply { setReferenceCounted(false) }.also { cpuLock = it }
+            l.acquire(ms)
+        }
+        private val cpuGuard = Any()
+        /** Предел на один запрос: 4000 символов (getMaxSpeechInputLength) на темпе ×0,5 — около десяти минут. */
+        private const val CPU_REQUEST_MS = 15 * 60_000L
+        private const val CPU_TAIL_MS = 5_000L
         private const val CHANNEL = "synth"
         /** Простой, после которого снимаем foreground: больше паузы между главами, меньше времени
          * висения уведомления после того, как читалку закрыли. */
