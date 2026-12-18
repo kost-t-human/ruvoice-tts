@@ -88,4 +88,37 @@ class EnglishProxyTest {
             Log.i("RuVoiceTest", "смешанный текст: ${f.length()} байт; журнал: ${SileroTtsService.journal().lastOrNull()}")
         } finally { tts.shutdown() }
     }
+
+    /** Общий ползунок высоты английский не трогает, свой (enPitch) трогает (жалоба 18.12.2026). */
+    @Test fun englishPitchIsSeparate() {
+        val e = engine(); assumeTrue("нет другого движка", e != null)
+        val savedPitch = prefs.pitch; val savedEnPitch = prefs.enPitch
+        prefs.enEngine = e!!.pkg
+        prefs.rulesOff = Rules(prefs.rulesOff).with("en_proxy_books", true).off
+        val ready = CountDownLatch(1); var status = -1
+        val tts = TextToSpeech(ctx, { s -> status = s; ready.countDown() }, ctx.packageName)
+        try {
+            assertTrue("engine bind timeout", ready.await(60, TimeUnit.SECONDS))
+            assertEquals(TextToSpeech.SUCCESS, status)
+            tts.setLanguage(Locale("ru", "RU"))
+            fun say(pitch: Float, enPitch: Float, name: String): ByteArray {
+                prefs.pitch = pitch; prefs.enPitch = enPitch
+                val done = CountDownLatch(1)
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { done.countDown() }
+                    @Deprecated("") override fun onError(id: String?) { done.countDown() }
+                })
+                val f = File(ctx.cacheDir, "$name.wav")
+                assertEquals(TextToSpeech.SUCCESS, tts.synthesizeToFile("I don't know what you mean.", Bundle(), f, name))
+                assertTrue("synth timeout", done.await(120, TimeUnit.SECONDS))
+                return f.readBytes()
+            }
+            say(1f, 1f, "p_warm") // холодный первый запрос отдаёт звук чуть длиннее, сравнивать с ним нельзя
+            val base = say(1f, 1f, "p_base")
+            assertTrue("звук слишком короткий", base.size > 48000)
+            assertArrayEquals("общая высота изменила английский", base, say(2f, 1f, "p_main"))
+            assertFalse("enPitch не изменил английский", base.contentEquals(say(1f, 2f, "p_en")))
+        } finally { tts.shutdown(); prefs.pitch = savedPitch; prefs.enPitch = savedEnPitch }
+    }
 }

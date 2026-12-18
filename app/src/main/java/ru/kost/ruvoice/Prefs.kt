@@ -33,6 +33,8 @@ class Prefs(private val context: Context) {
     /** Сколько экранный чтец ждёт звук от движка для английского, мс; не дождался — фраза по-русски. */
     var enSrTimeoutMs: Int get() = p.getInt("en_sr_timeout", EnglishProxy.SR_TIMEOUT_DEFAULT); set(v) = p.edit().putInt("en_sr_timeout", v).apply()
     var enRate: Float get() = p.getFloat("en_rate", 1f); set(v) = p.edit().putFloat("en_rate", v).apply()
+    /** Высота английского поверх высоты приложения (0,5–2); общий ползунок высоты на английский не действует. */
+    var enPitch: Float get() = p.getFloat("en_pitch", 1f); set(v) = p.edit().putFloat("en_pitch", v).apply()
     var enVolume: Float get() = p.getFloat("en_volume", 1f); set(v) = p.edit().putFloat("en_volume", v).apply()
     /** Пакеты, которые пользователь сам отметил экранным чтецом / не чтецом (ScreenReaders). В экспорт
      * настроек не идут — это про приложения конкретного телефона. */
@@ -204,6 +206,7 @@ class Prefs(private val context: Context) {
             "en_min_words" to enMinWords,
             "en_min_words_sr" to enMinWordsSr,
             "en_rate" to enRate.toDouble(),
+            "en_pitch" to enPitch.toDouble(),
             "en_sr_timeout" to enSrTimeoutMs,
             "en_volume" to enVolume.toDouble(),
             "audit_names" to auditNames,
@@ -258,6 +261,7 @@ class Prefs(private val context: Context) {
         (prefsMap["en_min_words_sr"] as? Number)?.let { enMinWordsSr = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
         (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
+        (prefsMap["en_pitch"] as? Number)?.let { enPitch = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_volume"] as? Number)?.let { enVolume = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["focus_level"] as? Number)?.let { focusLevel = it.toInt().coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
         (prefsMap["audit_names"] as? Boolean)?.let { auditNames = it }

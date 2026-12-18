@@ -502,8 +502,9 @@
     <string name="en_sr_timeout">等待其他引擎的时间（毫秒）</string>
     <string name="en_sr_timeout_hint">读屏软件：如果英语引擎在此时间内（包括连接时间）没有响应，该语句改用俄语朗读，以免读屏软件沉默。发生这种失败后的一分钟内，英语直接用俄语朗读，不再等待，之后再交给引擎。值越小响应越快，但在较慢的手机上会更常改用俄语。默认 2500（2.5 秒），范围 500 到 10000。书籍等待时间更长，不需要此设置。</string>
     <string name="en_rate">英语语速</string>
+    <string name="en_pitch">英语音调</string>
     <string name="en_volume">英语音量</string>
-    <string name="en_sliders_hint">在总语速和总音量基础上对英语的修正：同样的语速在两个引擎上听起来不同。英语音量会自动匹配俄语语音，还可以用滑块额外调大或调小。</string>
+    <string name="en_sliders_hint">在总语速和总音量基础上对英语的修正：同样的语速在两个引擎上听起来不同。总音调不作用于英语，英语有自己的音调。英语音量会自动匹配俄语语音，还可以用滑块额外调大或调小。</string>
     <string name="en_engine">英语引擎</string>
     <string name="en_engine_none">手机上没有其他语音引擎。英语仍按俄语朗读。</string>
     <string name="en_engine_value">当前：%1$s</string>

@@ -377,8 +377,9 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 extra(voiceRow, getString(R.string.en_voice))
                 extra(inflater.inflate(R.layout.item_en_sliders, list, false).apply {
                     rateSlider(R.id.enRate, R.id.enRateValue, prefs.enRate, getString(R.string.en_rate))
+                    rateSlider(R.id.enPitch, R.id.enPitchValue, prefs.enPitch, getString(R.string.en_pitch))
                     rateSlider(R.id.enVolume, R.id.enVolumeValue, prefs.enVolume, getString(R.string.en_volume))
-                }, getString(R.string.en_rate) + " " + getString(R.string.en_volume) + " " + getString(R.string.en_sliders_hint))
+                }, getString(R.string.en_rate) + " " + getString(R.string.en_pitch) + " " + getString(R.string.en_volume) + " " + getString(R.string.en_sliders_hint))
                 checkOffline(voiceRow)
             }
             // поле силы ударения — сразу под своим тумблером
@@ -584,7 +585,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                     var picked = voices.indexOfFirst { it.name == prefs.enVoice } + 1
                     // ползунки ещё не сохранены (Prefs пишутся в onPause) — берём с экрана
                     val sample = EnglishSample(ctx, engine.pkg, voices, view?.findViewById<Slider>(R.id.enRate)?.value ?: prefs.enRate,
-                        view?.findViewById<Slider>(R.id.enVolume)?.value ?: prefs.enVolume)
+                        view?.findViewById<Slider>(R.id.enPitch)?.value ?: prefs.enPitch, view?.findViewById<Slider>(R.id.enVolume)?.value ?: prefs.enVolume)
                     // с чтецом образец сам не играет — перебил бы «выбрано»; для этого кнопка «Прослушать»
                     val auto = !ScreenReaders.anyActive(ctx)
                     MaterialAlertDialogBuilder(requireContext())
@@ -703,6 +704,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             prefs.enSrTimeoutMs = (it.str().toIntOrNull() ?: EnglishProxy.SR_TIMEOUT_DEFAULT).coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX)
         }
         v.findViewById<Slider>(R.id.enRate)?.let { prefs.enRate = it.value }
+        v.findViewById<Slider>(R.id.enPitch)?.let { prefs.enPitch = it.value }
         v.findViewById<Slider>(R.id.enVolume)?.let { prefs.enVolume = it.value }
         v.findViewById<EditText>(R.id.focusLevel)?.let { prefs.focusLevel = (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
             .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
@@ -717,7 +719,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
 /** Образец английского голоса в окне выбора: свой клиент к движку [pkg], пункт 0 — «по умолчанию»
  * (офлайн-голос, как у сервиса), остальные — [voices] по порядку. Темп и громкость — поправки для английского. */
 private class EnglishSample(private val ctx: android.content.Context, pkg: String, private val voices: List<EnglishProxy.VoiceInfo>,
-                            private val rate: Float, private val volume: Float) {
+                            private val rate: Float, private val pitch: Float, private val volume: Float) {
     private var ready = false
     private var pending: Int? = null
     private val tts: android.speech.tts.TextToSpeech = android.speech.tts.TextToSpeech(ctx, { status ->
@@ -732,6 +734,7 @@ private class EnglishSample(private val ctx: android.content.Context, pkg: Strin
         val voice = all.firstOrNull { it.name == info?.name }
         if (voice != null) tts.voice = voice else tts.language = Locale.US
         tts.setSpeechRate(rate)
+        tts.setPitch(pitch)
         val params = Bundle().apply { putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceAtMost(1f)) }
         tts.speak(ctx.getString(R.string.en_voice_sample), android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "sample")
     }

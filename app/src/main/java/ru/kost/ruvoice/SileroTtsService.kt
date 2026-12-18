@@ -647,6 +647,7 @@ class SileroTtsService : TextToSpeechService() {
             if (enOn && enEngine == null) noteOnce("английский: движок «${prefs.enEngine.ifEmpty { "не выбран" }}» не найден, читаю по-русски")
             val enVoice = prefs.enVoice
             val enRate = prefs.enRate.coerceIn(0.5f, 2f)
+            val enPitch = prefs.enPitch.coerceIn(0.5f, 2f)
             val enVolume = prefs.enVolume.coerceIn(0.5f, 2f)
             val enLimits = if (screenReader) EnglishProxy.screenReader(prefs.enSrTimeoutMs.coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX))
                 else EnglishProxy.BOOKS
@@ -689,7 +690,8 @@ class SileroTtsService : TextToSpeechService() {
                 val text = Marks.parse(seg.text, 0).text.trim()
                 if (text.isEmpty()) return null
                 val segRate = rate * enRate * (if (seg.speech) quoteRate else 1f)
-                val segPitch = pitch * (if (seg.speech) quotePitch else 1f)
+                // общий ползунок высоты (и чтеца) только для Silero, у английского свой: высота приложения × enPitch (жалоба 18.12.2026)
+                val segPitch = (request.pitch / 100f * enPitch).coerceIn(0.5f, 2f) * (if (seg.speech) quotePitch else 1f)
                 val a = english.synth(text, engine.pkg, enVoice, segRate, segPitch, enLimits) { gone() } ?: return null
                 val audio = Pcm.toFloat(Pcm.resample(a.pcm, a.sampleRate, sr))
                 Pcm.gain(audio, Pcm.englishGain(Pcm.matchGain(sileroLevel, Pcm.voicedRms(audio, sr)), enVolume, volume), sr)

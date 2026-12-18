@@ -501,8 +501,9 @@
     <string name="en_sr_timeout">Wait for the English engine, ms</string>
     <string name="en_sr_timeout_hint">Screen reader: if the English engine has not answered within this time (including connecting to it), the phrase is read by the Russian voice so the screen reader is not left silent. After such a failure, English is read by the Russian voice right away for one minute, without waiting, and then goes to the English engine again. Lower is more responsive, but on a slow phone falls back to the Russian voice more often. Default is 2500 (2.5 seconds), from 500 to 10000. Books wait longer, they do not need this.</string>
     <string name="en_rate">English rate</string>
+    <string name="en_pitch">English pitch</string>
     <string name="en_volume">English volume</string>
-    <string name="en_sliders_hint">Adjustments for English on top of the overall rate and volume: the same rate sounds different in two engines. English volume is matched to the Russian voice automatically, the slider makes it louder or quieter on top of that.</string>
+    <string name="en_sliders_hint">Adjustments for English on top of the overall rate and volume: the same rate sounds different in two engines. The overall voice pitch does not apply to English, it has its own. English volume is matched to the Russian voice automatically, the slider makes it louder or quieter on top of that.</string>
     <string name="en_engine">Engine for English</string>
     <string name="en_engine_none">There are no other speech engines on the phone. English is read by the Russian voice, as before.</string>
     <string name="en_engine_value">Currently: %1$s</string>
