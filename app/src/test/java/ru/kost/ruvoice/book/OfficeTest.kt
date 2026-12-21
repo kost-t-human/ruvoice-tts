@@ -267,6 +267,24 @@ class OfficeTest {
     }
     @Test fun rtfFuzz() = fuzz("ru.rtf") { Rtf(it) }
 
+    // ---------- doc ----------
+
+    @Test fun docSample() = Doc(res("ru.doc")).use { c ->
+        assertEquals(ru.replace(Regex(" alt=\"[^\"]*\""), ""), seen(c));   // LibreOffice теряет описания в doc
+        val b = c.convert()
+        assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
+    }
+
+    @Test fun docErrors() {
+        assertEquals(BookError.Reason.PASSWORD, reason { Doc(res("ru-pass.doc")) })
+        assertEquals(BookError.Reason.UNSUPPORTED, reason { Doc(res("ru-pass.docx")) })
+        assertEquals(BookError.Reason.DAMAGED, reason { Doc(tmp("не doc".toByteArray())) })
+        // Word 6/95: тот же контейнер, другой номер версии в начале потока WordDocument.
+        val b = res("ru.doc").readBytes(); val at = (0 until b.size step 512).first { b[it] == 0xEC.toByte() && b[it + 1] == 0xA5.toByte() }; b[at + 2] = 101; b[at + 3] = 0
+        assertEquals(BookError.Reason.UNSUPPORTED, reason { Doc(tmp(b)) })
+    }
+    @Test fun docFuzz() = fuzz("ru.doc") { Doc(it) }
+
     /** Случайная порча: текст или BookError, без зависания и нехватки памяти. */
     private fun fuzz(name: String, make: (File) -> HtmlConverter) {
         val src = res(name).readBytes(); val rnd = java.util.Random(1)
