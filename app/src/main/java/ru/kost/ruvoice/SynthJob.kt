@@ -111,23 +111,23 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
      * [t0] — начало запроса для журнала; [who] — голос запроса (Voices.asked) и вызывающий, уже посчитанные сервисом,
      * null — считаем здесь. */
     fun run(req: SynthRequest, sink: Sink, t0: Long = System.currentTimeMillis(), who: Pair<String?, ScreenReaders.Caller?>? = null): SynthStats? {
-            // Голос запроса — по именам; models.data и модель — после кэша фраз: готовая фраза звучит сразу, и после
-            // перезапуска процесса тоже, пока разбираются данные (~10 с на A32)
-            val asked = if (who != null) who.first else Voices.asked(context, req.voiceName)
-            val wantedName = asked ?: Voices.currentName(context) ?: run {
-                Log.e(SileroModels.TAG, "голосов нет: сборка без модели и без пака"); sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null
-            }
-            val caller = if (who != null) who.second else ScreenReaders.caller(context, req.callerUid)
-            // профиль по голосу читалки включает сервис до run: он нужен до чтения настроек ниже
-            val sr = prefs.sampleRate
-            // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
-            val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
-            // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward.
-            // Отпускаем, как только модель чтецу больше не нужна: кэш-хит, последний сегмент посчитан, конец задачи
-            var urgent = screenReader
-            fun endUrgent() { if (urgent) { urgent = false; models.gate.urgentEnd() } }
-            if (urgent) models.gate.urgentBegin()
-            try {
+        // Голос запроса — по именам; models.data и модель — после кэша фраз: готовая фраза звучит сразу, и после
+        // перезапуска процесса тоже, пока разбираются данные (~10 с на A32)
+        val asked = if (who != null) who.first else Voices.asked(context, req.voiceName)
+        val wantedName = asked ?: Voices.currentName(context) ?: run {
+            Log.e(SileroModels.TAG, "голосов нет: сборка без модели и без пака"); sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null
+        }
+        val caller = if (who != null) who.second else ScreenReaders.caller(context, req.callerUid)
+        // профиль по голосу читалки включает сервис до run: он нужен до чтения настроек ниже
+        val sr = prefs.sampleRate
+        // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
+        val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
+        // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward.
+        // Отпускаем, как только модель чтецу больше не нужна: кэш-хит, последний сегмент посчитан, конец задачи
+        var urgent = screenReader
+        fun endUrgent() { if (urgent) { urgent = false; models.gate.urgentEnd() } }
+        if (urgent) models.gate.urgentBegin()
+        try {
             caller?.let { prefs.rememberCaller(it) }
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
             val rate = (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
@@ -452,7 +452,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
                 perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs })
-            } finally { endUrgent() }
+        } finally { endUrgent() }
     }
 
     /** Готовый сегмент: звук модели Silero с токенами для подсветки или английский кусок от другого
