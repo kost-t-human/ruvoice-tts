@@ -28,7 +28,7 @@ import java.util.concurrent.Future
  * Контракт задач плеера ([SynthRequest.player]):
  * - [done] — каждый сегмент озвучен или читать в нём нечего (одни знаки);
  * - любой сбой — один [error] после звука, посчитанного до сбоя, и без [done], либо исключение из [SynthJob.run]
- *   (не загрузилась модель, упал разбор текста на сегменты, нехватка памяти вне forward): вызывающий считает его той же ошибкой;
+ *   (не загрузилась модель, нехватка памяти вне forward): вызывающий считает его той же ошибкой;
  * - отмена ([SynthJob.cancel], false из [start], [audio], [silence]) — ни [error], ни [done]: run() возвращает null.
  *
  * У запросов сервиса упавший сегмент пропускается, и запрос доходит до [done]. */
@@ -240,7 +240,13 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // withMorph — до загрузки акцентора и мимо монитора моделей: первый абзац книги готовится той же таблицей, что и остальные
             fun planOf(t: String) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
                 maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed) }
-            val segments = planOf(reqText)
+            // в сообщении исключения бывает текст книги (Ssml: <break time="…">): плееру — своя строка журнала и error()
+            val segments = try { planOf(reqText) } catch (e: Exception) {
+                if (!req.player) throw e
+                Log.e(SileroModels.TAG, playerFailure("разбор", e, reqText, emptyList(), null))
+                if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS)
+                return null
+            }
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
             fun keyOf(t: String) = listOf(prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
                 sr, pitch, askedEnglish, screenReader, t).joinToString("\u0001")
@@ -515,9 +521,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         /** Остановка пула задач: стоящие в нем сегменты отменяем, иначе задача, ждущая их get(), висела бы вечно
          * и не сняла бы urgentBegin чтеца (книга плеера стояла бы до перезапуска процесса). */
         fun shutdown(pool: ExecutorService) = pool.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
-        /** Строка журнала о сбое сегмента [seg] книги: без ее текста и без сообщения исключения (в нем бывает кусок текста).
+        /** Строка журнала о сбое сегмента [seg] книги (null — до деления на сегменты): без ее текста и без сообщения исключения (в нем
+         * бывает кусок текста). Верхние кадры стека и первый свой — чтобы отличить отказ диска от отказа forward.
          * Смещение в [text] запроса; сегмент, измененный заменами, в нем не найти — тогда конец предыдущего найденного. */
-        internal fun playerFailure(stage: String, e: Throwable, text: String, segments: List<Segment>, seg: Segment): String {
+        internal fun playerFailure(stage: String, e: Throwable, text: String, segments: List<Segment>, seg: Segment?): String {
             var end = 0; var at = 0
             for (s in segments) {
                 val i = text.indexOf(s.text, end)
@@ -525,7 +532,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (s === seg) break
                 if (i >= 0) end = i + s.text.length
             }
-            return "плеер: сбой, этап: $stage, ${e.javaClass.simpleName}, сегмент со смещения $at"
+            val frames = e.stackTrace.let { st -> (st.take(3) + listOfNotNull(st.firstOrNull { it.className.startsWith("ru.kost.") })).distinct() }
+                .joinToString(" < ") { "${it.className.substringAfterLast('.')}:${it.lineNumber}" }
+            return listOfNotNull("плеер: сбой, этап: $stage", e.javaClass.simpleName, "сегмент со смещения $at".takeIf { seg != null }, frames).joinToString(", ")
         }
         /** Подмена сбоя подготовки текста в тестах: зовется перед каждым сегментом. */
         @androidx.annotation.VisibleForTesting @Volatile var beforePrepare: (() -> Unit)? = null

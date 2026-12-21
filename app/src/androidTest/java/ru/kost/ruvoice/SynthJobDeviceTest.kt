@@ -394,6 +394,16 @@ class SynthJobDeviceTest {
         } finally { SynthJob.beforePrepare = null; SileroTtsService.phrases.clear(); pool.shutdownNow() }
     }
 
+    /** Разбор абзаца на сегменты падает на его тексте (Ssml): у плеера один error() без исключения наружу. */
+    @Test fun planFailureIsErrorForPlayer() {
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val sink = MemSink()
+            assertNull(SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("<speak>Первое.<break time=\"soon\"/> Второе.</speak>"), sink))
+            assertEquals(1, sink.errors); assertEquals(0, sink.done)
+        } finally { pool.shutdownNow() }
+    }
+
     /** Холодный старт книги голосом украинского и белорусского пака: первый абзац уходит в модель тем же текстом, что второй,
      * с родом числа по морфологии пака. Паки берем те, что стоят на телефоне. */
     @Test fun coldPackBookUsesPackMorph() {
