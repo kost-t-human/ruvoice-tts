@@ -11,6 +11,7 @@ import java.security.MessageDigest
 object BookFiles {
     /** Постоянный доступ к книге: свой файл из filesDir/books/ отдается как есть, иначе берется persistable-право
      * на uri, а если его не дали (Telegram, почта, file://) - копия в filesDir/books/<sha1(uri)>.<расш>, ее file-uri. */
+    /** Не на главном потоке: может скопировать файл книги. */
     fun persist(ctx: Context, uri: Uri): Uri {
         val dir = File(ctx.filesDir, "books")
         if (uri.scheme == "file" && uri.path?.let { File(it).canonicalFile.parentFile == dir.canonicalFile } == true) return uri
@@ -25,7 +26,7 @@ object BookFiles {
         val sha = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray()).joinToString("") { "%02x".format(it) }
         val dst = File(dir, "$sha.${extension(ctx, uri)}")
         if (!dst.exists()) {
-            val tmp = File(dst.path + ".tmp")
+            val tmp = File.createTempFile("book", ".tmp", dir)
             try {
                 (ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri")).use { i -> tmp.outputStream().use { i.copyTo(it) } }
                 if (!tmp.renameTo(dst)) throw IOException("rename ${tmp.path}")

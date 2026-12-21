@@ -13,21 +13,28 @@ data class BookEntry(
     val marks: List<AwakeMark>, val slept: IntRange?, val stoppedByTimer: Boolean, val edits: List<ParaEdit>,
 )
 
-/** Последние книги одним json-файлом; запись атомарна (tmp + rename), битый файл читается как пустой. */
+/** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
+ * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
+ * а перед первой перезаписью сохраняется как <файл>.bak. */
 class BookStore(private val file: File) {
-    fun all(): List<BookEntry> = load().sortedByDescending { it.openedAt }
-    fun get(uri: String): BookEntry? = load().firstOrNull { it.uri == uri }
-    fun put(e: BookEntry) = save(load().filter { it.uri != e.uri } + e)
-    fun remove(uri: String) = save(load().filter { it.uri != uri })
+    private val lock = locks.getOrPut(file.canonicalPath) { Any() }
 
-    private fun load(): List<BookEntry> = try {
-        val a = JSONArray(file.readText(Charsets.UTF_8))
-        List(a.length()) { a.getJSONObject(it).let(::fromJson) }
-    } catch (e: Exception) { emptyList() }
+    fun all(): List<BookEntry> = synchronized(lock) { (load() ?: emptyList()).sortedByDescending { it.openedAt } }
+    fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
+    fun put(e: BookEntry) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != e.uri } + e) }
+    fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
+
+    /** null: файл есть, но не json-массив. Нет файла: пусто. */
+    private fun load(): List<BookEntry>? {
+        if (!file.exists()) return emptyList()
+        val a = try { JSONArray(file.readText(Charsets.UTF_8)) } catch (e: Exception) { return null }
+        return (0 until a.length()).mapNotNull { try { fromJson(a.getJSONObject(it)) } catch (e: Exception) { null } }
+    }
 
     private fun save(list: List<BookEntry>) {
         file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
+        if (file.exists() && load() == null) file.copyTo(File(file.path + ".bak"), overwrite = true)
+        val tmp = File.createTempFile(file.name, ".tmp", file.absoluteFile.parentFile)
         try {
             tmp.writeText(JSONArray(list.map(::toJson)).toString(), Charsets.UTF_8)
             if (!tmp.renameTo(file)) throw IOException("rename ${tmp.path}")
@@ -50,4 +57,6 @@ class BookStore(private val file: File) {
             List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
         },
     )
+
+    private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }
 }
