@@ -22,4 +22,13 @@ class AwakeMarksTest {
         assertEquals(300, AwakeMarks.resumeOffset(310, intArrayOf(300, 420), 2))
         assertEquals(300, AwakeMarks.resumeOffset(500, intArrayOf(300, 420, 470, 500), 9))
     }
+
+    @Test fun resumeOffsetEmptyStarts() = assertEquals(500, AwakeMarks.resumeOffset(500, intArrayOf(), 2))
+
+    @Test fun resumeOffsetNegativeBack() = assertEquals(500, AwakeMarks.resumeOffset(500, intArrayOf(300, 420, 470, 500), -3))
+
+    @Test fun sleptNullWhenStopBeforeMark() {
+        assertNull(AwakeMarks.slept(marks, 300))
+        assertNull(AwakeMarks.slept(marks, 500))
+    }
 }

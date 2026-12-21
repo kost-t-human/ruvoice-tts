@@ -51,4 +51,14 @@ class SleepTimerTest {
         timer.start(15); t = 60_000
         assertEquals(14 * 60_000L, timer.remainingMs)
     }
+
+    @Test fun oneMinuteWarnsOnFirstTick() {
+        timer.start(1); timer.tick()
+        assertEquals(listOf("w"), ev)
+    }
+
+    @Test fun lateTickFiresWithoutWarning() {
+        timer.start(15); at(16)
+        assertEquals(listOf("f"), ev)
+    }
 }

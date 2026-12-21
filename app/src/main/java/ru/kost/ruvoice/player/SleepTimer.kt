@@ -2,6 +2,7 @@ package ru.kost.ruvoice.player
 
 /** Таймер сна без UI: хозяин зовет tick() раз в 10 с. За минуту до конца onWarning, в конце onFire.
  * reset() (команда или движение) начинает отсчет заново с теми же минутами, пока таймер идет.
+ * Не потокобезопасен: start/reset/cancel/tick зовутся с одного потока (Handler хозяина).
  * "До конца главы" таймер не считает: хозяин сам решает, когда сработать. */
 class SleepTimer(private val now: () -> Long, val listener: Listener) {
     interface Listener { fun onWarning(); fun onFire(); fun onReset() }
