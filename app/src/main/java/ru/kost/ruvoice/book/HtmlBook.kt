@@ -2,12 +2,15 @@ package ru.kost.ruvoice.book
 
 /** Книга чужого формата в виде простого html: дальше ее разбирает тот же код, что и epub.
  * Разметка: h1-h6, p, br, hr, em, strong, sup, sub, ol/ul/li, blockquote, table/tr/td/th, a id.
+ * У офисных форматов список всегда ul без вложенности, номер пункта уже стоит в тексте li ("1.2. ", "б) "), у пункта с точкой его нет.
  * Картинка: `<img src="ключ" alt="описание"/>` на своем месте; alt="" значит украшение (голосом молчим), нет alt - описания нет.
  * Сноска: метка `<a epub:type="noteref" href="#n1">1</a>`, текст `<aside epub:type="footnote" id="n1"><p>...</p></aside>` в конце. */
 internal class HtmlBook(
     val html: String, val title: String = "", val author: String = "", val lang: String = "",
     /** Ключ обложки для [HtmlConverter.image], null - нет. */
     val coverKey: String? = null,
+    /** Файл обрезан или испорчен, здесь то, что удалось прочитать. */
+    val damaged: Boolean = false,
 )
 
 /** Разборщик одного файла. [image] читает картинку по ключу из файла, не держа остальные в памяти; null - нет или тип не поддержан. */
