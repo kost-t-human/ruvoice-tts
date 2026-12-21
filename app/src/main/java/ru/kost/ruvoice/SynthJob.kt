@@ -30,19 +30,22 @@ interface Sink {
     fun range(sample: Long, start: Int, end: Int)
     fun done()
     fun error(code: Int)
+    /** Тишина lead_in отдана: «первый звук через» в журнале сервиса — от речи. */
+    fun leadInDone() {}
 }
 
+/** [player] — запрос плеера книги: мимо кэша фраз, без fast_start, без заготовки, не экранный чтец. */
 class SynthRequest(val text: CharSequence?, val voiceName: String?, val language: String?,
                    val speechRate: Int, val pitch: Int, val callerUid: Int, val params: Bundle?,
-                   val player: Boolean = false)   // поведение player появляется в Task 4, здесь всегда false
+                   val player: Boolean = false)
 
-/** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все запросы. */
+/** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
 
 /** Что сервису нужно для итоговой строки журнала. [fromPrefetch] -1 — заготовки не было. */
 class SynthStats(val chars: Int, val segments: Int, val audioMs: Long, val synthMs: Long,
                  val fromPrefetch: Int, val enCount: Int, val enPkg: String?, val callerPkg: String?, val screenReader: Boolean,
-                 val perfLine: String)
+                 val perf: Perf.Snap?)   // не null — в журнал замер Perf.describe от этого снимка
 
 /** Голоса по именам, без SileroData. */
 internal object Voices {
@@ -67,6 +70,9 @@ internal object Voices {
     /** Имя голоса из настроек без SileroData. */
     fun currentName(c: Context): String? = Speaker.currentName(Prefs(c).voice, SileroModels.speakers(c), packs(c))
 
+    /** Голос, который просит запрос (voiceName), если он у нас есть; null — голос из настроек. */
+    fun asked(c: Context, voiceName: String?): String? = Speaker.fromTtsName(voiceName, voiceNames(c), packs(c)).takeIf { known(c, it) }
+
     /** Пак голоса по имени — как Speaker.resolve, без SileroData: null — штатная модель. */
     fun packOf(c: Context, name: String): Pack? {
         val i = name.indexOf('/')
@@ -75,9 +81,13 @@ internal object Voices {
     }
 }
 
-/** Один запрос синтеза: текст → звук и подсветка в [Sink]. Создаётся на каждый запрос. */
-class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: ExecutorService, val clock: AudioClock,
-               val gone: () -> Boolean, val stop: () -> Unit) {
+/** Один запрос синтеза: текст → звук и подсветка в [Sink]. Создаётся на каждый запрос, отменяется только своим [cancel]. */
+class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: ExecutorService, val clock: AudioClock) {
+    /** Отменена: клиент ушёл, onStop сервиса или следующий запрос сервиса. Её сегменты, ещё стоящие в пуле, видят это. */
+    @Volatile private var stopped = false
+    fun cancel() { stopped = true }
+    fun gone(): Boolean = stopped
+
     private val models: SileroModels by lazy { SileroModels.shared(context) }
     private val prefs: Prefs by lazy { Prefs(context) }
     private val english: EnglishProxy by lazy { EnglishProxy.shared(context) }
@@ -97,20 +107,21 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         return SpanText.mapped(t, spans)
     }
 
-    /** null — запрос кончился раньше итоговой строки журнала (ошибка, слушатель ушёл, ответ из кэша фраз). */
-    fun run(req: SynthRequest, sink: Sink): SynthStats? {
-        val t0 = System.currentTimeMillis()
+    /** null — запрос кончился раньше итоговой строки журнала (ошибка, слушатель ушёл, ответ из кэша фраз).
+     * [t0] — начало запроса для журнала; [who] — голос запроса (Voices.asked) и вызывающий, уже посчитанные сервисом,
+     * null — считаем здесь. */
+    fun run(req: SynthRequest, sink: Sink, t0: Long = System.currentTimeMillis(), who: Pair<String?, ScreenReaders.Caller?>? = null): SynthStats? {
             // Голос запроса — по именам; models.data и модель — после кэша фраз: готовая фраза звучит сразу, и после
             // перезапуска процесса тоже, пока разбираются данные (~10 с на A32)
-            val asked = Speaker.fromTtsName(req.voiceName, Voices.voiceNames(context), Voices.packs(context)).takeIf { Voices.known(context, it) }
+            val asked = if (who != null) who.first else Voices.asked(context, req.voiceName)
             val wantedName = asked ?: Voices.currentName(context) ?: run {
                 Log.e(SileroModels.TAG, "голосов нет: сборка без модели и без пака"); sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null
             }
-            val caller = ScreenReaders.caller(context, req.callerUid)
+            val caller = if (who != null) who.second else ScreenReaders.caller(context, req.callerUid)
             // профиль по голосу читалки включает сервис до run: он нужен до чтения настроек ниже
             val sr = prefs.sampleRate
-            // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»)
-            val screenReader = caller != null && ScreenReaders.isScreenReader(prefs, caller)
+            // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
+            val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
             caller?.let { prefs.rememberCaller(it) }
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
             val rate = (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
@@ -127,7 +138,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val spoken = spokenText(req.text, lang)
             val reqText = spoken.text
             // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
-            val rules = if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }
+            // плееру fast_start не нужен: следующий кусок он считает заранее сам
+            val rules = if (req.player) baseRules.with("fast_start", false)
+                else if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
             // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка
             if (!screenReader && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))
@@ -139,9 +152,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // непроигранного больше 500 мс), поэтому RTF = синтез / звук показывает, успевает ли телефон.
             val synthMs = java.util.concurrent.atomic.AtomicLong()
             val perf = Perf.snap()
-            if (!sink.start(sr)) { stop(); return null }
+            if (!sink.start(sr)) { cancel(); return null }
             val continuous = System.currentTimeMillis() - clock.lastAudioAt <= LEAD_GAP_MS
-            if (rules.on("lead_in") && !continuous) { val sil = Pcm.silence(sr, LEAD_IN_MS); if (!sink.silence(sil.size)) return null; written += sil.size; (sink as? SileroTtsService.CallbackSink)?.resetFirstAudio() }
+            if (rules.on("lead_in") && !continuous) { val sil = Pcm.silence(sr, LEAD_IN_MS); if (!sink.silence(sil.size)) return null; written += sil.size; sink.leadInDone() }
             // Правило pause_min: пауза между предложениями — не меньше заданной. Тишину, которую модель уже оставила
             // в конце куска, засчитываем и добавляем только остаток; тишину в начале куска после паузы срезаем до
             // LEAD_KEEP_MS — иначе длина паузы гуляла бы вместе с краями звука модели. Реплику с тире не трогаем:
@@ -154,8 +167,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             var trail = 0 // тишина в конце последнего отданного звука, сэмплов
             fun leadCut(pcm: ShortArray) = if (cutNext) (Pcm.silentEdges(pcm).first - keep).coerceAtLeast(0) else 0
             // Короткая фраза уже звучала с теми же голосом, темпом и настройками — отдаём готовый звук.
-            // Сбор имён («Проверка») и прослушивание без словаря идут мимо кэша.
-            val cacheKey = if (reqText.length <= PhraseCache.MAX_TEXT && !noDict && !auditNames)
+            // Сбор имён («Проверка»), прослушивание без словаря и плеер книги идут мимо кэша.
+            val cacheKey = if (!req.player && reqText.length <= PhraseCache.MAX_TEXT && !noDict && !auditNames)
                 listOf(BuildConfig.VERSION_CODE, prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
                     sr, rate, pitch, screenReader, reqText).joinToString("\u0001") else null
             // фразы чтеца — ещё и с диска (правило sr_phrase_disk): переживают перезапуск процесса
@@ -213,7 +226,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun keyOf(t: String) = listOf(prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
                 sr, pitch, askedEnglish, screenReader, t).joinToString("\u0001")
             // запрос экранного чтеца заготовку книги не трогает и ключ не считает: файлы словарей — лишние мс на жест
-            val pre = if (screenReader || queue == null) null else keyOf(reqText).let { reqKey -> synchronized(queue!!.queued) {
+            val pre = if (screenReader || req.player || queue == null) null else keyOf(reqText).let { reqKey -> synchronized(queue!!.queued) {
                 queue!!.prefetch?.takeIf { it.key == reqKey && !it.dead }.also { if (it == null) queue!!.dropPrefetch() else queue!!.prefetch = null }
             } }
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);
@@ -369,7 +382,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 cutNext = false; firstAudio = false
                 return true
             }
-            val canPrefetch = queue != null && !screenReader && !noDict && !auditNames && rules.on("prefetch")
+            val canPrefetch = queue != null && !req.player && !screenReader && !noDict && !auditNames && rules.on("prefetch")
             // Сразу как поставлен последний свой сегмент: пул однопоточный, заготовка считается следом за ним,
             // пока звучат наши. Позже (на последнем сегменте) — уже после emit предпоследнего, то есть почти в конце
             // звука, и длинный первый сегмент следующего куска не успевал (A32, zhora: пауза 3,4 с, 10.10.2026).
@@ -425,8 +438,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             if (recorder != null && cacheKey != null && !gone() && !enFallback && audioMs > 0) phrases.put(cacheKey, recorder.entry(), diskCache)
             audit.flush()
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
-                // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда
-                if (rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs) Perf.describe(context, perf) else "")
+                // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
+                perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs })
     }
 
     /** Готовый сегмент: звук модели Silero с токенами для подсветки или английский кусок от другого

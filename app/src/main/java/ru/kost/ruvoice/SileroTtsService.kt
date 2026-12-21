@@ -222,11 +222,12 @@ class SileroTtsService : TextToSpeechService() {
     private val prefs: Prefs by lazy { Prefs(this) }
     private val handler = Handler(Looper.getMainLooper())
     private val synthPool = Executors.newSingleThreadExecutor()
-    @Volatile private var stopped = false
-    /** Номер запроса: сегмент, посчитанный заранее для прошлого запроса, видит, что его запрос уже не текущий, — даже
-     * когда новый запрос снова сбросил [stopped]. Иначе он занимал бы synthPool (английский — до срока ожидания
-     * движка) и новая фраза чтеца стояла бы за ним в тишине. */
-    @Volatile private var generation = 0
+    /** Задача текущего (или последнего) запроса: onStop приходит с binder-потока и отменяет её. Новый запрос отменяет
+     * прошлую — её сегменты, посчитанные заранее и ещё стоящие в synthPool, видят отмену. Иначе они занимали бы synthPool
+     * (английский — до срока ожидания движка) и новая фраза чтеца стояла бы за ними в тишине. */
+    @Volatile private var current: SynthJob? = null
+    /** Сколько запросов пришло за жизнь сервиса: прогрев не нужен, если фраза уже пришла. */
+    private val requests = java.util.concurrent.atomic.AtomicInteger()
     /** Куски читалок в очереди и заготовка следующего куска. */
     private val queue = ReaderQueue()
     /** uid приложения, чей запрос сейчас в onSynthesizeText: onStop фреймворк зовёт для текущего запроса. */
@@ -316,7 +317,7 @@ class SileroTtsService : TextToSpeechService() {
         models.ensureLoaded(Voices.packOf(this, name))
         dicts.join()
         // фраза уже пришла — она сама и прогреет, а прогревочный forward держал бы модель, пока она ждёт
-        if (generation == 0) currentSpeaker()?.let { v -> synchronized(models) {
+        if (requests.get() == 0) currentSpeaker()?.let { v -> synchronized(models) {
             val seq = v.sym.sequence("прив+ет.")
             models.synthesize(seq, v.id, prefs.sampleRate, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types)
         } }
@@ -343,7 +344,7 @@ class SileroTtsService : TextToSpeechService() {
         if (prefs.idleOn) handler.postDelayed(unload, prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
     }
 
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); stopped = true; synthPool.shutdownNow(); models.release(); english.release(); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); synthPool.shutdownNow(); models.release(); english.release(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage
     // в очереди, его результат выбрасывается), поэтому «голосов нет» (lite без пака) — здесь.
@@ -424,7 +425,7 @@ class SileroTtsService : TextToSpeechService() {
         fun systemLang(c: Context): String? = c.getSystemService(LocaleManager::class.java)?.systemLocales?.get(0)?.language
     }
 
-    override fun onStop() { stopped = true; synchronized(queue.queued) { queue.forgetApp(currentUid) } }
+    override fun onStop() { current?.cancel(); synchronized(queue.queued) { queue.forgetApp(currentUid) } }
 
     // Очередь фреймворка отдаёт следующий кусок только после возврата текущего запроса — за ~0,5 с до конца его звука.
     // Читалка (AlReaderX и др.) ставит следующий кусок через QUEUE_ADD раньше, и через binder мы видим его сразу:
@@ -458,9 +459,9 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     override fun onSynthesizeText(request: SynthesisRequest, callback: SynthesisCallback) {
-        stopped = false
-        val gen = ++generation
-        fun gone() = stopped || gen != generation
+        val job = SynthJob(this, queue, synthPool, clock)
+        current?.cancel(); current = job
+        requests.incrementAndGet()
         currentUid = request.callerUid
         if (queue.prefetcher?.first == request.callerUid) queue.prefetcher = null
         val rawText = request.charSequenceText?.toString().orEmpty()
@@ -475,8 +476,8 @@ class SileroTtsService : TextToSpeechService() {
         val t0 = System.currentTimeMillis()
         firstAudioAt = 0L
         try {
-            // голос и вызывающий — как их считает SynthJob.run
-            val asked = Speaker.fromTtsName(request.voiceName, Voices.voiceNames(this), Voices.packs(this)).takeIf { Voices.known(this, it) }
+            // голос и вызывающий — один раз на запрос, их же получит SynthJob.run: обход каталога паков на каждый жест чтеца
+            val asked = Voices.asked(this, request.voiceName)
             val caller = ScreenReaders.caller(this, request.callerUid)
             // читалка сменила голос на привязанный к профилю — профиль включается до чтения настроек в SynthJob.run.
             // «Прослушать» в самом приложении не в счёт: голос там меняют на вкладке «Голос» (VoiceFragment).
@@ -487,15 +488,14 @@ class SileroTtsService : TextToSpeechService() {
                 val who = caller?.pkg ?: "uid ${request.callerUid}"
                 Profiles(this).followVoice(who, asked)?.let { note("профиль «${it.name}»: $who выбрала голос $asked") }
             }
-            val job = SynthJob(this, queue, synthPool, clock, ::gone, { stopped = true })
             val s = job.run(SynthRequest(request.charSequenceText, request.voiceName, request.language, request.speechRate, request.pitch,
-                request.callerUid, request.params), CallbackSink(callback, ::gone)) ?: return
+                request.callerUid, request.params), CallbackSink(callback, job), t0, asked to caller) ?: return
             val ms = System.currentTimeMillis() - t0
             note("запрос ${s.chars} симв., ${s.segments} сегм., $ms мс" +
                 (if (firstAudioAt > 0) ", первый звук через ${firstAudioAt - t0} мс" else "") + ", звук ${s.audioMs} мс, синтез ${s.synthMs} мс" +
                 (if (s.audioMs > 0) ", RTF %.2f".format(s.synthMs.toDouble() / s.audioMs) else "") +
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда
-                s.perfLine +
+                (s.perf?.let { Perf.describe(this, it) } ?: "") +
                 (if (s.fromPrefetch >= 0) ", из заготовки ${s.fromPrefetch} сегм." else "") +
                 (if (!foreground) ", без foreground" else "") +
                 (if (s.enCount > 0) ", по-английски ${s.enCount} через ${s.enPkg}" else "") +
@@ -510,7 +510,7 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     /** Звук запроса читалке через SynthesisCallback фреймворка. */
-    internal inner class CallbackSink(private val callback: SynthesisCallback, private val gone: () -> Boolean) : Sink {
+    internal inner class CallbackSink(private val callback: SynthesisCallback, private val job: SynthJob) : Sink {
         override fun start(sampleRate: Int) = callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1) == TextToSpeech.SUCCESS
 
         /** false — клиент ушёл (framework вернул не SUCCESS), дальше синтезировать незачем. */
@@ -520,9 +520,9 @@ class SileroTtsService : TextToSpeechService() {
             val bytes = Pcm.toBytes(pcm)
             val max = callback.maxBufferSize
             var off = 0
-            while (off < bytes.size && !gone()) {
+            while (off < bytes.size && !job.gone()) {
                 val n = minOf(max, bytes.size - off)
-                if (callback.audioAvailable(bytes, off, n) != TextToSpeech.SUCCESS) { stopped = true; return false }
+                if (callback.audioAvailable(bytes, off, n) != TextToSpeech.SUCCESS) { job.cancel(); return false }
                 off += n
             }
             clock.lastAudioAt = System.currentTimeMillis()
@@ -538,7 +538,7 @@ class SileroTtsService : TextToSpeechService() {
         override fun done() { callback.done() }
         override fun error(code: Int) { callback.error(code) }
         /** Тишина lead_in не первый звук: «первый звук через» в журнале — от речи. */
-        fun resetFirstAudio() { firstAudioAt = 0L }
+        override fun leadInDone() { firstAudioAt = 0L }
     }
 
     companion object {
