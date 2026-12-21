@@ -30,4 +30,20 @@ class MotionDetectorTest {
         w.add(0, 1f); w.add(100, 1f); w.add(200, 1f)
         assertFalse(w.add(2000, 1f)) // старые вне окна, в окне одно событие
     }
+
+    @Test fun noRetriggerWithinCooldown() {
+        val c = MotionCore(0.75f, window = false)
+        assertFalse(c.feed(floatArrayOf(0f, 0f, 9.8f), 0))
+        assertTrue(c.feed(floatArrayOf(0f, 2f, 9.8f), 100))
+        assertFalse(c.feed(floatArrayOf(0f, 0f, 9.8f), 300)) // всплеск от вибрации
+        assertFalse(c.feed(floatArrayOf(0f, 2f, 9.8f), 1000))
+        assertTrue(c.feed(floatArrayOf(0f, 0f, 9.8f), 1700))
+    }
+
+    @Test fun noRetriggerWithinCooldownWindowMode() {
+        val c = MotionCore(0.75f, window = true)
+        var n = 0
+        for (i in 0..30) if (c.feed(floatArrayOf(0f, if (i % 2 == 0) 0f else 2f, 9.8f), i * 50L)) n++
+        assertEquals(1, n) // 0..1500 мс: одно срабатывание, дальше начало второго окна не набрано
+    }
 }
