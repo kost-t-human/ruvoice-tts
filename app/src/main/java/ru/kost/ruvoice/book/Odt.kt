@@ -12,7 +12,7 @@ internal class Odt(file: File) : HtmlConverter {
     private class St(val parent: String?) {
         var outline: Int? = null; var bold: Boolean? = null; var italic: Boolean? = null; var hidden: Boolean? = null; var vert: Int? = null
     }
-    private val zip = OfficeZip(file); private val out = HtmlWriter()
+    private val zip = OfficeZip(file); private val budget = Budget(); private val out = HtmlWriter(budget)
     private val styles = HashMap<String, St>()              // "семейство имя": имена стилей текста и таблиц совпадают
     private val lists = HashMap<String, HashMap<Int, ListLevel>>()
 
@@ -20,18 +20,16 @@ internal class Odt(file: File) : HtmlConverter {
     override fun close() = zip.close()
 
     override fun convert(): HtmlBook {
-        var secret = false
-        walk("META-INF/manifest.xml", object : XmlWalker() {
-            override fun open(uri: String, name: String, a: Attributes): Boolean { if (name == "encryption-data") secret = true; return true }
-        })
-        if (secret) throw BookError(BookError.Reason.PASSWORD, "odt")
-        walk("styles.xml", Content())
-        val ok = walk("content.xml", Content()) == true
+        // Просто поиск слова: OpenOffice 2 ставил сюда DOCTYPE, а разбор xml его не принимает.
+        val head = ByteArray(1 shl 20); var got = 0
+        zip.open("META-INF/manifest.xml")?.use { i -> while (got < head.size) { val k = i.read(head, got, head.size - got); if (k < 0) break; got += k } }
+        if ("encryption-data" in String(head, 0, got, Charsets.ISO_8859_1)) throw BookError(BookError.Reason.PASSWORD, "odt")
+        val ok = (walk("styles.xml", Content()) != false) and (walk("content.xml", Content()) == true)
         var title = ""; var author = ""; var first = ""; var lang = ""
         walk("meta.xml", object : XmlWalker() {
             val sb = StringBuilder()
             override fun open(uri: String, name: String, a: Attributes): Boolean { sb.setLength(0); return true }
-            override fun text(s: String) { sb.append(s) }
+            override fun text(s: String) { if (sb.length < 1000) sb.append(s) }
             override fun close(uri: String, name: String) { when (name) { "title" -> title = "$sb"; "initial-creator" -> first = "$sb"; "creator" -> author = "$sb"; "language" -> lang = "$sb" } }
         })
         return out.finish(title, first.ifBlank { author }, lang, zip.damaged || !ok)
@@ -45,7 +43,8 @@ internal class Odt(file: File) : HtmlConverter {
         return null
     }
 
-    private class Pa(val style: String?, val level: Int)
+    /** plain - заголовок без номера, restart - с него счет начинается заново. */
+    private class Pa(val style: String?, val level: Int, val plain: Boolean, val restart: Boolean, val start: Int?) { var hidden = false }
     /** depth - сколько абзацев было открыто снаружи: абзацы надписей и сносок внутри пункта номера не получают. */
     private class Lst(val style: String?, val counter: ListCounter, val depth: Int) { var item = false; var start: Int? = null }
     private class Frame { val images = ArrayList<String>(); var title = ""; var desc = "" }
@@ -67,13 +66,15 @@ internal class Odt(file: File) : HtmlConverter {
             when (name) {
                 "p", "h" -> if (uri.endsWith(":text:1.0")) {
                     val s = a.v("style-name"); out.startPara()
-                    paras += Pa(s, if (name == "h") a.v("outline-level")?.toIntOrNull() ?: 1 else find("paragraph", s) { n, x -> x.outline ?: if (n == "Title") 1 else null } ?: 0)
+                    paras += Pa(s, if (name == "h") a.v("outline-level")?.toIntOrNull() ?: 1 else find("paragraph", s) { n, x -> x.outline ?: if (n == "Title") 1 else null } ?: 0,
+                        a.v("is-list-header") == "true", a.v("restart-numbering") == "true", a.v("start-value")?.toIntOrNull())
                 }
+                "hidden-paragraph" -> if (a.v("is-hidden") == "true") paras.lastOrNull()?.hidden = true
                 "span", "a" -> spans += if (name == "span") a.v("style-name") else null
                 "s" -> say(" ")
                 "tab" -> say(" ")
                 "line-break" -> if (!hidden()) out.br()
-                "section" -> if (a.v("display") == "none") return false
+                "section" -> if (a.v("display").let { it == "none" || it == "condition" && a.v("is-hidden") == "true" }) return false
                 "table" -> if (uri.endsWith(":table:1.0")) out.tableStart()
                 "table-row" -> out.rowStart()
                 "table-cell" -> out.cellStart()
@@ -82,18 +83,21 @@ internal class Odt(file: File) : HtmlConverter {
                     val s = a.v("style-name") ?: open.lastOrNull()?.style
                     // Вложенный список ведет номера вместе с внешним, продолжение - вместе с тем, на который указывает.
                     val c = (if (open.isNotEmpty()) open.last().counter else a.v("continue-list")?.let(byId::get) ?: if (a.v("continue-numbering") == "true") s?.let(byStyle::get) else null) ?: ListCounter()
-                    a.v("id")?.let { byId[it] = c }; if (s != null) byStyle[s] = c
+                    a.v("id")?.let { budget.mem(80 + it.length); byId[it] = c }; if (s != null) byStyle[s] = c
                     open += Lst(s, c, paras.size)
                 }
                 "list-item" -> open.lastOrNull()?.let { it.item = true; it.start = a.v("start-value")?.toIntOrNull() }
                 "frame" -> frames += Frame()
-                "image" -> frames.lastOrNull()?.images?.add(a.v("href")?.let { if ("://" in it) "" else it.removePrefix("./") } ?: "")
+                "image" -> frames.lastOrNull()?.let { f -> val href = a.v("href") ?: ""; budget.mem(30 + href.length); f.images += if ("://" in href) "" else href.removePrefix("./") }
                 "title", "desc" -> if (uri.contains(":svg-")) { if (frames.isEmpty()) return false; desc = StringBuilder() }
             }
             return true
         }
 
         private fun styleTag(name: String, a: Attributes) {
+            when (name) {
+                "style", "list-style", "list-level-style-number", "outline-level-style", "list-level-style-bullet", "list-level-style-image" -> budget.mem(60 + (a.v("name")?.length ?: 0) + (a.v("parent-style-name")?.length ?: 0))
+            }
             when (name) {
                 "style", "default-style" -> {
                     family = a.v("family") ?: ""
@@ -128,13 +132,19 @@ internal class Odt(file: File) : HtmlConverter {
             when (name) {
                 "text" -> if (uri.endsWith(":office:1.0")) body = false
                 "p", "h" -> if (uri.endsWith(":text:1.0") && paras.isNotEmpty()) {
-                    val p = paras.removeAt(paras.size - 1); var label = ""; val l = open.lastOrNull()?.takeIf { it.depth == paras.size }; val item = l?.item == true
+                    val p = paras.removeAt(paras.size - 1)
+                    if (p.hidden) { out.dropPara(); return }
+                    var label = ""; val l = open.lastOrNull()?.takeIf { it.depth == paras.size }; val item = l?.item == true
                     if (item) {
                         l!!.item = false; val n = open.size - 1
                         l.start?.let { l.counter.restart(n, it) }
                         val levels = lists[l.style ?: ""]
                         label = l.counter.next(n) { levels?.get(it) }
-                    } else if (name == "h" && l == null) label = outline.next(p.level - 1) { lists[OUTLINE]?.get(it) }
+                    } else if (name == "h" && l == null && !p.plain) {
+                        val levels = lists[OUTLINE]; val n = p.level - 1
+                        if (p.restart || p.start != null) outline.restart(n, p.start ?: levels?.get(n)?.start ?: 1)
+                        label = outline.next(n) { levels?.get(it) }
+                    }
                     out.endPara(p.level, label, item)
                 }
                 "span", "a" -> spans.removeLastOrNull()
@@ -152,7 +162,10 @@ internal class Odt(file: File) : HtmlConverter {
             }
         }
 
-        private fun hidden() = (spans + listOf(null)).any { s -> find("text", s) { _, x -> x.hidden } == true } || find("paragraph", paras.lastOrNull()?.style) { _, x -> x.hidden } == true
+        private fun hidden(): Boolean {
+            budget.work(1 + spans.size)
+            return spans.any { s -> find("text", s) { _, x -> x.hidden } == true } || find("paragraph", paras.lastOrNull()?.style) { _, x -> x.hidden } == true
+        }
 
         private fun say(s: String) {
             if (paras.isEmpty() || hidden()) return
@@ -164,7 +177,7 @@ internal class Odt(file: File) : HtmlConverter {
 
         override fun text(s: String) {
             val d = desc
-            if (d != null) d.append(s) else if (body) say(s)
+            if (d != null) { if (d.length < 2000) d.append(cut(s, 2000)) } else if (body) say(s)
         }
     }
     private companion object {

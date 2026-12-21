@@ -18,21 +18,46 @@ import java.util.zip.ZipInputStream
 internal class OfficeLimit : RuntimeException("предел размера книги")
 
 /**
+ * Расход на одну книгу, общий для разборщика и [HtmlWriter]. [mem] - память в знаках по два байта: текст, разметка, ключи, описания,
+ * номера, ячейки, стили. "Война и мир" это 3 млн, больше предела не помещается в память слабого телефона. [work] - шаги, которые
+ * файл может заставить повторять: скрытый текст, куски, вложенность. Кончилось то или другое - [OfficeLimit].
+ */
+internal class Budget(private var memory: Long = 24_000_000, private var steps: Long = 200_000_000) {
+    fun mem(n: Int) { memory -= n; if (memory < 0) throw OfficeLimit() }
+    fun work(n: Int) { steps -= n; if (steps < 0) throw OfficeLimit() }
+}
+
+/** Подписи, описания и имена длиннее нескольких сотен знаков - это порча или вредный файл. */
+internal fun cut(s: String, n: Int): String = if (s.length <= n) s else s.substring(0, if (s[n - 1].isHighSurrogate()) n - 1 else n)
+
+/** Поля документа: идет ли сейчас код хоть одного открытого поля. Ответ и каждое действие не зависят от числа открытых. */
+internal class Fields(private val budget: Budget) {
+    private val codes = ArrayList<Int>(); private var depth = 0   // глубина полей, где еще идет код
+    val inCode get() = codes.isNotEmpty()
+    fun begin() { budget.mem(10); codes += depth++ }
+    fun separate() { if (inCode && codes.last() == depth - 1) codes.removeAt(codes.size - 1) }
+    fun end() { separate(); if (depth > 0) depth-- }
+    /** Код поля не длиннее абзаца, иначе оборванное поле съест книгу. */
+    fun paraEnd() = codes.clear()
+}
+
+/**
  * Собирает html из абзацев. Картинка, сноска и надпись стоят там, где встретились; абзацы надписи (текст внутри фигуры) идут после
  * абзаца, к которому она привязана. Незакрытые ячейки, сноски и абзацы обрезанного файла закрывает [finish].
  */
-internal class HtmlWriter(private val limit: Int = MAX) {
+internal class HtmlWriter(private val budget: Budget) {
     companion object {
         const val BOLD = 1; const val ITALIC = 2; const val SUP = 4; const val SUB = 8
-        /** Знаков текста: "Война и мир" это 3 млн. Больше не помещается в память слабого телефона. */
-        const val MAX = 24_000_000
         private const val HEAD = "<html><body>"
+        private const val LABEL = 200; private const val ALT = 500
+        /** Место абзаца в памяти, пока он ждет в ячейке, сноске или надписи. */
+        private const val BLOCK = 40
         private const val CELL_TEXT = 400
         private val styles = listOf(BOLD to "strong", ITALIC to "em", SUP to "sup", SUB to "sub")
         // Имя файла или номер вместо описания: "C:\Рис\карта.jpg", "Рисунок 3", "Picture 2", "Объект1".
         private val fileAlt = Regex("[^\n]*\\.(jpe?g|png|gif|webp|svg|bmp|wmf|emf|tiff?)", RegexOption.IGNORE_CASE)
         private val stubAlt = Regex("(рис|рисунок|картинка|изображение|объект|графический объект|image|img|picture|pic|graphics?|figure|object|frame)[ _.-]?\\d*", RegexOption.IGNORE_CASE)
-        private val autoAlt = Regex("\\s*(Автоматически созданное описание|Description automatically generated|AI-generated content may be incorrect\\.?|Контент, созданный искусственным интеллектом, может быть неверным\\.?)\\s*$")
+        private val autoAlt = Regex("(Автоматически созданное описание|Description automatically generated|AI-generated content may be incorrect\\.?|Контент, созданный искусственным интеллектом, может быть неверным\\.?)\\s*$")
     }
     /** BOX - абзац в абзаце, TABLE_BOX - таблица в абзаце, SHAPE - явная надпись: их текст встает после внешнего абзаца. */
     private enum class Kind { MAIN, BOX, TABLE_BOX, SHAPE, CELL, NOTE }
@@ -44,7 +69,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         var len = 0; var objs = 0; var style = 0; var open = false; var table: Table? = null
     }
 
-    private val out = StringBuilder(HEAD); private var inList = false; private var total = 0
+    private val out = StringBuilder(HEAD); private var inList = false
     private val flows = arrayListOf(Flow(Kind.MAIN))
     private val f get() = flows.last()
     private val noteIds = LinkedHashMap<String, String>(); private val noteHtml = HashMap<String, String>()
@@ -59,12 +84,12 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
     /** Мягкий перенос и невидимые знаки выбрасываются, неразрывный дефис становится обычным. */
     fun text(s: String, style: Int = 0) {
-        val f = f; count(s.length)
-        if (s.isNotBlank()) restyle(style)
+        val f = f; budget.mem(s.length)
+        if (style != f.style && s.isNotBlank()) { budget.mem(20); restyle(style) }
         for (c in s) when {
-            c == '&' -> { f.cur.append("&amp;"); f.len++ }
-            c == '<' -> { f.cur.append("&lt;"); f.len++ }
-            c == '>' -> { f.cur.append("&gt;"); f.len++ }
+            c == '&' -> { budget.mem(4); f.cur.append("&amp;"); f.len++ }
+            c == '<' -> { budget.mem(3); f.cur.append("&lt;"); f.len++ }
+            c == '>' -> { budget.mem(3); f.cur.append("&gt;"); f.len++ }
             c == '\u2011' -> { f.cur.append('-'); f.len++ }
             c == '\u00AD' || c == '\uFEFF' || c in '\u200B'..'\u200D' || c >= '\uFFFE' -> {}
             c < ' ' || c in '\u007F'..'\u009F' -> if (c == '\t' || c == '\n' || c == '\r') { if (f.len + f.objs > 0) f.cur.append(' ') }
@@ -84,28 +109,34 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         f.style = s
     }
 
-    fun br() { count(1); if (f.len + f.objs > 0) f.cur.append("<br/>") }
+    fun br() { budget.mem(5); if (f.len + f.objs > 0) f.cur.append("<br/>") }
 
     /** key "" - картинка есть, показать нечего. alt null - описания нет, "" - украшение. */
     fun img(key: String, alt: String?) {
-        restyle(0); f.objs++; count(20)
+        // Приписка редактора стоит в конце, поэтому сначала снимается она, потом режется длина.
+        val a = alt?.let { cut(cut(it, ALT * 4).replace(autoAlt, "").trim(), ALT) }
+        budget.mem(30 + key.length + (a?.length ?: 0)); restyle(0); f.objs++
         f.cur.append("<img src=\"").append(attr(key)).append('"')
-        val a = alt?.replace(autoAlt, "")?.trim()
-        if (a != null && (a.isEmpty() && alt.isEmpty() || a.isNotEmpty() && !fileAlt.matches(a) && !stubAlt.matches(a))) f.cur.append(" alt=\"").append(attr(a)).append('"')
+        if (a != null && (alt == "" || a.isNotEmpty() && !fileAlt.matches(a) && !stubAlt.matches(a))) f.cur.append(" alt=\"").append(attr(a)).append('"')
         f.cur.append("/>")
     }
 
     /** Конец абзаца. level 1..9 - заголовок; label - номер пункта; item - пункт списка. Пустой абзац пропадает. */
     fun endPara(level: Int = 0, label: String = "", item: Boolean = false) {
-        closePara(level, label, item)
+        val l = cut(label.trim(), LABEL)
+        if (f.len + f.objs > 0) budget.mem(l.length + if (flows.size > 1) BLOCK else 10)
+        closePara(level, l, item)
         if (f.kind == Kind.BOX) attach(pop())
     }
+
+    /** Абзац, который оказался скрытым, вместе с его надписями. */
+    fun dropPara() { f.cur.setLength(0); f.len = 0; f.objs = 0; f.style = 0; f.after.clear(); endPara() }
 
     private fun closePara(level: Int = 0, label: String = "", item: Boolean = false) {
         val f = f; restyle(0)
         if (f.len + f.objs > 0) {
             val tag = if (level > 0 && f.len > 0) "h${minOf(level, 6)}" else if (item) "li" else "p"
-            val l = if (label.isBlank() || f.len == 0) "" else esc(label.trim()) + " "
+            val l = if (label.isEmpty() || f.len == 0) "" else esc(label) + " "
             add(Block(tag, l + f.cur, f.len + l.length))
         }
         f.cur.setLength(0); f.len = 0; f.objs = 0; f.open = false
@@ -115,7 +146,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
     /** Абзац кончился, а текст продолжается в следующем (буквица в рамке, удаленный знак абзаца). */
     fun joinPara() { f.open = false }
 
-    fun hr() { if (f.len + f.objs == 0) add(Block("", "<hr/>", 0)) }
+    fun hr() { budget.mem(BLOCK); if (f.len + f.objs == 0) add(Block("", "<hr/>", 0)) }
 
     // ---------- надписи ----------
 
@@ -131,7 +162,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         f.table = Table()
     }
     fun rowStart() { f.table?.row = ArrayList() }
-    fun cellStart() { if (f.table != null) { if (f.table?.row == null) rowStart(); push(Kind.CELL) } }
+    fun cellStart() { if (f.table != null) { budget.mem(16); if (f.table?.row == null) rowStart(); push(Kind.CELL) } }
     fun cellEnd() = end(Kind.CELL)
 
     fun rowEnd() {
@@ -160,24 +191,27 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
     /** Метка сноски [key]; номер свой у сносок и у концевых. */
     fun noteRef(key: String, end: Boolean = false, label: String? = null) {
-        val id = noteIds.getOrPut(key) { if (end) "e${++ends}" else "n${++feet}" }
-        restyle(0); count(40); f.objs++
+        budget.mem(150); val id = noteIds.getOrPut(key) { if (end) "e${++ends}" else "n${++feet}" }
+        restyle(0); f.objs++
         f.cur.append("<a epub:type=\"noteref\" href=\"#").append(id).append("\">").append(esc(label?.trim()?.ifEmpty { null } ?: id.substring(1))).append("</a>")
     }
-    fun noteStart(key: String) = push(Kind.NOTE, key)
+    fun noteStart(key: String) { budget.mem(BLOCK + key.length); push(Kind.NOTE, key) }
     fun noteEnd() = end(Kind.NOTE)
     fun hasNote(key: String) = key in noteHtml
 
     // ---------- вывод ----------
 
+    /** Часть документа кончилась (или оборвалась): все открытое в ней закрывается, следующая пишется с чистого места. */
+    fun closeAll() = unwind(Kind.MAIN)
+
     private var done = false
     fun finish(title: String, author: String, lang: String, damaged: Boolean): HtmlBook {
         check(!done) { "convert() зовется один раз" }; done = true   // второй проход дописал бы книгу еще раз
-        unwind(Kind.MAIN)
+        closeAll()
         list(false)
         if (out.length == HEAD.length) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         for ((key, id) in noteIds) out.append("<aside epub:type=\"footnote\" id=\"").append(id).append("\">").append(noteHtml[key] ?: "").append("</aside>\n")
-        return HtmlBook(out.append("</body></html>").toString(), title.trim(), author.trim(), lang.trim().substringBefore('-').lowercase(), damaged = damaged)
+        return HtmlBook(out.append("</body></html>").toString(), cut(title.trim(), ALT), cut(author.trim(), ALT), cut(lang.trim(), 20).substringBefore('-').lowercase(), damaged = damaged)
     }
 
     private fun push(k: Kind, key: String = "") { if (flows.size > 200) throw OfficeLimit(); flows += Flow(k, key) }
@@ -201,8 +235,6 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         }
     }
 
-    private fun count(n: Int) { total += n; if (total > limit) throw OfficeLimit() }
-
     private fun add(b: Block) {
         if (flows.size > 1) { f.blocks += b; return }
         list(b.tag == "li"); wrap(b, out)
@@ -220,7 +252,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
 /** Уровень списка: fmt как в docx (decimal, lowerLetter, russianLower, bullet...), text - образец "%1.%2)".
  *  after - сколько верхних уровней сбрасывают счет этого: null все, 0 ни один. */
-internal class ListLevel(val start: Int, val fmt: String, val text: String, val legal: Boolean = false, val after: Int? = null)
+internal class ListLevel(val start: Int, val fmt: String, text: String, val legal: Boolean = false, val after: Int? = null) { val text = cut(text, 200) }
 
 /** Счетчики одного списка. */
 internal class ListCounter {
@@ -295,11 +327,31 @@ internal abstract class XmlWalker : DefaultHandler2() {
         val r = javax.xml.parsers.SAXParserFactory.newInstance().apply { isNamespaceAware = true }.newSAXParser().xmlReader
         r.contentHandler = this; r.entityResolver = this; r.errorHandler = this
         r.setProperty("http://xml.org/sax/properties/lexical-handler", this)
-        input.use { r.parse(InputSource(it)) }
+        input.use { r.parse(InputSource(TokenLimit(it))) }
         true
     } catch (e: SAXException) { false } catch (e: IOException) { false } catch (e: OfficeLimit) { false }
 
     override fun fatalError(e: org.xml.sax.SAXParseException) = throw e
+
+    /** Тег с атрибутами, примечание и команду разборщик xml держит в памяти целиком. Больше 8 МБ без нового "<" - дальше не читаем. */
+    private class TokenLimit(i: InputStream) : java.io.FilterInputStream(i) {
+        private var run = 0; private var last = 0; private var till = 0   // till - чем кончится примечание или команда: "<" внутри них не в счет
+        override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 1) -1 else b[0].toInt() and 255 }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (run > 8 shl 20) return -1
+            val n = `in`.read(b, off, len)
+            for (i in off until off + n) {
+                val c = b[i].toInt(); run++
+                if (c == 0) continue   // UTF-16
+                last = last shl 8 or (c and 255)
+                if (till != 0) { if (last and (if (till == 0x3F3E) 0xFFFF else 0xFFFFFF) == till) till = 0 }
+                else if (c == '<'.code) run = 0
+                else if (last == 0x3C212D2D) { till = 0x2D2D3E; last = 0 }   // <!--  -->
+                else if (last and 0xFFFF == 0x3C3F) { till = 0x3F3E; last = 0 }   // <?  ?>
+            }
+            return n
+        }
+    }
 }
 
 /** Атрибут по имени без префикса. */
@@ -309,11 +361,11 @@ internal fun Attributes.v(name: String): String? { for (i in 0 until length) if 
 
 /** Записи docx и odt. Обрезанный архив (нет оглавления в конце) читается подряд; оборванная запись отдает начало. */
 internal class OfficeZip(private val file: File) : Closeable {
-    companion object { const val MAX_PART = 300L shl 20; const val MAX_IMAGE = 64 shl 20 }
+    companion object { const val MAX_PART = 300L shl 20; const val MAX_IMAGE = 64 shl 20; private const val MAX_NAMES = 100_000 }
     /** Что то прочиталось не до конца. */
     var damaged = false; private set
     private val zip: ZipFile? = try { ZipFile(file) } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
-    private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
+    private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.take(MAX_NAMES)?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
     private fun norm(n: String) = Book.normalize(n.trimEnd('\u0000').replace('\\', '/')).lowercase()
 
     init { if (zip == null) damaged = true }
@@ -326,13 +378,29 @@ internal class OfficeZip(private val file: File) : Closeable {
     }
 
     private fun find(n: String): InputStream? = try {
-        if (zip != null) names[n]?.let { zip.getInputStream(zip.getEntry(it)) }
-        else ZipInputStream(file.inputStream().buffered()).let { z ->
-            var hit = false
-            try { while (!hit) hit = norm((z.nextEntry ?: break).name) == n } catch (e: IOException) {} catch (e: IllegalArgumentException) {}
-            if (hit) z else { z.close(); null }
-        }
+        if (zip != null) names[n]?.let { zip.getInputStream(zip.getEntry(it)) } else scan(n)
     } catch (e: IOException) { damaged = true; null }
+
+    private var scanned: Set<String>? = null   // имена обрезанного архива, если он уже пройден до конца
+    private var scanLeft = 1L shl 30           // сколько еще можно распаковать, пропуская чужие записи
+    /** Поиск записи подряд. Пропущенное тоже распаковывается, поэтому у пропуска свой предел: на один проход и на все вместе. */
+    private fun scan(n: String): InputStream? {
+        if (scanned?.contains(n) == false) return null
+        val z = ZipInputStream(file.inputStream().buffered()); val seen = HashSet<String>(); val buf = ByteArray(1 shl 16)
+        var left = minOf(MAX_PART, scanLeft)
+        try {
+            while (seen.size < MAX_NAMES) {
+                val name = norm((z.nextEntry ?: break).name)
+                if (name == n) return z
+                seen += name
+                while (true) {
+                    val k = z.read(buf); if (k < 0) break
+                    left -= k; scanLeft -= k; if (left < 0) { z.close(); return null }
+                }
+            }
+        } catch (e: IOException) {} catch (e: IllegalArgumentException) {}
+        scanned = seen; z.close(); return null
+    }
 
     private fun decode(s: String) = runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
 
@@ -356,20 +424,27 @@ internal class OfficeZip(private val file: File) : Closeable {
     }
 }
 
-/** Путь в архиве как значение src: разборщик epub раскодирует проценты сам. */
-internal fun srcKey(path: String): String = buildString {
+/** Путь в архиве как значение src: разборщик epub раскодирует проценты сам. Путей длиннее 1000 знаков не бывает. */
+internal fun srcKey(path: String): String = if (path.length > 1000) "" else buildString {
     for (c in path) if (c in "%+&\"'<>#") append('%').append("%02X".format(c.code)) else append(c)
 }
 
 // ---------- картинки ----------
+
+/** Байты одной картинки. Предел проверяется до каждой записи, поэтому он общий для всех кусков, из которых картинка собрана. */
+internal class ImageBytes : java.io.ByteArrayOutputStream() {
+    override fun write(b: Int) { room(1); super.write(b) }
+    override fun write(b: ByteArray, off: Int, len: Int) { room(len); super.write(b, off, len) }
+    private fun room(n: Int) { if (n > OfficeZip.MAX_IMAGE - count) throw OfficeLimit() }
+}
 
 /** Читает картинку, если по первым байтам это тип, который умеет BitmapFactory. */
 internal fun readImage(i: InputStream): ByteArray? {
     val head = ByteArray(12); var n = 0
     while (n < head.size) { val k = i.read(head, n, head.size - n); if (k < 0) break; n += k }
     if (n < head.size || !isImage(head, 0)) return null
-    val out = java.io.ByteArrayOutputStream(); out.write(head); val buf = ByteArray(1 shl 16)
-    while (true) { val k = i.read(buf); if (k < 0) break; out.write(buf, 0, k); if (out.size() > OfficeZip.MAX_IMAGE) return null }
+    val out = ImageBytes(); out.write(head, 0, n); val buf = ByteArray(1 shl 16)
+    try { while (true) { val k = i.read(buf); if (k < 0) break; out.write(buf, 0, k) } } catch (e: OfficeLimit) { return null }
     return out.toByteArray()
 }
 

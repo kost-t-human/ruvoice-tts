@@ -13,7 +13,7 @@ internal class Doc(private val file: File) : HtmlConverter {
     private val cfb: Cfb? = if (Cfb.isCfb(file)) Cfb(file) else null
     private var word: Cfb.Stream? = null; private var table: Cfb.Stream? = null
     private val data: Cfb.Stream? by lazy { cfb?.stream("Data") }
-    private val out = HtmlWriter()
+    private val budget = Budget(); private val out = HtmlWriter(budget)
     private var fib = ByteArray(0)
 
     override fun close() { cfb?.close() }

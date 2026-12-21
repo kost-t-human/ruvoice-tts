@@ -135,6 +135,24 @@ class OfficeTest {
             docx(p("До") + table(table(p("Глава", "<w:outlineLvl w:val=\"1\"/>") + p("текст"))) + p("После")))
     }
 
+    /** Сломан файл сносок: тело цело, книга помечена. Пустая книга при этом DAMAGED, а не EMPTY. */
+    @Test fun docxBrokenFootnotes() {
+        val notes = "<w:footnotes $w><w:footnote w:id=\"2\">${p("Целая")}</w:footnote><w:footnote w:id=\"3\"><w:p><w:r><w:t>Обор\u0001"
+        fun ref(id: Int) = "<w:r><w:footnoteReference w:id=\"$id\"/></w:r>"
+        val f = docxFile("<w:p><w:r><w:t>Раз</w:t></w:r>${ref(2)}</w:p>" + p("Два"), "word/footnotes.xml" to notes)
+        Docx(f).use { val b = it.convert(); assertTrue(b.damaged)
+            assertEquals("<p>Раз<a epub:type=\"noteref\" href=\"#n1\">1</a></p>\n<p>Два</p>\n<aside epub:type=\"footnote\" id=\"n1\"><p>Целая</p>\n</aside>", body(b)) }
+        assertEquals(BookError.Reason.DAMAGED, reason { Docx(docxFile("<w:p/>", "word/footnotes.xml" to notes)) })
+    }
+
+    /** Своя метка сноски стоит в тексте следом; если это значок (w:sym), следующее короткое слово остается. */
+    @Test fun docxOwnNoteMark() {
+        val notes = "<w:footnotes $w><w:footnote w:id=\"2\">${p("Сноска")}</w:footnote></w:footnotes>"
+        fun body(mark: String) = docx("<w:p><w:r><w:t>Раз</w:t></w:r><w:r><w:footnoteReference w:customMarkFollows=\"1\" w:id=\"2\"/>$mark</w:r><w:r><w:t xml:space=\"preserve\"> и </w:t></w:r><w:r><w:t>два</w:t></w:r></w:p>", "word/footnotes.xml" to notes)
+        val want = "<p>Раз<a epub:type=\"noteref\" href=\"#n1\">*</a> и два</p>\n<aside epub:type=\"footnote\" id=\"n1\"><p>Сноска</p>\n</aside>"
+        assertEquals(want, body("<w:t>*</w:t>")); assertEquals(want, body("<w:sym w:font=\"Symbol\" w:char=\"F02A\"/>"))
+    }
+
     @Test fun docxErrors() {
         assertEquals(BookError.Reason.PASSWORD, reason { Docx(res("ru-pass.docx")) })
         assertEquals(BookError.Reason.DAMAGED, reason { Docx(tmp(ByteArray(5000) { 7 })) })
@@ -211,8 +229,23 @@ class OfficeTest {
                 "<draw:frame><draw:image xlink:href=\"http://x/a.png\"/></draw:frame>", auto, "", "Pictures/a.png" to png, "Pictures/a.svg" to "<svg/>"))
     }
 
+    /** Введение без номера, главы с перезапуском счета. */
+    @Test fun odtHeadingWithoutNumberAndRestart() {
+        val styles = "<text:outline-style><text:outline-level-style text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/></text:outline-style>"
+        fun h(t: String, x: String = "") = "<text:h text:outline-level=\"1\" $x>$t</text:h>"
+        assertEquals("<h1>Введение</h1>\n<h1>1. Раз</h1>\n<h1>2. Два</h1>\n<h1>1. Снова</h1>\n<h1>7. Семь</h1>",
+            odt(h("Введение", "text:is-list-header=\"true\"") + h("Раз") + h("Два") + h("Снова", "text:restart-numbering=\"true\"") + h("Семь", "text:restart-numbering=\"true\" text:start-value=\"7\""), "", styles))
+    }
+
+    @Test fun odtHiddenByCondition() = assertEquals("<p>Видно</p>\n<p>Раздел виден</p>\n<p>Абзац виден</p>", odt(
+        "<text:p>Видно</text:p><text:section text:display=\"condition\" text:condition=\"ooow:x\" text:is-hidden=\"true\"><text:p>скрытый раздел</text:p></text:section>" +
+            "<text:section text:display=\"condition\" text:condition=\"ooow:x\"><text:p>Раздел виден</text:p></text:section>" +
+            "<text:p>скрытый абзац<text:hidden-paragraph text:condition=\"ooow:x\" text:is-hidden=\"true\"/> хвост</text:p><text:p>Абзац виден<text:hidden-paragraph text:is-hidden=\"false\"/></text:p>"))
+
     @Test fun odtErrors() {
         assertEquals(BookError.Reason.PASSWORD, reason { Odt(res("ru-pass.odt")) })
+        // OpenOffice 2 ставил в manifest.xml DOCTYPE.
+        assertEquals(BookError.Reason.PASSWORD, reason { Odt(zip("META-INF/manifest.xml" to "<?xml version=\"1.0\"?><!DOCTYPE manifest:manifest PUBLIC \"-//OpenOffice.org//DTD Manifest 1.0//EN\" \"Manifest.dtd\"><manifest:manifest xmlns:manifest=\"m\"><manifest:file-entry><manifest:encryption-data/></manifest:file-entry></manifest:manifest>", "content.xml" to ByteArray(500) { it.toByte() })) })
         assertEquals(BookError.Reason.DAMAGED, reason { Odt(tmp("текст".toByteArray())) })
         val whole = res("ru.odt").readBytes()
         assertEquals(BookError.Reason.DAMAGED, reason { Odt(tmp(whole.copyOf(300))) })
@@ -244,6 +277,22 @@ class OfficeTest {
             "{\\stylesheet{\\ql Normal;}{\\s2\\b heading 2;}{\\s5 Title;}{\\*\\cs10 Default;}}{\\info{\\title T}}{\\header КОЛОНТИТУЛ\\par}{\\*\\generator Word;}" +
                 "\\pard\\s5 Книга\\par\\pard\\s2 Два\\par\\pard\\outlinelevel0 Прямо\\par{\\listtext\\pard\\plain 1.1.\\tab}\\pard\\ls1 Пункт\\par{\\listtext\\f2\\'b7\\tab}Точка\\par" +
                 "\\pard Поле {\\field{\\*\\fldinst PAGEREF x}{\\fldrslt 5}}{\\v скрыто}{\\deleted удалено}{\\*\\annotation прим} и {\\b жирно}\\par"))
+    }
+
+    /** Старый WordPad: язык стоит после таблицы шрифтов, кодировка шрифтов не указана. */
+    @Test fun rtfLanguageAfterFonts() = assertEquals("<p>Привет</p>", rtf("{\\fonttbl{\\f0\\fnil MS Sans Serif;}{\\f3\\fnil Times New Roman;}}{\\colortbl;}\\deflang1049\\pard\\f3 \\'cf\\'f0\\'e8\\'e2\\'e5\\'f2\\par", "\\ansi\\deff0"))
+
+    /** Маркеры Word: "o" шрифтом Courier New и буквы Wingdings - это точки, "a)" и "1" - номера. */
+    @Test fun rtfBulletsAreNotLetters() = assertEquals("<ul><li>Раз</li>\n<li>Два</li>\n<li>Три</li>\n<li>o) Четыре</li>\n<li>1 Пять</li>\n</ul>", rtf(
+        "{\\listtext\\f1 o\\tab}Раз\\par{\\listtext\\f2 v\\tab}Два\\par{\\listtext\\f2\\u113 q\\tab}Три\\par{\\listtext o)\\tab}Четыре\\par{\\listtext 1\\tab}Пять\\par"))
+
+    @Test fun rtfSmallThings() {
+        assertEquals("<p>А</p>", rtf("{\r\n\\*\\generator Word;}А"))
+        assertEquals("<p>А — Б</p>\n<p>В</p>", rtf("А \\u8212\\emdash  Б\\par В"))
+        assertEquals("<p>А ж</p>\n<p>Б</p>", rtf("А \\u1078\\par Б"))   // после \\u без замены идет настоящая команда
+        fun shape(x: String) = "{\\shp{\\*\\shpinst $x{\\shptxt\\pard Надпись\\par}}}"
+        assertEquals("<p>А Б</p>", rtf("А {\\v ${shape("")}}Б\\par")); assertEquals("<p>А Б</p>", rtf("А ${shape("{\\sp{\\sn fHidden}{\\sv 1}}")}Б\\par"))
+        assertEquals("<p>А Б</p>\n<p>Надпись</p>", rtf("А ${shape("")}Б\\par"))
     }
 
     @Test fun rtfTable() = assertEquals("<p>До</p>\n<table><tr><td>а</td><td>б<br/>в</td></tr><tr><td></td><td>г</td></tr></table>\n<p>После</p>", rtf(

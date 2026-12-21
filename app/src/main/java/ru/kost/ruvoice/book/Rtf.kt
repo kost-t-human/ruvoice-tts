@@ -29,11 +29,12 @@ internal class Rtf(private val file: File) : HtmlConverter {
     private class Place { var table = false; var cell = false; var row = false; var label = ""; var item = false }
     private class Shape { var alt: String? = null; var pic: String? = null; var hidden = false }
 
-    private var out = HtmlWriter()
+    private val budget = Budget(); private val out = HtmlWriter(budget)
     private var st = St(); private val stack = ArrayList<St>(); private var over = 0
     private var at = Place(); private val places = ArrayList<Place>(); private val shapes = ArrayList<Shape>()
     private val fonts = HashMap<Int, Int>(); private var fontDef = 0; private var deff = 0; private var ansi: Int? = null; private var lang = 0
     private val heads = HashMap<Int, Int>()
+    private var fresh = -1L   // место, до которого в группе еще ничего не было, кроме переводов строк
     private val bytes = ByteArrayOutputStream(); private val cap = StringBuilder(); private var skip = 0; private var propName = ""
     private var title = ""; private var author = ""
 
@@ -46,8 +47,8 @@ internal class Rtf(private val file: File) : HtmlConverter {
             val from = s.pos - 1
             if (b != '{'.code || !s.match("\\rt")) throw BookError(BookError.Reason.DAMAGED, "rtf")
             s.seek(from)
-            try { run(s) } catch (e: OfficeLimit) { damaged = true }
-            flush(); if (stack.isNotEmpty()) damaged = true
+            try { run(s); flush() } catch (e: OfficeLimit) { damaged = true }
+            if (stack.isNotEmpty()) damaged = true
         }
         return out.finish(title, author, "", damaged)
     }
@@ -57,11 +58,11 @@ internal class Rtf(private val file: File) : HtmlConverter {
             val b = s.read()
             when (b) {
                 -1 -> return
-                '{'.code -> { flush(); skip = 0; if (stack.size < 1000) { stack += st; st = st.copy(s.pos - 1); if (st.dest == Dest.STYLES) cap.setLength(0) } else over++ }
+                '{'.code -> { flush(); skip = 0; fresh = s.pos; if (stack.size < 1000) { stack += st; st = st.copy(s.pos - 1); if (st.dest == Dest.STYLES) cap.setLength(0) } else over++ }
                 '}'.code -> { flush(); skip = 0; if (over > 0) over-- else groupEnd()
                     if (stack.isEmpty() && !s.ahead("\\par")) return }
                 '\\'.code -> control(s)
-                13, 10, 0 -> {}
+                13, 10, 0 -> if (fresh == s.pos - 1) fresh++
                 9 -> { flush(); put(" ") }
                 else -> char(b)
             }
@@ -73,7 +74,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
         if (e.dest == Dest.STYLES && cap.isNotBlank()) {
             val n = cap.toString().substringBefore(';').trim().lowercase()
             val l = e.outline?.let { if (it in 0..8) it + 1 else 0 } ?: headRe.matchEntire(n)?.let { it.groupValues[1].toInt() } ?: if (n == "title" || n == "название") 1 else 0
-            heads.getOrPut(e.style) { l }; cap.setLength(0)
+            budget.mem(40); heads.getOrPut(e.style) { l }; cap.setLength(0)
         }
         // Лишняя скобка в середине файла не повод бросать остаток книги (в run: если дальше есть абзацы, чтение идет дальше).
         if (stack.isNotEmpty()) st = stack.removeAt(stack.size - 1) else { e.end = null; e.dest = Dest.TEXT }
@@ -99,6 +100,8 @@ internal class Rtf(private val file: File) : HtmlConverter {
         flush()
         val w = s.word(c)
         if (w == "u") { if (s.num != null) unicode(s.num!!); return }
+        // Заменой после \u бывает и слово, например \u8212\emdash. Остальные слова - уже настоящие команды: замену писали не все.
+        if (skip > 0 && w in signs) { skip--; return }
         skip = 0
         if (w == "bin") { s.seek(minOf(s.pos + maxOf(0, s.num ?: 0), s.size)); return }
         if (st.dest != Dest.SKIP) word(w, s.num, s)
@@ -106,7 +109,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
 
     /** {\*\слово: незнакомое слово значит пропустить группу целиком. */
     private fun star(s: Src) {
-        flush(); val first = st.start == s.pos - 3   // не в начале группы звездочка ничего не значит
+        flush(); val first = fresh == s.pos - 2   // не в начале группы звездочка ничего не значит
         var c = s.read(); while (c == 13 || c == 10 || c == 32) c = s.read()
         if (c != '\\'.code) { if (c >= 0) s.seek(s.pos - 1); return }
         val w = s.word(s.read()); val n = s.num
@@ -142,7 +145,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
             "dropcapli" -> st.drop = (n ?: 0) > 0
             "ls" -> st.list = (n ?: 0) > 0
             "f" -> if (st.dest == Dest.FONTS) fontDef = n ?: 0 else st.font = n ?: 0
-            "fcharset" -> if (st.dest == Dest.FONTS) fonts[fontDef] = n ?: 0
+            "fcharset" -> if (st.dest == Dest.FONTS) { budget.mem(40); fonts[fontDef] = n ?: 0 }
             "deff" -> deff = n ?: 0
             "deflang" -> lang = n ?: 0
             "ansicpg" -> ansi = n
@@ -164,7 +167,11 @@ internal class Rtf(private val file: File) : HtmlConverter {
                 st.dest = if (w == "title") Dest.TITLE else Dest.AUTHOR; cap.setLength(0)
                 st.end = { if (w == "title") title = "$cap" else author = "$cap"; cap.setLength(0) }
             }
-            "listtext", "pntext" -> if (st.dest == Dest.TEXT) { st.dest = Dest.LABEL; cap.setLength(0); st.end = { at.item = true; at.label = cap.toString().takeIf { it.any(Char::isLetterOrDigit) } ?: ""; cap.setLength(0) } }
+            "listtext", "pntext" -> if (st.dest == Dest.TEXT) {
+                // Маркер второго уровня в Word - буква "o" шрифтом Courier New. Номер "o" без скобки или точки почти не встречается.
+                st.dest = Dest.LABEL; cap.setLength(0)
+                st.end = { at.item = true; at.label = cap.toString().takeIf { it.any(Char::isLetterOrDigit) && it.trim() != "o" } ?: ""; cap.setLength(0) }
+            }
             "footnote" -> if (st.dest == Dest.TEXT) { if (live()) note(s.match("\\ftnalt")) else st.dest = Dest.SKIP }
             "pict" -> pict()
             "shp", "shpgrp" -> st.dest = Dest.SHAPE
@@ -172,7 +179,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
                 st.dest = Dest.SHAPE; val sh = Shape(); shapes += sh; val show = live()
                 st.end = { shapes.remove(sh); if (sh.pic != null && !sh.hidden && show) { place(); out.img(sh.pic!!, sh.alt) } }
             }
-            "shptxt" -> if (st.dest == Dest.SHAPE) {
+            "shptxt" -> if (st.dest == Dest.SHAPE) if (!live() || shapes.lastOrNull()?.hidden == true) st.dest = Dest.SKIP else {
                 st.dest = Dest.TEXT; st.plain(); st.pard(); places += at; at = Place(); out.boxStart()
                 st.end = { out.boxEnd(); at = places.removeAt(places.size - 1) }
             }
@@ -229,20 +236,22 @@ internal class Rtf(private val file: File) : HtmlConverter {
 
     // ---------- текст ----------
 
-    private fun char(b: Int) { if (skip > 0) skip-- else if (st.dest != Dest.SKIP && st.dest != Dest.PICT) { bytes.write(b); if (bytes.size() > 8192 && b < 128) flush() } }
+    private fun char(b: Int) { if (skip > 0) skip-- else if (st.dest != Dest.SKIP && st.dest != Dest.PICT) { bytes.write(b); if (bytes.size() > 8192 && (b < 128 || bytes.size() > 1 shl 16)) flush() } }
 
     private fun unicode(n: Int) {
         val c = (n and 0xFFFF).toChar()
-        if (st.dest != Dest.SKIP && c !in '\uF000'..'\uF0FF') put(c.toString())
+        if (st.dest != Dest.SKIP && c !in '\uF000'..'\uF0FF' && !(st.dest == Dest.LABEL && set() == 2)) put(c.toString())
         skip = st.uc
     }
+    /** Набор знаков текущего шрифта (\fcharset). */
+    private fun set() = fonts[if (st.font >= 0) st.font else deff] ?: 0
 
     private fun flush() {
         if (bytes.size() == 0) return
         val b = bytes.toByteArray(); bytes.reset()
-        val set = fonts[if (st.font >= 0) st.font else deff] ?: 0
-        // Символьный шрифт: старшая половина это значки, буквами их читать нельзя.
-        put(if (set == 2) String(b, Charsets.ISO_8859_1).filter { it < '\u0080' } else String(b, charset(set)))
+        // Символьный шрифт: старшая половина это значки, буквами их читать нельзя. В маркере списка значок любая буква: "v", "q", "n".
+        if (set() == 2 && st.dest == Dest.LABEL) return
+        put(if (set() == 2) String(b, Charsets.ISO_8859_1).filter { it < '\u0080' } else String(b, charset(set())))
     }
 
     private fun put(s: String) {
@@ -255,28 +264,33 @@ internal class Rtf(private val file: File) : HtmlConverter {
     private fun head() = st.outline?.let { it in 0..8 } ?: ((heads[st.style] ?: 0) > 0)
 
     private val sets = HashMap<Int, Charset>()
-    /** Кодировка по \fcharset. Для латинского набора берется кодировка документа: старые русские файлы ставят 0 у русских шрифтов. */
-    private fun charset(set: Int): Charset = sets.getOrPut(set) {
+    /** Кодировка по \fcharset. Для латинского набора берется кодировка документа: старые русские файлы ставят 0 у русских шрифтов.
+     *  Она бывает указана и после таблицы шрифтов, поэтому запоминается кодировка по номеру страницы, а не по набору. */
+    private fun charset(set: Int): Charset {
         val doc = ansi ?: if (lang == 1049) 1251 else 1252
         val cp = when (set) {
             77 -> 10000; 128 -> 932; 129 -> 949; 134 -> 936; 136 -> 950; 161 -> 1253; 162 -> 1254; 163 -> 1258; 177 -> 1255; 178 -> 1256; 186 -> 1257; 204 -> 1251; 222 -> 874; 238 -> 1250
             else -> doc
         }
+        return sets[cp] ?: page(cp).also { budget.mem(100); sets[cp] = it }
+    }
+    private fun page(cp: Int): Charset {
         val names = when (cp) {
             65001 -> listOf("UTF-8"); 10000 -> listOf("x-MacRoman", "macintosh"); 10007 -> listOf("x-MacCyrillic", "x-mac-cyrillic"); 932 -> listOf("windows-31j", "Shift_JIS"); 936 -> listOf("GBK"); 949 -> listOf("x-windows-949", "windows-949", "EUC-KR")
             950 -> listOf("Big5"); 874 -> listOf("x-windows-874", "TIS-620"); 20866 -> listOf("KOI8-R"); in 400..899 -> listOf("IBM$cp", "cp$cp"); else -> listOf("windows-$cp", "cp$cp")
         }
-        names.firstNotNullOfOrNull { n -> runCatching { Charset.forName(n) }.getOrNull() } ?: Charset.forName("windows-1252")
+        return names.firstNotNullOfOrNull { n -> runCatching { Charset.forName(n) }.getOrNull() } ?: Charset.forName("windows-1252")
     }
 
     // ---------- картинки ----------
 
-    override fun image(key: String): ByteArray? {
-        val pos = key.removePrefix("pict/").toLongOrNull() ?: return null
+    override fun image(key: String): ByteArray? = try { key.removePrefix("pict/").toLongOrNull()?.let(::picture) } catch (e: OfficeLimit) { null }
+
+    private fun picture(pos: Long): ByteArray? {
         return Src(file).use { s ->
             if (pos !in 0 until s.size) return null
             s.seek(pos); if (s.read() != '{'.code) return null
-            val o = ByteArrayOutputStream(); var depth = 1; var hi = -1; var dib = false
+            val o = ImageBytes(); var depth = 1; var hi = -1; var dib = false
             while (depth > 0) {
                 val c = s.read()
                 when {
@@ -287,10 +301,10 @@ internal class Rtf(private val file: File) : HtmlConverter {
                         val d = s.read()
                         if (isLetter(d)) {
                             val w = s.word(d); if (w == "dibitmap") dib = true
-                            if (w == "bin") { val n = minOf((s.num ?: 0).toLong(), s.size - s.pos); if (n > OfficeZip.MAX_IMAGE) return null; for (i in 0 until n) { val b = s.read(); if (depth == 1) o.write(b) } }
+                            if (w == "bin") { val n = minOf((s.num ?: 0).toLong(), s.size - s.pos).coerceAtLeast(0); if (depth == 1) { for (i in 0 until n) o.write(s.read()) } else s.seek(s.pos + n) }
                         }
                     }
-                    depth == 1 -> { val d = Character.digit(c, 16); if (d >= 0) { if (hi < 0) hi = d else { o.write(hi * 16 + d); hi = -1; if (o.size() > OfficeZip.MAX_IMAGE) return null } } }
+                    depth == 1 -> { val d = Character.digit(c, 16); if (d >= 0) { if (hi < 0) hi = d else { o.write(hi * 16 + d); hi = -1 } } }
                 }
             }
             val b = o.toByteArray()
@@ -311,10 +325,13 @@ internal class Rtf(private val file: File) : HtmlConverter {
             for (k in w.indices) { if (c != w[k].code) { seek(from); return false }; if (k < w.length - 1) c = read() }
             return true
         }
-        /** Есть ли [w] в следующем мегабайте; место не меняется. */
+        private var found = -1L
+        /** Есть ли [w] в следующем мегабайте; место не меняется. Найденное место помнится: лишние скобки идут подряд тысячами. */
         fun ahead(w: String): Boolean {
+            if (pos <= found) return true
             val from = pos; var k = 0; var c = read(); var left = 1 shl 20
             while (c >= 0 && left-- > 0) { k = if (c == w[k].code) k + 1 else if (c == w[0].code) 1 else 0; if (k == w.length) break; c = read() }
+            if (k == w.length) found = pos - w.length
             seek(from); return k == w.length
         }
         /** Управляющее слово с первой буквой [first]; число после него в [num], пробел-разделитель съеден. */
@@ -331,6 +348,8 @@ internal class Rtf(private val file: File) : HtmlConverter {
 
     private companion object {
         fun isLetter(c: Int) = c in 97..122 || c in 65..90
+        /** Слова, которые сами по себе знак текста. */
+        val signs = setOf("emdash", "endash", "lquote", "rquote", "ldblquote", "rdblquote", "bullet", "emspace", "enspace", "qmspace")
         val headRe = Regex("(?:heading|заголовок) ?([1-9])")
         val skipped = setOf("colortbl", "filetbl", "listtable", "listoverridetable", "revtbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf",
             "ftnsep", "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn", "fldinst", "nonshppict", "shprslt", "xe", "tc", "tcn", "annotation", "atnid", "atnauthor", "template", "comment",

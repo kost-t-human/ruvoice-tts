@@ -20,7 +20,7 @@ internal class Docx(private val file: File) : HtmlConverter {
 
     private val zip = OfficeZip(file)
     private var ok = true
-    private val out = HtmlWriter()
+    private val budget = Budget(); private val out = HtmlWriter(budget)
     private val paraStyles = HashMap<String, St>(); private val charStyles = HashMap<String, St>()
     private val abstracts = HashMap<String, Abstract>(); private val styleLinks = HashMap<String, String>()
     private val nums = HashMap<String, Num>(); private val counters = HashMap<String, ListCounter>()
@@ -35,14 +35,15 @@ internal class Docx(private val file: File) : HtmlConverter {
         val main = top.values.firstOrNull { it.type == "officeDocument" }?.path ?: "word/document.xml"
         val rels = rels(main); val dir = main.substringBeforeLast('/', "")
         fun part(type: String) = rels.values.firstOrNull { it.type == type }?.path ?: "$dir/$type.xml"
-        walk(part("styles"), Styles()); walk(part("numbering"), Numbering())
-        for (type in listOf("footnotes", "endnotes")) part(type).let { walk(it, Body(rels(it))) }
-        ok = walk(main, Body(rels)) == true
+        // Сломанная вспомогательная часть книгу не отменяет: теряется только ее остаток.
+        walk(part("styles"), Styles()).let { if (it == false) ok = false }; walk(part("numbering"), Numbering()).let { if (it == false) ok = false }
+        for (type in listOf("footnotes", "endnotes")) part(type).let { if (walk(it, Body(rels(it))) == false) ok = false; out.closeAll() }
+        if (walk(main, Body(rels)) != true) ok = false
         var title = ""; var author = ""; var lang = ""
         walk(top.values.firstOrNull { it.type == "core-properties" }?.path ?: "docProps/core.xml", object : XmlWalker() {
             val sb = StringBuilder()
             override fun open(uri: String, name: String, a: Attributes): Boolean { sb.setLength(0); return true }
-            override fun text(s: String) { sb.append(s) }
+            override fun text(s: String) { if (sb.length < 1000) sb.append(s) }
             override fun close(uri: String, name: String) { when (name) { "title" -> title = "$sb"; "creator" -> author = "$sb"; "language" -> lang = "$sb" } }
         })
         return out.finish(title, author, lang, zip.damaged || !ok)
@@ -57,6 +58,7 @@ internal class Docx(private val file: File) : HtmlConverter {
         walk("$dir/_rels/${part.substringAfterLast('/')}.rels", object : XmlWalker() {
             override fun open(uri: String, name: String, a: Attributes): Boolean {
                 val id = a.v("Id"); val t = a.v("Target")
+                if (id != null && t != null) budget.mem(80 + id.length + t.length)
                 if (id != null && t != null) m[id] = Rel(a.v("Type")?.substringAfterLast('/') ?: "",
                     if (a.v("TargetMode") == "External") "" else Book.normalize(if (t.startsWith("/")) t else "$dir/$t"))
                 return true
@@ -74,6 +76,10 @@ internal class Docx(private val file: File) : HtmlConverter {
         val changes = setOf("pPrChange", "rPrChange", "tblStylePr", "docDefaults", "latentStyles", "tblPr", "tcPr", "trPr")
         override fun open(uri: String, name: String, a: Attributes): Boolean {
             if (name in changes) return false
+            when (name) {
+                "name", "basedOn", "numId" -> budget.mem(a.v("val")?.length ?: 0)
+                "style" -> budget.mem(100 + (a.v("styleId")?.length ?: 0))
+            }
             when (name) {
                 "style" -> { id = a.v("styleId") ?: ""; type = a.v("type") ?: "paragraph"; st = St() }
                 "name" -> st.name = a.v("val")?.lowercase()?.substringBefore(',') ?: ""
@@ -113,6 +119,10 @@ internal class Docx(private val file: File) : HtmlConverter {
         var lvl = -1; var start = 1; var fmt = "decimal"; var text = ""; var legal = false; var after: Int? = null
         override fun open(uri: String, name: String, a: Attributes): Boolean {
             val v = a.v("val")
+            when (name) {
+                "abstractNum", "num", "lvl" -> budget.mem(60 + (a.v("abstractNumId") ?: a.v("numId") ?: "").length)
+                "styleLink", "numStyleLink", "abstractNumId", "pStyle", "startOverride" -> budget.mem(20 + (v?.length ?: 0))
+            }
             when (name) {
                 "abstractNum" -> { absId = a.v("abstractNumId") ?: ""; abs = Abstract().also { abstracts[absId] = it }; num = null }
                 "styleLink" -> if (v != null) styleLinks[v] = absId
@@ -156,7 +166,7 @@ internal class Docx(private val file: File) : HtmlConverter {
     /** Тело документа и файлы сносок. */
     private inner class Body(private val rels: Map<String, Rel>) : XmlWalker() {
         private val paras = ArrayList<Pa>(); private val runs = ArrayList<Run>(); private val pics = ArrayList<Pic>()
-        private val codes = ArrayList<Boolean>()   // открытые поля: true - идет код поля
+        private val fields = Fields(budget)
         private var inPPr = false; private var inText = false; private var ownMark = false
         private val skipped = setOf("del", "moveFrom", "instrText", "delText", "delInstrText", "Fallback", "sectPr", "pPrChange", "rPrChange", "tblPrChange", "tblPrExChange",
             "numberingChange", "rt", "tblPr", "tblGrid", "tcPr", "trPr", "tblPrEx", "rubyPr")
@@ -192,10 +202,11 @@ internal class Docx(private val file: File) : HtmlConverter {
                 "br", "cr" -> if (word && visible()) { if (a.v("type").let { it == "page" || it == "column" }) out.text(" ") else out.br() }
                 "noBreakHyphen" -> say("-")
                 "fldChar" -> when (a.v("fldCharType")) {
-                    "begin" -> codes += true
-                    "separate" -> if (codes.isNotEmpty()) codes[codes.size - 1] = false
-                    "end" -> if (codes.isNotEmpty()) codes.removeAt(codes.size - 1)
+                    "begin" -> fields.begin()
+                    "separate" -> fields.separate()
+                    "end" -> fields.end()
                 }
+                "sym" -> ownMark = false   // своя метка сноски - значок: в тексте ее не будет
                 "tbl" -> if (word) out.tableStart()
                 "tr" -> if (word) out.rowStart()
                 "tc" -> if (word) out.cellStart()
@@ -221,7 +232,7 @@ internal class Docx(private val file: File) : HtmlConverter {
             val word = "wordprocessingml" in uri
             when (name) {
                 "p" -> if (word) paras.removeLastOrNull()?.let { p ->
-                    for (i in codes.indices) codes[i] = false   // код поля не длиннее абзаца, иначе оборванное поле съест книгу
+                    fields.paraEnd(); ownMark = false
                     if (p.join) out.joinPara() else { val (l, item) = label(p.style, p.numId, p.ilvl); out.endPara(level(p.style, p.outline), l, item) }
                 }
                 "pPr" -> inPPr = false
@@ -243,7 +254,7 @@ internal class Docx(private val file: File) : HtmlConverter {
 
         private fun para() = paras.lastOrNull()?.style
         private fun visible(): Boolean {
-            if (codes.any { it }) return false
+            if (fields.inCode) return false
             val r = runs.lastOrNull() ?: return true
             return !(r.hidden ?: find(charStyles, r.style) { _, s -> s.hidden } ?: find(paraStyles, para()) { _, s -> s.hidden } ?: false)
         }
