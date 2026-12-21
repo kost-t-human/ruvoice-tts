@@ -437,25 +437,121 @@ class ChapterLayoutDeviceTest {
         } finally { bp.close() }
     }
 
+    /** Источник бросает OutOfMemoryError в точке [where] столько раз, сколько стоит в возвращенном счетчике. */
+    private fun oomAt(src: BookImageSource, where: String, times: Int) = AtomicInteger(times).also { n ->
+        src.fault = { if (it == where && n.get() > 0 && n.getAndDecrement() > 0) throw OutOfMemoryError("test") }
+    }
+    private fun awaitDecodes(bp: BookPages, n: Int) {
+        val end = System.currentTimeMillis() + 5000
+        while (bp.decodes.get() < n && System.currentTimeMillis() < end) Thread.sleep(10)
+        Thread.sleep(100)  // счетчик растет до самого декода
+    }
+
     /** Нехватка памяти при чтении байтов - временный сбой: картинка появляется на следующей отрисовке. Три подряд -
-     *  картинка битая, декодов больше нет. */
-    @Test fun oomIsTemporaryAndBounded() = withImages(mapOf("a" to Triple(300, 200, RED), "b" to Triple(300, 200, RED))) { src ->
-        val bp = BookPages(docOf(ImageRef("#a", ""), ImageRef("#b", "")), 600, 900, prefs, TextPaint(), {}, src)
+     *  картинка битая, декодов больше нет, поток картинок жив и грузит следующую. */
+    @Test fun oomInBytesIsTemporaryAndBounded() = withImages(listOf("a", "b", "c").associateWith { Triple(300, 200, RED) }) { src ->
+        val bp = BookPages(docOf(ImageRef("#a", ""), ImageRef("#b", ""), ImageRef("#c", "")), 600, 900, prefs, TextPaint(), {}, src)
         try {
             val cl = bp.layoutFor(awaitPage(bp, 0))
-            val a = cl.image(0)!!; val b = cl.image(1)!!
-            fun settle(n: Int) { val end = System.currentTimeMillis() + 5000; while (bp.decodes.get() < n && System.currentTimeMillis() < end) Thread.sleep(10); Thread.sleep(100) }
-            bp.oomForTest.set(1)
-            assertNull(bp.bitmap(a)); settle(1)
+            val (a, b, c) = (0..2).map { cl.image(it)!! }
+            oomAt(src, "bytes", 1)
+            assertNull(bp.bitmap(a)); awaitDecodes(bp, 1)
             assertNull("после OOM картинка не должна быть готова", bp.bitmaps.get(a))
             assertNotNull("после OOM картинка не появилась", awaitBitmap(bp, a))
             assertEquals(2, bp.decodes.get())
-            bp.oomForTest.set(10)
+            val left = oomAt(src, "bytes", 10)
             repeat(10) { bp.bitmap(b); Thread.sleep(60) }
-            assertEquals("декодов больше трех попыток", 5, bp.decodes.get())
+            assertEquals("декодов не три попытки", 5, bp.decodes.get())
+            assertEquals(7, left.getAndSet(0))
             assertNull(bp.bitmap(b))
-            assertTrue(bp.threadAlive)
+            assertNotNull("поток картинок не пережил отказ", awaitBitmap(bp, c))
         } finally { bp.close() }
+    }
+
+    /** Удачная загрузка обнуляет счет сбоев: редкие OOM за жизнь книги не блокируют хорошую картинку. */
+    @Test fun successResetsOomCount() = withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
+        val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
+        try {
+            val a = bp.layoutFor(awaitPage(bp, 0)).image(0)!!
+            oomAt(src, "bytes", 2)
+            for (n in 1..2) { assertNull(bp.bitmap(a)); awaitDecodes(bp, n) }
+            awaitBitmap(bp, a)
+            bp.bitmaps.evictAll()
+            oomAt(src, "bytes", 1)
+            assertNull(bp.bitmap(a)); awaitDecodes(bp, 4)
+            awaitBitmap(bp, a)
+            assertEquals(5, bp.decodes.get())
+        } finally { bp.close() }
+    }
+
+    /** Нехватка памяти в size() на верстке: сейчас заглушка, на следующей верстке картинка. */
+    @Test fun oomInSizeShowsImageOnNextLayout() {
+        for (where in listOf("bytes", "size")) withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
+            val left = oomAt(src, where, 100)  // вся первая верстка без памяти
+            val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
+            try {
+                assertNull(bp.layoutFor(awaitPage(bp, 0)).image(0))
+                left.set(0)
+                bp.relayout(600, 900)
+                val box = bp.layoutFor(awaitPage(bp, 0)).image(0)
+                assertNotNull("$where: картинка не нашлась на следующей верстке", box)
+                awaitBitmap(bp, box!!)
+            } finally { bp.close() }
+        }
+    }
+
+    /** Десять верстк подряд с нехваткой памяти в size(): три попытки, поток верстки жив. */
+    @Test fun oomInSizeIsBounded() {
+        for (where in listOf("bytes", "size")) withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
+            oomAt(src, where, 10)
+            val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
+            try {
+                repeat(10) { assertNull(bp.layoutFor(awaitPage(bp, 0)).image(0)); bp.relayout(600, 900) }
+                awaitPage(bp, 0)
+                assertEquals("$where: попыток не три", 3, src.sizeComputes)
+            } finally { bp.close() }
+        }
+    }
+
+    /** Заголовок читается, пиксели битые (WebP с испорченным телом): отказ с первого раза, без повторов. */
+    @Test fun corruptPixelsFailAtOnce() {
+        val bmp = android.graphics.Bitmap.createBitmap(300, 200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(RED) }
+        @Suppress("DEPRECATION")
+        val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.WEBP, 90, it) }.toByteArray()
+        // чанк "VP8 ": 8 байт заголовка чанка и 10 байт заголовка кадра с размерами целы, дальше мусор
+        for (i in String(bytes, Charsets.ISO_8859_1).indexOf("VP8 ") + 18 until bytes.size) bytes[i] = -1
+        assertEquals(300 to 200, BookImages.size(bytes))
+        assertNull("порча не сломала декод", BookImages.decode(bytes, 300, 200))
+        val file = File.createTempFile("pages", ".fb2", ctx.cacheDir)
+        try {
+            file.writeText("<FictionBook><body/><binary id=\"a\">${android.util.Base64.encodeToString(bytes, 0)}</binary></FictionBook>")
+            BookImageSource(file).use { src ->
+                val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
+                try {
+                    val a = bp.layoutFor(awaitPage(bp, 0)).image(0)!!
+                    repeat(6) { assertNull(bp.bitmap(a)); Thread.sleep(60) }
+                    assertEquals(1, bp.decodes.get())
+                } finally { bp.close() }
+            }
+        } finally { file.delete() }
+    }
+
+    /** close приходит между проверкой closed и записью в кэш: Bitmap не остается ни в кэше, ни в oversized. */
+    @Test fun closeBetweenCheckAndPut() {
+        for (max in listOf(12 shl 20, 1)) withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
+            val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
+            val a = bp.layoutFor(awaitPage(bp, 0)).image(0)!!
+            bp.bitmaps.resize(max)
+            val closer = Thread { bp.close() }
+            bp.beforePut = { closer.start(); closer.join(300) }  // под замком close ждет, без замка успел бы закончиться
+            assertNull(bp.bitmap(a))
+            awaitDecodes(bp, 1)
+            closer.join(5000)
+            Thread.sleep(300)
+            assertFalse(closer.isAlive)
+            assertNull("кэш $max: Bitmap пережил close", bp.bitmap(a))
+            assertEquals(0, bp.bitmaps.size())
+        }
     }
 
     /** close: декод, закончившийся после close, в кэш не попадает; Bitmap вне кэша (oversized) отпускается. */

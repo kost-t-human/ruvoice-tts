@@ -100,6 +100,31 @@ class BookImagesTest {
         }
     }
 
+    /** Нехватка памяти в size() где угодно: не наружу, не кэшируется с первого раза, после третьей - null в кэше. */
+    @Test fun sizeOomCountedNotCached() {
+        for (where in listOf("bytes", "index", "size")) BookImageSource(file(fb2(1))).use { s ->
+            val r = ImageRef("#i1", "")
+            s.fault = { if (it == where) throw OutOfMemoryError("test") }
+            assertNull(s.size(r)); assertNull(s.size(r))
+            assertEquals("$where: сбой закэширован", 2, s.sizeComputes)
+            repeat(8) { assertNull(s.size(r)) }
+            assertEquals("$where: попыток не три", 3, s.sizeComputes)
+        }
+    }
+
+    /** Повтор после нехватки памяти на индексе не разжимает архив заново и не плодит временные файлы. */
+    @Test fun indexOomKeepsOneTempFile() {
+        val dir = tmp.newFolder()
+        BookImageSource(file(zip("a.fb2" to fb2(1) + ByteArray(9 shl 20) { 32 })), dir).use { s ->
+            var left = 2
+            s.fault = { if (it == "index" && left-- > 0) throw OutOfMemoryError("test") }
+            repeat(2) { assertNull(s.bytes(ImageRef("#i1", ""))) }
+            assertArrayEquals(png + 1.toByte(), s.bytes(ImageRef("#i1", "")))
+            assertEquals(1, s.unzips); assertEquals(1, dir.listFiles()!!.size)
+        }
+        assertEquals(0, dir.listFiles()!!.size)
+    }
+
     @Test fun cleanupStale() {
         val dir = tmp.newFolder()
         File(dir, "book123.fb2").writeText("x"); File(dir, "other.txt").writeText("y")

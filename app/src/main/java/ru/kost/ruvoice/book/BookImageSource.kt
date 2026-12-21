@@ -24,6 +24,8 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     }
     // Счетчики для тестов: проходов по fb2 и разжатий fb2.zip.
     internal var indexPasses = 0; internal var unzips = 0; internal var sizeComputes = 0
+    /** Крючок тестов, может бросить OutOfMemoryError: "bytes" - чтение байтов, "index" - проход по fb2, "size" - расчет размера. */
+    @Volatile internal var fault: ((String) -> Unit)? = null
     private var closed = false
 
     private val head = file.inputStream().use { i -> ByteArray(2).also { i.read(it) } }
@@ -36,30 +38,37 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     private var tmp: File? = null
     private var index: Map<String, IntRange>? = null
     private val sizes = HashMap<ImageRef, Pair<Int, Int>?>()
+    private val sizeOoms = HashMap<ImageRef, Int>()
 
-    @Synchronized fun bytes(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE)
+    fun bytes(ref: ImageRef): ByteArray? = try { bytesOrOom(ref) } catch (e: OutOfMemoryError) { null }   // огромный fb2: картинок нет, книга живет
 
     /** Как bytes, но нехватку памяти пробрасывает: вызывающий отличит временный сбой от отсутствующей картинки. */
-    @Synchronized fun bytesOrOom(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE, rethrowOom = true)
+    @Synchronized fun bytesOrOom(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE)
 
-    private fun load(ref: ImageRef, limit: Int, rethrowOom: Boolean = false): ByteArray? = try {
+    private fun load(ref: ImageRef, limit: Int): ByteArray? = try {
+        fault?.invoke("bytes")
         when {
             closed || ref.key.isEmpty() -> null
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             zipped -> epubBytes(ref.key, limit)
             else -> null
         }
-    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { if (rethrowOom) throw e; null }   // огромный fb2: картинок нет, книга живет
+    } catch (e: Exception) { null }
 
-    /** OutOfMemoryError из BookImages.size (BitmapFactory) не уходит в поток верстки: null без записи в кэш размеров.
-     *  Нехватка памяти при чтении байтов, как и раньше, кэшируется как "картинки нет" (огромный fb2 не читается заново). */
+    /** Нехватка памяти (на байтах или в BitmapFactory) не уходит в поток верстки: null без записи в кэш, следующая
+     *  верстка пробует снова. После третьей null кэшируется: огромный fb2 не перечитывается вечно. */
     @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = if (sizes.containsKey(ref)) sizes[ref] else try {
         sizeComputes++
-        (load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size)).also { sizes[ref] = it }
-    } catch (e: OutOfMemoryError) { null }
+        fault?.invoke("size")
+        (load(ref, PREFIX)?.let(BookImages::size) ?: bytesOrOom(ref)?.let(BookImages::size)).also { sizes[ref] = it; sizeOoms.remove(ref) }
+    } catch (e: OutOfMemoryError) {
+        val n = (sizeOoms[ref] ?: 0) + 1; sizeOoms[ref] = n
+        if (n >= 3) sizes[ref] = null
+        null
+    }
 
     /** Без замка: под ним только чтение байтов (bytes), BitmapFactory не держит верстку и size() других потоков. */
-    fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }
+    fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = try { bytesOrOom(ref)?.let { BookImages.decode(it, maxW, maxH) } } catch (e: OutOfMemoryError) { null }
 
     @Synchronized override fun close() {
         closed = true
@@ -88,7 +97,8 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
 
     private fun buildIndex(): Map<String, IntRange> {
         indexPasses++
-        if (!zipped) raf = RandomAccessFile(file, "r")
+        if (mem != null || raf != null) Unit   // повтор после OutOfMemoryError ниже: файл уже открыт или разжат
+        else if (!zipped) raf = RandomAccessFile(file, "r")
         else {
             val e = names().entries.firstOrNull { it.key.lowercase().endsWith(".fb2") }?.value ?: return emptyMap<String, IntRange>().also { index = it }
             unzips++
@@ -100,6 +110,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
             }
         }
         // ponytail: индекс строится по файлу целиком в памяти на время прохода (до размера fb2); потоковый поиск, если упремся в память
+        fault?.invoke("index")
         val all = mem ?: raf!!.let { f -> ByteArray(f.length().toInt()).also { f.seek(0); f.readFully(it) } }
         return BookParser.fb2Binaries(all, null).also { index = it }
     }
