@@ -13,10 +13,11 @@ class BookParserDeviceTest {
         val f = dir.listFiles()?.firstOrNull { it.isFile }
         assumeTrue("Положи книгу в ${dir.path} (files/books-test/ приложения)", f != null)
         val bytes = f!!.readBytes()
+        val d0 = System.nanoTime(); ru.kost.ruvoice.Book.decode(bytes); val decodeMs = (System.nanoTime() - d0) / 1_000_000
         val t0 = System.nanoTime()
         val doc = BookParser.parse(bytes, f.name)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        Log.i("BookParserDeviceTest", "file=${f.name} bytes=${bytes.size} length=${doc.length} chapters=${doc.chapters.size} ms=$ms")
+        Log.i("BookParserDeviceTest", "file=${f.name} bytes=${bytes.size} length=${doc.length} chapters=${doc.chapters.size} ms=$ms fullDecodeMs=$decodeMs")
         assertTrue("разбор $ms мс", ms < 3000)
         assertTrue("глав ${doc.chapters.size}", doc.chapters.size > 1)
     }

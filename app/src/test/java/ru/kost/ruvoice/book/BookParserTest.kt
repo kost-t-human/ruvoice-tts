@@ -176,4 +176,16 @@ class BookParserTest {
         val at = part.notes.single().at
         assertEquals("[1]", part.text.substring(at - 3, at))
     }
+
+    @Test fun epubCover() {
+        val png = byteArrayOf(-119, 80, 78, 71, 1, 2, 3)
+        val bo = ByteArrayOutputStream()
+        ZipOutputStream(bo).use { z ->
+            fun put(n: String, b: ByteArray) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
+            put("OEBPS/c.xhtml", xhtml("<h1>Г</h1><p>Т.</p>").toByteArray())
+            put("OEBPS/img/cover.png", png)
+            put("OEBPS/content.opf", """<package><metadata><meta name="cover" content="cv"/></metadata><manifest><item id="cv" href="img/cover.png" media-type="image/png"/><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>""".toByteArray())
+        }
+        assertTrue(png contentEquals BookParser.parse(bo.toByteArray(), "b.epub").cover)
+    }
 }

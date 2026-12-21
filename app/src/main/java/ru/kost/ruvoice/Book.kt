@@ -70,9 +70,9 @@ object Book {
         return order.takeIf { it.isNotEmpty() }
     }
 
-    private fun attr(tag: String, name: String) = Regex("\\s$name\\s*=\\s*[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1)
+    internal fun attr(tag: String, name: String) = Regex("\\s$name\\s*=\\s*[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1)
     /** «OEBPS/text/../ch1.xhtml» → «OEBPS/ch1.xhtml». */
-    private fun normalize(path: String): String {
+    internal fun normalize(path: String): String {
         val out = ArrayList<String>()
         for (p in path.split('/')) when (p) { "", "." -> {}; ".." -> if (out.isNotEmpty()) out.removeAt(out.size - 1); else -> out += p }
         return out.joinToString("/")
