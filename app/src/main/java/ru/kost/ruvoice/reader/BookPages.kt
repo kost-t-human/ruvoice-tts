@@ -96,9 +96,10 @@ class BookPages(
 
     /** Остановить поток верстки (при закрытии книги). onReady после close не приходит. */
     fun close() {
-        closed = true
+        // под imgLock: декод, закончившийся позже, увидит closed и в кэш не положит
+        synchronized(imgLock) { closed = true; oversized = null; bitmaps.evictAll() }
         handler.removeCallbacksAndMessages(null); main.removeCallbacksAndMessages(null); thread.quitSafely()
-        imgHandler.removeCallbacksAndMessages(null); imgThread.quitSafely(); bitmaps.evictAll()
+        imgHandler.removeCallbacksAndMessages(null); imgThread.quitSafely()
     }
 
     /** Картинки страниц, декодируются на своем фоновом потоке. Кэш по байтам: max(12 МиБ, три страницы картинок во весь
@@ -107,17 +108,22 @@ class BookPages(
     @VisibleForTesting val bitmaps = object : LruCache<ImageBox, Bitmap>(cacheBytes(width, height)) {
         override fun sizeOf(key: ImageBox, value: Bitmap) = value.allocationByteCount
     }
+    /** Без контекста (unit-тесты: prefs.ctx бросает) - 12 МиБ. */
     private fun cacheBytes(w: Int, h: Int): Int {
-        val mc = (prefs.ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass.toLong() shl 20
+        val mc = runCatching { (prefs.ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass.toLong() shl 20 }
+            .getOrNull() ?: return 12 shl 20
         return maxOf(12L shl 20, 3L * w * h * 2).coerceAtMost(mc / 8).toInt()
     }
+    private val imgLock = Any()
     /** Bitmap больше всего кэша (кэш ужали после декода): держится вне кэша, пока его не сменит другой такой, иначе
      *  выселялся бы сразу и декодировался на каждой перерисовке. */
     @Volatile private var oversized: Pair<ImageBox, Bitmap>? = null
     private val loading: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())  // newKeySet только с API 24
     private val failed: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
-    /** Неудачные декоды при читаемом заголовке (нехватка памяти): после трех бокс в failed. */
+    /** Временные сбои (нехватка памяти на байтах, размере, декоде или масштабе): после трех бокс в failed. */
     private val retries = ConcurrentHashMap<ImageBox, Int>()
+    /** Сколько следующих чтений байтов картинки бросят OutOfMemoryError (тест временного сбоя). */
+    @VisibleForTesting val oomForTest = java.util.concurrent.atomic.AtomicInteger()
     private val imgThread = HandlerThread("book-images", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
     private val imgHandler = Handler(imgThread.looper)
     /** Картинка загрузилась (главный поток): PageView перерисовывается. */
@@ -134,36 +140,45 @@ class BookPages(
         imgHandler.post {
             decodes.incrementAndGet()
             if (Looper.myLooper() == Looper.getMainLooper()) decodesOnMain.incrementAndGet()
-            val bmp = if (closed) null else decode(src, b)
-            if (bmp != null && !closed) {
-                bmp.prepareToDraw()
-                if (bmp.allocationByteCount > bitmaps.maxSize()) oversized = b to bmp else bitmaps.put(b, bmp)
-            }
-            loading.remove(b)  // после put: иначе bitmap() в промежутке поставил бы второй декод
-            if (bmp != null) main.post { if (!closed) onImageLoaded?.invoke() }
+            var put = false
+            try {
+                val bmp = if (closed) null else decode(src, b)
+                if (bmp != null) synchronized(imgLock) {
+                    if (closed) return@synchronized
+                    bmp.prepareToDraw()
+                    if (bmp.allocationByteCount > bitmaps.maxSize()) oversized = b to bmp else bitmaps.put(b, bmp)
+                    put = true
+                }
+            } catch (e: OutOfMemoryError) { temporaryFailure(b) } catch (e: Throwable) { failed += b }  // поток картинок не падает
+            finally { loading.remove(b) }  // после put: иначе bitmap() в промежутке поставил бы второй декод
+            if (put) main.post { if (!closed) onImageLoaded?.invoke() }
         }
         return null
     }
 
+    /** Временный сбой: повтор при следующей отрисовке (onImageLoaded не шлется, цикла перерисовок нет), третий - failed. */
+    private fun temporaryFailure(b: ImageBox) { val n = (retries[b] ?: 0) + 1; retries[b] = n; if (n >= 3) failed += b }  // merge только с API 24
+
     /** Декод под бюджет страницы: байт на пиксель площади текста не больше maxSize/3 / площадь, то есть все картинки
      *  страницы вместе не больше трети кэша (на A32 JPEG в RGB_565 проходит без ужатия, PNG в ARGB ужимается в 1,4
      *  раза по стороне). Степень двойки берется наибольшая, при которой декод не меньше цели, остаток ужимается ровно до
-     *  цели; рисуется растяжением до бокса. null без failed - временная нехватка памяти, повтор при следующей отрисовке. */
+     *  цели; рисуется растяжением до бокса. Нет записи, SVG, нечитаемый заголовок - failed сразу; нехватка памяти где
+     *  угодно (OutOfMemoryError наружу, null декода при читаемом заголовке) - временный сбой. */
     private fun decode(src: BookImageSource, b: ImageBox): Bitmap? {
-        val bytes = src.bytes(b.ref) ?: run { failed += b; return null }
+        if (oomForTest.get() > 0 && oomForTest.getAndDecrement() > 0) throw OutOfMemoryError("test")
+        val bytes = src.bytesOrOom(b.ref) ?: run { failed += b; return null }
         val (nw, nh) = BookImages.size(bytes) ?: run { failed += b; return null }  // SVG, битые
         val perPx = bitmaps.maxSize() / 3.0 / (width.toLong() * height).coerceAtLeast(1)
         val f = minOf(1.0, sqrt(perPx / if (BookImages.isJpeg(bytes)) 2 else 4))
         val tw = (b.w * f).toInt().coerceAtLeast(1); val th = (b.h * f).toInt().coerceAtLeast(1)
         var s = 1
         while (nw / (2 * s) >= tw && nh / (2 * s) >= th) s *= 2
-        val raw = BookImages.decode(bytes, (nw + s - 1) / s, (nh + s - 1) / s)
-        val out = try {
-            if (raw == null || raw.width <= tw || raw.height <= th) raw
+        // BookImages.decode глотает OOM в null: при читаемом заголовке это нехватка памяти
+        val raw = BookImages.decode(bytes, (nw + s - 1) / s, (nh + s - 1) / s) ?: throw OutOfMemoryError("decode")
+        return try {
+            if (raw.width <= tw || raw.height <= th) raw
             else Bitmap.createScaledBitmap(raw, tw, th, true).also { if (it !== raw) raw.recycle() }
-        } catch (e: OutOfMemoryError) { raw?.recycle(); null }
-        if (out == null) { val n = (retries[b] ?: 0) + 1; retries[b] = n; if (n >= 3) failed += b }  // merge только с API 24
-        return out
+        } catch (e: OutOfMemoryError) { raw.recycle(); throw e }
     }
     @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
     /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */

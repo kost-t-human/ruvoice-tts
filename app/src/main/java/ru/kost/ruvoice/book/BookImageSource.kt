@@ -39,19 +39,24 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
 
     @Synchronized fun bytes(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE)
 
-    private fun load(ref: ImageRef, limit: Int): ByteArray? = try {
+    /** Как bytes, но нехватку памяти пробрасывает: вызывающий отличит временный сбой от отсутствующей картинки. */
+    @Synchronized fun bytesOrOom(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE, rethrowOom = true)
+
+    private fun load(ref: ImageRef, limit: Int, rethrowOom: Boolean = false): ByteArray? = try {
         when {
             closed || ref.key.isEmpty() -> null
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             zipped -> epubBytes(ref.key, limit)
             else -> null
         }
-    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }   // огромный fb2: картинок нет, книга живет
+    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { if (rethrowOom) throw e; null }   // огромный fb2: картинок нет, книга живет
 
-    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = if (sizes.containsKey(ref)) sizes[ref] else {
+    /** OutOfMemoryError из BookImages.size (BitmapFactory) не уходит в поток верстки: null без записи в кэш размеров.
+     *  Нехватка памяти при чтении байтов, как и раньше, кэшируется как "картинки нет" (огромный fb2 не читается заново). */
+    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = if (sizes.containsKey(ref)) sizes[ref] else try {
         sizeComputes++
         (load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size)).also { sizes[ref] = it }
-    }
+    } catch (e: OutOfMemoryError) { null }
 
     /** Без замка: под ним только чтение байтов (bytes), BitmapFactory не держит верстку и size() других потоков. */
     fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }

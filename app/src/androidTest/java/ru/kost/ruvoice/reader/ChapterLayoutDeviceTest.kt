@@ -437,6 +437,49 @@ class ChapterLayoutDeviceTest {
         } finally { bp.close() }
     }
 
+    /** Нехватка памяти при чтении байтов - временный сбой: картинка появляется на следующей отрисовке. Три подряд -
+     *  картинка битая, декодов больше нет. */
+    @Test fun oomIsTemporaryAndBounded() = withImages(mapOf("a" to Triple(300, 200, RED), "b" to Triple(300, 200, RED))) { src ->
+        val bp = BookPages(docOf(ImageRef("#a", ""), ImageRef("#b", "")), 600, 900, prefs, TextPaint(), {}, src)
+        try {
+            val cl = bp.layoutFor(awaitPage(bp, 0))
+            val a = cl.image(0)!!; val b = cl.image(1)!!
+            fun settle(n: Int) { val end = System.currentTimeMillis() + 5000; while (bp.decodes.get() < n && System.currentTimeMillis() < end) Thread.sleep(10); Thread.sleep(100) }
+            bp.oomForTest.set(1)
+            assertNull(bp.bitmap(a)); settle(1)
+            assertNull("после OOM картинка не должна быть готова", bp.bitmaps.get(a))
+            assertNotNull("после OOM картинка не появилась", awaitBitmap(bp, a))
+            assertEquals(2, bp.decodes.get())
+            bp.oomForTest.set(10)
+            repeat(10) { bp.bitmap(b); Thread.sleep(60) }
+            assertEquals("декодов больше трех попыток", 5, bp.decodes.get())
+            assertNull(bp.bitmap(b))
+            assertTrue(bp.threadAlive)
+        } finally { bp.close() }
+    }
+
+    /** close: декод, закончившийся после close, в кэш не попадает; Bitmap вне кэша (oversized) отпускается. */
+    @Test fun closeDropsLateDecodeAndOversized() = withImages(mapOf("a" to Triple(300, 200, RED), "b" to Triple(300, 200, RED))) { src ->
+        val bp = BookPages(docOf(ImageRef("#a", ""), ImageRef("#b", "")), 600, 900, prefs, TextPaint(), {}, src)
+        val cl = bp.layoutFor(awaitPage(bp, 0))
+        val a = cl.image(0)!!; val b = cl.image(1)!!
+        bp.bitmaps.resize(1)  // любой Bitmap больше всего кэша: держится вне его
+        assertNotNull(awaitBitmap(bp, a))
+        assertEquals(0, bp.bitmaps.size())
+        val hold = java.util.concurrent.CountDownLatch(1); val held = java.util.concurrent.CountDownLatch(1)
+        Thread { synchronized(src) { held.countDown(); hold.await() } }.start()
+        held.await()
+        bp.bitmaps.resize(12 shl 20)
+        assertNull(bp.bitmap(b))  // декод ждет источник
+        Thread.sleep(100)
+        bp.close()
+        hold.countDown()
+        Thread.sleep(500)
+        assertNull("oversized пережил close", bp.bitmap(a))
+        assertNull("декод после close попал в кэш", bp.bitmaps.get(b))
+        assertEquals(0, bp.bitmaps.size())
+    }
+
     /** PNG во всю страницу (ARGB) больше трети маленького кэша: ужимается под бюджет страницы, ложится в кэш и больше
      *  не декодируется, сколько ни перерисовывай. */
     @Test fun hugeImageNotRedecoded() = withImages(mapOf("p" to Triple(600, 800, RED)), png = true) { src ->
