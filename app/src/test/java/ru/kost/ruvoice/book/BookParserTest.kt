@@ -256,4 +256,13 @@ class BookParserTest {
         assertEquals("Текст.", BookParser.parse(bo.toByteArray(), "a.fb2.zip").chapters.single().paras.single().text)
         assertTrue("Текст." in ru.kost.ruvoice.Book.text(bo.toByteArray()))
     }
+
+    @Test fun txtDoubleSpacesSplit() {
+        val src = "Слово слово.  ".repeat(400).trim()
+        val ps = BookParser.parse(src.toByteArray(), "x.txt").chapters.flatMap { it.paras }
+        assertTrue(ps.size > 1)
+        assertTrue(ps.all { it.text.length <= 2000 && !it.text.startsWith(" ") })
+        assertEquals(src, ps.joinToString("  ") { it.text })
+        assertEquals(ps.runningFold(0) { a, p -> a + p.text.length + 1 }.dropLast(1), ps.map { it.start })
+    }
 }

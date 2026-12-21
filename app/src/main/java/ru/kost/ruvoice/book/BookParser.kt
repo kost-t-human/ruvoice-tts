@@ -70,7 +70,8 @@ object BookParser {
             val st = styles.filter { it.end > a && it.start < b }.map { StyleSpan(maxOf(it.start, a) - a, minOf(it.end, b) - a, it.style) }
             val nt = notes.filter { it.at > a && it.at <= b }.map { it.copy(at = it.at - a) }
             out += Para(kind, text.substring(a, b), st, nt, 0)
-            if (b >= text.length) break
+            while (next < text.length && text[next] == ' ') next++   // двойные пробелы в txt: кусок не начинается с пробела
+            if (b >= text.length || next >= text.length) break
             a = next
         }
         return out
