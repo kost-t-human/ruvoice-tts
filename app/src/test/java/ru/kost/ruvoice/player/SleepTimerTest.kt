@@ -61,4 +61,26 @@ class SleepTimerTest {
         timer.start(15); at(16)
         assertEquals(listOf("f"), ev)
     }
+
+    @Test fun extendAddsAndCancelsWarning() {
+        timer.start(15); at(14, 30)
+        timer.extend(10)
+        assertEquals("30 с и еще 10 минут", 630_000L, timer.remainingMs)
+        assertEquals(listOf("w", "r"), ev)
+        at(24, 10); assertEquals(listOf("w", "r", "w"), ev)
+        at(25); assertEquals(listOf("w", "r", "w", "f"), ev)
+    }
+
+    @Test fun resetNeverShortensExtended() {
+        timer.start(15); timer.extend(10)
+        t = 60_000; timer.reset()
+        assertEquals(24 * 60_000L, timer.remainingMs)
+        t = 20 * 60_000L; timer.reset()
+        assertEquals(15 * 60_000L, timer.remainingMs)
+    }
+
+    @Test fun extendOffDoesNothing() {
+        timer.extend(10); at(100)
+        assertTrue(ev.isEmpty()); assertEquals(0L, timer.remainingMs)
+    }
 }

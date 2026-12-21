@@ -532,7 +532,7 @@ class PageViewDeviceTest {
     @Test fun perfOpenAndFlip() {
         val f = File(ctx.filesDir, "books-test/889671.fb2")
         assumeTrue("нет ${f.path}", f.exists())
-        val cf = File(ctx.cacheDir, "books/" + BookCache.key(f.path, f.length(), f.lastModified()) + ".bin")
+        val cf = BookCache.file(File(ctx.cacheDir, "books"), f.path, "${f.length()}-${f.lastModified()}")
         if (BookCache.read(cf) == null) BookCache.write(BookParser.parse(f.readBytes(), f.name), cf)
         ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
             lateinit var pv: PageView

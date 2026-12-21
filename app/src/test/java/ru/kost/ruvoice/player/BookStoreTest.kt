@@ -65,4 +65,26 @@ class BookStoreTest {
         ts.forEach { it.start() }; ts.forEach { it.join() }
         assertEquals(100, BookStore(f).all().size)
     }
+
+    @Test fun pausedAtKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(pausedAt = 777L, content = "abc"))
+        assertEquals(777L, s.get("content://a")!!.pausedAt); assertEquals("abc", s.get("content://a")!!.content)
+        f.writeText(f.readText().replace(Regex(",?\"pausedAt\":777"), ""))
+        assertEquals("запись без поля", 0L, s.get("content://a")!!.pausedAt)
+    }
+
+    /** Плеер пишет место, экран книги в это время правки: ни то ни другое не теряется. */
+    @Test fun updateChangesOnlyGivenFields() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(position = 0, edits = emptyList()))
+        val ts = listOf(
+            Thread { val b = BookStore(f); for (i in 1..50) b.update("content://a") { it.copy(position = i) } },
+            Thread { val b = BookStore(f); for (i in 1..50) b.update("content://a") { it.copy(edits = it.edits + ParaEdit(i, 0, 1, "х")) } })
+        ts.forEach { it.start() }; ts.forEach { it.join() }
+        assertEquals(50, s.get("content://a")!!.position)
+        assertEquals(50, s.get("content://a")!!.edits.size)
+        s.update("content://нет") { it.copy(position = 5) }
+        assertEquals("убранная из списка книга не возвращается", 1, s.all().size)
+    }
 }

@@ -84,11 +84,16 @@ class BookCacheTest {
 
     @Test fun missingFileGivesNull() = assertNull(BookCache.read(java.io.File(tmp.root, "none.bin")))
 
-    @Test fun keyDependsOnAllParts() {
-        val k = BookCache.key("u", 1, 2)
-        assertEquals(40, k.length)
-        assertEquals(k, BookCache.key("u", 1, 2))
-        assertNotEquals(k, BookCache.key("v", 1, 2)); assertNotEquals(k, BookCache.key("u", 3, 2)); assertNotEquals(k, BookCache.key("u", 1, 3))
+    /** Один кэш на книгу: файл с другим содержимым вытесняет старый, чужих не трогает. */
+    @Test fun oneCacheFilePerUri() {
+        val dir = tmp.newFolder()
+        val a = BookCache.file(dir, "u", "aa"); val b = BookCache.file(dir, "u", "bb"); val other = BookCache.file(dir, "v", "aa")
+        assertEquals(3, setOf(a, b, other).size)
+        for (f in listOf(a, other, b)) BookCache.put(f, doc())
+        assertEquals(setOf(b, other), dir.listFiles()!!.toSet())
+        assertEquals(doc(), BookCache.read(b))
+        BookCache.delete(dir, "u")
+        assertEquals(setOf(other), dir.listFiles()!!.toSet())
     }
 
     @Test fun imagesSurviveCache() {

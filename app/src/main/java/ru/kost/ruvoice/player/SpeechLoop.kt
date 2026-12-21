@@ -92,6 +92,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val noteStart = bookRes.getString(R.string.tts_note_start)
     private val noteEnd = bookRes.getString(R.string.tts_note_end)
     private val image = bookRes.getString(R.string.tts_illustration)
+    private val timerPhrase = bookRes.getString(R.string.tts_timer_warning)
+    // фраза таймера ждет места в выводе; под lock
+    private var phraseId = 0
+    private var phraseAt = 0L
+    @Volatile private var phrase: List<Chunk>? = null
 
     val stats = LoopStats()
     /** false: запас очереди 120 с (реже просыпаться), true: [capacityMs]. */
@@ -110,6 +115,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @VisibleForTesting @Volatile var testNapHook: (() -> Unit)? = null
     /** Зовется потоком вывода между громкостью нового трека и его публикацией (под замком). */
     @VisibleForTesting @Volatile var testBeforePublish: (() -> Unit)? = null
+    /** Зовется потоком вывода между последним звуком книги и ее концом. */
+    @VisibleForTesting @Volatile var testBeforeEnd: (() -> Unit)? = null
     @VisibleForTesting val holdsModels: Boolean get() = synchronized(lock) { held }
     @VisibleForTesting fun testTrack(): AudioTrack? = session?.track
     @VisibleForTesting @Volatile var lastChunkSamples = 0; private set
@@ -135,6 +142,20 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return a.lastOrNull { it < s } ?: if (i > 0) startsOf(i - 1).last() else s
     }
     private fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
+    /** Предложение, в котором [offset]. */
+    fun sentenceAt(offset: Int): IntRange = sentenceStart(offset).let { it until sentenceEnd(it) }
+    /** Начало предложения через [n] от того, в котором [offset]; n < 0 - назад. */
+    fun skipFrom(offset: Int, n: Int): Int {
+        var s = sentenceStart(offset)
+        repeat(kotlin.math.abs(n)) { s = if (n > 0) nextSentence(s) else prevSentence(s) }
+        return s
+    }
+    /** Начала предложений вокруг [offset], не меньше [back] до того, в котором он (или с начала книги): для AwakeMarks.resumeOffset. */
+    fun startsBack(offset: Int, back: Int): IntArray {
+        var i = paraIndex(offset); var a = startsOf(i)
+        while (i > 0 && a.count { it <= offset } <= back) a = startsOf(--i) + a
+        return a
+    }
 
     // --- команды ---
     /** Читать с начала предложения, в котором [fromOffset] ("читать отсюда"): всегда запускает звук. */
@@ -159,15 +180,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
     fun seekTo(offset: Int) = restart(offset)
     fun refresh() = restart(anchor())
-    fun skipSentences(n: Int) {
-        var s = anchor()
-        repeat(kotlin.math.abs(n)) { s = if (n > 0) nextSentence(s) else prevSentence(s) }
-        restart(s)
-    }
 
     private fun anchor(): Int = if (paras.isEmpty()) 0 else synchronized(lock) {
         session?.takeIf { it.paused }?.pauseSentence ?: autoResume.takeIf { it >= 0 } ?: sentenceStart(heardOffset.coerceAtLeast(0))
     }
+
+    /** Чтение идет, на паузе или встало само после 10 минут паузы: [seekTo] и [refresh] оставят его там же. false: не
+     * начато, остановлено, кончилась книга или была ошибка, seekTo и refresh запустили бы звук. */
+    val active: Boolean get() = synchronized(lock) { session != null || autoResume >= 0 }
 
     /** Звук стоп, очередь сохраняется. Возвращает начало прерванного предложения. Ждущая просьба таймера этим
      * выполнена: onEnd, resume() просто читает дальше. */
@@ -185,14 +205,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         s.pauseSentence
     }
 
-    fun resume() = synchronized(lock) {
+    /** false: продолжать нечего (см. [active]), нужен play(). */
+    fun resume(): Boolean = synchronized(lock) {
         val s = session
-        if (s == null) { if (autoResume >= 0) play(autoResume); return@synchronized }
-        if (!s.paused) return@synchronized
+        if (s == null) { if (autoResume < 0) return@synchronized false; play(autoResume); return@synchronized true }
+        if (!s.paused) return@synchronized true
         s.paused = false; s.resumedAt = SystemClock.elapsedRealtime()
         s.applyCapacity()
         keepAwake(true)
         lock.notifyAll()
+        true
     }
 
     fun stop() = synchronized(lock) {
@@ -210,6 +232,37 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         if (stopHead < 0) stopHead = s?.track?.let(::head) ?: 0
         lock.notifyAll()
     }
+
+    /** Таймер передумал (движение, касание): дочитывать и вставать не надо. Уже встал - нужен resume(). */
+    fun cancelStop() = synchronized(lock) { stopHead = -1 }
+
+    /** Предупреждение таймера голосом книги: звучит перед следующим абзацем, а если он не начался за [PHRASE_WAIT_MS],
+     * перед следующим предложением (абзац бывает длиннее минуты). false: уже не надо. */
+    fun warnTimer(on: Boolean) {
+        val id = synchronized(lock) { phrase = null; ++phraseId }
+        if (on) Thread({
+            val q = AudioQueue(60_000, sr)
+            val sink = PlayerSink(q, { -1 })
+            try {
+                SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(timerPhrase, null, null,
+                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f), sink, who = voice() to null)
+            } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: фраза таймера", e); return@Thread }
+            val chunks = generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
+                Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
+            synchronized(lock) { if (id == phraseId && !sink.failed) { phrase = chunks; phraseAt = SystemClock.elapsedRealtime() } }
+        }, "player-phrase").start()
+    }
+
+    /** Книгу открыли: модель голоса грузится заранее. Так и не заиграла - выгрузится по простою, как после stop. */
+    fun preload() = Thread({
+        try {
+            models.ensureLoaded(Voices.packOf(app, voice() ?: Voices.currentName(app) ?: return@Thread))
+            if (engine.idleOn) handler.postDelayed(unload, engine.idleMinutes.coerceAtLeast(1) * 60_000L)
+        } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: модель заранее не загрузилась", e) }
+    }, "player-preload").start()
+
+    /** Голос плеера, null - из общих настроек. */
+    private fun voice(): String? = prefs.voice.ifEmpty { null }?.takeIf { Voices.known(app, it) }
 
     private fun head(t: AudioTrack) = t.playbackHeadPosition.toLong() and 0xffffffffL
 
@@ -244,8 +297,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return app.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
     }
 
-    /** [frame]: кадр трека, с которого кусок записан (с последнего flush), -1 еще не писался. */
-    private class Played(val c: Chunk, val sent: Int) { var frame = -1L }
+    /** [frame]: кадр трека, с которого кусок записан (с последнего flush), -1 еще не писался. [phrase]: фраза таймера, не книга. */
+    private class Played(val c: Chunk, val sent: Int, val phrase: Boolean = false) { var frame = -1L }
     private class Word(val frame: Long, val start: Int, val end: Int)
 
     private inner class Session(val from: Int, startPaused: Boolean) {
@@ -286,7 +339,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         // --- синтез ---
         private fun synth() {
             synthThreadId = Process.myTid()
-            val voice = prefs.voice.ifEmpty { null }?.takeIf { Voices.known(app, it) }
+            val voice = voice()
             var i = paraIndex(from); var off = from - paras[i].start; var first = true
             try {
                 while (alive && i < paras.size) {
@@ -371,7 +424,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     if (q.ranges.isNotEmpty()) lastSent = sentenceStart(q.ranges[0].second)
                     c = Played(q, lastSent)
                 }
-                if (c.c.last) { if (drain(t)) { pending.addFirst(c); continue }; end(); return }
+                if (c.c.last) { if (drain(t) || !end()) { pending.addFirst(c); continue }; return }
                 // таймер: следующее за услышанным предложение еще не записано - доиграть записанное и встать на
                 // паузу перед ним (уже записанное начало ловит tick по голове трека)
                 // (history пуста - после play или resume еще ничего не звучало, останавливаться рано)
@@ -381,11 +434,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     if (!cut && stopHere(c.sent)) history.clear()
                     continue
                 }
+                if (phrase != null && phraseHere(c)) {
+                    pending.addFirst(c)
+                    synchronized(lock) { phrase.also { phrase = null } }?.asReversed()?.forEach { pending.addFirst(Played(it, history.last().sent, true)) }
+                    continue
+                }
                 history += c
                 // долго нет слов с подсветкой (одни числа, тишина): история не растет без конца
                 if (history.size > HISTORY_MAX) history.subList(0, history.size - HISTORY_MAX).clear()
                 if (!write(t, c)) continue
             }
+        }
+
+        /** Перед [next] место для фразы таймера: конец абзаца, а заждались - и конец предложения. */
+        private fun phraseHere(next: Played): Boolean {
+            val prev = history.lastOrNull() ?: return false
+            return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() - phraseAt > PHRASE_WAIT_MS
         }
 
         /** Пишет кусок; false: прервано паузой или закрытием. */
@@ -503,11 +567,17 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return interrupted()
         }
 
-        private fun end() = synchronized(lock) {
-            if (!alive) return@synchronized
-            close()
-            if (session === this) { session = null; finish() }
-            listener.onEnd()
+        /** Конец книги. false: пауза успела раньше (и сама ответила onEnd на просьбу таймера), сессия живет дальше. */
+        private fun end(): Boolean {
+            testBeforeEnd?.invoke()
+            return synchronized(lock) {
+                if (!alive) return@synchronized true
+                if (interrupted()) return@synchronized false
+                close()
+                if (session === this) { session = null; finish() }
+                listener.onEnd()
+                true
+            }
         }
 
         /** На паузе: буфер AudioTrack выбросить, к повтору - сыгранное от начала прерванного предложения. */
@@ -523,6 +593,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
             history.forEach { it.frame = -1 }
             pending.addAll(0, history.subList(k, history.size))
+            pending.removeAll { it.phrase }   // паузу поставил человек, он не спит: фраза таймера уже не к месту
             history.clear(); heardSent = -1
             while (true) {
                 synchronized(lock) {
@@ -583,6 +654,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
         }
         private const val LEAD_IN_A2DP_MS = 600
+        private const val PHRASE_WAIT_MS = 20_000L
         private const val AUTO_STOP_MS = 10 * 60_000L
         private const val WAKE_MS = 10 * 60_000L
         /** Пул задач синтеза плеера: другой, чем поток, который зовет run (run ставит следующий сегмент в пул и ждет). */

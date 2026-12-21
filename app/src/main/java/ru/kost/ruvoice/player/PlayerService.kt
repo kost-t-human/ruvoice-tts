@@ -1,0 +1,609 @@
+package ru.kost.ruvoice.player
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
+import android.util.Log
+import android.view.KeyEvent
+import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.UserError
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookImageSource
+import ru.kost.ruvoice.errorText
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** Что сейчас с книгой, для экрана книги. [uri] null - книга не открыта. [offset], [wordEnd] - звучащее слово
+ * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться. */
+data class LiveState(
+    val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
+)
+/** Зовется на главном потоке: сразу при подписке и на каждую смену. */
+fun interface Watcher { fun onState(s: LiveState) }
+
+/** Воспроизведение книги: медиасессия, фокус, уведомление, место в книге. Чтением занят [SpeechLoop], media3 видит
+ * [BookPlayer]. Все поля - главный поток, файлы - [io]. */
+@OptIn(UnstableApi::class)
+class PlayerService : MediaSessionService() {
+    internal lateinit var prefs: PlayerPrefs; private set
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var player: BookPlayer
+    private lateinit var session: MediaSession
+
+    // --- книга ---
+    private var book: LoadedBook? = null
+    private var loop: SpeechLoop? = null
+    private var loopRate = 0
+    /** Правки книги для SpeechLoop: он читает их на каждый абзац из своего потока. */
+    @Volatile private var edits: List<ParaEdit> = emptyList()
+    /** Книга открыта или открывается. */
+    internal var bookUri: Uri? = null; private set
+    private var loadId = 0
+    /** Просили играть, пока книга открывается. */
+    private var playWhenLoaded = false
+    internal var metadata: MediaMetadata = MediaMetadata.EMPTY; private set
+    internal var error: PlaybackException? = null; private set
+
+    // --- место ---
+    private var position = 0
+    private var wordEnd = 0
+    private var sentence: IntRange? = null
+    private var chapter = 0
+    private var para = -1
+    /** Место выбрал человек (переход на паузе): продолжать с него, без отмотки. */
+    private var chosen = false
+    private var pausedAt = 0L
+    /** Растет на каждой команде, после которой слова, уже отправленные потоком вывода на главный, устарели. */
+    @Volatile private var epoch = 0
+
+    // --- чтение ---
+    private var playing = false
+    /** Прозвучало первое слово после play. */
+    private var sounding = false
+    private var stopped = false
+    private var ended = false
+    internal var focusPaused = false; private set
+    private var duck = 1f
+    private var screenOn = true
+    /** После паузы сервис еще 10 минут на переднем плане: кнопка гарнитуры и шторка запускают чтение сразу, из фона
+     * система не дала бы. */
+    private var holdForeground = false
+
+    internal val wantsPlay get() = playing || playWhenLoaded
+    internal val playbackState: Int get() = when {
+        error != null || stopped || bookUri == null -> Player.STATE_IDLE
+        book == null -> Player.STATE_BUFFERING
+        ended -> Player.STATE_ENDED
+        playing && !sounding -> Player.STATE_BUFFERING
+        else -> Player.STATE_READY
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        self = this
+        prefs = PlayerPrefs(this)
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.player_channel), NotificationManager.IMPORTANCE_LOW))
+        setMediaNotificationProvider(Notifications())
+        player = BookPlayer(main.looper, this)
+        val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands())
+        packageManager.getLaunchIntentForPackage(packageName)?.let { b.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)) }
+        session = b.build()
+        addSession(session)
+        screenOn = getSystemService(PowerManager::class.java).isInteractive
+        registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+        io.execute { BookImageSource.cleanupStale() }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // сервис поднят через startForegroundService и должен показать уведомление сразу, даже если играть нечего
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && playKey(intent) && !isPlaybackOngoing) showTemporary()
+        val r = super.onStartCommand(intent, flags, startId)
+        pending?.let { pending = null; openBook(it) }
+        main.removeCallbacks(idleCheck); main.postDelayed(idleCheck, IDLE_CHECK_MS)
+        return r
+    }
+
+    /** Подняли, а играть нечего (нет книг, фокус не дали, система перезапустила после смерти процесса). */
+    private val idleCheck = Runnable {
+        if (wantsPlay || holdForeground) return@Runnable
+        onUpdateNotification(session, false)
+        if (bookUri == null) stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); super.onTaskRemoved(rootIntent) }
+
+    override fun onDestroy() {
+        closeBook(wait = true)
+        main.removeCallbacksAndMessages(null)
+        unregisterReceiver(system)
+        session.release(); player.release()
+        self = null
+        push()
+        super.onDestroy()
+    }
+
+    // --- открытие книги ---
+
+    /** [same]: содержимое файла уже сверено с открытой книгой. */
+    private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false)
+
+    private fun openBook(r: Request) {
+        val open = book
+        if (open != null && r.uri == bookUri) {
+            if (r.from == null && !r.same) { recheck(open, r); return }
+            r.from?.let(::moveByUser)
+            if (r.play) play() else changed()
+            return
+        }
+        closeBook()
+        bookUri = r.uri; playWhenLoaded = r.play
+        metadata = MediaMetadata.Builder().setTitle(getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
+        changed()
+        val id = loadId; val app = applicationContext; val store = store(app)
+        io.execute {
+            val loaded = runCatching {
+                val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title)
+                if (b.doc.length == 0) throw UserError("в файле нет текста", R.string.player_empty_book)
+                val uri = b.uri.toString()
+                val e = PlayerRules.entry(store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
+                store.put(e)
+                b to e
+            }
+            main.post {
+                if (id != loadId || self !== this) loaded.getOrNull()?.first?.close()
+                else loaded.fold({ (b, e) -> opened(b, e, r.from) }, { fail(it) })
+            }
+        }
+    }
+
+    /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
+     * остается то, что открыто. */
+    private fun recheck(b: LoadedBook, r: Request) {
+        val app = applicationContext
+        io.execute {
+            val same = try { BookFiles.content(app, r.uri) == b.content } catch (e: Exception) { true }
+            main.post {
+                if (self !== this || book !== b) return@post
+                if (!same) closeBook()
+                openBook(Request(r.uri, null, r.play, same = true))
+            }
+        }
+    }
+
+    private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
+        book = b; bookUri = b.uri
+        edits = e.edits; pausedAt = e.pausedAt
+        val l = newLoop(b.doc)
+        loop = l
+        l.preload()
+        moveTo((from ?: e.position).coerceIn(0, b.doc.length - 1))
+        if (from != null) chosen = true
+        if (playWhenLoaded) play() else changed()
+    }
+
+    private fun newLoop(doc: BookDoc): SpeechLoop {
+        loopRate = Prefs(this).sampleRate
+        return SpeechLoop(this, doc, prefs, { edits }, Ears()).also { it.screenOn = screenOn; it.volume = volume() }
+    }
+
+    private fun closeBook(wait: Boolean = false) {
+        if (playing || focusPaused) halt()
+        save(wait)
+        loop?.stop(); loop = null
+        book?.close(); book = null
+        loadId++; epoch++
+        bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
+        position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
+        edits = emptyList(); pausedAt = 0
+        hold(false)
+    }
+
+    private fun fail(e: Throwable) {
+        Log.e(SileroModels.TAG, "плеер", e)
+        SileroTtsService.note("плеер: ${e.message ?: e}")
+        if (playing) halt()
+        playWhenLoaded = false; hold(false)
+        error = PlaybackException(errorText(e), e, PlaybackException.ERROR_CODE_UNSPECIFIED)
+        changed()
+    }
+
+    // --- чтение ---
+
+    private fun play() {
+        val b = book
+        if (b == null) { playLater(); return }
+        if (playing) return
+        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); return }
+        if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
+        val l = loop!!
+        if (ended) moveTo(0)
+        val back = if (ended || chosen) 0 else PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, System.currentTimeMillis()))
+        if (back > 0) moveTo(backFrom(l, position, back))
+        playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false; focusPaused = false
+        playing = true; sounding = false; duck = 1f
+        l.volume = volume()
+        if (back > 0 || !l.resume()) l.play(position)
+        epoch++
+        hold(false)
+        main.removeCallbacks(tick); main.postDelayed(tick, TICK_MS)
+        changed()
+    }
+
+    /** Книга не открыта: дождаться ее, а если и не открывается - взять последнюю из списка. */
+    private fun playLater() {
+        if (bookUri != null && error == null) { playWhenLoaded = true; stopped = false; changed(); return }
+        val last = store(this).all().firstOrNull()
+        if (last != null) openBook(Request(Uri.parse(last.uri), null, true)) else changed()
+    }
+
+    /** Чтение встало: место, фокус, уведомление. Причину (пауза, стоп, фокус, конец книги) дописывает вызывающий. */
+    private fun halt(byFocus: Boolean = false) {
+        val at = loop!!.pause()
+        epoch++
+        playing = false; sounding = false; focusPaused = byFocus
+        if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
+        pausedAt = System.currentTimeMillis()
+        moveTo(at)
+        hold(true)
+        save()
+    }
+
+    /** Пауза; во время паузы от звонка отменяет продолжение после него. */
+    private fun pause() {
+        playWhenLoaded = false
+        if (playing || focusPaused) halt()
+        changed()
+    }
+
+    private fun stop() {
+        playWhenLoaded = false
+        if (playing || focusPaused) halt()
+        loop?.stop()
+        stopped = true; ended = false
+        hold(false)
+        changed()
+        stopSelf()   // пока подключен экран книги, сервис живет дальше
+    }
+
+    /** Переход по книге: чтение продолжается с нового места, на паузе и при остановленной книге звука нет. */
+    private fun moveByUser(offset: Int) {
+        val l = loop ?: return
+        val to = l.sentenceStart(offset.coerceIn(0, book!!.doc.length - 1))
+        if (playing) { sounding = false; l.play(to) } else if (l.active) l.seekTo(to)
+        epoch++
+        ended = false; chosen = true
+        moveTo(to)
+        save()
+    }
+
+    private fun backFrom(l: SpeechLoop, offset: Int, sentences: Int) = AwakeMarks.resumeOffset(offset, l.startsBack(offset, sentences), sentences)
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (playing) save()
+            push()
+            if (playing || focusPaused) main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    /** Колбэки SpeechLoop из его потоков и из-под его замка: только отправить на главный. */
+    private inner class Ears : SpeechListener {
+        override fun onWord(bookStart: Int, bookEnd: Int) { val e = epoch; main.post { if (e == epoch && playing) heard(bookStart, bookEnd) } }
+        override fun onSentence(bookStart: Int, bookEnd: Int) {}
+        override fun onProgress(chars: Int, audioMs: Long) {}
+        /** На главном потоке это эхо нашей же pause(). */
+        override fun onEnd() { if (Looper.myLooper() != main.looper) main.post { if (playing && loop?.active == false) finished() } }
+        override fun onError(e: Throwable) { main.post { if (loop?.active == false) fail(e) } }
+    }
+
+    private fun heard(start: Int, end: Int) {
+        val p = para; val c = chapter
+        moveTo(start, end)
+        if (!sounding) { sounding = true; player.refresh() }
+        if (para != p) save()
+        if (screenOn || chapter != c) push()
+    }
+
+    private fun finished() { halt(); ended = true; hold(false); changed() }
+
+    /** Новое место: предложение, глава, метаданные. */
+    private fun moveTo(offset: Int, end: Int = offset) {
+        val doc = book!!.doc
+        position = offset; wordEnd = end
+        if (sentence?.contains(offset) != true) sentence = loop!!.sentenceAt(offset)
+        val (c, p) = doc.paraAt(offset)
+        val start = doc.chapters[c].paras[p].start
+        if (start == para) return
+        para = start
+        chapter = c
+        describe()
+    }
+
+    // --- команды человека ---
+
+    internal fun userPlay() = play()
+    internal fun userPause() = pause()
+    internal fun userStop() = stop()
+    internal fun userTempo(tempo: Float) { prefs.tempo = tempo; loop?.tempo = prefs.tempo; changed() }
+    internal fun userSkip(n: Int) { val l = loop ?: return; userSeek(l.skipFrom(if (playing) l.heardOffset else position, n)) }
+    private fun userSeek(offset: Int) { if (book != null) { moveByUser(offset); changed() } }
+    private fun userChapter(step: Int) {
+        val ch = book?.doc?.chapters ?: return
+        var i = chapter + step
+        while (i in ch.indices && ch[i].paras.isEmpty()) i += step
+        ch.getOrNull(i)?.takeIf { it.paras.isNotEmpty() }?.let { userSeek(it.start) }
+    }
+
+    /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. */
+    private fun userRefresh() {
+        val b = book ?: return
+        val store = store(this)
+        io.execute {
+            val e = store.get(b.uri.toString())?.edits ?: return@execute
+            main.post {
+                if (book !== b) return@post
+                edits = e
+                val l = loop!!
+                if (l.active) l.refresh()
+                if (playing) l.resume()
+            }
+        }
+    }
+
+    private inner class Commands : MediaSession.Callback {
+        /** Команды плеера - только своему приложению и системному интерфейсу; играть и паузу может любой контроллер. */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val b = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            if (controller.uid == Process.myUid() || controller.packageName == SYSTEM_UI)
+                b.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .apply { COMMANDS.forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build())
+            return b.build()
+        }
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+            val v = (if (args.containsKey(ARG)) args else customCommand.customExtras).getInt(ARG)
+            when (customCommand.customAction) {
+                CHAPTER -> userChapter(v)
+                SEEK -> userSeek(v)
+                REFRESH -> userRefresh()
+                else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    // --- фокус ---
+
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val focusListener = AudioManager.OnAudioFocusChangeListener(::onFocus)
+    private val focusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setWillPauseWhenDucked(false)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener(focusListener, main).build()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestFocus(): Boolean = testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
+        if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
+        else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+
+    @Suppress("DEPRECATION")
+    private fun abandonFocus() {
+        if (testMute) return
+        if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focusRequest) else audio.abandonAudioFocus(focusListener)
+    }
+
+    private fun onFocus(change: Int) {
+        when (PlayerRules.onFocus(change, playing, false, focusPaused)) {
+            PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
+            PlayerRules.Focus.UNDUCK -> { duck = 1f; loop?.volume = volume() }
+            PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }
+            PlayerRules.Focus.RESUME -> play()
+            PlayerRules.Focus.STOP -> pause()
+            PlayerRules.Focus.TIMER_STOP, PlayerRules.Focus.NONE -> {}
+        }
+    }
+
+    private fun volume() = if (testMute) 0f else duck
+
+    // --- уведомление и экран ---
+
+    private fun describe() {
+        val doc = book!!.doc
+        val title = doc.title.ifBlank { getString(R.string.player_no_title) }
+        val ch = doc.chapters[chapter].title.ifBlank { title }
+        metadata = MediaMetadata.Builder().setTitle(title).setArtist(doc.author.ifBlank { ch }).setAlbumTitle(ch)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).build()
+        player.refresh()
+    }
+
+    /** Состояние сменилось: контроллерам media3 и экрану книги. */
+    private fun changed() { player.refresh(); push() }
+
+    private fun push() {
+        val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
+            else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo)
+        state = s
+        watchers.toList().forEach { it.onState(s) }
+    }
+
+    /** Экран погас: вывод спит дольше, а слова никому не нужны; включился - показать, где мы. */
+    private val system = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                    loop?.screenOn = screenOn
+                    if (screenOn) push()
+                }
+            }
+        }
+    }
+
+    private fun hold(on: Boolean) {
+        holdForeground = on
+        main.removeCallbacks(release)
+        if (on) main.postDelayed(release, HOLD_MS)
+    }
+    private val release = Runnable { holdForeground = false; onUpdateNotification(session, false) }
+
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
+        super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
+
+    private fun showTemporary() {
+        val n: Notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(metadata.title ?: getString(R.string.player_opening)).setSilent(true).build()
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+        } catch (e: RuntimeException) { SileroTtsService.note("плеер: startForeground не дали: ${e.javaClass.simpleName}") }
+    }
+
+    /** Уведомление media3 (на Android до 13; дальше кнопки рисует система) с подписями для экранного чтеца. */
+    private inner class Notifications : DefaultMediaNotificationProvider(this, { NOTIFICATION_ID }, CHANNEL, R.string.player_channel) {
+        init { setSmallIcon(R.drawable.ic_notification) }
+        override fun getMediaButtons(session: MediaSession, playerCommands: Player.Commands, mediaButtonPreferences: ImmutableList<CommandButton>, showPauseButton: Boolean): ImmutableList<CommandButton> {
+            fun button(icon: Int, command: Int, name: String) = CommandButton.Builder(icon).setPlayerCommand(command).setDisplayName(name).build()
+            val n = prefs.skipShort
+            return ImmutableList.builder<CommandButton>()
+                .add(button(CommandButton.ICON_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS, resources.getQuantityString(R.plurals.player_back, n, n)))
+                .add(if (showPauseButton) button(CommandButton.ICON_PAUSE, Player.COMMAND_PLAY_PAUSE, getString(R.string.player_pause))
+                    else button(CommandButton.ICON_PLAY, Player.COMMAND_PLAY_PAUSE, getString(R.string.player_play)))
+                .add(button(CommandButton.ICON_NEXT, Player.COMMAND_SEEK_TO_NEXT, resources.getQuantityString(R.plurals.player_forward, n, n)))
+                .addAll(mediaButtonPreferences).build()
+        }
+    }
+
+    // --- место в списке книг ---
+
+    /** [wait]: процесс могут убить сразу после возврата. Книгу, которую уже убрали из списка, не возвращает. */
+    private fun save(wait: Boolean = false) {
+        val b = book ?: return
+        val now = System.currentTimeMillis()
+        val at = position
+        // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
+        val paused = if (playing) now else pausedAt
+        val store = store(this)
+        val job = io.submit {
+            try { store.update(b.uri.toString()) { it.copy(position = at, pausedAt = paused) } }
+            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", e) }
+        }
+        if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
+    }
+
+    companion object {
+        /** Команды сессии сверх обычных media3; значение - Int [ARG]. */
+        const val CHAPTER = "ru.kost.ruvoice.CHAPTER"   // +1/-1
+        const val SEEK = "ru.kost.ruvoice.SEEK"         // место в книге
+        const val REFRESH = "ru.kost.ruvoice.REFRESH"   // правки, голос или частота сменились
+        const val ARG = "value"
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH)
+
+        private const val SYSTEM_UI = "com.android.systemui"
+        private const val CHANNEL = "player"
+        private const val NOTIFICATION_ID = 2
+        private const val TICK_MS = 10_000L
+        private const val HOLD_MS = 10 * 60_000L
+        private const val IDLE_CHECK_MS = 2_000L
+
+        private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
+        private var self: PlayerService? = null
+        /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
+        @Volatile private var pending: Request? = null
+        private val watchers = ArrayList<Watcher>()
+        private var state = LiveState(null, 0, 0, null, 0, false, 1f)
+
+        /** Открыть книгу: [fromOffset] null - с сохраненного места; [play] false - только открыть. Ошибка придет
+         * контроллеру как Player.playerError. */
+        fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean) {
+            pending = Request(uri, fromOffset, play)
+            ctx.startService(Intent(ctx, PlayerService::class.java))
+        }
+
+        /** Открытая книга, одна на процесс. Главный поток. */
+        val doc: BookDoc? get() = self?.book?.doc
+        /** Картинки открытой книги; закрываются вместе с ней. */
+        val images: BookImageSource? get() = self?.book?.images
+
+        fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
+
+        /** Убрать книгу из списка вместе с ее копией; открытая закрывается. */
+        fun remove(ctx: Context, uri: Uri) = onMain {
+            self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
+            val app = ctx.applicationContext; val store = store(app)
+            io.execute { store.remove(uri.toString()); BookFiles.delete(app, uri) }
+        }
+
+        fun watch(w: Watcher): () -> Unit {
+            onMain { watchers += w; w.onState(state) }
+            return { onMain { watchers -= w } }
+        }
+
+        private fun onMain(f: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) f() else Handler(Looper.getMainLooper()).post(f) }
+
+        private fun playKey(intent: Intent): Boolean = when (IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)?.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> true
+            else -> false
+        }
+
+        @VisibleForTesting @Volatile var storeFileForTest: File? = null
+        /** Без звука и без запроса фокуса. */
+        @VisibleForTesting @Volatile var testMute = false
+        /** Часы SleepTimer. */
+        @VisibleForTesting @Volatile var testNow: (() -> Long)? = null
+        @VisibleForTesting val runningForTest get() = self != null
+        @VisibleForTesting fun focusForTest(change: Int) { self!!.onFocus(change) }
+        /** Громкость без учета testMute. */
+        @VisibleForTesting val volumeForTest get() = self!!.duck
+    }
+}
+
+/** Кнопка гарнитуры, когда сервиса нет: поднимает его, только если есть что продолжать и пауза была недолгой. */
+@OptIn(UnstableApi::class)
+class PlayerButtonReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val last = PlayerService.store(context).all().firstOrNull() ?: return
+        if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(last.pausedAt, System.currentTimeMillis())))
+            androidx.media3.session.MediaButtonReceiver().onReceive(context, intent)
+    }
+}

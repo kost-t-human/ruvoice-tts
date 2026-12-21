@@ -1,7 +1,8 @@
 package ru.kost.ruvoice.player
 
 /** Таймер сна без UI: хозяин зовет tick() раз в 10 с. За минуту до конца onWarning, в конце onFire.
- * reset() (команда или движение) начинает отсчет заново с теми же минутами, пока таймер идет.
+ * reset() (команда или движение) начинает отсчет заново с теми же минутами, и после onFire тоже (хозяин еще
+ * дочитывает предложение); остановился по таймеру - хозяин зовет cancel(), после него reset() ничего не делает.
  * Не потокобезопасен: start/reset/cancel/tick зовутся с одного потока (Handler хозяина).
  * "До конца главы" таймер не считает: хозяин сам решает, когда сработать. */
 class SleepTimer(private val now: () -> Long, val listener: Listener) {
@@ -22,13 +23,24 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
     }
 
     fun reset() {
-        if (!running) return
-        deadline = now() + minutes * 60_000L
-        warned = false
+        if (minutes <= 0) return
+        restart(now() + minutes * 60_000L)
+    }
+
+    /** Еще [min] минут к тому, что осталось; предупреждение снимается. */
+    fun extend(min: Int) {
+        if (minutes <= 0) return
+        restart(maxOf(deadline, now()) + min * 60_000L)
+    }
+
+    /** Продленный extend() таймер сброс не укорачивает. */
+    private fun restart(at: Long) {
+        deadline = maxOf(deadline, at)
+        running = true; warned = false
         listener.onReset()
     }
 
-    fun cancel() { running = false }
+    fun cancel() { running = false; minutes = 0 }
 
     fun tick() {
         if (!running) return

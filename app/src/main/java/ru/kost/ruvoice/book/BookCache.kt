@@ -8,12 +8,22 @@ import java.io.EOFException
 import java.io.File
 import java.security.MessageDigest
 
-/** Разобранная книга на диске. Файл cacheDir/books/<key>.bin; другая версия формата или битый файл дают null. */
+/** Разобранная книга на диске, в cacheDir/books; другая версия формата или битый файл дают null. */
 object BookCache {
     private const val VERSION = 2
 
-    fun key(uri: String, size: Long, modified: Long): String =
-        MessageDigest.getInstance("SHA-1").digest("$uri|$size|$modified".toByteArray()).joinToString("") { "%02x".format(it) }
+    /** Файл кэша книги [uri] с содержимым [content] (хеш файла книги: размер и время у другой книги бывают те же). */
+    fun file(dir: File, uri: String, content: String) = File(dir, "${prefix(uri)}$content.bin")
+    private fun prefix(uri: String) = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("", postfix = "-") { "%02x".format(it) }
+
+    /** [write] в файл от [file]; кэши прежнего содержимого этой же книги удаляются. */
+    fun put(f: File, doc: BookDoc) {
+        write(doc, f)
+        f.parentFile!!.listFiles { x -> x != f && x.name.startsWith(f.name.substringBefore('-') + "-") && x.name.endsWith(".bin") }?.forEach { it.delete() }
+    }
+
+    /** Все кэши книги. */
+    fun delete(dir: File, uri: String) { dir.listFiles { x -> x.name.startsWith(prefix(uri)) }?.forEach { it.delete() } }
 
     /** Пишет во временный файл и переименовывает: оборванная запись не оставляет битый кэш. */
     fun write(doc: BookDoc, f: File, parserVersion: Int = BookParser.VERSION) {

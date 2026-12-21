@@ -11,6 +11,10 @@ data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacem
 data class BookEntry(
     val uri: String, val title: String, val author: String, val position: Int, val openedAt: Long,
     val marks: List<AwakeMark>, val slept: IntRange?, val stoppedByTimer: Boolean, val edits: List<ParaEdit>,
+    /** Когда чтение встало (обычные часы), 0 - еще не вставало. */
+    val pausedAt: Long = 0,
+    /** Хеш файла книги, к которой относятся место, метки и правки. */
+    val content: String = "",
 )
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
@@ -22,6 +26,8 @@ class BookStore(private val file: File) {
     fun all(): List<BookEntry> = synchronized(lock) { (load() ?: emptyList()).sortedByDescending { it.openedAt } }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != e.uri } + e) }
+    /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
+    fun update(uri: String, change: (BookEntry) -> BookEntry) = synchronized(lock) { get(uri)?.let { put(change(it)) }; Unit }
     fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
@@ -44,7 +50,7 @@ class BookStore(private val file: File) {
 
     private fun toJson(e: BookEntry) = JSONObject()
         .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
-        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer)
+        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content)
         .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
         .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
         .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
@@ -57,6 +63,7 @@ class BookStore(private val file: File) {
         o.getJSONArray("edits").let { a ->
             List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
         },
+        o.optLong("pausedAt", 0), o.optString("content"),
     )
 
     private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }

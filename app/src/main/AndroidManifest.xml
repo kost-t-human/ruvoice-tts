@@ -73,6 +73,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Плеер книг. exported: контроллеры системы, Bluetooth и часов подключаются к сессии; команды плеера сверх
+             обычных (таймер, главы) принимаются только от своего приложения и системного интерфейса. -->
+        <service android:name=".player.PlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback"
+            android:label="@string/player_channel">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <!-- Кнопка гарнитуры, когда сервиса плеера нет -->
+        <receiver android:name=".player.PlayerButtonReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <!-- Плитка в шторке: переключение профиля настроек (Android 7+) -->
         <service android:name=".ProfileTileService" android:exported="true" android:label="@string/tile_label"
             android:icon="@drawable/ic_profile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"

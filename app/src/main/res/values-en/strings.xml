@@ -679,4 +679,22 @@
     <string name="reader_hyph_none">No hyphenation</string>
     <string name="reader_hyph_normal">Hyphenation</string>
     <string name="reader_hyph_full">More hyphenation</string>
+    <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
+    <string name="tts_timer_warning">Reading will stop in one minute.</string>
+    <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
+    <string name="player_channel">Book reading</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <plurals name="player_forward">
+        <item quantity="one">Forward %1$d sentence</item>
+        <item quantity="other">Forward %1$d sentences</item>
+    </plurals>
+    <plurals name="player_back">
+        <item quantity="one">Back %1$d sentence</item>
+        <item quantity="other">Back %1$d sentences</item>
+    </plurals>
+    <string name="player_timer_more">Sleep timer: %1$d more minutes</string>
+    <string name="player_opening">Opening the book</string>
+    <string name="player_no_title">Untitled</string>
+    <string name="player_empty_book">There is no text in this file</string>
 </resources>

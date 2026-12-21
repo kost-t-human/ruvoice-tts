@@ -41,22 +41,34 @@ class BookFilesDeviceTest {
         assertEquals(1, f.parentFile!!.listFiles { x -> x.name.startsWith("idem") }!!.size)
     }
 
-    /** Другая книга той же длины по тому же uri (Telegram переиспользует путь): открыта она, кэш разобран заново. */
+    /** Другая книга той же длины по тому же uri (Telegram переиспользует путь): открыта она, кэш разобран заново, старого
+     * кэша не осталось. */
     @Test fun otherBookAtSameUri() {
         src.parentFile!!.mkdirs()
         src.writeText(book("Книга А", "Первая."))
         val a = BookFiles.load(ctx, uri(), null)
         assertEquals("Книга А", a.doc.title)
-        val keyA = BookFiles.cacheFile(ctx, a.uri)!!
-        assertTrue("разбор в кэше", keyA.exists())
-        Thread.sleep(20)
         src.writeText(book("Книга Б", "Вторая."))
         val b = BookFiles.load(ctx, uri(), null)
         assertEquals("тот же файл копии", a.uri, b.uri)
         assertEquals("Книга Б", b.doc.title)
         assertEquals("Вторая.", b.doc.chapters.last().paras.last().text)
-        assertNotEquals("ключ кэша другой", keyA, BookFiles.cacheFile(ctx, b.uri))
-        assertEquals("времянок не осталось", 0, dirs[0].listFiles { f -> f.name.endsWith(".tmp") }!!.size)
+        assertEquals("копия и один кэш, времянок нет", 2, (files() - before).size)
+    }
+
+    /** Содержимое сменилось, а uri, размер и время файла те же: кэш по ним подмену не заметил бы. */
+    @Test fun otherContentSameSizeAndTime() {
+        src.parentFile!!.mkdirs(); src.writeText(book("Книга А", "Первая."))
+        val a = BookFiles.load(ctx, uri(), null)
+        val copy = File(a.uri.path!!); val size = copy.length()
+        assertTrue(copy.setLastModified(1_700_000_000_000L))
+        assertEquals("Книга А", BookFiles.load(ctx, a.uri, null).doc.title)   // кэш с этим временем
+        copy.writeText(book("Книга Б", "Вторая."))
+        assertTrue(copy.setLastModified(1_700_000_000_000L))
+        assertEquals(size, copy.length()); assertEquals(1_700_000_000_000L, copy.lastModified())
+        assertEquals("Книга Б", BookFiles.load(ctx, a.uri, null).doc.title)
+        BookFiles.delete(ctx, a.uri)
+        assertEquals("удалены и копия, и все кэши книги", before, files())
     }
 
     /** Из списка последних книг uri уже свой: копия та же, даже если по исходному uri лежит другое. */
@@ -72,15 +84,6 @@ class BookFilesDeviceTest {
         assertEquals(at, File(a.uri.path!!).lastModified())
     }
 
-    /** Тот же файл еще раз из другого приложения: копия не меняется, кэш и место в книге живы. */
-    @Test fun sameContentKeepsCopy() {
-        src.parentFile!!.mkdirs(); src.writeText(book("Книга А", "Первая."))
-        val a = BookFiles.persist(ctx, uri()); val at = File(a.path!!).lastModified()
-        Thread.sleep(20)
-        assertEquals(a, BookFiles.persist(ctx, uri()))
-        assertEquals(at, File(a.path!!).lastModified())
-    }
-
     /** txt без своего названия называется именем файла у отправителя, а не именем копии. */
     @Test fun txtTitleFromSenderName() {
         val txt = File(src.parentFile, "Моя книга.txt")
@@ -88,7 +91,7 @@ class BookFilesDeviceTest {
             txt.parentFile!!.mkdirs(); txt.writeText("Первая строка.")
             val r = BookFiles.load(ctx, FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", txt), null)
             assertEquals("Моя книга", r.doc.title)
-            BookFiles.cacheFile(ctx, r.uri)!!.delete()   // система почистила кэш
+            dirs[1].listFiles()!!.filter { it !in before }.forEach { it.delete() }   // система почистила кэш
             assertEquals("Моя книга", BookFiles.load(ctx, r.uri, "Моя книга").doc.title)
         } finally { txt.delete() }
     }

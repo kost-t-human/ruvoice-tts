@@ -626,6 +626,66 @@ class SpeechLoopDeviceTest {
         assertEquals(2, r.ends)
     }
 
+    /** Таймер просил стоп, пауза пришла между последним звуком книги и ее концом: onEnd один, конец не теряется. */
+    @Test fun pauseAtBookEndGivesOneOnEnd() {
+        val d = doc(listOf("Раз и два. Три и четыре."))
+        val r = Rec(); val l = loop(d, r)
+        l.testBeforeEnd = { l.testBeforeEnd = null; l.stopAtSentenceEnd(); l.pause() }
+        l.play(0); r.await()
+        Thread.sleep(500)
+        assertEquals("onEnd от паузы, второго нет", 1, r.ends)
+        assertTrue("сессия на паузе жива", l.active)
+        val n = r.starts().size
+        r.end = CountDownLatch(1)
+        assertTrue(l.resume()); r.await()
+        assertEquals("последнее предложение повторено", d.chapters[0].paras[0].text.indexOf("Три"), r.starts()[n])
+        assertEquals(2, r.ends)
+        assertFalse(l.active)
+        assertFalse("продолжать нечего", l.resume())
+    }
+
+    /** Движение, пока таймер ждет конца предложения: просьба снята, чтение идет до конца книги. */
+    @Test fun cancelStopReadsOn() = inSecond { l, r, _ ->
+        l.stopAtSentenceEnd(); l.cancelStop()
+        r.await()
+        assertEquals(1, r.ends)
+        assertEquals(reference(), r.starts())
+    }
+
+    /** Фраза таймера звучит между абзацами, слова книги те же и по порядку; снятая фраза не звучит. */
+    @Test fun timerPhraseBetweenParagraphs() {
+        val want = reference()
+        for (cancel in listOf(false, true)) {
+            val r = Rec(); val l = loop(three, r); val made = tap(l)
+            val p2 = three.chapters[0].paras[1].start
+            val first = CountDownLatch(1)
+            var before = -1   // кусков речи записано к первому слову второго абзаца
+            r.onWordHook = { if (it >= p2 && before < 0) before = made.get().speech.size; first.countDown() }
+            l.play(0)
+            assertTrue(first.await(60, TimeUnit.SECONDS))
+            l.warnTimer(true)
+            if (cancel) l.warnTimer(false)
+            r.await()
+            assertEquals(want, r.starts())
+            val words = synchronized(r.words) { r.words.toList() }
+            val gap = words.first { it.start >= p2 }.at - words.last { it.start < p2 }.at
+            Log.i(TAG, "фраза таймера, снята=$cancel: между абзацами $gap мс, кусков $before")
+            assertTrue("между абзацами $gap мс", if (cancel) gap < 2500 else gap > 2500)
+            l.stop()
+        }
+    }
+
+    @Test fun sentenceArithmetic() {
+        val l = loop(three, Rec())
+        val a = sentences(three, 0); val b = sentences(three, 1)
+        assertEquals(a[1], l.skipFrom(a[0] + 3, 1)); assertEquals(b[0], l.skipFrom(a[2] + 1, 1))
+        assertEquals(a[2], l.skipFrom(b[0], -1)); assertEquals(a[0], l.skipFrom(b[1], -10))
+        assertEquals(a[1] until a[2], l.sentenceAt(a[1] + 4))
+        assertEquals("две назад через абзац", a[1], AwakeMarks.resumeOffset(b[0] + 2, l.startsBack(b[0] + 2, 2), 2))
+        assertEquals("до начала книги", a[0], AwakeMarks.resumeOffset(a[1], l.startsBack(a[1], 5), 5))
+        assertFalse(l.active)
+    }
+
     /** Простой: нулевая задержка посчитана, но сервис успел синтезировать - выгрузка под монитором моделей отказывает. */
     @Test fun idleUnloadRechecksUnderMonitor() {
         val w = Rec(); val l = loop(doc(listOf("Прогрев модели.")), w); l.play(0); w.await(); l.stop()

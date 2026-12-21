@@ -679,4 +679,20 @@
     <string name="reader_hyph_none">不断词</string>
     <string name="reader_hyph_normal">断词</string>
     <string name="reader_hyph_full">更多断词</string>
+    <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
+    <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
+    <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
+    <string name="player_channel">图书朗读</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
+    <plurals name="player_forward">
+        <item quantity="other">前进 %1$d 句</item>
+    </plurals>
+    <plurals name="player_back">
+        <item quantity="other">后退 %1$d 句</item>
+    </plurals>
+    <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_opening">正在打开图书</string>
+    <string name="player_no_title">无标题</string>
+    <string name="player_empty_book">此文件中没有文字</string>
 </resources>

@@ -690,4 +690,26 @@
     <string name="reader_hyph_none">Без переносов</string>
     <string name="reader_hyph_normal">Переносы</string>
     <string name="reader_hyph_full">Больше переносов</string>
+    <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
+    <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
+    <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
+    <string name="player_channel">Чтение книг</string>
+    <string name="player_play">Читать</string>
+    <string name="player_pause">Пауза</string>
+    <plurals name="player_forward">
+        <item quantity="one">Вперед на %1$d предложение</item>
+        <item quantity="few">Вперед на %1$d предложения</item>
+        <item quantity="many">Вперед на %1$d предложений</item>
+        <item quantity="other">Вперед на %1$d предложения</item>
+    </plurals>
+    <plurals name="player_back">
+        <item quantity="one">Назад на %1$d предложение</item>
+        <item quantity="few">Назад на %1$d предложения</item>
+        <item quantity="many">Назад на %1$d предложений</item>
+        <item quantity="other">Назад на %1$d предложения</item>
+    </plurals>
+    <string name="player_timer_more">Таймер: еще %1$d минут</string>
+    <string name="player_opening">Книга открывается</string>
+    <string name="player_no_title">Без названия</string>
+    <string name="player_empty_book">В этом файле нет текста</string>
 </resources>
