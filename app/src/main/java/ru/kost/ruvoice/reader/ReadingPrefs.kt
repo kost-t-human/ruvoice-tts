@@ -24,6 +24,7 @@ class ReadingPrefs(ctx: Context) {
         "serif" -> Typeface.SERIF
         "sans" -> Typeface.SANS_SERIF
         "mono" -> Typeface.MONOSPACE
-        else -> try { Typeface.createFromFile(File(t)) } catch (e: Exception) { Typeface.SERIF }
+        else -> synchronized(fonts) { fonts.getOrPut(t) { try { Typeface.createFromFile(File(t)) } catch (e: Exception) { Typeface.SERIF } } }
     }
+    private companion object { val fonts = HashMap<String, Typeface>() }
 }

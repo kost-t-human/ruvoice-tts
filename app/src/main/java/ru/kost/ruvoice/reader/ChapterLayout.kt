@@ -30,6 +30,7 @@ class ChapterLayout(val chapter: Int, private val doc: BookDoc, width: Int, pain
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.lineSpacing).setIncludePad(false)
             val flowing = para.kind == ParaKind.TEXT || para.kind == ParaKind.CITE
+            if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(android.text.TextUtils.TruncateAt.END)
             b.setHyphenationFrequency(if (prefs.hyphenate && (flowing || para.kind == ParaKind.EPIGRAPH))
                 Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE)
             if (Build.VERSION.SDK_INT >= 26) b.setJustificationMode(

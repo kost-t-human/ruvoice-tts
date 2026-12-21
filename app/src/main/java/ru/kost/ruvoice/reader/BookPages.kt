@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Страницы книги. Главы верстаются на одном фоновом потоке; StaticLayout держатся у текущей главы и двух соседних,
  * у остальных только списки страниц (смещения). Читает (playing): только текущая глава и следующая.
- * Погашенный экран: верстки нет.
+ * Погашенный экран: верстки нет. Позицию (pageAt) задавать до playing = true, иначе фокус остается на главе 0.
+ * Вызвать close() при закрытии книги.
  */
 class BookPages(
     private val doc: BookDoc, width: Int, height: Int,
@@ -40,33 +41,54 @@ class BookPages(
     private val nonEmpty = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
     private fun chapterOf(offset: Int) = doc.paraAt(offset).first
 
+    private fun neighbors(f: Int): List<Int> =
+        listOfNotNull(nonEmpty.lastOrNull { it < f }, f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, nonEmpty.firstOrNull { it > f })
+
+    /** Одна единица работы: список страниц главы или недостающий layout соседа. null - делать нечего. */
+    private fun nextWork(): Pair<Int, Boolean>? {  // (глава, true = только layout)
+        val f = focus
+        val next = nonEmpty.firstOrNull { it > f }
+        val head = listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, next)
+        head.firstOrNull { !pagesBy.containsKey(it) }?.let { return it to false }
+        val ln = synchronized(layoutsBy) { neighbors(f).firstOrNull { pagesBy.containsKey(it) && !layoutsBy.containsKey(it) } }
+        if (ln != null) return ln to true
+        if (playing) return null
+        val prev = nonEmpty.lastOrNull { it < f }
+        val rest = listOfNotNull(prev) + nonEmpty.filter { it > f && it != next }.sorted() + nonEmpty.filter { it < f && it != prev }.sortedDescending()
+        return rest.firstOrNull { !pagesBy.containsKey(it) }?.let { it to false }
+    }
+
     private val task: Runnable = Runnable {
         if (!screenOn) return@Runnable
         val gen = generation
-        val c = nextToLayout() ?: return@Runnable
+        val (c, layoutOnly) = nextWork() ?: return@Runnable
         val w = width; val h = height
         val cl = ChapterLayout(c, doc, w, paint, prefs)
-        val pg = cl.pages(h)
-        if (gen == generation) {
-            pagesBy[c] = pg
-            synchronized(layoutsBy) { if (Math.abs(c - focus) <= 1) layoutsBy[c] = cl }
-            main.post(onReady)
+        val pg = if (layoutOnly) null else cl.pages(h)
+        var ok = false
+        synchronized(layoutsBy) {
+            if (gen == generation) {
+                ok = true
+                if (pg != null) pagesBy[c] = pg
+                if (c in neighbors(focus)) layoutsBy[c] = cl
+            }
         }
+        if (ok && pg != null) main.post(onReady)
         handler.post(task)
-    }
-
-    private fun nextToLayout(): Int? {
-        val f = focus
-        val order = if (playing) listOf(f, f + 1) else nonEmpty.sortedBy { Math.abs(it - f) }.sortedBy { if (it < f) 1 else 0 }
-        return order.firstOrNull { it in nonEmpty && !pagesBy.containsKey(it) }
     }
 
     private fun pump() { handler.removeCallbacks(task); handler.post(task) }
 
+    /** Остановить поток верстки (при закрытии книги). */
+    fun close() { handler.removeCallbacksAndMessages(null); thread.quitSafely() }
+    @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
+    /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */
+    @VisibleForTesting val syncBuilds = java.util.concurrent.atomic.AtomicInteger()
+
     private fun setFocus(c: Int) {
         if (c == focus) return
         focus = c
-        synchronized(layoutsBy) { layoutsBy.keys.retainAll { Math.abs(it - c) <= 1 } }
+        synchronized(layoutsBy) { val n = neighbors(c); layoutsBy.keys.retainAll { it in n } }
         pump()
     }
 
@@ -83,7 +105,10 @@ class BookPages(
     fun layoutFor(p: Page): ChapterLayout {
         setFocus(p.chapter)
         synchronized(layoutsBy) { layoutsBy[p.chapter] }?.let { return it }
+        val t0 = System.nanoTime()
         val cl = ChapterLayout(p.chapter, doc, width, paint, prefs)
+        syncBuilds.incrementAndGet()
+        android.util.Log.w("BookPages", "layoutFor: глава ${p.chapter} собрана синхронно за ${(System.nanoTime() - t0) / 1_000_000} мс")
         synchronized(layoutsBy) { layoutsBy[p.chapter] = cl }
         return cl
     }
@@ -130,9 +155,7 @@ class BookPages(
 
     fun relayout(width: Int, height: Int) {
         this.width = width; this.height = height
-        generation++
-        pagesBy.clear()
-        synchronized(layoutsBy) { layoutsBy.clear() }
+        synchronized(layoutsBy) { generation++; pagesBy.clear(); layoutsBy.clear() }
         pump()
     }
 }

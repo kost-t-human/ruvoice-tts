@@ -133,4 +133,33 @@ class ChapterLayoutDeviceTest {
         bp.screenOn = true
         awaitPage(bp, doc.chapters[2].paras[0].start)
     }
+
+    @Test fun neighborLayoutsPreparedInBackground() {
+        val doc = book(8, 6)
+        val ready = AtomicInteger()
+        val bp = pages(doc) { ready.incrementAndGet() }
+        val x = doc.chapters[4].paras[1].start
+        awaitPage(bp, x)
+        val end = System.currentTimeMillis() + 15000
+        while (bp.laidOutChapters.size < 8 && System.currentTimeMillis() < end) Thread.sleep(20)
+        Thread.sleep(500)
+        val p4 = bp.pageAt(x)!!
+        val p5 = bp.pageAt(doc.chapters[5].paras[0].start)!!
+        val p6 = bp.pageAt(doc.chapters[6].paras[0].start)!!
+        bp.pageAt(x); Thread.sleep(800)
+        bp.layoutFor(p4); bp.layoutFor(p5)  // соседи готовы в фоне
+        Thread.sleep(800)                   // фокус 5: фон достроил главу 6
+        bp.layoutFor(p6)
+        assertEquals(0, bp.syncBuilds.get())
+        bp.close()
+    }
+
+    @Test fun closeStopsThread() {
+        val bp = pages(book(2, 3))
+        assertTrue(bp.threadAlive)
+        bp.close()
+        val end = System.currentTimeMillis() + 3000
+        while (bp.threadAlive && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertFalse(bp.threadAlive)
+    }
 }
