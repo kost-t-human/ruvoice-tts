@@ -122,6 +122,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val sr = prefs.sampleRate
             // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
             val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
+            // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward
+            if (screenReader) models.gate.urgentBegin()
+            try {
             caller?.let { prefs.rememberCaller(it) }
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
             val rate = (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
@@ -263,6 +266,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 enCount++
                 return SegOut.Proxied(Pcm.toPcm16(audio), nonSpace.findAll(text).map { Marks.key(it.value) to it.range.first.toDouble() / text.length }.toList())
             }
+            fun <T> gated(block: () -> T): T =
+                if (req.player || screenReader) models.gate.run(screenReader) { synchronized(models, block) } else synchronized(models, block)
             // Звук сегмента и токены для подсветки; null — нечего читать или синтез упал.
             fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut.Model? {
                 if (dead()) return null
@@ -278,7 +283,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (prepared.none { it != '+' && it in sym.alphabet }) return null
                 // Монитор models — тот же, что у SileroModels.release()/ensureLoaded() (оба @Synchronized
                 // на this), поэтому выгрузка по простою не может destroy() модуль посреди forward.
-                return synchronized(models) {
+                // Гейт до монитора: чтец идет раньше плеера. Книга читалки через сервис гейт не берет: она в том же
+                // однопоточном synthPool, что и чтец, и ее заготовка, ждущая urgentBegin чтеца, заняла бы пул под ним.
+                return gated {
                     try {
                         models.ensureLoaded(voice.pack)
                         val (accented, endDot) = stress.modelEnd(stress.apply(prepared, marks.text))
@@ -440,6 +447,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
                 perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs })
+            } finally { if (screenReader) models.gate.urgentEnd() }
     }
 
     /** Готовый сегмент: звук модели Silero с токенами для подсветки или английский кусок от другого

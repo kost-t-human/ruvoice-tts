@@ -122,6 +122,60 @@ class SynthJobDeviceTest {
         } finally { pool.shutdownNow() }
     }
 
+    /** Фраза экранного чтеца, пока плеер читает книгу: «первый звук через» (журнал сервиса, от начала запроса до первой речи)
+     * по медиане пяти фраз не больше чем на 20 % и не больше чем на 150 мс дольше, чем без книги. Кэш фраз чистим перед
+     * каждой: фраза та же, и иначе звук пришел бы из кэша. */
+    @Test fun srPhraseNotDelayedByBook() {
+        val pool = Executors.newSingleThreadExecutor()
+        ScreenReaders.selfAs = srCaller
+        Prefs(ctx).setRule("sr_phrase_disk", false)
+        val ready = CountDownLatch(1); var status = -1
+        val tts = TextToSpeech(ctx, { s -> status = s; ready.countDown() }, "ru.kost.ruvoice")
+        try {
+            assertTrue("engine bind timeout", ready.await(60, TimeUnit.SECONDS))
+            assertEquals(TextToSpeech.SUCCESS, status)
+            tts.setLanguage(Locale("ru", "RU"))
+            var doneLatch = CountDownLatch(1)
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { doneLatch.countDown() }
+                @Deprecated("") override fun onError(id: String?) { doneLatch.countDown() }
+            })
+            val quiet = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }
+            val first = Regex("первый звук через (\\d+) мс")
+            fun srFirst(n: Int): Long {
+                SileroTtsService.phrases.clear()
+                val seq = SileroTtsService.journalSeq()
+                doneLatch = CountDownLatch(1)
+                assertEquals(TextToSpeech.SUCCESS, tts.speak("Кнопка. Настройки звука и вибрации", TextToSpeech.QUEUE_FLUSH, quiet, "sr$n"))
+                assertTrue("фраза чтеца не дочитана", doneLatch.await(60, TimeUnit.SECONDS))
+                var line: String? = null
+                for (k in 0 until 50) { line = SileroTtsService.journalSince(seq).lastOrNull { " запрос " in it && "(экранный чтец)" in it }; if (line != null) break; Thread.sleep(100) }
+                return first.find(line ?: "")?.groupValues?.get(1)?.toLong() ?: error("нет первого звука в журнале: $line")
+            }
+            srFirst(0)   // прогрев: данные, модель, акцентор
+            val alone = (1..5).map { srFirst(it) }
+            val book = MemSink()
+            val job = SynthJob(ctx, null, pool, AudioClock())
+            // с запасом: без гейта книга не стоит на фразах чтеца, и 4 x TEN кончались к третьей фразе; после замера отменяем
+            val t = Thread { job.run(bookRequest(List(12) { TEN }.joinToString(" ")), book) }.apply { start() }
+            val withBook = ArrayList<Long>()
+            try {
+                assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
+                for (n in 6..10) {
+                    assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+                    withBook += srFirst(n)
+                    Thread.sleep(200)
+                }
+                assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+            } finally { job.cancel(); t.join(120_000) }
+            val a = alone.sorted()[2]; val b = withBook.sorted()[2]
+            val msg = "первый звук чтеца без книги $alone (медиана $a), с книгой $withBook (медиана $b)"
+            android.util.Log.i("RuVoiceTest", msg)
+            assertTrue(msg, b <= a * 1.2 && b - a <= 150)
+        } finally { tts.shutdown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
+    }
+
     /** Запрос плеера мимо кэша фраз: «Да.» дважды не добавляет записей; тот же запрос не плеера — добавляет. */
     @Test fun playerRequestSkipsPhraseCache() {
         val pool = Executors.newSingleThreadExecutor()

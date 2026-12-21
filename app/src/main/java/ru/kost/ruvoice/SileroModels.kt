@@ -138,6 +138,9 @@ class SileroModels(private val context: Context) : StressModels {
         mel = null; head = null; backbone = null; packDir = null; loadedPack = null
     }
 
+    /** Forward чтеца раньше forward книги (SynthJob). Берется до монитора this, не внутри него. */
+    val gate = PriorityGate()
+
     /** Сколько задач плеера держат модели. ponytail: один счетчик на весь SileroModels; при двух тройках (книга и чтец) станет счетчик на тройку. */
     private var holds = 0
     @Synchronized fun hold() { holds++ }
