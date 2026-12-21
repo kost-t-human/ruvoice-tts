@@ -47,17 +47,37 @@ object BookParser {
     }
 
     private fun txt(s: String, fileName: String): BookDoc {
-        // Жесткие переносы: строка клеится со следующей, если не кончается знаком конца предложения, а следующая начинается со строчной.
-        val lines = ArrayList<String>(); val cur = StringBuilder()
-        for (l in s.lineSequence().map { it.trim() }) {
-            if (l.isEmpty()) { if (cur.isNotEmpty()) { lines += cur.toString(); cur.setLength(0) }; continue }
-            if (cur.isNotEmpty() && (l[0] in "—–-" || cur.last() in ".!?…:;»\"" || !l[0].isLowerCase())) { lines += cur.toString(); cur.setLength(0) }
-            if (cur.isNotEmpty()) cur.append(' ')
-            cur.append(l)
-        }
-        if (cur.isNotEmpty()) lines += cur.toString()
+        val lines = txtJoin(s.lines())
         val paras = lines.flatMap { splitPara(ParaKind.TEXT, it, emptyList(), emptyList()) }
         return assemble(fileName.substringAfterLast('/').substringBeforeLast('.'), "", "ru", listOf(Chapter("", paras)), emptyMap(), null)
+    }
+
+    private fun isDash(l: String) = l.isNotEmpty() && (l[0] == '—' || l[0] == '–' || l[0] == '-' && l.length > 1 && l[1] == ' ')
+
+    /** Ширина жесткого переноса файла (90-й перцентиль длин строк внутри абзацев) или null, если файл так не нарезан. */
+    internal fun wrapWidth(raw: List<String>): Int? {
+        val ls = raw.map { it.trimEnd() }
+        val len = (0 until ls.size - 1).filter { ls[it].isNotEmpty() && ls[it + 1].isNotEmpty() }.map { ls[it].length }.sorted()
+        if (len.size < 30) return null
+        val w = len[((len.size - 1) * 0.9).toInt()]
+        return w.takeIf { it in 50..100 && len.count { l -> l in (w - 10)..w } >= len.size * 0.7 }
+    }
+
+    /** Склейка строк txt в абзацы. С профилем жесткого переноса клеятся длинные строки, без него строка со строчной буквы после строки не короче 40 без знака конца. */
+    internal fun txtJoin(raw: List<String>): List<String> {
+        val w = wrapWidth(raw)
+        val out = ArrayList<String>(); val cur = StringBuilder(); var lastLen = 0
+        for (line in raw) {
+            val l = line.trim()
+            if (l.isEmpty()) { if (cur.isNotEmpty()) { out += cur.toString(); cur.setLength(0) }; continue }
+            if (cur.isNotEmpty()) {
+                val join = !isDash(l) && if (w != null) lastLen >= w - 10 else lastLen >= 40 && l[0].isLowerCase() && cur.last() !in ".!?…:;»\""
+                if (!join) { out += cur.toString(); cur.setLength(0) } else cur.append(' ')
+            }
+            cur.append(l); lastLen = line.trimEnd().length
+        }
+        if (cur.isNotEmpty()) out += cur.toString()
+        return out
     }
 
     // ---------- общее ----------
@@ -146,7 +166,7 @@ object BookParser {
             var w = EpubWalker(name, targets, toks)
             w.run()
             // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
-            if (w.idOnly > 0 && (w.headInIdNote || w.paras.any { it.kind != ParaKind.TITLE })) { w = EpubWalker(name, emptySet(), toks); w.run() }
+            if (w.idOnly > 0 && (w.headInIdNote || w.bigIdNote || w.textAfterIdNote)) { w = EpubWalker(name, emptySet(), toks); w.run() }
             notes.putAll(w.notes)
             // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
             if (w.paras.isNotEmpty() && !(w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE })) chapters += Chapter(w.title ?: "", w.paras)
@@ -170,7 +190,8 @@ object BookParser {
         val paras = ArrayList<Para>()
         val notes = LinkedHashMap<String, MutableList<Para>>()
         var title: String? = null
-        var idOnly = 0; var headInIdNote = false   // заголовок внутри блока-сноски без epub:type: это глава
+        var idOnly = 0; var headInIdNote = false; var bigIdNote = false; var textAfterIdNote = false   // признаки главы, принятой за сноску: заголовок внутри, длиннее 3000, текст файла после нее
+        private var noteLen = 0
         private var curIdOnly = false
         private var wrapId: String? = null; private var wrapDepth = 0
         private var pb: ParaBuilder? = null; private var kind = ParaKind.TEXT; private var lvl = 0
@@ -183,7 +204,8 @@ object BookParser {
             val b = pb ?: return; pb = null
             val text = b.sb.toString(); if (text.isEmpty()) return
             val id = noteId
-            if (id != null) { notes.getOrPut(id) { ArrayList() } += splitPara(ParaKind.TEXT, text, b.spans, b.notes); return }
+            if (id != null) { if (curIdOnly) { noteLen += text.length; if (noteLen > 3000) bigIdNote = true }; notes.getOrPut(id) { ArrayList() } += splitPara(ParaKind.TEXT, text, b.spans, b.notes); return }
+            if (kind != ParaKind.TITLE && idOnly > 0) textAfterIdNote = true
             if (kind == ParaKind.TITLE && title == null && lvl in 1..3) title = text
             paras += splitPara(kind, text, b.spans.sortedBy { it.start }, b.notes)
         }
@@ -204,14 +226,14 @@ object BookParser {
                         // Обертка footnotes: вложенная цель или сноска - своя сноска, остальное остается у обертки.
                         if (!closing && id != null && (id in targets || noteTypeRe.containsMatchIn(t) && !wrapRe.containsMatchIn(t))) {
                             curIdOnly = !noteTypeRe.containsMatchIn(t); if (curIdOnly) idOnly++
-                            flush(); noteId = id; noteTag = name; noteDepth = 0
+                            flush(); noteId = id; noteTag = name; noteDepth = 0; noteLen = 0
                         } else if (name == "aside") {
                             if (!closing) wrapDepth++ else if (wrapDepth-- == 0) { flush(); noteId = null; wrapId = null }
                         }
                     } else if (noteId != null) { if (name == noteTag) { if (!closing) noteDepth++ else if (noteDepth-- == 0) { flush(); noteId = wrapId; curIdOnly = false } } }
                     else if (!closing && id != null && (id in targets || name == "aside" && noteTypeRe.containsMatchIn(t))) {
                         curIdOnly = !noteTypeRe.containsMatchIn(t); if (curIdOnly) idOnly++
-                        flush(); noteId = id; noteTag = name; noteDepth = 0
+                        flush(); noteId = id; noteTag = name; noteDepth = 0; noteLen = 0
                         if (name == "aside" && wrapRe.containsMatchIn(t)) { wrapId = id; wrapDepth = 0 }
                     }
                 }

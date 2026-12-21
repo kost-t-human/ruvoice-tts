@@ -271,15 +271,15 @@ class BookParserTest {
 
     @Test fun txtHardWrapsJoined() {
         val a = "Это длинный абзац текста, который кто то перенес жестко каждые семьдесят символов,\nпотому что так выгружает lib.ru, и продолжение идет со строчной буквы,\nпока не кончится предложением."
-        val b = "Второй абзац тоже\nпереносится."
+        val b = "Второй абзац тоже длиннее сорока символов, склеился\nпереносится."
         val ps = txtParas("$a\n\n$b\n")
         assertEquals(listOf(a.replace("\n", " "), b.replace("\n", " ")), ps.map { it.text })
         assertEquals(ps.runningFold(0) { x, q -> x + q.text.length + 1 }.dropLast(1), ps.map { it.start })
     }
 
     @Test fun txtDialogLinesKept() {
-        val ps = txtParas("— Привет, сказал он,\nи ушел.\n— Пока.\n- Еще\n– И еще")
-        assertEquals(listOf("— Привет, сказал он, и ушел.", "— Пока.", "- Еще", "– И еще"), ps.map { it.text })
+        val ps = txtParas("— Привет, сказал он, и долго смотрел в окно, потом\nушел.\n— Пока.\n- Еще\n– И еще")
+        assertEquals(listOf("— Привет, сказал он, и долго смотрел в окно, потом ушел.", "— Пока.", "- Еще", "– И еще"), ps.map { it.text })
     }
 
     @Test fun txtShortLinesKept() {
@@ -313,5 +313,49 @@ class BookParserTest {
         val doc = BookParser.parse(zip("c.xhtml" to c, "n.xhtml" to n, "content.opf" to opf("c", "n")), "b.epub")
         assertEquals(listOf("Один."), doc.notes["n.xhtml#fn1"]!!.map { it.text })
         assertEquals(listOf("Два."), doc.notes["n.xhtml#fn2"]!!.map { it.text })
+    }
+
+    private fun wrap70(t: String): String {
+        val out = ArrayList<String>(); var cur = ""
+        for (w in t.split(' ')) { if (cur.isNotEmpty() && cur.length + 1 + w.length > 70) { out += cur; cur = w } else cur = if (cur.isEmpty()) w else "$cur $w" }
+        return (out + cur).joinToString("\n")
+    }
+    private fun novel(): List<String> {
+        val words = "дорога вела через лес и поле мимо старой мельницы где никто давно не жил".split(' ')
+        val r = java.util.Random(7)
+        return (0 until 80).map { i ->
+            var t: String
+            do { t = (0 until 25 + r.nextInt(40)).joinToString(" ") { words[r.nextInt(words.size)] }.replaceFirstChar { it.uppercase() } + (if (i % 5 == 0) "." else ".") }
+            while (wrap70(t).lines().last().length >= 55)
+            t
+        }
+    }
+
+    @Test fun txtWrapProfileNovel() {
+        val src = novel()
+        assertEquals(src, txtParas(src.joinToString("\n\n") { wrap70(it) }).map { it.text })
+    }
+
+    @Test fun txtNoBlankLinesShortLastLine() {
+        val src = novel()
+        assertEquals(src, txtParas(src.joinToString("\n") { wrap70(it) }).map { it.text })
+    }
+
+    @Test fun txtPoemLowercaseLinesKept() {
+        val poem = "Идет бычок,\nкачается,\nвздыхает на ходу,\nо, доска кончается,\nсейчас я упаду."
+        assertEquals(5, txtParas(poem).size)
+    }
+
+    @Test fun txtHyphenNumberNotDialog() {
+        val l = "слово ".repeat(9).trim()
+        val src = (List(32) { l } + listOf("-5 $l".take(54).trim(), "конец.")).joinToString("\n")
+        assertEquals(1, txtParas(src).size)
+    }
+
+    @Test fun epubTrailingFootnotesInChapterFileKeptAsNotes() {
+        val c = xhtml("""<h1>Г</h1><p>Текст главы<a epub:type="noteref" href="#fn1">1</a>.</p><p>Еще текст.</p><div id="fn1"><p>Сноска один.</p></div>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "content.opf" to opf("c")), "b.epub")
+        assertEquals(listOf("Сноска один."), doc.notes["c.xhtml#fn1"]!!.map { it.text })
+        assertTrue(doc.chapters.single().paras.none { "Сноска" in it.text })
     }
 }
