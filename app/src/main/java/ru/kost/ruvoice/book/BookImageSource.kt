@@ -38,7 +38,20 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     private var tmp: File? = null
     private var index: Map<String, IntRange>? = null
     private val sizes = HashMap<ImageRef, Pair<Int, Int>?>()
-    private val sizeOoms = HashMap<ImageRef, Int>()
+    /** Нехватка памяти в size() по ключу картинки ("" - проход по всему fb2, один счет на источник): сколько раз, в какой эпохе. */
+    private val ooms = HashMap<String, Pair<Int, Int>>()
+    @Volatile private var epoch = 0
+
+    /** Новая верстка: size() снова попробует картинки, на которых не хватило памяти меньше трех раз. До этого вызова ответ
+     *  size() не меняется, иначе страницы и layout главы разошлись бы. Без замка: зовется с главного потока. */
+    fun forgetOoms() { epoch++ }
+
+    /** После OutOfMemoryError бросает его сразу, не вызывая [f], до следующей эпохи, после третьего - всегда. */
+    private inline fun <T> oncePerEpoch(key: String, f: () -> T): T {
+        val e = epoch; val (n, last) = ooms[key] ?: (0 to -1)
+        if (n >= 3 || last == e) throw OutOfMemoryError("уже не хватило памяти: $key")
+        return try { f() } catch (x: OutOfMemoryError) { ooms[key] = n + 1 to e; throw x }
+    }
 
     fun bytes(ref: ImageRef): ByteArray? = try { bytesOrOom(ref) } catch (e: OutOfMemoryError) { null }   // огромный fb2: картинок нет, книга живет
 
@@ -55,17 +68,15 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         }
     } catch (e: Exception) { null }
 
-    /** Нехватка памяти (на байтах или в BitmapFactory) не уходит в поток верстки: null без записи в кэш, следующая
-     *  верстка пробует снова. После третьей null кэшируется: огромный fb2 не перечитывается вечно. */
+    /** Нехватка памяти (на байтах или в BitmapFactory) не уходит в поток верстки: null до forgetOoms, после третьей
+     *  навсегда, огромный fb2 не перечитывается вечно. */
     @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = if (sizes.containsKey(ref)) sizes[ref] else try {
-        sizeComputes++
-        fault?.invoke("size")
-        (load(ref, PREFIX)?.let(BookImages::size) ?: bytesOrOom(ref)?.let(BookImages::size)).also { sizes[ref] = it; sizeOoms.remove(ref) }
-    } catch (e: OutOfMemoryError) {
-        val n = (sizeOoms[ref] ?: 0) + 1; sizeOoms[ref] = n
-        if (n >= 3) sizes[ref] = null
-        null
-    }
+        oncePerEpoch(ref.key) {
+            sizeComputes++
+            fault?.invoke("size")
+            (load(ref, PREFIX)?.let(BookImages::size) ?: bytesOrOom(ref)?.let(BookImages::size)).also { sizes[ref] = it; ooms.remove(ref.key) }
+        }
+    } catch (e: OutOfMemoryError) { null }
 
     /** Без замка: под ним только чтение байтов (bytes), BitmapFactory не держит верстку и size() других потоков. */
     fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = try { bytesOrOom(ref)?.let { BookImages.decode(it, maxW, maxH) } } catch (e: OutOfMemoryError) { null }
@@ -89,7 +100,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     }
 
     private fun fb2Bytes(id: String, limit: Int): ByteArray? {
-        val r = (index ?: buildIndex())[id] ?: return null
+        val r = (index ?: oncePerEpoch("") { buildIndex() })[id] ?: return null
         val n = minOf(r.last + 1 - r.first, limit)
         val buf = mem?.copyOfRange(r.first, r.first + n) ?: raf!!.let { f -> ByteArray(n).also { f.seek(r.first.toLong()); f.readFully(it) } }
         return BookParser.base64(buf, 0, n)

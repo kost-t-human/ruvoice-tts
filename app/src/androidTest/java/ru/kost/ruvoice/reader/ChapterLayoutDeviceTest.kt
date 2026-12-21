@@ -484,8 +484,39 @@ class ChapterLayoutDeviceTest {
         } finally { bp.close() }
     }
 
-    /** Нехватка памяти в size() на верстке: сейчас заглушка, на следующей верстке картинка. */
-    @Test fun oomInSizeShowsImageOnNextLayout() {
+    /** Между двумя relayout размер картинки не меняется: OOM в size() при разбивке, потом layout главы выселен и собран
+     *  заново уже с памятью - высоты блоков и страницы прежние. */
+    @Test fun oomInSizeKeepsPagesAndLayoutInStep() {
+        for (where in listOf("bytes", "index", "size")) withImages(mapOf("a" to Triple(600, 800, RED))) { src ->
+            val left = oomAt(src, where, 100)
+            val text = book(4, 6) { if (it == 2) ParaKind.IMAGE else ParaKind.TEXT }
+            val doc = text.copy(images = mapOf(text.chapters[0].paras[2].start to ImageRef("#a", "")))
+            val bp = BookPages(doc, 600, 900, prefs, TextPaint(), {}, src)
+            try {
+                val old = bp.layoutFor(awaitPage(bp, 0))
+                assertNull(old.image(2))
+                val end = System.currentTimeMillis() + 15000
+                while (bp.estimated() && System.currentTimeMillis() < end) Thread.sleep(20)
+                assertFalse(bp.estimated())
+                left.set(0)
+                bp.pageAt(doc.chapters[3].paras[0].start)  // глава 0 больше не сосед: ее layout выселен
+                val p0 = bp.pageAt(0)!!
+                val cl = bp.layoutFor(p0)
+                assertNotSame("layout не выселялся", old, cl)
+                fun heights(l: ChapterLayout) = l.paras.indices.map { l.lineBottom(it, l.layouts[it].lineCount - 1) }
+                assertEquals("$where: высоты блоков", heights(old), heights(cl))
+                assertEquals("$where: страницы", cl.pages(900), generateSequence(p0) { bp.next(it) }.takeWhile { it.chapter == 0 }.toList())
+                bp.relayout(600, 900)
+                val p = awaitPage(bp, 0)
+                val fresh = bp.layoutFor(p)
+                assertNotNull("$where: картинка не нашлась после relayout", fresh.image(2))
+                assertEquals("$where: страницы после relayout", fresh.pages(900), generateSequence(p) { bp.next(it) }.takeWhile { it.chapter == 0 }.toList())
+            } finally { bp.close() }
+        }
+    }
+
+    /** Нехватка памяти в size() на верстке: сейчас заглушка, после relayout картинка. */
+    @Test fun oomInSizeShowsImageOnNextRelayout() {
         for (where in listOf("bytes", "size")) withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
             val left = oomAt(src, where, 100)  // вся первая верстка без памяти
             val bp = BookPages(docOf(ImageRef("#a", "")), 600, 900, prefs, TextPaint(), {}, src)
@@ -494,13 +525,13 @@ class ChapterLayoutDeviceTest {
                 left.set(0)
                 bp.relayout(600, 900)
                 val box = bp.layoutFor(awaitPage(bp, 0)).image(0)
-                assertNotNull("$where: картинка не нашлась на следующей верстке", box)
+                assertNotNull("$where: картинка не нашлась после relayout", box)
                 awaitBitmap(bp, box!!)
             } finally { bp.close() }
         }
     }
 
-    /** Десять верстк подряд с нехваткой памяти в size(): три попытки, поток верстки жив. */
+    /** Десять relayout подряд с нехваткой памяти в size(): три попытки, поток верстки жив. */
     @Test fun oomInSizeIsBounded() {
         for (where in listOf("bytes", "size")) withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
             oomAt(src, where, 10)

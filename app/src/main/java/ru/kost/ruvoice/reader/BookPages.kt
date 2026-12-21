@@ -257,6 +257,7 @@ class BookPages(
     fun relayout(width: Int, height: Int) {
         this.width = width; this.height = height
         bitmaps.resize(cacheBytes(width, height))
+        images?.forgetOoms()  // до generation++: верстка нового поколения видит один ответ size() до следующего relayout
         // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы
         // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
         // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута
