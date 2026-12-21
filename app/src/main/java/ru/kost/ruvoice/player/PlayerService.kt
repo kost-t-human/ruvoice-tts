@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -49,7 +52,10 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
+import ru.kost.ruvoice.book.BookImages
+import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.errorText
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -57,10 +63,10 @@ import java.util.concurrent.TimeUnit
 /** Что сейчас с книгой, для экрана книги. [uri] null - книга не открыта. [offset], [wordEnd] - звучащее слово
  * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться.
  * [timerLeftMs]: 0 - таймер выключен, -1 - до конца главы. [slept]: проспанное до остановки таймером, пока его не
- * прочли снова. */
+ * прочли снова. [image]: последняя иллюстрация до этого места. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
-    val timerLeftMs: Long = 0, val slept: IntRange? = null,
+    val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
 )
 /** Зовется на главном потоке: сразу при подписке и на каждую смену. */
 fun interface Watcher { fun onState(s: LiveState) }
@@ -145,6 +151,13 @@ class PlayerService : MediaSessionService() {
     private val shakeLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:shake").apply { setReferenceCounted(false) } }
     /** Когда подключили аудиоустройство, null - при нас не подключали. */
     private var connectedAt: Long? = null
+
+    // --- картинки ---
+    private var imageStarts = IntArray(0)
+    private var image: ImageRef? = null
+    private var art: ByteArray? = null
+    /** Что показано или готовится: ключ картинки книги, "" обложка, null ничего. */
+    private var artKey: String? = null
 
     internal val wantsPlay get() = playing || playWhenLoaded
     internal val playbackState: Int get() = when {
@@ -255,6 +268,7 @@ class PlayerService : MediaSessionService() {
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri
         edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
+        imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
         val l = newLoop(b.doc)
         loop = l
         l.preload()
@@ -279,6 +293,7 @@ class PlayerService : MediaSessionService() {
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
+        imageStarts = IntArray(0); image = null; art = null; artKey = null
         setTimer(0)
         hold(false)
     }
@@ -424,6 +439,8 @@ class PlayerService : MediaSessionService() {
         if (start == para) return
         para = start
         chapter = c
+        image = PlayerRules.lastImage(imageStarts, start)?.let { doc.images[it] }
+        loadArt()
         describe()
     }
 
@@ -676,8 +693,30 @@ class PlayerService : MediaSessionService() {
         val title = doc.title.ifBlank { getString(R.string.player_no_title) }
         val ch = doc.chapters[chapter].title.ifBlank { title }
         metadata = MediaMetadata.Builder().setTitle(title).setArtist(doc.author.ifBlank { ch }).setAlbumTitle(ch)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).build()
+            .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
         player.refresh()
+    }
+
+    /** Картинка сессии: последняя пройденная иллюстрация или обложка. JPEG до 512 px, иначе не пролезет в binder. */
+    private fun loadArt() {
+        val b = book!!
+        val ref = image.takeIf { prefs.illustrationArtwork }
+        val key = ref?.key ?: ""
+        if (key == artKey) return
+        artKey = key
+        io.execute {
+            val jpeg = try {
+                val pic = ref?.let { b.images?.decode(it, ART_PX, ART_PX) } ?: b.doc.cover?.let { BookImages.decode(it, ART_PX, ART_PX) }
+                pic?.let(::jpeg)
+            } catch (e: OutOfMemoryError) { null }
+            main.post { if (book === b && artKey == key) { art = jpeg; describe() } }
+        }
+    }
+
+    /** На белом: у чертежей и гравюр в png бывает прозрачный фон, в JPEG он стал бы черным. */
+    private fun jpeg(pic: Bitmap): ByteArray {
+        val b = if (!pic.hasAlpha()) pic else Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.RGB_565).also { c -> Canvas(c).apply { drawColor(Color.WHITE); drawBitmap(pic, 0f, 0f, null) } }
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */
@@ -686,7 +725,7 @@ class PlayerService : MediaSessionService() {
     private fun push() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
-                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept)
+                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image)
         state = s
         watchers.toList().forEach { it.onState(s) }
     }
@@ -767,6 +806,7 @@ class PlayerService : MediaSessionService() {
         private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, TIMER_MORE)
         private const val CHAPTER_END = -1
         private const val MORE_MIN = 10
+        private const val ART_PX = 512
 
         private const val SYSTEM_UI = "com.android.systemui"
         private const val CHANNEL = "player"

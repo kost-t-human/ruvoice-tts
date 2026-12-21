@@ -45,6 +45,9 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
+    fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
+
     /** Запись о книге при открытии. [content] - хеш файла: другое содержимое по тому же uri - другая книга, место, метки
      * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */
     fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =

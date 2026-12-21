@@ -3,10 +3,14 @@ package ru.kost.ruvoice.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Base64
 import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import androidx.media3.common.Player
@@ -24,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.restorePrefs
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -560,5 +565,41 @@ class PlayerServiceDeviceTest {
             onMain { PlayerService.screenForTest(ctx, true) }
             assertTrue("при включении сразу где мы", now.offset > at)
         } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+    }
+
+    private fun png(color: Int): String {
+        val b = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        return Base64.encodeToString(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.DEFAULT)
+    }
+    /** Цвет середины обложки, которую видит контроллер. */
+    private fun art(): Int? = onMain { controller.mediaMetadata.artworkData }?.let { d ->
+        val b = BitmapFactory.decodeByteArray(d, 0, d.size)
+        assertTrue("не больше 512: ${b.width}x${b.height}", b.width <= 512 && b.height <= 512)
+        assertTrue("JPEG", ru.kost.ruvoice.book.BookImages.isJpeg(d))
+        b.getPixel(b.width / 2, b.height / 2)
+    }
+
+    @Test fun artworkFollowsIllustrations() {
+        fun red(c: Int?) = c != null && Color.red(c) > 200 && Color.blue(c) < 60
+        fun blue(c: Int?) = c != null && Color.blue(c) > 200 && Color.red(c) < 60
+        books.mkdirs()
+        val f = File(books, "pic.fb2")
+        f.writeText("<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><book-title>Т</book-title><coverpage><image l:href=\"#c\"/></coverpage><lang>ru</lang></title-info></description>" +
+            "<body><section><p>До картинки.</p><image l:href=\"#i\"/><p>После картинки.</p></section></body>" +
+            "<binary id=\"c\" content-type=\"image/png\">${png(Color.RED)}</binary><binary id=\"i\" content-type=\"image/png\">${png(Color.BLUE)}</binary></FictionBook>")
+        val uri = FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", f)
+        open(uri)
+        waitFor("обложка", 5000) { red(art()) }
+        assertNull(now.image)
+        val img = doc.images.keys.max()
+        send(PlayerService.SEEK, doc.length - 2)
+        waitFor("иллюстрация держится после своего абзаца", 5000) { blue(art()) }
+        assertEquals(doc.images[img], now.image)
+        send(PlayerService.SEEK, 0)
+        waitFor("до картинки - обложка", 5000) { red(art()) }
+        PlayerPrefs(ctx).illustrationArtwork = false
+        send(PlayerService.SEEK, doc.length - 2); Thread.sleep(500)
+        assertTrue("выключено: обложка", red(art()))
+        assertEquals("экрану книги иллюстрация нужна все равно", doc.images[img], now.image)
     }
 }

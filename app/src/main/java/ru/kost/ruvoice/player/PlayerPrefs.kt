@@ -55,6 +55,10 @@ class PlayerPrefs(ctx: Context) {
     var resumeFromAsleep: Boolean
         get() = p.getBoolean("resumeFromAsleep", true)
         set(v) { p.edit().putBoolean("resumeFromAsleep", v).apply() }
+    /** Картинка в шторке и на экране блокировки: иллюстрация, которую прошло чтение; выключено - всегда обложка. */
+    var illustrationArtwork: Boolean
+        get() = p.getBoolean("illustrationArtwork", true)
+        set(v) { p.edit().putBoolean("illustrationArtwork", v).apply() }
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }

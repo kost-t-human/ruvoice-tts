@@ -74,4 +74,10 @@ class PlayerRulesTest {
         assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
     }
+
+    @Test fun lastImageBeforePosition() {
+        val at = intArrayOf(100, 500, 900)
+        assertEquals(listOf(null, 100, 100, 500, 900), listOf(99, 100, 499, 500, 5000).map { PlayerRules.lastImage(at, it) })
+        assertNull(PlayerRules.lastImage(intArrayOf(), 5))
+    }
 }
