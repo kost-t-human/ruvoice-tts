@@ -577,6 +577,8 @@ class SileroTtsService : TextToSpeechService() {
         private const val JOURNAL_TEXT = 300
         /** Громкость речи Silero (Pcm.voicedRms, скользящее среднее) — к ней подтягиваем английский. */
         @Volatile var sileroLevel = 0f
+        /** То же для книги плеера: плеер не сдвигает уровень сервиса. */
+        @Volatile var playerLevel = 0f
         /** Кэш коротких фраз — на процесс, переживает пересоздание сервиса. */
         val phrases = PhraseCache()
         /** Процессор не засыпает, пока читаем. При погасшем экране его держит только замок системного микшера (AudioMix), а тот

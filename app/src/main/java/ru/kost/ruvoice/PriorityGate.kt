@@ -3,8 +3,8 @@ package ru.kost.ruvoice
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** Очередь к тройке моделей: forward фразы экранного чтеца (urgent) идет раньше ждущих forward книги (normal), идущий
- * не прерывает. Пока выставлен [urgentBegin] (чтец грузит модель, ставит потоки, готовит текст), новый normal не входит.
+/** Очередь к общей тройке моделей: forward фразы экранного чтеца (urgent) идет раньше ждущих normal, идущий
+ * не прерывает. Книга плеера сюда не ходит, у нее своя тройка (SileroModels.player); normal сейчас только в тестах. Пока выставлен [urgentBegin] (чтец грузит модель, ставит потоки, готовит текст), новый normal не входит.
  * Порядок замков: сначала гейт, потом монитор моделей; внутри монитора [run] не звать. */
 class PriorityGate {
     private val lock = ReentrantLock()

@@ -129,6 +129,121 @@ class SynthJobDeviceTest {
      * каждой: фраза та же, и иначе звук пришел бы из кэша. */
     @Test fun srPhraseNotDelayedByBook() = srNotDelayed(List(12) { TEN }.joinToString(" "), "короткие предложения")
 
+    /** Три предложения по 35-40 слов: forward такого куска на A32 - секунды, прервать его нельзя. С общей тройкой
+     * фраза чтеца ждала его целиком (2,6 с против 0,4); у плеера своя тройка. */
+    private val LONG = "Когда старый смотритель наконец добрался до ворот, над рекой уже сгустился холодный осенний туман, и он долго стоял " +
+        "у ограды, прислушиваясь к далёкому лаю собак и думая о том, что зима в этом году придёт гораздо раньше, чем обычно. " +
+        "Хозяйка, не дожидаясь мужа, зажгла на кухне старую керосиновую лампу, поставила на плиту тяжёлый медный чайник и села " +
+        "у окна, откуда было видно, как по дороге медленно тянутся последние телеги с сеном из соседней деревни за рекой. " +
+        "Ветер, который весь вечер шумел в саду и раскачивал голые ветки старых яблонь, к ночи вдруг стих, и в наступившей " +
+        "тишине стало слышно, как где-то далеко за лесом протяжно гудит поезд, увозящий кого-то на юг."
+
+    @Test fun srPhraseNotDelayedByLongSentences() = srNotDelayed(List(8) { LONG }.joinToString(" "), "длинные предложения")
+
+    /** Книга успевает на своей тройке: время синтеза к длине звука меньше 0,6 на длинных предложениях. */
+    @Test fun playerRtf() {
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("Прогрев."), MemSink())
+            val st = SynthJob(ctx, null, pool, AudioClock()).run(bookRequest(LONG), MemSink())!!
+            val rtf = st.synthMs.toDouble() / st.audioMs
+            android.util.Log.i("RuVoiceTest", "RTF плеера: синтез ${st.synthMs} мс, звук ${st.audioMs} мс, RTF %.2f, потоков ${SileroModels.threads}".format(rtf))
+            assertTrue("RTF $rtf", rtf < 0.6)
+        } finally { pool.shutdownNow() }
+    }
+
+    /** Голос книги из пака ru_voices, чтец штатной xenia вперемешку с ней: каждая тройка загружена ровно один раз. */
+    @Test fun twoPacksNoReload() {
+        val packs = Packs.installed(ctx.filesDir)
+        org.junit.Assume.assumeTrue("нет пака ru_voices на телефоне", packs.any { it.id == "ru_voices" })
+        SileroModels.player(ctx).release(); SileroModels.shared(ctx).release()
+        val pool = Executors.newSingleThreadExecutor()
+        ScreenReaders.selfAs = srCaller
+        val ready = CountDownLatch(1); var status = -1
+        val tts = TextToSpeech(ctx, { s -> status = s; ready.countDown() }, "ru.kost.ruvoice")
+        try {
+            assertTrue("engine bind timeout", ready.await(60, TimeUnit.SECONDS))
+            assertEquals(TextToSpeech.SUCCESS, status)
+            tts.setLanguage(Locale("ru", "RU"))
+            var doneLatch = CountDownLatch(1)
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { doneLatch.countDown() }
+                @Deprecated("") override fun onError(id: String?) { doneLatch.countDown() }
+            })
+            val seq = SileroTtsService.journalSeq()
+            val book = MemSink()
+            val job = SynthJob(ctx, null, pool, AudioClock())
+            val req = SynthRequest(List(4) { TEN }.joinToString(" "), Speaker.ttsName("ru_voices/kazbek", packs), null, 100, 100, Process.myUid(), null, player = true)
+            val t = Thread { job.run(req, book) }.apply { start() }
+            try {
+                assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
+                val quiet = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }
+                for (n in 1..3) {
+                    SileroTtsService.phrases.clear()
+                    doneLatch = CountDownLatch(1)
+                    assertEquals(TextToSpeech.SUCCESS, tts.speak("Кнопка. Настройки звука $n", TextToSpeech.QUEUE_FLUSH, quiet, "sr$n"))
+                    assertTrue("фраза чтеца не дочитана", doneLatch.await(60, TimeUnit.SECONDS))
+                }
+                assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+            } finally { job.cancel(); t.join(120_000) }
+            val log = SileroTtsService.journalSince(seq)
+            val loads = log.filter { "модель " in it && " загружена" in it }
+            assertEquals(loads.joinToString("\n"), 1, loads.count { "модель плеера ru_voices загружена" in it })
+            assertEquals(loads.joinToString("\n"), 1, loads.count { "модель v5_5_ru загружена" in it })
+            assertEquals(loads.joinToString("\n"), 2, loads.size)
+        } finally { tts.shutdown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
+    }
+
+    /** PSS процесса (dumpsys meminfo) с одной тройкой и с двумя: вторая не дороже 150 МБ. */
+    @Test fun pssSecondTriple() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        p.release(); s.release()
+        fun pss(): Long {
+            Runtime.getRuntime().gc(); Thread.sleep(1000)
+            val out = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys meminfo ru.kost.ruvoice")
+                .let { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText() }
+            return Regex("TOTAL PSS:\\s+(\\d+)").find(out)?.groupValues?.get(1)?.toLong()
+                ?: Regex("TOTAL\\s+(\\d+)").find(out)!!.groupValues[1].toLong()
+        }
+        fun warm(m: SileroModels) = synchronized(m) {
+            m.ensureLoaded()
+            val v = Speaker.resolve("xenia", m.data, emptyList())!!
+            val seq = v.sym.sequence("прив+ет.")
+            m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types)
+        }
+        try {
+            val none = pss()
+            warm(s); val one = pss()
+            warm(p); val two = pss()
+            val msg = "PSS, КБ: без троек $none, одна тройка $one, две $two (вторая +${two - one})"
+            android.util.Log.i("RuVoiceTest", msg)
+            assertTrue(msg, two - one < 150 * 1024)
+        } finally { p.release() }
+    }
+
+    /** Задача чтеца, отмененная, пока ждала гейт, после входа в него forward не запускает. */
+    @Test fun cancelledInGateSkipsForward() {
+        val gate = SileroModels.shared(ctx).gate
+        val pool = Executors.newSingleThreadExecutor()
+        ScreenReaders.selfAs = srCaller
+        SileroTtsService.phrases.clear()
+        val inGate = CountDownLatch(1); val letGo = CountDownLatch(1)
+        val holder = Thread { gate.run(false) { inGate.countDown(); letGo.await() } }.apply { start() }
+        try {
+            assertTrue(inGate.await(10, TimeUnit.SECONDS))
+            val job = SynthJob(ctx, null, pool, AudioClock())
+            val sr = Thread { job.run(SynthRequest("Кнопка. Настройки звука", null, null, 100, 100, Process.myUid(), null), MemSink()) }.apply { start() }
+            val end = SystemClock.elapsedRealtime() + 120_000
+            while (gate.waitingUrgent == 0) { assertTrue("чтец не встал в гейт", SystemClock.elapsedRealtime() < end); Thread.sleep(20) }
+            val before = SileroModels.melCalls.get()
+            job.cancel(); letGo.countDown()
+            sr.join(30_000)
+            assertFalse(sr.isAlive)
+            assertEquals("отмененная задача запустила mel", before, SileroModels.melCalls.get())
+        } finally { letGo.countDown(); holder.join(10_000); pool.shutdownNow(); SileroTtsService.phrases.clear() }
+    }
+
     private fun srNotDelayed(bookText: String, label: String) {
         val pool = Executors.newSingleThreadExecutor()
         ScreenReaders.selfAs = srCaller

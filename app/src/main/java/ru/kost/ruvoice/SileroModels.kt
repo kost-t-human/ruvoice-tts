@@ -22,7 +22,8 @@ import ru.kost.ruvoice.text.UkNumbers
 import java.io.File
 import kotlin.math.exp
 
-class SileroModels(private val context: Context) : StressModels {
+/** [withStress] false — только тройка синтеза (тройка плеера, [player]): ударения книге считают акцентор и BERT [shared]. */
+class SileroModels(private val context: Context, private val withStress: Boolean = true) : StressModels {
     val data: SileroData get() = data(context)
     // tts_mel (текст → мел) и head (голова вокодера, iSTFT) — TorchScript Lite; backbone (ConvNeXt вокодера,
     // 77 % времени forward) — ExecuTorch/XNNPACK, в 1,4 раза быстрее lite на A32 без потери точности.
@@ -55,9 +56,9 @@ class SileroModels(private val context: Context) : StressModels {
                 head = loadLite(pack, "head.ptl")
                 backbone = loadBackbone()
                 loadedPack = pack?.id
-                SileroTtsService.note("модель ${pack?.id ?: "v5_5_ru"} загружена за ${System.currentTimeMillis() - t} мс")
+                SileroTtsService.note("модель ${if (withStress) "" else "плеера "}${pack?.id ?: "v5_5_ru"} загружена за ${System.currentTimeMillis() - t} мс")
             }
-            ensureStress(pack)
+            if (withStress) ensureStress(pack)
         } catch (e: Exception) {
             release()
             throw e
@@ -105,20 +106,7 @@ class SileroModels(private val context: Context) : StressModels {
         return org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores)
     }
 
-    /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.
-     * Redmi Note 13 5G (Dimensity 6080, 2×A76 + 6×A55, sysfs показывает 4 быстрых): forward на 1/2/4/6/8
-     * потоках = 416/269/207/257/562 мс при 2,3/2,7/3,7/6,4/17 с процессорного времени на запрос —
-     * медленные ядра только вредят. Galaxy A32 (2×A75 + 6×A55): 2 потока 1009 мс против 776 мс на всех,
-     * процессорного времени 1,9 с против 4,7 с. Mobile-сборка PyTorch пересоздаёт pthreadpool на каждый
-     * setNumThreads, менять можно между запросами; у ExecuTorch потоки задаются при загрузке — перегружаем backbone. */
-    var threads = 0
-        @Synchronized set(n) {
-            if (n == field) return
-            // прогрев грузит бэкбон при field = 0, то есть на fastCores: первый запрос с тем же числом не перегружает его
-            val was = field.takeIf { it > 0 } ?: fastCores
-            field = n; LitePyTorchAndroid.setNumThreads(n); SileroTtsService.note("потоков синтеза: $n")
-            if (backbone != null && n != was) { backbone?.destroy(); backbone = loadBackbone() }
-        }
+    private fun reloadBackbone() { if (backbone != null) { backbone?.destroy(); backbone = loadBackbone() } }
 
     /** Бэкбон целиком в памяти (LOAD_MODE_FILE), а не отображением файла (MMAP): страницы отображения система
      * после простоя выкидывает, и первая фраза снова читает их с флеш-памяти. Дороже на размер бэкбона в памяти,
@@ -127,7 +115,7 @@ class SileroModels(private val context: Context) : StressModels {
         @Synchronized set(v) {
             if (v == field) return
             field = v
-            if (backbone != null) { backbone?.destroy(); backbone = loadBackbone(); SileroTtsService.note("бэкбон ${if (v) "в памяти" else "отображением файла"}") }
+            if (backbone != null) { reloadBackbone(); SileroTtsService.note("бэкбон ${if (v) "в памяти" else "отображением файла"}") }
         }
 
     /** Загружена ли тройка синтеза (какого голоса — не важно). */
@@ -141,14 +129,16 @@ class SileroModels(private val context: Context) : StressModels {
     /** Forward чтеца раньше forward книги (SynthJob). Берется до монитора this, не внутри него. */
     val gate = PriorityGate()
 
-    /** Сколько задач плеера держат модели. ponytail: один счетчик на весь SileroModels; при двух тройках (книга и чтец) станет счетчик на тройку. */
-    private var holds = 0
+    /** Сколько задач плеера держат эту тройку ([player]). */
+    @Volatile private var holds = 0
     @Synchronized fun hold() { holds++ }
     @Synchronized fun unhold() { if (holds > 0) holds-- }
 
     /** Выгрузка по простою и при закрытии: false и ничего не делает, пока модели держит задача плеера. */
     @Synchronized fun releaseIfIdle(): Boolean {
         if (holds > 0) return false
+        // акцентором и BERT считает ударения и книга: пока плеер держит свою тройку, у чтеца снимаем только его тройку
+        if (this === instance && (playerInstance?.holds ?: 0) > 0) { releaseTts(); return true }
         release(); return true
     }
 
@@ -160,7 +150,13 @@ class SileroModels(private val context: Context) : StressModels {
     /** Пак [id] поставлен заново или удалён: выгружаем, только если из него загружена тройка или акцентор — установка
      * чужого пака не должна заставлять TalkBack грузить модели заново. Морфологию пака снимаем всегда: она у слоя языка,
      * а не у тройки, и после обновления пака, пока читает голос другого языка, слой держал бы удалённый morph.bin. */
-    @Synchronized fun releasePack(id: String) {
+    fun releasePack(id: String) {
+        // тройка плеера из этого пака — до монитора this: порядок мониторов везде плеер, потом общий
+        if (this === instance) playerInstance?.releasePack(id)
+        synchronized(this) { releasePackLocked(id) }
+    }
+
+    private fun releasePackLocked(id: String) {
         if (loadedPack == id || accLoadedDir?.let { File(it).name } == id) release()
         for (lang in morphDirs.filterValues { File(it).name == id }.keys) {
             morphDirs.remove(lang)
@@ -227,6 +223,7 @@ class SileroModels(private val context: Context) : StressModels {
             args += IValue.from(Tensor.fromBlob(typeIds, longArrayOf(1, n)))
             args += if (focus.all { it == 0L }) IValue.optionalNull() else IValue.from(Tensor.fromBlob(focus, longArrayOf(1, n)))
         }
+        melCalls.incrementAndGet()
         var out = mel!!.forward(*args.toTypedArray()).toTuple()
         if (retime != null && retime(out[1].toTensor().dataAsFloatArray)) {
             args[4] = IValue.from(Tensor.fromBlob(rates, longArrayOf(1, n)))
@@ -274,6 +271,37 @@ class SileroModels(private val context: Context) : StressModels {
         @Volatile private var instance: SileroModels? = null
         fun shared(context: Context): SileroModels =
             instance ?: synchronized(this) { instance ?: SileroModels(context.applicationContext).also { instance = it } }
+
+        /** Тройка задач плеера книги, своя и при том же паке: forward не прерывается (~7 мс на символ на A32), и фраза
+         * экранного чтеца ждала бы досчета куска книги (2,6 с против 0,4 на длинных предложениях). Жизнь — hold/unhold и
+         * releaseIfIdle этого экземпляра; монитор свой, порядок мониторов: плеер, потом [shared]. */
+        @Volatile private var playerInstance: SileroModels? = null
+        fun player(context: Context): SileroModels =
+            playerInstance ?: synchronized(this) { playerInstance ?: SileroModels(context.applicationContext, withStress = false).also { playerInstance = it } }
+
+        /** Сколько раз запускался mel — для тестов. */
+        @androidx.annotation.VisibleForTesting val melCalls = java.util.concurrent.atomic.AtomicLong()
+
+        /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.
+         * Redmi Note 13 5G (Dimensity 6080, 2×A76 + 6×A55, sysfs показывает 4 быстрых): forward на 1/2/4/6/8
+         * потоках = 416/269/207/257/562 мс при 2,3/2,7/3,7/6,4/17 с процессорного времени на запрос —
+         * медленные ядра только вредят. Galaxy A32 (2×A75 + 6×A55): 2 потока 1009 мс против 776 мс на всех,
+         * процессорного времени 1,9 с против 4,7 с. Mobile-сборка PyTorch пересоздаёт pthreadpool на каждый
+         * setNumThreads, менять можно между запросами; у ExecuTorch потоки задаются при загрузке — перегружаем backbone.
+         * Число одно на процесс: пул потоков ExecuTorch (и PyTorch Lite) общий на все тройки, загрузка бэкбона с другим
+         * числом пересоздает пул (_unsafe_reset_threadpool), а XNNPACK уже загруженной тройки держит указатель на старый. */
+        @Volatile var threads = 0; private set
+        fun useThreads(context: Context, n: Int) {
+            if (n == threads) return
+            val s = shared(context); val p = player(context)
+            synchronized(p) { synchronized(s) {
+                if (n == threads) return
+                // прогрев грузит бэкбон при threads = 0, то есть на fastCores: первый запрос с тем же числом не перегружает его
+                val was = threads.takeIf { it > 0 } ?: fastCores
+                threads = n; LitePyTorchAndroid.setNumThreads(n); SileroTtsService.note("потоков синтеза: $n")
+                if (n != was) { s.reloadBackbone(); p.reloadBackbone() }
+            } }
+        }
 
         /** Ядра быстрее самого медленного кластера (по cpuinfo_max_freq): 2 на A32, 4 на Dimensity 6080.
          * Все ядра, если кластер один или sysfs закрыт. Прибить потоки к ядрам из Java нельзя,

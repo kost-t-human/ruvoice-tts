@@ -222,6 +222,10 @@ class EnglishProxy private constructor(private val context: Context) {
         /** Клиент сервиса синтеза. */
         fun shared(context: Context): EnglishProxy =
             instance ?: synchronized(this) { instance ?: EnglishProxy(context.applicationContext).also { instance = it } }
+        @Volatile private var playerInstance: EnglishProxy? = null
+        /** Прокси книги плеера: synth под монитором экземпляра, и фраза экранного чтеца не ждет английский кусок книги. */
+        fun player(context: Context): EnglishProxy =
+            playerInstance ?: synchronized(this) { playerInstance ?: EnglishProxy(context.applicationContext).also { playerInstance = it } }
         /** Отдельный клиент (настройки): после дела — release(). */
         fun create(context: Context): EnglishProxy = EnglishProxy(context.applicationContext)
 

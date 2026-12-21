@@ -13,6 +13,7 @@ import ru.kost.ruvoice.SileroTtsService.Companion.SR_MAX_RATE
 import ru.kost.ruvoice.SileroTtsService.Companion.note
 import ru.kost.ruvoice.SileroTtsService.Companion.noteOnce
 import ru.kost.ruvoice.SileroTtsService.Companion.phrases
+import ru.kost.ruvoice.SileroTtsService.Companion.playerLevel
 import ru.kost.ruvoice.SileroTtsService.Companion.sileroLevel
 import ru.kost.ruvoice.SileroTtsService.Companion.visible
 import ru.kost.ruvoice.audio.Pcm
@@ -52,9 +53,8 @@ internal object Voices {
     fun packs(c: Context) = Packs.installed(c.filesDir)
 
     /** Тройка моделей голоса; пак, который не грузится (битый файл, чужой рантайм) — читаем штатным
-     * голосом этот запрос, в prefs ничего не меняем. */
-    fun load(c: Context, s: Speaker): Speaker {
-        val models = SileroModels.shared(c)
+     * голосом этот запрос, в prefs ничего не меняем. [models] — чья тройка: сервиса или плеера ([SileroModels.player]). */
+    fun load(c: Context, s: Speaker, models: SileroModels = SileroModels.shared(c)): Speaker {
         try { models.ensureLoaded(s.pack); return s } catch (e: Exception) {
             if (s.pack == null) throw e
             Log.e(SileroModels.TAG, "пак ${s.pack.id} не загрузился, читаю штатным голосом", e)
@@ -90,7 +90,6 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
 
     private val models: SileroModels by lazy { SileroModels.shared(context) }
     private val prefs: Prefs by lazy { Prefs(context) }
-    private val english: EnglishProxy by lazy { EnglishProxy.shared(context) }
 
     /** Текст запроса с подставленными TtsSpan (SpanSay): TYPE_TEXT пунктуации TalkBack, телефоны,
      * время, даты, деньги, «по цифрам» и прочие размеченные приложением куски. [lang] — язык голоса: русскими
@@ -196,10 +195,12 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             if (cached != null && (screenReader || !rules.on("prefetch") || !models.loaded)) { playHit(cached); return null }
             val d = models.data
             val wanted = Speaker.resolve(wantedName, d, Voices.packs(context)) ?: run { sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null }
-            val voice = Voices.load(context, wanted)
+            // у плеера своя тройка: forward книги не прерывается, и фраза чтеца на общей тройке ждала бы его досчета
+            val tts = if (req.player) SileroModels.player(context) else models
+            val voice = Voices.load(context, wanted, tts)
             val speakerId = voice.id
             val sym = voice.sym
-            models.threads = if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors()
+            SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())
             // Текстовый слой — по языку пака голоса (не по сборке): ru — прежний русский путь, be — белорусский
             val layer = Layers.of(voice.lang)
             val stress = Stress(d, models, if (noDict) emptyMap() else prefs.userDict(voice.lang), rules, layer = layer)
@@ -216,6 +217,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val enOn = baseRules.on(if (screenReader) "en_proxy_sr" else "en_proxy_books")
             val enEngine = if (enOn) EnglishProxy.chosen(context, prefs.enEngine) else null
             if (enOn && enEngine == null) noteOnce("английский: движок «${prefs.enEngine.ifEmpty { "не выбран" }}» не найден, читаю по-русски")
+            // у плеера свой прокси (свой TextToSpeech чужого движка): synth под монитором, фраза чтеца книгу не ждет
+            val english = if (req.player) EnglishProxy.player(context) else EnglishProxy.shared(context)
             val enVoice = prefs.enVoice
             val enRate = prefs.enRate.coerceIn(0.5f, 2f)
             val enPitch = prefs.enPitch.coerceIn(0.5f, 2f)
@@ -265,16 +268,21 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val segPitch = (req.pitch / 100f * enPitch).coerceIn(0.5f, 2f) * (if (seg.speech) quotePitch else 1f)
                 val a = english.synth(text, engine.pkg, enVoice, segRate, segPitch, enLimits) { gone() } ?: return null
                 val audio = Pcm.toFloat(Pcm.resample(a.pcm, a.sampleRate, sr))
-                Pcm.gain(audio, Pcm.englishGain(Pcm.matchGain(sileroLevel, Pcm.voicedRms(audio, sr)), enVolume, volume), sr)
+                Pcm.gain(audio, Pcm.englishGain(Pcm.matchGain(if (req.player) playerLevel else sileroLevel, Pcm.voicedRms(audio, sr)), enVolume, volume), sr)
                 Pcm.fadeEdges(audio, sr, 5)
                 enCount++
                 return SegOut.Proxied(Pcm.toPcm16(audio), nonSpace.findAll(text).map { Marks.key(it.value) to it.range.first.toDouble() / text.length }.toList())
             }
-            fun <T> gated(block: () -> T): T =
-                if (req.player || screenReader) models.gate.run(screenReader) { synchronized(models, block) } else synchronized(models, block)
+            // плеер — под монитором своей тройки, мимо гейта; гейт делят запросы сервиса на общей тройке
+            fun <T> gated(block: () -> T): T = when {
+                req.player -> synchronized(tts, block)
+                screenReader -> models.gate.run(true) { synchronized(models, block) }
+                else -> synchronized(models, block)
+            }
             // Звук сегмента и токены для подсветки; null — нечего читать или синтез упал.
             fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut.Model? {
                 if (dead()) return null
+                if (req.player) android.os.Process.setThreadPriority(PLAYER_NICE)
                 val tSeg = System.currentTimeMillis()
                 try {
                 // Замены Pipeline.plan уже применил к seg.text; тип предложения классифицируется
@@ -285,14 +293,17 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val marks = Marks.parse(text, rules.focusLevel)
                 val prepared = layer.prepare(marks.text, sym.allowed, rules)
                 if (prepared.none { it != '+' && it in sym.alphabet }) return null
-                // Монитор models — тот же, что у SileroModels.release()/ensureLoaded() (оба @Synchronized
+                // Монитор тройки (tts) — тот же, что у SileroModels.release()/ensureLoaded() (оба @Synchronized
                 // на this), поэтому выгрузка по простою не может destroy() модуль посреди forward.
-                // Гейт до монитора: чтец идет раньше плеера. Книга читалки через сервис гейт не берет: она в том же
+                // Гейт до монитора: фраза чтеца раньше ждущих в нем. Книга читалки через сервис гейт не берет: она в том же
                 // однопоточном synthPool, что и чтец, и ее заготовка, ждущая urgentBegin чтеца, заняла бы пул под ним.
                 return gated {
+                    // перебили, пока ждали гейт или монитор: ни загрузки, ни mel
+                    if (dead()) return@gated null
                     try {
-                        models.ensureLoaded(voice.pack)
-                        val (accented, endDot) = stress.modelEnd(stress.apply(prepared, marks.text))
+                        tts.ensureLoaded(voice.pack)
+                        // акцентор и BERT общие (models): плеер берет их монитор только на ударения, акцентор ставит под свой пак
+                        val (accented, endDot) = synchronized(models) { models.ensureStress(voice.pack); stress.modelEnd(stress.apply(prepared, marks.text)) }
                         if (auditNames) audit.names(seg.text, accented, known)
                         val segVoice = if (seg.speech) quoteVoice ?: voice else voice
                         val spoken = stress.stretchShort(accented).let {
@@ -322,7 +333,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             val fr = pauseFrames[seq[i].toInt()] ?: return@mapNotNull null
                             if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
                         }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
-                        SegOut.Model(models.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
+                        SegOut.Model(tts.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
                             dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } }), Marks.tokens(accented, sym))
                     } catch (e: java.util.concurrent.CancellationException) {
                         null // запрос перебили между мелом и бэкбоном
@@ -418,7 +429,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     val out = res.synth; val tokens = res.tokens
                     val audio = out.audio
                     // средняя громкость Silero — мерка для английского от другого движка
-                    Pcm.voicedRms(audio, sr).takeIf { it > 0f }?.let { sileroLevel = if (sileroLevel == 0f) it else sileroLevel * 0.8f + it * 0.2f }
+                    Pcm.voicedRms(audio, sr).takeIf { it > 0f }?.let { r ->
+                        fun avg(l: Float) = if (l == 0f) r else l * 0.8f + r * 0.2f
+                        if (req.player) playerLevel = avg(playerLevel) else sileroLevel = avg(sileroLevel)
+                    }
                     Pcm.gain(audio, volume, sr)
                     Pcm.fadeEdges(audio, sr, 5)
                     val segRate = rate * (if (seg.speech) quoteRate else 1f)
@@ -467,6 +481,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         private const val LEAD_KEEP_MS = 20
         /** Сколько первых сегментов следующего куска считать заранее: дальше успевает конвейер самого запроса. */
         private const val PREFETCH_SEGS = 2
+        /** Приоритет (nice) потока, считающего книгу плеера. Потоков forward у тройки плеера столько же, сколько у
+         * чтеца (SileroModels.useThreads: пул общий на процесс), и фраза чтеца делит с книгой те же ядра. A32, книга из
+         * предложений ~230 симв.: первый звук чтеца с книгой 547 мс (максимум 1210) при nice 0, 426 (максимум 624) при 9,
+         * без книги 384-387; RTF книги 0,15 -> 0,26. Не 10 и выше: с 10 Android переводит поток в фоновую группу (малые ядра). */
+        private const val PLAYER_NICE = 9
         /** Остановка пула задач: стоящие в нем сегменты отменяем, иначе задача, ждущая их get(), висела бы вечно
          * и не сняла бы urgentBegin чтеца (книга плеера стояла бы до перезапуска процесса). */
         fun shutdown(pool: ExecutorService) = pool.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
