@@ -4,7 +4,7 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 2
+    const val VERSION = 3
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
@@ -47,7 +47,16 @@ object BookParser {
     }
 
     private fun txt(s: String, fileName: String): BookDoc {
-        val paras = s.lines().map { it.trim() }.filter { it.isNotEmpty() }.flatMap { splitPara(ParaKind.TEXT, it, emptyList(), emptyList()) }
+        // Жесткие переносы: строка клеится со следующей, если не кончается знаком конца предложения, а следующая начинается со строчной.
+        val lines = ArrayList<String>(); val cur = StringBuilder()
+        for (l in s.lineSequence().map { it.trim() }) {
+            if (l.isEmpty()) { if (cur.isNotEmpty()) { lines += cur.toString(); cur.setLength(0) }; continue }
+            if (cur.isNotEmpty() && (l[0] in "—–-" || cur.last() in ".!?…:;»\"" || !l[0].isLowerCase())) { lines += cur.toString(); cur.setLength(0) }
+            if (cur.isNotEmpty()) cur.append(' ')
+            cur.append(l)
+        }
+        if (cur.isNotEmpty()) lines += cur.toString()
+        val paras = lines.flatMap { splitPara(ParaKind.TEXT, it, emptyList(), emptyList()) }
         return assemble(fileName.substringAfterLast('/').substringBeforeLast('.'), "", "ru", listOf(Chapter("", paras)), emptyMap(), null)
     }
 
@@ -98,6 +107,7 @@ object BookParser {
     private val htmlExt = setOf("xhtml", "html", "htm")
     private val junkRe = Regex("<(head|style|script)\\b[\\s\\S]*?</\\1>|<!--[\\s\\S]*?-->", RegexOption.IGNORE_CASE)
     private val noteTypeRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnote|endnote|rearnote)", RegexOption.IGNORE_CASE)
+    private val wrapRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnotes|endnotes|rearnotes)", RegexOption.IGNORE_CASE)
     private val norefRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*noteref", RegexOption.IGNORE_CASE)
     private val itemTagRe = Regex("<(?:\\w+:)?item\\b[^>]*>")
     private val bodyOpenRe = Regex("<body\\b[^>]*>")
@@ -132,8 +142,11 @@ object BookParser {
             if (norefRe.containsMatchIn(m.value)) hrefRe.find(m.value)?.groupValues?.get(1)?.let { noteKey(name, it) }?.let(targets::add)
         val chapters = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>()
         for ((name, html) in htmls) {
-            val w = EpubWalker(name, targets, tokenize(html, bodyOpenRe.find(html)?.range?.last?.plus(1) ?: 0))
+            val toks = tokenize(html, bodyOpenRe.find(html)?.range?.last?.plus(1) ?: 0)
+            var w = EpubWalker(name, targets, toks)
             w.run()
+            // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
+            if (w.idOnly > 0 && (w.headInIdNote || w.paras.any { it.kind != ParaKind.TITLE })) { w = EpubWalker(name, emptySet(), toks); w.run() }
             notes.putAll(w.notes)
             // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
             if (w.paras.isNotEmpty() && !(w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE })) chapters += Chapter(w.title ?: "", w.paras)
@@ -157,6 +170,9 @@ object BookParser {
         val paras = ArrayList<Para>()
         val notes = LinkedHashMap<String, MutableList<Para>>()
         var title: String? = null
+        var idOnly = 0; var headInIdNote = false   // заголовок внутри блока-сноски без epub:type: это глава
+        private var curIdOnly = false
+        private var wrapId: String? = null; private var wrapDepth = 0
         private var pb: ParaBuilder? = null; private var kind = ParaKind.TEXT; private var lvl = 0
         private var quote = 0; private var noteId: String? = null
         private var noteTag = ""; private var noteDepth = 0
@@ -183,14 +199,25 @@ object BookParser {
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
                 // Сноска - блок с id, на который ведет noteref, или <aside epub:type="footnote">; конец - парный закрывающий тег.
                 if (!selfClosing && name in noteBlocks) {
-                    if (noteId != null) { if (name == noteTag) { if (!closing) noteDepth++ else if (noteDepth-- == 0) { flush(); noteId = null } } }
-                    else if (!closing) idRe.find(t)?.groupValues?.get(1)?.let { "$file#$it" }
-                        ?.takeIf { it in targets || name == "aside" && noteTypeRe.containsMatchIn(t) }
-                        ?.let { flush(); noteId = it; noteTag = name; noteDepth = 0 }
+                    val id = idRe.find(t)?.groupValues?.get(1)?.let { "$file#$it" }
+                    if (wrapId != null && noteId == wrapId) {
+                        // Обертка footnotes: вложенная цель или сноска - своя сноска, остальное остается у обертки.
+                        if (!closing && id != null && (id in targets || noteTypeRe.containsMatchIn(t) && !wrapRe.containsMatchIn(t))) {
+                            curIdOnly = !noteTypeRe.containsMatchIn(t); if (curIdOnly) idOnly++
+                            flush(); noteId = id; noteTag = name; noteDepth = 0
+                        } else if (name == "aside") {
+                            if (!closing) wrapDepth++ else if (wrapDepth-- == 0) { flush(); noteId = null; wrapId = null }
+                        }
+                    } else if (noteId != null) { if (name == noteTag) { if (!closing) noteDepth++ else if (noteDepth-- == 0) { flush(); noteId = wrapId; curIdOnly = false } } }
+                    else if (!closing && id != null && (id in targets || name == "aside" && noteTypeRe.containsMatchIn(t))) {
+                        curIdOnly = !noteTypeRe.containsMatchIn(t); if (curIdOnly) idOnly++
+                        flush(); noteId = id; noteTag = name; noteDepth = 0
+                        if (name == "aside" && wrapRe.containsMatchIn(t)) { wrapId = id; wrapDepth = 0 }
+                    }
                 }
                 when (name) {
                     "p", "div", "li", "dt", "dd", "tr" -> if (closing) flush() else if (!selfClosing) start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
-                    "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else start(ParaKind.TITLE, name[1] - '0')
+                    "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else { if (noteId != null && curIdOnly) headInIdNote = true; start(ParaKind.TITLE, name[1] - '0') }
                     "blockquote" -> { flush(); if (closing) quote = maxOf(0, quote - 1) else quote++ }
                     "br" -> pb?.text(" ")
                     "aside" -> flush()

@@ -266,4 +266,52 @@ class BookParserTest {
         assertEquals(src, ps.joinToString("  ") { it.text })
         assertEquals(ps.runningFold(0) { a, p -> a + p.text.length + 1 }.dropLast(1), ps.map { it.start })
     }
+
+    private fun txtParas(s: String) = BookParser.parse(s.toByteArray(), "x.txt").chapters.flatMap { it.paras }
+
+    @Test fun txtHardWrapsJoined() {
+        val a = "Это длинный абзац текста, который кто то перенес жестко каждые семьдесят символов,\nпотому что так выгружает lib.ru, и продолжение идет со строчной буквы,\nпока не кончится предложением."
+        val b = "Второй абзац тоже\nпереносится."
+        val ps = txtParas("$a\n\n$b\n")
+        assertEquals(listOf(a.replace("\n", " "), b.replace("\n", " ")), ps.map { it.text })
+        assertEquals(ps.runningFold(0) { x, q -> x + q.text.length + 1 }.dropLast(1), ps.map { it.start })
+    }
+
+    @Test fun txtDialogLinesKept() {
+        val ps = txtParas("— Привет, сказал он,\nи ушел.\n— Пока.\n- Еще\n– И еще")
+        assertEquals(listOf("— Привет, сказал он, и ушел.", "— Пока.", "- Еще", "– И еще"), ps.map { it.text })
+    }
+
+    @Test fun txtShortLinesKept() {
+        assertEquals(listOf("Идет бычок,", "Качается,", "Вздыхает на ходу"), txtParas("Идет бычок,\nКачается,\nВздыхает на ходу").map { it.text })
+    }
+
+    @Test fun txtJoinedHugeStillSplit() {
+        val src = "слово слово слово\n".repeat(400)
+        val ps = txtParas("Начало\n" + src)
+        assertTrue(ps.all { it.text.length <= 2000 })
+        assertEquals(ps.runningFold(0) { x, q -> x + q.text.length + 1 }.dropLast(1), ps.map { it.start })
+    }
+
+    @Test fun epubNoterefToChapterParagraphKept() {
+        val c = xhtml("""<h1>Глава 5</h1><p id="p5">Настоящий текст главы.</p><p>Другой.</p>""")
+        val d = xhtml("""<h1>Г6</h1><p>См. главу<a epub:type="noteref" href="c.xhtml#p5">5</a>.</p>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "d.xhtml" to d, "content.opf" to opf("c", "d")), "b.epub")
+        assertEquals(listOf("Глава 5", "Настоящий текст главы.", "Другой."), doc.chapters[0].paras.map { it.text })
+    }
+
+    @Test fun epubNoterefToSectionKept() {
+        val c = xhtml("""<section id="s1"><h1>Глава</h1><p>Текст секции.</p></section>""")
+        val d = xhtml("""<h1>Г6</h1><p>Назад<a epub:type="noteref" href="c.xhtml#s1">к главе</a>.</p>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "d.xhtml" to d, "content.opf" to opf("c", "d")), "b.epub")
+        assertEquals(listOf("Глава", "Текст секции."), doc.chapters[0].paras.map { it.text })
+    }
+
+    @Test fun epubFootnotesWrapperSplit() {
+        val c = xhtml("""<h1>Г</h1><p>А<a epub:type="noteref" href="n.xhtml#fn1">1</a> б<a epub:type="noteref" href="n.xhtml#fn2">2</a>.</p>""")
+        val n = xhtml("""<h1>Примечания</h1><aside epub:type="footnotes" id="fns"><ol><li id="fn1">Один.</li><li id="fn2">Два.</li></ol></aside>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "n.xhtml" to n, "content.opf" to opf("c", "n")), "b.epub")
+        assertEquals(listOf("Один."), doc.notes["n.xhtml#fn1"]!!.map { it.text })
+        assertEquals(listOf("Два."), doc.notes["n.xhtml#fn2"]!!.map { it.text })
+    }
 }
