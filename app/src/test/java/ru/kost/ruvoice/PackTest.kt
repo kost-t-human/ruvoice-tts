@@ -199,27 +199,49 @@ class PackTest {
         assertTrue((File(filesDir, "packs").listFiles() ?: emptyArray()).none { it.name.startsWith(".tmp") })
     }
 
-    /** Обновление или удаление пака снимает его морфологию у слоя, даже когда загружен голос другого языка (тройка и
-     * акцентор не из этого пака), и не трогает морфологию другого языка. */
-    @Test fun releasePackDropsItsMorphOnly() {
-        val m = SileroModels(android.content.ContextWrapper(null))
-        @Suppress("UNCHECKED_CAST")
-        val dirs = SileroModels::class.java.getDeclaredField("morphDirs").apply { isAccessible = true }.get(m) as HashMap<String, String>
-        val saved = ru.kost.ruvoice.text.UkNumbers.morph to ru.kost.ruvoice.text.BelNumbers.morph
-        try {
-            val morph = ru.kost.ruvoice.text.Morph.open(File(TestData.root(), "app/src/test/resources/morph_uk_test.bin"))
-            ru.kost.ruvoice.text.UkNumbers.morph = morph; ru.kost.ruvoice.text.BelNumbers.morph = morph
-            dirs["uk"] = File(filesDir, "packs/cis_uk").path; dirs["be"] = File(filesDir, "packs/cis_be").path
-            m.releasePack("cis_uk_ext")
-            assertEquals(setOf("uk", "be"), dirs.keys); assertNotNull(ru.kost.ruvoice.text.UkNumbers.morph)
-            m.releasePack("cis_uk")
-            assertEquals(setOf("be"), dirs.keys)
-            assertNull(ru.kost.ruvoice.text.UkNumbers.morph); assertSame(morph, ru.kost.ruvoice.text.BelNumbers.morph)
-            m.releasePack("cis_be")
-            assertTrue(dirs.isEmpty()); assertNull(ru.kost.ruvoice.text.BelNumbers.morph)
-        } finally {
-            ru.kost.ruvoice.text.UkNumbers.morph = saved.first; ru.kost.ruvoice.text.BelNumbers.morph = saved.second
+    private fun morphPack(id: String, lang: String, table: String?): Pack {
+        val dir = File(filesDir, "packs/$id").apply { mkdirs() }
+        table?.let { File(TestData.root(), "app/src/test/resources/$it").copyTo(File(dir, Packs.MORPH), overwrite = true) }
+        return Pack(JSONObject(packJson.toString()).put("id", id).put("format", 3).put("lang", lang).toString(), dir)
+    }
+    private val ruData = TestData.data()
+    /** Как SynthJob: план запроса и подготовка его сегментов слоем пака. */
+    private fun prepared(p: Pack, text: String) = p.withMorph {
+        val layer = ru.kost.ruvoice.text.Layers.of(p.lang)
+        Pipeline.plan(text, ruData, 0, 0, layer = layer, allowed = p.sym.allowed).joinToString(" ") { layer.prepare(it.text, p.sym.allowed, ru.kost.ruvoice.text.Rules()) }
+    }
+
+    /** Морфология пака у слоя с первого же абзаца, без загрузки акцентора, и только на время своего текста. */
+    @Test fun firstTextUsesPackMorph() {
+        val uk = morphPack("cis_uk", "uk", "morph_uk_test.bin"); val be = morphPack("cis_be", "be", "morph_be_test.bin")
+        repeat(2) {
+            assertEquals("одна книга. дві книги.", prepared(uk, "1 книга. 2 книги."))
+            assertEquals("адна кніга. дзве кнігі.", prepared(be, "1 кніга. 2 кнігі."))
         }
+        assertNull(ru.kost.ruvoice.text.UkNumbers.morph); assertNull(ru.kost.ruvoice.text.BelNumbers.morph)
+    }
+
+    /** Книга голосом cis_uk, а сервис в это время читает голосом другого пака того же языка: каждый текст по таблице своего пака. */
+    @Test fun parallelPacksOfOneLanguageKeepTheirMorph() {
+        val packs = listOf(morphPack("cis_uk", "uk", "morph_uk_test.bin") to "одна книга. дві книги.", morphPack("cis_uk_ext", "uk", null) to "один книга. два книги.")
+        val go = java.util.concurrent.CyclicBarrier(2)
+        val bad = java.util.Collections.synchronizedSet(HashSet<String>())
+        packs.map { (p, want) -> Thread {
+            go.await()
+            repeat(300) { prepared(p, "1 книга. 2 книги.").let { if (it != want) bad += "${p.id}: $it" } }
+        }.apply { start() } }.forEach { it.join() }
+        assertEquals(emptySet<String>(), bad)
+    }
+
+    /** Пак поставлен заново: следующий запрос берет новую таблицу. */
+    @Test fun reinstalledPackBringsItsMorph() {
+        fun install(morph: ByteArray) = Packs.install(ByteArrayInputStream(zip(JSONObject(packJson.toString()).put("id", "cis_uk").put("format", 3).put("lang", "uk").toString(),
+            "tts_mel.ptl", "backbone.pte", "head.ptl", extras = mapOf(Packs.ACCENTOR to byteArrayOf(1), Packs.MORPH to morph))), filesDir)
+        fun installed() = Packs.find(filesDir, "cis_uk")!!
+        install(ByteArray(0))
+        assertEquals("один книга.", prepared(installed(), "1 книга."))
+        install(File(TestData.root(), "app/src/test/resources/morph_uk_test.bin").readBytes())
+        assertEquals("одна книга.", prepared(installed(), "1 книга."))
     }
 
     @Test fun reinstallReplaces() {

@@ -368,8 +368,8 @@ class SettingsActivity : AppCompatActivity() {
                 val stress = Stress(d, models, prefs.userDict(lang), rules, layer = layer)
                 // «Разбор» — как «Прослушать»: запрос из самого приложения сервис читает по правилам книг
                 val enEngine = if (rules.on("en_proxy_books")) EnglishProxy.chosen(ctx, prefs.enEngine) else null
-                val segments = Pipeline.plan(text, d, prefs.sentencePauseMs, prefs.paragraphPauseMs, prefs.replacements(lang), rules,
-                    if (enEngine == null) 0 else prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS), layer = layer, allowed = allowed)
+                val segments = speaker?.pack.withMorph { Pipeline.plan(text, d, prefs.sentencePauseMs, prefs.paragraphPauseMs, prefs.replacements(lang), rules,
+                    if (enEngine == null) 0 else prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS), layer = layer, allowed = allowed) }
                 buildString {
                     // Пометки словами, не значками: «[¶]» и «→» TalkBack не произносит, «[речь]» — через скобки
                     for (seg in segments) {
@@ -385,7 +385,7 @@ class SettingsActivity : AppCompatActivity() {
                         // монитор models — тот же, что у синтеза и выгрузки в сервисе: форварды не параллелим; акцентор —
                         // голоса разбора (сервис мог оставить акцентор другого языка)
                         val trace = ArrayList<String>().also { if (rules.on("verbose_log")) stress.trace = it }
-                        val accented = synchronized(models) { models.ensureStress(speaker?.pack); Pipeline.accent(seg.text, d, stress, allowed, rules) }
+                        val accented = synchronized(models) { models.ensureStress(speaker?.pack); speaker?.pack.withMorph { Pipeline.accent(seg.text, d, stress, allowed, rules) } }
                         appendLine(getString(R.string.analyze_model, stress.forModel(stress.stretchShort(accented)).split(' ').joinToString(" ") { DictLines.accentDisplay(it) }))
                         // правило verbose_log — по проходам: какой поставил ударение, и вероятности акцентора по гласным слова
                         trace.forEach { appendLine(it) }

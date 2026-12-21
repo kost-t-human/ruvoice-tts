@@ -11,7 +11,6 @@ import org.pytorch.Tensor
 import org.pytorch.executorch.EValue
 import ru.kost.ruvoice.bin.StressBin
 import ru.kost.ruvoice.text.AssetTable
-import ru.kost.ruvoice.text.BelNumbers
 import ru.kost.ruvoice.text.Emoji
 import ru.kost.ruvoice.text.Morph
 import ru.kost.ruvoice.text.Normalizer
@@ -19,7 +18,6 @@ import ru.kost.ruvoice.text.HardE
 import ru.kost.ruvoice.text.YoDict
 import ru.kost.ruvoice.text.StressModels
 import ru.kost.ruvoice.text.SymbolNames
-import ru.kost.ruvoice.text.UkNumbers
 import java.io.File
 import kotlin.math.exp
 
@@ -38,8 +36,6 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     private var accLoadedDir: String? = null
     /** Папка тройки mel/backbone/head: null — штатная из assets, иначе каталог пака. */
     private var packDir: File? = null
-    /** Язык → пак, чей morph.bin открыт у слоя этого языка ([BelNumbers.morph], [UkNumbers.morph]). */
-    private val morphDirs = HashMap<String, String>()
     /** id загруженного пака, null — штатная модель (или ничего не загружено). */
     @Volatile var loadedPack: String? = null; private set
     val isLoaded get() = mel != null && head != null && backbone != null && acc != null
@@ -70,14 +66,6 @@ class SileroModels(private val context: Context, private val withStress: Boolean
      * тройки, чтобы не трогать её; «Книга с ударениями» зовёт заранее, пока в окне «загрузка». */
     @Synchronized fun ensureStress(pack: Pack? = null) {
         ensureAccentor(pack?.takeIf { it.accentor }?.dir)
-        // морфология языка пака (белорусская из GrammarDB, украинская из VESUM) — нормализатору своего слоя: род и падеж числа.
-        // Поле у каждого языка своё: пак другого языка его не подменяет; два пака одного языка (cis_uk и cis_uk_ext) — по папке
-        pack?.takeIf { it.lang != "ru" && it.dir.path != morphDirs[it.lang] }?.let { p ->
-            val m = File(p.dir, Packs.MORPH).takeIf { it.isFile }
-                ?.let { f -> runCatching { Morph.open(f) }.onFailure { e -> Log.e(TAG, "morph.bin пака не открылся", e) }.getOrNull() }
-            if (p.lang == "uk") UkNumbers.morph = m else BelNumbers.morph = m
-            morphDirs[p.lang] = p.dir.path
-        }
         // омографы BERT — русские: белорусскому голосу не нужны, русскому греем заранее, а не на первой фразе
         if ((pack?.lang ?: "ru") == "ru") ensureHomo()
     }
@@ -158,20 +146,11 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     }
 
     /** Пак [id] поставлен заново или удалён: выгружаем, только если из него загружена тройка или акцентор — установка
-     * чужого пака не должна заставлять TalkBack грузить модели заново. Морфологию пака снимаем всегда: она у слоя языка,
-     * а не у тройки, и после обновления пака, пока читает голос другого языка, слой держал бы удалённый morph.bin. */
+     * чужого пака не должна заставлять TalkBack грузить модели заново. Морфология пака живёт в [Pack.morph]. */
     fun releasePack(id: String) {
         // тройка плеера из этого пака — до монитора this: порядок мониторов везде плеер, потом общий
         if (this === instance) playerInstance?.releasePack(id)
-        synchronized(this) { releasePackLocked(id) }
-    }
-
-    private fun releasePackLocked(id: String) {
-        if (loadedPack == id || accLoadedDir?.let { File(it).name } == id) release()
-        for (lang in morphDirs.filterValues { File(it).name == id }.keys) {
-            morphDirs.remove(lang)
-            if (lang == "uk") UkNumbers.morph = null else BelNumbers.morph = null
-        }
+        synchronized(this) { if (loadedPack == id || accLoadedDir?.let { File(it).name } == id) release() }
     }
 
     /** BERT-омографы — только русские (ассет штатной модели). */
@@ -342,19 +321,29 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         private fun builtinBackbone(context: Context): File = synchronized(backboneLock) {
             val f = File(context.filesDir, "backbone.pte")
             val len = context.assets.openFd("silero/backbone.pte").use { it.length }
-            val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-            if (f.length() == len && f.lastModified() / 1000 == installed / 1000) return f
-            // копии, брошенные убитым процессом
-            context.filesDir.listFiles { x -> x.name.startsWith("backbone") && x.name.endsWith(".tmp") }?.forEach { it.delete() }
-            val tmp = File.createTempFile("backbone", ".tmp", context.filesDir)
-            try {
-                context.assets.open("silero/backbone.pte").use { i -> tmp.outputStream().use { i.copyTo(it); it.fd.sync() } }
-                tmp.setLastModified(installed)
-                if (!tmp.renameTo(f)) throw java.io.IOException("не переименовать $tmp в $f")
-            } finally { tmp.delete() }
+            refreshCopy(f, len, context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime, context.filesDir.usableSpace) { context.assets.open("silero/backbone.pte") }
             f
         }
         private val backboneLock = Any()
+        /** Запас сверх размера копии: место занимают и другие, пока она пишется. */
+        private const val SPARE_BYTES = 4L shl 20
+
+        /** Приводит [f] к копии длиной [len] со временем [stamp]; [free] — свободное место в байтах. Прежний файл обычно лежит до
+         * переименования новой копии (сорвется запись — старый цел); места на обе копии нет — удаляем его сразу. */
+        internal fun refreshCopy(f: File, len: Long, stamp: Long, free: Long, open: () -> java.io.InputStream) {
+            if (f.length() == len && f.lastModified() / 1000 == stamp / 1000) return
+            val dir = f.parentFile!!
+            // копии, брошенные убитым процессом
+            dir.listFiles { x -> x.name.startsWith("backbone") && x.name.endsWith(".tmp") }?.forEach { it.delete() }
+            // отображенный другой тройкой файл удаление переживает (место тогда вернется с ее выгрузкой)
+            if (free < len + SPARE_BYTES) f.delete()
+            val tmp = File.createTempFile("backbone", ".tmp", dir)
+            try {
+                open().use { i -> tmp.outputStream().use { i.copyTo(it); it.fd.sync() } }
+                if (!tmp.setLastModified(stamp)) SileroTtsService.noteOnce("время файла ${f.name} не ставится: копия из APK на каждой загрузке модели")
+                if (!tmp.renameTo(f)) throw java.io.IOException("не переименовать $tmp в $f")
+            } finally { tmp.delete() }
+        }
 
         /** Ядра быстрее самого медленного кластера (по cpuinfo_max_freq): 2 на A32, 4 на Dimensity 6080.
          * Все ядра, если кластер один или sysfs закрыт. Прибить потоки к ядрам из Java нельзя,

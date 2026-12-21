@@ -23,7 +23,15 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 
-/** Куда задача синтеза отдаёт звук и подсветку: читалке через SynthesisCallback (сервис) или плееру. */
+/** Куда задача синтеза отдаёт звук и подсветку: читалке через SynthesisCallback (сервис) или плееру.
+ *
+ * Контракт задач плеера ([SynthRequest.player]):
+ * - [done] — каждый сегмент озвучен или читать в нём нечего (одни знаки);
+ * - любой сбой — один [error] после звука, посчитанного до сбоя, и без [done], либо исключение из [SynthJob.run]
+ *   (не загрузилась модель, упал разбор текста на сегменты, нехватка памяти вне forward): вызывающий считает его той же ошибкой;
+ * - отмена ([SynthJob.cancel], false из [start], [audio], [silence]) — ни [error], ни [done]: run() возвращает null.
+ *
+ * У запросов сервиса упавший сегмент пропускается, и запрос доходит до [done]. */
 interface Sink {
     fun start(sampleRate: Int): Boolean
     fun audio(pcm: ShortArray): Boolean        // false: слушатель ушел
@@ -229,8 +237,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val askedEnglish = req.language == "eng" || req.voiceName == EN_VOICE
             val enWords = if (enEngine == null) 0 else if (askedEnglish) English.MIN_WORDS
                 else (if (screenReader) prefs.enMinWordsSr else prefs.enMinWords).coerceIn(English.MIN_WORDS, English.MAX_WORDS)
-            fun planOf(t: String) = Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
-                maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed)
+            // withMorph — до загрузки акцентора и мимо монитора моделей: первый абзац книги готовится той же таблицей, что и остальные
+            fun planOf(t: String) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
+                maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed) }
             val segments = planOf(reqText)
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
             fun keyOf(t: String) = listOf(prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
@@ -286,13 +295,14 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (req.player) android.os.Process.setThreadPriority(PLAYER_NICE)
                 val tSeg = System.currentTimeMillis()
                 try {
+                beforePrepare?.invoke()
                 // Замены Pipeline.plan уже применил к seg.text; тип предложения классифицируется
                 // по этому же тексту — так и надо.
                 val questions = layer.questions(d)
                 var text = if (rules.on("exclaim")) Marks.exclaim(seg.text) else seg.text
                 if (rules.on("question") && SentenceType.classify(text, questions, rules) == "general_q") text = Marks.question(text, verb = questions::verb)
                 val marks = Marks.parse(text, rules.focusLevel)
-                val prepared = layer.prepare(marks.text, sym.allowed, rules)
+                val prepared = voice.pack.withMorph { layer.prepare(marks.text, sym.allowed, rules) }
                 if (prepared.none { it != '+' && it in sym.alphabet }) return null
                 // Монитор тройки (tts) — тот же, что у SileroModels.release()/ensureLoaded() (оба @Synchronized
                 // на this), поэтому выгрузка по простою не может destroy() модуль посреди forward.
@@ -343,15 +353,18 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         null // запрос перебили между мелом и бэкбоном
                     } catch (e: Throwable) {
                         // Throwable, не Exception: OOM на длинном forward не должен убивать сервис.
-                        Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e)
+                        if (req.player) Log.e(SileroModels.TAG, playerFailure("синтез", e, reqText, segments, seg))
+                        else Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e)
                         // сервис читает дальше без сегмента, плеер должен узнать: иначе абзац молча пропал бы
                         if (req.player && !dead()) SegOut.Failed else null
                     }
                 }
                 } catch (e: Exception) {
-                    // подготовка текста (слой, тип предложения, разметка) упала — пропускаем сегмент, а не весь запрос;
-                    // Error (OOM) не глушим
-                    Log.e(SileroModels.TAG, "подготовка не удалась: «${seg.text.take(60)}»", e); return null
+                    // подготовка текста (слой, тип предложения, разметка) упала — сервис пропускает сегмент, а не весь запрос,
+                    // плееру это ошибка, как сбой forward; Error (OOM) не глушим: он вылетит из run()
+                    if (req.player) Log.e(SileroModels.TAG, playerFailure("подготовка", e, reqText, segments, seg))
+                    else Log.e(SileroModels.TAG, "подготовка не удалась: «${seg.text.take(60)}»", e)
+                    return if (req.player && !dead()) SegOut.Failed else null
                 } finally {
                     if (req.player) android.os.Process.setThreadPriority(nice)
                     acc.addAndGet(System.currentTimeMillis() - tSeg)
@@ -425,7 +438,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (gone()) { next?.cancel(false); break }
                 val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
                     .also { if (segments.size == 1) startPrefetch() }.get()
-                if (res === SegOut.Failed) { sink.error(TextToSpeech.ERROR_SYNTHESIS); return null }
+                if (res === SegOut.Failed) { if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS); return null }
                 if (si == segments.lastIndex) endUrgent()
                 next = if (si + 1 < segments.size) (ready(si + 1) ?: pool.submit(Callable { unit(segments[si + 1]) }))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
@@ -466,6 +479,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     else { val sil = ShortArray(n); recorder?.audio(sil); if (!sink.silence(sil.size)) return null; written += sil.size }
                 }
             } } finally { next?.cancel(false); pre?.futures?.forEach { it.cancel(false) } }
+            if (req.player && gone()) return null   // done() у плеера — только дочитанное (контракт Sink)
             // остаток паузы после последнего куска: тишину в начале следующего запроса срежет он сам
             if (owed > 0) { val sil = ShortArray(owed); recorder?.audio(sil); if (!sink.silence(sil.size)) return null; written += sil.size }
             sink.done()
@@ -484,7 +498,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
     internal sealed class SegOut {
         class Model(val synth: SileroModels.Synth, val tokens: List<Marks.Token>) : SegOut()
         class Proxied(val pcm: ShortArray, val words: List<Pair<String, Double>>) : SegOut()
-        /** Forward упал (исключение, нехватка памяти); только у задач плеера. */
+        /** Подготовка текста или forward упали (исключение, нехватка памяти в forward); только у задач плеера. */
         object Failed : SegOut()
     }
 
@@ -501,6 +515,20 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         /** Остановка пула задач: стоящие в нем сегменты отменяем, иначе задача, ждущая их get(), висела бы вечно
          * и не сняла бы urgentBegin чтеца (книга плеера стояла бы до перезапуска процесса). */
         fun shutdown(pool: ExecutorService) = pool.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
+        /** Строка журнала о сбое сегмента [seg] книги: без ее текста и без сообщения исключения (в нем бывает кусок текста).
+         * Смещение в [text] запроса; сегмент, измененный заменами, в нем не найти — тогда конец предыдущего найденного. */
+        internal fun playerFailure(stage: String, e: Throwable, text: String, segments: List<Segment>, seg: Segment): String {
+            var end = 0; var at = 0
+            for (s in segments) {
+                val i = text.indexOf(s.text, end)
+                at = if (i >= 0) i else end
+                if (s === seg) break
+                if (i >= 0) end = i + s.text.length
+            }
+            return "плеер: сбой, этап: $stage, ${e.javaClass.simpleName}, сегмент со смещения $at"
+        }
+        /** Подмена сбоя подготовки текста в тестах: зовется перед каждым сегментом. */
+        @androidx.annotation.VisibleForTesting @Volatile var beforePrepare: (() -> Unit)? = null
         private val nonSpace = Regex("\\S+")
         // TtsSpan → короткие имена SpanSay (без префиксов android.type./android.arg.)
         private val spanTypes = mapOf(TtsSpan.TYPE_TEXT to "text", TtsSpan.TYPE_CARDINAL to "cardinal",

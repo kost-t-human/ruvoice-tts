@@ -379,8 +379,11 @@ object BelNumbers {
     // ---- род и падеж числа (правило cases) ----
 
     /** Морфология языка из пака (GrammarDB, `morph.bin`, tools/gdb_morph.py): род и падеж существительного за числом.
-     * null — у пака её нет: падеж только по предлогу. */
-    @Volatile var morph: Morph? = null
+     * null — у пака её нет: падеж только по предлогу. У каждого потока своя, ставит [ru.kost.ruvoice.withMorph]. */
+    var morph: Morph?
+        get() = threadMorph.get()
+        set(v) = threadMorph.set(v)
+    private val threadMorph = ThreadLocal<Morph?>()
 
     /** Число словами в роде и падеже, как у русского cases: диапазоны «паміж 5 і 10» (творны), «з 5 да 10», «ад 5 да 10»
      * (родны), «з 5 па 10» (первое — родны); предлог с родным («да», «каля», «пасля», «без»…), месным («аб», «пры») или творным
