@@ -10,13 +10,18 @@ class TtsText(val text: String, private val map: IntArray) {
 }
 
 object TtsTexts {
-    /** Текст абзаца с [from]: сноски вставляются словами после метки, картинка читается как [image],
+    /** Текст абзаца с [from]: сноски вставляются словами после метки, картинка читается как [image]
+     *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
      *  правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят. */
     fun build(
         para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
         noteStart: String, noteEnd: String, image: String,
     ): TtsText {
-        if (para.kind == ParaKind.IMAGE) return TtsText(image, IntArray(image.length + 1))
+        if (para.kind == ParaKind.IMAGE) {
+            val alt = doc.images[para.start]?.spokenAlt().orEmpty()
+            val t = if (alt.isEmpty()) image else "${image.dropLast(1)}: $alt" + if (alt.last() in ".!?…。") "" else "."
+            return TtsText(t, IntArray(t.length + 1))
+        }
         val sb = StringBuilder(); val map = ArrayList<Int>()
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text

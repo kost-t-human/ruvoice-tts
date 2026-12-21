@@ -43,6 +43,19 @@ class TtsTextTest {
         assertEquals(0, t.toSource(5))
     }
 
+    @Test fun imageAlt() {
+        fun of(alt: String): TtsText {
+            val p = para("", kind = ParaKind.IMAGE)
+            return build(p, d = doc().copy(images = mapOf(p.start to ImageRef("#i", alt))))
+        }
+        val t = of("Карта острова")
+        assertEquals("Иллюстрация: Карта острова.", t.text)
+        for (i in 0..t.text.length) assertEquals(0, t.toSource(i))
+        assertEquals("Иллюстрация: Кто там?", of("Кто там?").text)
+        assertEquals("Иллюстрация: Карта.", of("Карта. ").text)
+        assertEquals("имя файла не читается", "Иллюстрация.", of("image4.jpg").text)
+    }
+
     @Test fun editApplied() {
         val t = build(para("слово дальше", listOf(), start = 100), edits = listOf(ParaEdit(100, 0, 5, "сл+ово")))
         assertEquals("сл+ово дальше", t.text)
