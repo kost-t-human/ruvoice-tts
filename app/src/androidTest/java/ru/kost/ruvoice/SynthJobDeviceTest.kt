@@ -16,6 +16,8 @@ import org.junit.runner.RunWith
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -123,9 +125,11 @@ class SynthJobDeviceTest {
     }
 
     /** Фраза экранного чтеца, пока плеер читает книгу: «первый звук через» (журнал сервиса, от начала запроса до первой речи)
-     * по медиане пяти фраз не больше чем на 20 % и не больше чем на 150 мс дольше, чем без книги. Кэш фраз чистим перед
+     * по медиане не больше чем на 20 % и не больше чем на 150 мс дольше, чем без книги. Кэш фраз чистим перед
      * каждой: фраза та же, и иначе звук пришел бы из кэша. */
-    @Test fun srPhraseNotDelayedByBook() {
+    @Test fun srPhraseNotDelayedByBook() = srNotDelayed(List(12) { TEN }.joinToString(" "), "короткие предложения")
+
+    private fun srNotDelayed(bookText: String, label: String) {
         val pool = Executors.newSingleThreadExecutor()
         ScreenReaders.selfAs = srCaller
         Prefs(ctx).setRule("sr_phrase_disk", false)
@@ -157,23 +161,49 @@ class SynthJobDeviceTest {
             val alone = (1..5).map { srFirst(it) }
             val book = MemSink()
             val job = SynthJob(ctx, null, pool, AudioClock())
-            // с запасом: без гейта книга не стоит на фразах чтеца, и 4 x TEN кончались к третьей фразе; после замера отменяем
-            val t = Thread { job.run(bookRequest(List(12) { TEN }.joinToString(" ")), book) }.apply { start() }
+            // книга с запасом (без гейта 4 x TEN кончались к третьей фразе), после замера отменяем
+            val t = Thread { job.run(bookRequest(bookText), book) }.apply { start() }
             val withBook = ArrayList<Long>()
             try {
                 assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
-                for (n in 6..10) {
+                for (n in 6..12) {
                     assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
                     withBook += srFirst(n)
                     Thread.sleep(200)
                 }
                 assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
             } finally { job.cancel(); t.join(120_000) }
-            val a = alone.sorted()[2]; val b = withBook.sorted()[2]
-            val msg = "первый звук чтеца без книги $alone (медиана $a), с книгой $withBook (медиана $b)"
+            val a = alone.sorted()[alone.size / 2]; val b = withBook.sorted()[withBook.size / 2]
+            val msg = "$label: первый звук чтеца без книги $alone (медиана $a), с книгой $withBook (медиана $b, максимум ${withBook.max()})"
             android.util.Log.i("RuVoiceTest", msg)
             assertTrue(msg, b <= a * 1.2 && b - a <= 150)
         } finally { tts.shutdown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
+    }
+
+    /** Сервис остановили (onDestroy → SynthJob.shutdown), пока задача чтеца ждет свой сегмент в занятом пуле: задача
+     * выходит, urgentBegin снят, книга плеера снова входит в гейт. Без отмены futures из shutdownNow get() ждал бы вечно. */
+    @Test fun srJobReleasesUrgentOnPoolShutdown() {
+        val pool = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+        val gate = SileroModels.shared(ctx).gate
+        val busy = CountDownLatch(1)
+        pool.submit { try { busy.await() } catch (_: InterruptedException) {} }   // пул занят: сегмент чтеца встанет в очередь
+        ScreenReaders.selfAs = srCaller
+        SileroTtsService.phrases.clear()
+        var err: Throwable? = null
+        val sr = Thread {
+            try { SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest("Кнопка. Настройки звука", null, null, 100, 100, Process.myUid(), null), MemSink()) }
+            catch (e: Throwable) { err = e }
+        }.apply { start() }
+        try {
+            val end = SystemClock.elapsedRealtime() + 120_000
+            while (pool.queue.isEmpty()) { assertTrue("сегмент чтеца не встал в пул", SystemClock.elapsedRealtime() < end); Thread.sleep(20) }
+            assertEquals("чтец не выставил urgentBegin", 1, gate.urgentHeld)
+            SynthJob.shutdown(pool)
+            sr.join(30_000)
+            assertFalse("задача чтеца висит после остановки пула", sr.isAlive)
+            assertEquals("urgentBegin не снят (${err})", 0, gate.urgentHeld)
+            assertEquals(1, gate.run(false) { 1 })
+        } finally { busy.countDown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
     }
 
     /** Запрос плеера мимо кэша фраз: «Да.» дважды не добавляет записей; тот же запрос не плеера — добавляет. */

@@ -122,8 +122,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val sr = prefs.sampleRate
             // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
             val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
-            // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward
-            if (screenReader) models.gate.urgentBegin()
+            // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward.
+            // Отпускаем, как только модель чтецу больше не нужна: кэш-хит, последний сегмент посчитан, конец задачи
+            var urgent = screenReader
+            fun endUrgent() { if (urgent) { urgent = false; models.gate.urgentEnd() } }
+            if (urgent) models.gate.urgentBegin()
             try {
             caller?.let { prefs.rememberCaller(it) }
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
@@ -178,6 +181,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val diskCache = screenReader && baseRules.on("sr_phrase_disk")
             if (screenReader && !diskCache) phrases.clearDisk()
             fun playHit(hit: PhraseCache.Entry) {
+                endUrgent()
                 // в кэше начало без среза: срез зависит от того, шло ли чтение подряд
                 val cut = leadCut(hit.pcm)
                 for (k in hit.ranges.indices step 3) sink.range(written + (hit.ranges[k] - cut).coerceAtLeast(0), hit.ranges[k + 1], hit.ranges[k + 2])
@@ -401,6 +405,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (gone()) { next?.cancel(false); break }
                 val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
                     .also { if (segments.size == 1) startPrefetch() }.get()
+                if (si == segments.lastIndex) endUrgent()
                 next = if (si + 1 < segments.size) (ready(si + 1) ?: pool.submit(Callable { unit(segments[si + 1]) }))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
                 if (res is SegOut.Proxied) {
@@ -447,7 +452,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
                 perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs })
-            } finally { if (screenReader) models.gate.urgentEnd() }
+            } finally { endUrgent() }
     }
 
     /** Готовый сегмент: звук модели Silero с токенами для подсветки или английский кусок от другого
@@ -462,6 +467,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         private const val LEAD_KEEP_MS = 20
         /** Сколько первых сегментов следующего куска считать заранее: дальше успевает конвейер самого запроса. */
         private const val PREFETCH_SEGS = 2
+        /** Остановка пула задач: стоящие в нем сегменты отменяем, иначе задача, ждущая их get(), висела бы вечно
+         * и не сняла бы urgentBegin чтеца (книга плеера стояла бы до перезапуска процесса). */
+        fun shutdown(pool: ExecutorService) = pool.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
         private val nonSpace = Regex("\\S+")
         // TtsSpan → короткие имена SpanSay (без префиксов android.type./android.arg.)
         private val spanTypes = mapOf(TtsSpan.TYPE_TEXT to "text", TtsSpan.TYPE_CARDINAL to "cardinal",

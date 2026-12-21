@@ -53,6 +53,21 @@ class PriorityGateTest {
         assertEquals(listOf("A", "C"), order.toList())
     }
 
+    /** Пул остановили (shutdownNow) посреди ожидания: ждущий normal выходит без следа, гейт не остается занятым. */
+    @Test fun interruptedNormalLeavesGateFree() {
+        val g = PriorityGate()
+        g.urgentBegin()
+        var thrown: Throwable? = null
+        val b = Thread { try { g.run(false) { order += "B" } } catch (e: InterruptedException) { thrown = e } }.apply { start() }
+        until("B ждет") { g.waitingNormal == 1 }
+        b.interrupt(); b.join(10_000)
+        assertTrue(thrown is InterruptedException)
+        assertEquals(0, g.waitingNormal)
+        g.urgentEnd()
+        assertEquals(3, g.run(false) { 3 })
+        assertEquals(emptyList<String>(), order.toList())
+    }
+
     @Test fun urgentBeginBlocksNewNormal() {
         val g = PriorityGate()
         g.urgentBegin()

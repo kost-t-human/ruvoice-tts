@@ -10,7 +10,7 @@ class PriorityGate {
     private val lock = ReentrantLock()
     private val free = lock.newCondition()
     private var busy = false
-    private var urgentHeld = 0
+    @Volatile var urgentHeld = 0; private set
     @Volatile var waitingNormal = 0; private set
     @Volatile var waitingUrgent = 0; private set
 
