@@ -8,6 +8,10 @@ internal class HtmlBook(
     val html: String, val title: String = "", val author: String = "", val lang: String = "",
     /** Ключ обложки для [HtmlConverter.image], null - нет. */
     val coverKey: String? = null,
+    /** Файл обрезан или испорчен, здесь то, что удалось прочитать. */
+    val damaged: Boolean = false,
+    /** Оглавление в виде nav.xhtml: `<nav epub:type="toc">` со вложенными ol и ссылками на id из [html]; "" - нет, главы по заголовкам. */
+    val toc: String = "",
 )
 
 /** Разборщик одного файла. [image] читает картинку по ключу из файла, не держа остальные в памяти; null - нет или тип не поддержан. */
