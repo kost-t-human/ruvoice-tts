@@ -141,4 +141,28 @@ class SynthJobDeviceTest {
             assertEquals(before + 1, SileroTtsService.phrases.size)
         } finally { SileroTtsService.phrases.clear(); pool.shutdownNow() }
     }
+
+    private fun pcmOf(req: SynthRequest): ShortArray {
+        val pool = Executors.newSingleThreadExecutor()
+        try { val s = MemSink(); SynthJob(ctx, null, pool, AudioClock()).run(req, s); assertEquals(1, s.done); return s.pcm } finally { pool.shutdownNow() }
+    }
+
+    /** rateOverride = 1 не зависит от prefs.rate: звук как при prefs.rate = 1. */
+    @Test fun playerRateOverrideIgnoresPrefsRate() {
+        val req = SynthRequest("Над рекой поднимался туман.", null, null, 100, 100, Process.myUid(), null, player = true, rateOverride = 1f)
+        Prefs(ctx).rate = 1.4f
+        val fast = pcmOf(req)
+        Prefs(ctx).rate = 1.0f
+        val base = pcmOf(req)
+        assertTrue("prefs.rate повлиял на rateOverride", fast.contentEquals(base))
+    }
+
+    /** fastStart = true режет длинное первое предложение на куски: звук не тот, что при false. */
+    @Test fun playerFastStartExplicit() {
+        val long = "Поздним вечером старый смотритель запер ворота, потом долго стоял на крыльце и смотрел, как над рекой поднимается туман, а собака лаяла у сарая."
+        assertTrue(long.length > 100)
+        fun req(f: Boolean) = SynthRequest(long, null, null, 100, 100, Process.myUid(), null, player = true, fastStart = f, rateOverride = 1f)
+        val on = pcmOf(req(true)); val off = pcmOf(req(false))
+        assertFalse("fastStart не изменил звук", on.contentEquals(off))
+    }
 }

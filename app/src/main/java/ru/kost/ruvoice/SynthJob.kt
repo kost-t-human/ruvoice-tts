@@ -37,7 +37,11 @@ interface Sink {
 /** [player] — запрос плеера книги: мимо кэша фраз, без fast_start, без заготовки, не экранный чтец. */
 class SynthRequest(val text: CharSequence?, val voiceName: String?, val language: String?,
                    val speechRate: Int, val pitch: Int, val callerUid: Int, val params: Bundle?,
-                   val player: Boolean = false)
+                   val player: Boolean = false,
+                   /** явное fast_start для задачи (главнее выключения по player); null: как раньше */
+                   val fastStart: Boolean? = null,
+                   /** если не null, темп = он, без prefs.rate/srRate и speechRate (плеер шлет 1f) */
+                   val rateOverride: Float? = null)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -124,7 +128,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
             caller?.let { prefs.rememberCaller(it) }
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
-            val rate = (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
+            val rate = (req.rateOverride ?: (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate))).coerceIn(0.5f, SR_MAX_RATE)
             val pitch = (req.pitch / 100f * (if (screenReader) prefs.srPitch else prefs.pitch)).coerceIn(0.5f, 2f)
             // громкость читалки (KEY_PARAM_VOLUME) применяет сам плеер Android; наша — поверх, в звуке модели.
             // У чтеца своя громкость — множитель поверх общей: крутят общую, слышно и в TalkBack
@@ -139,8 +143,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val reqText = spoken.text
             // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
             // плееру fast_start не нужен: следующий кусок он считает заранее сам
-            val rules = if (req.player) baseRules.with("fast_start", false)
-                else if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }
+            val rules = (if (req.player) baseRules.with("fast_start", false)
+                else if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }).let { r -> req.fastStart?.let { r.with("fast_start", it) } ?: r }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
             // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка
             if (!screenReader && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))
