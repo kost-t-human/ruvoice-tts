@@ -136,6 +136,16 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         if (urgent) models.gate.urgentBegin()
         try {
             caller?.let { prefs.rememberCaller(it) }
+            // TtsSpan (пунктуация TalkBack «Все») — текстом; смещения rangeStart считаются по нему же
+            val lang = Speaker.lang(wantedName, Voices.packs(context))
+            val spoken = spokenText(req.text, lang)
+            val reqText = spoken.text
+            // Отпечаток настроек, словарей и паков для ключей кэша фраз и заготовки — один на запрос и до чтения самих настроек:
+            // заготовка считается по правилам этого запроса, и с отпечатком на момент её постановки изменённая посреди чтения
+            // настройка вступала бы в силу на предложение-два позже. Длинной фразе чтеца ключи не нужны: файлы словарей —
+            // лишние мс на жест; у плеера ни кэша, ни заготовки
+            val stamps = if (req.player || screenReader && reqText.length > PhraseCache.MAX_TEXT) "" else listOf(prefs.stamp(), prefs.dictStamp(), wantedName,
+                Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" }).joinToString("\u0001")
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
             val rate = (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
             val pitch = (req.pitch / 100f * (if (screenReader) prefs.srPitch else prefs.pitch)).coerceIn(0.5f, 2f)
@@ -146,10 +156,6 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val noDict = req.params?.getString("ruvoice.nodict") == "1"
             val baseRules = prefs.rules()
             val noPauses = screenReader && baseRules.on("sr_pauses_off")
-            // TtsSpan (пунктуация TalkBack «Все») — текстом; смещения rangeStart считаются по нему же
-            val lang = Speaker.lang(wantedName, Voices.packs(context))
-            val spoken = spokenText(req.text, lang)
-            val reqText = spoken.text
             // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
             // плееру fast_start не нужен: следующий кусок он считает заранее сам
             val rules = if (req.player) baseRules.with("fast_start", false)
@@ -182,8 +188,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // Короткая фраза уже звучала с теми же голосом, темпом и настройками — отдаём готовый звук.
             // Сбор имён («Проверка»), прослушивание без словаря и плеер книги идут мимо кэша.
             val cacheKey = if (!req.player && reqText.length <= PhraseCache.MAX_TEXT && !noDict && !auditNames)
-                listOf(BuildConfig.VERSION_CODE, prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
-                    sr, rate, pitch, screenReader, reqText).joinToString("\u0001") else null
+                listOf(BuildConfig.VERSION_CODE, stamps, sr, rate, pitch, screenReader, reqText).joinToString("\u0001") else null
             // фразы чтеца — ещё и с диска (правило sr_phrase_disk): переживают перезапуск процесса
             val diskCache = screenReader && baseRules.on("sr_phrase_disk")
             if (screenReader && !diskCache) phrases.clearDisk()
@@ -248,9 +253,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 return null
             }
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
-            fun keyOf(t: String) = listOf(prefs.stamp(), prefs.dictStamp(), wantedName, Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" },
-                sr, pitch, askedEnglish, screenReader, t).joinToString("\u0001")
-            // запрос экранного чтеца заготовку книги не трогает и ключ не считает: файлы словарей — лишние мс на жест
+            fun keyOf(t: String) = listOf(stamps, sr, pitch, askedEnglish, screenReader, t).joinToString("\u0001")
+            // запрос экранного чтеца заготовку книги не трогает
             val pre = if (screenReader || req.player || queue == null) null else keyOf(reqText).let { reqKey -> synchronized(queue!!.queued) {
                 queue!!.prefetch?.takeIf { it.key == reqKey && !it.dead }.also { if (it == null) queue!!.dropPrefetch() else queue!!.prefetch = null }
             } }
@@ -393,20 +397,24 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun ready(i: Int) = pre?.takeIf { i < it.futures.size && it.texts[i] == segments[i].text }?.futures?.get(i)
             // Свои сегменты все в работе — заранее считаем начало следующего куска той же читалки, пока звучат наши.
             // Английские сегменты не заготавливаем: чужой движок ждёт своей очереди.
-            val prefetchNext = { synchronized(queue!!.queued) {
-                val t = queue!!.queued.firstOrNull { it.first == req.callerUid }?.second
-                if (queue!!.prefetch == null && t != null) {
-                    val text = spokenText(t, lang).text
-                    val segs = planOf(text)
-                    val p = ReaderQueue.Prefetch(req.callerUid, keyOf(text), segs.map { it.text })
+            // Текст готовим без замка очереди: его ждёт speak чтеца, перебивающий эту книгу. Пока готовили, кусок могли
+            // снять (начался сам или сброшен) или заготовить из другого потока — тогда наш план не нужен.
+            val prefetchNext = fun() {
+                val item = synchronized(queue!!.queued) { queue.next(req.callerUid).takeIf { queue.prefetch == null } } ?: return
+                val text = spokenText(item.text, lang).text
+                // упал разбор чужого куска — ошибку даст его собственный запрос, а не этот и не speak читалки
+                val segs = try { planOf(text) } catch (e: Exception) { return }
+                val p = ReaderQueue.Prefetch(req.callerUid, keyOf(text), segs.map { it.text })
+                synchronized(queue.queued) {
+                    if (queue.prefetch != null || queue.next(req.callerUid) !== item) return
                     for (s in segs.take(PREFETCH_SEGS)) {
                         if (s.en && enEngine != null) break
                         p.futures += pool.submit(Callable<SegOut?> { synthSegment(s, { p.dead }, p.ms) })
                     }
-                    queue!!.prefetch = p
-                    note("заготовка ${text.length} симв.: ${p.futures.size} из ${segs.size} сегм.")
+                    queue.prefetch = p
                 }
-            } }
+                note("заготовка ${text.length} симв.: ${p.futures.size} из ${segs.size} сегм.")
+            }
             // Звук куска читалке: сначала недоданная пауза (минус тишина, что осталась в начале звука), потом звук без лишней
             // тишины в начале; подсветку ([words]: сэмпл от начала звука, начало и конец слова) сдвигаем на срезанное.
             // Первый звук запроса в кэш фраз — без среза: срез зависит от того, шло ли чтение подряд.

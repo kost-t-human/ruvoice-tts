@@ -442,21 +442,13 @@ class SileroTtsService : TextToSpeechService() {
                 val text = if (code == FIRST_CALL_TRANSACTION) speakText(data) else null
                 val mode = if (text != null) data.readInt() else 0
                 data.setDataPosition(0)
-                val uid = getCallingUid()
-                // после transact: QUEUE_FLUSH внутри него зовёт onStop, а тот чистит очередь
-                return inner.transact(code, data, reply, flags).also { if (text != null) queuedSpeak(uid, text, mode) }
+                if (text == null) return inner.transact(code, data, reply, flags)
+                // до transact: на простаивающем движке onSynthesizeText этого куска начинается раньше, чем speak вернулся
+                val item = queue.enqueue(getCallingUid(), text, mode == TextToSpeech.QUEUE_FLUSH)
+                var ok = false
+                try { return inner.transact(code, data, reply, flags).also { ok = it && speakAccepted(reply) } } finally { queue.settled(item, ok) }
             }
         }
-    }
-
-    private fun queuedSpeak(uid: Int, text: CharSequence, mode: Int) {
-        synchronized(queue.queued) {
-            // QUEUE_FLUSH сбрасывает только очередь этого приложения (stopForApp): фраза TalkBack книгу не трогает
-            if (mode == TextToSpeech.QUEUE_FLUSH) queue.forgetApp(uid)
-            queue.queued.addLast(uid to text)
-            while (queue.queued.size > QUEUED_MAX) queue.queued.removeFirst()
-        }
-        queue.prefetcher?.let { (u, f) -> if (u == uid) f() }
     }
 
     override fun onSynthesizeText(request: SynthesisRequest, callback: SynthesisCallback) {
@@ -466,7 +458,7 @@ class SileroTtsService : TextToSpeechService() {
         currentUid = request.callerUid
         if (queue.prefetcher?.first == request.callerUid) queue.prefetcher = null
         val rawText = request.charSequenceText?.toString().orEmpty()
-        synchronized(queue.queued) { repeat(queue.queued.indexOfFirst { it.second.toString() == rawText } + 1) { queue.queued.removeFirst() } }
+        queue.take(request.callerUid, rawText)
         handler.removeCallbacks(unload)
         handler.removeCallbacks(fgOff)
         // Поднимаем сразу: при погасшем экране система запрещает старт foreground-сервиса из фона
@@ -558,11 +550,15 @@ class SileroTtsService : TextToSpeechService() {
             if (data.readInt() != 0) TextUtils.CHAR_SEQUENCE_CREATOR.createFromParcel(data) else null
         }.getOrNull()
 
+        /** Ответ speak: без исключения и SUCCESS. Не разобрали — считаем принятым: лишний кусок снимет следующий запрос. */
+        private fun speakAccepted(reply: Parcel?): Boolean {
+            val pos = reply?.dataPosition() ?: return true
+            return runCatching { reply.setDataPosition(0); reply.readInt() == 0 && reply.readInt() == TextToSpeech.SUCCESS }.getOrDefault(true)
+                .also { reply.setDataPosition(pos) }
+        }
+
         const val LEAD_GAP_MS = 2500L
         const val LEAD_IN_MS = 300
-        /** Moon+ ставит в очередь всю страницу разом, строкой на предложение: предел — только от утечки, если
-         * куски так и не дойдут до onSynthesizeText. */
-        private const val QUEUED_MAX = 1000
         /** Потолок темпа для экранного чтеца: TalkBack шлёт до ×6. Книгам — ×3, как раньше. */
         const val SR_MAX_RATE = 6f
         /** Голос «английский» для читалок, которые выбирают голос по языку: русский текст такого запроса

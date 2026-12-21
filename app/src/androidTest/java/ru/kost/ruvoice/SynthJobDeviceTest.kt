@@ -36,7 +36,7 @@ class SynthJobDeviceTest {
         "Ветер шумел в саду. Кто-то постучал в окно. Смотритель вышел на крыльцо. Никого не было."
 
     /** PCM задачи в памяти (звук и тишина), сколько раз пришёл done(), когда был последний звук и done(). */
-    private class MemSink : Sink {
+    private open class MemSink : Sink {
         private val chunks = ArrayList<ShortArray>()
         @Volatile var done = 0
         @Volatile var errors = 0
@@ -392,6 +392,27 @@ class SynthJobDeviceTest {
             job.run(bookRequest(text), sink)
             assertEquals("отмена не ошибка", 0, sink.errors); assertEquals("отмененная задача не дочитана", 0, sink.done)
         } finally { SynthJob.beforePrepare = null; SileroTtsService.phrases.clear(); pool.shutdownNow() }
+    }
+
+    /** Заготовка считается по настройкам запроса, который её поставил: изменили правило посреди него — следующий кусок её не берёт. */
+    @Test fun prefetchDroppedWhenSettingsChange() {
+        val pool = Executors.newSingleThreadExecutor()
+        val uid = Process.myUid(); val clock = AudioClock()
+        fun second(change: () -> Unit): Int {
+            val q = ReaderQueue()
+            val id = SystemClock.elapsedRealtime()
+            val a = "Первый кусок книги под номером $id, довольно длинный, чтобы кэш коротких фраз его не взял вместо счёта."
+            val b = "Второй кусок книги под номером $id, он тоже длиннее восьмидесяти знаков и в кэш коротких фраз не попадёт."
+            for (t in listOf(a, b)) q.settled(q.enqueue(uid, t, false), true)
+            fun run(t: String, sink: MemSink): SynthStats { q.take(uid, t); return SynthJob(ctx, q, pool, clock).run(SynthRequest(t, null, null, 100, 100, uid, null), sink)!! }
+            run(a, object : MemSink() { override fun start(sampleRate: Int): Boolean { change(); return true } })   // после чтения правил, до заготовки
+            return run(b, MemSink()).fromPrefetch
+        }
+        try {
+            Prefs(ctx).apply { auditNames = false; setRule("prefetch", true); setRule("exclaim", true) }
+            assertTrue("заготовка не взята", second {} > 0)
+            assertEquals("взята заготовка по старым правилам", -1, second { Prefs(ctx).setRule("exclaim", false) })
+        } finally { pool.shutdownNow() }
     }
 
     /** Разбор абзаца на сегменты падает на его тексте (Ssml): у плеера один error() без исключения наружу. */

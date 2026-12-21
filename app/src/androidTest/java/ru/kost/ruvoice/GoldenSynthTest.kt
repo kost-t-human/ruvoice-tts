@@ -247,8 +247,12 @@ class GoldenSynthTest {
             Thread.sleep(3000)
             val seq = SileroTtsService.journalSeq()
             val callingApp = Binder()
-            listOf("Первый кусок книги, довольно длинный, чтобы заготовка успела.", "Второй кусок книги сразу следом.")
-                .forEachIndexed { i, t -> speak(binder!!, callingApp, t, "prefetch_$i") }
+            // новые на каждый прогон и длиннее PhraseCache.MAX_TEXT: готовая фраза из кэша подменила бы заготовку
+            val n = System.currentTimeMillis() % 1_000_000
+            val texts = listOf("Первый кусок книги под номером $n, довольно длинный, чтобы заготовка следующего за ним успела посчитаться.",
+                "Второй кусок книги под номером $n идёт сразу следом, и начать его движок обязан с готовой заготовки.")
+            for (t in texts) assertTrue(t, t.length > PhraseCache.MAX_TEXT)
+            texts.forEachIndexed { i, t -> speak(binder!!, callingApp, t, "prefetch_$i") }
             var log = emptyList<String>()
             val end = System.currentTimeMillis() + 60_000
             while (System.currentTimeMillis() < end) {
@@ -258,8 +262,8 @@ class GoldenSynthTest {
             }
             val text = log.joinToString("\n")
             assertEquals("не дождались двух запросов:\n$text", 2, log.count { " запрос " in it })
-            assertTrue("нет строки заготовки:\n$text", log.any { "заготовка " in it })
-            assertTrue("второй кусок не из заготовки:\n$text", log.any { " запрос " in it && ", из заготовки " in it })
+            assertTrue("нет строки заготовки:\n$text", log.any { "заготовка ${texts[1].length} симв." in it })
+            assertTrue("второй кусок не из заготовки:\n$text", log.any { " запрос ${texts[1].length} симв." in it && ", из заготовки " in it })
         } finally { ctx.unbindService(conn) }
     }
 
