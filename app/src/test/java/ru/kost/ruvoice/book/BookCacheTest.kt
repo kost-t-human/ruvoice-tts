@@ -27,12 +27,15 @@ class BookCacheTest {
     }
 
     @Test fun concurrentWritesSameKey() {
-        val f = tmp.newFile("book.bin"); val d = doc()
+        val f = tmp.newFile("book.bin"); val a = doc(); val b = doc("ж".repeat(200_000))
         val errs = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
-        val ts = List(2) { Thread { try { repeat(50) { BookCache.write(d, f); if (BookCache.read(f) != d) throw AssertionError("mix") } } catch (e: Throwable) { errs.add(e) } } }
+        val ts = listOf(a, b).map { d -> Thread { try { repeat(50) {
+            BookCache.write(d, f)
+            val r = BookCache.read(f)
+            if (r != a && r != b) throw AssertionError("null or mix")
+        } } catch (e: Throwable) { errs.add(e) } } }
         ts.forEach { it.start() }; ts.forEach { it.join() }
         assertEquals(emptyList<Throwable>(), errs.toList())
-        assertEquals(d, BookCache.read(f))
         assertEquals(listOf("book.bin"), tmp.root.list()!!.toList())
     }
 
