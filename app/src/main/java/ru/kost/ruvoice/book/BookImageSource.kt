@@ -14,6 +14,7 @@ import java.util.zip.ZipFile
  * tmpDir - куда разжать большой fb2 из fb2.zip (по умолчанию системный temp).
  */
 class BookImageSource(private val file: File, private val tmpDir: File? = null) : Closeable {
+    private companion object { const val PREFIX = 64 * 1024 }   // для size(): заголовка хватает почти всегда, иначе читаем целиком
     // Счетчики для тестов: проходов по fb2 и разжатий fb2.zip.
     internal var indexPasses = 0; internal var unzips = 0
 
@@ -28,16 +29,18 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     private var index: Map<String, IntRange>? = null
     private val sizes = HashMap<ImageRef, Pair<Int, Int>?>()
 
-    @Synchronized fun bytes(ref: ImageRef): ByteArray? = try {
+    @Synchronized fun bytes(ref: ImageRef): ByteArray? = load(ref, Int.MAX_VALUE)
+
+    private fun load(ref: ImageRef, limit: Int): ByteArray? = try {
         when {
             ref.key.isEmpty() -> null
-            ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1))
-            zipped -> epubBytes(ref.key)
+            ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
+            zipped -> epubBytes(ref.key, limit)
             else -> null
         }
     } catch (e: Exception) { null }
 
-    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = sizes.getOrPut(ref) { bytes(ref)?.let(BookImages::size) }
+    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = sizes.getOrPut(ref) { load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size) }
 
     @Synchronized fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }
 
@@ -54,12 +57,14 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     /** Записи архива по нормализованному имени (NUL в конце имени отброшен), построено один раз. */
     private fun names(): Map<String, ZipEntry> = zipNames ?: openZip().entries().asSequence().associateBy { Book.normalize(it.name.trimEnd('\u0000')) }.also { zipNames = it }
 
-    private fun epubBytes(path: String): ByteArray? = names()[path]?.let { e -> openZip().getInputStream(e).use { it.readBytes() } }
+    private fun epubBytes(path: String, limit: Int): ByteArray? = names()[path]?.let { e ->
+        openZip().getInputStream(e).use { i -> if (limit == Int.MAX_VALUE) i.readBytes() else ByteArray(limit).let { b -> var n = 0; while (n < limit) { val k = i.read(b, n, limit - n); if (k < 0) break; n += k }; b.copyOf(n) } }
+    }
 
-    private fun fb2Bytes(id: String): ByteArray? {
+    private fun fb2Bytes(id: String, limit: Int): ByteArray? {
         val r = (index ?: buildIndex())[id] ?: return null
-        val n = r.last + 1 - r.first
-        val buf = mem?.copyOfRange(r.first, r.last + 1) ?: raf!!.let { f -> ByteArray(n).also { f.seek(r.first.toLong()); f.readFully(it) } }
+        val n = minOf(r.last + 1 - r.first, limit)
+        val buf = mem?.copyOfRange(r.first, r.first + n) ?: raf!!.let { f -> ByteArray(n).also { f.seek(r.first.toLong()); f.readFully(it) } }
         return BookParser.base64(buf, 0, n)
     }
 

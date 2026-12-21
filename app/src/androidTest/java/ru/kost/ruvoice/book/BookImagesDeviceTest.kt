@@ -64,4 +64,21 @@ class BookImagesDeviceTest {
             assertNotNull(bmp); s.close()
         } finally { f.delete() }
     }
+
+    @Test fun sizeFromPrefixMatchesFull() {
+        val f = File.createTempFile("imgp", ".fb2")
+        try {
+            val noise = Bitmap.createBitmap(1200, 900, Bitmap.Config.RGB_565)
+            val rnd = java.util.Random(2); noise.setPixels(IntArray(1200 * 900) { rnd.nextInt() or (0xFF shl 24) }, 0, 1200, 0, 0, 1200, 900)
+            val big = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+            val png = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            assertTrue(big.size > 100_000 && png.size > 100_000)
+            val e = Base64.getMimeEncoder()
+            f.writeText("<FictionBook><body/><binary id=\"j\">${e.encodeToString(big)}</binary><binary id=\"p\">${e.encodeToString(png)}</binary><binary id=\"s\">${e.encodeToString(jpeg(30, 20))}</binary></FictionBook>")
+            BookImageSource(f).use { s ->
+                for (id in listOf("j", "p", "s")) { val r = ImageRef("#$id", ""); assertEquals(id, BookImages.size(s.bytes(r)!!), s.size(r)) }
+                assertEquals(1200 to 900, s.size(ImageRef("#j", "")))
+            }
+        } finally { f.delete() }
+    }
 }
