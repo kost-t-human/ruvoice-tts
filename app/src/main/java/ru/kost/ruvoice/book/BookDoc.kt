@@ -6,8 +6,18 @@ data class StyleSpan(val start: Int, val end: Int, val style: Style)
 /** at: смещение в тексте абзаца сразу после метки. */
 data class NoteRef(val at: Int, val id: String, val label: String)
 data class Para(val kind: ParaKind, val text: String, val styles: List<StyleSpan>, val notes: List<NoteRef>, val start: Int)
-/** Ссылка на картинку: fb2 - "#id" бинарника, epub - путь файла в архиве (как ключи сносок). */
-data class ImageRef(val key: String, val alt: String)
+/** Ссылка на картинку: fb2 - "#id" бинарника, epub - путь файла в архиве (как ключи сносок). key == "" - картинки нет. alt как в книге. */
+data class ImageRef(val key: String, val alt: String) {
+    /** alt для озвучки и подписи: пусто, если это имя файла ("image4.jpg", "cover.jpeg") или "img_12". */
+    fun spokenAlt(): String {
+        val a = alt.trim()
+        return if (' ' !in a && (fileAltRe.matches(a) || stubAltRe.matches(a))) "" else a
+    }
+    private companion object {
+        val fileAltRe = Regex(".+\\.(jpe?g|png|gif|webp|svg|bmp)", RegexOption.IGNORE_CASE)
+        val stubAltRe = Regex("(image|img|picture|pic|cover|fig)[_-]?\\d*", RegexOption.IGNORE_CASE)
+    }
+}
 data class Chapter(val title: String, val paras: List<Para>) { val start: Int get() = paras.firstOrNull()?.start ?: 0 }
 
 data class BookDoc(

@@ -26,7 +26,7 @@ object BookParser {
     }
 
     /** Диапазоны base64 всех <binary> по id; если дан keep, в него пишутся байты файла без бинарников. */
-    private fun fb2Binaries(b: ByteArray, keep: java.io.ByteArrayOutputStream?): Map<String, IntRange> {
+    internal fun fb2Binaries(b: ByteArray, keep: java.io.ByteArrayOutputStream?): Map<String, IntRange> {
         val open = "<binary".toByteArray(); val close = "</binary>".toByteArray(); val bins = HashMap<String, IntRange>()
         var pos = 0
         while (true) {
@@ -40,16 +40,6 @@ object BookParser {
         }
         keep?.write(b, pos, b.size - pos)
         return bins
-    }
-
-    /** Байты картинки книги (весь файл книги в book): fb2 и fb2.zip по "#id", epub по пути файла. */
-    internal fun imageBytes(book: ByteArray, ref: ImageRef): ByteArray? {
-        val zipped = book.size > 4 && book[0] == 'P'.code.toByte() && book[1] == 'K'.code.toByte()
-        if (ref.key.startsWith("#")) {
-            val fb = if (!zipped) book else Book.readZip(book) { z -> generateSequence { z.nextEntry }.firstOrNull { it.name.lowercase().trimEnd('\u0000').endsWith(".fb2") }?.let { z.readBytes() } } ?: return null
-            return fb2Binaries(fb, null)[ref.key.substring(1)]?.let { base64(fb, it.first, it.last + 1) }
-        }
-        return if (zipped) readEntry(book, ref.key) else null
     }
 
     private fun readEntry(zipBytes: ByteArray, path: String): ByteArray? =
@@ -327,7 +317,7 @@ object BookParser {
 
     private val b64 = IntArray(128) { -1 }.also { t -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".forEachIndexed { i, c -> t[c.code] = i } }
 
-    private fun base64(b: ByteArray, from: Int, to: Int): ByteArray? {
+    internal fun base64(b: ByteArray, from: Int, to: Int): ByteArray? {
         val out = java.io.ByteArrayOutputStream(); var acc = 0; var bits = 0
         for (i in from until to) {
             val v = b[i].toInt().takeIf { it in 0..127 }?.let { b64[it] } ?: continue
@@ -420,7 +410,7 @@ object BookParser {
                     "a" -> pb?.let { b ->
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { it.startsWith("#") }?.drop(1))
                     }
-                    "image" -> if (pb == null && !notesMode && !closing) { refs += ImageRef(hrefRe.find(t)?.groupValues?.get(1) ?: "", altOf(t)); emit(ParaKind.IMAGE, "", emptyList(), emptyList()) }
+                    "image" -> if (pb == null && !notesMode && !closing) { refs += ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let { "#" + it.removePrefix("#") } ?: "", altOf(t)); emit(ParaKind.IMAGE, "", emptyList(), emptyList()) }
                 }
             }
             if (!notesMode) flush()
