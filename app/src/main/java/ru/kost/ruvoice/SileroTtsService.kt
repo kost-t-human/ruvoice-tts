@@ -33,6 +33,7 @@ import androidx.core.os.ConfigurationCompat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 object Pipeline {
     // Маркер паузы {pause:N} (N — мс) на границе предложений режет текст сегмента на куски
@@ -227,7 +228,7 @@ class SileroTtsService : TextToSpeechService() {
      * (английский — до срока ожидания движка) и новая фраза чтеца стояла бы за ними в тишине. */
     @Volatile private var current: SynthJob? = null
     /** Сколько запросов пришло за жизнь сервиса: прогрев не нужен, если фраза уже пришла. */
-    private val requests = java.util.concurrent.atomic.AtomicInteger()
+    private val requests = AtomicInteger()
     /** Куски читалок в очереди и заготовка следующего куска. */
     private val queue = ReaderQueue()
     /** uid приложения, чей запрос сейчас в onSynthesizeText: onStop фреймворк зовёт для текущего запроса. */
