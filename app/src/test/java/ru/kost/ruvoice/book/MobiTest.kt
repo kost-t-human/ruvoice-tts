@@ -197,6 +197,65 @@ class MobiTest {
         assertFalse(huff((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1), code(it + 1), code(it + 1)) } + listOf(ByteArray(0))))
     }
 
+    /** Скелет файла и куски, которые вставляются внутрь него: файл первый с обложкой, второй с двумя кусками, третий с примечаниями. */
+    private fun kf8(images: List<ByteArray> = listOf(MobiMake.jpg, MobiMake.png), first: Int? = null, table: Boolean = true): MobiMake.Part {
+        val css = ".x{color:red}"; val svg = "<svg viewBox=\"0 0 1 1\"><title>Обложка книги</title><image xlink:href=\"kindle:embed:0002?mime=image/png\"/></svg>"
+        val head = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>HIDDEN</title><link href=\"kindle:flow:0001?mime=text/css\"/></head><body aid=\"0\">"; val tail = "</body></html>"
+        val files = listOf(
+            listOf("<div><img src=\"kindle:flow:0002?mime=image/svg+xml\" alt=\"Обложка\"/></div>"),
+            listOf("<h1>Глава первая</h1><p>Начало<a epub:type=\"noteref\" href=\"kindle:pos:fid:0003:off:0000000000\">1</a> фразы и ", "<img alt=\"Карта\" src=\"kindle:embed:0001?mime=image/jpeg\"/> конец фразы.</p><p class=\"t\">Глава вторая</p><p>Текст.</p>"),
+            listOf("<aside epub:type=\"footnote\" id=\"n\"><p>Примечание.</p></aside>"))
+        val raw = java.io.ByteArrayOutputStream(); val skel = ArrayList<MobiMake.Entry>(); val frag = ArrayList<MobiMake.Entry>()
+        for ((i, f) in files.withIndex()) {
+            val at = raw.size(); raw.write((head + tail).toByteArray()); skel += MobiMake.Entry("SKEL%010d".format(i), 5, f.size, at, (head + tail).length)
+            var ins = at + head.length; var pos = 0
+            for (x in f) { val b = x.toByteArray(); frag += MobiMake.Entry("%010d".format(ins), 15, 0, i, frag.size, pos, b.size); raw.write(b); ins += b.size; pos += b.size }
+        }
+        val a = raw.size(); raw.write(css.toByteArray()); val b = raw.size(); raw.write(svg.toByteArray())
+        val second = files[1][1].substringBefore("<p class").toByteArray().size
+        return MobiMake.Part(raw.toByteArray(), version = 8, images = images, cover = 1, flows = if (table) listOf(0, a, b) else null, firstImage = first,
+            skel = MobiMake.index(listOf(Triple(1, 1, 1), Triple(6, 2, 4)), skel), frag = MobiMake.index(listOf(Triple(2, 1, 1), Triple(3, 1, 2), Triple(4, 1, 4), Triple(6, 2, 8)), frag, listOf("P-//*[@aid='0']")),
+            ncx = MobiMake.ncx(listOf(MobiMake.Point("Глава первая", 0, 1, 0), MobiMake.Point("Глава вторая", 0, 2, second)), true))
+    }
+
+    @Test fun kf8Assembly() {
+        val f = PdbMake.file(MobiMake.mobi(kf8()), "azw3")
+        PdbBook(f).use { b ->
+            val r = b.convert(); val body = r.html.substringAfter("<body>\n").substringBefore("</body>").replace(Regex("m\\d+"), "m")
+            val (cover, map) = Regex("src=\"([^\"]+)\"").findAll(r.html).map { it.groupValues[1] }.toList()
+            assertEquals("<p><img src=\"$cover\" alt=\"Обложка\"/></p>\n<h1 id=\"m\">Глава первая</h1>\n<p>Начало<a epub:type=\"noteref\" href=\"#m\">1</a> фразы и <img src=\"$map\" alt=\"Карта\"/> конец фразы.</p>\n" +
+                "<h1 id=\"m\">Глава вторая</h1>\n<p>Текст.</p>\n<aside id=\"m\" epub:type=\"footnote\"><p>Примечание.</p>\n</aside>\n", body)
+            assertArrayEquals(MobiMake.jpg, b.image(map)); assertArrayEquals(MobiMake.png, b.image(cover)); assertEquals(cover, r.coverKey)
+            assertEquals(Regex("href=\"#(m\\d+)").find(r.html)!!.groupValues[1], Regex("aside [^>]*id=\"(m\\d+)").find(r.html)!!.groupValues[1])
+            assertEquals(listOf("Глава первая", "Глава вторая"), Regex("\">([^<]+)</a>").findAll(r.toc).map { it.groupValues[1] }.toList())
+            // Kindlegen пишет FDST не всегда: конец текста виден по кускам, хотя последний </html> стоит раньше.
+            val bare = MobiMake.read(MobiMake.mobi(kf8(table = false))).html; assertTrue(bare, "Примечание." in bare); assertFalse("color" in bare)
+            for (x in listOf("HIDDEN", "color", "Обложка книги")) assertFalse(x, x in r.html); assertFalse(r.damaged)
+        }
+    }
+
+    /** Комбинированный файл: часть KF8, картинки у обеих частей общие и лежат в первой. Испорчена вторая - читается первая. */
+    @Test fun hybridPrefersKf8() {
+        val old = MobiMake.Part(page("<h1>Старая</h1><p>Старый текст.</p>").toByteArray(), images = listOf(MobiMake.jpg, MobiMake.png), boundary = 0)
+        val n = MobiMake.part(old).size + 1   // запись после BOUNDARY
+        val whole = MobiMake.mobi(MobiMake.Part(old.text, images = old.images, boundary = n), kf8(emptyList(), 1))
+        val f = PdbMake.file(whole)
+        PdbBook(f).use { b -> val r = b.convert(); assertTrue("Глава первая" in r.html); assertFalse("Старая" in r.html); assertArrayEquals(MobiMake.png, b.image(r.coverKey!!)) }
+        val at = String(whole, Charsets.ISO_8859_1).indexOf("BOUNDARY") + 8
+        val r = MobiMake.read(whole.copyOf().also { it[at] = 0; it[at + 1] = 77 })   // неизвестное сжатие второй части
+        assertTrue("Старый текст." in r.html); assertTrue(MobiMake.read(whole.copyOf(at)).html.contains("Старый текст."))
+        val t = MobiMake.read(MobiMake.res("tika-testMOBI_hybrid.mobi")); assertTrue(t.html, "<h1>Erstes Kapitel</h1>\n<p>Die neue Hälfte." in t.html); assertFalse("calibre" in t.html); assertEquals("de", t.lang)
+    }
+
+    @Test fun kf8Sample() = PdbBook(PdbMake.file(MobiMake.res("tika-testMOBI_kf8.azw3"))).use { b ->
+        val r = b.convert(); assertTrue(r.html, "<h1>Erstes Kapitel</h1>\n<p>Zwölf Bögen, grüne Türen." in r.html); assertFalse("margin" in r.html)
+        val key = Regex("src=\"([^\"]+)").find(r.html)!!.groupValues[1]; assertTrue(MobiPart.isPicture(b.image(key)!!)); assertEquals(key, r.coverKey)
+    }
+
+    @Test(timeout = 120_000) fun damageKf8() {
+        MobiMake.damage(MobiMake.mobi(kf8()), 300, 3); MobiMake.damage(MobiMake.res("tika-testMOBI_hybrid.mobi"), 150, 4); MobiMake.damage(MobiMake.res("tika-testMOBI_kf8.azw3"), 150, 5)
+    }
+
     @Test(timeout = 120_000) fun damage() {
         MobiMake.damage(MobiMake.mobi(MobiMake.Part(page(words).toByteArray(), images = listOf(MobiMake.jpg), cover = 0, multibyte = true, ncx = MobiMake.ncx((0..30).map { MobiMake.Point("Гл $it", 0, 200 + it * 90) }, false))), 150, 1)
         MobiMake.damage(MobiMake.res("tika-testMOBI_huffcdic.mobi"), 150, 2)

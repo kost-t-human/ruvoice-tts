@@ -89,7 +89,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
     private class Inline(val name: String, val open: String, val outside: Boolean)
     private class Box(val tag: String, val shown: Boolean)
     private val sb = StringBuilder(minOf(size, limit) + 64).append("<html><body>\n")
-    private var leaf: String? = null; private var leafAt = 0      // открытый абзац или заголовок и его место в sb
+    private var leaf: String? = null; private var leafAt = 0; private var full = true   // открытый абзац или заголовок, его место в sb, есть ли в нем что показать
     private val boxes = ArrayList<Box>()
     private val want = ArrayList<Inline>(); private val have = ArrayList<Inline>()
     private val marks = ArrayList<String>()
@@ -113,7 +113,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
     /** Абзац или заголовок. */
     fun para(tag: String, attrs: String = "") {
         endPara()
-        leafAt = sb.length; leaf = tag
+        leafAt = sb.length; leaf = tag; full = marks.isNotEmpty()
         sb.append('<').append(tag); id(); sb.append(attrs).append('>'); moreIds()
     }
 
@@ -121,6 +121,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         val tag = leaf ?: run { breaks = 0; return }
         while (have.isNotEmpty()) sb.append("</").append(have.removeAt(have.size - 1).name).append('>')
         want.removeAll { !it.outside }; breaks = 0; leaf = null
+        if (!full) { sb.setLength(leafAt); return }   // пустой абзац, на который никто не ссылается
         var end = tag
         val text = if (expect.isEmpty() && unnamed.isEmpty()) "" else label(sb.substring(sb.indexOf(">", leafAt) + 1).take(4000))
         if (text.isNotEmpty()) {
@@ -210,6 +211,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
     private fun place() {
         if (breaks > 1 && leaf == "p") endPara()
         if (leaf == null && !inCell()) para("p")
+        full = true
         if (breaks > 0) { sb.append("<br/>"); breaks = 0 }
         if (leaf == null) expect = ""
         var k = 0; while (k < have.size && k < want.size && have[k] === want[k]) k++

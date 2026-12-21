@@ -109,8 +109,8 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     override fun convert(): HtmlBook = try {
         val pdb = lazyPdb.value
         when (pdb.type) {
-            "BOOKMOBI" -> MobiPart(pdb, 0).convert()
-            "TEXtREAd" -> if (pdb.read(0, 20).tag(16) == "MOBI") MobiPart(pdb, 0).convert() else palm(pdb)
+            "BOOKMOBI" -> MobiPart.read(pdb)
+            "TEXtREAd" -> if (pdb.read(0, 20).tag(16) == "MOBI") MobiPart.read(pdb) else palm(pdb)
             "zTXTGPlm" -> ztxt(pdb)
             else -> throw BookError(BookError.Reason.UNSUPPORTED, names[pdb.type] ?: if (pdb.type.all { it in ' '..'~' }) "pdb ${pdb.type}" else "")
         }

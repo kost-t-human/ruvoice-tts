@@ -152,7 +152,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         }
         val t = pdb.text(base + 1, count, h.u16(10)) { d, out -> unpack(d, trim(d, flags), out) }
         cs = charset(field(28), t)
-        val r = mobi6(t)
+        val r = if (version >= 8) kf8(t) else mobi6(t)
         if (r.empty) throw BookError(if (t.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
         fun ex(n: Int) = exth[n]?.map { HtmlOut.label(String(it, cs)) }?.filter { it.isNotEmpty() } ?: emptyList()
         val title = ex(503).firstOrNull() ?: h.idx(84).let { at -> val n = h.idx(88); if (at in 0..h.size && n in 0..h.size - at) String(h, at, n, cs) else "" }.trim()
@@ -165,6 +165,57 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         val toc = ncx.entries.mapNotNull { e -> HtmlOut.label(ncx.string(e.v(3), cs)).takeIf { it.isNotEmpty() && e.v(3) >= 0 }?.let { TocPos(it, e.v(1), maxOf(0, e.v(4))) } }
         val guide = String(t.b, 0, minOf(t.n, 1 shl 16), Charsets.ISO_8859_1).let { s -> refRe.findAll(s).map { Tag(it.value) }.firstOrNull { it["type"]?.lowercase() == "toc" } }
         return HtmlCleaner(t.b, t.n, { a, b -> String(t.b, a, b - a, cs) }, { it["filepos"]?.toIntOrNull() ?: -1 }, { picture(it["recindex"]?.toIntOrNull()) }, toc, guide?.get("filepos")?.toIntOrNull() ?: -1).run()
+    }
+
+    /** Начало потока [i] из FDST: 0 - текст, остальные css и svg. Таблицы нет - текст кончается последним
+     *  куском, а без кусков последним `</html>`. */
+    private fun flows(t: PdbText, skels: List<Indx.Entry>, frags: List<Indx.Entry>): List<IntRange> {
+        val d = field(192).let { if (it > 0) pdb.read(base + it, 1 shl 20) else ByteArray(0) }; val at = d.idx(4)
+        val list = if (d.tag(0) != "FDST" || at < 12) emptyList() else (0 until d.idx(8).coerceIn(0, maxOf(0, (d.size - at) / 8))).map { d.idx(at + it * 8) until d.idx(at + it * 8 + 4) }
+        if (list.isNotEmpty() && list[0].first == 0 && list.all { it.first in 0..t.n && it.last < t.n }) return list
+        val end = skels.sumOf { it.v(6, 1).toLong() } + frags.sumOf { it.v(6, 1).toLong() }
+        if (end in 1..t.n) return listOf(0 until end.toInt())
+        var e = t.n - 7; while (e > 0 && !(t.b[e] == '<'.code.toByte() && t.b[e + 1] == '/'.code.toByte() && t.b.tag(e + 2).lowercase() == "html")) e--
+        return listOf(0 until if (e > 0) e + 7 else t.n)
+    }
+
+    /** Текст KF8 лежит кусками: заготовка файла, следом ее содержимое. Ссылки и оглавление считают места в уже собранных файлах. */
+    private fun kf8(t: PdbText): HtmlCleaner.Result {
+        fun index(at: Int) = Indx(pdb, field(at).let { if (it > 0) base + it else -1 })
+        val frags = index(248).entries; val all = index(252).entries; val flows = flows(t, all, frags); val n = flows[0].last + 1
+        val skels = all.filter { it.v(6) in 0 until n && it.v(6, 1) in 0..n - it.v(6) }
+        val b = assemble(t.b, n, skels, frags) ?: t.b
+        fun place(fid: Int, off: Int): Int = frags.getOrNull(fid)?.label?.toIntOrNull()?.let { if (off < 0 || it > n - off) -1 else it + off } ?: -1
+        val ncx = index(244)
+        val toc = ncx.entries.mapNotNull { e -> HtmlOut.label(ncx.string(e.v(3), cs)).takeIf { it.isNotEmpty() && e.v(3) >= 0 }?.let { TocPos(it, if (e.v(6) >= 0) place(e.v(6), e.v(6, 1)) else e.v(1), maxOf(0, e.v(4))) } }
+        val guide = index(260).entries.firstOrNull { it.label.lowercase() == "toc" }?.let { place(it.v(6), it.v(6, 1)) } ?: -1
+        return HtmlCleaner(b, n, { x, y -> String(b, x, y - x, cs) }, { tag ->
+            posRe.find(tag["href"] ?: "")?.let { m -> place(m.groupValues[1].toIntOrNull(32) ?: -1, m.groupValues[2].toIntOrNull(32) ?: -1) } ?: -1
+        }, { tag -> embed(tag["src"] ?: tag["href"] ?: "", t.b, flows) }, toc, guide, skels.map { it.v(6) }).run()
+    }
+
+    private fun assemble(raw: ByteArray, n: Int, skels: List<Indx.Entry>, frags: List<Indx.Entry>): ByteArray? {
+        if (skels.isEmpty() || frags.isEmpty()) return null
+        val out = ByteArray(n); System.arraycopy(raw, 0, out, 0, n); var f = 0
+        for (s in skels) {
+            val start = s.v(6); var from = start + s.v(6, 1); var size = s.v(6, 1)   // [size] - сколько файла уже собрано
+            for (k in 0 until s.v(1)) {
+                val e = frags.getOrNull(f++) ?: return out
+                val at = (e.label.toIntOrNull() ?: return null) - start; val len = e.v(6, 1)
+                if (at !in 0..size || len < 0 || len > n - from || start + size != from) return null
+                // Место вставки в середине уже собранного: хвост отодвигается, кусок встает перед ним.
+                System.arraycopy(out, start + at, out, start + at + len, size - at); System.arraycopy(raw, from, out, start + at, len)
+                size += len; from += len
+            }
+        }
+        return out
+    }
+
+    /** kindle:embed это номер картинки, kindle:flow - svg в одном из потоков, почти всегда обертка вокруг картинки. */
+    private fun embed(src: String, raw: ByteArray, flows: List<IntRange>): String? {
+        embedRe.find(src)?.let { return picture(it.groupValues[1].toIntOrNull(32)) }
+        val f = flowRe.find(src)?.groupValues?.get(1)?.toIntOrNull(32)?.let(flows::getOrNull) ?: return null
+        return embedRe.find(String(raw, f.first, minOf(f.last + 1 - f.first, 1 shl 16), Charsets.ISO_8859_1))?.let { picture(it.groupValues[1].toIntOrNull(32)) } ?: ""
     }
 
     /** Ключ картинки номер [n] (с единицы); "" - такой записи нет, null - запись есть, но это шрифт, звук или видео. */
@@ -218,7 +269,16 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     companion object {
         private val refRe = Regex("<reference\\b[^>]*>", RegexOption.IGNORE_CASE)
         private val embedRe = Regex("kindle:embed:([0-9A-Va-v]{1,6})")
+        private val flowRe = Regex("kindle:flow:([0-9A-Va-v]{1,6})\\?mime=image/")
+        private val posRe = Regex("kindle:pos:fid:([0-9A-Va-v]{1,6}):off:([0-9A-Va-v]{1,10})")
         private val langs = mapOf(25 to "ru", 34 to "uk", 35 to "be", 9 to "en", 7 to "de", 12 to "fr", 10 to "es", 16 to "it", 21 to "pl", 2 to "bg")
+
+        /** Книга целиком: из комбинированного файла берется KF8, а если она не читается, то mobi6. */
+        fun read(pdb: Pdb): HtmlBook {
+            val old = MobiPart(pdb, 0); val at = old.kf8?.takeIf { it > 1 && old.version < 8 && pdb.read(it - 1, 8).contentEquals("BOUNDARY".toByteArray()) } ?: return old.convert()
+            val new = try { MobiPart(pdb, at, old.firstImage).convert() } catch (e: BookError) { null } catch (e: IndexOutOfBoundsException) { null }
+            return if (new != null && !new.damaged) new else try { old.convert() } catch (e: BookError) { new ?: throw e }
+        }
 
         /** Типы, которые показывает BitmapFactory. */
         fun isPicture(b: ByteArray): Boolean {
