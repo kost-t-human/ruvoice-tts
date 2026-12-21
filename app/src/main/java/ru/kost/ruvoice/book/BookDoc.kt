@@ -1,0 +1,36 @@
+package ru.kost.ruvoice.book
+
+enum class ParaKind { TEXT, TITLE, SUBTITLE, EPIGRAPH, POEM, CITE, AUTHOR, IMAGE }
+enum class Style { ITALIC, BOLD }
+data class StyleSpan(val start: Int, val end: Int, val style: Style)
+/** at: смещение в тексте абзаца сразу после метки. */
+data class NoteRef(val at: Int, val id: String, val label: String)
+data class Para(val kind: ParaKind, val text: String, val styles: List<StyleSpan>, val notes: List<NoteRef>, val start: Int)
+data class Chapter(val title: String, val paras: List<Para>) { val start: Int get() = paras.firstOrNull()?.start ?: 0 }
+
+data class BookDoc(
+    val title: String, val author: String, val lang: String,
+    val chapters: List<Chapter>, val notes: Map<String, List<Para>>,
+    val cover: ByteArray?,
+) {
+    /** Сквозная длина: сумма (text.length + 1) по всем абзацам глав. */
+    val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
+
+    private val index: List<Pair<Int, Int>> by lazy { chapters.flatMapIndexed { ci, c -> c.paras.indices.map { ci to it } } }
+
+    /** (глава, абзац) по сквозному смещению: последний абзац с start <= offset. */
+    fun paraAt(offset: Int): Pair<Int, Int> {
+        if (index.isEmpty()) return 0 to 0
+        var lo = 0; var hi = index.size - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            val (c, p) = index[mid]
+            if (chapters[c].paras[p].start <= offset) lo = mid else hi = mid - 1
+        }
+        return index[lo]
+    }
+
+    override fun equals(other: Any?) = other is BookDoc && title == other.title && author == other.author && lang == other.lang &&
+        chapters == other.chapters && notes == other.notes && (cover contentEquals other.cover)
+    override fun hashCode() = listOf(title, author, lang, chapters, notes, cover?.contentHashCode()).hashCode()
+}

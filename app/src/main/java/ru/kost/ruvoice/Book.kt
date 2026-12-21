@@ -32,13 +32,7 @@ object Book {
     /** epub — главы по spine из .opf: в архиве файлы часто лежат не по порядку чтения, и книга собиралась вперемешку
      * (жалоба 15.12.2026, «первые главы в конце»). Без .opf и для fb2.zip — порядок архива. */
     private fun zip(bytes: ByteArray): String = buildString {
-        val files = LinkedHashMap<String, ByteArray>()
-        ZipInputStream(bytes.inputStream()).use { zip ->
-            generateSequence { zip.nextEntry }.forEach { e ->
-                val ext = e.name.lowercase().substringAfterLast('.')
-                if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
-            }
-        }
+        val files = zipEntries(bytes)
         val order = spine(files) ?: files.keys.toList()
         for (name in order) {
             val b = files[name] ?: continue
@@ -49,8 +43,20 @@ object Book {
         }
     }
 
+    /** Файлы архива с расширением xhtml/html/htm/fb2/opf в порядке архива. */
+    internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> {
+        val files = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.forEach { e ->
+                val ext = e.name.lowercase().substringAfterLast('.')
+                if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
+            }
+        }
+        return files
+    }
+
     /** Имена файлов архива в порядке spine первого .opf; null — opf нет или spine пуст. */
-    private fun spine(files: Map<String, ByteArray>): List<String>? {
+    internal fun spine(files: Map<String, ByteArray>): List<String>? {
         val (opfName, opfBytes) = files.entries.firstOrNull { it.key.lowercase().endsWith(".opf") } ?: return null
         val opf = decode(opfBytes)
         val dir = opfName.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
