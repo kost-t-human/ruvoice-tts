@@ -58,4 +58,22 @@ class ScreenReaderRulesTest {
         assertEquals("", Normalizer.prepare("* * *", allowed))
         assertEquals("ударение треугольник вниз", Normalizer.prepare("Ударение ▾", allowed, Rules().screenReader()))
     }
+
+    /** Поле ввода у чтеца — текст как написан (жалоба 21.12.2026); запросы сняты с A32. */
+    @Test fun editFieldReadsAsWritten() {
+        val tb = "https://www.youtube.com/watch?v=abc → 5×3, Окно редактирования, Текст для прослушивания"
+        val js = "https://www.youtube.com/watch?v=abc → 5×3 редактор Коснитесь дважды для редактирования."
+        assertTrue(Rules.isEditField(tb)); assertTrue(Rules.isEditField(js)); assertTrue(Rules.isEditField("abc редактор"))
+        assertFalse(Rules.isEditField("Системные настройки синтеза речи, Кнопка"))
+        assertFalse(Rules.isEditField("Главный редактор журнала сказал"))
+        // ссылка словом и символы выключены — в поле всё равно целиком и по имени
+        val sr = Rules(setOf("sr_symbols")).with("sr_link_word", true).with("drop_links", true).screenReader()
+        val plain = Normalizer.numbers("https://www.youtube.com/watch?v=abc → 5", sr)
+        val field = Normalizer.numbers("https://www.youtube.com/watch?v=abc → 5", sr.editField())
+        assertTrue(plain, plain.startsWith("ссылка, "))
+        assertFalse(field, field.startsWith("ссылка"))
+        assertTrue(field, "ютуб" in field || "youtube" in field)
+        assertTrue(field, "watch" in field || "вотч" in field)
+        assertTrue(sr.editField().on("symbol_names")); assertFalse(sr.on("symbol_names"))
+    }
 }

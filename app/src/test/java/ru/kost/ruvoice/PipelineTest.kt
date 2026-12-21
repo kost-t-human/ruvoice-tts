@@ -203,6 +203,8 @@ class PipelineTest {
         assertEquals("+энн.", first("N"))
         assertEquals("у+ай.", first("y"))    // /waɪ/: ударение на «ай», не «У́-ай»
         assertEquals("з+эдд.", first("Z"))    // «з+ед» модель читает «зет»
+        assertEquals("у+ай.", first("y , "))   // символ под курсором у Jieshuo — с запятой (21.12.2026); было «й»
+        assertEquals("д+абл ю", first("w , "))
         assertEquals("удаление, у+ай, заглавная", Pipeline.plan("Удаление заглавная Y", d, 0, 0, rules = Rules().screenReader()).single().text)
         // внутри текста «в» — предлог, не трогаем
         assertEquals("в 1917 году.", first("в 1917 году."))

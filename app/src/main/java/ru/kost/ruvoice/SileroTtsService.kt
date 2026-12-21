@@ -98,7 +98,8 @@ object Pipeline {
     // (talkback: CompositorUtils.prependCapital, template_capital_letter в values-ru). Читаем имя
     // буквы. Внутри текста одиночную букву не трогаем — там «в», «с», «к» предлоги, «б», «ж» частицы.
     // Jieshuo шлёт заглавную как «Ц Заглавная» (logcat 25.09.2026); «заглавная» принимаем и перед буквой.
-    private val loneLetter = Regex("""^\s*((?:(?:прописная|заглавная)(?:\s+буква)?\s+)?)(\p{L})(\s*,?\s+(?:заглавная|прописная)(?:\s+буква)?)?\s*[.)]?\s*$""", RegexOption.IGNORE_CASE)
+    // Символ под курсором Jieshuo шлёт с запятой: «y , » (21.12.2026) — без неё в конце «y» читалась словом, «й».
+    private val loneLetter = Regex("""^\s*((?:(?:прописная|заглавная)(?:\s+буква)?\s+)?)(\p{L})(\s*,?\s+(?:заглавная|прописная)(?:\s+буква)?)?\s*[.,)]?\s*$""", RegexOption.IGNORE_CASE)
 
     /** englishWords > 0 — выделять английские куски от стольких слов в отдельные сегменты (Segment.en,
      * правила en_proxy_*): решает сервис, только когда есть движок для английского. 0 — не выделять,
@@ -571,12 +572,13 @@ class SileroTtsService : TextToSpeechService() {
             // настройки слушают слово «как модель», без пользовательского словаря
             val noDict = request.params?.getString("ruvoice.nodict") == "1"
             val baseRules = prefs.rules()
-            val rules = if (screenReader) baseRules.screenReader() else baseRules
             val noPauses = screenReader && baseRules.on("sr_pauses_off")
             // TtsSpan (пунктуация TalkBack «Все») — текстом; смещения rangeStart считаются по нему же
             val lang = Speaker.lang(wantedName, packs())
             val spoken = spokenText(request.charSequenceText, lang)
             val reqText = spoken.text
+            // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
+            val rules = if (!screenReader) baseRules else baseRules.screenReader().let { if (Rules.isEditField(reqText)) it.editField() else it }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
             // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка
             if (!screenReader && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))

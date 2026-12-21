@@ -35,6 +35,11 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         return Rules(r.off, srMaxLen, r.focus, srMaxLen)
     }
 
+    /** Запрос чтеца о поле ввода — текст как написан (жалоба 21.12.2026): ссылка целиком, не «ссылка, сайт» и не пропуск,
+     * почта тоже, служебные символы по имени, что бы ни стояло в sr_link_word, sr_symbols, «Пропускать ссылки». */
+    fun editField(): Rules = with(LINK_WORD, false).with("link_domain", false).with("drop_links", false).with("drop_emails", false)
+        .with("symbol_names", true)
+
     companion object {
         /** Служебный ключ, не тумблер: запрос от экранного чтеца (screenReader()). Эхо ввода и удаления
          * работает при нём или при включённом letter_echo_all. */
@@ -43,6 +48,11 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val SCREEN_READER = "screen_reader"
         /** Служебный ключ, не тумблер: ссылка — словом «ссылка» (sr_link_word, только чтецу), важнее drop_links. */
         const val LINK_WORD = "link_word"
+        /** Роль поля ввода в запросе чтеца, снято с A32 21.12.2026: TalkBack Samsung — «<текст>, Окно редактирования, <подсказка>»,
+         * Jieshuo — «<текст> редактор Коснитесь дважды для редактирования.» (подсказку можно выключить — тогда «редактор» в конце).
+         * ponytail: Google TalkBack и другие чтецы не сняты; их слово роли дописать сюда. */
+        private val editFieldRe = Regex(""",\s*Окно редактирования(?:,|\s*$)|\sредактор(?:\s+Коснитесь дважды для редактирования)?\.?\s*$""")
+        fun isEditField(request: String) = editFieldRe.containsMatchIn(request)
         const val MAX_LEN_DEFAULT = 400
         const val SR_MAX_LEN_DEFAULT = 200
         const val MAX_LEN_MIN = 100

@@ -3622,6 +3622,7 @@ object Normalizer {
         if (rules.on("emoji")) s = smileys(s)
         s = precomposedStressRe.replace(s) { "" + precomposedBase.getValue(it.value[0]) + '\u0301' }
         s = combiningAcuteRe.replace(s) { "+" + it.groupValues[1] }.replace(zeroWidthRe, "")
+        s = floatNoise(s)
         // «тел.» — «телефон» только перед номером (до phones, пока он цифрами): «лежало множество тел.» — слово.
         s = step("abbrev") { t -> telRe.replace(t, "телефон") }(s)
         // Телефоны — первыми: дальше разряды тысяч, минус и диапазоны разобрали бы номер на куски.
@@ -3724,6 +3725,18 @@ object Normalizer {
         sb.toString()
     }) { "${it.groupValues[1]}о${it.groupValues[2]}" }
 
+    /** Значение ползунка от TalkBack Samsung — float как есть: «0.800000011920929, Темп» (снято с A32 21.12.2026). 15 знаков
+     * дроби длиннее fracStems — число выпадало целиком. Дробь от 6 знаков, где за значащими цифрами 5+ нулей или девяток,
+     * — шум float: округляем до значащих («0.8», «1»). Нули сразу за запятой — не шум: «0,000001» — одна миллионная.
+     * Точка или запятая — как в тексте. */
+    private val floatNoiseRe = Regex("""(?<![\d.,])(\d+)([.,])(?:(\d*?[1-9])0{5,}|(\d*?)9{5,})\d*(?![\d.,]\d)""")
+    private fun floatNoise(text: String) = floatNoiseRe.replace(text) { m ->
+        val int = m.groupValues[1]; val sep = m.groupValues[2]; val keep = m.groupValues[3].ifEmpty { m.groupValues[4] }
+        if (m.value.length - int.length - 1 < 6) return@replace m.value
+        java.math.BigDecimal("$int.${m.value.substring(int.length + 1)}").setScale(keep.length, java.math.RoundingMode.HALF_UP)
+            .stripTrailingZeros().toPlainString().replace(".", sep)
+    }
+
     private fun numberWords(s: String): String {
         return numberRe.replace(s) { m ->
             val (mark, minus, intPart, frac, suffix, percent) = m.destructured
@@ -3738,7 +3751,8 @@ object Normalizer {
             }
             val n = intPart.toLongOrNull() ?: return@replace m.value
             if (frac.isNotEmpty()) {
-                sb.append(fraction(n, frac) ?: return@replace m.value)
+                // дробь длиннее fracStems («3.14159265358979») — по цифрам, иначе фильтр алфавита выбросит её молча
+                sb.append(fraction(n, frac) ?: (cardinal(n) + " запятая " + frac.map { cardinal((it - '0').toLong()) }.joinToString(" ")))
             } else if (suffix.isNotEmpty()) {
                 val tail = s.substring(m.range.last + 1)
                 val sfx = when (suffix.lowercase()) {
