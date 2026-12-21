@@ -194,6 +194,26 @@ class BookParserTest {
         assertTrue(png contentEquals BookParser.parse(bo.toByteArray(), "b.epub").cover)
     }
 
+    @Test fun fb2NamedFirstBody() {
+        val doc = parse(fb2("""<body name="Восстание ангелов"><section><title><p>Г</p></title><p>Текст<a l:href="#n1" type="note">1</a>.</p></section></body>
+            <body name="notes"><section id="n1"><p>Сн.</p></section></body>"""))
+        assertEquals(listOf("Г"), doc.chapters.map { it.title })
+        assertEquals("Текст1.", doc.chapters[0].paras.last().text)
+        assertEquals(listOf("Сн."), doc.notes["n1"]!!.map { it.text })
+    }
+
+    @Test fun fb2SeveralUnnamedBodies() {
+        val doc = parse(fb2("""<body><section><title><p>Г1</p></title><p>А.</p></section></body>
+            <body><section><title><p>Г2</p></title><p>Б.</p></section></body><body name="notes"><section id="n1"><p>Сн.</p></section></body>"""))
+        assertEquals(listOf("Г1", "Г2"), doc.chapters.map { it.title })
+        assertEquals(listOf("Сн."), doc.notes["n1"]!!.map { it.text })
+    }
+
+    @Test fun fb2Table() {
+        val doc = parse(fb2("<body><section><p>До.</p><table><tr><th>Имя</th><th>Год</th></tr><tr><td>Петр</td><td>1700</td></tr></table><p>После.</p></section></body>"))
+        assertEquals(listOf("До.", "Имя", "Год", "Петр", "1700", "После."), doc.chapters.single().paras.map { it.text })
+    }
+
     @Test fun zipCp866Names() {
         val f = fb2("<body><section><p>Текст.</p></section></body>")
         val bo = ByteArrayOutputStream()

@@ -224,15 +224,14 @@ object BookParser {
         val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
         val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.removePrefix("#") }
         val cover = coverId?.let(binary)
-        var chapters: List<Chapter> = emptyList()
+        val chapters = ArrayList<Chapter>()
         val notes = LinkedHashMap<String, List<Para>>()
-        var main = false
-        for (m in bodyRe.findAll(s)) {
-            val named = nameAttrRe.containsMatchIn(m.groupValues[1])
-            if (!named && main) continue
+        // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
+        for ((i, m) in bodyRe.findAll(s).withIndex()) {
+            val named = i > 0 && nameAttrRe.containsMatchIn(m.groupValues[1])
             val w = Fb2Walker(tokenize(m.groupValues[2]), named)
             w.run()
-            if (named) notes.putAll(w.notes) else { main = true; chapters = w.chapters }
+            if (named) notes.putAll(w.notes) else chapters += w.chapters
         }
         return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, cover)
     }
@@ -316,7 +315,7 @@ object BookParser {
                     "title", "epigraph", "poem", "cite" -> if (!selfClosing) {
                         if (closing) { val k = containers.lastIndexOf(name); if (k >= 0) containers.subList(k, containers.size).clear() } else containers += name
                     }
-                    "p", "v", "subtitle", "text-author" -> if (closing) {
+                    "p", "v", "subtitle", "text-author", "td", "th" -> if (closing) {
                         pb?.takeIf { pbTag == name }?.let { b ->
                             val kind = when {
                                 name == "subtitle" -> ParaKind.SUBTITLE
