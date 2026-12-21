@@ -22,8 +22,7 @@ class MotionRateDeviceTest {
                 override fun onAccuracyChanged(s: Sensor?, a: Int) {}
             }
             sm.registerListener(l, s, d)
-            Thread.sleep(5000)
-            sm.unregisterListener(l)
+            try { Thread.sleep(5000) } finally { sm.unregisterListener(l) }
             val t = synchronized(ts) { ts.toList() }
             val minIn500 = t.indices.filter { it + 1 < t.size }.minOfOrNull { i -> t.count { it >= t[i] && it < t[i] + 500 } } ?: 0
             Log.i("MotionRate", "$name: ${t.size} events in 5 s = ${t.size / 5.0}/s, minDelayUs=${s?.minDelay}, max events/500ms window start..: min=$minIn500")

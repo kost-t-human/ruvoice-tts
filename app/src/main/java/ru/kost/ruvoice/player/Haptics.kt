@@ -10,7 +10,7 @@ import android.os.VibratorManager
 
 object Haptics {
     /** Короткая вибрация 40 мс (подтверждение сброса таймера сна). Атрибуты как у отклика на действие
-     * пользователя: API 33+ USAGE_TOUCH, ниже USAGE_ASSISTANCE_ACCESSIBILITY (обе категории система не
+     * пользователя: API 33+ USAGE_ACCESSIBILITY (не TOUCH: его выключает системный "Вибрация при касании", который часто выключают с TalkBack), ниже USAGE_ASSISTANCE_ACCESSIBILITY (обе категории система не
      * глушит режимом "не беспокоить", а без атрибутов вибрация идет как USAGE_UNKNOWN и может быть заглушена). */
     @Suppress("DEPRECATION")
     fun tick(ctx: Context) {
@@ -23,7 +23,7 @@ object Haptics {
         when {
             Build.VERSION.SDK_INT >= 33 -> v.vibrate(
                 VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE),
-                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY))
             Build.VERSION.SDK_INT >= 26 -> v.vibrate(
                 VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE), aa)
             else -> v.vibrate(40, aa)
