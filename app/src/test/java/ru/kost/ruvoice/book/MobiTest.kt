@@ -173,6 +173,15 @@ class MobiTest {
         assertEquals(50, read("Длинный абзац, в котором хватает слов, чтобы не спутать его со строкой стихотворения или с жёстким переносом старого текста")); assertEquals(1, read("Буря мглою небо кроет"))
     }
 
+    /** Разметка, на которой поиск пары для каждого тега шел бы до конца файла. */
+    @Test(timeout = 20_000) fun noQuadraticScan() {
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(page("<p>Начало</p>" + "<style>".repeat(150_000) + "<body>" + "<svg><head><!-- <a href=\"".repeat(50_000) + "</style><p>Конец</p>").toByteArray(), packed = false)))
+        assertTrue("Начало" in r.html)
+    }
+
+    @Test fun printReplicaIsPdf() = assertEquals(BookError.Reason.UNSUPPORTED, MobiMake.reasonOf(MobiMake.mobi(MobiMake.Part("%MOP\u0000\u0000%PDF-1.4 <p>x</p>".toByteArray(), version = 8))))
+
+    /** Файлы tika-*: тестовые книги Apache Tika (Apache License 2.0), tika-parser-miscoffice-module/src/test/resources/test-documents. */
     @Test fun samples() {
         val a = MobiMake.read(MobiMake.res("tika-testMOBI.mobi")); val h = MobiMake.read(MobiMake.res("tika-testMOBI_huffcdic.mobi"))
         assertTrue("<h1>Chapter One</h1>\n<p>The café opened at dawn." in a.html); assertEquals("The Test Book", a.title); assertEquals("Ada Example, Bob Example", a.author); assertEquals("en", a.lang)

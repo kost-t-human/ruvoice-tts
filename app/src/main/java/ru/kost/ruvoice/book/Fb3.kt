@@ -34,7 +34,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
     private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)
         ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)
 
-    override fun image(key: String): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, MAX_IMAGE + 1) }?.takeIf { it.n <= MAX_IMAGE }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
+    override fun image(key: String): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, PICTURE_MAX) }?.takeIf { it.n < PICTURE_MAX }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
     override fun close() { if (lazyZip.isInitialized()) lazyZip.value.close() }
 
     // ---------- части ----------
@@ -187,7 +187,6 @@ internal class Fb3(private val file: File) : HtmlConverter {
     }
 
     private companion object {
-        const val MAX_IMAGE = 64 shl 20
         val encRe = Regex("encoding\\s*=\\s*[\"']([\\w.:-]+)")
         val dropped = setOf("fb3-relations", "fb3-classification")
     }

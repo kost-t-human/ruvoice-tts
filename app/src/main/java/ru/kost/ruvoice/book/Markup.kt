@@ -9,18 +9,26 @@ internal class Tag(private val src: String) {
     val close = src.startsWith("</")
     val empty = src.endsWith("/>")
     val name: String = (if (close) 2 else 1).let { a -> var b = a; while (b < src.length && (src[b].isLetterOrDigit() || src[b] in ":_-.")) b++; src.substring(a, b).lowercase() }
-    private val attrs: Map<String, String> by lazy {
-        val m = HashMap<String, String>()
-        for (x in attrRe.findAll(src, name.length)) {
-            val v = x.groupValues[2]; val k = x.groupValues[1].lowercase(); val q = v.isNotEmpty() && v[0] in "\"'"
-            val value = if (q) v.substring(1, v.length - 1) else v.removeSuffix("/")
-            if (k !in m) m[k] = value
-            k.substringAfter(':').let { if (it !in m) m[it] = value }
+    // Без Regex: на Android он на порядок медленнее, а тегов в книге десятки тысяч.
+    private val attrs: Map<String, String> by lazy(LazyThreadSafetyMode.NONE) {
+        if ('=' !in src) return@lazy emptyMap()
+        val m = HashMap<String, String>(); val n = src.length - 1; var i = name.length + 1   // n - место закрывающего >
+        while (i < n) {
+            if (!src[i].isLetterOrDigit() && src[i] != '_') { i++; continue }
+            val a = i; while (i < n && (src[i].isLetterOrDigit() || src[i] in ":_.-")) i++
+            val k = src.substring(a, i).lowercase()
+            while (i < n && src[i].isWhitespace()) i++
+            if (i >= n || src[i] != '=') continue
+            i++; while (i < n && src[i].isWhitespace()) i++
+            val v: String; val end = if (i < n && src[i] in "\"'") src.indexOf(src[i], i + 1) else -1
+            if (end > 0) { v = src.substring(i + 1, end); i = end + 1 }
+            else { val from = i; while (i < n && !src[i].isWhitespace()) i++; v = src.substring(from, i).removeSuffix("/").trim('"', '\'') }
+            if (k !in m) m[k] = v
+            k.substringAfter(':').let { if (it !in m) m[it] = v }
         }
         m
     }
     operator fun get(attr: String): String? = attrs[attr]
-    private companion object { val attrRe = Regex("([\\w:.-]+)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s\"'>]+)") }
 }
 
 /** Тексты и теги по порядку. Сущности DTD не раскрываются никогда, оборванный тег в конце файла выбрасывается. */
@@ -90,7 +98,7 @@ internal class HtmlLimit : RuntimeException("предел размера кни�
 internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = emptyMap(), private val limit: Int = MAX) {
     private class Inline(val name: String, val open: String, val outside: Boolean)
     private class Box(val tag: String, val shown: Boolean)
-    private val sb = StringBuilder(minOf(size, limit) + 64).append("<html><body>\n")
+    private val sb = StringBuilder(minOf(size, limit) / 2 + 64).append("<html><body>\n")
     private var leaf: String? = null; private var leafAt = 0; private var full = true   // открытый абзац или заголовок, его место в sb, есть ли в нем что показать
     private val boxes = ArrayList<Box>()
     private val want = ArrayList<Inline>(); private val have = ArrayList<Inline>()
@@ -313,7 +321,7 @@ internal class HtmlCleaner(
 
     private fun walk(out: HtmlOut, byPage: Boolean) {
         val brPara = brs > 3 * (paras + heads + 1) && length / brs >= 100   // текст, где абзацы разделены только <br>; у стихов строки короче
-        val at = places.toIntArray(); var k = 0; val scan = MarkupScan(b, n, dec)
+        val at = places.toIntArray(); var k = 0; val scan = MarkupScan(b, n, dec); var denied = 0
         fun mark(before: Int) { while (k < at.size && at[k] < before) { val p = at[k++]; out.mark("m$p", byPage && p in pages) } }
         scan.run({ a, e, cdata ->
             var from = a
@@ -326,7 +334,7 @@ internal class HtmlCleaner(
             var next = e
             val skip = !t.close && !t.empty && (t.name in dropped || t.name == "svg" || "pagebreak" in (t["type"] ?: "") || "pagebreak" in (t["role"] ?: ""))
             // Между <head> без пары и чужим </head> бывает целая глава.
-            if (skip) scan.after(t.name, e).let { if (it > 0 && !scan.has("<body", e, it)) next = it }
+            if (skip && denied < 20) scan.after(t.name, e).let { if (it > 0 && scan.has("<body", e, it)) denied++ else if (it > 0) next = it }
             mark(next)
             if (skip && next > e) { if (t.name == "svg") svg(out, e, next); return@run next }
             if (!t.close) for (id in listOfNotNull(t["id"], if (t.name == "a") t["name"] else null)) if (id in local) out.mark(id)

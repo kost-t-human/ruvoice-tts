@@ -84,6 +84,7 @@ internal fun palmDoc(d: ByteArray, len: Int, out: Bytes): Boolean {
 internal class PdbText(val b: ByteArray, val n: Int, val damaged: Boolean)
 
 internal const val PDB_TEXT_MAX = 32 shl 20   // "Война и мир" с разметкой это 6 МБ
+internal const val PICTURE_MAX = 32 shl 20
 private const val RECORD_MAX = 1 shl 20
 
 /** Записи [from]..[from]+[count]-1 через [unpack]. Место испорченной записи добивается пробелами до [step]: ссылки mobi считают байты текста. */
@@ -117,7 +118,7 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) } catch (e: IndexOutOfBoundsException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) }
 
     override fun image(key: String): ByteArray? = try {
-        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (MobiPart.isPicture(pdb.read(i, 16))) pdb.read(i) else null }
+        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (pdb.len(i) < PICTURE_MAX && MobiPart.isPicture(pdb.read(i, 16))) pdb.read(i) else null }
     } catch (e: IOException) { null } catch (e: BookError) { null }
     override fun close() { if (lazyPdb.isInitialized()) lazyPdb.value.close() }
 

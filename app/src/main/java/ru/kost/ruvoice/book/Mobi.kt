@@ -136,6 +136,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     /** Номер записи с заголовком KF8 в комбинированном файле. */
     val kf8: Int? get() = exth[121]?.first()?.takeIf { it.size >= 4 }?.idx(0)
     private lateinit var cs: Charset
+    private val shown = HashMap<Int, Boolean>()
 
     fun convert(): HtmlBook {
         if (h.size < 16) throw BookError(BookError.Reason.DAMAGED, "mobi")
@@ -151,6 +152,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
             else -> throw BookError(BookError.Reason.UNSUPPORTED, "mobi $packed")
         }
         val t = pdb.text(base + 1, count, h.u16(10)) { d, out -> unpack(d, trim(d, flags), out) }
+        if (t.n > 4 && t.b.tag(0) == "%MOP") throw BookError(BookError.Reason.UNSUPPORTED, "azw4")   // внутри pdf
         cs = charset(field(28), t)
         val r = if (version >= 8) kf8(t) else mobi6(t)
         if (r.empty) throw BookError(if (t.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
@@ -222,7 +224,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     private fun picture(n: Int?): String? {
         if (n == null || n < 1 || n > pdb.size - firstImage) return null
         val i = firstImage + n - 1
-        return if (isPicture(pdb.read(i, 16))) "rec$i" else null
+        return if (shown.getOrPut(i) { isPicture(pdb.read(i, 16)) }) "rec$i" else null
     }
 
     private fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
@@ -252,7 +254,8 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
             if (c >= 0xC0) high++ else if (c.toChar().let { it in 'a'..'z' || it in 'A'..'Z' }) ascii++
             if (code == 65001 && c >= 128) {
                 val k = when { c in 0xC2..0xDF -> 1; c in 0xE0..0xEF -> 2; c in 0xF0..0xF4 -> 3; else -> 0 }
-                if (k == 0 || (1..k).any { i + it >= t.n || t.b[i + it].toInt() and 0xC0 != 0x80 }) bad++ else i += k
+                var j = 1; while (j <= k && i + j < t.n && t.b[i + j].toInt() and 0xC0 == 0x80) j++
+                if (k == 0 || j <= k) bad++ else i += k
             }
             i++
         }

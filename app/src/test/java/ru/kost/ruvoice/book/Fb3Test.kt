@@ -20,8 +20,10 @@ class Fb3Test {
         "<fb3-relations><subject link=\"translator\"><title><main>Чужой</main></title></subject><subject link=\"author\"><title><main>Иван Петров</main></title><first-name>Иван</first-name></subject><subject link=\"author\"><first-name>Анна</first-name><last-name>Ли</last-name></subject></fb3-relations>" +
         "<lang>ru</lang><annotation><p>нет</p></annotation></fb3-description>"
 
-    private fun zip(files: Map<String, ByteArray>): File {
-        val o = ByteArrayOutputStream(); ZipOutputStream(o).use { z -> for ((n, b) in files) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } }
+    /** [pad] - сколько мегабайт пробелов дописать к части: в памяти теста их нет. */
+    private fun zip(files: Map<String, ByteArray>, pad: Map<String, Int> = emptyMap()): File {
+        val o = ByteArrayOutputStream(); val mb = ByteArray(1 shl 20) { 32 }
+        ZipOutputStream(o).use { z -> for ((n, b) in files) { z.putNextEntry(ZipEntry(n)); z.write(b); repeat(pad[n] ?: 0) { z.write(mb) }; z.closeEntry() } }
         return PdbMake.file(o.toByteArray(), "fb3")
     }
     private fun files(body: String, images: Map<String, ByteArray> = emptyMap(), bodyRels: String = rels()) = linkedMapOf(
@@ -83,9 +85,9 @@ class Fb3Test {
     }
 
     @Test(timeout = 60_000) fun bomb() {
-        val f = files("") + ("fb3/body.xml" to ("<fb3-body><section><p>Начало</p>" + " ".repeat(60 shl 20)).toByteArray())
-        val r = read(zip(f)); assertTrue(r.damaged); assertTrue("Начало" in r.html); assertTrue(r.html.length < 1000)
-        Fb3(zip(files("") + ("fb3/img/big.png" to MobiMake.png + ByteArray(70 shl 20)))).use { assertNull(it.image("fb3/img/big.png")) }
+        val f = files("") + ("fb3/body.xml" to "<fb3-body><section><p>Начало</p>".toByteArray())
+        val r = read(zip(f, mapOf("fb3/body.xml" to 500))); assertTrue(r.damaged); assertTrue("Начало" in r.html); assertTrue(r.html.length < 1000)
+        Fb3(zip(files("") + ("fb3/img/big.png" to MobiMake.png), mapOf("fb3/img/big.png" to 500))).use { assertNull(it.image("fb3/img/big.png")) }
     }
 
     @Test fun refusals() {
