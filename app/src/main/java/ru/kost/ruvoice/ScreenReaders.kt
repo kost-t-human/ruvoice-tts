@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Process
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
+import androidx.annotation.VisibleForTesting
 
 /**
  * Кто прислал запрос: экранный чтец или читалка. Система кладёт в SynthesisRequest.callerUid uid
@@ -38,9 +39,14 @@ object ScreenReaders {
     private const val TTL_MS = 30_000L
     private val cache = HashMap<Int, Pair<Long, Caller?>>()
 
+    /** Кем считать запрос из своего uid; null — как раньше, «прослушивание в настройках». Только для инструментальных
+     * тестов (GoldenSynthTest): тест идёт под uid приложения, а ветку экранного чтеца нужно покрыть. */
+    @Volatile @VisibleForTesting var selfAs: Caller? = null
+
     /** null — запрос из самого RuVoice (прослушивание в настройках) или uid без пакета. */
     fun caller(context: Context, uid: Int): Caller? {
-        if (uid == Process.myUid() || uid < 0) return null
+        if (uid == Process.myUid()) return selfAs
+        if (uid < 0) return null
         val now = SystemClock.elapsedRealtime()
         synchronized(cache) { cache[uid]?.let { (at, c) -> if (now - at < TTL_MS) return c } }
         val c = runCatching { resolve(context, uid) }.getOrNull()

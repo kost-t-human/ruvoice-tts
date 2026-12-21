@@ -1,0 +1,217 @@
+package ru.kost.ruvoice
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.TtsSpan
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Эталон звука и подсветки сервиса (план «Ядро синтеза»): набор фраз x настройки через synthesizeToFile, по строке
+ * `case\tsha256 PCM\tбайт PCM\tframe:start-end,…` на фразу. `-e golden record` пишет files/golden/golden.tsv,
+ * `compare` требует совпадения байт в байт, `tolerant` — ranges start-end точно, длина звука и frame в пределах 1 %.
+ * Без `-e golden` тест пропускается. Prefs «ruvoice» и «ruvoice_profiles» до теста лежат в files/golden/prefs-backup.json
+ * и возвращаются в @After (или в начале следующего прогона, если этот убили).
+ */
+@RunWith(AndroidJUnit4::class)
+class GoldenSynthTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val live = ctx.getSharedPreferences("ruvoice", Context.MODE_PRIVATE)
+    private val store = ctx.getSharedPreferences("ruvoice_profiles", Context.MODE_PRIVATE)
+    private val dir = File(ctx.filesDir, "golden")
+    private val backup = File(dir, "prefs-backup.json")
+    private val goldenFile = File(dir, "golden.tsv")
+    private val mode = InstrumentationRegistry.getArguments().getString("golden")
+
+    /** Копия ServiceSmokeTest.text (там поле private). */
+    private val TEXT = "Поздним вечером старый смотритель запер тяжёлые ворота. На двери висел замок, а на холме стоял замок! " +
+        "В 1917 году было 3 события.\nТы придёшь завтра, правда? Пойдём в кино или останемся дома?"
+
+    private class Case(val name: String, val texts: List<CharSequence>, val continuous: Boolean = false,
+                       val sr: Boolean = false, val setup: Prefs.() -> Unit = {})
+
+    private val srCaller = ScreenReaders.Caller("ru.kost.golden.sr", "golden", true)
+
+    private val cases = listOf(
+        Case("book_plain", listOf(TEXT)),
+        Case("book_pauses", listOf(TEXT)) { sentencePauseMs = 400; paragraphPauseMs = 800 },
+        Case("book_pause_min", listOf(TEXT)) { sentencePauseMs = 400; setRule("pause_min", true) },
+        Case("book_lead_in_off", listOf("Короткая фраза.")) { setRule("lead_in", false) },
+        Case("book_fast_start_on", listOf(TEXT)) { setRule("fast_start", true) },
+        Case("book_ttsspan", listOf(SpannableString("Звоните 89161234567 сейчас.").apply {
+            val s = toString().indexOf("89161234567")
+            setSpan(TtsSpan.TelephoneBuilder().setNumberParts("8 916 123-45-67").build(), s, s + 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        })),
+        // голос реплик действует только при включённой прямой речи (Prefs.rules: без quote_on правило speech выключено)
+        Case("book_quote", listOf("— Привет, — сказал он. — Как дела?\nОна молчала.")) { quoteOn = true; quoteVoice = "aidar" },
+        Case("book_ssml", listOf("<speak>Раз <break time=\"500ms\"/> два <prosody rate=\"slow\">три</prosody>.</speak>")) { setRule("ssml", true) },
+        Case("book_pause_marker", listOf("Первое.{pause:700} Второе.")),
+        Case("book_numbers", listOf("В 1917 г. т. е. 3,5 км/ч, ул. Ленина, д. 5.")),
+        Case("book_cache", listOf("Да.", "Да.")),
+        Case("book_continuous", listOf("Раз.", "Два."), continuous = true) { sentencePauseMs = 400; setRule("pause_min", true) },
+        Case("sr_letter", listOf("Б"), sr = true),
+        Case("sr_phrase", listOf("Кнопка Назад", "Кнопка Назад"), sr = true),
+        Case("sr_pauses_off", listOf(TEXT), sr = true) { setRule("sr_pauses_off", true) },
+    )
+
+    @Before fun save() {
+        assumeTrue("эталон только с -e golden record|compare|tolerant", mode != null)
+        if (backup.exists()) restoreBackup() // прошлый прогон убили посреди
+        dir.mkdirs()
+        backup.writeText(JSONObject().put("ruvoice", dump(live)).put("ruvoice_profiles", dump(store)).toString())
+    }
+
+    @After fun restore() {
+        ScreenReaders.selfAs = null
+        if (mode == null) return
+        if (backup.exists()) restoreBackup()
+        backup.delete()
+    }
+
+    @Test fun golden() {
+        assertTrue("-e golden record|compare|tolerant, а не $mode", mode in setOf("record", "compare", "tolerant"))
+        assertFalse("выключите экранный чтец на время эталона", ScreenReaders.anyActive(ctx))
+        Prefs(ctx) // системные списки ставятся при первом Prefs после установки APK — до отпечатка
+        val fp = dictsFingerprint()
+        val expected = if (mode == "record") null else {
+            assertTrue("нет эталона, сначала record", goldenFile.exists())
+            val lines = goldenFile.readLines().filter { it.isNotBlank() }
+            assertEquals("словари менялись после записи эталона: перезаписать эталон на теге synth-core-base",
+                lines.first(), "#dicts\t$fp")
+            lines.drop(1).associate { l -> l.substringBefore('\t') to l }
+        }
+        prepare(cases.first())
+        val ready = CountDownLatch(1); var status = -1
+        val tts = TextToSpeech(ctx, { s -> status = s; ready.countDown() }, "ru.kost.ruvoice")
+        val rows = ArrayList<String>()
+        try {
+            assertTrue("engine bind timeout", ready.await(60, TimeUnit.SECONDS))
+            assertEquals(TextToSpeech.SUCCESS, status)
+            assertEquals(TextToSpeech.LANG_COUNTRY_AVAILABLE, tts.setLanguage(Locale("ru", "RU")))
+            tts.setSpeechRate(1f); tts.setPitch(1f)
+            for (c in cases) {
+                prepare(c)
+                c.texts.forEachIndexed { i, text ->
+                    // тишина lead_in и срез pause_min зависят от того, шёл ли звук последние LEAD_GAP_MS
+                    if (!c.continuous || i == 0) Thread.sleep(3000)
+                    val name = if (c.texts.size > 1) "${c.name}_${i + 1}" else c.name
+                    rows += "$name\t" + synth(tts, text, name)
+                    Log.i("RuVoiceTest", "golden ${rows.last()}")
+                }
+            }
+        } finally { tts.shutdown() }
+        val out = "#dicts\t$fp\n" + rows.joinToString("\n") + "\n"
+        if (expected == null) { goldenFile.writeText(out); return }
+        File(dir, "last.tsv").writeText(out)
+        val diffs = ArrayList<String>()
+        val got = rows.associateBy { it.substringBefore('\t') }
+        for (k in expected.keys - got.keys) diffs += "$k: нет в прогоне"
+        for ((k, row) in got) {
+            val e = expected[k] ?: run { diffs += "$k: нет в эталоне"; null } ?: continue
+            if (mode == "compare") { if (e != row) diffs += "$k: эталон [$e], сейчас [$row]" }
+            else tolerantDiff(e, row)?.let { diffs += "$k: $it" }
+        }
+        assertTrue("расхождения с эталоном ($mode), прогон в files/golden/last.tsv:\n" + diffs.joinToString("\n"), diffs.isEmpty())
+    }
+
+    /** Prefs «ruvoice» по умолчанию плюс настройки случая; метки установки системных списков остаются, иначе каждый
+     * Prefs() переписывал бы списки заново (а «Имена» воскрешал). Кэш фраз пустой. */
+    private fun prepare(c: Case) {
+        restorePrefs(live, live.all.filterKeys { it == "system_dicts_at" || it == "names_dict_made" })
+        Prefs(ctx).apply {
+            voice = "xenia"; setRule("en_proxy_books", false); setRule("en_proxy_sr", false)
+            c.setup(this)
+        }
+        ScreenReaders.selfAs = if (c.sr) srCaller else null
+        SileroTtsService.phrases.clear(); SileroTtsService.phrases.clearDisk()
+    }
+
+    /** sha256 PCM без 44 байт заголовка WAV, байт PCM, подсветка `frame:start-end` через запятую. */
+    private fun synth(tts: TextToSpeech, text: CharSequence, id: String): String {
+        val ranges = ArrayList<String>(); val done = CountDownLatch(1); var errors = 0
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {}
+            override fun onDone(id: String?) { done.countDown() }
+            @Deprecated("") override fun onError(id: String?) { errors++; done.countDown() }
+            override fun onError(id: String?, code: Int) { errors++; done.countDown() }
+            // при synthesizeToFile аргументы приходят как (frame, start, end), не в порядке документации (start, end, frame):
+            // на A32 для «Поздним» первым шло 15600, потом 0 и 7
+            override fun onRangeStart(id: String?, frame: Int, start: Int, end: Int) { synchronized(ranges) { ranges += "$frame:$start-$end" } }
+        })
+        val f = File(ctx.cacheDir, "golden_$id.wav")
+        assertEquals(TextToSpeech.SUCCESS, tts.synthesizeToFile(text, Bundle(), f, id))
+        assertTrue("synth timeout $id", done.await(300, TimeUnit.SECONDS))
+        assertEquals("ошибка синтеза $id", 0, errors)
+        val bytes = f.readBytes(); f.delete()
+        val pcm = bytes.copyOfRange(44, bytes.size)
+        return "${hex(MessageDigest.getInstance("SHA-256").digest(pcm))}\t${pcm.size}\t${synchronized(ranges) { ranges.joinToString(",") }}"
+    }
+
+    /** null — в допуске: ranges start-end точно, длина PCM и frame в пределах 1 %. */
+    private fun tolerantDiff(e: String, g: String): String? {
+        val (eb, er) = e.split('\t').let { it[2].toLong() to parseRanges(it.getOrElse(3) { "" }) }
+        val (gb, gr) = g.split('\t').let { it[2].toLong() to parseRanges(it.getOrElse(3) { "" }) }
+        fun near(a: Long, b: Long) = Math.abs(a - b) <= a / 100
+        if (!near(eb, gb)) return "байт PCM $eb, сейчас $gb"
+        if (er.map { it.second } != gr.map { it.second }) return "ranges эталон [${er.joinToString { it.second }}], сейчас [${gr.joinToString { it.second }}]"
+        er.zip(gr).firstOrNull { (a, b) -> !near(a.first, b.first) }?.let { (a, b) -> return "frame у ${a.second}: ${a.first}, сейчас ${b.first}" }
+        return null
+    }
+
+    private fun parseRanges(s: String) = s.split(',').filter { it.isNotEmpty() }.map { it.substringBefore(':').toLong() to it.substringAfter(':') }
+
+    /** sha1 содержимого всех файлов под filesDir/dicts по порядку путей: время правки не в счёт. */
+    private fun dictsFingerprint(): String {
+        val md = MessageDigest.getInstance("SHA-1")
+        File(ctx.filesDir, "dicts").walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { md.update(it.readBytes()) }
+        return hex(md.digest())
+    }
+
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    /** Prefs как JSON с типами: ключ → [тип, значение строкой или массивом]. */
+    private fun dump(p: SharedPreferences) = JSONObject().apply {
+        for ((k, v) in p.all) put(k, when (v) {
+            is String -> JSONArray().put("s").put(v); is Int -> JSONArray().put("i").put(v.toString())
+            is Long -> JSONArray().put("l").put(v.toString()); is Float -> JSONArray().put("f").put(v.toString())
+            is Boolean -> JSONArray().put("b").put(v.toString())
+            is Set<*> -> JSONArray().put("set").put(JSONArray(v.map { it.toString() }))
+            else -> continue
+        })
+    }
+
+    private fun load(o: JSONObject): Map<String, Any> = o.keys().asSequence().associateWith { k ->
+        val a = o.getJSONArray(k)
+        when (a.getString(0)) {
+            "i" -> a.getString(1).toInt(); "l" -> a.getString(1).toLong(); "f" -> a.getString(1).toFloat()
+            "b" -> a.getString(1).toBoolean()
+            "set" -> a.getJSONArray(1).let { s -> (0 until s.length()).map { s.getString(it) }.toSet() }
+            else -> a.getString(1)
+        }
+    }
+
+    private fun restoreBackup() {
+        val o = JSONObject(backup.readText())
+        restorePrefs(live, load(o.getJSONObject("ruvoice")))
+        restorePrefs(store, load(o.getJSONObject("ruvoice_profiles")))
+    }
+}
