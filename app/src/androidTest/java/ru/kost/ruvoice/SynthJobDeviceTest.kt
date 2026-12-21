@@ -165,4 +165,18 @@ class SynthJobDeviceTest {
         val on = pcmOf(req(true)); val off = pcmOf(req(false))
         assertFalse("fastStart не изменил звук", on.contentEquals(off))
     }
+
+    /** Пока задача плеера держит модели (hold), выгрузка по простою ничего не делает; после unhold выгружает. */
+    @Test fun holdBlocksIdleRelease() {
+        val m = SileroModels(ctx)
+        try {
+            m.ensureLoaded()
+            m.hold()
+            assertFalse("выгрузили при hold", m.releaseIfIdle())
+            assertTrue(m.loaded)
+            m.unhold()
+            assertTrue(m.releaseIfIdle())
+            assertFalse(m.loaded)
+        } finally { m.release() }
+    }
 }

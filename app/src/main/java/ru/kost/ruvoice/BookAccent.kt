@@ -282,7 +282,7 @@ object BookAccent {
             return fb2(source(bytes, title), if (prefs.accentBookPlus) Mode.PLUS else Mode.ACUTE, hardE, prefs.accentBookAbbr, progress, homo) { p ->
                 Pipeline.plan(p, d, 0, 0, replacements, rules, layer = layer, allowed = allowed).map { Pipeline.accent(it.text, d, stress, allowed, rules) }
             }
-        } finally { models.release() }
+        } finally { models.releaseIfIdle() }
     }
 
     /** fb2 с ударениями → txt: абзац — строка, без описания, сносок и картинок (как у «Имён из книги»). */

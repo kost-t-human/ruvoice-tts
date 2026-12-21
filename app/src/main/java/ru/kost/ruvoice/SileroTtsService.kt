@@ -244,7 +244,7 @@ class SileroTtsService : TextToSpeechService() {
     // Выгрузка на отдельном потоке: release() и synthesize() делят монитор models, поэтому
     // release() просто дождётся текущего forward, а не заблокирует main на его время.
     private val unload = Runnable {
-        Thread { models.release(); english.release(); note("модели выгружены по простою") }.start()
+        Thread { if (models.releaseIfIdle()) { english.release(); note("модели выгружены по простою") } }.start()
     }
     private val english: EnglishProxy by lazy { EnglishProxy.shared(this) }
 
@@ -345,7 +345,7 @@ class SileroTtsService : TextToSpeechService() {
         if (prefs.idleOn) handler.postDelayed(unload, prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
     }
 
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); synthPool.shutdownNow(); models.release(); english.release(); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); synthPool.shutdownNow(); if (models.releaseIfIdle()) english.release(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage
     // в очереди, его результат выбрасывается), поэтому «голосов нет» (lite без пака) — здесь.
