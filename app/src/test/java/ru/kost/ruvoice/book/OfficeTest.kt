@@ -212,6 +212,61 @@ class OfficeTest {
     }
     @Test fun odtFuzz() = fuzz("ru.odt") { Odt(it) }
 
+    // ---------- rtf ----------
+
+    private fun rtf(s: String, head: String = "\\ansi\\ansicpg1251\\deff0{\\fonttbl{\\f0\\fcharset204 Arial;}{\\f1\\fcharset0 Arial;}{\\f2\\fcharset2 Symbol;}{\\f3\\fcharset238 Arial;}}") =
+        Rtf(tmp("{\\rtf1$head$s}".toByteArray(charset("windows-1251")), "rtf")).use { seen(it) }
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    @Test fun rtfSample() = Rtf(res("ru.rtf")).use { c ->
+        assertEquals(ru.replace("JPEG", "PNG"), seen(c));   // LibreOffice пишет в rtf все картинки как png
+        val b = c.convert()
+        assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
+    }
+
+    @Test fun rtfCharsets() {
+        assertEquals("<p>Привет мир</p>\n<p>Žluť «ёж» — да</p>\n<p>Ёж- 中😀 конец</p>\n<p>старый текст</p>", rtf(
+            "\\pard \\'cf\\'f0\\'e8\\'e2\\'e5\\'f2 мир\\par{\\f3 \\'8elu\\'9d }{\\f1 \\'ab\\'b8\\'e6\\'bb \\emdash  да}{\\f2 \\'b7}\\par" +
+                "\\u1025?\\u1078 \\'e6\\_ {\\uc2\\u20013\\'d6\\'d0}\\uc1\\u-10179?\\u-8704? кон\\-ец\\par старый\r\n текст"))
+        assertEquals("<p>звездочка внутри</p>", rtf("{\\i0\\*\\cs7 звездочка внутри}"))
+        assertEquals("<p>без кодировки</p>", rtf("\\deflang1049 без кодировки", ""))
+        assertEquals("<p>dos</p>", rtf("dos", "\\pc "))
+    }
+
+    @Test fun rtfHeadingsListsSkips() {
+        assertEquals("<h1>Книга</h1>\n<h2>Два</h2>\n<h1>Прямо</h1>\n<ul><li>1.1. Пункт</li>\n<li>Точка</li>\n</ul>\n<p>Поле 5 и <strong>жирно</strong></p>", rtf(
+            "{\\stylesheet{\\ql Normal;}{\\s2\\b heading 2;}{\\s5 Title;}{\\*\\cs10 Default;}}{\\info{\\title T}}{\\header КОЛОНТИТУЛ\\par}{\\*\\generator Word;}" +
+                "\\pard\\s5 Книга\\par\\pard\\s2 Два\\par\\pard\\outlinelevel0 Прямо\\par{\\listtext\\pard\\plain 1.1.\\tab}\\pard\\ls1 Пункт\\par{\\listtext\\f2\\'b7\\tab}Точка\\par" +
+                "\\pard Поле {\\field{\\*\\fldinst PAGEREF x}{\\fldrslt 5}}{\\v скрыто}{\\deleted удалено}{\\*\\annotation прим} и {\\b жирно}\\par"))
+    }
+
+    @Test fun rtfTable() = assertEquals("<p>До</p>\n<table><tr><td>а</td><td>б<br/>в</td></tr><tr><td></td><td>г</td></tr></table>\n<p>После</p>", rtf(
+        "\\pard До\\par\\trowd\\cellx1\\cellx2\\pard\\intbl а\\cell б\\par в\\cell\\row\\trowd\\pard\\intbl\\cell г\\cell\\row\\pard После\\par"))
+
+    @Test fun rtfNotes() = assertEquals("<p>Слово<a epub:type=\"noteref\" href=\"#n1\">1</a> и<a epub:type=\"noteref\" href=\"#e1\">1</a> всё</p>\n<aside epub:type=\"footnote\" id=\"n1\"><p>Раз</p>\n<p>два</p>\n</aside>\n<aside epub:type=\"footnote\" id=\"e1\"><p>Конец</p>\n</aside>", rtf(
+        "Слово{\\super\\chftn{\\footnote\\pard\\plain{\\super\\chftn} Раз\\par два}} и{\\*\\footnote\\ftnalt\\pard Конец\\par} всё\\par"))
+
+    @Test fun rtfPictures() {
+        val dib = ByteArray(40 + 4); dib[0] = 40; dib[4] = 1; dib[8] = 1; dib[12] = 1; dib[14] = 24
+        val shape = "{\\shp{\\*\\shpinst\\shpleft0{\\sp{\\sn pib}{\\sv {\\pict\\pngblip ${hex(png)}}}}{\\sp{\\sn wzDescription}{\\sv Остров}}{\\shptxt\\pard Надпись\\par}}{\\shprslt{\\pict\\wmetafile8 00}}}"
+        assertEquals("<p>А <img src=\"PNG\" alt=\"Карта\"/> б<img src=\"PNG\" alt=\"Остров\"/> в</p>\n<p>Надпись</p>\n<p><img src=\"BMP\"/><img src=\"\"/></p>", rtf(
+            "А {\\*\\shppict{\\pict{\\*\\picprop{\\sp{\\sn wzDescription}{\\sv Карта}}}\\pngblip\\picw1 \r\n${hex(png)}}}{\\nonshppict{\\pict\\wmetafile8 00}} б$shape в\\par{\\pict\\dibitmap0 ${hex(dib)}}{\\pict\\emfblip 0011}\\par"))
+        val raw = "{\\rtf1 до{\\pict\\pngblip\\bin13 ".toByteArray() + png + "} после}".toByteArray()
+        Rtf(tmp(raw)).use { c -> val k = srcRe.find(c.convert().html)!!.groupValues[1]; assertArrayEquals(png, c.image(k)); assertNull(c.image("pict/999999")); assertNull(c.image("чужой")) }
+    }
+
+    @Test fun rtfDamaged() {
+        assertEquals(BookError.Reason.DAMAGED, reason { Rtf(tmp("просто текст".toByteArray())) })
+        assertEquals(BookError.Reason.EMPTY, reason { Rtf(tmp("{\\rtf1\\ansi}".toByteArray())) })
+        assertEquals("<p>начало конец</p>", rtf("начало }конец\\par"))
+        assertEquals("<p>текст</p>", rtf("текст}\u0001мусор за концом файла"))
+        val whole = res("ru.rtf").readBytes()
+        Rtf(tmp(whole.copyOf(whole.size / 2))).use { val b = it.convert(); assertTrue(b.damaged); assertTrue("Белеет парус" in b.html) }
+        assertEquals("<p>до</p>", rtf("до" + "{".repeat(500_000)))
+        assertEquals("<p>до</p>", rtf("до{\\pict\\bin2147483647 00}"))
+    }
+    @Test fun rtfFuzz() = fuzz("ru.rtf") { Rtf(it) }
+
     /** Случайная порча: текст или BookError, без зависания и нехватки памяти. */
     private fun fuzz(name: String, make: (File) -> HtmlConverter) {
         val src = res(name).readBytes(); val rnd = java.util.Random(1)
