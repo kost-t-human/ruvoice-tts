@@ -104,6 +104,19 @@ class PdbTest {
         assertEquals(BookError.Reason.EMPTY, reason(PdbMake.file(PdbMake.palmDoc("  \n ".toByteArray(), false))))
     }
 
+    /** Испорченная таблица: каждая вторая запись начинается с начала текста. Файл в 300 КБ не должен стать десятками мегабайт. */
+    @Test(timeout = 60_000) fun overlappingRecords() {
+        for (type in listOf("TEXtREAd", "BOOKMOBI")) {
+            val n = 5000; val o = java.io.ByteArrayOutputStream(); val at = 78 + 8 * (n + 1); val text = war.repeat(3).toByteArray()
+            val h = PdbMake.u16(1) + PdbMake.u16(0) + PdbMake.u32(text.size) + PdbMake.u16(n) + PdbMake.u16(4096) + PdbMake.u32(0) + (if (type == "BOOKMOBI") "MOBI".toByteArray() + PdbMake.u32(16) + PdbMake.u32(2) + PdbMake.u32(65001) else ByteArray(0))
+            o.write(ByteArray(60)); o.write(type.toByteArray()); o.write(ByteArray(8)); o.write(PdbMake.u16(n + 1)); o.write(PdbMake.u32(at) + PdbMake.u32(0))
+            for (i in 0 until n) o.write(PdbMake.u32(if (i % 2 == 0) at + h.size else at + h.size + text.size) + PdbMake.u32(0))
+            o.write(h); o.write(text)
+            val r = read(o.toByteArray())
+            assertTrue(r.damaged); assertTrue("$type ${r.html.length} из ${o.size()}", r.html.length < 2 * o.size()); assertTrue(war.lines()[5] in r.html)
+        }
+    }
+
     /** Сто случайных порч: текст или наше исключение, без зависаний и без огромной памяти. */
     @Test(timeout = 60_000) fun damage() {
         val r = Random(7)

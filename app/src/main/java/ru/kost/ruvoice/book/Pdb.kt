@@ -16,6 +16,7 @@ internal class Pdb(file: File) : Closeable {
     val type: String
     val name: ByteArray
     val size get() = starts.size - 1
+    val bytes: Long get() = starts.last()
 
     init {
         try {
@@ -87,14 +88,15 @@ internal const val PDB_TEXT_MAX = 32 shl 20   // "Война и мир" с ра�
 internal const val PICTURE_MAX = 32 shl 20
 private const val RECORD_MAX = 1 shl 20
 
-/** Записи [from]..[from]+[count]-1 через [unpack]. Место испорченной записи добивается пробелами до [step]: ссылки mobi считают байты текста. */
+/** Записи [from]..[from]+[count]-1 через [unpack]. Место испорченной записи добивается пробелами до [step]: ссылки mobi считают байты текста.
+ *  Больше байт, чем есть в файле, записи занять не могут: иначе таблица испорчена и одно место читалось бы тысячи раз. */
 internal fun Pdb.text(from: Int, count: Int, step: Int, unpack: (ByteArray, Bytes) -> Boolean): PdbText {
-    val out = Bytes(); var damaged = false
+    val out = Bytes(); var damaged = false; var left = bytes
     for (i in from until from + count) {
-        if (out.n > PDB_TEXT_MAX) { damaged = true; break }
-        val start = out.n; val d = read(i, RECORD_MAX)
+        if (out.n > PDB_TEXT_MAX || left < 0) { damaged = true; break }
+        val start = out.n; val d = read(i, RECORD_MAX); left -= d.size
         if (d.isNotEmpty() && unpack(d, out)) continue
-        damaged = true
+        damaged = true; left -= step
         if (step in 1..16384 && i < size) while (out.n - start < step) out.put(' '.code)
     }
     return PdbText(out.a, out.n, damaged)
