@@ -112,6 +112,13 @@ class OfficeTest {
             docx(p("А", "<w:outlineLvl w:val=\"0\"/>" + n(5, 0)) + p("Б", n(5, 1)) + p("В", n(5, 1)) + p("Г", n(5, 0)) + p("Д", n(5, 1)) + p("Е", n(6, 0)), "word/numbering.xml" to num))
     }
 
+    @Test fun listCounterSkipsAndRestarts() {
+        val lv = listOf(ListLevel(1, "decimal", "%1"), ListLevel(1, "lowerLetter", "%1.%2"), ListLevel(1, "upperRoman", "%1.%2.%3", after = 0), ListLevel(1, "decimal", "%1.%4", legal = true))
+        val c = ListCounter(); fun n(l: Int) = c.next(l) { lv.getOrNull(it) }
+        assertEquals(listOf("1", "1.a", "1.a.I", "1.b.II", "2", "2.a.III", "2.b", "2.1"), listOf(n(0), n(1), n(2), n(1).let { n(2) }, n(0), n(2), n(1), n(3)))
+        assertEquals("я", ListCounter.number(28, "russianLower")); assertEquals("аа", ListCounter.number(29, "russianLower")); assertEquals("MCMXCIX", ListCounter.number(1999, "upperRoman"))
+    }
+
     @Test fun docxTextBoxDropCapLayoutTable() {
         val box = "<w:pict><v:shape><v:textbox><w:txbxContent>${p("Надпись")}${p("вторая")}</w:txbxContent></v:textbox></v:shape></w:pict>"
         val long = "Длинный текст. ".repeat(30).trim()
@@ -151,6 +158,59 @@ class OfficeTest {
         }
         Docx(f).use { val b = it.convert(); assertTrue(b.damaged); assertTrue(b.html.startsWith("<html><body><p>Начало</p>")) }
     }
+
+    /** Разметку понимает разборщик epub: абзацы, стили, сноски и картинки доходят до модели книги. */
+    @Test fun htmlFitsEpubParser() = Docx(res("ru.docx")).use { c ->
+        val opf = "<package><manifest><item id=\"a\" href=\"a.html\"/></manifest><spine><itemref idref=\"a\"/></spine></package>"
+        val doc = BookParser.parse(zip("c.opf" to opf, "a.html" to c.convert().html).readBytes(), "a.epub")
+        val ps = doc.chapters.flatMap { it.paras }; val first = ps.first { it.text.startsWith("Белеет") }
+        assertEquals("Белеет парус одинокий1 в тумане моря голубом. Это жирное слово и курсив, мягкий перенос, во-первых, H2O.", first.text)
+        assertEquals(listOf(Style.BOLD, Style.ITALIC), first.styles.map { it.style })
+        assertEquals("Сноска первая: стихотворение М. Ю. Лермонтова, 1832 год.", doc.notes.getValue(first.notes.single().id).single().text)
+        assertEquals(listOf("Парус", "Глава первая", "Раздел о таблицах", "Глава вторая"), ps.filter { it.kind == ParaKind.TITLE }.map { it.text })
+        assertTrue(ps.any { it.text == "2. Второй пункт" }); assertTrue(doc.images.isNotEmpty())
+    }
+
+    // ---------- odt ----------
+
+    private val ns = listOf("office", "style", "text", "table", "drawing" to "draw", "xsl-fo-compatible" to "fo", "svg-compatible" to "svg").joinToString(" ") { val (u, p) = it as? Pair<*, *> ?: (it to it); "xmlns:$p=\"urn:oasis:names:tc:opendocument:xmlns:$u:1.0\"" } + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+    private fun odt(body: String, auto: String = "", styles: String = "", vararg more: Pair<String, Any>) = Odt(zip(
+        "styles.xml" to "<office:document-styles $ns><office:styles>$styles</office:styles><office:master-styles><style:header><text:p>КОЛОНТИТУЛ</text:p></style:header></office:master-styles></office:document-styles>",
+        "content.xml" to "<office:document-content $ns><office:automatic-styles>$auto</office:automatic-styles><office:body><office:text>$body</office:text></office:body></office:document-content>", *more)).use { seen(it) }
+
+    @Test fun odtSample() = Odt(res("ru.odt")).use { c ->
+        assertEquals(ru, seen(c)); val b = c.convert()
+        assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
+    }
+
+    @Test fun odtHeadingsAndNumbers() {
+        val styles = "<style:style style:name=\"Heading_20_3\" style:family=\"paragraph\" style:default-outline-level=\"3\"/>" +
+            "<text:outline-style><text:outline-level-style text:level=\"1\" style:num-format=\"I\" style:num-prefix=\"Часть \" style:num-suffix=\".\"/><text:outline-level-style text:level=\"2\" style:num-format=\"1\" text:display-levels=\"2\"/></text:outline-style>"
+        val auto = "<style:style style:name=\"P1\" style:family=\"paragraph\" style:parent-style-name=\"Heading_20_3\"/>" +
+            "<text:list-style style:name=\"L\"><text:list-level-style-number text:level=\"1\" style:num-format=\"а, б, .., аа, аб, ...\" style:num-suffix=\")\"/></text:list-style>"
+        fun li(t: String, x: String = "") = "<text:list-item $x><text:p>$t</text:p></text:list-item>"
+        assertEquals("<h1>Часть I. Раз</h1>\n<h2>I.1 Два</h2>\n<h3>Три</h3>\n<h1>Часть II. Четыре</h1>\n<ul><li>а) П</li>\n<li>б) Р</li>\n</ul>\n<p>Перерыв</p>\n<ul><li>в) С</li>\n<li>ж) Т</li>\n</ul>",
+            odt("<text:h text:outline-level=\"1\">Раз</text:h><text:h text:outline-level=\"2\">Два</text:h><text:p text:style-name=\"P1\">Три</text:p><text:h text:outline-level=\"1\">Четыре</text:h>" +
+                "<text:list text:style-name=\"L\">${li("П")}${li("Р")}</text:list><text:p>Перерыв</text:p><text:list text:style-name=\"L\" text:continue-numbering=\"true\">${li("С")}${li("Т", "text:start-value=\"7\"")}</text:list>", auto, styles))
+    }
+
+    @Test fun odtSkipsAndBoxes() {
+        val auto = "<style:style style:name=\"H\" style:family=\"text\"><style:text-properties text:display=\"none\"/></style:style>"
+        assertEquals("<p>Текст с хвостом.</p>\n<p><img src=\"PNG\" alt=\"Вид\"/>Рис. 1. Подпись</p>\n<p>Глава 1 5</p>\n<p><img src=\"\"/></p>", odt(
+            "<text:tracked-changes><text:p>удалено</text:p></text:tracked-changes><text:p>Текст<office:annotation><text:p>прим</text:p></office:annotation><text:s text:c=\"3\"/>с<text:span text:style-name=\"H\">тайна</text:span>" +
+                "<draw:frame><draw:text-box><text:p><draw:frame draw:name=\"Рис1\"><draw:image xlink:href=\"Pictures/a.svg\"/><draw:image xlink:href=\"Pictures/a.png\"/><svg:desc>Вид</svg:desc></draw:frame>Рис. 1. Подпись</text:p></draw:text-box></draw:frame> хвостом.</text:p>" +
+                "<text:section text:display=\"none\"><text:p>скрытый раздел</text:p></text:section>" +
+                "<text:table-of-content><text:table-of-content-source><text:index-title-template>Оглавление</text:index-title-template></text:table-of-content-source><text:index-body><text:p>Глава 1<text:tab/>5</text:p></text:index-body></text:table-of-content>" +
+                "<draw:frame><draw:image xlink:href=\"http://x/a.png\"/></draw:frame>", auto, "", "Pictures/a.png" to png, "Pictures/a.svg" to "<svg/>"))
+    }
+
+    @Test fun odtErrors() {
+        assertEquals(BookError.Reason.PASSWORD, reason { Odt(res("ru-pass.odt")) })
+        assertEquals(BookError.Reason.DAMAGED, reason { Odt(tmp("текст".toByteArray())) })
+        val whole = res("ru.odt").readBytes()
+        assertEquals(BookError.Reason.DAMAGED, reason { Odt(tmp(whole.copyOf(300))) })
+    }
+    @Test fun odtFuzz() = fuzz("ru.odt") { Odt(it) }
 
     /** Случайная порча: текст или BookError, без зависания и нехватки памяти. */
     private fun fuzz(name: String, make: (File) -> HtmlConverter) {

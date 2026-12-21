@@ -11,12 +11,12 @@ import java.io.File
  */
 internal class Docx(private val file: File) : HtmlConverter {
     private class Rel(val type: String, val path: String)
-    private class St(val name: String, val base: String?) {
-        var outline: Int? = null; var numId: String? = null; var ilvl: Int? = null
+    private class St {
+        var name = ""; var base: String? = null; var outline: Int? = null; var numId: String? = null; var ilvl: Int? = null
         var bold: Boolean? = null; var italic: Boolean? = null; var hidden: Boolean? = null
     }
     private class Abstract { val levels = HashMap<Int, ListLevel>(); val byStyle = HashMap<String, Int>(); var link: String? = null }
-    private class Num(val abstract: String) { val levels = HashMap<Int, ListLevel>(); val starts = HashMap<Int, Int>(); var used = false }
+    private class Num(val abstract: String) { val levels = HashMap<Int, ListLevel>(); val starts = HashMap<Int, Int>() }
 
     private val zip = OfficeZip(file)
     private var ok = true
@@ -70,29 +70,25 @@ internal class Docx(private val file: File) : HtmlConverter {
     // ---------- стили и списки ----------
 
     private inner class Styles : XmlWalker() {
-        var st: St? = null; var id = ""; var type = ""; var name = ""; var base: String? = null
+        var st = St(); var id = ""; var type = ""
         val changes = setOf("pPrChange", "rPrChange", "tblStylePr", "docDefaults", "latentStyles", "tblPr", "tcPr", "trPr")
         override fun open(uri: String, name: String, a: Attributes): Boolean {
             if (name in changes) return false
-            val s = st
             when (name) {
-                "style" -> { id = a.v("styleId") ?: ""; type = a.v("type") ?: "paragraph"; this.name = ""; base = null; st = St("", null) }
-                "name" -> this.name = a.v("val") ?: ""
-                "basedOn" -> base = a.v("val")
-                "outlineLvl" -> s?.outline = a.v("val")?.toIntOrNull()
-                "numId" -> s?.numId = a.v("val")
-                "ilvl" -> s?.ilvl = a.v("val")?.toIntOrNull()
-                "b" -> s?.bold = on(a)
-                "i" -> s?.italic = on(a)
-                "vanish" -> s?.hidden = on(a)
+                "style" -> { id = a.v("styleId") ?: ""; type = a.v("type") ?: "paragraph"; st = St() }
+                "name" -> st.name = a.v("val")?.lowercase()?.substringBefore(',') ?: ""
+                "basedOn" -> st.base = a.v("val")
+                "outlineLvl" -> st.outline = a.v("val")?.toIntOrNull()
+                "numId" -> st.numId = a.v("val")
+                "ilvl" -> st.ilvl = a.v("val")?.toIntOrNull()
+                "b" -> st.bold = on(a)
+                "i" -> st.italic = on(a)
+                "vanish" -> st.hidden = on(a)
             }
             return true
         }
         override fun close(uri: String, name: String) {
-            val s = st; if (name != "style" || s == null) return
-            val done = St(this.name.lowercase().substringBefore(','), base).apply { outline = s.outline; numId = s.numId; ilvl = s.ilvl; bold = s.bold; italic = s.italic; hidden = s.hidden }
-            if (type == "paragraph") paraStyles[id] = done else if (type == "character") charStyles[id] = done
-            st = null
+            if (name == "style") { if (type == "paragraph") paraStyles[id] = st else if (type == "character") charStyles[id] = st }
         }
     }
 
@@ -114,7 +110,7 @@ internal class Docx(private val file: File) : HtmlConverter {
 
     private inner class Numbering : XmlWalker() {
         var abs: Abstract? = null; var absId = ""; var num: Num? = null; var over = 0
-        var lvl = -1; var start = 1; var fmt = "decimal"; var text = ""; var legal = false
+        var lvl = -1; var start = 1; var fmt = "decimal"; var text = ""; var legal = false; var after: Int? = null
         override fun open(uri: String, name: String, a: Attributes): Boolean {
             val v = a.v("val")
             when (name) {
@@ -125,17 +121,18 @@ internal class Docx(private val file: File) : HtmlConverter {
                 "abstractNumId" -> if (v != null) num = Num(v).also { nums[absId] = it }
                 "lvlOverride" -> over = a.v("ilvl")?.toIntOrNull() ?: 0
                 "startOverride" -> v?.toIntOrNull()?.let { num?.starts?.put(over, it) }
-                "lvl" -> { lvl = a.v("ilvl")?.toIntOrNull() ?: 0; start = 0; fmt = "decimal"; text = ""; legal = false }
+                "lvl" -> { lvl = a.v("ilvl")?.toIntOrNull() ?: 0; start = 0; fmt = "decimal"; text = ""; legal = false; after = null }
                 "start" -> start = v?.toIntOrNull() ?: 1
                 "numFmt" -> fmt = v ?: "decimal"
                 "lvlText" -> text = v ?: ""
+                "lvlRestart" -> after = v?.toIntOrNull()
                 "isLgl" -> legal = on(a)
                 "pStyle" -> if (v != null) abs?.byStyle?.put(v, lvl)
                 "pPr", "rPr" -> return false
             }
             return true
         }
-        override fun close(uri: String, name: String) { if (name == "lvl") (num?.levels ?: abs?.levels)?.put(lvl, ListLevel(start, fmt, text, legal)) }
+        override fun close(uri: String, name: String) { if (name == "lvl") (num?.levels ?: abs?.levels)?.put(lvl, ListLevel(start, fmt, text, legal, after)) }
     }
 
     /** Номер пункта ("2.1.") и есть ли список вообще. */
@@ -146,7 +143,7 @@ internal class Docx(private val file: File) : HtmlConverter {
         abs.link?.let { l -> styleLinks[l]?.let { k -> abstracts[k]?.let { absId = k; abs = it } } }
         val l = ilvl ?: (if (numId == null) find(paraStyles, style) { k, s -> abs.byStyle[k] ?: s.ilvl } else null) ?: 0
         val c = counters.getOrPut(absId) { ListCounter() }
-        if (!n.used) { n.used = true; n.starts.toSortedMap().forEach { (k, v) -> c.restart(k, v) } }
+        n.starts.remove(l)?.let { c.restart(l, it) }   // свое начало действует при первом пункте этого уровня
         return c.next(l) { n.levels[it] ?: abs.levels[it] } to true
     }
 
@@ -160,7 +157,7 @@ internal class Docx(private val file: File) : HtmlConverter {
     private inner class Body(private val rels: Map<String, Rel>) : XmlWalker() {
         private val paras = ArrayList<Pa>(); private val runs = ArrayList<Run>(); private val pics = ArrayList<Pic>()
         private val codes = ArrayList<Boolean>()   // открытые поля: true - идет код поля
-        private var inPPr = false; private var inText = false; private var placeholder = false; private var ownMark = false
+        private var inPPr = false; private var inText = false; private var ownMark = false
         private val skipped = setOf("del", "moveFrom", "instrText", "delText", "delInstrText", "Fallback", "sectPr", "pPrChange", "rPrChange", "tblPrChange", "tblPrExChange",
             "numberingChange", "rt", "tblPr", "tblGrid", "tcPr", "trPr", "tblPrEx", "rubyPr")
 
@@ -207,9 +204,6 @@ internal class Docx(private val file: File) : HtmlConverter {
                     if (visible() && out.hasNote(key)) { ownMark = a.v("customMarkFollows").let { it == "1" || it == "true" }; out.noteRef(key, name[0] == 'e', if (ownMark) "*" else null) }
                 }
                 "footnote", "endnote" -> { if (a.v("type")?.let { it != "normal" } == true) return false; out.noteStart(name.take(3) + a.v("id")) }
-                "sdt" -> placeholder = false
-                "showingPlcHdr" -> placeholder = on(a)
-                "sdtContent" -> if (placeholder) { placeholder = false; return false }   // "Место для ввода текста"
                 // ---- картинки
                 "drawing", "pict", "object" -> pics += Pic()
                 "docPr" -> pics.lastOrNull()?.let { it.alt = a.v("descr")?.ifBlank { null } ?: a.v("title")?.ifBlank { null }; it.hidden = a.v("hidden").let { h -> h == "1" || h == "true" } }

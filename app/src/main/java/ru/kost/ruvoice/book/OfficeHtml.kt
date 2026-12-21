@@ -26,6 +26,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         const val BOLD = 1; const val ITALIC = 2; const val SUP = 4; const val SUB = 8
         /** Знаков текста: "Война и мир" это 3 млн. Больше не помещается в память слабого телефона. */
         const val MAX = 24_000_000
+        private const val HEAD = "<html><body>"
         private const val CELL_TEXT = 400
         private val styles = listOf(BOLD to "strong", ITALIC to "em", SUP to "sup", SUB to "sub")
         // Имя файла или номер вместо описания: "C:\Рис\карта.jpg", "Рисунок 3", "Picture 2", "Объект1".
@@ -43,7 +44,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         var len = 0; var objs = 0; var style = 0; var open = false; var table: Table? = null
     }
 
-    private val out = StringBuilder(); private var inList = false; private var total = 0; private var blocksOut = 0
+    private val out = StringBuilder(HEAD); private var inList = false; private var total = 0
     private val flows = arrayListOf(Flow(Kind.MAIN))
     private val f get() = flows.last()
     private val noteIds = LinkedHashMap<String, String>(); private val noteHtml = HashMap<String, String>()
@@ -74,7 +75,11 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
     private fun restyle(s: Int) {
         val f = f; if (f.style == s) return
+        // Пробел на краю выделения остается снаружи, иначе выделение не совпадет со словом.
+        val tail = f.style != 0 && f.cur.isNotEmpty() && f.cur.last() == ' '
+        if (tail) f.cur.setLength(f.cur.length - 1)
         for ((bit, tag) in styles.asReversed()) if (f.style and bit != 0) f.cur.append("</").append(tag).append('>')
+        if (tail) f.cur.append(' ')
         for ((bit, tag) in styles) if (s and bit != 0) f.cur.append('<').append(tag).append('>')
         f.style = s
     }
@@ -167,8 +172,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
     fun finish(title: String, author: String, lang: String, damaged: Boolean): HtmlBook {
         unwind(Kind.MAIN)
         list(false)
-        if (blocksOut == 0) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
-        out.insert(0, "<html><body>")
+        if (out.length == HEAD.length) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         for ((key, id) in noteIds) out.append("<aside epub:type=\"footnote\" id=\"").append(id).append("\">").append(noteHtml[key] ?: "").append("</aside>\n")
         return HtmlBook(out.append("</body></html>").toString(), title.trim(), author.trim(), lang.trim().substringBefore('-').lowercase(), damaged = damaged)
     }
@@ -198,7 +202,7 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
     private fun add(b: Block) {
         if (flows.size > 1) { f.blocks += b; return }
-        list(b.tag == "li"); wrap(b, out); blocksOut++
+        list(b.tag == "li"); wrap(b, out)
     }
     private fun list(on: Boolean) { if (on != inList) { out.append(if (on) "<ul>" else "</ul>\n"); inList = on } }
     private fun wrap(b: Block, sb: StringBuilder) {
@@ -211,8 +215,9 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
 // ---------- номера списков ----------
 
-/** Уровень списка: fmt как в docx (decimal, lowerLetter, russianLower, bullet...), text - образец "%1.%2)". */
-internal class ListLevel(val start: Int, val fmt: String, val text: String, val legal: Boolean = false)
+/** Уровень списка: fmt как в docx (decimal, lowerLetter, russianLower, bullet...), text - образец "%1.%2)".
+ *  after - сколько верхних уровней сбрасывают счет этого: null все, 0 ни один. */
+internal class ListLevel(val start: Int, val fmt: String, val text: String, val legal: Boolean = false, val after: Int? = null)
 
 /** Счетчики одного списка. */
 internal class ListCounter {
@@ -221,7 +226,9 @@ internal class ListCounter {
     fun next(level: Int, levels: (Int) -> ListLevel?): String {
         val l = level.coerceIn(0, 9); val lv = levels(l) ?: return ""
         n[l] = if (n[l] == UNSET) lv.start else n[l] + 1
-        for (i in l + 1..9) n[i] = UNSET
+        for (i in l + 1..9) if (l < (levels(i)?.after ?: i)) n[i] = UNSET
+        // Пропущенный верхний уровень считается начатым: после "2.a.I" идет "2.b".
+        for (i in 0 until l) if (n[i] == UNSET) levels(i)?.let { n[i] = it.start }
         if (lv.fmt == "bullet" || lv.fmt == "none" && '%' !in lv.text) return ""
         val sb = StringBuilder(); var i = 0
         while (i < lv.text.length) {

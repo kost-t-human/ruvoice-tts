@@ -44,15 +44,15 @@ internal class Cfb(file: File) : Closeable {
         while (todo.isNotEmpty()) {
             val i = todo.removeAt(todo.size - 1); if (i !in 0 until count || !seen.add(i)) continue
             val o = i * 128
-            root.getOrPut(String(dir, o, (le(dir, o + 64, 2) - 2).coerceIn(0, 62), Charsets.UTF_16LE)) { entry(i) }
+            root.getOrPut(String(dir, o, (le(dir, o + 64, 2) - 2).coerceIn(0, 62), Charsets.UTF_16LE).lowercase()) { entry(i) }
             todo += le(dir, o + 68, 4); todo += le(dir, o + 72, 4)
         }
     }
 
-    fun has(name: String) = name in root
+    fun has(name: String) = name.lowercase() in root
 
     fun stream(name: String): Stream? {
-        val e = root[name] ?: return null
+        val e = root[name.lowercase()] ?: return null
         if (e.size >= CUTOFF) return Stream(chain(e.start, fat), e.size)
         // Мелкий поток лежит внутри общего потока корня блоками по 64 байта.
         val m = mini ?: return null; val out = ByteArray(e.size.toInt()); var p = 0
