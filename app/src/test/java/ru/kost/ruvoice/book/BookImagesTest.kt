@@ -84,4 +84,26 @@ class BookImagesTest {
         assertEquals("", a("")); assertEquals("", a("image4.jpg")); assertEquals("", a("Cover.JPEG")); assertEquals("", a("img_12")); assertEquals("", a("fig3")); assertEquals("", a("cover"))
         assertEquals("Карта мира", a("Карта мира")); assertEquals("Схема", a("Схема")); assertEquals("рис 4.png подпись", a("рис 4.png подпись"))
     }
+
+    @Test fun closedReturnsNullAndOpensNothing() {
+        val dir = tmp.newFolder()
+        val s = BookImageSource(file(zip("a.fb2" to fb2(1))), dir)
+        s.close()
+        assertNull(s.bytes(ImageRef("#i1", ""))); assertNull(s.size(ImageRef("#i1", "")))
+        assertEquals(0, s.indexPasses); assertEquals(0, dir.listFiles()!!.size)
+    }
+
+    @Test fun negativeSizeCached() {
+        BookImageSource(file(fb2(1))).use { s ->
+            repeat(5) { s.size(ImageRef("#i1", "")); s.size(ImageRef("#нет", "")) }
+            assertEquals(2, s.sizeComputes)
+        }
+    }
+
+    @Test fun cleanupStale() {
+        val dir = tmp.newFolder()
+        File(dir, "book123.fb2").writeText("x"); File(dir, "other.txt").writeText("y")
+        BookImageSource.cleanupStale(dir)
+        assertEquals(listOf("other.txt"), dir.list()!!.toList())
+    }
 }

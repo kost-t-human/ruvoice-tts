@@ -14,9 +14,17 @@ import java.util.zip.ZipFile
  * tmpDir - куда разжать большой fb2 из fb2.zip (по умолчанию системный temp).
  */
 class BookImageSource(private val file: File, private val tmpDir: File? = null) : Closeable {
-    private companion object { const val PREFIX = 64 * 1024 }   // для size(): заголовка хватает почти всегда, иначе читаем целиком
+    companion object {
+        private const val PREFIX = 64 * 1024   // для size(): заголовка хватает почти всегда, иначе читаем целиком
+
+        /** Удаляет book*.fb2, оставшиеся в tmpDir после смерти процесса. Звать при старте плеера, пока ни один источник не открыт. */
+        fun cleanupStale(tmpDir: File? = null) {
+            (tmpDir ?: File(System.getProperty("java.io.tmpdir") ?: return)).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(".fb2") }?.forEach { it.delete() }
+        }
+    }
     // Счетчики для тестов: проходов по fb2 и разжатий fb2.zip.
-    internal var indexPasses = 0; internal var unzips = 0
+    internal var indexPasses = 0; internal var unzips = 0; internal var sizeComputes = 0
+    private var closed = false
 
     private val head = file.inputStream().use { i -> ByteArray(2).also { i.read(it) } }
     private val zipped = head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
@@ -33,18 +41,22 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
 
     private fun load(ref: ImageRef, limit: Int): ByteArray? = try {
         when {
-            ref.key.isEmpty() -> null
+            closed || ref.key.isEmpty() -> null
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             zipped -> epubBytes(ref.key, limit)
             else -> null
         }
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }   // огромный fb2: картинок нет, книга живет
 
-    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = sizes.getOrPut(ref) { load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size) }
+    @Synchronized fun size(ref: ImageRef): Pair<Int, Int>? = if (sizes.containsKey(ref)) sizes[ref] else {
+        sizeComputes++
+        (load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size)).also { sizes[ref] = it }
+    }
 
     @Synchronized fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }
 
     @Synchronized override fun close() {
+        closed = true
         zip?.close(); raf?.close(); tmp?.delete(); zip = null; raf = null; tmp = null; mem = null; index = null
     }
 
