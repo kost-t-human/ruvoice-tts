@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Только debug: тесты отдают файлы из cache/test-books/ без persistable-права (BookFilesDeviceTest) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="ru.kost.ruvoice.debugfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/debug_file_paths" />
+        </provider>
+    </application>
+</manifest>

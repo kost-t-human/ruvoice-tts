@@ -1,0 +1,54 @@
+package ru.kost.ruvoice.player
+
+import android.content.Context
+
+/** Настройки плеера, prefs "player". Голос "" = голос из prefs "ruvoice". */
+class PlayerPrefs(ctx: Context) {
+    private val p = ctx.getSharedPreferences("player", Context.MODE_PRIVATE)
+
+    var voice: String
+        get() = p.getString("voice", "") ?: ""
+        set(v) { p.edit().putString("voice", v).apply() }
+    var tempo: Float
+        get() = p.getFloat("tempo", 1f)
+        set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
+    var skipShort: Int
+        get() = p.getInt("skipShort", 1)
+        set(v) { p.edit().putInt("skipShort", v).apply() }
+    var skipLong: Int
+        get() = p.getInt("skipLong", 10)
+        set(v) { p.edit().putInt("skipLong", v).apply() }
+    var footnotes: Boolean
+        get() = p.getBoolean("footnotes", true)
+        set(v) { p.edit().putBoolean("footnotes", v).apply() }
+    var highlightWord: Boolean
+        get() = p.getBoolean("highlightWord", false)
+        set(v) { p.edit().putBoolean("highlightWord", v).apply() }
+    /** 0 выкл, -1 до конца главы. */
+    var timerMinutes: Int
+        get() = p.getInt("timerMinutes", 30)
+        set(v) { p.edit().putInt("timerMinutes", v).apply() }
+    var timerEveryStart: Boolean
+        get() = p.getBoolean("timerEveryStart", false)
+        set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }
+    /** 0 нет, 1 голос, 2 затихание. */
+    var timerWarning: Int
+        get() = p.getInt("timerWarning", 1)
+        set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** false = стоп. */
+    var timerPause: Boolean
+        get() = p.getBoolean("timerPause", false)
+        set(v) { p.edit().putBoolean("timerPause", v).apply() }
+    var motion: Boolean
+        get() = p.getBoolean("motion", true)
+        set(v) { p.edit().putBoolean("motion", v).apply() }
+    var motionThreshold: Float
+        get() = p.getFloat("motionThreshold", 0.75f)
+        set(v) { p.edit().putFloat("motionThreshold", v).apply() }
+    var resumeFromAsleep: Boolean
+        get() = p.getBoolean("resumeFromAsleep", true)
+        set(v) { p.edit().putBoolean("resumeFromAsleep", v).apply() }
+    var asleepBack: Int
+        get() = p.getInt("asleepBack", 2)
+        set(v) { p.edit().putInt("asleepBack", v).apply() }
+}
