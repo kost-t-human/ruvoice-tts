@@ -141,4 +141,18 @@ class SynthJobDeviceTest {
             assertEquals(before + 1, SileroTtsService.phrases.size)
         } finally { SileroTtsService.phrases.clear(); pool.shutdownNow() }
     }
+
+    /** Пока задача плеера держит модели (hold), выгрузка по простою ничего не делает; после unhold выгружает. */
+    @Test fun holdBlocksIdleRelease() {
+        val m = SileroModels(ctx)
+        try {
+            m.ensureLoaded()
+            m.hold()
+            assertFalse("выгрузили при hold", m.releaseIfIdle())
+            assertTrue(m.loaded)
+            m.unhold()
+            assertTrue(m.releaseIfIdle())
+            assertFalse(m.loaded)
+        } finally { m.release() }
+    }
 }

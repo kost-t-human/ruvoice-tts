@@ -205,7 +205,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     }
                 }
                 res.getString(R.string.audit_scan_done, audit.entries(kind).size - before)
-            } catch (e: Exception) { e.message ?: e.toString() } finally { audit.flush(); models.release() }
+            } catch (e: Exception) { e.message ?: e.toString() } finally { audit.flush(); models.releaseIfIdle() }
             activity?.runOnUiThread {
                 dialog.dismiss()
                 if (view != null) { refresh(); Snackbar.make(requireView(), result, Snackbar.LENGTH_LONG).show() }

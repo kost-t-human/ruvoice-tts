@@ -138,6 +138,17 @@ class SileroModels(private val context: Context) : StressModels {
         mel = null; head = null; backbone = null; packDir = null; loadedPack = null
     }
 
+    /** Сколько задач плеера держат модели. ponytail: один счетчик на весь SileroModels; при двух тройках (книга и чтец) станет счетчик на тройку. */
+    private var holds = 0
+    @Synchronized fun hold() { holds++ }
+    @Synchronized fun unhold() { if (holds > 0) holds-- }
+
+    /** Выгрузка по простою и при закрытии: false и ничего не делает, пока модели держит задача плеера. */
+    @Synchronized fun releaseIfIdle(): Boolean {
+        if (holds > 0) return false
+        release(); return true
+    }
+
     @Synchronized fun release() {
         releaseTts()
         acc?.destroy(); homo?.destroy(); acc = null; homo = null; accLoadedDir = null
