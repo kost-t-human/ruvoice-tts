@@ -45,6 +45,9 @@ class GoldenSynthTest {
     /** Копия ServiceSmokeTest.text (там поле private). */
     private val TEXT = "Поздним вечером старый смотритель запер тяжёлые ворота. На двери висел замок, а на холме стоял замок! " +
         "В 1917 году было 3 события.\nТы придёшь завтра, правда? Пойдём в кино или останемся дома?"
+    private val LONG_FIRST = "Поздним вечером, когда над рекой уже сгустился холодный туман, старый смотритель медленно запер " +
+        "тяжёлые ворота и долго стоял у ограды. Потом он ушёл в дом."
+    private val SSML = "<speak>Раз <break time=\"500ms\"/> два <prosody rate=\"slow\">три</prosody>.</speak>"
 
     private class Case(val name: String, val texts: List<CharSequence>, val continuous: Boolean = false,
                        val sr: Boolean = false, val setup: Prefs.() -> Unit = {})
@@ -55,15 +58,23 @@ class GoldenSynthTest {
         Case("book_plain", listOf(TEXT)),
         Case("book_pauses", listOf(TEXT)) { sentencePauseMs = 400; paragraphPauseMs = 800 },
         Case("book_pause_min", listOf(TEXT)) { sentencePauseMs = 400; setRule("pause_min", true) },
+        // pause_min по умолчанию включён: пара к book_pause_min с ним выключенным
+        Case("book_pause_min_off", listOf(TEXT)) { sentencePauseMs = 400; setRule("pause_min", false) },
         Case("book_lead_in_off", listOf("Короткая фраза.")) { setRule("lead_in", false) },
+        // у TEXT первое предложение короче FAST_START_LEN — fast_start ничего не режет, звук как у book_plain
         Case("book_fast_start_on", listOf(TEXT)) { setRule("fast_start", true) },
+        // первое предложение 134 символа, длиннее FAST_START_LEN: fast_start режет его по запятой после «туман»
+        // (SileroTtsService.fastStart), без правила оно идёт одним сегментом
+        Case("book_fast_start_cut", listOf(LONG_FIRST)) { setRule("fast_start", true) },
+        Case("book_fast_start_cut_off", listOf(LONG_FIRST)),
         Case("book_ttsspan", listOf(SpannableString("Звоните 89161234567 сейчас.").apply {
             val s = toString().indexOf("89161234567")
             setSpan(TtsSpan.TelephoneBuilder().setNumberParts("8 916 123-45-67").build(), s, s + 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         })),
         // голос реплик действует только при включённой прямой речи (Prefs.rules: без quote_on правило speech выключено)
         Case("book_quote", listOf("— Привет, — сказал он. — Как дела?\nОна молчала.")) { quoteOn = true; quoteVoice = "aidar" },
-        Case("book_ssml", listOf("<speak>Раз <break time=\"500ms\"/> два <prosody rate=\"slow\">три</prosody>.</speak>")) { setRule("ssml", true) },
+        Case("book_ssml", listOf(SSML)) { setRule("ssml", true) },
+        Case("book_ssml_off", listOf(SSML)) { setRule("ssml", false) },
         Case("book_pause_marker", listOf("Первое.{pause:700} Второе.")),
         Case("book_numbers", listOf("В 1917 г. т. е. 3,5 км/ч, ул. Ленина, д. 5.")),
         Case("book_cache", listOf("Да.", "Да.")),
@@ -71,6 +82,8 @@ class GoldenSynthTest {
         Case("sr_letter", listOf("Б"), sr = true),
         Case("sr_phrase", listOf("Кнопка Назад", "Кнопка Назад"), sr = true),
         Case("sr_pauses_off", listOf(TEXT), sr = true) { setRule("sr_pauses_off", true) },
+        // sr_pauses_off по умолчанию включён: пара с паузами предложения и абзаца у чтеца
+        Case("sr_pauses_on", listOf(TEXT), sr = true) { setRule("sr_pauses_off", false) },
     )
 
     @Before fun save() {
