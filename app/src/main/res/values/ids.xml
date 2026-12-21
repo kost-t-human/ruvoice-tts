@@ -6,4 +6,6 @@
     <item name="enMinWordsSr" type="id" />
     <!-- Действие TalkBack "Произношение" на абзаце страницы книги (PageView). -->
     <item name="reader_pronounce" type="id" />
+    <!-- Действие TalkBack "Читать отсюда" на узле картинки (клик там открывает картинку). -->
+    <item name="reader_read_here" type="id" />
 </resources>

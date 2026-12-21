@@ -1,5 +1,7 @@
 package ru.kost.ruvoice.reader
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.HandlerThread
@@ -10,7 +12,9 @@ import android.util.LruCache
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
+import ru.kost.ruvoice.book.BookImages
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.sqrt
 
 /**
  * Страницы книги. Главы верстаются на одном фоновом потоке; StaticLayout держатся у текущей главы и двух соседних,
@@ -97,13 +101,23 @@ class BookPages(
         imgHandler.removeCallbacksAndMessages(null); imgThread.quitSafely(); bitmaps.evictAll()
     }
 
-    /** Картинки страниц: декодируются под размер блока на своем фоновом потоке, кэш по байтам (12 МБ - около трех
-     *  страниц картинок во весь экран на A32). */
-    @VisibleForTesting val bitmaps = object : LruCache<ImageBox, Bitmap>(12 shl 20) {
+    /** Картинки страниц, декодируются на своем фоновом потоке. Кэш по байтам: max(12 МиБ, три страницы картинок во весь
+     *  экран в RGB_565), не больше memoryClass/8. Картинки одной страницы ужимаются до maxSize/3 (см. decode), так что
+     *  текущая и две заготовленные соседние помещаются. */
+    @VisibleForTesting val bitmaps = object : LruCache<ImageBox, Bitmap>(cacheBytes(width, height)) {
         override fun sizeOf(key: ImageBox, value: Bitmap) = value.allocationByteCount
     }
+    private fun cacheBytes(w: Int, h: Int): Int {
+        val mc = (prefs.ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass.toLong() shl 20
+        return maxOf(12L shl 20, 3L * w * h * 2).coerceAtMost(mc / 8).toInt()
+    }
+    /** Bitmap больше всего кэша (кэш ужали после декода): держится вне кэша, пока его не сменит другой такой, иначе
+     *  выселялся бы сразу и декодировался на каждой перерисовке. */
+    @Volatile private var oversized: Pair<ImageBox, Bitmap>? = null
     private val loading: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())  // newKeySet только с API 24
     private val failed: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+    /** Неудачные декоды при читаемом заголовке (нехватка памяти): после трех бокс в failed. */
+    private val retries = ConcurrentHashMap<ImageBox, Int>()
     private val imgThread = HandlerThread("book-images", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
     private val imgHandler = Handler(imgThread.looper)
     /** Картинка загрузилась (главный поток): PageView перерисовывается. */
@@ -114,23 +128,42 @@ class BookPages(
     /** Bitmap блока из кэша; null - еще нет (загрузка поставлена в очередь) или не декодируется (SVG, битая). С любого потока. */
     fun bitmap(b: ImageBox): Bitmap? {
         bitmaps.get(b)?.let { return it }
+        oversized?.let { if (it.first == b) return it.second }
         val src = images ?: return null
         if (closed || b in failed || !loading.add(b)) return null
         imgHandler.post {
             decodes.incrementAndGet()
             if (Looper.myLooper() == Looper.getMainLooper()) decodesOnMain.incrementAndGet()
-            // запас вдвое: степень двойки не уводит ниже размера блока, лишнее ужимается до блока ровно
-            val raw = src.decode(b.ref, 2 * b.w - 1, 2 * b.h - 1)
-            val bmp = try {
-                if (raw == null || (raw.width == b.w && raw.height == b.h)) raw
-                else Bitmap.createScaledBitmap(raw, b.w, b.h, true).also { if (it !== raw) raw.recycle() }
-            } catch (e: OutOfMemoryError) { null }
-            if (closed) return@post
-            if (bmp != null) { bmp.prepareToDraw(); bitmaps.put(b, bmp) } else failed += b
-            loading.remove(b)
-            main.post { if (!closed) onImageLoaded?.invoke() }
+            val bmp = if (closed) null else decode(src, b)
+            if (bmp != null && !closed) {
+                bmp.prepareToDraw()
+                if (bmp.allocationByteCount > bitmaps.maxSize()) oversized = b to bmp else bitmaps.put(b, bmp)
+            }
+            loading.remove(b)  // после put: иначе bitmap() в промежутке поставил бы второй декод
+            if (bmp != null) main.post { if (!closed) onImageLoaded?.invoke() }
         }
         return null
+    }
+
+    /** Декод под бюджет страницы: байт на пиксель площади текста не больше maxSize/3 / площадь, то есть все картинки
+     *  страницы вместе не больше трети кэша (на A32 JPEG в RGB_565 проходит без ужатия, PNG в ARGB ужимается в 1,4
+     *  раза по стороне). Степень двойки берется наибольшая, при которой декод не меньше цели, остаток ужимается ровно до
+     *  цели; рисуется растяжением до бокса. null без failed - временная нехватка памяти, повтор при следующей отрисовке. */
+    private fun decode(src: BookImageSource, b: ImageBox): Bitmap? {
+        val bytes = src.bytes(b.ref) ?: run { failed += b; return null }
+        val (nw, nh) = BookImages.size(bytes) ?: run { failed += b; return null }  // SVG, битые
+        val perPx = bitmaps.maxSize() / 3.0 / (width.toLong() * height).coerceAtLeast(1)
+        val f = minOf(1.0, sqrt(perPx / if (BookImages.isJpeg(bytes)) 2 else 4))
+        val tw = (b.w * f).toInt().coerceAtLeast(1); val th = (b.h * f).toInt().coerceAtLeast(1)
+        var s = 1
+        while (nw / (2 * s) >= tw && nh / (2 * s) >= th) s *= 2
+        val raw = BookImages.decode(bytes, (nw + s - 1) / s, (nh + s - 1) / s)
+        val out = try {
+            if (raw == null || raw.width <= tw || raw.height <= th) raw
+            else Bitmap.createScaledBitmap(raw, tw, th, true).also { if (it !== raw) raw.recycle() }
+        } catch (e: OutOfMemoryError) { raw?.recycle(); null }
+        if (out == null) { val n = (retries[b] ?: 0) + 1; retries[b] = n; if (n >= 3) failed += b }  // merge только с API 24
+        return out
     }
     @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
     /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */
@@ -209,6 +242,7 @@ class BookPages(
 
     fun relayout(width: Int, height: Int) {
         this.width = width; this.height = height
+        bitmaps.resize(cacheBytes(width, height))
         // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы
         // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
         // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута

@@ -359,8 +359,8 @@ class PageViewDeviceTest {
         }
     }
 
-    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, f: (BookImageSource) -> T): T {
-        val file = imageFb2(ctx, imgs)
+    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, png: Boolean = false, f: (BookImageSource) -> T): T {
+        val file = imageFb2(ctx, imgs, png)
         try { return BookImageSource(file).use(f) } finally { file.delete() }
     }
 
@@ -405,6 +405,50 @@ class PageViewDeviceTest {
             main { pv.onImage = { got = it } }
             assertTrue(main { provider(pv).performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null) })
             assertEquals(ImageRef("#a", "Карта острова"), got)
+            val read = node(pv, 1).actionList.firstOrNull { it.id == R.id.reader_read_here }
+            assertEquals(ctx.getString(R.string.reader_read_from_here), read?.label?.toString())
+            var pressed: Int? = null
+            main { pv.onLongPress = { o, _, _ -> pressed = o } }
+            assertTrue(main { provider(pv).performAction(1, R.id.reader_read_here, null) })
+            assertEquals(doc.chapters[0].paras[1].start, pressed)
+        }
+    }
+
+    /** Касание картинки в средней трети открывает ее; середина вне картинки - CENTER, боковая треть листает. */
+    @Test fun tapOnImageOpensIt() = withImages(mapOf("a" to Triple(300, 200, RED))) { src ->
+        withView(docOf("Текст до.", ImageRef("#a", ""), "Текст после."), images = src) { pv, _ ->
+            val got = ArrayList<ImageRef>(); val zones = ArrayList<Zone>()
+            main { pv.onImage = { got += it }; pv.onZone = { zones += it } }
+            val img = bounds(pv, 1); val after = bounds(pv, 2)
+            tap(pv, pv.width / 2f, img.exactCenterY())
+            assertEquals(listOf(ImageRef("#a", "")), got); assertTrue(zones.isEmpty())
+            tap(pv, pv.width / 2f, after.exactCenterY())
+            tap(pv, pv.width * 0.1f, img.exactCenterY())
+            assertEquals(listOf(Zone.CENTER, Zone.PREV), zones); assertEquals(1, got.size)
+        }
+    }
+
+    /** Две страницы с PNG во весь экран (ARGB): заготовка второй не вытесняет картинку первой, повторных декодов нет. */
+    @Test fun prepareKeepsCurrentImage() = withImages(mapOf("a" to Triple(1000, 2100, RED), "b" to Triple(1000, 2100, RED)), png = true) { src ->
+        withView(docOf(ImageRef("#a", ""), ImageRef("#b", "")), images = src) { pv, bp ->
+            val p1 = main { pv.page }!!
+            val p2 = main { bp.next(p1) }!!
+            val cl = main { pv.chapterLayout }!!
+            val b1 = cl.image(0)!!; val b2 = cl.image(1)!!
+            assertEquals(0, p1.span.lastPara); assertEquals(1, p2.span.firstPara)
+            fun await(b: ImageBox) {
+                val end = System.currentTimeMillis() + 5000
+                while (bp.bitmaps.get(b) == null && System.currentTimeMillis() < end) { draw(pv); Thread.sleep(20) }
+                assertNotNull("не загрузилась $b", bp.bitmaps.get(b))
+            }
+            await(b1)
+            main { pv.prepare(p2) }
+            await(b2)
+            repeat(50) { draw(pv); Thread.sleep(20) }
+            assertNotNull("заготовка вытеснила текущую", bp.bitmaps.get(b1))
+            assertEquals(2, bp.decodes.get())
+            Log.i("PageViewPerf", "PNG во весь экран: кэш ${bp.bitmaps.maxSize() / 1024} КБ, занято ${bp.bitmaps.size() / 1024} КБ, " +
+                "бокс ${b1.w}x${b1.h}, bitmap ${bp.bitmaps.get(b1)!!.width}x${bp.bitmaps.get(b1)!!.height}")
         }
     }
 
@@ -418,11 +462,19 @@ class PageViewDeviceTest {
     }
 
     /** Замер: листание книги с картинкой через страницу-две (синтетика, шум JPEG 800x1100), память процесса. */
-    @Test fun perfFlipWithImages() {
-        val noise = android.graphics.Bitmap.createBitmap(800, 1100, android.graphics.Bitmap.Config.RGB_565)
-        val rnd = java.util.Random(3); noise.setPixels(IntArray(800 * 1100) { rnd.nextInt() or (0xFF shl 24) }, 0, 800, 0, 0, 800, 1100)
-        val jpg = java.io.ByteArrayOutputStream().also { noise.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
-        val enc = android.util.Base64.encodeToString(jpg, android.util.Base64.DEFAULT)
+    @Test fun perfFlipWithImages() = perfFlip(png = false)
+
+    /** То же с PNG во весь экран (1080x2200, градиент с полосами): ARGB, ужимается под бюджет страницы. */
+    @Test fun perfFlipWithPngImages() = perfFlip(png = true)
+
+    private fun perfFlip(png: Boolean) {
+        val (iw, ih) = if (png) 1080 to 2200 else 800 to 1100
+        val img = android.graphics.Bitmap.createBitmap(iw, ih, android.graphics.Bitmap.Config.ARGB_8888)
+        val rnd = java.util.Random(3)
+        img.setPixels(IntArray(iw * ih) { i -> if (png) (0xFF shl 24) or ((i % iw * 255 / iw) shl 16) or (((i / iw) % 64 * 4) shl 8) else rnd.nextInt() or (0xFF shl 24) }, 0, iw, 0, 0, iw, ih)
+        val bytes = java.io.ByteArrayOutputStream().also { img.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        img.recycle()
+        val enc = android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)
         val sb = StringBuilder("<FictionBook><description><title-info><lang>ru</lang></title-info></description><body>")
         var n = 0
         repeat(4) { c ->
@@ -466,8 +518,8 @@ class PageViewDeviceTest {
                     }
                     val native1 = android.os.Debug.getNativeHeapAllocatedSize() / 1024 / 1024; val pss1 = android.os.Debug.getPss() / 1024
                     val s = flips.sorted()
-                    val msg = "картинок $n, листание с заготовкой: median=${s[s.size / 2]} p90=${s[s.size * 9 / 10]} max=${s.last()} | " +
-                        "заглушка при первом кадре $placeholders из ${flips.size} | кэш ${bp.bitmaps.size() / 1024} КБ, decode ${bp.decodes.get()} | " +
+                    val msg = "${if (png) "PNG" else "JPEG"} ${iw}x$ih ${bytes.size / 1024} КБ, картинок $n, листание с заготовкой: median=${s[s.size / 2]} p90=${s[s.size * 9 / 10]} max=${s.last()} | " +
+                        "заглушка при первом кадре $placeholders из ${flips.size} | кэш ${bp.bitmaps.size() / 1024} из ${bp.bitmaps.maxSize() / 1024} КБ, decode ${bp.decodes.get()} | " +
                         "native $native0 -> $native1 МБ, pss $pss0 -> $pss1 МБ | $flips"
                     Log.i("PageViewPerf", msg)
                     assertTrue(msg, s.last() <= 50)

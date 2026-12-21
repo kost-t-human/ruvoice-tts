@@ -53,7 +53,8 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         (load(ref, PREFIX)?.let(BookImages::size) ?: bytes(ref)?.let(BookImages::size)).also { sizes[ref] = it }
     }
 
-    @Synchronized fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }
+    /** Без замка: под ним только чтение байтов (bytes), BitmapFactory не держит верстку и size() других потоков. */
+    fun decode(ref: ImageRef, maxW: Int, maxH: Int): Bitmap? = bytes(ref)?.let { BookImages.decode(it, maxW, maxH) }
 
     @Synchronized override fun close() {
         closed = true

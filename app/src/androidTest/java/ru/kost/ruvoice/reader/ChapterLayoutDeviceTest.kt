@@ -378,8 +378,8 @@ class ChapterLayoutDeviceTest {
         assertFalse(bp.threadAlive)
     }
 
-    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, f: (BookImageSource) -> T): T {
-        val file = imageFb2(ctx, imgs)
+    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, png: Boolean = false, f: (BookImageSource) -> T): T {
+        val file = imageFb2(ctx, imgs, png)
         try { return BookImageSource(file).use(f) } finally { file.delete() }
     }
 
@@ -416,34 +416,54 @@ class ChapterLayoutDeviceTest {
         assertEquals(doc.chapters[0].paras[1].start, p2.startOffset)
     }
 
-    @Test fun lruEvictsOldBitmaps() = withImages(mapOf("a" to Triple(300, 200, RED), "b" to Triple(300, 200, RED), "c" to Triple(300, 200, RED))) { src ->
-        val doc = docOf(ImageRef("#a", ""), ImageRef("#b", ""), ImageRef("#c", ""))
-        val bp = BookPages(doc, 600, 2000, prefs, TextPaint(), {}, src)
+    private fun awaitBitmap(bp: BookPages, b: ImageBox): android.graphics.Bitmap {
+        val end = System.currentTimeMillis() + 5000
+        while (bp.bitmap(b) == null && System.currentTimeMillis() < end) Thread.sleep(10)
+        return bp.bitmap(b) ?: throw AssertionError("не загрузилась $b")
+    }
+
+    /** Пять картинок во всю страницу, кэш на три страницы RGB_565: JPEG не ужимается, четвертая вытесняет первую. */
+    @Test fun lruEvictsOldBitmaps() = withImages(('a'..'e').associate { "$it" to Triple(600, 800, RED) }) { src ->
+        val doc = docOf(*('a'..'e').map { ImageRef("#$it", "") }.toTypedArray())
+        val bp = BookPages(doc, 600, 900, prefs, TextPaint(), {}, src)
         try {
             val cl = bp.layoutFor(awaitPage(bp, 0))
-            val boxes = (0..2).map { cl.image(it)!! }
-            val one = 300 * 200 * 2  // JPEG декодируется в RGB_565
-            bp.bitmaps.resize(2 * one + one / 2)
-            for (b in boxes) {
-                val end = System.currentTimeMillis() + 5000
-                while (bp.bitmap(b) == null && System.currentTimeMillis() < end) Thread.sleep(10)
-                assertNotNull("не загрузилась $b", bp.bitmap(b))
-            }
+            val boxes = (0..4).map { cl.image(it)!! }
+            bp.bitmaps.resize(3 * 600 * 900 * 2)
+            for (b in boxes) assertEquals("JPEG ужат", b.w, awaitBitmap(bp, b).width)
             assertNull("старая не вытеснена", bp.bitmaps.get(boxes[0]))
-            assertNotNull(bp.bitmaps.get(boxes[2]))
+            assertNotNull(bp.bitmaps.get(boxes[4]))
             assertTrue("${bp.bitmaps.size()} > ${bp.bitmaps.maxSize()}", bp.bitmaps.size() <= bp.bitmaps.maxSize())
+        } finally { bp.close() }
+    }
+
+    /** PNG во всю страницу (ARGB) больше трети маленького кэша: ужимается под бюджет страницы, ложится в кэш и больше
+     *  не декодируется, сколько ни перерисовывай. */
+    @Test fun hugeImageNotRedecoded() = withImages(mapOf("p" to Triple(600, 800, RED)), png = true) { src ->
+        val bp = BookPages(docOf(ImageRef("#p", "")), 600, 900, prefs, TextPaint(), {}, src)
+        try {
+            val b = bp.layoutFor(awaitPage(bp, 0)).image(0)!!
+            bp.bitmaps.resize(1 shl 20)
+            assertTrue(b.w * b.h * 4 > bp.bitmaps.maxSize() / 3)
+            val bmp = awaitBitmap(bp, b)
+            assertTrue("${bmp.allocationByteCount} > трети кэша", bmp.allocationByteCount <= bp.bitmaps.maxSize() / 3)
+            assertEquals(b.w / b.h.toFloat(), bmp.width / bmp.height.toFloat(), 0.02f)
+            val end = System.currentTimeMillis() + 1500
+            while (System.currentTimeMillis() < end) { assertNotNull(bp.bitmap(b)); Thread.sleep(20) }
+            assertEquals(1, bp.decodes.get())
         } finally { bp.close() }
     }
 }
 
 internal const val RED = 0xFFFF0000.toInt()
 
-/** fb2 во временном файле только с картинками: id -> (ширина, высота, цвет заливки), JPEG. */
-internal fun imageFb2(ctx: Context, imgs: Map<String, Triple<Int, Int, Int>>): File {
+/** fb2 во временном файле только с картинками: id -> (ширина, высота, цвет заливки), JPEG или PNG. */
+internal fun imageFb2(ctx: Context, imgs: Map<String, Triple<Int, Int, Int>>, png: Boolean = false): File {
     val sb = StringBuilder("<FictionBook><body/>")
     for ((id, t) in imgs) {
         val b = android.graphics.Bitmap.createBitmap(t.first, t.second, android.graphics.Bitmap.Config.RGB_565).apply { eraseColor(t.third) }
-        val bytes = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val fmt = if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG
+        val bytes = java.io.ByteArrayOutputStream().also { b.compress(fmt, 90, it) }.toByteArray()
         b.recycle()
         sb.append("<binary id=\"$id\">").append(android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)).append("</binary>")
     }

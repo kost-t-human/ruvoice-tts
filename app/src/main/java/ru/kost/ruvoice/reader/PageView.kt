@@ -419,8 +419,15 @@ class PageView(ctx: Context) : View(ctx) {
         when {
             x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
             x > width * 2 / 3f -> onZone?.invoke(if (m) Zone.PREV else Zone.NEXT)
-            else -> performClick()
+            // средняя треть по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
+            // иначе отняла бы зоны листания у целой страницы)
+            else -> imageAt(x, y)?.takeIf { onImage != null }?.let { onImage!!(it) } ?: performClick()
         }
+    }
+
+    private fun imageAt(x: Float, y: Float): ImageRef? {
+        val c = chapterLayout ?: return null
+        return segs.firstNotNullOfOrNull { s -> c.image(s.para)?.takeIf { imageRect(c, s, it).contains(x, y) }?.ref }
     }
 
     /** Клик по странице (касание середины, Enter, двойной тап TalkBack по самой странице) - зона CENTER. */
@@ -515,6 +522,7 @@ class PageView(ctx: Context) : View(ctx) {
                 context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
             val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
             if (kind != ParaKind.IMAGE) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce)))
+            else if (imageOf(n) != null) node.addAction(AccessibilityActionCompat(R.id.reader_read_here, context.getString(R.string.reader_read_from_here)))
             node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
         }
 
@@ -523,7 +531,7 @@ class PageView(ctx: Context) : View(ctx) {
             when {
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK && n.note != null -> onNote?.invoke(n.note.id)
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK && imageOf(n) != null -> onImage?.invoke(imageOf(n)!!)
-                action == AccessibilityNodeInfoCompat.ACTION_CLICK -> onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
+                action == AccessibilityNodeInfoCompat.ACTION_CLICK || (action == R.id.reader_read_here && n.note == null) -> onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 else -> return false
