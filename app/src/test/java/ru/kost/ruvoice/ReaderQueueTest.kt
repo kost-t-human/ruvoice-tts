@@ -58,12 +58,52 @@ class ReaderQueueTest {
         assertNull(next())
     }
 
+    /** stop() из другого потока, пока speak той же читалки не вернулся: кусок сброшен, а не ждёт следующего запроса. */
+    @Test fun stopDuringSpeakDropsChunk() {
+        speak("A") { Thread { synchronized(q.queued) { q.forgetApp(1) } }.apply { start(); join() }; true }
+        assertNull(next())
+    }
+
+    /** B ещё не принят, а C уже стоит за ним: заготовку не берёт никто. Фреймворк B отверг — готовится C. */
+    @Test fun refusedChunkIsNotPrefetched() {
+        val prepared = ArrayList<String>()
+        q.prefetcher = 1 to { next()?.let { prepared += it } }
+        val inTransact = CountDownLatch(1); val refuse = CountDownLatch(1)
+        val b = Thread { speak("B") { inTransact.countDown(); refuse.await(10, TimeUnit.SECONDS); false } }.apply { start() }
+        assertTrue(inTransact.await(10, TimeUnit.SECONDS))
+        q.prefetcher!!.second()   // текущий запрос поставил последний свой сегмент
+        speak("C")
+        assertEquals("готовится непринятый кусок", emptyList<String>(), prepared)
+        refuse.countDown(); b.join()
+        assertEquals(listOf("C"), prepared)
+    }
+
+    /** Кусок заготовлен со словарём пользователя («за+мок»); тот же текст просят без словаря (ruvoice.nodict), при сборе имён или
+     * из другого приложения — готовый звук не годится. */
+    @Test fun prefetchOnlyForSameRequest() {
+        fun key(noDict: Boolean = false, audit: Boolean = false) = SynthJob.prefetchKey(noDict, audit, "словарь: замок=за+мок", "Старый замок.")
+        fun put() = ReaderQueue.Prefetch(1, key()!!, emptyList()).also { q.prefetch = it }
+        for ((why, uid, k) in listOf(Triple("без словаря", 1, key(noDict = true)), Triple("сбор имён", 1, key(audit = true)), Triple("чужое приложение", 2, key()))) {
+            val p = put()
+            assertNull(why, q.takePrefetch(uid, k))
+            assertTrue(why, p.dead); assertNull(why, q.prefetch)
+        }
+        val p = put()
+        assertSame(p, q.takePrefetch(1, key())); assertFalse(p.dead); assertNull(q.prefetch)
+    }
+
+    /** Первое число ответа speak: 0 — дальше результат, -127 и -128 — служебный заголовок перед ним (Parcel.writeNoException). */
+    @Test fun replyHeaders() {
+        assertTrue(ReaderQueue.accepted(0) { 0 }); assertFalse(ReaderQueue.accepted(0) { -1 })
+        for (h in listOf(-127, -128)) assertTrue("$h", ReaderQueue.accepted(h) { fail("за заголовком не результат"); 0 })
+        assertFalse("исключение", ReaderQueue.accepted(-1) { 0 })
+    }
+
     /** Кусок пришёл, когда запрос уже поставил все свои сегменты: заготовку зовёт speak, один раз и только своей читалке. */
     @Test fun lateChunkCallsPrefetcher() {
         var calls = 0
         q.prefetcher = 1 to { calls++; assertEquals("B", next()) }
         speak("чужой", uid = 2); assertEquals(0, calls)
         speak("B"); assertEquals(1, calls)
-        speak("C") { false }; assertEquals(1, calls)
     }
 }

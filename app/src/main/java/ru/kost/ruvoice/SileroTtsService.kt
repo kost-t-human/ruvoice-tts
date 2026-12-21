@@ -553,7 +553,7 @@ class SileroTtsService : TextToSpeechService() {
         /** Ответ speak: без исключения и SUCCESS. Не разобрали — считаем принятым: лишний кусок снимет следующий запрос. */
         private fun speakAccepted(reply: Parcel?): Boolean {
             val pos = reply?.dataPosition() ?: return true
-            return runCatching { reply.setDataPosition(0); reply.readInt() == 0 && reply.readInt() == TextToSpeech.SUCCESS }.getOrDefault(true)
+            return runCatching { reply.setDataPosition(0); ReaderQueue.accepted(reply.readInt()) { reply.readInt() } }.getOrDefault(true)
                 .also { reply.setDataPosition(pos) }
         }
 

@@ -1,11 +1,13 @@
 package ru.kost.ruvoice
 
+import android.speech.tts.TextToSpeech
 import java.util.concurrent.Future
 
 /** Очередь кусков читалок и заготовка следующего куска: одна на сервис, задачи синтеза видят её через [SynthJob.queue]. */
 class ReaderQueue {
-    /** Кусок читалки, со спанами: заготовка читает их, как сам запрос. [settled] — speak фреймворка вернулся. */
-    class Item(val uid: Int, val text: CharSequence) { internal var settled = false }
+    /** Кусок читалки, со спанами: заготовка читает их, как сам запрос. [speaking] — поток, в котором speak фреймворка ещё
+     * не вернулся (принят ли кусок, неизвестно); null — принят. Под замком queued. */
+    class Item(val uid: Int, val text: CharSequence) { internal var speaking: Thread? = Thread.currentThread() }
 
     /** Куски, поставленные читалками в очередь, которые фреймворк ещё не отдал в onSynthesizeText. */
     val queued = ArrayDeque<Item>()
@@ -31,10 +33,10 @@ class ReaderQueue {
         }
     }
 
-    /** speak вернулся; [ok] false — фреймворк кусок не взял. */
+    /** speak вернулся; [ok] false — фреймворк кусок не взял. Заготовку зовём и тогда: первым мог стать принятый кусок за ним. */
     fun settled(item: Item, ok: Boolean) {
-        synchronized(queued) { item.settled = true; if (!ok) queued.remove(item) }
-        if (ok) prefetcher?.let { (u, f) -> if (u == item.uid) f() }
+        synchronized(queued) { item.speaking = null; if (!ok) queued.remove(item) }
+        prefetcher?.let { (u, f) -> if (u == item.uid) f() }
     }
 
     /** Начался запрос [text]: снимает его и прежние куски той же читалки (их фреймворк уже не отдаст). */
@@ -45,13 +47,14 @@ class ReaderQueue {
         }
     }
 
-    /** Следующий кусок читалки. */
-    fun next(uid: Int): Item? = synchronized(queued) { queued.firstOrNull { it.uid == uid } }
+    /** Следующий кусок читалки; null и тогда, когда он ещё не принят: заготовку поставит [settled]. */
+    fun next(uid: Int): Item? = synchronized(queued) { queued.firstOrNull { it.uid == uid }?.takeIf { it.speaking == null } }
 
-    /** Под замком queued: приложение сбросило очередь — его куски и заготовка больше не придут. Кроме того, чей speak ещё
-     * не вернулся: QUEUE_FLUSH внутри speak останавливает прежний запрос (onStop), а сам кусок только встаёт в очередь. */
+    /** Под замком queued: приложение сбросило очередь — его куски и заготовка больше не придут. Кроме куска, чей speak идёт в
+     * этом же потоке: QUEUE_FLUSH внутри speak останавливает прежний запрос (onStop), а сам кусок только встаёт в очередь.
+     * stop() приходит в другом потоке и сбрасывает всё. */
     fun forgetApp(uid: Int) {
-        queued.removeAll { it.uid == uid && it.settled }
+        queued.removeAll { it.uid == uid && it.speaking !== Thread.currentThread() }
         if (prefetch?.uid == uid) dropPrefetch()
     }
 
@@ -61,9 +64,18 @@ class ReaderQueue {
         prefetch = null
     }
 
-    private companion object {
+    /** Заготовка для начавшегося запроса [uid] с ключом [key]; не подошла — снимается. [key] null — запросу заготовка не положена. */
+    internal fun takePrefetch(uid: Int, key: String?): Prefetch? = synchronized(queued) {
+        prefetch?.takeIf { it.uid == uid && it.key == key && !it.dead }.also { if (it == null) dropPrefetch() else prefetch = null }
+    }
+
+    companion object {
         /** Moon+ ставит в очередь всю страницу разом, строкой на предложение: предел — только от утечки, если
          * куски так и не дойдут до onSynthesizeText. */
-        const val MAX = 1000
+        private const val MAX = 1000
+
+        /** Ответ speak по первому числу: 0 — исключения нет, дальше [result]; -127 (app ops) и -128 (StrictMode) — заголовок, который
+         * Parcel.writeNoException ставит вместо нуля или перед ним: исключения тоже нет, сам заголовок не разбираем. */
+        internal fun accepted(head: Int, result: () -> Int): Boolean = when (head) { 0 -> result() == TextToSpeech.SUCCESS; -127, -128 -> true; else -> false }
     }
 }

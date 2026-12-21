@@ -253,11 +253,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 return null
             }
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
-            fun keyOf(t: String) = listOf(stamps, sr, pitch, askedEnglish, screenReader, t).joinToString("\u0001")
+            fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, sr, pitch, askedEnglish, screenReader, t)
             // запрос экранного чтеца заготовку книги не трогает
-            val pre = if (screenReader || req.player || queue == null) null else keyOf(reqText).let { reqKey -> synchronized(queue!!.queued) {
-                queue!!.prefetch?.takeIf { it.key == reqKey && !it.dead }.also { if (it == null) queue!!.dropPrefetch() else queue!!.prefetch = null }
-            } }
+            val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);
             // ноль — как решит модель. Дефис/минус в пробелах Normalizer.punctuation уже свёл к «–».
             val pauseFrames = HashMap<Int, Long>()
@@ -404,7 +402,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val text = spokenText(item.text, lang).text
                 // упал разбор чужого куска — ошибку даст его собственный запрос, а не этот и не speak читалки
                 val segs = try { planOf(text) } catch (e: Exception) { return }
-                val p = ReaderQueue.Prefetch(req.callerUid, keyOf(text), segs.map { it.text })
+                val p = ReaderQueue.Prefetch(req.callerUid, keyOf(text) ?: return, segs.map { it.text })
                 synchronized(queue.queued) {
                     if (queue.prefetch != null || queue.next(req.callerUid) !== item) return
                     for (s in segs.take(PREFETCH_SEGS)) {
@@ -544,6 +542,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 .joinToString(" < ") { "${it.className.substringAfterLast('.')}:${it.lineNumber}" }
             return listOfNotNull("плеер: сбой, этап: $stage", e.javaClass.simpleName, "сегмент со смещения $at".takeIf { seg != null }, frames).joinToString(", ")
         }
+        /** Ключ заготовки; null — запрос её ни ставит, ни берёт: без словаря ([noDict]) готовый звук был бы со словарём, а сбору
+         * имён ([auditNames]) нужен сам проход ударений. */
+        internal fun prefetchKey(noDict: Boolean, auditNames: Boolean, vararg parts: Any?): String? =
+            if (noDict || auditNames) null else parts.joinToString("\u0001")
         /** Подмена сбоя подготовки текста в тестах: зовется перед каждым сегментом. */
         @androidx.annotation.VisibleForTesting @Volatile var beforePrepare: (() -> Unit)? = null
         private val nonSpace = Regex("\\S+")
