@@ -200,6 +200,7 @@ object BookParser {
     private fun tokenize(s: String, from: Int = 0): List<String> {
         val out = ArrayList<String>(); var i = from
         while (i < s.length) {
+            if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) s.length else e + 3; continue }
             val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0) s.length else it + 1 } else s.indexOf('<', i).let { if (it < 0) s.length else it }
             out += s.substring(i, j); i = j
         }

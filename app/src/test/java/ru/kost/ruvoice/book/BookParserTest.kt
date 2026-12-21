@@ -30,6 +30,11 @@ class BookParserTest {
         assertEquals("", ps.last().text)
     }
 
+    @Test fun fb2Comment() {
+        val doc = parse(fb2("<body><section><p>До <!-- a > b --> после.</p></section></body>"))
+        assertEquals("До после.", doc.chapters[0].paras[0].text)
+    }
+
     @Test fun fb2Notes() {
         val doc = parse(fb2("""<body><section><p>Слово<a l:href="#n1" type="note">[1]</a> дальше.</p></section></body>
             <body name="notes"><section id="n1"><title><p>1</p></title><p>Текст сноски.</p></section></body>"""))
