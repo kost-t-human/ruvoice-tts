@@ -50,6 +50,25 @@ class BookCacheTest {
         assertNull(BookCache.read(f))
     }
 
+    @Test fun staleParserVersionGivesNull() {
+        val f = tmp.newFile(); BookCache.write(doc(), f, BookParser.VERSION + 1)
+        assertNull(BookCache.read(f))
+    }
+
+    @Test fun badLengthGivesNull() {
+        val f = tmp.newFile(); BookCache.write(doc(), f)
+        val b = f.readBytes()
+        // после двух int версий идет длина заголовка title
+        b[8] = 0x7F; b[9] = -1; b[10] = -1; b[11] = -1
+        f.writeBytes(b)
+        assertNull(BookCache.read(f))
+    }
+
+    @Test fun noTmpLeftAfterWrite() {
+        val f = tmp.newFile(); BookCache.write(doc(), f)
+        assertEquals(false, java.io.File(f.path + ".tmp").exists())
+    }
+
     @Test fun missingFileGivesNull() = assertNull(BookCache.read(java.io.File(tmp.root, "none.bin")))
 
     @Test fun keyDependsOnAllParts() {

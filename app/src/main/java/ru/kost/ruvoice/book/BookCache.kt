@@ -15,16 +15,25 @@ object BookCache {
     fun key(uri: String, size: Long, modified: Long): String =
         MessageDigest.getInstance("SHA-1").digest("$uri|$size|$modified".toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun write(doc: BookDoc, f: File) {
+    /** Пишет во временный файл и переименовывает: оборванная запись не оставляет битый кэш. */
+    fun write(doc: BookDoc, f: File, parserVersion: Int = BookParser.VERSION) {
         f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        try {
+            writeTo(doc, tmp, parserVersion)
+            if (!tmp.renameTo(f)) throw java.io.IOException("rename ${tmp.path}")
+        } catch (e: Exception) { tmp.delete(); throw e }
+    }
+
+    private fun writeTo(doc: BookDoc, f: File, parserVersion: Int) {
         DataOutputStream(BufferedOutputStream(f.outputStream(), 1 shl 16)).use { o ->
-            fun str(s: String) { val b = s.toByteArray(); o.writeInt(b.size); o.write(b) }
+            fun str(s: String) { val b = s.toByteArray(Charsets.UTF_8); o.writeInt(b.size); o.write(b) }
             fun para(p: Para) {
                 o.writeInt(p.kind.ordinal); str(p.text); o.writeInt(p.start)
                 o.writeInt(p.styles.size); for (s in p.styles) { o.writeInt(s.start); o.writeInt(s.end); o.writeInt(s.style.ordinal) }
                 o.writeInt(p.notes.size); for (n in p.notes) { o.writeInt(n.at); str(n.id); str(n.label) }
             }
-            o.writeInt(VERSION); str(doc.title); str(doc.author); str(doc.lang)
+            o.writeInt(VERSION); o.writeInt(parserVersion); str(doc.title); str(doc.author); str(doc.lang)
             o.writeInt(doc.chapters.size)
             for (c in doc.chapters) { str(c.title); o.writeInt(c.paras.size); for (p in c.paras) para(p) }
             o.writeInt(doc.notes.size)
@@ -34,19 +43,19 @@ object BookCache {
         }
     }
 
-    fun read(f: File): BookDoc? = try {
+    fun read(f: File, parserVersion: Int = BookParser.VERSION): BookDoc? = try {
         val limit = f.length()
         DataInputStream(BufferedInputStream(f.inputStream(), 1 shl 16)).use { i ->
             // длина и счетчик больше размера файла = битый файл, не пытаемся выделять память
             fun cnt(): Int = i.readInt().also { if (it < 0 || it > limit) throw EOFException() }
-            fun str(): String { val b = ByteArray(cnt()); i.readFully(b); return String(b) }
+            fun str(): String { val b = ByteArray(cnt()); i.readFully(b); return String(b, Charsets.UTF_8) }
             fun para(): Para {
                 val kind = ParaKind.values()[i.readInt()]; val text = str(); val start = i.readInt()
                 val styles = List(cnt()) { StyleSpan(i.readInt(), i.readInt(), Style.values()[i.readInt()]) }
                 val notes = List(cnt()) { NoteRef(i.readInt(), str(), str()) }
                 return Para(kind, text, styles, notes, start)
             }
-            if (i.readInt() != VERSION) return null
+            if (i.readInt() != VERSION || i.readInt() != parserVersion) return null
             val title = str(); val author = str(); val lang = str()
             val chapters = List(cnt()) { Chapter(str(), List(cnt()) { para() }) }
             val notes = LinkedHashMap<String, List<Para>>()

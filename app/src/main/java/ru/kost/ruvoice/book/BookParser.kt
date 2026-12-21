@@ -3,6 +3,8 @@ package ru.kost.ruvoice.book
 import ru.kost.ruvoice.Book
 
 object BookParser {
+    /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
+    const val VERSION = 1
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
