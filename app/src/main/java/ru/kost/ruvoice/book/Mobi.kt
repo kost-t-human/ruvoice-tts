@@ -3,13 +3,22 @@ package ru.kost.ruvoice.book
 import java.nio.charset.Charset
 
 /** Словарь HUFF/CDIC: запись HUFF с таблицами кодов и записи CDIC с фразами, фраза сама бывает сжата тем же словарем. */
-internal class Huff(records: List<ByteArray>) {
-    private companion object { const val DEPTH = 32; const val PHRASE = 1 shl 16; const val MEMO = 16 shl 20 }
+internal class Huff(records: List<ByteArray>, private val memoMax: Int = MEMO) {
+    companion object {
+        private const val DEPTH = 32; private const val PHRASE = 1 shl 16; const val MEMO = 4 shl 20
+        private const val STEPS = 1 shl 18; private const val ALL_STEPS = 1L shl 27   // фраз на запись и на книгу: пустые фразы ветвятся без единой буквы
+
+        /** [n] записей словаря с номера [at]. Сумма длин сверяется до чтения. */
+        fun load(pdb: Pdb, at: Int, n: Int): Huff {
+            if ((0 until n).sumOf { pdb.len(at + it).toLong() } > HUFF_MAX) throw BookError(BookError.Reason.DAMAGED, "HUFF размер")
+            return Huff((0 until n).map { pdb.read(at + it) })
+        }
+    }
     private val quick = IntArray(256); private val low = LongArray(33); private val high = LongArray(33)
     private val cdic: List<ByteArray> = records.drop(1)
-    private val at = ArrayList<IntArray>()                      // начала фраз в каждой записи CDIC
+    private val count = IntArray(cdic.size)                     // фраз в каждой записи CDIC
     private val shift: Int
-    private val done = HashMap<Int, ByteArray>(); private var memo = 0
+    private val done = HashMap<Int, ByteArray>(); private var memo = 0; private var steps = 0; private var allSteps = 0L
     private val busy = HashSet<Int>()
 
     init {
@@ -21,15 +30,15 @@ internal class Huff(records: List<ByteArray>) {
         for (len in 1..32) { low[len] = h.u32(b + (len - 1) * 8) shl (32 - len); high[len] = (h.u32(b + (len - 1) * 8 + 4) + 1 shl (32 - len)) - 1 }
         var left = cdic[0].idx(8); shift = cdic[0].idx(12)
         if (shift !in 1..16) throw BookError(BookError.Reason.DAMAGED, "CDIC")
-        for (c in cdic) {
+        for ((i, c) in cdic.withIndex()) {
             if (c.tag(0) != "CDIC") throw BookError(BookError.Reason.DAMAGED, "CDIC")
             val k = minOf(1 shl shift, left, (c.size - 16) / 2).coerceAtLeast(0); left -= k
-            at += IntArray(k) { 16 + c.u16(16 + it * 2) }
+            count[i] = k
         }
     }
 
     /** false - запись испорчена, в [out] начало до ошибки. */
-    fun unpack(d: ByteArray, out: Bytes): Boolean = decode(d, 0, d.size, out, 0, out.n + PHRASE)
+    fun unpack(d: ByteArray, out: Bytes): Boolean { steps = 0; return decode(d, 0, d.size, out, 0, out.n + PHRASE) }
 
     private fun decode(d: ByteArray, from: Int, to: Int, out: Bytes, depth: Int, max: Int): Boolean {
         val bits = (to - from) * 8; var pos = 0
@@ -48,19 +57,24 @@ internal class Huff(records: List<ByteArray>) {
     }
 
     private fun phrase(n: Int, out: Bytes, depth: Int, max: Int): Boolean {
+        if (++steps > STEPS || ++allSteps > ALL_STEPS) return false
         done[n]?.let { if (out.n + it.size > max) return false; out.put(it, 0, it.size); return true }
         val c = cdic.getOrNull(n shr shift) ?: return false
-        val p = at[n shr shift].getOrNull(n and (1 shl shift) - 1) ?: return false
+        val k = n and (1 shl shift) - 1; if (k >= count[n shr shift]) return false
+        val p = 16 + c.u16(16 + k * 2)
         val size = c.u16(p); val len = size and 0x7FFF
         if (p + 2 + len > c.size || out.n + len > max && size and 0x8000 != 0) return false
         if (size and 0x8000 != 0) { out.put(c, p + 2, len); return true }
         if (depth >= DEPTH || !busy.add(n)) return false
         val start = out.n; val ok = decode(c, p + 2, p + 2 + len, out, depth + 1, max)
         busy.remove(n)
-        if (ok && memo < MEMO) { done[n] = out.a.copyOfRange(start, out.n); memo += out.n - start }
+        if (ok && !out.full && memo < memoMax) { done[n] = out.a.copyOfRange(start, out.n); memo += out.n - start + 80 }   // 80 - сама запись таблицы
         return ok
     }
 }
+
+/** Весь словарь: у толстых книг он в сотни килобайт. */
+internal const val HUFF_MAX = 4 shl 20
 
 internal fun ByteArray.tag(i: Int): String = if (i < 0 || i + 4 > size) "" else String(this, i, 4, Charsets.ISO_8859_1)
 
@@ -70,25 +84,28 @@ internal class Indx(pdb: Pdb, at: Int) {
     private class Rule(val tag: Int, val values: Int, val mask: Int, val end: Boolean)
     val entries = ArrayList<Entry>()
     private val strings = ArrayList<ByteArray>()
+    private var left = pdb.bytes; private var weight = 0   // записи не длиннее файла, иначе они накладываются; чисел не больше, чем помещается в память
 
     init { val h = if (at > 0) pdb.read(at, REC) else ByteArray(0); if (h.tag(0) == "INDX") read(pdb, at, h) }
 
     private fun read(pdb: Pdb, at: Int, h: ByteArray) {
         val t = h.idx(4); if (h.tag(t) != "TAGX") return
-        val flags = h.idx(t + 8); val end = minOf(h.size, t + h.idx(t + 4).coerceIn(12, 4096)); if (flags !in 1..32) return
+        val flags = h.idx(t + 8); val end = minOf(h.size, t + h.idx(t + 4).coerceIn(12, 256)); if (flags !in 1..32) return
         val rules = (t + 12..end - 4 step 4).map { Rule(h.u8(it), h.u8(it + 1), h.u8(it + 2), h.u8(it + 3) == 1) }
         val parts = h.idx(24).coerceIn(0, pdb.size - at - 1)
-        for (i in 1..h.idx(52).coerceIn(0, 64)) strings += pdb.read(at + parts + i, REC)
+        for (i in 1..h.idx(52).coerceIn(0, 64)) { val s = pdb.read(at + parts + i, REC); left -= s.size; if (left < 0) break; strings += s }
         for (i in 1..parts) {
-            val d = pdb.read(at + i, REC); if (d.tag(0) != "INDX") return
+            val d = pdb.read(at + i, REC); left -= d.size; if (left < 0 || d.tag(0) != "INDX") return
             val idxt = d.idx(20); if (d.tag(idxt) != "IDXT") return
             val n = d.idx(24).coerceIn(0, (d.size - idxt - 4) / 2)
+            var last = 0
             for (k in 0 until n) {
                 val from = d.u16(idxt + 4 + k * 2); val to = if (k + 1 < n) d.u16(idxt + 6 + k * 2) else idxt
-                if (from >= to || to > d.size) continue
+                if (from < last || from >= to || to > d.size) continue
+                last = to
                 val label = minOf(from + 1 + d.u8(from), to)
                 entries += Entry(String(d, from + 1, label - from - 1, Charsets.UTF_8), tags(d, label, to, flags, rules))
-                if (entries.size > MAX) return
+                if (entries.size >= MAX || weight > WEIGHT) return
             }
         }
     }
@@ -107,7 +124,7 @@ internal class Indx(pdb: Pdb, at: Int) {
         for (t in todo) {
             val stop = if (t.bytes > 0) minOf(to.toLong(), p.toLong() + t.bytes).toInt() else to; val limit = if (t.bytes > 0) 1024 else t.count * t.r.values
             val vs = ArrayList<Int>(); while (p < stop && vs.size < limit) vs += num()
-            m[t.r.tag] = vs.toIntArray()
+            m[t.r.tag] = vs.toIntArray(); weight += vs.size + 1
         }
         return m
     }
@@ -116,9 +133,9 @@ internal class Indx(pdb: Pdb, at: Int) {
     fun string(off: Int, cs: Charset): String {
         val d = strings.getOrNull(off ushr 16) ?: return ""; var p = off and 0xFFFF; var n = 0; var k = 0
         while (p < d.size && k++ < 4) { val c = d[p++].toInt(); n = n shl 7 or (c and 127); if (c < 0) break }
-        return if (p >= d.size) "" else String(d, p, minOf(n, d.size - p), cs)
+        return if (p >= d.size) "" else String(d, p, minOf(n and 0xFFFFFFF, d.size - p, 2000), cs)
     }
-    private companion object { const val REC = 1 shl 20; const val MAX = 200_000 }
+    private companion object { const val REC = 1 shl 17; const val MAX = 100_000; const val WEIGHT = 1_000_000 }
 }
 
 /** Mobi6 и KF8: заголовок в записи [base], остальные номера считаются от нее. [images] - номер первой записи с картинкой. */
@@ -136,7 +153,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     /** Номер записи с заголовком KF8 в комбинированном файле. */
     val kf8: Int? get() = exth[121]?.first()?.takeIf { it.size >= 4 }?.idx(0)
     private lateinit var cs: Charset
-    private val shown = HashMap<Int, Boolean>()
+    private val shown = HashMap<Int, Boolean>(); private val wraps = HashMap<Int, String>()
 
     fun convert(): HtmlBook {
         if (h.size < 16) throw BookError(BookError.Reason.DAMAGED, "mobi")
@@ -174,8 +191,8 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     private fun flows(t: PdbText, skels: List<Indx.Entry>, frags: List<Indx.Entry>): List<IntRange> {
         val d = field(192).let { if (it > 0) pdb.read(base + it, 1 shl 20) else ByteArray(0) }; val at = d.idx(4)
         val list = if (d.tag(0) != "FDST" || at < 12) emptyList() else (0 until d.idx(8).coerceIn(0, maxOf(0, (d.size - at) / 8))).map { d.idx(at + it * 8) until d.idx(at + it * 8 + 4) }
-        if (list.isNotEmpty() && list[0].first == 0 && list.all { it.first in 0..t.n && it.last < t.n }) return list
         val end = skels.sumOf { it.v(6, 1).toLong() } + frags.sumOf { it.v(6, 1).toLong() }
+        if (list.isNotEmpty() && list[0].first == 0 && list[0].last + 1 >= maxOf(1, end) && list.all { it.first in 0..t.n && it.last in it.first - 1 until t.n }) return list
         if (end in 1..t.n) return listOf(0 until end.toInt())
         var e = t.n - 7; while (e > 0 && !(t.b[e] == '<'.code.toByte() && t.b[e + 1] == '/'.code.toByte() && t.b.tag(e + 2).lowercase() == "html")) e--
         return listOf(0 until if (e > 0) e + 7 else t.n)
@@ -198,13 +215,14 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
 
     private fun assemble(raw: ByteArray, n: Int, skels: List<Indx.Entry>, frags: List<Indx.Entry>): ByteArray? {
         if (skels.isEmpty() || frags.isEmpty()) return null
-        val out = ByteArray(n); System.arraycopy(raw, 0, out, 0, n); var f = 0
+        val out = ByteArray(n); System.arraycopy(raw, 0, out, 0, n); var f = 0; var moved = 0L
         for (s in skels) {
             val start = s.v(6); var from = start + s.v(6, 1); var size = s.v(6, 1)   // [size] - сколько файла уже собрано
             for (k in 0 until s.v(1)) {
                 val e = frags.getOrNull(f++) ?: return out
                 val at = (e.label.toIntOrNull() ?: return null) - start; val len = e.v(6, 1)
                 if (at !in 0..size || len < 0 || len > n - from || start + size != from) return null
+                moved += size - at; if (moved > 1L shl 30) return null   // хвост заготовки это сотни байт
                 // Место вставки в середине уже собранного: хвост отодвигается, кусок встает перед ним.
                 System.arraycopy(out, start + at, out, start + at + len, size - at); System.arraycopy(raw, from, out, start + at, len)
                 size += len; from += len
@@ -216,8 +234,8 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     /** kindle:embed это номер картинки, kindle:flow - svg в одном из потоков, почти всегда обертка вокруг картинки. */
     private fun embed(src: String, raw: ByteArray, flows: List<IntRange>): String? {
         embedRe.find(src)?.let { return picture(it.groupValues[1].toIntOrNull(32)) }
-        val f = flowRe.find(src)?.groupValues?.get(1)?.toIntOrNull(32)?.let(flows::getOrNull) ?: return null
-        return embedRe.find(String(raw, f.first, minOf(f.last + 1 - f.first, 1 shl 16), Charsets.ISO_8859_1))?.let { picture(it.groupValues[1].toIntOrNull(32)) } ?: ""
+        val k = flowRe.find(src)?.groupValues?.get(1)?.toIntOrNull(32) ?: return null; val f = flows.getOrNull(k) ?: return null
+        return wraps.getOrPut(k) { embedRe.find(String(raw, f.first, minOf(f.last + 1 - f.first, 1 shl 16), Charsets.ISO_8859_1))?.let { picture(it.groupValues[1].toIntOrNull(32)) } ?: "" }
     }
 
     /** Ключ картинки номер [n] (с единицы); "" - такой записи нет, null - запись есть, но это шрифт, звук или видео. */
@@ -233,7 +251,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     private fun huff(): Huff {
         val at = field(112); val n = field(116)
         if (at <= 0 || n < 2 || n > 1024) throw BookError(BookError.Reason.DAMAGED, "HUFF")
-        return Huff((0 until n).map { pdb.read(base + at + it, 1 shl 20) })
+        return Huff.load(pdb, base + at, n)
     }
 
     /** Длина записи без хвостов: в них указатели Kindle и конец буквы, которая начата в этой записи и целиком есть в следующей. */
@@ -270,7 +288,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     }
 
     companion object {
-        private val refRe = Regex("<reference\\b[^>]*>", RegexOption.IGNORE_CASE)
+        private val refRe = Regex("<reference\\b[^<>]*>", RegexOption.IGNORE_CASE)
         private val embedRe = Regex("kindle:embed:([0-9A-Va-v]{1,6})")
         private val flowRe = Regex("kindle:flow:([0-9A-Va-v]{1,6})\\?mime=image/")
         private val posRe = Regex("kindle:pos:fid:([0-9A-Va-v]{1,6}):off:([0-9A-Va-v]{1,10})")
@@ -279,7 +297,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         /** Книга целиком: из комбинированного файла берется KF8, а если она не читается, то mobi6. */
         fun read(pdb: Pdb): HtmlBook {
             val old = MobiPart(pdb, 0); val at = old.kf8?.takeIf { it > 1 && old.version < 8 && pdb.read(it - 1, 8).contentEquals("BOUNDARY".toByteArray()) } ?: return old.convert()
-            val new = try { MobiPart(pdb, at, old.firstImage).convert() } catch (e: BookError) { null } catch (e: IndexOutOfBoundsException) { null }
+            val new = try { MobiPart(pdb, at, old.firstImage).convert() } catch (e: BookError) { null } catch (e: RuntimeException) { null }
             return if (new != null && !new.damaged) new else try { old.convert() } catch (e: BookError) { new ?: throw e }
         }
 

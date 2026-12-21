@@ -179,6 +179,57 @@ class MobiTest {
         assertTrue("Начало" in r.html)
     }
 
+    /** Тысячи тегов, у каждого из которых пары нет или она далеко: проход остается одним. */
+    @Test(timeout = 20_000) fun noRepeatedScan() {
+        fun html(s: String, more: (MobiMake.Part) -> MobiMake.Part = { it }) = MobiMake.read(MobiMake.mobi(more(MobiMake.Part(page("<p>Начало</p>$s<p>Конец</p>").toByteArray(), packed = false)))).html
+        html((0 until 100_000).joinToString("") { "<x$it type=\"pagebreak\">" })
+        html("<svg><title>" + "а</title>".repeat(300_000) + "</svg>")
+        html("<a filepos=5>" + (100..200_000).joinToString("") { "<a filepos=$it></a>" })
+        assertTrue("Конец" in html("<p>5 " + "< ".repeat(500_000)))
+        val r = MobiMake.read(MobiMake.mobi(kf8Text("<img src=\"kindle:flow:0001?mime=image/svg+xml\"/>".repeat(100_000), "x".repeat(65_000)))); assertTrue("Конец" in r.html)
+    }
+    private fun kf8Text(body: String, flow: String): MobiMake.Part { val a = page("<p>Начало</p>$body<p>Конец</p>").toByteArray(); return MobiMake.Part(a + flow.toByteArray(), version = 8, packed = false, flows = listOf(0, a.size)) }
+
+    /** Предел размера считает всю разметку и места ссылок, а не только текст. */
+    @Test(timeout = 20_000) fun htmlLimitCountsMarkup() {
+        val steps = mapOf<String, (HtmlOut, Int) -> Unit>("td" to { o, _ -> o.open("table"); o.open("tr"); o.open("td"); o.close("table") }, "li" to { o, _ -> o.open("li") }, "hr" to { o, _ -> o.hr() }, "id" to { o, i -> o.mark("m$i") },
+            "p" to { o, i -> o.mark("m$i"); o.para("p") }, "alt" to { o, _ -> o.img("k", "а".repeat(5000)) }, "a" to { o, _ -> o.inline("a", " href=\"" + "x".repeat(5000) + "\""); o.text("т"); o.endInline("a") }, "text" to { o, _ -> o.text("слово ".repeat(100_000)) })
+        for ((name, step) in steps) {
+            val o = HtmlOut(0, limit = 100_000); var hit = false
+            try { for (i in 0 until 200_000) step(o, i) } catch (e: HtmlLimit) { hit = true }
+            assertTrue(name, hit); val h = o.finish(); assertTrue("$name ${h.length}", h.length < 150_000)
+        }
+    }
+
+    /** Записи указателя, которые накладываются друг на друга, и куча правил: чтение остается в пределах размера файла. */
+    @Test(timeout = 20_000) fun indexIsBounded() {
+        val rules = (1..1000).fold(ByteArray(0)) { a, _ -> a + byteArrayOf(9, 100, 1, 0) }; val tagx = "TAGX".toByteArray() + u32(12 + rules.size + 4) + u32(1) + rules + byteArrayOf(0, 0, 0, 1)
+        fun rec(next: Int, n: Int, parts: Int) = ("INDX".toByteArray() + ByteArray(188)).also { u32(next).copyInto(it, 20); u32(n).copyInto(it, 24); u32(192).copyInto(it, 4); u32(parts).copyInto(it, 24) }
+        val body = ("INDX".toByteArray() + ByteArray(60_000) { 1 }).also { u32(60_004).copyInto(it, 20); u32(30_000).copyInto(it, 24) } + "IDXT".toByteArray() + ByteArray(60_000) { i -> u16(if (i / 2 % 2 == 0) 200 else 50_000)[i % 2] }
+        val b = PdbMake.pdb("BOOKMOBI", listOf(ByteArray(16), rec(0, 0, 20) + tagx) + List(20) { body })
+        Pdb(PdbMake.file(b)).use { assertTrue(Indx(it, 1).entries.size < 1000) }
+    }
+
+    /** Сумма записей словаря известна до чтения. */
+    @Test fun huffDictionaryBudget() {
+        fun load(sizes: List<Int>) = Pdb(PdbMake.file(PdbMake.pdb("BOOKMOBI", sizes.map { ByteArray(it) }))).use { p -> try { Huff.load(p, 0, sizes.size); "" } catch (e: BookError) { e.detail } }
+        val mb = 1 shl 20
+        assertEquals("HUFF", load(listOf(mb, mb, mb, HUFF_MAX - 3 * mb)))       // помещается, дальше отказ уже по содержимому
+        assertEquals("HUFF размер", load(listOf(mb, mb, mb, HUFF_MAX - 3 * mb + 1)))
+    }
+
+    /** Место чужого указателя за концом текста, перевернутые потоки FDST: книга читается. */
+    @Test fun brokenFlows() {
+        val whole = MobiMake.mobi(kf8()); val at = String(whole, Charsets.ISO_8859_1).indexOf("FDST")
+        for (v in listOf(0, -1, 1, Int.MAX_VALUE)) for (k in 0 until 6) assertTrue("$v $k", "Глава первая" in MobiMake.read(whole.copyOf().also { u32(v).copyInto(it, at + 12 + k * 4) }).html)
+    }
+
+    /** Незакрытая сноска не уводит в себя остаток книги. */
+    @Test fun openFootnoteEnds() {
+        val h = MobiMake.read(MobiMake.mobi(MobiMake.Part(page("<aside epub:type=\"footnote\" id=\"a\"><p>Первая</p><aside epub:type=\"footnote\" id=\"b\"><p>Вторая</p><h1>Глава</h1><p>Текст.</p>").toByteArray(), version = 8))).html
+        assertTrue(h, "<p>Первая</p>\n</aside>" in h); assertTrue(h, "<p>Вторая</p>\n</aside>\n<h1>Глава" in h)
+    }
+
     @Test fun printReplicaIsPdf() = assertEquals(BookError.Reason.UNSUPPORTED, MobiMake.reasonOf(MobiMake.mobi(MobiMake.Part("%MOP\u0000\u0000%PDF-1.4 <p>x</p>".toByteArray(), version = 8))))
 
     /** Файлы tika-*: тестовые книги Apache Tika (Apache License 2.0), tika-parser-miscoffice-module/src/test/resources/test-documents. */
@@ -194,16 +245,18 @@ class MobiTest {
 
     /** Фразы словаря ссылаются друг на друга по кругу и растут вдвое на каждом шаге. */
     @Test(timeout = 20_000) fun huffRecursion() {
-        fun huff(phrases: List<ByteArray>): Boolean {
+        fun huff(phrases: List<ByteArray>, memo: Int = Huff.MEMO): Boolean {
             val h = "HUFF".toByteArray() + u32(24) + u32(24) + u32(24 + 1024) + ByteArray(8) + ByteArray(1024).also { a -> for (i in 0..255) u32((255 shl 8) or 0x80 or 8).copyInto(a, i * 4) } + ByteArray(256)
             var at = phrases.size * 2; val off = phrases.fold(ByteArray(0)) { a, p -> (a + u16(at)).also { at += p.size + 2 } }
             val c = "CDIC".toByteArray() + u32(16) + u32(phrases.size) + u32(8) + off + phrases.fold(ByteArray(0)) { a, p -> a + u16(p.size) + p }
-            val out = Bytes(); return Huff(listOf(h, c)).unpack(byteArrayOf(-1), out).also { assertTrue(out.n < 1 shl 20) }
+            val out = Bytes(); return Huff(listOf(h, c), memo).unpack(byteArrayOf(-1), out).also { assertTrue(out.n < 1 shl 20) }
         }
         fun code(i: Int) = (255 - i).toByte()
+        fun slow(phrases: List<ByteArray>) = huff(phrases, 0)   // без памяти разобранных фраз пустые фразы ветвятся 4 в степени 60
         assertFalse(huff(listOf(byteArrayOf(code(1)), byteArrayOf(code(0)))))
         assertFalse(huff((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1)) } + listOf(byteArrayOf(code(0)))))
-        assertFalse(huff((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1), code(it + 1), code(it + 1)) } + listOf(ByteArray(0))))
+        for (f in listOf({ p: List<ByteArray> -> huff(p) }, ::slow)) assertFalse(f((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1), code(it + 1), code(it + 1)) } + listOf(ByteArray(0))))
+        assertFalse(slow((0 until 20).map { byteArrayOf(code(it + 1), code(it + 1), code(it + 1), code(it + 1)) } + listOf(ByteArray(0))))
     }
 
     /** Скелет файла и куски, которые вставляются внутрь него: файл первый с обложкой, второй с двумя кусками, третий с примечаниями. */

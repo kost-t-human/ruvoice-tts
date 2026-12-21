@@ -53,6 +53,24 @@ class Fb3Test {
         assertTrue("<h2 id=\"s1\">Комментарии</h2>\n<p>Важное.</p>" in body("<section><p>т</p></section><notes show=\"1\"><title><p>Комментарии</p></title><notebody id=\"c1\"><p>Важное.</p></notebody></notes>"))
     }
 
+    /** Потерянный закрывающий тег в сносках и заголовках не уводит за собой остаток книги. */
+    @Test fun brokenNotesDoNotSwallowBook() {
+        val main = "<section><p>Т<note href=\"n1\">1</note><note href=\"n2\">2</note></p></section>"; val one = "<notebody id=\"n1\"><p>Первое.</p>"; val two = "<notebody id=\"n2\"><p>Второе.</p></notebody>"; val next = "<section><title><p>Дальше</p></title><p>Глава цела.</p></section>"
+        for (s in listOf("<notes>$one$two</notes>$next", "<notes>$one</notes>$next", "<notes>$one$next", "<notes>$one</notebody>$next", "<notes><title><p>Примечания</p>$one</notebody>$two</notes>$next")) {
+            val h = body(main + s); assertTrue(h, Regex("<aside id=\"n1\"[^>]*><p>Первое.</p>\n</aside>").containsMatchIn(h)); assertTrue(h, h.endsWith("Дальше</h2>\n<p>Глава цела.</p>\n")); assertFalse(h, "Примечания" in h)
+            if (two in s) assertTrue(h, "<p>Второе.</p>\n</aside>" in h)
+        }
+        val h = body("<section><title><p>Глава</p>" + (1..40).joinToString("") { "<p>Абзац $it.</p>" } + "</section>$next"); assertTrue(h, "<p>Абзац 1.</p>" in h && "Дальше</h2>" in h)
+        assertTrue("<h2>Строка 30</h2>" in body("<section><title>" + (1..40).joinToString("") { "<p>Строка $it</p>" } + "</title><p>Текст.</p></section>"))   // длинный, но целый заголовок
+        val list = body("<section><title><p>Имя</p><ol><title><p>Список</p></title><li>раз</li></ol><p>Хвост</p></title><p>Текст.</p></section>"); assertTrue(list, "<li>раз</li>" in list && "<h2>Хвост</h2>\n<p>Текст.</p>" in list)
+    }
+
+    @Test(timeout = 20_000) fun noRepeatedScan() {
+        val r = read(zip(files("<section><p>Начало</p></section><notes><notebody id=\"n\">" + "<title><p>я</p>".repeat(100_000) + "</title></notebody></notes>"))); assertTrue("Начало" in r.html)
+        val d = files("<section><p>т</p></section>") + ("fb3/description.xml" to ("<fb3-description><title>" + "<main> </main></title><title>".repeat(60_000) + "<main>Имя</main></title></fb3-description>").toByteArray())
+        assertEquals("Имя", read(zip(d)).title)
+    }
+
     @Test fun picturesAndOddNames() {
         val to = "$rel/image"; val svg = "<svg><path/></svg>".toByteArray()
         val f = zip(linkedMapOf(

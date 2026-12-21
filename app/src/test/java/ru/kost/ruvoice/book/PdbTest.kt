@@ -104,6 +104,26 @@ class PdbTest {
         assertEquals(BookError.Reason.EMPTY, reason(PdbMake.file(PdbMake.palmDoc("  \n ".toByteArray(), false))))
     }
 
+    /** Предел размера проверяется до записи: массив не больше предела, и ровно полный текст это еще не порча. */
+    @Test fun textLimit() {
+        val b = Bytes(100_000); b.put(ByteArray(99_999), 0, 99_999); b.put(1); assertFalse(b.full); assertEquals(100_000, b.n)
+        b.put(1); assertTrue(b.full); assertEquals(100_000, b.a.size); b.put(ByteArray(500), 0, 500); assertEquals(100_000, b.n)
+        val c = Bytes(70_000); c.put(ByteArray(80_000), 0, 80_000); assertEquals(70_000, c.n); assertEquals(70_000, c.a.size); assertTrue(c.full)
+        val text = ByteArray(12_288) { 'a'.code.toByte() }
+        fun palm(max: Int) = Pdb(PdbMake.file(PdbMake.palmDoc(text, true))).use { it.text(1, 3, 0, max) { d, o -> palmDoc(d, d.size, o) } }
+        fun zip(max: Int) = Pdb(PdbMake.file(PdbMake.ztxt(text))).use { it.zText(max) }
+        for (read in listOf(::palm, ::zip)) {
+            read(12_288).let { assertEquals(12_288, it.n); assertFalse(it.damaged) }
+            for (max in listOf(12_287, 8192, 8191, 100)) read(max).let { assertEquals(max, it.n); assertTrue(it.damaged) }
+        }
+    }
+
+    /** Пустые строки и строки в одну букву: миллионы строк не превращаются в миллионы объектов. */
+    @Test(timeout = 30_000) fun manyLines() {
+        val r = read(PdbMake.ztxt(("Начало\n" + "\n".repeat(3_000_000) + "Конец").toByteArray())); assertTrue("Конец" in r.html); assertFalse(r.damaged)
+        assertTrue(read(PdbMake.ztxt("a\n".repeat(1_000_000).toByteArray())).damaged)
+    }
+
     /** Испорченная таблица: каждая вторая запись начинается с начала текста. Файл в 300 КБ не должен стать десятками мегабайт. */
     @Test(timeout = 60_000) fun overlappingRecords() {
         for (type in listOf("TEXtREAd", "BOOKMOBI")) {
