@@ -46,43 +46,43 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     val ctx: Context get() = appCtx!!  // null только в unit-тестах, где контекст не нужен
 
+    init {  // один раз здесь, а не в геттерах: их зовет и поток верстки
+        if (!sp.contains("theme") && sp.contains("night"))
+            sp.edit().putString("theme", if (sp.getBoolean("night", false)) ReaderTheme.BLACK.name else ReaderTheme.PAPER.name).remove("night").apply()
+        if (!sp.contains("hyphenation") && sp.contains("hyphenate"))
+            sp.edit().putString("hyphenation", (if (sp.getBoolean("hyphenate", true)) Hyphenation.NORMAL else Hyphenation.NONE).name).remove("hyphenate").apply()
+    }
+
+    private fun getF(k: String, d: Float, lo: Float, hi: Float): Float = sp.getFloat(k, d).let { if (it.isNaN()) d else it.coerceIn(lo, hi) }
+    private fun getI(k: String, d: Int, lo: Int, hi: Int): Int = sp.getInt(k, d).coerceIn(lo, hi)
     private fun putF(k: String, v: Float) = sp.edit().putFloat(k, v).apply()
     private fun putI(k: String, v: Int) = sp.edit().putInt(k, v).apply()
     private fun putB(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
     private inline fun <reified E : Enum<E>> enumOf(k: String, d: E): E = sp.getString(k, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: d
 
-    var fontSizeSp: Float get() = sp.getFloat("fontSizeSp", 20f); set(v) = putF("fontSizeSp", v.coerceIn(12f, 64f))
+    var fontSizeSp: Float get() = getF("fontSizeSp", 20f, 12f, 64f); set(v) = putF("fontSizeSp", v.coerceIn(12f, 64f))
     /** "serif" | "sans" | "mono" | путь к ttf в filesDir/fonts */
     var typeface: String get() = sp.getString("typeface", "serif") ?: "serif"; set(v) { sp.edit().putString("typeface", v).apply() }
-    var lineSpacing: Float get() = sp.getFloat("lineSpacing", 1.15f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
-    var paraSpacingEm: Float get() = sp.getFloat("paraSpacingEm", 0.3f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
+    var lineSpacing: Float get() = getF("lineSpacing", 1.15f, 0.9f, 2f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
+    var paraSpacingEm: Float get() = getF("paraSpacingEm", 0.3f, 0f, 1f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
     /** Боковые поля. */
-    var marginDp: Int get() = sp.getInt("marginDp", 16); set(v) = putI("marginDp", v.coerceIn(0, 64))
-    var marginTopDp: Int get() = sp.getInt("marginTopDp", 16); set(v) = putI("marginTopDp", v.coerceIn(0, 64))
-    var marginBottomDp: Int get() = sp.getInt("marginBottomDp", 16); set(v) = putI("marginBottomDp", v.coerceIn(0, 64))
-    var redLineEm: Float get() = sp.getFloat("redLineEm", 1.5f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
+    var marginDp: Int get() = getI("marginDp", 16, 0, 64); set(v) = putI("marginDp", v.coerceIn(0, 64))
+    var marginTopDp: Int get() = getI("marginTopDp", 16, 0, 64); set(v) = putI("marginTopDp", v.coerceIn(0, 64))
+    var marginBottomDp: Int get() = getI("marginBottomDp", 16, 0, 64); set(v) = putI("marginBottomDp", v.coerceIn(0, 64))
+    var redLineEm: Float get() = getF("redLineEm", 1.5f, 0f, 3f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
     var justify: Boolean get() = sp.getBoolean("justify", true); set(v) = putB("justify", v)
     var bold: Boolean get() = sp.getBoolean("bold", false); set(v) = putB("bold", v)
     /** Не оставлять первую строку абзаца одну внизу страницы и последнюю одну вверху. */
     var widows: Boolean get() = sp.getBoolean("widows", true); set(v) = putB("widows", v)
 
-    /** Старый ключ hyphenate (Boolean): false -> NONE. */
+    /** Старый ключ hyphenate (Boolean) переносится в init: false -> NONE. */
     var hyphenation: Hyphenation
-        get() {
-            if (sp.contains("hyphenation") || !sp.contains("hyphenate")) return enumOf("hyphenation", Hyphenation.NORMAL)
-            return if (sp.getBoolean("hyphenate", true)) Hyphenation.NORMAL else Hyphenation.NONE
-        }
+        get() = enumOf("hyphenation", Hyphenation.NORMAL)
         set(v) { sp.edit().putString("hyphenation", v.name).apply() }
 
-    /** Вместо старого night: true -> BLACK (ключ night переносится при первом чтении). */
+    /** Вместо старого night: true -> BLACK (ключ night переносится в init). */
     var theme: ReaderTheme
-        get() {
-            if (sp.contains("theme")) return enumOf("theme", ReaderTheme.PAPER)
-            if (!sp.contains("night")) return ReaderTheme.PAPER
-            val t = if (sp.getBoolean("night", false)) ReaderTheme.BLACK else ReaderTheme.PAPER
-            sp.edit().putString("theme", t.name).remove("night").apply()
-            return t
-        }
+        get() = enumOf("theme", ReaderTheme.PAPER)
         set(v) { sp.edit().putString("theme", v.name).apply() }
 
     /** Индекс в [HIGHLIGHT_COLORS]. */
@@ -91,7 +91,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение поверх страницы при
      *  минимуме яркости, как в AlReader. */
-    var brightness: Float get() = sp.getFloat("brightness", -1f)
+    var brightness: Float get() = sp.getFloat("brightness", -1f).let { if (it.isNaN()) -1f else if (it <= -1f) -1f else if (it < 0f) it.coerceAtLeast(-0.6f) else it.coerceIn(0.01f, 1f) }
         set(v) = putF("brightness", if (v <= -1f) -1f else if (v < 0f) v.coerceAtLeast(-0.6f) else v.coerceIn(0.01f, 1f))
 
     /** Прозрачность черного слоя поверх страницы, 0 - слоя нет. Полной темноты нет: максимум 200 из 255. */
@@ -106,9 +106,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Левая треть листает вперед, правая назад (для левши). */
     var tapZonesMirrored: Boolean get() = sp.getBoolean("tapZonesMirrored", false); set(v) = putB("tapZonesMirrored", v)
 
-    /** Значения с учетом темы LARGE (28 sp, межстрочный 1.4, жирнее): их берет верстка. */
-    val effFontSizeSp: Float get() = if (theme == ReaderTheme.LARGE) 28f else fontSizeSp
-    val effLineSpacing: Float get() = if (theme == ReaderTheme.LARGE) 1.4f else lineSpacing
+    /** Значения с учетом темы LARGE (не меньше 28 sp и 1.4, жирнее): их берет верстка. */
+    val effFontSizeSp: Float get() = if (theme == ReaderTheme.LARGE) maxOf(fontSizeSp, 28f) else fontSizeSp
+    val effLineSpacing: Float get() = if (theme == ReaderTheme.LARGE) maxOf(lineSpacing, 1.4f) else lineSpacing
     val effBold: Boolean get() = bold || theme == ReaderTheme.LARGE
 
     fun resolveTypeface(): Typeface = when (val t = typeface) {
@@ -118,4 +118,32 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         else -> synchronized(fonts) { fonts.getOrPut(t) { try { Typeface.createFromFile(File(t)) } catch (e: Exception) { Typeface.SERIF } } }
     }
     private companion object { val fonts = HashMap<String, Typeface>() }
+}
+
+/** Цвет метки сноски и контура подсветки: [c] темнеет на светлом фоне и светлеет на темном, пока контраст с [bg] не
+ *  достигнет [min] (4.5; у CONTRAST метки черные, 7). Заливка подсветки остается исходным цветом пресета. */
+fun readableColor(c: Int, bg: Int, min: Double = 4.5): Int {
+    val toward = if (luminance(bg) > 0.5) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    var out = c
+    for (i in 1..20) {
+        if (contrast(out, bg) >= min) return out
+        out = blend(c, toward, i / 20f)
+    }
+    return toward
+}
+
+/** WCAG: чистая арифметика, без android.graphics.Color (в unit-тестах он заглушка). */
+fun luminance(c: Int): Double {
+    fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+    return 0.2126 * ch((c shr 16) and 255) + 0.7152 * ch((c shr 8) and 255) + 0.0722 * ch(c and 255)
+}
+
+fun contrast(a: Int, b: Int): Double {
+    val la = luminance(a); val lb = luminance(b)
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
+
+private fun blend(a: Int, b: Int, t: Float): Int {
+    fun m(sh: Int) = (((a shr sh) and 255) * (1 - t) + ((b shr sh) and 255) * t).toInt()
+    return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
 }

@@ -108,7 +108,8 @@ class PageView(ctx: Context) : View(ctx) {
     private var cutout = Rect()
 
     /** Хозяин передает вырез из onApplyWindowInsets / setOnApplyWindowInsetsListener (API 28+, ниже выреза нет).
-     *  Как и смена полей, вырез применяется только после BookPages.relayout и нового [page]. */
+     *  Как и смена полей, вырез применяется только после BookPages.relayout(textWidth, textHeight): хозяин делает его
+     *  сразу после setCutout и затем берет страницу через pageAt(anchor) и присваивает в [page]. */
     fun setCutout(insets: WindowInsets?) {
         val dc = if (Build.VERSION.SDK_INT >= 28) insets?.displayCutout else null
         setCutout(dc?.safeInsetLeft ?: 0, dc?.safeInsetTop ?: 0, dc?.safeInsetRight ?: 0, dc?.safeInsetBottom ?: 0)
@@ -278,6 +279,9 @@ class PageView(ctx: Context) : View(ctx) {
         sleptRect = RectF(x - 2 * density, top, x + 2 * density, bottom)
     }
 
+    /** Цвет меток сносок и контура: цвет подсветки, доведенный до контраста с фоном (у CONTRAST черный). */
+    private fun mark(t: ReaderTheme): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
+
     /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. */
     private fun accent(t: ReaderTheme): Int {
         val preset = HIGHLIGHT_COLORS[prefs.highlightColor]
@@ -295,6 +299,12 @@ class PageView(ctx: Context) : View(ctx) {
         return accents[i]
     }
 
+    /** Смена системной темы (SYSTEM) и других параметров: картинки страниц записаны со старыми цветами. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        pictures.clear(); accents.fill(0); invalidate()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { pictures.clear(); refresh() }
 
     /** Текст страницы, записанный один раз: смена подсвеченного слова и перелистывание на заготовленную страницу не
@@ -303,7 +313,7 @@ class PageView(ctx: Context) : View(ctx) {
     private val pictures = LinkedHashMap<PicKey, Picture>(4, 0.75f, true)  // порядок доступа: вытесняется давняя
 
     private fun picture(c: ChapterLayout, p: Page, t: ReaderTheme): Picture {
-        val acc = accent(t)
+        val acc = mark(t)
         val text = t.text
         val key = PicKey(c, p, text, acc, width, height)
         pictures[key]?.let { return it }
@@ -335,11 +345,11 @@ class PageView(ctx: Context) : View(ctx) {
             val acc = accent(t)
             if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
                 canvas.drawPicture(picture(c, p, t))
-                fill.style = Paint.Style.STROKE; fill.color = acc
+                fill.style = Paint.Style.STROKE; fill.color = mark(t)
                 fill.strokeWidth = 1.5f * density; canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
                 fill.style = Paint.Style.FILL
-                sleptRect?.let { fill.color = acc; canvas.drawRect(it, fill) }
+                sleptRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
                 fill.style = Paint.Style.STROKE
             } else {
                 fill.style = Paint.Style.FILL

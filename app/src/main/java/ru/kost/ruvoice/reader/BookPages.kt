@@ -169,7 +169,10 @@ class BookPages(
     fun relayout(width: Int, height: Int) {
         this.width = width; this.height = height
         // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы
-        synchronized(layoutsBy) { generation++; pagesBy.clear(); layoutsBy.clear(); focus = chapterOf(anchor) }
+        // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
+        // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута
+        focus = chapterOf(anchor)
+        synchronized(layoutsBy) { pagesBy.clear(); layoutsBy.clear(); generation++ }
         pump()
     }
 }

@@ -162,6 +162,18 @@ class ChapterLayoutDeviceTest {
         assertEquals("заголовок последней строкой страницы", 0, titleAtBottom)
     }
 
+    /** Фоновая верстка после relayout берет новый размер, а не размер конструктора. */
+    @Test fun relayoutUsesNewSize() {
+        val doc = book(1, 12)
+        val bp = pages(doc)
+        try {
+            val big = awaitPage(bp, 0)
+            bp.relayout(600, 300)
+            val small = awaitPage(bp, 0)
+            assertTrue("страница не стала короче: $big -> $small", small.endOffset < big.endOffset)
+        } finally { bp.close() }
+    }
+
     @Test fun hyphenationNoneNoHyphens() {
         prefs.hyphenation = Hyphenation.NONE; prefs.justify = false
         val word = "достопримечательностями"

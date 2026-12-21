@@ -112,4 +112,25 @@ class ReadingPrefsTest {
         assertTrue(ReaderTheme.BLACK.dark && !ReaderTheme.WHITE.dark)
         assertEquals(5, HIGHLIGHT_COLORS.size)
     }
+
+    @Test fun markColorsReadableOnEveryTheme() {
+        for (t in ReaderTheme.values()) for (h in 1 until HIGHLIGHT_COLORS.size) {
+            val min = if (t.outline) 7.0 else 4.5
+            val c = if (t.outline) t.accent else readableColor(HIGHLIGHT_COLORS[h], t.bg)
+            val ratio = contrast(c, t.bg)
+            assertTrue("$t пресет $h: контраст $ratio", ratio >= min)
+        }
+    }
+
+    @Test fun gettersClampOldValues() {
+        val p = prefs(mapOf("fontSizeSp" to 5f, "lineSpacing" to Float.NaN, "marginDp" to 500, "brightness" to Float.NaN, "redLineEm" to 9f))
+        assertEquals(12f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(64, p.marginDp)
+        assertEquals(-1f, p.brightness); assertEquals(3f, p.redLineEm)
+        assertEquals(-0.6f, prefs(mapOf("brightness" to -0.9f)).brightness)
+    }
+
+    @Test fun largeKeepsBiggerUserChoice() {
+        val p = prefs(mapOf("theme" to "LARGE", "fontSizeSp" to 40f, "lineSpacing" to 1.8f))
+        assertEquals(40f, p.effFontSizeSp); assertEquals(1.8f, p.effLineSpacing)
+    }
 }
