@@ -177,7 +177,7 @@ internal class Odt(file: File) : HtmlConverter {
 
         override fun text(s: String) {
             val d = desc
-            if (d != null) { if (d.length < 2000) d.append(cut(s, 2000)) } else if (body) say(s)
+            if (d != null) { if (d.length < 8000) d.append(cut(s, 8000)) } else if (body) say(s)
         }
     }
     private companion object {

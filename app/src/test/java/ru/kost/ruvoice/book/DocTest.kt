@@ -136,6 +136,25 @@ class DocTest {
         assertEquals("<p>До <img src=\"doc/w$at\"/> после</p>\n<p>Рис. 1</p>", html(file(box(0xF003, sp(2000, 0x201), sp(2000, 0x201), sp(2001, 0xA02, pib = 1), sp(2002, 0xA02)))))
     }
 
+    /** Описание группы звучит один раз, у первой картинки, и вместе с ее собственным; имя файла вместо описания ему не мешает. */
+    @Test fun groupDescription() {
+        val main = "До \u0008 после\r"; val at = tailAt(main.length); val img = "<img src=\"doc/w$at\""
+        fun read(vararg s: ByteArray) = html(doc(main, tail = blip, table = mapOf(0x1DA to spa(3, 2000), 0x22A to art(at, box(0xF003, *s)))))
+        val group = sp(2000, 0x201, alt = "Схема")
+        // Первая картинка лежит во вложенной группе: вторая описание не повторяет.
+        assertEquals("<p>До $img alt=\"Схема\"/>$img/> после</p>", read(group, box(0xF003, sp(2005, 0x203), sp(2001, 0xA02, pib = 1)), sp(2002, 0xA02, pib = 1)))
+        assertEquals("<p>До $img alt=\"Схема. Лодка\"/>$img alt=\"Парус\"/> после</p>", read(group, sp(2001, 0xA02, pib = 1, alt = "Лодка"), sp(2002, 0xA02, pib = 1, alt = "Парус")))
+        assertEquals("<p>До $img alt=\"Схема\"/> после</p>", read(group, sp(2001, 0xA02, pib = 1, alt = "C:\\a.png")))
+        assertEquals("<p>До $img alt=\"Схема порта. Лодка\"/> после</p>", read(sp(2000, 0x201, alt = "Схема порта."), sp(2001, 0xA02, pib = 1, alt = "Лодка")))
+    }
+
+    /** Группы цепочкой: каждая держит следующую. Глубина рекурсии ограничена, последняя картинка все равно читается. */
+    @Test(timeout = 60_000) fun chainOfGroups() {
+        val main = "До \u0008 после\r"; val at = tailAt(main.length); val n = 40_000
+        val chain = Bytes(); for (i in 0 until n) chain.raw(box(0xF003, sp(5000 + i, 0x201), sp(5001 + i, 0x201, pib = if (i == n - 1) 1 else 0)))
+        assertEquals("<p>До  после</p>\n<p><img src=\"doc/w$at\"/></p>", html(doc(main, tail = blip, table = mapOf(0x1DA to spa(3, 5000), 0x22A to art(at, chain.get())))))
+    }
+
     /** F3: на фигуру никто не указывает - текст и картинка идут в конце; удаленная фигура и картинка колонтитула не читаются. */
     @Test fun lostShapesAtTheEnd() {
         val main = "До\r"; val boxes = "Надпись\r"; val at = tailAt(main.length + boxes.length)

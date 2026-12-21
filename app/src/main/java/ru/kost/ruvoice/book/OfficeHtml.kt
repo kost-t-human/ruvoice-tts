@@ -49,7 +49,19 @@ internal class HtmlWriter(private val budget: Budget) {
     companion object {
         const val BOLD = 1; const val ITALIC = 2; const val SUP = 4; const val SUB = 8
         private const val HEAD = "<html><body>"
-        private const val LABEL = 200; private const val ALT = 500
+        private const val LABEL = 200; private const val NAME = 500
+        /** Описание картинки слышит слепой, поэтому запас большой, а режется оно по границе слова. */
+        private const val ALT = 2000
+        /** Описание, какое его стоит читать. null - нет его или это имя файла, номер, приписка редактора; "" - украшение. */
+        fun altText(s: String?): String? {
+            if (s.isNullOrEmpty()) return s
+            // Приписка редактора стоит в конце, поэтому сначала снимается она, потом режется длина.
+            val a = cut(s, ALT * 4).replace(autoAlt, "").trim()
+            if (a.isEmpty() || fileAlt.matches(a) || stubAlt.matches(a)) return null
+            if (a.length <= ALT) return a
+            val c = cut(a, ALT); val end = if (a[c.length].isWhitespace()) -1 else c.indexOfLast { it.isWhitespace() }
+            return (if (end > 0) c.substring(0, end) else c).trim()
+        }
         /** Место абзаца в памяти, пока он ждет в ячейке, сноске или надписи. */
         private const val BLOCK = 40
         private const val CELL_TEXT = 400
@@ -85,7 +97,7 @@ internal class HtmlWriter(private val budget: Budget) {
     /** Мягкий перенос и невидимые знаки выбрасываются, неразрывный дефис становится обычным. */
     fun text(s: String, style: Int = 0) {
         val f = f; budget.mem(s.length)
-        if (style != f.style && s.isNotBlank()) { budget.mem(20); restyle(style) }
+        if (style != f.style && s.isNotBlank()) { budget.mem(styles.sumOf { (bit, tag) -> if (style and bit != 0) tag.length * 2 + 5 else 0 }); restyle(style) }
         for (c in s) when {
             c == '&' -> { budget.mem(4); f.cur.append("&amp;"); f.len++ }
             c == '<' -> { budget.mem(3); f.cur.append("&lt;"); f.len++ }
@@ -113,11 +125,10 @@ internal class HtmlWriter(private val budget: Budget) {
 
     /** key "" - картинка есть, показать нечего. alt null - описания нет, "" - украшение. */
     fun img(key: String, alt: String?) {
-        // Приписка редактора стоит в конце, поэтому сначала снимается она, потом режется длина.
-        val a = alt?.let { cut(cut(it, ALT * 4).replace(autoAlt, "").trim(), ALT) }
+        val a = altText(alt)
         budget.mem(30 + key.length + (a?.length ?: 0)); restyle(0); f.objs++
         f.cur.append("<img src=\"").append(attr(key)).append('"')
-        if (a != null && (alt == "" || a.isNotEmpty() && !fileAlt.matches(a) && !stubAlt.matches(a))) f.cur.append(" alt=\"").append(attr(a)).append('"')
+        if (a != null) f.cur.append(" alt=\"").append(attr(a)).append('"')
         f.cur.append("/>")
     }
 
@@ -211,7 +222,7 @@ internal class HtmlWriter(private val budget: Budget) {
         list(false)
         if (out.length == HEAD.length) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         for ((key, id) in noteIds) out.append("<aside epub:type=\"footnote\" id=\"").append(id).append("\">").append(noteHtml[key] ?: "").append("</aside>\n")
-        return HtmlBook(out.append("</body></html>").toString(), cut(title.trim(), ALT), cut(author.trim(), ALT), cut(lang.trim(), 20).substringBefore('-').lowercase(), damaged = damaged)
+        return HtmlBook(out.append("</body></html>").toString(), cut(title.trim(), NAME), cut(author.trim(), NAME), cut(lang.trim(), 20).substringBefore('-').lowercase(), damaged = damaged)
     }
 
     private fun push(k: Kind, key: String = "") { if (flows.size > 200) throw OfficeLimit(); flows += Flow(k, key) }

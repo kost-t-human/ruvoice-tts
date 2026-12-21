@@ -328,7 +328,7 @@ internal class Doc(private val file: File) : HtmlConverter {
                     val o = at + k * 6; if (o + 6 > at + n) break
                     val op = le(b, o, 2); val value = le(b, o + 2, 4)
                     if (op and 0x8000 != 0) {
-                        if (op and 0x3FFF == 0x381 && value > 0 && extra + value <= at + n) alt = String(b, extra.toInt(), minOf(value, 4000), Charsets.UTF_16LE).trimEnd('\u0000').ifBlank { null }
+                        if (op and 0x3FFF == 0x381 && value > 0 && extra + value <= at + n) alt = String(b, extra.toInt(), minOf(value, 16000), Charsets.UTF_16LE).trimEnd('\u0000').ifBlank { null }
                         extra += maxOf(0, value)
                     } else if (op and 0x3FFF == 0x104) pib = value
                     else if (op and 0x3FFF == 0x3BF) hidden = value and 0x20002 == 0x20002
@@ -411,21 +411,24 @@ internal class Doc(private val file: File) : HtmlConverter {
         out.noteRef(key, end, label); out.noteStart(key); walk(r.from, r.to); out.noteEnd(); level = lv
     }
 
-    /** Фигура или группа со всеми частями. show = false - якорь скрыт, фигура только отмечается. false - нет ни картинки, ни текста. */
-    private fun floating(id: Int, show: Boolean = true): Boolean {
-        if (!met.add(id)) return false
+    /** Фигура или группа со всеми частями. show = false - якорь скрыт, фигура только отмечается. false - нет ни картинки, ни текста.
+     *  Слишком глубокая часть остается неотмеченной, ее дочитает [leftovers]. */
+    private fun floating(id: Int, show: Boolean = true, deep: Int = 0): Boolean {
+        if (deep > 50 || !met.add(id)) return false
         val s = shapes[id]; val see = show && s?.hidden != true; var any = false
-        if (s != null && s.hasPic) { any = true; if (see) { out.img(s.pic ?: "", s.alt ?: groupAlt); groupAlt = null } }
+        if (s != null && s.hasPic) { any = true; if (see) { out.img(s.pic ?: "", withGroup(s.alt)); groupAlt = null } }
         boxes[id]?.let { any = true; if (see) { val lv = level; out.boxStart(); walk(it.from, it.to); out.boxEnd(); level = lv } }
         kids[id]?.let { parts ->
-            // Описание группы достается ее первой картинке без своего.
-            val was = groupAlt; groupAlt = s?.alt ?: was
-            for (k in parts) if (floating(k, see)) any = true
-            groupAlt = was
+            // Описание группы звучит один раз: у ее первой картинки, перед собственным описанием той.
+            val was = groupAlt; groupAlt = withGroup(s?.alt)
+            for (k in parts) if (floating(k, see, deep + 1)) any = true
+            if (groupAlt != null) groupAlt = was
         }
         return any
     }
     private var groupAlt: String? = null
+    private fun withGroup(own: String?): String? = listOf(groupAlt, own).mapNotNull { HtmlWriter.altText(it)?.ifEmpty { null } }.distinct()
+        .reduceOrNull { a, b -> if (a.last() in ".!?") "$a $b" else "$a. $b" }
 
     /** Фигуры, на которые текст так и не указал (сломан якорь или связь с группой): лучше прочитать их в конце, чем потерять. */
     private fun leftovers() {

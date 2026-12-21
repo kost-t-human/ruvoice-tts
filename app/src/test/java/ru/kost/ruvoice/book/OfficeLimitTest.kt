@@ -57,9 +57,31 @@ class OfficeLimitTest {
         val rels: OutputStream.() -> Unit = { put("<Relationships><Relationship Id=\"r1\" Type=\"x/image\" Target=\"media/a.png\"/><Relationship Id=\"r2\" Type=\"x/image\" Target=\"media/"); many("%", 1_000_000); put(".png\"/></Relationships>") }
         fun pics(id: String, alt: OutputStream.() -> Unit): OutputStream.() -> Unit = { put("<w:p><w:r><w:drawing><wp:docPr/><pic:cNvPr descr=\""); alt(); put("\"/>"); many("<a:blip r:embed=\"$id\"/>", 3000); put("</w:drawing></w:r></w:p>") }
         val a = zip("word/_rels/document.xml.rels" to rels, document { pics("r1") { many("вид ", 250_000) }() })
-        Docx(a).use { val b = it.convert(); assertEquals(3001, b.html.split("<img src=\"word/media/a.png\" alt=\"вид").size); assertTrue("${b.html.length}", b.html.length < 3_000_000) }
+        Docx(a).use { val b = it.convert(); assertEquals(3001, b.html.split("<img src=\"word/media/a.png\" alt=\"вид").size); assertTrue("${b.html.length}", b.html.length < 7_000_000) }
         val k = zip("word/_rels/document.xml.rels" to rels, document(pics("r2") { put("вид") }))
         Docx(k).use { val b = it.convert(); assertEquals(3001, b.html.split("<img src=\"\" alt=\"вид\"").size) }
+    }
+
+    /** Описание в 800 знаков звучит целиком во всех форматах, слишком длинное кончается целым словом. */
+    @Test fun longAltIsNotTorn() {
+        val alt = "Парусная лодка у берега. ".repeat(32).trim(); assertEquals(799, alt.length)
+        fun shown(c: HtmlConverter) = c.use { Regex("alt=\"([^\"]*)\"").find(it.convert().html)?.groupValues?.get(1) }
+        fun docx(a: String) = shown(Docx(zip(document { put("<w:p><w:r><w:drawing><wp:docPr descr=\"$a\"/><a:blip/></w:drawing></w:r></w:p>") })))
+        fun odt(a: String) = shown(Odt(zip("content.xml" to { put("<o:d xmlns:o=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:t=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:s=\"urn:x:svg-compatible:1.0\"><o:text><t:p>а<t:frame><t:image/><s:desc>$a</s:desc></t:frame></t:p></o:text></o:d>") })))
+        fun rtf(a: String) = shown(Rtf(tmp("rtf").also { it.writeText("{\\rtf1\\ansicpg65001 {\\pict{\\*\\picprop{\\sp{\\sn wzDescription}{\\sv $a}}}\\pngblip 00}\\par}") }))
+        for (f in listOf(::docx, ::odt, ::rtf)) {
+            assertEquals(alt, f(alt))
+            val long = f(alt + " $alt".repeat(4))!!
+            assertTrue("${long.length}", long.length in 1950..2000); assertTrue(long.takeLast(30), long.substringAfterLast(' ') in setOf("Парусная", "лодка", "у", "берега."))
+        }
+        assertEquals(2000, docx("я".repeat(5000))!!.length)   // одно слово без пробелов
+    }
+
+    /** Теги выделения списываются по настоящей длине. */
+    @Test fun styleTagsAreCounted() {
+        val out = HtmlWriter(Budget(1000)); val both = HtmlWriter.BOLD or HtmlWriter.ITALIC; var n = 0
+        try { while (n < 1000) { out.text("а", both or if (n % 2 == 0) HtmlWriter.SUP else HtmlWriter.SUB); n++ } } catch (e: OfficeLimit) {}
+        assertEquals(1000 / 38, n)   // знак, strong 17, em 9, sup или sub 11
     }
 
     /** Много мелких записей в стилях: память уходит до первого слова книги. */
