@@ -658,4 +658,20 @@
     <string name="reader_read_from_here">Read from here</string>
     <string name="reader_pronounce">Pronunciation</string>
     <string name="reader_note">Footnote %s</string>
+    <string name="reader_theme_white">White</string>
+    <string name="reader_theme_paper">Paper</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_gray">Gray</string>
+    <string name="reader_theme_black">Black</string>
+    <string name="reader_theme_system">Follow system</string>
+    <string name="reader_theme_large">Large</string>
+    <string name="reader_theme_contrast">High contrast</string>
+    <string name="reader_hl_theme">Theme default</string>
+    <string name="reader_hl_amber">Amber</string>
+    <string name="reader_hl_green">Green</string>
+    <string name="reader_hl_blue">Blue</string>
+    <string name="reader_hl_red">Red</string>
+    <string name="reader_hyph_none">No hyphenation</string>
+    <string name="reader_hyph_normal">Hyphenation</string>
+    <string name="reader_hyph_full">More hyphenation</string>
 </resources>

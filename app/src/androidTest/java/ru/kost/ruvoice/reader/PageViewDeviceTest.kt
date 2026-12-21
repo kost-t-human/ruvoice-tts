@@ -122,7 +122,7 @@ class PageViewDeviceTest {
 
     @Test fun hyphenatedWordAcrossPages() {
         assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
-        prefs.hyphenate = true; prefs.justify = false
+        prefs.hyphenation = Hyphenation.NORMAL; prefs.justify = false
         val text = List(80) { "достопримечательностями" }.joinToString(" ")
         val doc = book(ParaKind.TEXT to text)
         var line = -1
@@ -228,6 +228,125 @@ class PageViewDeviceTest {
             main { pv.highlight(null, ps[1].start..ps[1].start) }
             val r = android.graphics.RectF(); main { pv.wordPath.computeBounds(r, true) }
             assertTrue("картинка не подсвечена: $r vs $img", r.height() > 0 && r.top >= img.top - 1 && r.bottom <= img.bottom + 1)
+        }
+    }
+
+    private val saga = List(3) { List(30) { long }.joinToString(" ") }
+
+    private fun draw(pv: PageView): android.graphics.Bitmap = main {
+        android.graphics.Bitmap.createBitmap(pv.width, pv.height, android.graphics.Bitmap.Config.ARGB_8888).also { pv.draw(android.graphics.Canvas(it)) }
+    }
+
+    private fun relayout(pv: PageView, bp: BookPages, anchor: Int): Page {
+        main { bp.anchor = anchor; bp.relayout(pv.textWidth, pv.textHeight) }
+        val p = awaitPage(bp, anchor)
+        main { pv.page = p }
+        return p
+    }
+
+    @Test fun themeChangeKeepsAnchor() {
+        val doc = book(*saga.map { ParaKind.TEXT to it }.toTypedArray())
+        withView(doc) { pv, bp ->
+            val mid = doc.length / 2
+            val before = relayout(pv, bp, mid)
+            assertTrue(mid in before.startOffset until before.endOffset)
+            prefs.theme = ReaderTheme.BLACK
+            assertEquals(ReaderTheme.BLACK.bg, draw(pv).getPixel(1, 1))
+            prefs.theme = ReaderTheme.LARGE  // другой размер и межстрочный: страницы другие
+            val after = relayout(pv, bp, mid)
+            assertTrue("якорь $mid вне страницы $after", mid in after.startOffset until after.endOffset)
+            assertTrue("страница не изменилась", after.endOffset - after.startOffset < before.endOffset - before.startOffset)
+            assertEquals(ReaderTheme.LARGE.bg, draw(pv).getPixel(1, 1))
+        }
+    }
+
+    @Test fun themeColorChangeDropsPictureCache() {
+        withView(book(ParaKind.TEXT to long)) { pv, _ ->
+            prefs.theme = ReaderTheme.WHITE
+            val a = draw(pv); prefs.theme = ReaderTheme.BLACK; val b = draw(pv)
+            fun dark(bm: android.graphics.Bitmap) = (0 until bm.height step 3).sumOf { y -> (0 until bm.width step 3).count { x -> bm.getPixel(x, y) == 0xFFC8C8C8.toInt() } }
+            val na = dark(a); val nb = dark(b)
+            assertTrue("ночной текст не перерисован: $na против $nb", nb > 50 && nb > 5 * na)
+        }
+    }
+
+    @Test fun marginsChangeRelayout() {
+        val doc = book(*saga.map { ParaKind.TEXT to it }.toTypedArray())
+        withView(doc) { pv, bp ->
+            val mid = doc.length / 2
+            val h0 = main { pv.textHeight }
+            val first = relayout(pv, bp, 0)
+            prefs.marginTopDp = 64; prefs.marginBottomDp = 64
+            assertTrue(main { pv.textHeight } < h0)
+            assertEquals(prefs.marginTopDp * ctx.resources.displayMetrics.density, main { pv.textTop }.toFloat(), 1f)
+            val firstAfter = relayout(pv, bp, 0)
+            assertTrue("страница не стала короче: $first -> $firstAfter", firstAfter.endOffset < first.endOffset)
+            val after = relayout(pv, bp, mid)
+            assertTrue("якорь вне страницы", mid in after.startOffset until after.endOffset)
+        }
+    }
+
+    @Test fun cutoutShiftsText() {
+        withView(book(ParaKind.TEXT to long)) { pv, _ ->
+            val l0 = main { pv.textLeft }; val t0 = main { pv.textTop }; val w0 = main { pv.textWidth }; val h0 = main { pv.textHeight }
+            main { pv.setCutout(10, 20, 30, 40) }
+            assertEquals(l0 + 10, main { pv.textLeft }); assertEquals(t0 + 20, main { pv.textTop })
+            assertEquals(w0 - 40, main { pv.textWidth }); assertEquals(h0 - 60, main { pv.textHeight })
+            main { pv.setCutout(null) }
+            assertEquals(w0, main { pv.textWidth })
+        }
+    }
+
+    @Test fun tapZonesMirroredSwapsPrevNext() {
+        withView(book(ParaKind.TEXT to long)) { pv, _ ->
+            val zones = ArrayList<Zone>()
+            main { pv.onZone = { zones += it } }
+            val y = pv.height / 2f; val l = pv.width * 0.1f; val r = pv.width * 0.9f
+            tap(pv, l, y); tap(pv, r, y)
+            assertEquals(listOf(Zone.PREV, Zone.NEXT), zones)
+            prefs.tapZonesMirrored = true; zones.clear()
+            tap(pv, l, y); tap(pv, r, y); tap(pv, pv.width / 2f, y)
+            assertEquals(listOf(Zone.NEXT, Zone.PREV, Zone.CENTER), zones)
+        }
+    }
+
+    @Test fun contrastThemeOutlineHighlight() {
+        val doc = book(ParaKind.TEXT to long)
+        withView(doc) { pv, _ ->
+            main { pv.highlight(0..20, 5..10) }
+            draw(pv)
+            assertEquals(android.graphics.Paint.Style.FILL, main { pv.fill.style })
+            prefs.theme = ReaderTheme.CONTRAST
+            val bmp = draw(pv)
+            assertEquals(android.graphics.Paint.Style.STROKE, main { pv.fill.style })
+            assertEquals(0xFF000000.toInt(), main { pv.fill.color })
+            val grays = (0 until bmp.height step 2).sumOf { y -> (0 until bmp.width step 2).count { x ->
+                val c = bmp.getPixel(x, y); val r = android.graphics.Color.red(c); r in 60..200 && r == android.graphics.Color.green(c) && r == android.graphics.Color.blue(c) } }
+            Log.i("PageViewTest", "серых пикселей в контрасте (сглаживание краев): $grays")
+        }
+    }
+
+    @Test fun dimBelowMinimumDrawsOverlay() {
+        withView(book(ParaKind.TEXT to long)) { pv, _ ->
+            prefs.theme = ReaderTheme.WHITE
+            val plain = android.graphics.Color.red(draw(pv).getPixel(1, 1))
+            prefs.brightness = -0.3f
+            val dim = android.graphics.Color.red(draw(pv).getPixel(1, 1))
+            prefs.brightness = -0.6f
+            val dimmest = android.graphics.Color.red(draw(pv).getPixel(1, 1))
+            assertEquals(255, plain)
+            assertTrue("слой не нарисован: $dim", dim < plain - 40)
+            assertTrue("минимум не темнее: $dimmest vs $dim", dimmest < dim)
+            assertTrue("полная темнота: $dimmest", dimmest > 20)
+            prefs.brightness = 0.5f
+            assertEquals(255, android.graphics.Color.red(draw(pv).getPixel(1, 1)))
+        }
+    }
+
+    @Test fun talkBackTextHasNoNbsp() {
+        withView(book(ParaKind.TEXT to "Я и ты — вместе с ним.")) { pv, _ ->
+            assertFalse(node(pv, 0).text.toString().contains('\u00A0'))
+            assertEquals("Я и ты — вместе с ним.", node(pv, 0).text.toString())
         }
     }
 

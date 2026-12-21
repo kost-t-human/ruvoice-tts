@@ -66,7 +66,8 @@ class BookPages(
         if (!screenOn) return@Runnable
         val gen = generation
         val (c, layoutOnly) = nextWork() ?: return@Runnable
-        val w = width; val h = height
+        // this.: в инициализаторе свойства голое width - параметр конструктора (первоначальный размер), relayout его не меняет
+        val w = this.width; val h = this.height
         val cl = ChapterLayout(c, doc, w, paint, prefs)
         val pg = if (layoutOnly) null else cl.pages(h)
         var ok = false

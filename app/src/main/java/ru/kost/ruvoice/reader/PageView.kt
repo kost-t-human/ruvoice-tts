@@ -10,12 +10,14 @@ import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import androidx.annotation.VisibleForTesting
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -72,8 +74,12 @@ class PageView(ctx: Context) : View(ctx) {
     fun prepare(p: Page) {
         if (width == 0) return
         val c = book?.layoutIfReady(p) ?: return
-        picture(c, p, prefs.night)
+        picture(c, p, theme())
     }
+
+    private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    /** Тема с учетом "как в системе". */
+    private fun theme() = prefs.theme.resolve(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
     /** Долгое нажатие по тексту и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
@@ -98,12 +104,32 @@ class PageView(ctx: Context) : View(ctx) {
     private var sleptRect: RectF? = null
 
     private val density = resources.displayMetrics.density
-    /** Поле текста = prefs.marginDp со всех сторон. Новое поле применяется только после BookPages.relayout по новым
-     *  textWidth x textHeight и нового [page]: Page от старой верстки по ширине не совпадет. */
-    val textLeft: Int get() = (prefs.marginDp * density).roundToInt()
-    val textTop: Int get() = textLeft
-    val textWidth: Int get() = (width - 2 * textLeft).coerceAtLeast(1)
-    val textHeight: Int get() = (height - 2 * textTop).coerceAtLeast(1)
+    /** Вырез экрана в px (слева, сверху, справа, снизу), прибавляется к полям. */
+    private var cutout = Rect()
+
+    /** Хозяин передает вырез из onApplyWindowInsets / setOnApplyWindowInsetsListener (API 28+, ниже выреза нет).
+     *  Как и смена полей, вырез применяется только после BookPages.relayout и нового [page]. */
+    fun setCutout(insets: WindowInsets?) {
+        val dc = if (Build.VERSION.SDK_INT >= 28) insets?.displayCutout else null
+        setCutout(dc?.safeInsetLeft ?: 0, dc?.safeInsetTop ?: 0, dc?.safeInsetRight ?: 0, dc?.safeInsetBottom ?: 0)
+    }
+
+    fun setCutout(left: Int, top: Int, right: Int, bottom: Int) {
+        val r = Rect(left, top, right, bottom)
+        if (r == cutout) return
+        cutout = r
+        pictures.clear(); refresh(moveFocus = false)
+    }
+
+    /** Поля текста: боковые marginDp, сверху marginTopDp, снизу marginBottomDp, плюс вырез. Новое поле применяется
+     *  только после BookPages.relayout по новым textWidth x textHeight и нового [page]: Page от старой верстки по
+     *  ширине не совпадет. */
+    val textLeft: Int get() = (prefs.marginDp * density).roundToInt() + cutout.left
+    val textRight: Int get() = (prefs.marginDp * density).roundToInt() + cutout.right
+    val textTop: Int get() = (prefs.marginTopDp * density).roundToInt() + cutout.top
+    val textBottom: Int get() = (prefs.marginBottomDp * density).roundToInt() + cutout.bottom
+    val textWidth: Int get() = (width - textLeft - textRight).coerceAtLeast(1)
+    val textHeight: Int get() = (height - textTop - textBottom).coerceAtLeast(1)
 
     /** Строки абзаца [l0, l1) на странице: top/bottom в координатах View, origin - y верха layout абзаца. */
     private class Seg(val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
@@ -112,7 +138,8 @@ class PageView(ctx: Context) : View(ctx) {
     private var segs = emptyList<Seg>()
     private var nodes = emptyList<Node>()
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Краска подсветки: заливка, у темы с контуром (CONTRAST) STROKE. */
+    @VisibleForTesting internal val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val accents = IntArray(2)
 
     private val a11y = Helper()
@@ -197,9 +224,9 @@ class PageView(ctx: Context) : View(ctx) {
     private fun nodesOf(c: ChapterLayout, s: Seg): List<Node> {
         val l = c.layouts[s.para]
         val (a, b) = c.lineRange(s)
-        val text = l.text.subSequence(a, b).toString().trim()
+        val text = l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ
         if (text.isEmpty()) return emptyList()
-        val out = arrayListOf(Node(s, null, RectF(textLeft.toFloat(), s.top, (width - textLeft).toFloat(), s.bottom), text, c.modelOffset(s.para, a)))
+        val out = arrayListOf(Node(s, null, RectF(textLeft.toFloat(), s.top, (width - textRight).toFloat(), s.bottom), text, c.modelOffset(s.para, a)))
         val para = c.paras[s.para]
         if (para.kind == ParaKind.IMAGE) return out
         val min = 48 * density
@@ -251,7 +278,12 @@ class PageView(ctx: Context) : View(ctx) {
         sleptRect = RectF(x - 2 * density, top, x + 2 * density, bottom)
     }
 
-    private fun accent(night: Boolean): Int {
+    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. */
+    private fun accent(t: ReaderTheme): Int {
+        val preset = HIGHLIGHT_COLORS[prefs.highlightColor]
+        if (preset != 0) return preset
+        if (t.accent != 0) return t.accent
+        val night = t.dark
         val i = if (night) 1 else 0
         if (accents[i] == 0) {
             val conf = Configuration(resources.configuration)
@@ -266,17 +298,17 @@ class PageView(ctx: Context) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { pictures.clear(); refresh() }
 
     /** Текст страницы, записанный один раз: смена подсвеченного слова и перелистывание на заготовленную страницу не
-     *  формируют глифы заново. Ключ: layout главы (новый после relayout), страница, ночь, размер. */
-    private data class PicKey(val c: ChapterLayout, val p: Page, val night: Boolean, val w: Int, val h: Int)
+     *  формируют глифы заново. Ключ: layout главы (новый после relayout), страница, цвета текста и меток сносок (смена темы или цвета подсветки), размер. */
+    private data class PicKey(val c: ChapterLayout, val p: Page, val text: Int, val acc: Int, val w: Int, val h: Int)
     private val pictures = LinkedHashMap<PicKey, Picture>(4, 0.75f, true)  // порядок доступа: вытесняется давняя
 
-    private fun picture(c: ChapterLayout, p: Page, night: Boolean): Picture {
-        val key = PicKey(c, p, night, width, height)
+    private fun picture(c: ChapterLayout, p: Page, t: ReaderTheme): Picture {
+        val acc = accent(t)
+        val text = t.text
+        val key = PicKey(c, p, text, acc, width, height)
         pictures[key]?.let { return it }
         val pic = Picture()
         val canvas = pic.beginRecording(width, height)
-        val acc = accent(night)
-        val text = if (night) 0xFFC8C8C8.toInt() else 0xFF1B1B1B.toInt()
         for (s in if (p == page && c === chapterLayout) segs else segsOf(c, p)) {
             val l = c.layouts[s.para]
             l.paint.color = text; l.paint.linkColor = acc
@@ -295,26 +327,40 @@ class PageView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
-        val night = prefs.night
-        canvas.drawColor(if (night) 0xFF121212.toInt() else 0xFFFAF7F0.toInt())
+        val t = theme()
+        canvas.drawColor(t.bg)
         val c = chapterLayout
         val p = page
         if (c != null && p != null) {
-            val acc = accent(night)
-            fill.color = ColorUtils.setAlphaComponent(acc, 38); canvas.drawPath(sentencePath, fill)   // 15 %
-            fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
-            canvas.drawPicture(picture(c, p, night))
-            sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
+            val acc = accent(t)
+            if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
+                canvas.drawPicture(picture(c, p, t))
+                fill.style = Paint.Style.STROKE; fill.color = acc
+                fill.strokeWidth = 1.5f * density; canvas.drawPath(sentencePath, fill)
+                fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
+                fill.style = Paint.Style.FILL
+                sleptRect?.let { fill.color = acc; canvas.drawRect(it, fill) }
+                fill.style = Paint.Style.STROKE
+            } else {
+                fill.style = Paint.Style.FILL
+                fill.color = ColorUtils.setAlphaComponent(acc, 38); canvas.drawPath(sentencePath, fill)   // 15 %
+                fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
+                canvas.drawPicture(picture(c, p, t))
+                sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
+            }
         }
+        val dim = prefs.dimAlpha()  // яркость ниже минимума окна: черный слой поверх страницы
+        if (dim > 0) canvas.drawColor(Color.argb(dim, 0, 0, 0))
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
     }
 
     private fun tap(x: Float, y: Float) {
         nodes.firstOrNull { it.note != null && it.bounds.contains(x, y) }?.let { onNote?.invoke(it.note!!.id); return }
+        val m = prefs.tapZonesMirrored
         when {
-            x < width / 3f -> onZone?.invoke(Zone.PREV)
-            x > width * 2 / 3f -> onZone?.invoke(Zone.NEXT)
+            x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
+            x > width * 2 / 3f -> onZone?.invoke(if (m) Zone.PREV else Zone.NEXT)
             else -> performClick()
         }
     }

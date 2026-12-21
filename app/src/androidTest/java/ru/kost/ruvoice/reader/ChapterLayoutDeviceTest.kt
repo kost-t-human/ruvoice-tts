@@ -51,7 +51,7 @@ class ChapterLayoutDeviceTest {
 
     @Test fun hyphenationWorks() {
         assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
-        prefs.hyphenate = true; prefs.justify = false
+        prefs.hyphenation = Hyphenation.NORMAL; prefs.justify = false
         val long = List(40) { "достопримечательностями" }.joinToString(" ")
         val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, long, emptyList(), emptyList(), 0)))), emptyMap(), null)
         val l = ChapterLayout(0, doc, 200, TextPaint(), prefs).layouts[0]
@@ -162,9 +162,21 @@ class ChapterLayoutDeviceTest {
         assertEquals("заголовок последней строкой страницы", 0, titleAtBottom)
     }
 
+    @Test fun hyphenationNoneNoHyphens() {
+        prefs.hyphenation = Hyphenation.NONE; prefs.justify = false
+        val word = "достопримечательностями"
+        val long = List(40) { word }.joinToString(" ")
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, long, emptyList(), emptyList(), 0)))), emptyMap(), null)
+        val cl = ChapterLayout(0, doc, 1000, TextPaint(), prefs)
+        val l = cl.layouts[0]
+        assertTrue("слово не влезает в строку, перенос без дефиса был бы по буквам", l.paint.measureText(word) < 950)
+        assertTrue(l.lineCount > 3)
+        assertFalse("перенос внутри слова при NONE", (0 until l.lineCount - 1).any { val e = l.getLineEnd(it); long[e - 1] != ' ' && long[e] != ' ' })
+    }
+
     @Test fun poemHangingIndentNoHyphens() {
         assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
-        prefs.hyphenate = true
+        prefs.hyphenation = Hyphenation.NORMAL
         // ширина 1000: слово целиком влезает в строку даже у заголовка, иначе оно рвется по буквам без всяких переносов
         val long = List(8) { "неторопливо рассматривал достопримечательности" }.joinToString(" ")
         val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(

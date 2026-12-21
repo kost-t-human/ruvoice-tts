@@ -26,7 +26,7 @@ class NoteColorSpan : CharacterStyle(), UpdateAppearance {
 
 object ParaStyles {
     fun emPx(ctx: Context, prefs: ReadingPrefs) =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.fontSizeSp, ctx.resources.displayMetrics)
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.effFontSizeSp, ctx.resources.displayMetrics)
 
     /** Текст абзаца в layout: у IMAGE это строка "Иллюстрация" (в модели текст пустой). */
     fun layoutText(ctx: Context, p: Para): String =

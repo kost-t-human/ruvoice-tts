@@ -29,18 +29,17 @@ class ChapterLayout(
         val ctx = prefs.ctx
         val p = TextPaint(paint).apply {
             textSize = ParaStyles.emPx(ctx, prefs); typeface = prefs.resolveTypeface()
-            textLocale = Locale(doc.lang)
+            textLocale = Locale(doc.lang); isFakeBoldText = prefs.effBold
         }
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         val avail = width.coerceAtLeast(1)
         layouts = ch.paras.map { para ->
             val text = ParaStyles.spanned(ctx, para, prefs, avail)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
-                .setLineSpacing(0f, prefs.lineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
+                .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
             val flowing = para.kind == ParaKind.TEXT || para.kind == ParaKind.CITE
             if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(android.text.TextUtils.TruncateAt.END)
-            b.setHyphenationFrequency(if (prefs.hyphenate && (flowing || para.kind == ParaKind.EPIGRAPH))
-                Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE)
+            b.setHyphenationFrequency(if (flowing || para.kind == ParaKind.EPIGRAPH) prefs.hyphenation.frequency else Layout.HYPHENATION_FREQUENCY_NONE)
             if (Build.VERSION.SDK_INT >= 26) b.setJustificationMode(
                 if (prefs.justify && flowing) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
             b.build()

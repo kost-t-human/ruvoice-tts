@@ -669,4 +669,20 @@
     <string name="reader_read_from_here">Читать отсюда</string>
     <string name="reader_pronounce">Произношение</string>
     <string name="reader_note">Сноска %s</string>
+    <string name="reader_theme_white">Белая</string>
+    <string name="reader_theme_paper">Бумага</string>
+    <string name="reader_theme_sepia">Сепия</string>
+    <string name="reader_theme_gray">Серая</string>
+    <string name="reader_theme_black">Черная</string>
+    <string name="reader_theme_system">Как в системе</string>
+    <string name="reader_theme_large">Крупно</string>
+    <string name="reader_theme_contrast">Контраст</string>
+    <string name="reader_hl_theme">Как в теме</string>
+    <string name="reader_hl_amber">Янтарный</string>
+    <string name="reader_hl_green">Зеленый</string>
+    <string name="reader_hl_blue">Синий</string>
+    <string name="reader_hl_red">Красный</string>
+    <string name="reader_hyph_none">Без переносов</string>
+    <string name="reader_hyph_normal">Переносы</string>
+    <string name="reader_hyph_full">Больше переносов</string>
 </resources>
