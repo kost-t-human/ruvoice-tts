@@ -15,7 +15,7 @@ data class BookEntry(
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
  * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
- * а перед первой перезаписью сохраняется как <файл>.bak. */
+ * (как и массив, где не разобралась ни одна запись) а перед первой перезаписью сохраняется как <файл>.bak. */
 class BookStore(private val file: File) {
     private val lock = locks.getOrPut(file.canonicalPath) { Any() }
 
@@ -24,11 +24,12 @@ class BookStore(private val file: File) {
     fun put(e: BookEntry) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != e.uri } + e) }
     fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
 
-    /** null: файл есть, но не json-массив. Нет файла: пусто. */
+    /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun load(): List<BookEntry>? {
         if (!file.exists()) return emptyList()
         val a = try { JSONArray(file.readText(Charsets.UTF_8)) } catch (e: Exception) { return null }
-        return (0 until a.length()).mapNotNull { try { fromJson(a.getJSONObject(it)) } catch (e: Exception) { null } }
+        val list = (0 until a.length()).mapNotNull { try { fromJson(a.getJSONObject(it)) } catch (e: Exception) { null } }
+        return if (a.length() > 0 && list.isEmpty()) null else list // записи есть, но ни одна не разобралась (формат новее)
     }
 
     private fun save(list: List<BookEntry>) {

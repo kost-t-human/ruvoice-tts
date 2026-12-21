@@ -50,6 +50,15 @@ class BookStoreTest {
         assertEquals(1, s.all().size)
     }
 
+    @Test fun allEntriesUnreadableBackedUp() {
+        val f = tmp.newFile("books.json"); val old = """[{"uri":"x","новое":1}]"""; f.writeText(old)
+        val s = BookStore(f)
+        assertTrue(s.all().isEmpty())
+        s.put(entry("content://a", 1))
+        assertEquals(old, File(f.path + ".bak").readText())
+        assertEquals(1, s.all().size)
+    }
+
     @Test fun concurrentPutsKeepAll() {
         val f = tmp.newFile("books.json")
         val ts = (0..1).map { t -> Thread { val s = BookStore(f); for (i in 0 until 50) s.put(entry("content://$t/$i", i.toLong())) } }

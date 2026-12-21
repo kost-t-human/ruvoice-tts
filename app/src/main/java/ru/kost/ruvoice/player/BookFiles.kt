@@ -10,8 +10,8 @@ import java.security.MessageDigest
 
 object BookFiles {
     /** Постоянный доступ к книге: свой файл из filesDir/books/ отдается как есть, иначе берется persistable-право
-     * на uri, а если его не дали (Telegram, почта, file://) - копия в filesDir/books/<sha1(uri)>.<расш>, ее file-uri. */
-    /** Не на главном потоке: может скопировать файл книги. */
+     * на uri, а если его не дали (Telegram, почта, file://) - копия в filesDir/books/<sha1(uri)>.<расш>, ее file-uri.
+     * Не на главном потоке: может скопировать файл книги. */
     fun persist(ctx: Context, uri: Uri): Uri {
         val dir = File(ctx.filesDir, "books")
         if (uri.scheme == "file" && uri.path?.let { File(it).canonicalFile.parentFile == dir.canonicalFile } == true) return uri
