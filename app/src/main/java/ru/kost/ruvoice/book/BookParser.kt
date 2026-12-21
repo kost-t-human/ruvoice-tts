@@ -8,11 +8,14 @@ object BookParser {
 
     fun parse(bytes: ByteArray, fileName: String): BookDoc {
         val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-        // ponytail: epub разбирается в следующей задаче плана; пока zip читается только как fb2.zip
-        val data = if (isZip) Book.zipEntries(bytes).entries.firstOrNull { it.key.lowercase().endsWith(".fb2") }?.value
-            ?: throw IllegalArgumentException("В архиве нет fb2") else bytes
-        val s = Book.decode(data)
-        return if ("<FictionBook" in s.take(2000) || fileName.lowercase().endsWith(".fb2")) fb2(s) else txt(s, fileName)
+        if (isZip) {
+            val files = Book.zipEntries(bytes)
+            if (files.keys.any { it.lowercase().endsWith(".opf") }) return epub(files)
+            val fb = files.entries.firstOrNull { it.key.lowercase().endsWith(".fb2") }?.value ?: throw IllegalArgumentException("В архиве нет ни epub, ни fb2")
+            return fb2(Book.decode(fb))
+        }
+        val s = Book.decode(bytes)
+        return if ("<FictionBook" in s.take(2000)) fb2(s) else txt(s, fileName)
     }
 
     private fun txt(s: String, fileName: String): BookDoc {
@@ -61,9 +64,102 @@ object BookParser {
         return BookDoc(title, author, lang, chs, notes, cover)
     }
 
+    // ---------- epub ----------
+
+    private val htmlExt = setOf("xhtml", "html", "htm")
+    private val junkRe = Regex("<(head|style|script)\\b[\\s\\S]*?</\\1>|<!--[\\s\\S]*?-->", RegexOption.IGNORE_CASE)
+    private val noteTypeRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnote|endnote|rearnote)", RegexOption.IGNORE_CASE)
+    private val norefRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*noteref", RegexOption.IGNORE_CASE)
+    private val idRe = Regex("\\bid\\s*=\\s*[\"']([^\"']*)")
+
+    private fun epub(files: Map<String, ByteArray>): BookDoc {
+        val opf = Book.decode(files.entries.first { it.key.lowercase().endsWith(".opf") }.value)
+        val order = (Book.spine(files) ?: files.keys.toList()).distinct()
+        val chapters = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>()
+        for (name in order) {
+            if (name.lowercase().substringAfterLast('.') !in htmlExt) continue
+            val html = junkRe.replace(Book.decode(files[name] ?: continue), "")
+            val w = EpubWalker(tokenize(html, Regex("<body\\b[^>]*>").find(html)?.range?.last?.plus(1) ?: 0))
+            w.run()
+            notes.putAll(w.notes)
+            if (w.paras.isNotEmpty()) chapters += Chapter(w.title ?: "", w.paras)
+        }
+        fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
+        return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, null)
+    }
+
+    private class EpubWalker(private val tokens: List<String>) {
+        val paras = ArrayList<Para>()
+        val notes = LinkedHashMap<String, MutableList<Para>>()
+        var title: String? = null
+        private var pb: ParaBuilder? = null; private var kind = ParaKind.TEXT; private var lvl = 0
+        private var quote = 0; private var noteId: String? = null
+        private val asides = ArrayList<Boolean>()
+
+        private fun start(k: ParaKind, level: Int = 0): ParaBuilder { flush(); kind = k; lvl = level; return ParaBuilder().also { pb = it } }
+
+        private fun flush() {
+            val b = pb ?: return; pb = null
+            val text = b.sb.toString(); if (text.isEmpty()) return
+            val id = noteId
+            if (id != null) { notes.getOrPut(id) { ArrayList() } += splitPara(ParaKind.TEXT, text, b.spans, b.notes); return }
+            if (kind == ParaKind.TITLE && title == null && lvl in 1..3) title = text
+            paras += splitPara(kind, text, b.spans.sortedBy { it.start }, b.notes)
+        }
+
+        fun run() {
+            for (t in tokens) {
+                if (!t.startsWith("<")) {
+                    if (pb == null && t.isBlank()) continue
+                    (pb ?: start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)).text(Book.entityRe.replace(t) { Book.entity(it.groupValues[1]) ?: it.value })
+                    continue
+                }
+                val name = nameRe.find(t)?.groupValues?.get(1)?.lowercase() ?: continue
+                val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
+                when (name) {
+                    "p", "div", "li", "dt", "dd", "tr" -> if (closing) flush() else if (!selfClosing) start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                    "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else start(ParaKind.TITLE, name[1] - '0')
+                    "blockquote" -> { flush(); if (closing) quote = maxOf(0, quote - 1) else quote++ }
+                    "br" -> pb?.text(" ")
+                    "aside" -> {
+                        flush()
+                        if (closing) { if (asides.isNotEmpty() && asides.removeAt(asides.size - 1)) noteId = null }
+                        else if (!selfClosing) {
+                            val note = noteId == null && noteTypeRe.containsMatchIn(t)
+                            val id = idRe.find(t)?.groupValues?.get(1)
+                            if (note && id != null) noteId = id
+                            asides += note && id != null
+                        }
+                    }
+                    "img" -> { flush(); if (noteId == null) paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0) }
+                    "em", "i", "strong", "b" -> {
+                        val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                        if (b != null) { if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name == "strong" || name == "b") Style.BOLD else Style.ITALIC, null) }
+                    }
+                    "a" -> {
+                        val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                        if (b != null) {
+                            if (closing) b.close(name)
+                            else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) && '#' in it }?.substringAfter('#'))
+                        }
+                    }
+                }
+            }
+            flush()
+        }
+    }
+
     // ---------- fb2 ----------
 
-    private val tokRe = Regex("<[^>]+>|[^<]+")
+    /** Теги и текст между ними. Regex "<[^>]+>|[^<]+" на Android (ICU) разбирает 500 КБ за 14 с, цикл по indexOf - мгновенно. */
+    private fun tokenize(s: String, from: Int = 0): List<String> {
+        val out = ArrayList<String>(); var i = from
+        while (i < s.length) {
+            val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0) s.length else it + 1 } else s.indexOf('<', i).let { if (it < 0) s.length else it }
+            out += s.substring(i, j); i = j
+        }
+        return out
+    }
     private val nameRe = Regex("^</?([\\w:.-]+)")
     private val hrefRe = Regex("href\\s*=\\s*[\"']([^\"']*)[\"']")
     private val bodyRe = Regex("<body\\b([^>]*)>([\\s\\S]*?)</body>")
@@ -84,7 +180,7 @@ object BookParser {
         for (m in bodyRe.findAll(s)) {
             val named = Regex("\\bname\\s*=").containsMatchIn(m.groupValues[1])
             if (!named && main) continue
-            val w = Fb2Walker(tokRe.findAll(m.groupValues[2]).map { it.value }.toList(), named)
+            val w = Fb2Walker(tokenize(m.groupValues[2]), named)
             w.run()
             if (named) notes.putAll(w.notes) else { main = true; chapters = w.chapters }
         }

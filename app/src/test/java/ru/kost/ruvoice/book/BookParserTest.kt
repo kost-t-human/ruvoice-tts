@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class BookParserTest {
     private fun fb2(body: String, desc: String = "", enc: String = "utf-8") =
@@ -100,5 +103,77 @@ class BookParserTest {
         val doc = BookParser.parse("Первый.\n\nВторой.\n".toByteArray(), "x.txt")
         assertEquals("x", doc.title)
         assertEquals(listOf("Первый.", "Второй."), doc.chapters.single().paras.map { it.text })
+    }
+
+    private fun zip(vararg files: Pair<String, String>): ByteArray {
+        val bo = ByteArrayOutputStream()
+        ZipOutputStream(bo).use { z -> for ((n, c) in files) { z.putNextEntry(ZipEntry(n)); z.write(c.toByteArray()); z.closeEntry() } }
+        return bo.toByteArray()
+    }
+    private fun xhtml(body: String) = """<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>X</title></head><body>$body</body></html>"""
+    private fun opf(vararg ids: String) = """<package><metadata><dc:title>Книга</dc:title><dc:creator>Автор</dc:creator></metadata><manifest>""" +
+        ids.joinToString("") { """<item id="$it" href="$it.xhtml" media-type="application/xhtml+xml"/>""" } +
+        """</manifest><spine>""" + ids.joinToString("") { """<itemref idref="$it"/>""" } + "</spine></package>"
+
+    @Test fun epubSpineOrder() {
+        val e = zip("c1.xhtml" to xhtml("<h1>Глава 1</h1><p>Один.</p>"), "c2.xhtml" to xhtml("<h1>Глава 2</h1><p>Два.</p>"), "content.opf" to opf("c2", "c1"))
+        val doc = BookParser.parse(e, "b.epub")
+        assertEquals(listOf("Глава 2", "Глава 1"), doc.chapters.map { it.title })
+        assertEquals("Книга", doc.title); assertEquals("Автор", doc.author)
+    }
+
+    @Test fun epubMarkup() {
+        val c = xhtml("""<h2>Заг</h2><p>Текст <em>а</em><i>б</i><strong>в</strong><b>г</b>.<a epub:type="noteref" href="notes.xhtml#n1">1</a></p>
+            <blockquote><p>Цит.</p></blockquote><img src="x.png"/><p>Конец.</p>""")
+        val n = xhtml("""<aside epub:type="footnote" id="n1"><p>Сн.</p></aside>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "notes.xhtml" to n, "content.opf" to opf("c", "notes")), "b.epub")
+        val ps = doc.chapters.single().paras
+        assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT, ParaKind.CITE, ParaKind.IMAGE, ParaKind.TEXT), ps.map { it.kind })
+        assertEquals(listOf(StyleSpan(6, 7, Style.ITALIC), StyleSpan(7, 8, Style.ITALIC), StyleSpan(8, 9, Style.BOLD), StyleSpan(9, 10, Style.BOLD)), ps[1].styles.sortedBy { it.start })
+        assertEquals(listOf(NoteRef(ps[1].text.length, "n1", "1")), ps[1].notes)
+        assertEquals(listOf("Сн."), doc.notes["n1"]!!.map { it.text })
+    }
+
+    @Test fun fb2Zip() {
+        val f = fb2("<body><section><title><p>Г</p></title><p>Текст.</p></section></body>", "<book-title>Т</book-title>")
+        assertEquals(parse(f), BookParser.parse(zip("a.fb2" to f), "a.fb2.zip"))
+    }
+
+    @Test fun formatByContentNotName() {
+        val f = fb2("<body><section><p>Текст.</p></section></body>")
+        assertEquals("Текст.", BookParser.parse(f.toByteArray(), "x.txt").chapters.single().paras.single().text)
+        assertEquals("Просто.", BookParser.parse("Просто.".toByteArray(), "x.fb2").chapters.single().paras.single().text)
+    }
+
+    @Test fun txtThreeParagraphs() {
+        val doc = BookParser.parse("А.\n\nБ.\nВ.".toByteArray(), "x.txt")
+        assertEquals(listOf("А.", "Б.", "В."), doc.chapters.single().paras.map { it.text })
+        assertTrue(doc.chapters.single().paras.all { it.kind == ParaKind.TEXT })
+    }
+
+    @Test fun hugeSingleLineTxt() {
+        val src = "Слово слово слово. ".repeat(105_264).trim()   // ~2 000 000 символов
+        val ps = BookParser.parse(src.toByteArray(), "x.txt").chapters.flatMap { it.paras }
+        assertTrue(ps.all { it.text.length <= 2000 })
+        assertTrue(ps.all { it.text.endsWith(".") })
+        assertEquals(src.length, ps.sumOf { it.text.length } + ps.size - 1)
+    }
+
+    @Test fun fb2Cover() {
+        val bytes = byteArrayOf(1, 2, 3, -6, 77)
+        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
+        val doc = parse(fb2("""<body><section><p>А</p></section></body><binary id="c" content-type="image/png">$b64</binary>""",
+            """<coverpage><image l:href="#c"/></coverpage>"""))
+        assertTrue(bytes contentEquals doc.cover)
+    }
+
+    @Test fun noteRefShiftedOnSplit() {
+        val s = "Это предложение. "
+        val doc = parse(fb2("""<body><section><p>${s.repeat(150)}Слово<a l:href="#n1" type="note">[1]</a> дальше. ${s.repeat(150)}</p></section></body>"""))
+        val ps = doc.chapters[0].paras
+        val part = ps.single { it.notes.isNotEmpty() }
+        assertTrue(ps.size > 1)
+        val at = part.notes.single().at
+        assertEquals("[1]", part.text.substring(at - 3, at))
     }
 }
