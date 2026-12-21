@@ -1,0 +1,268 @@
+package ru.kost.ruvoice.reader
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.text.TextPaint
+import android.util.LruCache
+import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookImageSource
+import ru.kost.ruvoice.book.BookImages
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.sqrt
+
+/**
+ * Страницы книги. Главы верстаются на одном фоновом потоке; StaticLayout держатся у текущей главы и двух соседних,
+ * у остальных только списки страниц (смещения). Читает (playing): только текущая глава и следующая.
+ * Погашенный экран: верстки нет. Позицию (pageAt) задавать до playing = true, иначе фокус остается на главе 0.
+ * Вызвать close() при закрытии книги. [images] (может быть null) закрывает хозяин, не BookPages.
+ */
+class BookPages(
+    private val doc: BookDoc, width: Int, height: Int,
+    private val prefs: ReadingPrefs, private val paint: TextPaint, private val onReady: () -> Unit,
+    private val images: BookImageSource? = null,
+) {
+    @Volatile private var width = width
+    @Volatile private var height = height
+    @Volatile private var generation = 0
+    @Volatile private var focus = 0
+    /** Якорь позиции чтения (сквозное смещение): его меняет хозяин листанием и голосом, не перевесткой. После relayout
+     *  (поворот, шрифт) страница берется через pageAt(anchor), а не от startOffset старой страницы: иначе при повороте
+     *  туда и обратно позиция ползет к началу. */
+    @Volatile var anchor = 0
+    @Volatile var playing = false
+        set(v) { field = v; pump() }
+    @Volatile var screenOn = true
+        set(v) { field = v; pump() }
+
+    private val pagesBy = ConcurrentHashMap<Int, List<Page>>()
+    private val layoutsBy = HashMap<Int, ChapterLayout>()  // под synchronized(layoutsBy)
+    private val thread = HandlerThread("book-layout", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
+    private val handler = Handler(thread.looper)
+    private val main = Handler(Looper.getMainLooper())
+
+    @VisibleForTesting val laidOutChapters: Set<Int> get() = pagesBy.keys.toSet()
+    /** tid потока верстки (android.os.Process.myTid() внутри него). */
+    @VisibleForTesting val layoutThreadId: Int = thread.threadId
+
+    private val nonEmpty = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
+    private fun chapterOf(offset: Int) = doc.paraAt(offset).first
+
+    private fun neighbors(f: Int): List<Int> =
+        listOfNotNull(nonEmpty.lastOrNull { it < f }, f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, nonEmpty.firstOrNull { it > f })
+
+    /** Одна единица работы: список страниц главы или недостающий layout соседа. null - делать нечего. */
+    private fun nextWork(): Pair<Int, Boolean>? {  // (глава, true = только layout)
+        val f = focus
+        val next = nonEmpty.firstOrNull { it > f }
+        val head = listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, next)
+        head.firstOrNull { !pagesBy.containsKey(it) }?.let { return it to false }
+        val ln = synchronized(layoutsBy) { neighbors(f).firstOrNull { pagesBy.containsKey(it) && !layoutsBy.containsKey(it) } }
+        if (ln != null) return ln to true
+        if (playing) return null
+        val prev = nonEmpty.lastOrNull { it < f }
+        val rest = listOfNotNull(prev) + nonEmpty.filter { it > f && it != next }.sorted() + nonEmpty.filter { it < f && it != prev }.sortedDescending()
+        return rest.firstOrNull { !pagesBy.containsKey(it) }?.let { it to false }
+    }
+
+    private val task: Runnable = Runnable {
+        if (!screenOn) return@Runnable
+        val gen = generation
+        val (c, layoutOnly) = nextWork() ?: return@Runnable
+        // this.: в инициализаторе свойства голое width - параметр конструктора (первоначальный размер), relayout его не меняет
+        val w = this.width; val h = this.height
+        val cl = ChapterLayout(c, doc, w, paint, prefs, images, h)
+        val pg = if (layoutOnly) null else cl.pages(h)
+        var ok = false
+        synchronized(layoutsBy) {
+            if (gen == generation) {
+                ok = true
+                if (pg != null) pagesBy[c] = pg
+                if (c in neighbors(focus)) layoutsBy[c] = cl
+            }
+        }
+        if (ok && pg != null) main.post { if (!closed) onReady() }
+        handler.post(task)
+    }
+
+    private fun pump() { handler.removeCallbacks(task); handler.post(task) }
+
+    @Volatile private var closed = false
+
+    /** Остановить поток верстки (при закрытии книги). onReady после close не приходит. */
+    fun close() {
+        // под imgLock: декод, закончившийся позже, увидит closed и в кэш не положит
+        synchronized(imgLock) { closed = true; oversized = null; bitmaps.evictAll() }
+        handler.removeCallbacksAndMessages(null); main.removeCallbacksAndMessages(null); thread.quitSafely()
+        imgHandler.removeCallbacksAndMessages(null); imgThread.quitSafely()
+    }
+
+    /** Картинки страниц, декодируются на своем фоновом потоке. Кэш по байтам: max(12 МиБ, три страницы картинок во весь
+     *  экран в RGB_565), не больше memoryClass/8. Картинки одной страницы ужимаются до maxSize/3 (см. decode), так что
+     *  текущая и две заготовленные соседние помещаются. */
+    @VisibleForTesting val bitmaps = object : LruCache<ImageBox, Bitmap>(cacheBytes(width, height)) {
+        override fun sizeOf(key: ImageBox, value: Bitmap) = value.allocationByteCount
+    }
+    /** Без контекста (unit-тесты: prefs.ctx бросает) - 12 МиБ. */
+    private fun cacheBytes(w: Int, h: Int): Int {
+        val mc = runCatching { (prefs.ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass.toLong() shl 20 }
+            .getOrNull() ?: return 12 shl 20
+        return maxOf(12L shl 20, 3L * w * h * 2).coerceAtMost(mc / 8).toInt()
+    }
+    private val imgLock = Any()
+    /** Bitmap больше всего кэша (кэш ужали после декода): держится вне кэша, пока его не сменит другой такой, иначе
+     *  выселялся бы сразу и декодировался на каждой перерисовке. */
+    @Volatile private var oversized: Pair<ImageBox, Bitmap>? = null
+    private val loading: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())  // newKeySet только с API 24
+    private val failed: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+    /** Временные сбои (нехватка памяти на байтах, размере, декоде или масштабе) подряд: после трех бокс в failed. */
+    private val retries = ConcurrentHashMap<ImageBox, Int>()
+    /** Крючок теста: между проверкой closed и записью Bitmap в кэш (поток картинок). */
+    @VisibleForTesting @Volatile var beforePut: (() -> Unit)? = null
+    private val imgThread = HandlerThread("book-images", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
+    private val imgHandler = Handler(imgThread.looper)
+    /** Картинка загрузилась (главный поток): PageView перерисовывается. */
+    @Volatile var onImageLoaded: (() -> Unit)? = null
+    @VisibleForTesting val decodes = java.util.concurrent.atomic.AtomicInteger()
+    @VisibleForTesting val decodesOnMain = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Bitmap блока из кэша; null - еще нет (загрузка поставлена в очередь) или не декодируется (SVG, битая). С любого потока. */
+    fun bitmap(b: ImageBox): Bitmap? {
+        bitmaps.get(b)?.let { return it }
+        oversized?.let { if (it.first == b) return it.second }
+        val src = images ?: return null
+        if (closed || b in failed || !loading.add(b)) return null
+        imgHandler.post {
+            decodes.incrementAndGet()
+            if (Looper.myLooper() == Looper.getMainLooper()) decodesOnMain.incrementAndGet()
+            var put = false
+            try {
+                val bmp = if (closed) null else decode(src, b)
+                if (bmp != null) synchronized(imgLock) {
+                    if (closed) return@synchronized
+                    beforePut?.invoke()
+                    bmp.prepareToDraw()
+                    if (bmp.allocationByteCount > bitmaps.maxSize()) oversized = b to bmp else bitmaps.put(b, bmp)
+                    put = true; retries.remove(b)
+                }
+            } catch (e: OutOfMemoryError) { temporaryFailure(b) } catch (e: Throwable) { failed += b }  // поток картинок не падает
+            finally { loading.remove(b) }  // после put: иначе bitmap() в промежутке поставил бы второй декод
+            if (put) main.post { if (!closed) onImageLoaded?.invoke() }
+        }
+        return null
+    }
+
+    /** Временный сбой: повтор при следующей отрисовке (onImageLoaded не шлется, цикла перерисовок нет), третий - failed. */
+    private fun temporaryFailure(b: ImageBox) { val n = (retries[b] ?: 0) + 1; retries[b] = n; if (n >= 3) failed += b }  // merge только с API 24
+
+    /** Декод под бюджет страницы: байт на пиксель площади текста не больше maxSize/3 / площадь, то есть все картинки
+     *  страницы вместе не больше трети кэша (на A32 JPEG в RGB_565 проходит без ужатия, PNG в ARGB ужимается в 1,4
+     *  раза по стороне). Степень двойки берется наибольшая, при которой декод не меньше цели, остаток ужимается ровно до
+     *  цели; рисуется растяжением до бокса. Нет записи, SVG, нечитаемый заголовок, битые пиксели - failed сразу; нехватка
+     *  памяти где угодно (OutOfMemoryError наружу) - временный сбой. */
+    private fun decode(src: BookImageSource, b: ImageBox): Bitmap? {
+        val bytes = src.bytesOrOom(b.ref) ?: run { failed += b; return null }
+        val (nw, nh) = BookImages.size(bytes) ?: run { failed += b; return null }  // SVG, битые
+        val perPx = bitmaps.maxSize() / 3.0 / (width.toLong() * height).coerceAtLeast(1)
+        val f = minOf(1.0, sqrt(perPx / if (BookImages.isJpeg(bytes)) 2 else 4))
+        val tw = (b.w * f).toInt().coerceAtLeast(1); val th = (b.h * f).toInt().coerceAtLeast(1)
+        var s = 1
+        while (nw / (2 * s) >= tw && nh / (2 * s) >= th) s *= 2
+        val raw = BookImages.decode(bytes, (nw + s - 1) / s, (nh + s - 1) / s) ?: run { failed += b; return null }
+        return try {
+            if (raw.width <= tw || raw.height <= th) raw
+            else Bitmap.createScaledBitmap(raw, tw, th, true).also { if (it !== raw) raw.recycle() }
+        } catch (e: OutOfMemoryError) { raw.recycle(); throw e }
+    }
+    @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
+    /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */
+    @VisibleForTesting val syncBuilds = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun setFocus(c: Int) {
+        if (c == focus) return
+        focus = c
+        synchronized(layoutsBy) { val n = neighbors(c); layoutsBy.keys.retainAll { it in n } }
+        pump()
+    }
+
+    fun pageAt(offset: Int): Page? {
+        val c = chapterOf(offset)
+        setFocus(c)
+        val pg = pagesBy[c]
+        if (pg == null) { pump(); return null }
+        var lo = 0; var hi = pg.size - 1
+        while (lo < hi) { val m = (lo + hi + 1) ushr 1; if (pg[m].startOffset <= offset) lo = m else hi = m - 1 }
+        return pg.getOrNull(lo)
+    }
+
+    fun layoutFor(p: Page): ChapterLayout {
+        setFocus(p.chapter)
+        synchronized(layoutsBy) { layoutsBy[p.chapter] }?.let { return it }
+        val t0 = System.nanoTime()
+        val cl = ChapterLayout(p.chapter, doc, width, paint, prefs, images, height)
+        syncBuilds.incrementAndGet()
+        android.util.Log.w("BookPages", "layoutFor: глава ${p.chapter} собрана синхронно за ${(System.nanoTime() - t0) / 1_000_000} мс")
+        synchronized(layoutsBy) { layoutsBy[p.chapter] = cl }
+        return cl
+    }
+
+    /** Layout главы страницы, если он уже готов; без синхронной сборки и без смены фокуса (заготовка соседней страницы). */
+    fun layoutIfReady(p: Page): ChapterLayout? = synchronized(layoutsBy) { layoutsBy[p.chapter] }
+
+    private fun index(p: Page): Int = pagesBy[p.chapter]?.indexOfFirst { it.startOffset == p.startOffset } ?: -1
+
+    fun next(p: Page): Page? {
+        val pg = pagesBy[p.chapter] ?: return null
+        val i = index(p)
+        if (i in 0 until pg.size - 1) return pg[i + 1]
+        val c = nonEmpty.firstOrNull { it > p.chapter } ?: return null
+        setFocus(c); pump()
+        return pagesBy[c]?.firstOrNull()
+    }
+
+    fun prev(p: Page): Page? {
+        val pg = pagesBy[p.chapter] ?: return null
+        val i = index(p)
+        if (i > 0) return pg[i - 1]
+        val c = nonEmpty.lastOrNull { it < p.chapter } ?: return null
+        setFocus(c); pump()
+        return pagesBy[c]?.lastOrNull()
+    }
+
+    /** Проценты 0..100 по смещению. */
+    fun percent(offset: Int): Float = if (doc.length == 0) 0f else 100f * offset.coerceIn(0, doc.length) / doc.length
+
+    fun estimated(): Boolean = !nonEmpty.all { pagesBy.containsKey(it) }
+
+    /** (номер, всего). Пока не сверстано все, оценка по среднему числу символов на страницу; null, если не сверстано ничего. */
+    fun number(p: Page): Pair<Int, Int>? {
+        if (!estimated()) {
+            var before = 0; var total = 0
+            for (c in nonEmpty) { val n = pagesBy[c]!!.size; if (c < p.chapter) before += n; total += n }
+            val i = index(p)
+            return if (i < 0) null else (before + i + 1) to total
+        }
+        val laid = pagesBy.values.flatten()
+        if (laid.isEmpty()) return null
+        val avg = laid.sumOf { it.endOffset - it.startOffset }.toDouble() / laid.size
+        val total = Math.ceil(doc.length / avg).toInt().coerceAtLeast(1)
+        return ((p.startOffset / avg).toInt() + 1).coerceAtMost(total) to total
+    }
+
+    fun relayout(width: Int, height: Int) {
+        this.width = width; this.height = height
+        bitmaps.resize(cacheBytes(width, height))
+        images?.forgetOoms()  // до generation++: верстка нового поколения видит один ответ size() до следующего relayout
+        // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы
+        // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
+        // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута
+        focus = chapterOf(anchor)
+        synchronized(layoutsBy) { pagesBy.clear(); layoutsBy.clear(); generation++ }
+        pump()
+    }
+}

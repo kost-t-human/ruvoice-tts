@@ -100,6 +100,45 @@ class BookImagesTest {
         }
     }
 
+    /** Нехватка памяти в size() где угодно: не наружу, до forgetOoms ответ не меняется, после него новая попытка, всего три. */
+    @Test fun sizeOomHeldUntilForget() {
+        for (where in listOf("bytes", "index", "size")) BookImageSource(file(fb2(1))).use { s ->
+            val r = ImageRef("#i1", "")
+            s.fault = { if (it == where) throw OutOfMemoryError("test") }
+            repeat(5) { assertNull(s.size(r)) }
+            assertEquals("$where: повтор без forgetOoms", 1, s.sizeComputes)
+            s.forgetOoms()
+            repeat(5) { assertNull(s.size(r)) }
+            assertEquals("$where: сбой не забыт", 2, s.sizeComputes)
+            repeat(8) { s.forgetOoms(); assertNull(s.size(r)) }
+            assertEquals("$where: попыток не три", 3, s.sizeComputes)
+        }
+    }
+
+    /** Нехватка памяти на проходе по fb2 считается раз на источник: одна попытка на верстку, три всего, а не на картинку. */
+    @Test fun indexOomCountedPerSource() {
+        BookImageSource(file(fb2(5))).use { s ->
+            s.fault = { if (it == "index") throw OutOfMemoryError("test") }
+            for (i in 1..5) assertNull(s.size(ImageRef("#i$i", "")))
+            assertEquals(1, s.indexPasses)
+            repeat(8) { s.forgetOoms(); for (i in 1..5) assertNull(s.size(ImageRef("#i$i", ""))) }
+            assertEquals(3, s.indexPasses)
+        }
+    }
+
+    /** Повтор после нехватки памяти на индексе не разжимает архив заново и не плодит временные файлы. */
+    @Test fun indexOomKeepsOneTempFile() {
+        val dir = tmp.newFolder()
+        BookImageSource(file(zip("a.fb2" to fb2(1) + ByteArray(9 shl 20) { 32 })), dir).use { s ->
+            var left = 2
+            s.fault = { if (it == "index" && left-- > 0) throw OutOfMemoryError("test") }
+            repeat(2) { assertNull(s.bytes(ImageRef("#i1", ""))); s.forgetOoms() }
+            assertArrayEquals(png + 1.toByte(), s.bytes(ImageRef("#i1", "")))
+            assertEquals(1, s.unzips); assertEquals(1, dir.listFiles()!!.size)
+        }
+        assertEquals(0, dir.listFiles()!!.size)
+    }
+
     @Test fun cleanupStale() {
         val dir = tmp.newFolder()
         File(dir, "book123.fb2").writeText("x"); File(dir, "other.txt").writeText("y")

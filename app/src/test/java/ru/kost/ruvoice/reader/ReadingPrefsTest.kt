@@ -1,0 +1,136 @@
+package ru.kost.ruvoice.reader
+
+import android.content.SharedPreferences
+import org.junit.Assert.*
+import org.junit.Test
+
+/** SharedPreferences в памяти: Robolectric в проекте нет, а ReadingPrefs принимает prefs извне. */
+class FakePrefs(val m: MutableMap<String, Any?> = HashMap()) : SharedPreferences {
+    override fun getAll(): MutableMap<String, *> = HashMap(m)
+    override fun getString(k: String, d: String?) = m[k] as? String ?: d
+    @Suppress("UNCHECKED_CAST") override fun getStringSet(k: String, d: MutableSet<String>?) = m[k] as? MutableSet<String> ?: d
+    override fun getInt(k: String, d: Int) = m[k] as? Int ?: d
+    override fun getLong(k: String, d: Long) = m[k] as? Long ?: d
+    override fun getFloat(k: String, d: Float) = m[k] as? Float ?: d
+    override fun getBoolean(k: String, d: Boolean) = m[k] as? Boolean ?: d
+    override fun contains(k: String) = m.containsKey(k)
+    override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+    override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+        val pending = HashMap<String, Any?>(); val removed = HashSet<String>(); var clear = false
+        fun put(k: String, v: Any?) = apply { pending[k] = v; removed.remove(k) }
+        override fun putString(k: String, v: String?) = put(k, v)
+        override fun putStringSet(k: String, v: MutableSet<String>?) = put(k, v)
+        override fun putInt(k: String, v: Int) = put(k, v)
+        override fun putLong(k: String, v: Long) = put(k, v)
+        override fun putFloat(k: String, v: Float) = put(k, v)
+        override fun putBoolean(k: String, v: Boolean) = put(k, v)
+        override fun remove(k: String) = apply { pending.remove(k); removed += k }
+        override fun clear() = apply { clear = true }
+        override fun commit(): Boolean {
+            if (clear) m.clear()
+            m.keys.removeAll(removed); m.putAll(pending); return true
+        }
+        override fun apply() { commit() }
+    }
+}
+
+class ReadingPrefsTest {
+    private fun prefs(m: Map<String, Any?> = emptyMap()) = ReadingPrefs(null, FakePrefs(HashMap(m)))
+
+    @Test fun defaults() {
+        val p = prefs()
+        assertEquals(20f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(0.3f, p.paraSpacingEm)
+        assertEquals(1.5f, p.redLineEm); assertEquals(16, p.marginDp); assertEquals(16, p.marginTopDp); assertEquals(16, p.marginBottomDp)
+        assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightColor)
+        assertEquals(-1f, p.brightness); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
+        assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages)
+        assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
+        assertTrue(p.justify); assertTrue(p.widows)
+    }
+
+    @Test fun rangesClampedOnWrite() {
+        val p = prefs()
+        p.fontSizeSp = 5f; assertEquals(12f, p.fontSizeSp); p.fontSizeSp = 100f; assertEquals(64f, p.fontSizeSp)
+        p.lineSpacing = 0.1f; assertEquals(0.9f, p.lineSpacing); p.lineSpacing = 5f; assertEquals(2f, p.lineSpacing)
+        p.paraSpacingEm = -1f; assertEquals(0f, p.paraSpacingEm); p.paraSpacingEm = 3f; assertEquals(1f, p.paraSpacingEm)
+        p.redLineEm = -1f; assertEquals(0f, p.redLineEm); p.redLineEm = 9f; assertEquals(3f, p.redLineEm)
+        p.marginDp = -4; assertEquals(0, p.marginDp); p.marginTopDp = 999; assertEquals(64, p.marginTopDp)
+        p.marginBottomDp = -1; assertEquals(0, p.marginBottomDp)
+        p.highlightColor = 9; assertEquals(HIGHLIGHT_COLORS.size - 1, p.highlightColor); p.highlightColor = -3; assertEquals(0, p.highlightColor)
+    }
+
+    @Test fun brightnessRanges() {
+        val p = prefs()
+        p.brightness = 0.5f; assertEquals(0.5f, p.brightness); assertEquals(0, p.dimAlpha())
+        p.brightness = 0.001f; assertEquals(0.01f, p.brightness)
+        p.brightness = 5f; assertEquals(1f, p.brightness)
+        p.brightness = -0.3f; assertEquals(-0.3f, p.brightness); assertTrue(p.dimAlpha() in 1..255)
+        p.brightness = -0.9f; assertEquals(-0.6f, p.brightness)
+        val max = p.dimAlpha(); p.brightness = -0.3f
+        assertTrue(max > p.dimAlpha())
+        assertTrue("полной темноты быть не должно: $max", max < 230)
+        p.brightness = -1f; assertEquals(-1f, p.brightness); assertEquals(0, p.dimAlpha())
+        p.brightness = -7f; assertEquals(-1f, p.brightness)
+    }
+
+    @Test fun nightMigratesToTheme() {
+        assertEquals(ReaderTheme.BLACK, prefs(mapOf("night" to true)).theme)
+        assertEquals(ReaderTheme.PAPER, prefs(mapOf("night" to false)).theme)
+        val fp = FakePrefs(hashMapOf("night" to true)); val p = ReadingPrefs(null, fp)
+        p.theme
+        assertFalse("старый ключ night остался", fp.contains("night"))
+        assertEquals("BLACK", fp.getString("theme", null))
+        assertEquals(ReaderTheme.WHITE, prefs(mapOf("night" to true, "theme" to "WHITE")).theme)
+    }
+
+    @Test fun hyphenateMigratesToHyphenation() {
+        assertEquals(Hyphenation.NONE, prefs(mapOf("hyphenate" to false)).hyphenation)
+        assertEquals(Hyphenation.NORMAL, prefs(mapOf("hyphenate" to true)).hyphenation)
+        assertEquals(Hyphenation.FULL, prefs(mapOf("hyphenate" to false, "hyphenation" to "FULL")).hyphenation)
+    }
+
+    @Test fun badEnumFallsBackToDefault() {
+        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?"))
+        assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
+        assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertEquals(Hyphenation.NORMAL, p.hyphenation)
+    }
+
+    @Test fun largeThemeOverrides() {
+        val p = prefs(); p.fontSizeSp = 18f; p.lineSpacing = 1.0f
+        assertEquals(18f, p.effFontSizeSp); assertEquals(1.0f, p.effLineSpacing); assertFalse(p.effBold)
+        p.theme = ReaderTheme.LARGE
+        assertEquals(28f, p.effFontSizeSp); assertEquals(1.4f, p.effLineSpacing); assertTrue(p.effBold)
+        assertEquals(18f, p.fontSizeSp)
+    }
+
+    @Test fun themePalettes() {
+        assertEquals(ReaderTheme.BLACK, ReaderTheme.SYSTEM.resolve(true)); assertEquals(ReaderTheme.PAPER, ReaderTheme.SYSTEM.resolve(false))
+        assertEquals(ReaderTheme.SEPIA, ReaderTheme.SEPIA.resolve(true))
+        assertEquals(0xFFFFFFFF.toInt(), ReaderTheme.CONTRAST.bg); assertEquals(0xFF000000.toInt(), ReaderTheme.CONTRAST.text)
+        assertTrue(ReaderTheme.CONTRAST.outline); assertFalse(ReaderTheme.PAPER.outline)
+        assertTrue(ReaderTheme.BLACK.dark && !ReaderTheme.WHITE.dark)
+        assertEquals(5, HIGHLIGHT_COLORS.size)
+    }
+
+    @Test fun markColorsReadableOnEveryTheme() {
+        for (t in ReaderTheme.values()) for (h in 1 until HIGHLIGHT_COLORS.size) {
+            val min = if (t.outline) 7.0 else 4.5
+            val c = if (t.outline) t.accent else readableColor(HIGHLIGHT_COLORS[h], t.bg)
+            val ratio = contrast(c, t.bg)
+            assertTrue("$t пресет $h: контраст $ratio", ratio >= min)
+        }
+    }
+
+    @Test fun gettersClampOldValues() {
+        val p = prefs(mapOf("fontSizeSp" to 5f, "lineSpacing" to Float.NaN, "marginDp" to 500, "brightness" to Float.NaN, "redLineEm" to 9f))
+        assertEquals(12f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(64, p.marginDp)
+        assertEquals(-1f, p.brightness); assertEquals(3f, p.redLineEm)
+        assertEquals(-0.6f, prefs(mapOf("brightness" to -0.9f)).brightness)
+    }
+
+    @Test fun largeKeepsBiggerUserChoice() {
+        val p = prefs(mapOf("theme" to "LARGE", "fontSizeSp" to 40f, "lineSpacing" to 1.8f))
+        assertEquals(40f, p.effFontSizeSp); assertEquals(1.8f, p.effLineSpacing)
+    }
+}
