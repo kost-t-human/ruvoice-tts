@@ -11,10 +11,14 @@ internal class Cfb(file: File) : Closeable {
         private val MAGIC = intArrayOf(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1).map { it.toByte() }.toByteArray()
         private const val MINI = 64
         private const val CUTOFF = 4096L
+        /** Больше этого служебных таблиц и каталога не бывает: таблица секторов файла в 1 ГБ занимает 8 МБ. */
+        private const val META = 16 shl 20
     }
     private val f = RandomAccessFile(file, "r"); private val fileSize = f.length()
     var damaged = false; private set
     private val sector: Int
+    /** Сколько секторов есть в файле на самом деле: номера от нуля до этого числа. */
+    private val total: Int
     private val fat: IntArray; private val miniFat: IntArray
     private class Entry(val start: Int, val size: Long)
     private val root = HashMap<String, Entry>()
@@ -23,14 +27,16 @@ internal class Cfb(file: File) : Closeable {
     init {
         val h = ByteArray(512); f.seek(0); val got = f.read(h)
         sector = if (got == 512 && le(h, 30, 2) == 12) 4096 else 512
-        val max = (fileSize / sector).toInt() + 1
-        // Таблица секторов: 109 номеров в заголовке, дальше цепочка DIFAT. Все длины сверяются с размером файла.
-        val fatSectors = ArrayList<Int>()
-        for (i in 0 until 109) le(h, 76 + i * 4, 4).let { if (it >= 0) fatSectors += it }
-        var d = le(h, 68, 4); var guard = 0
-        while (d >= 0 && guard++ < max) {
-            val b = sectors(intArrayOf(d))
-            for (i in 0 until sector / 4 - 1) le(b, i * 4, 4).let { if (it >= 0 && fatSectors.size < max) fatSectors += it }
+        total = ((fileSize + sector - 1) / sector - 1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        // Таблица секторов: 109 номеров в заголовке, дальше цепочка DIFAT. Номеров нужно не больше, чем хватает на секторы файла.
+        val fatSectors = ArrayList<Int>(); val need = total / (sector / 4) + 1
+        fun fat(s: Int) { if (s >= 0 && fatSectors.size < need) fatSectors += s }
+        for (i in 0 until 109) fat(le(h, 76 + i * 4, 4))
+        var d = le(h, 68, 4); val difat = java.util.BitSet()
+        while (d >= 0) {
+            if (d >= total || difat.get(d)) { damaged = true; break }
+            difat.set(d); val b = sectors(intArrayOf(d))
+            for (i in 0 until sector / 4 - 1) fat(le(b, i * 4, 4))
             d = le(b, sector - 4, 4)
         }
         fat = ints(sectors(fatSectors.toIntArray()))
@@ -56,20 +62,23 @@ internal class Cfb(file: File) : Closeable {
         if (e.size >= CUTOFF) return Stream(chain(e.start, fat), e.size)
         // Мелкий поток лежит внутри общего потока корня блоками по 64 байта.
         val m = mini ?: return null; val out = ByteArray(e.size.toInt()); var p = 0
-        for (s in chain(e.start, miniFat)) { if (p >= out.size) break; val n = minOf(MINI, out.size - p); m.read(s.toLong() * MINI, out, p, n); p += n }
+        for (s in chain(e.start, miniFat, miniFat.size)) { if (p >= out.size) break; val n = minOf(MINI, out.size - p); m.read(s.toLong() * MINI, out, p, n); p += n }
         return Stream(IntArray(0), e.size, out)
     }
 
-    private fun chain(start: Int, t: IntArray): IntArray {
+    /** Цепочка секторов с [start]. Повтор и номер, которого нет в файле, обрывают ее: длиннее самого файла она не станет. */
+    private fun chain(start: Int, t: IntArray, max: Int = total): IntArray {
         var out = IntArray(16); var n = 0; var s = start; val seen = java.util.BitSet()
-        while (s in t.indices && !seen.get(s)) { seen.set(s); if (n == out.size) out = out.copyOf(n * 2); out[n++] = s; s = t[s] }
+        while (s in t.indices && s < max && !seen.get(s)) { seen.set(s); if (n == out.size) out = out.copyOf(n * 2); out[n++] = s; s = t[s] }
+        if (s >= 0) damaged = true
         return out.copyOf(n)
     }
 
     /** Секторы подряд; место сектора, которого нет в обрезанном файле, заполнено FF ("нет продолжения"). */
     private fun sectors(list: IntArray): ByteArray {
-        val out = ByteArray(list.size * sector) { -1 }
-        list.forEachIndexed { i, s -> if (raw((s + 1L) * sector, out, i * sector, sector) < sector) damaged = true }
+        val n = minOf(list.size, META / sector); if (n < list.size) damaged = true
+        val out = ByteArray(n * sector) { -1 }
+        for (i in 0 until n) if (raw((list[i] + 1L) * sector, out, i * sector, sector) < sector) damaged = true
         return out
     }
 
