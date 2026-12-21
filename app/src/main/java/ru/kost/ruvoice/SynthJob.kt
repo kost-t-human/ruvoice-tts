@@ -282,6 +282,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // Звук сегмента и токены для подсветки; null — нечего читать или синтез упал.
             fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut.Model? {
                 if (dead()) return null
+                val nice = android.os.Process.getThreadPriority(android.os.Process.myTid())
                 if (req.player) android.os.Process.setThreadPriority(PLAYER_NICE)
                 val tSeg = System.currentTimeMillis()
                 try {
@@ -303,7 +304,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     try {
                         tts.ensureLoaded(voice.pack)
                         // акцентор и BERT общие (models): плеер берет их монитор только на ударения, акцентор ставит под свой пак
-                        val (accented, endDot) = synchronized(models) { models.ensureStress(voice.pack); stress.modelEnd(stress.apply(prepared, marks.text)) }
+                        val (accented, endDot) = synchronized(models) {
+                            if (dead()) return@gated null   // отменили, пока ждали чтеца на его мониторе
+                            models.ensureStress(voice.pack); stress.modelEnd(stress.apply(prepared, marks.text))
+                        }
                         if (auditNames) audit.names(seg.text, accented, known)
                         val segVoice = if (seg.speech) quoteVoice ?: voice else voice
                         val spoken = stress.stretchShort(accented).let {
@@ -346,7 +350,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     // подготовка текста (слой, тип предложения, разметка) упала — пропускаем сегмент, а не весь запрос;
                     // Error (OOM) не глушим
                     Log.e(SileroModels.TAG, "подготовка не удалась: «${seg.text.take(60)}»", e); return null
-                } finally { acc.addAndGet(System.currentTimeMillis() - tSeg) }
+                } finally {
+                    if (req.player) android.os.Process.setThreadPriority(nice)
+                    acc.addAndGet(System.currentTimeMillis() - tSeg)
+                }
             }
             // Сегмент N+1 считается, пока звук сегмента N уходит плееру: audioAvailable блокирует,
             // пока непроигранного звука больше 500 мс (SynthesisPlaybackQueueItem), и без опережения

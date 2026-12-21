@@ -47,6 +47,8 @@ class EnglishProxy private constructor(private val context: Context) {
     @Volatile private var ok = false
     @Volatile private var latch: CountDownLatch? = null
     private var counter = 0
+    /** Свои имена файлов у каждого экземпляра: книга и чтец синтезируют разом. */
+    private val id = ids.getAndIncrement()
     /** Движок не поднялся или не ответил — до этого времени (elapsedRealtime) его не ждём, читаем по-русски.
      * Без паузы каждый запрос чтеца с латиницей («Wi-Fi», «Settings») снова стоял бы в тишине весь срок. */
     private var failedPkg: String? = null
@@ -133,16 +135,15 @@ class EnglishProxy private constructor(private val context: Context) {
         val limit = limits.base + text.length * limits.perChar
         val t = client(pkg, if (limits.total) minOf(limits.init, limit) else limits.init, stopped) ?: return null
         runCatching { applyVoice(t, voice) }
-        val dir = File(context.cacheDir, "en").apply { mkdirs() }
-        val f = File(dir, "u${counter++ % 4}.wav")
+        val f = File(dir(context), "u$id-${counter++ % 4}.wav")
         try {
             f.delete()
             t.setSpeechRate(rate)
             t.setPitch(pitch)
-            val id = "ruvoice-${SystemClock.elapsedRealtimeNanos()}"
+            val utt = "ruvoice-${SystemClock.elapsedRealtimeNanos()}"
             val done = CountDownLatch(1)
-            ok = false; latch = done; pending = id
-            if (t.synthesizeToFile(text, null, f, id) != TextToSpeech.SUCCESS) { shutdown(); return null }
+            ok = false; latch = done; pending = utt
+            if (t.synthesizeToFile(text, null, f, utt) != TextToSpeech.SUCCESS) { shutdown(); return null }
             val deadline = (if (limits.total) start else SystemClock.elapsedRealtime()) + limit
             while (!done.await(20, TimeUnit.MILLISECONDS)) {
                 if (stopped()) { runCatching { t.stop() }; return null }
@@ -222,6 +223,12 @@ class EnglishProxy private constructor(private val context: Context) {
         /** Клиент сервиса синтеза. */
         fun shared(context: Context): EnglishProxy =
             instance ?: synchronized(this) { instance ?: EnglishProxy(context.applicationContext).also { instance = it } }
+        private val ids = java.util.concurrent.atomic.AtomicInteger()
+        /** Папка WAV; при первом обращении за процесс пустая: файлы, брошенные убитым процессом, удаляем, пока своих нет. */
+        private fun dir(context: Context): File = synchronized(this) {
+            File(context.cacheDir, "en").apply { mkdirs(); if (!cleaned) { cleaned = true; listFiles()?.forEach { it.delete() } } }
+        }
+        @androidx.annotation.VisibleForTesting internal var cleaned = false
         @Volatile private var playerInstance: EnglishProxy? = null
         /** Прокси книги плеера: synth под монитором экземпляра, и фраза экранного чтеца не ждет английский кусок книги. */
         fun player(context: Context): EnglishProxy =

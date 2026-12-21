@@ -62,6 +62,41 @@ class EnglishProxyTest {
         } finally { p.release() }
     }
 
+    /** Файл, брошенный убитым процессом, при первом обращении удален. */
+    @Test fun leftoversRemoved() {
+        val e = engine(); assumeTrue("нет другого движка", e != null)
+        val left = File(File(ctx.cacheDir, "en").apply { mkdirs() }, "u77-1.wav").apply { writeText("обрывок") }
+        EnglishProxy.cleaned = false
+        val p = EnglishProxy.create(ctx)
+        try { p.synth("Settings", e!!.pkg, "", 1f, 1f, EnglishProxy.BOOKS) { false } } finally { p.release() }
+        assertFalse(left.exists())
+    }
+
+    /** Кусок книги и фраза чтеца разом, каждый своим прокси: у каждого свой звук, а не пустой или чужой файл. */
+    @Test fun twoInstancesDoNotShareFiles() {
+        val e = engine(); assumeTrue("нет другого движка", e != null)
+        val a = EnglishProxy.create(ctx); val b = EnglishProxy.create(ctx)
+        val long = "The old keeper locked the heavy gates late in the evening, and the fog was rising over the river."
+        fun say(p: EnglishProxy, text: String) = p.synth(text, e!!.pkg, "", 1f, 1f, EnglishProxy.BOOKS) { false }?.pcm?.size
+        try {
+            val refLong = say(a, long); val refShort = say(b, "Settings")
+            assumeTrue("движок не читает английский", refLong != null && refShort != null)
+            assertTrue(refLong!! > refShort!! * 2)
+            repeat(5) { n ->
+                val go = java.util.concurrent.CyclicBarrier(2); var gotLong: Int? = null; var gotShort: Int? = null
+                val t1 = Thread { go.await(); gotLong = say(a, long) }.apply { start() }
+                val t2 = Thread { go.await(); Thread.sleep(n * 20L); gotShort = say(b, "Settings") }.apply { start() }
+                t1.join(60_000); t2.join(60_000)
+                Log.i("RuVoiceTest", "два прокси $n: длинный $gotLong из $refLong, короткий $gotShort из $refShort")
+                // движок не обязан повторять звук до сэмпла
+                assertNotNull("$n: длинный пропал", gotLong); assertNotNull("$n: короткий пропал", gotShort)
+                assertTrue("$n: длинный $gotLong вместо $refLong", Math.abs(gotLong!! - refLong) < refLong / 10)
+                assertTrue("$n: короткий $gotShort вместо $refShort", Math.abs(gotShort!! - refShort) < refShort / 2)
+            }
+            assertEquals("файлы остались", 0, File(ctx.cacheDir, "en").list()!!.size)
+        } finally { a.release(); b.release() }
+    }
+
     @Test fun serviceReadsMixedTextAndClaimsEnglish() {
         val e = engine(); assumeTrue("нет другого движка", e != null)
         prefs.enEngine = e!!.pkg

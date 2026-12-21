@@ -152,6 +152,41 @@ class SynthJobDeviceTest {
         } finally { pool.shutdownNow() }
     }
 
+    /** Forward бэкбона чтеца поверх идущих подряд длинных forward книги (nice 9): сколько занял сам бэкбон чтеца и сколько
+     * в его начале оставалось до конца бэкбона книги. Замер, `-e nice 0` меняет приоритет книги. Замки XNNPACK на вызов
+     * делегата общие (SileroModels.player), поэтому проверяем только, что чтец не ждет дольше полутора бэкбонов книги. */
+    @Test fun srBackboneNotBlockedByBook() {
+        val nice = InstrumentationRegistry.getArguments().getString("nice")?.toInt() ?: 9
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        p.release(); s.release()
+        SileroModels.useThreads(ctx, SileroModels.fastCores)
+        fun synth(m: SileroModels, text: String): LongRange = synchronized(m) {
+            m.ensureLoaded()
+            val v = Speaker.resolve("xenia", m.data, emptyList())!!
+            val seq = v.sym.sequence(text)
+            m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types)
+            m.lastBackbone
+        }
+        fun ms(r: LongRange) = (r.last - r.first) / 1_000_000
+        val phrase = "кнопка. настройки звука."; val long = LONG.substringBefore(". ").lowercase() + "."
+        synth(s, phrase)
+        val alone = List(20) { ms(synth(s, phrase)) }.sorted()
+        synth(p, long)
+        val bookAlone = List(3) { ms(synth(p, long)) }.sorted()
+        val bookRuns = java.util.Collections.synchronizedList(ArrayList<LongRange>())
+        var stop = false
+        val book = Thread { Process.setThreadPriority(nice); while (!stop) bookRuns += synth(p, long) }.apply { start() }
+        val sr = ArrayList<LongRange>()
+        try { for (n in 0 until 40) { Thread.sleep(150L + n * 37 % 300); sr += synth(s, phrase) } } finally { stop = true; book.join(60_000) }
+        val with = sr.map { ms(it) }.sorted()
+        // чтец начал внутри бэкбона книги: сколько той оставалось и через сколько после ее конца кончил чтец
+        val inside = sr.mapNotNull { r -> bookRuns.firstOrNull { r.first in it }?.let { b -> Triple(ms(r), (b.last - r.first) / 1_000_000, (r.last - b.last) / 1_000_000) } }
+        val msg = "бэкбон чтеца, мс: без книги медиана ${alone[10]} макс ${alone.last()}; с книгой медиана ${with[20]} макс ${with.last()}; " +
+            "бэкбон книги один ${bookAlone[1]}, под чтецом ${bookRuns.map { ms(it) }.sorted()}; начали внутри бэкбона книги ${inside.size} (чтец/оставалось книге/чтец после ее конца): $inside"
+        msg.chunked(900).forEach { android.util.Log.i("RuVoiceTest", it) }
+        assertTrue(msg, with.last() < bookAlone[1] * 3 / 2)
+    }
+
     /** Голос книги из пака ru_voices, чтец штатной xenia вперемешку с ней: каждая тройка загружена ровно один раз. */
     @Test fun twoPacksNoReload() {
         val packs = Packs.installed(ctx.filesDir)
@@ -195,7 +230,7 @@ class SynthJobDeviceTest {
         } finally { tts.shutdown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
     }
 
-    /** PSS процесса (dumpsys meminfo) с одной тройкой и с двумя: вторая не дороже 150 МБ. */
+    /** PSS процесса (dumpsys meminfo) с одной тройкой и с двумя, у каждой был forward 270 символов: вторая не дороже 150 МБ. */
     @Test fun pssSecondTriple() {
         val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
         p.release(); s.release()
@@ -209,7 +244,7 @@ class SynthJobDeviceTest {
         fun warm(m: SileroModels) = synchronized(m) {
             m.ensureLoaded()
             val v = Speaker.resolve("xenia", m.data, emptyList())!!
-            val seq = v.sym.sequence("прив+ет.")
+            val seq = v.sym.sequence(LONG.lowercase().take(269) + ".")
             m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types)
         }
         try {
@@ -242,6 +277,61 @@ class SynthJobDeviceTest {
             assertFalse(sr.isAlive)
             assertEquals("отмененная задача запустила mel", before, SileroModels.melCalls.get())
         } finally { letGo.countDown(); holder.join(10_000); pool.shutdownNow(); SileroTtsService.phrases.clear() }
+    }
+
+    /** Поток пула после задачи книги с тем же nice, что до нее. */
+    @Test fun playerJobRestoresNice() {
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            fun nice() = pool.submit(java.util.concurrent.Callable { Process.getThreadPriority(Process.myTid()) }).get()
+            val was = nice()
+            SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("Прогрев."), MemSink())
+            assertEquals(was, nice())
+        } finally { pool.shutdownNow() }
+    }
+
+    /** Задача книги, отмененная, пока ждала общий монитор на ударениях (чтец считает свою фразу), mel не запускает. */
+    @Test fun cancelledWaitingStressSkipsForward() {
+        val s = SileroModels.shared(ctx)
+        var worker: Thread? = null
+        val pool = Executors.newSingleThreadExecutor { r -> Thread(r).also { worker = it } }
+        val held = CountDownLatch(1); val letGo = CountDownLatch(1)
+        val holder = Thread { synchronized(s) { held.countDown(); letGo.await() } }
+        try {
+            SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("Прогрев."), MemSink())
+            holder.start(); assertTrue(held.await(10, TimeUnit.SECONDS))
+            val sink = MemSink(); val job = SynthJob(ctx, null, pool, AudioClock())
+            val before = SileroModels.melCalls.get()
+            val t = Thread { job.run(bookRequest("Поздним вечером старый смотритель запер ворота."), sink) }.apply { start() }
+            val end = SystemClock.elapsedRealtime() + 60_000
+            while (worker!!.state != Thread.State.BLOCKED) { assertTrue("книга не встала на мониторе", SystemClock.elapsedRealtime() < end); Thread.sleep(10) }
+            job.cancel(); letGo.countDown()
+            t.join(60_000); assertFalse(t.isAlive)
+            assertEquals("отмененная задача запустила mel", before, SileroModels.melCalls.get())
+            assertEquals(0, sink.errors); assertEquals(0, sink.pcm.count { it != 0.toShort() })
+        } finally { letGo.countDown(); holder.join(10_000); pool.shutdownNow() }
+    }
+
+    /** Отмена перед первым и перед вторым (retime) проходом mel: проход не запускается. */
+    @Test fun cancelledBeforeEachMel() {
+        val m = SileroModels.player(ctx)
+        try {
+            synchronized(m) {
+                m.ensureLoaded()
+                val v = Speaker.resolve("xenia", m.data, emptyList())!!; val seq = v.sym.sequence("прив+ет.")
+                fun run(cancelled: () -> Boolean, retime: ((FloatArray) -> Boolean)?): Long {
+                    val before = SileroModels.melCalls.get()
+                    try {
+                        m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types, cancelled, retime)
+                        fail("не прервали")
+                    } catch (_: java.util.concurrent.CancellationException) {}
+                    return SileroModels.melCalls.get() - before
+                }
+                assertEquals("mel после отмены", 0, run({ true }, null))
+                var gone = false
+                assertEquals("второй mel после отмены", 1, run({ gone }) { gone = true; true })
+            }
+        } finally { m.release() }
     }
 
     private fun srNotDelayed(bookText: String, label: String) {

@@ -185,6 +185,50 @@ class GoldenSynthTest {
         assertTrue("расхождения с эталоном ($mode), прогон в files/golden/last.tsv:\n" + diffs.joinToString("\n"), diffs.isEmpty())
     }
 
+    /** Те же книжные случаи через задачу плеера (своя тройка моделей): звук и подсветка байт в байт как в эталоне сервиса.
+     * Случаи чтеца не берем: у плеера правил чтеца нет. Кэша фраз у плеера нет (звук тот же, колонка cache не сверяется),
+     * fast_start он не применяет: book_fast_start_cut сверяем с book_fast_start_cut_off. */
+    @Test fun goldenPlayer() {
+        assumeTrue("звук плеера сверяем только с -e golden compare", mode == "compare")
+        assertFalse("выключите экранный чтец на время эталона", ScreenReaders.anyActive(ctx))
+        Prefs(ctx)
+        assertTrue("нет эталона, сначала record", goldenFile.exists())
+        val lines = goldenFile.readLines().filter { it.isNotBlank() }
+        assertEquals("словари менялись после записи эталона", lines.first(), "#dicts\t${dictsFingerprint()}")
+        val expected = lines.drop(1).associate { l -> l.substringBefore('\t') to l.substringAfter('\t').substringBeforeLast('\t') }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val diffs = ArrayList<String>(); var n = 0
+        try {
+            for (c in cases) {
+                if (c.caller?.auto == true) continue
+                prepare(c)
+                var clock = AudioClock()
+                c.texts.forEachIndexed { i, text ->
+                    if (!c.continuous) clock = AudioClock()
+                    val name = (if (c.name == "book_fast_start_cut") "book_fast_start_cut_off" else c.name) + if (c.texts.size > 1) "_${i + 1}" else ""
+                    val pcm = java.io.ByteArrayOutputStream(); val ranges = ArrayList<String>(); var done = 0
+                    val sink = object : Sink {
+                        override fun start(sampleRate: Int) = true
+                        override fun audio(pcm: ShortArray): Boolean { out(ru.kost.ruvoice.audio.Pcm.toBytes(pcm)); return true }
+                        private fun out(b: ByteArray) { pcm.write(b); clock.lastAudioAt = System.currentTimeMillis() }
+                        override fun silence(samples: Int): Boolean { out(ByteArray(samples * 2)); return true }
+                        override fun range(sample: Long, start: Int, end: Int) { ranges += "$sample:$start-$end" }
+                        override fun done() { done++ }
+                        override fun error(code: Int) { diffs += "$name: ошибка $code" }
+                    }
+                    SynthJob(ctx, null, pool, clock).run(SynthRequest(text, c.voice?.let { "$it-ru" }, null, Math.round(c.rate * 100), 100,
+                        android.os.Process.myUid(), null, player = true), sink)
+                    if (done != 1) diffs += "$name: done $done"
+                    val got = "${hex(MessageDigest.getInstance("SHA-256").digest(pcm.toByteArray()))}\t${pcm.size()}\t${ranges.joinToString(",")}"
+                    if (got != expected[name]) diffs += "$name: эталон [${expected[name]}], плеер [$got]"
+                    n++
+                }
+            }
+        } finally { pool.shutdownNow() }
+        Log.i("RuVoiceTest", "golden плеер: $n фраз, расхождений ${diffs.size}")
+        assertTrue("расхождения плеера с эталоном:\n" + diffs.joinToString("\n"), diffs.isEmpty())
+    }
+
     /** Заготовка следующего куска: QUEUE_ADD идёт прямо в binder обёртки (in-process TextToSpeech получает локальный stub
      * и обёртку не видит, см. BinderWrapTest.inProcessGetsLocalStub). Второй кусок обязан взять заготовку. */
     @Test fun prefetchUsedForQueuedChunk() {

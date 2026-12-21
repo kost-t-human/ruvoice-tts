@@ -8,6 +8,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.text.SentenceType
 import ru.kost.ruvoice.text.Stress
 import org.json.JSONArray
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class SileroModelsTest {
@@ -43,6 +44,145 @@ class SileroModelsTest {
         m.ensureLoaded(); m.release()
         val installed = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
         assertTrue("mtime ${f.lastModified()} < $installed", f.lastModified() >= installed)
+    }
+
+    private val installed get() = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+    private val backbone = java.io.File(ctx.filesDir, "backbone.pte")
+    private fun inode(f: java.io.File) = android.system.Os.stat(f.path).st_ino
+    private fun synth(m: SileroModels, text: String = "прив+ет, м+ир."): FloatArray = synchronized(m) {
+        val seq = m.data.sequence(text); val n = seq.size
+        m.synthesize(seq, 4, 48000, FloatArray(n) { 1f }, FloatArray(n) { 1f }, LongArray(n), LongArray(n), emptyMap()).audio
+    }
+
+    /** Свежесть копии бэкбона не зависит от часов телефона: время файла равно времени установки APK, и вторая загрузка
+     * файл не трогает. Раньше сравнивалось с временем записи: часы перевели назад, и копия шла на каждой загрузке. */
+    @Test fun backboneFreshnessIgnoresClock() {
+        val m = SileroModels.player(ctx)
+        m.release(); backbone.delete()
+        try {
+            m.ensureLoaded(); m.release()
+            assertEquals("время файла", installed / 1000, backbone.lastModified() / 1000)
+            val was = inode(backbone)
+            m.ensureLoaded()
+            assertEquals("переписан при второй загрузке", was, inode(backbone))
+            assertEquals(installed / 1000, backbone.lastModified() / 1000)
+        } finally { m.release() }
+    }
+
+    /** Одна тройка читает отображенный файл, вторая находит его устаревшим: новая копия под новым inode, старое отображение цело. */
+    @Test fun recopyKeepsMappedFile() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        s.release(); p.release()
+        try {
+            p.ensureLoaded()
+            val ref = synth(p); val was = inode(backbone)
+            assertTrue(backbone.setLastModified(1000L))
+            s.ensureLoaded()
+            assertNotEquals("файл переписан на месте, под чужим отображением", was, inode(backbone))
+            assertArrayEquals(ref, synth(p), 0f); assertArrayEquals(ref, synth(s), 0f)
+        } finally { s.release(); p.release() }
+    }
+
+    /** Обе тройки грузятся разом: файла нет, потом лежит устаревший той же длины (с чужим содержимым) и брошенная копия. */
+    @Test fun coldLoadsOfBothTriples() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        s.release(); p.release()
+        try {
+            s.ensureLoaded(); val ref = synth(s); val len = backbone.length()
+            for (stale in listOf(false, true)) repeat(3) { n ->
+                s.release(); p.release(); backbone.delete()
+                if (stale) {
+                    java.io.RandomAccessFile(backbone, "rw").use { it.setLength(len) }
+                    assertTrue(backbone.setLastModified(1000L))
+                    java.io.File(ctx.filesDir, "backbone123.tmp").writeText("обрывок")
+                }
+                val go = java.util.concurrent.CyclicBarrier(2)
+                val errs = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+                val out = arrayOfNulls<FloatArray>(2)
+                listOf(s, p).mapIndexed { i, m -> Thread {
+                    go.await()
+                    try { m.ensureLoaded(); out[i] = synth(m) } catch (e: Throwable) { errs += e }
+                }.apply { start() } }.forEach { it.join(120_000) }
+                assertTrue("stale=$stale $n: $errs", errs.isEmpty())
+                for (o in out) assertArrayEquals("stale=$stale $n", ref, o, 0f)
+                assertEquals(len, backbone.length())
+                assertEquals("остались копии", listOf("backbone.pte"), ctx.filesDir.list()!!.filter { it.startsWith("backbone") })
+            }
+        } finally { s.release(); p.release() }
+    }
+
+    /** nice потоков процесса по tid. */
+    private fun nices(): Map<Int, Int> = java.io.File("/proc/self/task").list()!!.mapNotNull { tid ->
+        runCatching { tid.toInt() to java.io.File("/proc/self/task/$tid/stat").readText().substringAfterLast(')').trim().split(' ')[16].toInt() }.getOrNull()
+    }.toMap()
+
+    /** Рабочие потоки пулов наследуют nice создавшего потока, а пул один на процесс: созданный задачей книги (nice 9)
+     * не должен замедлить фразы чтеца. */
+    @Test fun threadPoolNotCreatedAtPlayerNice() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        s.ensureLoaded(); p.ensureLoaded()
+        val was = SileroModels.threads.takeIf { it > 0 } ?: SileroModels.fastCores
+        try {
+            val before = nices().keys
+            var own = 99; var err: Throwable? = null
+            Thread {
+                android.os.Process.setThreadPriority(9)
+                try { SileroModels.useThreads(ctx, was + 2); synth(s); synth(p) } catch (e: Throwable) { err = e }
+                own = android.os.Process.getThreadPriority(android.os.Process.myTid())
+                val fresh = nices().filterKeys { it !in before && it != android.os.Process.myTid() }
+                android.util.Log.i("RuVoiceTest", "новые потоки, nice: ${fresh.values}")
+                if (err == null) err = runCatching {
+                    assertTrue("новых потоков нет", fresh.isNotEmpty())
+                    assertTrue("потоки пула с nice книги: $fresh", fresh.values.none { it > 0 })
+                }.exceptionOrNull()
+            }.apply { start(); join(120_000) }
+            err?.let { throw it }
+            assertEquals("приоритет вызвавшего потока", 9, own)
+        } finally { SileroModels.useThreads(ctx, was); s.release(); p.release() }
+    }
+
+    /** Смена числа потоков, когда бэкбон одной тройки не грузится: вторая тройка обязана перейти на новый пул (старый удален),
+     * а сломанная - выгрузиться целиком, чтобы следующий запрос загрузил ее заново. Сбой - пропавший файл: на битом .pte
+     * процесс падает в нативном коде, исключение ExecuTorch до Java не доходит. */
+    @Test fun threadChangeSurvivesBrokenBackbone() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        s.release(); p.release()
+        val dir = java.io.File(ctx.cacheDir, "broken_pack").apply { deleteRecursively(); mkdirs() }
+        val was = SileroModels.threads.takeIf { it > 0 } ?: SileroModels.fastCores
+        try {
+            for (n in Packs.MODEL_FILES) ctx.assets.open("silero/$n").use { i -> java.io.File(dir, n).outputStream().use { i.copyTo(it) } }
+            val json = JSONObject(testCtx.assets.open("golden_pack.json").bufferedReader().readText()).getJSONObject("pack").put("id", "broken_pack")
+            val pack = Pack(json.toString(), dir)
+            for (broken in listOf(s, p)) {
+                val good = if (broken === s) p else s
+                s.release(); p.release()
+                broken.ensureLoaded(pack); good.ensureLoaded(); val ref = synth(good)
+                assertTrue(java.io.File(dir, "backbone.pte").renameTo(java.io.File(dir, "gone")))
+                SileroModels.useThreads(ctx, if (broken === s) was + 1 else was)
+                assertFalse("сломанная тройка не выгружена", broken.loaded)
+                assertTrue(good.loaded)
+                assertEquals(ref.size, synth(good).size)
+                broken.ensureLoaded(); assertEquals(ref.size, synth(broken).size)
+                assertTrue(java.io.File(dir, "gone").renameTo(java.io.File(dir, "backbone.pte")))
+            }
+        } finally { SileroModels.useThreads(ctx, was); s.release(); p.release(); dir.deleteRecursively() }
+    }
+
+    /** Сервис ушел в простой, пока плеер держал свою тройку: акцентор и BERT остались книге. Плеер отпустил свою, и они
+     * сняты; тройку чтеца, если она загружена, плеер не трогает. */
+    @Test fun playerReleaseFreesStress() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        s.release(); p.release()
+        try {
+            s.ensureLoaded(); p.hold(); p.ensureLoaded()
+            assertTrue(s.releaseIfIdle())
+            assertFalse(s.loaded); assertTrue("ударения нужны книге", s.stressLoaded)
+            p.unhold(); assertTrue(p.releaseIfIdle())
+            assertFalse("акцентор и BERT остались в памяти", s.stressLoaded)
+            s.ensureLoaded(); p.ensureLoaded()
+            assertTrue(p.releaseIfIdle())
+            assertTrue("сняли тройку чтеца", s.loaded); assertTrue(s.stressLoaded)
+        } finally { while (!p.releaseIfIdle()) p.unhold(); s.release() }
     }
 
     @Test fun goldenStressMatches() {

@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import android.content.Context
+import android.os.Process
 import android.util.Log
 import org.pytorch.IValue
 import org.pytorch.LiteModuleLoader
@@ -59,7 +60,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
                 SileroTtsService.note("модель ${if (withStress) "" else "плеера "}${pack?.id ?: "v5_5_ru"} загружена за ${System.currentTimeMillis() - t} мс")
             }
             if (withStress) ensureStress(pack)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {   // и нехватка памяти: тройка без бэкбона так и осталась бы «загруженной»
             release()
             throw e
         }
@@ -94,19 +95,17 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     private fun loadLite(pack: Pack?, name: String): Module =
         if (pack == null) LiteModuleLoader.loadModuleFromAsset(context.assets, "silero/$name") else LiteModuleLoader.load(File(pack.dir, name).path)
 
-    /** ExecuTorch грузит только с пути: ассет копируем в filesDir после каждой установки APK, файл пака берём из его папки.
-     * Одной длины мало: у вокодера 1.0 (общий, ru_voices) она та же, что у штатного 17.09, и обновившиеся
-     * оставались со старым бэкбоном при новых head и tts_mel. */
+    /** ExecuTorch грузит только с пути: ассет копируем в filesDir после каждой установки APK, файл пака берём из его папки. */
     private fun loadBackbone(): org.pytorch.executorch.Module {
-        val f = packDir?.let { File(it, "backbone.pte") } ?: File(context.filesDir, "backbone.pte").also { f ->
-            val len = context.assets.openFd("silero/backbone.pte").use { it.length }
-            val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-            if (f.length() != len || f.lastModified() < installed) context.assets.open("silero/backbone.pte").use { i -> f.outputStream().use { i.copyTo(it) } }
-        }
-        return org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores)
+        val f = packDir?.let { File(it, "backbone.pte") } ?: builtinBackbone(context)
+        return normalNice { org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores) }
     }
 
-    private fun reloadBackbone() { if (backbone != null) { backbone?.destroy(); backbone = loadBackbone() } }
+    /** true: бэкбон был, после смены настроек нужен [restoreBackbone]. */
+    private fun dropBackbone(): Boolean { val had = backbone != null; backbone?.destroy(); backbone = null; return had }
+
+    /** Не загрузился: снимаем тройку целиком, следующий ensureLoaded загрузит ее заново (или ответит ошибкой). */
+    private fun restoreBackbone() = try { backbone = loadBackbone() } catch (e: Throwable) { Log.e(TAG, "бэкбон не перегрузился", e); release() }
 
     /** Бэкбон целиком в памяти (LOAD_MODE_FILE), а не отображением файла (MMAP): страницы отображения система
      * после простоя выкидывает, и первая фраза снова читает их с флеш-памяти. Дороже на размер бэкбона в памяти,
@@ -115,7 +114,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         @Synchronized set(v) {
             if (v == field) return
             field = v
-            if (backbone != null) { reloadBackbone(); SileroTtsService.note("бэкбон ${if (v) "в памяти" else "отображением файла"}") }
+            if (dropBackbone()) { restoreBackbone(); SileroTtsService.note("бэкбон ${if (v) "в памяти" else "отображением файла"}") }
         }
 
     /** Загружена ли тройка синтеза (какого голоса — не важно). */
@@ -129,6 +128,12 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     /** Forward чтеца раньше forward книги (SynthJob). Берется до монитора this, не внутри него. */
     val gate = PriorityGate()
 
+    /** Акцентор или BERT в памяти, для тестов. */
+    @get:androidx.annotation.VisibleForTesting val stressLoaded: Boolean @Synchronized get() = acc != null || homo != null
+
+    /** Начало и конец последнего forward бэкбона (nanoTime), для тестов. */
+    @androidx.annotation.VisibleForTesting @Volatile var lastBackbone = 0L..0L; private set
+
     /** Сколько задач плеера держат эту тройку ([player]). */
     @Volatile private var holds = 0
     @Synchronized fun hold() { holds++ }
@@ -139,8 +144,13 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         if (holds > 0) return false
         // акцентором и BERT считает ударения и книга: пока плеер держит свою тройку, у чтеца снимаем только его тройку
         if (this === instance && (playerInstance?.holds ?: 0) > 0) { releaseTts(); return true }
-        release(); return true
+        release()
+        // сервис ушел в простой, пока мы держали свою тройку, и оставил акцентор с BERT книге: больше они никому не нужны
+        if (this === playerInstance) instance?.releaseStress()
+        return true
     }
+
+    @Synchronized private fun releaseStress() { if (mel == null && holds == 0) release() }
 
     @Synchronized fun release() {
         releaseTts()
@@ -223,11 +233,15 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             args += IValue.from(Tensor.fromBlob(typeIds, longArrayOf(1, n)))
             args += if (focus.all { it == 0L }) IValue.optionalNull() else IValue.from(Tensor.fromBlob(focus, longArrayOf(1, n)))
         }
-        melCalls.incrementAndGet()
-        var out = mel!!.forward(*args.toTypedArray()).toTuple()
+        fun mel(): Array<IValue> {
+            if (cancelled()) throw java.util.concurrent.CancellationException()
+            melCalls.incrementAndGet()
+            return mel!!.forward(*args.toTypedArray()).toTuple()
+        }
+        var out = mel()
         if (retime != null && retime(out[1].toTensor().dataAsFloatArray)) {
             args[4] = IValue.from(Tensor.fromBlob(rates, longArrayOf(1, n)))
-            out = mel!!.forward(*args.toTypedArray()).toTuple()
+            out = mel()
         }
         val melT = out[0].toTensor()
         // forward не прерывается: фразу, которую чтец уже перебил, хотя бы не досчитываем бэкбоном (около половины времени)
@@ -238,6 +252,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         val audio = head!!.forward(IValue.from(Tensor.fromBlob(hid.dataAsFloatArray, hid.shape())), IValue.from(sampleRate.toLong()),
             IValue.from(0.0), IValue.from(true)).toTensor().dataAsFloatArray
         backboneMs.addAndGet((th - tb) / 1_000_000)
+        lastBackbone = tb..th
         liteMs.addAndGet((tb - t + System.nanoTime() - th) / 1_000_000)
         Log.i(TAG, "forward ${(System.nanoTime() - t) / 1_000_000} мс, звук ${audio.size * 1000L / sampleRate} мс, $n симв.")
         return Synth(audio, out[1].toTensor().dataAsFloatArray)
@@ -274,12 +289,15 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
         /** Тройка задач плеера книги, своя и при том же паке: forward не прерывается (~7 мс на символ на A32), и фраза
          * экранного чтеца ждала бы досчета куска книги (2,6 с против 0,4 на длинных предложениях). Жизнь — hold/unhold и
-         * releaseIfIdle этого экземпляра; монитор свой, порядок мониторов: плеер, потом [shared]. */
+         * releaseIfIdle этого экземпляра; монитор свой, порядок мониторов: плеер, потом [shared].
+         * Совсем независимы бэкбоны не стали: XNNPACK в нашем AAR держит на каждый вызов делегата (их в бэкбоне 10) два замка
+         * на процесс, рабочей памяти и кэша весов. Первый снимается опцией workspace_sharing_mode, второй только сборкой AAR
+         * с EXECUTORCH_XNNPACK_ENABLE_WEIGHT_CACHE=OFF, поодиночке толку нет (SynthJobDeviceTest.srBackboneNotBlockedByBook). */
         @Volatile private var playerInstance: SileroModels? = null
         fun player(context: Context): SileroModels =
             playerInstance ?: synchronized(this) { playerInstance ?: SileroModels(context.applicationContext, withStress = false).also { playerInstance = it } }
 
-        /** Сколько раз запускался mel — для тестов. */
+        /** Сколько раз запускался mel, для тестов. */
         @androidx.annotation.VisibleForTesting val melCalls = java.util.concurrent.atomic.AtomicLong()
 
         /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.
@@ -298,10 +316,42 @@ class SileroModels(private val context: Context, private val withStress: Boolean
                 if (n == threads) return
                 // прогрев грузит бэкбон при threads = 0, то есть на fastCores: первый запрос с тем же числом не перегружает его
                 val was = threads.takeIf { it > 0 } ?: fastCores
-                threads = n; LitePyTorchAndroid.setNumThreads(n); SileroTtsService.note("потоков синтеза: $n")
-                if (n != was) { s.reloadBackbone(); p.reloadBackbone() }
+                threads = n; normalNice { LitePyTorchAndroid.setNumThreads(n) }; SileroTtsService.note("потоков синтеза: $n")
+                // сначала снять оба, потом грузить: первая же загрузка пересоздает пул, и указатель второй тройки повис бы
+                if (n != was) listOf(s, p).filter { it.dropBackbone() }.forEach { it.restoreBackbone() }
             } }
         }
+
+        /** Потоки пулов ExecuTorch и PyTorch Lite наследуют nice потока, создавшего пул, а пул общий с чтецом: поток книги
+         * (SynthJob.PLAYER_NICE) на время создания возвращаем к обычному приоритету. */
+        private inline fun <T> normalNice(block: () -> T): T {
+            val was = Process.getThreadPriority(Process.myTid())
+            if (was <= 0) return block()
+            Process.setThreadPriority(0)
+            try { return block() } finally { Process.setThreadPriority(was) }
+        }
+
+        /** Копия штатного бэкбона в filesDir. Одной длины мало: у вокодера 1.0 (общий, ru_voices) она та же, что у штатного
+         * 17.09, и обновившиеся оставались со старым бэкбоном при новых head и tts_mel. Поэтому время файла ставим равным
+         * времени установки APK и сверяем на равенство (в секундах: до Android 8 точнее не отдают), а не с часами телефона.
+         * Замок один на процесс, готовая копия встает переименованием: другая тройка могла отобразить прежний файл, он живет
+         * под старым inode. */
+        private fun builtinBackbone(context: Context): File = synchronized(backboneLock) {
+            val f = File(context.filesDir, "backbone.pte")
+            val len = context.assets.openFd("silero/backbone.pte").use { it.length }
+            val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            if (f.length() == len && f.lastModified() / 1000 == installed / 1000) return f
+            // копии, брошенные убитым процессом
+            context.filesDir.listFiles { x -> x.name.startsWith("backbone") && x.name.endsWith(".tmp") }?.forEach { it.delete() }
+            val tmp = File.createTempFile("backbone", ".tmp", context.filesDir)
+            try {
+                context.assets.open("silero/backbone.pte").use { i -> tmp.outputStream().use { i.copyTo(it); it.fd.sync() } }
+                tmp.setLastModified(installed)
+                if (!tmp.renameTo(f)) throw java.io.IOException("не переименовать $tmp в $f")
+            } finally { tmp.delete() }
+            f
+        }
+        private val backboneLock = Any()
 
         /** Ядра быстрее самого медленного кластера (по cpuinfo_max_freq): 2 на A32, 4 на Dimensity 6080.
          * Все ядра, если кластер один или sysfs закрыт. Прибить потоки к ядрам из Java нельзя,
