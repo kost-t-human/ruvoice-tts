@@ -1,0 +1,360 @@
+package ru.kost.ruvoice.reader
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.Bundle
+import android.view.ContextThemeWrapper
+import android.view.GestureDetector
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import androidx.annotation.VisibleForTesting
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.MaterialColors
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.NoteRef
+import ru.kost.ruvoice.book.ParaKind
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Зоны касания: левая треть, середина, правая треть. Свайп влево = NEXT, вправо = PREV. */
+enum class Zone { PREV, CENTER, NEXT }
+
+/**
+ * Одна страница книги: текст из StaticLayout главы, под ним подсветка предложения и слова, на левом поле полоса
+ * "где уснул". BookPages верстается по [textWidth] x [textHeight]. TalkBack видит абзацы страницы и метки сносок
+ * отдельными виртуальными узлами, сама View подписана "Страница N из M".
+ */
+class PageView(ctx: Context) : View(ctx) {
+    private val prefs = ReadingPrefs(ctx)
+
+    /** Книга, из которой берутся layout страниц и номер. Ставится до [page]. */
+    var book: BookPages? = null
+
+    /**
+     * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
+     * новой ширине, а строки Page от старой): хозяин берет страницу заново через pageAt и присваивает сюда. До этого
+     * View рисует старую верстку. Присвоить ту же страницу заново можно, чтобы обновить номер в подписи.
+     */
+    var page: Page? = null
+        set(v) {
+            field = v
+            val b = book
+            chapterLayout = if (v != null && b != null) b.layoutFor(v) else null
+            contentDescription = v?.let { b?.number(it) }?.let { (n, t) -> context.getString(R.string.reader_page_of, n, t) }
+                ?: context.getString(R.string.reader_page)
+            refresh()
+        }
+
+    var onZone: ((Zone) -> Unit)? = null
+    /** Долгое нажатие по тексту и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
+    var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
+    var onNote: ((id: String) -> Unit)? = null
+    /** Действие TalkBack "Произношение" на абзаце: начало абзаца и сквозные диапазоны его слов на странице. */
+    var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    /** Вертикальный свайп по левой кромке (10 % ширины): dy в px, вниз положительно. */
+    var onEdgeSwipe: ((dy: Float) -> Unit)? = null
+
+    @VisibleForTesting internal var chapterLayout: ChapterLayout? = null
+    @VisibleForTesting internal var onDrawn: (() -> Unit)? = null
+    /** Длительность последнего onDraw (замер в тесте). */
+    @VisibleForTesting internal var drawNs = 0L
+    @VisibleForTesting internal val wordPath = Path()
+    private val sentencePath = Path()
+    private var sentence: IntRange? = null
+    private var word: IntRange? = null
+    private var sleptRange: IntRange? = null
+    private var sleptRect: RectF? = null
+
+    private val density = resources.displayMetrics.density
+    val textLeft: Int get() = (prefs.marginDp * density).roundToInt()
+    val textTop: Int get() = textLeft
+    val textWidth: Int get() = (width - 2 * textLeft).coerceAtLeast(1)
+    val textHeight: Int get() = (height - 2 * textTop).coerceAtLeast(1)
+
+    /** Строки абзаца [l0, l1) на странице: top/bottom в координатах View, origin - y верха layout абзаца. */
+    private class Seg(val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
+    /** Узел TalkBack: абзац (note == null) или метка сноски. */
+    private class Node(val seg: Seg, val note: NoteRef?, val bounds: RectF, val text: String, val offset: Int)
+    private var segs = emptyList<Seg>()
+    private var nodes = emptyList<Node>()
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val accents = IntArray(2)
+
+    private val a11y = Helper()
+
+    init {
+        isFocusable = true
+        isClickable = true
+        ViewCompat.setAccessibilityDelegate(this, a11y)
+    }
+
+    /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. */
+    fun highlight(sentence: IntRange?, word: IntRange?) {
+        this.sentence = sentence; this.word = word
+        paths(); invalidate()
+    }
+
+    /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. */
+    fun slept(range: IntRange?) {
+        sleptRange = range
+        sleptBar(); invalidate()
+    }
+
+    fun offsetAt(x: Float, y: Float): Int? {
+        val c = chapterLayout ?: return null
+        val s = segs.firstOrNull { y >= it.top && y < it.bottom } ?: return null
+        val l = c.layouts[s.para]
+        val line = l.getLineForVertical((y - s.origin).toInt()).coerceIn(s.l0, s.l1 - 1)
+        return c.modelOffset(s.para, l.getOffsetForHorizontal(line, x - textLeft))
+    }
+
+    /** Часть абзаца на странице: [a, b) в смещениях layout. */
+    private fun ChapterLayout.lineRange(s: Seg) = layouts[s.para].getLineStart(s.l0) to layouts[s.para].getLineEnd(s.l1 - 1)
+
+    private fun refresh() {
+        val c = chapterLayout
+        val p = page
+        segs = if (c == null || p == null) emptyList() else {
+            val sp = p.span
+            var y = textTop.toFloat()
+            val out = ArrayList<Seg>()
+            for (i in sp.firstPara..sp.lastPara) {
+                val l = c.layouts[i]
+                val l0 = if (i == sp.firstPara) sp.firstLine else 0
+                val l1 = if (i == sp.lastPara) sp.endLine else l.lineCount
+                if (l1 <= l0) continue
+                if (out.isNotEmpty() && l0 == 0) y += c.gap
+                val origin = y - l.getLineTop(l0)
+                val bottom = origin + l.getLineBottom(l1 - 1)
+                out += Seg(i, l0, l1, y, bottom, origin)
+                y = bottom
+            }
+            out
+        }
+        nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) }
+        paths(); sleptBar()
+        a11y.invalidateRoot()
+        invalidate()
+    }
+
+    private fun nodesOf(c: ChapterLayout, s: Seg): List<Node> {
+        val l = c.layouts[s.para]
+        val (a, b) = c.lineRange(s)
+        val text = l.text.subSequence(a, b).toString().trim()
+        if (text.isEmpty()) return emptyList()
+        val out = arrayListOf(Node(s, null, RectF(textLeft.toFloat(), s.top, (width - textLeft).toFloat(), s.bottom), text, c.modelOffset(s.para, a)))
+        val para = c.paras[s.para]
+        if (para.kind == ParaKind.IMAGE) return out
+        val min = 48 * density
+        for (nr in para.notes) {
+            val la = nr.at - nr.label.length
+            if (la < a || la >= b || nr.at > l.text.length) continue
+            val line = l.getLineForOffset(la)
+            val x0 = l.getPrimaryHorizontal(la)
+            val x1 = if (nr.at >= l.getLineEnd(line)) l.getLineRight(line) else l.getPrimaryHorizontal(nr.at)
+            val r = RectF(min(x0, x1), l.getLineTop(line).toFloat(), max(x0, x1), l.getLineBottom(line).toFloat())
+            r.offset(textLeft.toFloat(), s.origin)
+            r.inset(-max(0f, (min - r.width()) / 2), -max(0f, (min - r.height()) / 2))
+            out += Node(s, nr, r, context.getString(R.string.reader_note, nr.label.filter { it.isLetterOrDigit() }.ifEmpty { nr.label }), para.start + la)
+        }
+        return out
+    }
+
+    private fun paths() {
+        fill(sentence, sentencePath); fill(word, wordPath)
+    }
+
+    /** Выделение диапазона только по строкам этой страницы (слово, перенесенное через край, - по куску на каждой). */
+    private fun fill(r: IntRange?, out: Path) {
+        out.reset()
+        val c = chapterLayout ?: return
+        if (r == null) return
+        val tmp = Path()
+        for (s in segs) {
+            val ps = c.paras[s.para].start
+            val (la, lb) = c.lineRange(s)
+            val a = max(r.first - ps, la); val b = min(r.last + 1 - ps, lb)
+            if (a >= b || c.paras[s.para].kind == ParaKind.IMAGE) continue
+            c.layouts[s.para].getSelectionPath(a, b, tmp)
+            tmp.offset(textLeft.toFloat(), s.origin)
+            out.addPath(tmp)
+        }
+    }
+
+    private fun sleptBar() {
+        sleptRect = null
+        val c = chapterLayout ?: return
+        val r = sleptRange ?: return
+        var top = Float.MAX_VALUE; var bottom = -1f
+        for (s in segs) {
+            val l = c.layouts[s.para]
+            val ps = c.paras[s.para].start
+            val (la, lb) = c.lineRange(s)
+            val a = max(r.first - ps, la); val b = min(r.last + 1 - ps, lb)
+            if (a >= b) continue
+            top = min(top, s.origin + l.getLineTop(l.getLineForOffset(a)))
+            bottom = max(bottom, s.origin + l.getLineBottom(l.getLineForOffset(b - 1)))
+        }
+        if (bottom < 0) return
+        val x = textLeft / 2f
+        sleptRect = RectF(x - 2 * density, top, x + 2 * density, bottom)
+    }
+
+    private fun accent(night: Boolean): Int {
+        val i = if (night) 1 else 0
+        if (accents[i] == 0) {
+            val conf = Configuration(resources.configuration)
+            conf.uiMode = (conf.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+            val themed = DynamicColors.wrapContextIfAvailable(ContextThemeWrapper(context.createConfigurationContext(conf), R.style.Theme_RuVoice))
+            accents[i] = MaterialColors.getColor(themed, androidx.appcompat.R.attr.colorPrimary, Color.BLUE)
+        }
+        return accents[i]
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = refresh()
+
+    override fun onDraw(canvas: Canvas) {
+        val t0 = System.nanoTime()
+        val night = prefs.night
+        canvas.drawColor(if (night) 0xFF121212.toInt() else 0xFFFAF7F0.toInt())
+        val c = chapterLayout
+        if (c != null) {
+            val acc = accent(night)
+            fill.color = ColorUtils.setAlphaComponent(acc, 38); canvas.drawPath(sentencePath, fill)   // 15 %
+            fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
+            val text = if (night) 0xFFC8C8C8.toInt() else 0xFF1B1B1B.toInt()
+            for (s in segs) {
+                val l = c.layouts[s.para]
+                l.paint.color = text; l.paint.linkColor = acc
+                canvas.save()
+                canvas.clipRect(0f, s.top, width.toFloat(), s.bottom)
+                canvas.translate(textLeft.toFloat(), s.origin)
+                l.draw(canvas)
+                canvas.restore()
+            }
+            sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
+        }
+        drawNs = System.nanoTime() - t0
+        onDrawn?.invoke()
+    }
+
+    private fun tap(x: Float, y: Float) {
+        nodes.firstOrNull { it.note != null && it.bounds.contains(x, y) }?.let { onNote?.invoke(it.note!!.id); return }
+        when {
+            x < width / 3f -> onZone?.invoke(Zone.PREV)
+            x > width * 2 / 3f -> onZone?.invoke(Zone.NEXT)
+            else -> performClick()
+        }
+    }
+
+    /** Клик по странице (касание середины, Enter, двойной тап TalkBack по самой странице) - зона CENTER. */
+    override fun performClick(): Boolean {
+        super.performClick()
+        onZone?.invoke(Zone.CENTER)
+        return true
+    }
+
+    private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        var edge = false
+        override fun onDown(e: MotionEvent): Boolean { edge = e.x < width * 0.1f; return true }
+        override fun onSingleTapUp(e: MotionEvent): Boolean { tap(e.x, e.y); return true }
+        override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            if (edge && e1 != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) onEdgeSwipe?.invoke(-dy)
+            return true
+        }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (abs(vx) <= abs(vy)) return false
+            onZone?.invoke(if (vx < 0) Zone.NEXT else Zone.PREV)
+            return true
+        }
+    }).apply { setOnDoubleTapListener(null) }  // иначе второй быстрый тап (листают подряд) уходит в onDoubleTap и теряется
+
+    @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
+    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val z = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP -> Zone.PREV
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> Zone.NEXT
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        onZone?.invoke(z)
+        return true
+    }
+
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean = a11y.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+
+    override fun onFocusChanged(gain: Boolean, direction: Int, previous: Rect?) {
+        super.onFocusChanged(gain, direction, previous)
+        a11y.onFocusChanged(gain, direction, previous)
+    }
+
+    private fun words(n: Node): List<IntRange> {
+        val c = chapterLayout ?: return emptyList()
+        val para = c.paras[n.seg.para]
+        val (a, b) = c.lineRange(n.seg)
+        return WORD.findAll(para.text).filter { it.range.first in a until b }
+            .map { para.start + it.range.first..para.start + it.range.last }.toList()
+    }
+
+    private inner class Helper : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val i = nodes.indexOfFirst { it.note != null && it.bounds.contains(x, y) }
+            if (i >= 0) return i
+            val j = nodes.indexOfFirst { it.note == null && it.bounds.contains(x, y) }
+            return if (j >= 0) j else INVALID_ID
+        }
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) { ids.addAll(nodes.indices) }
+
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val n = nodes.getOrNull(id)
+            if (n == null) { node.contentDescription = ""; node.setBoundsInParent(Rect(0, 0, 1, 1)); return }
+            node.setBoundsInParent(Rect().also { n.bounds.roundOut(it) })
+            if (n.note != null) {
+                node.contentDescription = n.text
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+                return
+            }
+            node.text = n.text
+            node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK, context.getString(R.string.reader_read_from_here)))
+            val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
+            if (kind != ParaKind.IMAGE) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce)))
+            node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?): Boolean {
+            val n = nodes.getOrNull(id) ?: return false
+            when {
+                action == AccessibilityNodeInfoCompat.ACTION_CLICK && n.note != null -> onNote?.invoke(n.note.id)
+                action == AccessibilityNodeInfoCompat.ACTION_CLICK -> onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
+                action == R.id.reader_pronounce && n.note == null ->
+                    onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                else -> return false
+            }
+            return true
+        }
+    }
+
+    private companion object {
+        val WORD = Regex("[\\p{L}\\p{M}]+(?:[-'\u2019][\\p{L}\\p{M}]+)*")
+    }
+}

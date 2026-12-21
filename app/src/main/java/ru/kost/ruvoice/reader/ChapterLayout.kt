@@ -14,7 +14,10 @@ data class Page(val chapter: Int, val span: PageSpan, val startOffset: Int, val 
 /** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет). */
 class ChapterLayout(val chapter: Int, private val doc: BookDoc, width: Int, paint: TextPaint, private val prefs: ReadingPrefs) {
     private val ch = doc.chapters[chapter]
+    val paras get() = ch.paras
     val layouts: List<StaticLayout>
+    /** Отступ перед абзацем (кроме первого на странице), px. */
+    val gap: Int
     private val blocks: List<ParaBlock>
 
     init {
@@ -23,7 +26,7 @@ class ChapterLayout(val chapter: Int, private val doc: BookDoc, width: Int, pain
             textSize = ParaStyles.emPx(ctx, prefs); typeface = prefs.resolveTypeface()
             textLocale = Locale(doc.lang)
         }
-        val gap = (prefs.paraSpacingEm * p.textSize).toInt()
+        gap = (prefs.paraSpacingEm * p.textSize).toInt()
         val avail = width.coerceAtLeast(1)
         layouts = ch.paras.map { para ->
             val text = ParaStyles.spanned(ctx, para, prefs, avail)

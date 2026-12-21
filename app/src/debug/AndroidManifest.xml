@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Только debug: активити для инструментальных тестов, в release не попадает. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="ru.kost.ruvoice.reader.TestHostActivity" android:exported="false" />
+    </application>
+</manifest>

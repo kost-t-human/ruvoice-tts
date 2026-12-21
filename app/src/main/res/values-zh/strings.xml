@@ -652,4 +652,9 @@
     <string name="replace_row_desc">%1$s，替换为 %2$s</string>
     <string name="replace_row_skip_desc">%1$s，跳过不读</string>
     <string name="book_illustration">插图</string>
+    <string name="reader_page_of">第 %1$d 页，共 %2$d 页</string>
+    <string name="reader_page">页面</string>
+    <string name="reader_read_from_here">从这里朗读</string>
+    <string name="reader_pronounce">发音</string>
+    <string name="reader_note">脚注 %s</string>
 </resources>

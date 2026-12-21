@@ -652,4 +652,9 @@
     <string name="replace_row_desc">%1$s, replaced with %2$s</string>
     <string name="replace_row_skip_desc">%1$s, skipped</string>
     <string name="book_illustration">Illustration</string>
+    <string name="reader_page_of">Page %1$d of %2$d</string>
+    <string name="reader_page">Page</string>
+    <string name="reader_read_from_here">Read from here</string>
+    <string name="reader_pronounce">Pronunciation</string>
+    <string name="reader_note">Footnote %s</string>
 </resources>

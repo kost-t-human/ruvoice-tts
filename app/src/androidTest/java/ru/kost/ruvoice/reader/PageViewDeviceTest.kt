@@ -1,0 +1,289 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Rect
+import android.os.SystemClock
+import android.text.TextPaint
+import android.util.Log
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.accessibility.AccessibilityChecks
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.*
+import ru.kost.ruvoice.restorePrefs
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(AndroidJUnit4::class)
+class PageViewDeviceTest {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val ctx: Context = ins.targetContext
+    private val sp: SharedPreferences = ctx.getSharedPreferences("reading", Context.MODE_PRIVATE)
+    private lateinit var saved: Map<String, *>
+    private lateinit var prefs: ReadingPrefs
+
+    @Before fun save() { saved = HashMap(sp.all); sp.edit().clear().commit(); prefs = ReadingPrefs(ctx) }
+    @After fun restore() { restorePrefs(sp, saved) }
+
+    private fun book(vararg ps: Pair<ParaKind, String>, lang: String = "ru", notes: Map<Int, List<NoteRef>> = emptyMap()): BookDoc {
+        var off = 0
+        val paras = ps.mapIndexed { i, (k, t) -> Para(k, t, emptyList(), notes[i] ?: emptyList(), off).also { off += t.length + 1 } }
+        return BookDoc("t", "a", lang, listOf(Chapter("c", paras)), emptyMap(), null)
+    }
+
+    private fun <T> main(f: () -> T): T { var r: T? = null; ins.runOnMainSync { r = f() }; @Suppress("UNCHECKED_CAST") return r as T }
+
+    private fun awaitPage(bp: BookPages, off: Int): Page {
+        val end = System.currentTimeMillis() + 15000
+        while (System.currentTimeMillis() < end) { main { bp.pageAt(off) }?.let { return it }; Thread.sleep(20) }
+        fail("страница $off не сверстана"); throw IllegalStateException()
+    }
+
+    /** Активити с PageView во весь экран; [size] - ширина и высота страницы для BookPages, по умолчанию область текста View. */
+    private fun withView(doc: BookDoc, size: ((PageView) -> Pair<Int, Int>)? = null, test: (PageView, BookPages) -> Unit) {
+        ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
+            lateinit var pv: PageView
+            sc.onActivity { pv = PageView(it); it.setContentView(pv) }
+            val end = System.currentTimeMillis() + 5000
+            while (main { pv.width } == 0 && System.currentTimeMillis() < end) Thread.sleep(20)
+            val bp = main { val (w, h) = size?.invoke(pv) ?: (pv.textWidth to pv.textHeight); BookPages(doc, w, h, prefs, TextPaint(), {}) }
+            try {
+                val p = awaitPage(bp, 0)
+                main { pv.book = bp; pv.page = p }
+                ins.waitForIdleSync()
+                test(pv, bp)
+            } finally { bp.close() }
+        }
+    }
+
+    private fun tap(pv: PageView, x: Float, y: Float) = ins.runOnMainSync {
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+        val up = MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, x, y, 0)
+        pv.dispatchTouchEvent(down); pv.dispatchTouchEvent(up)
+        down.recycle(); up.recycle()
+    }
+
+    /** Только на главном потоке (внутри main). */
+    private fun provider(pv: PageView): AccessibilityNodeProvider = pv.accessibilityNodeProvider!!
+    private fun node(pv: PageView, id: Int): AccessibilityNodeInfo = main { provider(pv).createAccessibilityNodeInfo(id) }!!
+    /** Границы узла в координатах PageView. */
+    private fun bounds(pv: PageView, id: Int): Rect {
+        val r = Rect(); node(pv, id).getBoundsInScreen(r)
+        val loc = IntArray(2); main { pv.getLocationOnScreen(loc) }
+        r.offset(-loc[0], -loc[1]); return r
+    }
+
+    private val long = "Подпоручик Ржевский неторопливо рассматривал достопримечательности провинциального города, " +
+        "размышлял о превратностях судьбы и думал о том, что завтра снова придется вставать рано"
+
+    @Test fun noteTapCallsOnNote() {
+        val text = "$long, а потом вспомнил сноску[1] и пошел дальше."
+        val at = text.indexOf("[1]") + 3
+        withView(book(ParaKind.TEXT to text, notes = mapOf(0 to listOf(NoteRef(at, "n1", "[1]"))))) { pv, _ ->
+            val notes = ArrayList<String>(); val zones = ArrayList<Zone>()
+            main { pv.onNote = { notes += it }; pv.onZone = { zones += it } }
+            assertEquals(2, node(pv, AccessibilityNodeProvider.HOST_VIEW_ID).childCount)
+            assertEquals(ctx.getString(R.string.reader_note, "1"), node(pv, 1).contentDescription?.toString())
+            val r = bounds(pv, 1)
+            tap(pv, r.exactCenterX(), r.exactCenterY())
+            assertEquals(listOf("n1"), notes)
+            assertTrue(zones.isEmpty())
+            val cl = main { pv.chapterLayout }!!
+            tap(pv, pv.textLeft + 5f, pv.textTop + cl.layouts[0].getLineBottom(0) / 2f)
+            assertEquals(listOf(Zone.PREV), zones)
+            assertEquals(1, notes.size)
+        }
+    }
+
+    @Test fun offsetAtFindsWord() {
+        val doc = book(ParaKind.TEXT to long, ParaKind.TEXT to "Второй абзац.")
+        withView(doc) { pv, _ ->
+            val l = main { pv.chapterLayout }!!.layouts[0]
+            val off = main { pv.offsetAt(pv.textLeft + pv.textWidth / 2f, pv.textTop + l.getLineBottom(0) / 2f) }!!
+            assertTrue("$off вне первой строки", off in l.getLineStart(0) until l.getLineEnd(0))
+        }
+    }
+
+    @Test fun hyphenatedWordAcrossPages() {
+        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        prefs.hyphenate = true; prefs.justify = false
+        val text = List(80) { "достопримечательностями" }.joinToString(" ")
+        val doc = book(ParaKind.TEXT to text)
+        var line = -1
+        withView(doc, size = { _ ->
+            // узкая колонка, как в ChapterLayoutDeviceTest.hyphenationWorks: на широкой NORMAL почти не переносит
+            val l = ChapterLayout(0, doc, 200, TextPaint(), prefs).layouts[0]
+            line = (1 until l.lineCount - 2).first { val e = l.getLineEnd(it); text[e - 1] != ' ' && text[e] != ' ' }
+            200 to l.getLineBottom(line)
+        }) { pv, bp ->
+            val p1 = main { pv.page }!!
+            val cl = main { pv.chapterLayout }!!
+            val cut = cl.layouts[0].getLineEnd(line)
+            assertEquals("страница кончается внутри слова", cut, p1.endOffset)
+            val word = (text.lastIndexOf(' ', cut) + 1)..(text.indexOf(' ', cut) - 1)
+            main { pv.highlight(null, word) }
+            assertFalse("на первой странице нет начала слова", main { pv.wordPath.isEmpty })
+            val p2 = main { bp.next(p1) }!!
+            main { pv.page = p2 }
+            assertFalse("на второй странице нет конца слова", main { pv.wordPath.isEmpty })
+            main { pv.highlight(null, 0 until cl.layouts[0].getLineStart(line)) }  // весь текст до строки с переносом
+            val diag = main { val r = android.graphics.RectF(); pv.wordPath.computeBounds(r, true); "p1=$p1 p2=$p2 page=${pv.page} bounds=$r" }
+            assertTrue("слово с первой страницы подсвечено на второй: $diag", main { pv.wordPath.isEmpty })
+        }
+    }
+
+    @Test fun accessibilityNodesPerParagraph() {
+        val texts = listOf("Первый абзац.", "Второй абзац подлиннее.", "Третий.")
+        withView(book(*texts.map { ParaKind.TEXT to it }.toTypedArray())) { pv, _ ->
+            assertEquals(3, node(pv, AccessibilityNodeProvider.HOST_VIEW_ID).childCount)
+            assertEquals(texts, (0..2).map { node(pv, it).text.toString() })
+            assertEquals(ctx.getString(R.string.reader_page_of, 1, 1), main { pv.contentDescription }.toString())
+        }
+    }
+
+    @Test fun accessibilityChecksPass() {
+        runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
+        val note = "Абзац со сноской[1] посередине."
+        withView(book(ParaKind.TITLE to "Глава первая", ParaKind.TEXT to long, ParaKind.TEXT to note,
+            notes = mapOf(2 to listOf(NoteRef(note.indexOf("[1]") + 3, "n1", "[1]"))))) { _, _ ->
+            onView(isAssignableFrom(PageView::class.java)).perform(click())
+        }
+    }
+
+    @Test fun pronounceActionOnParagraphNode() {
+        val text = "Мама мыла раму, кто-то пришёл."
+        withView(book(ParaKind.TEXT to "Заголовок абзаца.", ParaKind.TEXT to text)) { pv, _ ->
+            val start = "Заголовок абзаца.".length + 1
+            val n = node(pv, 1)
+            val act = n.actionList.firstOrNull { it.id == R.id.reader_pronounce }
+            assertNotNull("нет действия Произношение", act)
+            assertEquals(ctx.getString(R.string.reader_pronounce), act!!.label.toString())
+            var got: Pair<Int, List<IntRange>>? = null
+            var pressed: Int? = null
+            main { pv.onPronounce = { s, w -> got = s to w }; pv.onLongPress = { o, _, _ -> pressed = o } }
+            assertTrue(main { provider(pv).performAction(1, R.id.reader_pronounce, null) })
+            assertEquals(start, got!!.first)
+            assertEquals(listOf("Мама", "мыла", "раму", "кто-то", "пришёл"), got!!.second.map { text.substring(it.first - start, it.last - start + 1) })
+            val click = n.actionList.first { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+            assertEquals(ctx.getString(R.string.reader_read_from_here), click.label.toString())
+            assertTrue(main { provider(pv).performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null) })
+            assertEquals(start, pressed)
+        }
+    }
+
+    @Test fun imageParagraphOffsets() {
+        val doc = book(ParaKind.TEXT to "Текст до картинки.", ParaKind.IMAGE to "", ParaKind.TEXT to "Текст после картинки.")
+        val ps = doc.chapters[0].paras
+        withView(doc) { pv, _ ->
+            assertEquals(ctx.getString(R.string.book_illustration), node(pv, 1).text.toString())
+            val img = bounds(pv, 1)
+            assertEquals(ps[1].start, main { pv.offsetAt(img.exactCenterX(), img.exactCenterY()) })
+            val next = bounds(pv, 2)
+            assertEquals(ps[2].start, main { pv.offsetAt(pv.textLeft + 1f, next.top + 2f) })
+        }
+    }
+
+    @Test fun localeFromBook() {
+        withView(book(ParaKind.TEXT to "Добрий день, як справи?", lang = "uk")) { pv, _ ->
+            assertEquals("uk", main { pv.chapterLayout }!!.layouts[0].paint.textLocale.language)
+        }
+    }
+
+    /** Замер Step 6 на настоящей книге: открытие из кэша до конца первой отрисовки, перелистывание касанием. */
+    @Test fun perfOpenAndFlip() {
+        val f = File(ctx.filesDir, "books-test/889671.fb2")
+        assumeTrue("нет ${f.path}", f.exists())
+        val cf = File(ctx.cacheDir, "books/" + BookCache.key(f.path, f.length(), f.lastModified()) + ".bin")
+        if (BookCache.read(cf) == null) BookCache.write(BookParser.parse(f.readBytes(), f.name), cf)
+        ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
+            lateinit var pv: PageView
+            sc.onActivity { pv = PageView(it); it.setContentView(pv) }
+            while (main { pv.width } == 0) Thread.sleep(20)
+            val w = main { pv.textWidth }; val h = main { pv.textHeight }
+
+            fun open(at: (BookDoc) -> Int): Pair<Long, BookPages> {
+                val drawn = CountDownLatch(1)
+                main { pv.page = null; pv.onDrawn = null }
+                val t0 = System.nanoTime()
+                val doc = BookCache.read(cf)!!
+                val off = at(doc)
+                lateinit var bp: BookPages
+                var shown = false  // onReady закрытой книги может прийти позже close: свой флаг, не pv.page == null
+                val show = { if (!shown) bp.pageAt(off)?.let { shown = true; pv.onDrawn = { drawn.countDown() }; pv.book = bp; pv.page = it } }
+                main { bp = BookPages(doc, w, h, prefs, TextPaint(TextPaint.ANTI_ALIAS_FLAG)) { show() }; show() }
+                if (!drawn.await(20, TimeUnit.SECONDS)) {
+                    val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+                    fail("первая страница не нарисована: page=${main { pv.page }} pageAt=${main { bp.pageAt(off) }} " +
+                        "shown=${main { pv.isShown }} interactive=${pm.isInteractive} laid=${bp.laidOutChapters.size}")
+                }
+                return (System.nanoTime() - t0) / 1_000_000 to bp
+            }
+
+            val (open0, bp0) = open { 0 }
+            bp0.close()
+            val (openMid, bp) = open { it.length / 2 }
+            Log.i("PageViewPerf", "open0=${open0}ms openMid=${openMid}ms")
+            /** n касаний правой трети: (от DOWN до конца onDraw, от DOWN до конца обработки касания). */
+            val draws = ArrayList<Long>()
+            fun flips(n: Int): Pair<List<Long>, List<Long>> {
+                val total = ArrayList<Long>(); val sync = ArrayList<Long>()
+                var zones = 0; var nulls = 0
+                repeat(n) {
+                    val drawn = CountDownLatch(1)
+                    var t0 = 0L
+                    main {
+                        pv.onZone = { z -> zones++; if (z == Zone.NEXT) bp.next(pv.page!!)?.let { pv.page = it } ?: nulls++ }
+                        pv.onDrawn = { total += (System.nanoTime() - t0) / 1_000_000; draws += pv.drawNs / 1_000_000; drawn.countDown() }
+                    }
+                    ins.runOnMainSync {
+                        t0 = System.nanoTime()
+                        val t = SystemClock.uptimeMillis()
+                        val x = pv.width * 0.9f; val y = pv.height / 2f
+                        MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
+                        MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
+                        sync += (System.nanoTime() - t0) / 1_000_000
+                    }
+                    if (!drawn.await(5, TimeUnit.SECONDS)) {
+                        val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+                        fail("перелистывание $it не нарисовано: zones=$zones nulls=$nulls page=${main { pv.page }} " +
+                            "shown=${main { pv.isShown }} interactive=${pm.isInteractive} flips=$total")
+                    }
+                    main { pv.onDrawn = null }
+                    Thread.sleep(100)
+                }
+                return total to sync
+            }
+            fun stat(l: List<Long>) = l.sorted().let { "median=${it[it.size / 2]} p90=${it[it.size * 9 / 10]} max=${it.last()}" }
+
+            Thread.sleep(3000)  // соседние главы готовятся в фоне, остальная книга еще верстается
+            val (busy, busySync) = flips(30)
+            val end = System.currentTimeMillis() + 120_000
+            while (bp.estimated() && System.currentTimeMillis() < end) Thread.sleep(200)
+            val laid = !bp.estimated()
+            Thread.sleep(500)
+            val (idle, idleSync) = flips(30)
+            bp.close()
+            val msg = "open0=${open0}ms openMid=${openMid}ms | при фоновой верстке: ${stat(busy)} (касание ${stat(busySync)}) | " +
+                "книга сверстана=$laid: ${stat(idle)} (касание ${stat(idleSync)}) | сам onDraw ${stat(draws)} | syncBuilds=${bp.syncBuilds.get()} busy=$busy idle=$idle"
+            Log.i("PageViewPerf", msg)
+            assertTrue(msg, open0 <= 1500 && openMid <= 1500)
+            assertTrue(msg, (busy + idle).max() <= 50)
+        }
+    }
+}
