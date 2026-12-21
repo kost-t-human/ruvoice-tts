@@ -83,4 +83,21 @@ class SleepTimerTest {
         timer.extend(10); at(100)
         assertTrue(ev.isEmpty()); assertEquals(0L, timer.remainingMs)
     }
+
+    /** Один тап по "+10": касание экрана сбрасывает, кнопка продлевает. Прибавляется к тому, что оставалось до тапа. */
+    @Test fun tapOnPlusTenExtendsRemainder() {
+        timer.start(30); at(29, 40)
+        timer.reset(); t += 200; timer.extend(10)
+        assertEquals(10 * 60_000L + 20_000 - 200, timer.remainingMs)
+        t += 300; timer.reset(); t += 100; timer.extend(10)
+        assertEquals("второй тап подряд", 20 * 60_000L + 20_000 - 600, timer.remainingMs)
+        t += 60_000; timer.reset(); t += 5_000; timer.extend(10)
+        assertEquals("касание было раньше и отдельно", 40 * 60_000L - 5_000, timer.remainingMs)
+    }
+
+    @Test fun lateExtendDoesNothing() {
+        timer.start(1); at(1); timer.cancel(); timer.extend(10); at(20)
+        assertEquals(0L, timer.remainingMs)
+        assertEquals(listOf("f"), ev)
+    }
 }

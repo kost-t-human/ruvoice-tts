@@ -13,6 +13,11 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
     private var warned = false
     private var running = false
 
+    /** Касание кнопки "+10" приходит и как касание экрана (reset), и как extend: до [tapUntil] extend считает от срока,
+     * который был до сброса. */
+    private var tapUntil = 0L
+    private var beforeTap = 0L
+
     val remainingMs: Long get() = if (running) maxOf(0L, deadline - now()) else 0L
 
     fun start(minutes: Int) {
@@ -20,22 +25,26 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
         running = minutes > 0
         warned = false
         deadline = now() + minutes * 60_000L
+        tapUntil = 0
     }
 
     fun reset() {
         if (minutes <= 0) return
-        restart(now() + minutes * 60_000L)
+        if (now() >= tapUntil) { beforeTap = maxOf(deadline, now()); tapUntil = now() + TAP_MS }
+        // продленный extend() таймер сброс не укорачивает
+        restart(maxOf(deadline, now() + minutes * 60_000L))
     }
 
     /** Еще [min] минут к тому, что осталось; предупреждение снимается. */
     fun extend(min: Int) {
         if (minutes <= 0) return
-        restart(maxOf(deadline, now()) + min * 60_000L)
+        val from = if (now() < tapUntil) beforeTap else maxOf(deadline, now())
+        tapUntil = 0
+        restart(from + min * 60_000L)
     }
 
-    /** Продленный extend() таймер сброс не укорачивает. */
     private fun restart(at: Long) {
-        deadline = maxOf(deadline, at)
+        deadline = at
         running = true; warned = false
         listener.onReset()
     }
@@ -48,4 +57,6 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
         if (left <= 0) { running = false; listener.onFire() }
         else if (left <= 60_000L && !warned) { warned = true; listener.onWarning() }
     }
+
+    private companion object { const val TAP_MS = 1500L }
 }

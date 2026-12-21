@@ -33,7 +33,7 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }
     /** 0 нет, 1 голос, 2 затихание. */
     var timerWarning: Int
-        get() = p.getInt("timerWarning", 1)
+        get() = p.getInt("timerWarning", 2)
         set(v) { p.edit().putInt("timerWarning", v).apply() }
     /** false = стоп. */
     var timerPause: Boolean

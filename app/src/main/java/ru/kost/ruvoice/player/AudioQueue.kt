@@ -8,9 +8,10 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /** Кусок звука плеера. [ranges]: (сэмпл в куске, начало, конец слова в книге). [sourceStart]: начало первого слова
- * в книге, -1 у тишины и куска без слов. [paraEnd]: пауза после абзаца, [last]: конец книги (пустой кусок). */
+ * в книге, -1 у тишины и куска без слов. [paraEnd]: пауза после абзаца, [last]: конец книги (пустой кусок).
+ * [para]: начало абзаца в книге, есть и у куска без слов; -1 не из книги. */
 class Chunk(val pcm: ShortArray, val speech: Boolean, val ranges: List<Triple<Int, Int, Int>>, val sourceStart: Int,
-            val paraEnd: Boolean = false, val last: Boolean = false)
+            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1)
 
 /** Очередь звука между синтезом и выводом: put ждет, пока в очереди больше [capacityMs]; кусок длиннее запаса
  * в пустую очередь входит. */
@@ -80,7 +81,7 @@ object ChunkTiming {
  * [toBook]: смещение в тексте задачи -> смещение в книге. Очередь у каждой сессии плеера своя: закрыта (seek, stop) -
  * put вернет false, задача остановится, ее слова в новую очередь не попадут. [delayFactor] - отладка: ждать долю
  * длины куска перед put (синтез медленнее). */
-class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f) : Sink {
+class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f, private val para: Int = -1) : Sink {
     private var written = 0L        // сэмплов задачи до текущего куска
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
@@ -97,11 +98,11 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         if (delayFactor > 0f) Thread.sleep((pcm.size * 1000L / queue.sampleRate * delayFactor).toLong())
         val r = words.toList(); words.clear()
         written += pcm.size
-        return queue.put(Chunk(pcm, true, r, r.firstOrNull()?.second ?: -1))
+        return queue.put(Chunk(pcm, true, r, r.firstOrNull()?.second ?: -1, para = para))
     }
     override fun silence(samples: Int): Boolean {
         written += samples
-        return queue.put(Chunk(ShortArray(samples), false, emptyList(), -1))
+        return queue.put(Chunk(ShortArray(samples), false, emptyList(), -1, para = para))
     }
     override fun done() {}
     override fun error(code: Int) { failed = true; errorCode = code; Log.e(SileroModels.TAG, "плеер: задача синтеза, ошибка $code") }

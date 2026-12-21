@@ -35,9 +35,11 @@ import java.util.concurrent.Executors
 interface SpeechListener {
     fun onWord(bookStart: Int, bookEnd: Int)
     fun onSentence(bookStart: Int, bookEnd: Int)
+    /** После play, seek или resume пошла речь (не lead_in и не тишина). Слов у нее может и не быть: число без диапазонов. */
+    fun onSound() {}
     /** После каждого куска речи; [audioMs] - звук до растяжки темпом. */
     fun onProgress(chars: Int, audioMs: Long)
-    /** Конец книги или остановка на границе предложения (stopAtSentenceEnd). */
+    /** Конец книги или остановка таймером: на границе предложения (stopAtSentenceEnd) или перед [SpeechLoop.stopAt]. */
     fun onEnd()
     /** Чтение оборвалось (нет голоса, ошибка вывода или синтеза): сессия закрыта, модели отпущены, onEnd не будет. */
     fun onError(e: Throwable) {}
@@ -126,6 +128,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @Volatile var heardOffset = -1; private set
     /** Просьба таймера остановиться: голова трека в ее момент (что звучало, то и дочитать), -1 просьбы нет. Под lock. */
     @Volatile private var stopHead = -1L
+    /** Таймер до конца главы: встать, как [stopAtSentenceEnd], перед первым звуком абзаца с этого места книги; -1 нет.
+     * Если этот абзац уже записан в трек, не сработает. */
+    @Volatile var stopAt = -1
 
     // --- предложения: начала по Sentences.starts, сквозные смещения ---
     private fun paraIndex(offset: Int): Int {
@@ -188,6 +193,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Чтение идет, на паузе или встало само после 10 минут паузы: [seekTo] и [refresh] оставят его там же. false: не
      * начато, остановлено, кончилась книга или была ошибка, seekTo и refresh запустили бы звук. */
     val active: Boolean get() = synchronized(lock) { session != null || autoResume >= 0 }
+
+    /** Стоит на паузе: своей или по просьбе таймера. */
+    val waiting: Boolean get() = synchronized(lock) { session?.paused ?: (autoResume >= 0) }
 
     /** Звук стоп, очередь сохраняется. Возвращает начало прерванного предложения. Ждущая просьба таймера этим
      * выполнена: onEnd, resume() просто читает дальше. */
@@ -350,14 +358,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         if (!alive) break
                         keepAwake(this)
                         clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
-                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor)
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
                         val st = j.run(SynthRequest(tts.text, null, null, 100, 100, Process.myUid(), null,
                             player = true, fastStart = first, rateOverride = 1f), sink, who = voice to null)
                         first = false
                         if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                         if (sink.failed) { fail(IllegalStateException("синтез абзаца ${p.start}: ошибка ${sink.errorCode}")); return }
                         if (!alive) break
-                        if (!queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1, paraEnd = true))) break
+                        if (!queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1, paraEnd = true, para = p.start))) break
                     }
                     i++; off = 0
                 }
@@ -432,6 +440,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     val cut = drain(t)
                     pending.addFirst(c)
                     if (!cut && stopHere(c.sent)) history.clear()
+                    continue
+                }
+                if (stopAt in 0..c.c.para && (history.lastOrNull { it.c.para >= 0 }?.c?.para ?: Int.MAX_VALUE) < stopAt) {
+                    val cut = drain(t)
+                    pending.addFirst(c)
+                    if (!cut && stopHere(c.c.para)) history.clear()
                     continue
                 }
                 if (phrase != null && phraseHere(c)) {
@@ -517,6 +531,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             if (started && h < frames) soundAt = now
             if (markFrame >= 0 && h > markFrame) {
                 if (markResume) stats.resumeAudioMs = now - markT0 else stats.firstAudioMs = now - markT0
+                synchronized(lock) { if (alive && !interrupted()) listener.onSound() }
                 markFrame = -1; markResume = false
             }
             if (stats.fill3sMs < 0 && queue.speechPut * 1000 >= 3000L * sr) stats.fill3sMs = now - t0
@@ -538,8 +553,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Стоп таймера перед предложением [next]: пауза (resume начнет с него), записанное дальше выбрасывается, onEnd.
          * false: просьбы уже нет (выполнила pause()). */
         private fun stopHere(next: Int): Boolean = synchronized(lock) {
-            if (!alive || paused || stopHead < 0) return false
-            stopHead = -1
+            if (!alive || paused || stopHead < 0 && stopAt < 0) return false
+            stopHead = -1; stopAt = -1
             paused = true; pauses++; pausedAt = SystemClock.elapsedRealtime(); pauseSentence = next
             runCatching { track?.pause() }
             applyCapacity(); wake.release()

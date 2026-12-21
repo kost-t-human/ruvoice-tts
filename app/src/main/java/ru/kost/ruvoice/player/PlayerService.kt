@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
@@ -19,6 +21,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.OptIn
@@ -52,14 +55,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Что сейчас с книгой, для экрана книги. [uri] null - книга не открыта. [offset], [wordEnd] - звучащее слово
- * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться. */
+ * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться.
+ * [timerLeftMs]: 0 - таймер выключен, -1 - до конца главы. [slept]: проспанное до остановки таймером, пока его не
+ * прочли снова. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
+    val timerLeftMs: Long = 0, val slept: IntRange? = null,
 )
 /** Зовется на главном потоке: сразу при подписке и на каждую смену. */
 fun interface Watcher { fun onState(s: LiveState) }
 
-/** Воспроизведение книги: медиасессия, фокус, уведомление, место в книге. Чтением занят [SpeechLoop], media3 видит
+/** Воспроизведение книги: медиасессия, фокус, уведомление, место в книге, таймер сна. Чтением занят [SpeechLoop], media3 видит
  * [BookPlayer]. Все поля - главный поток, файлы - [io]. */
 @OptIn(UnstableApi::class)
 class PlayerService : MediaSessionService() {
@@ -72,6 +78,7 @@ class PlayerService : MediaSessionService() {
     private var book: LoadedBook? = null
     private var loop: SpeechLoop? = null
     private var loopRate = 0
+    private var ears: Ears? = null
     /** Правки книги для SpeechLoop: он читает их на каждый абзац из своего потока. */
     @Volatile private var edits: List<ParaEdit> = emptyList()
     /** Книга открыта или открывается. */
@@ -96,7 +103,7 @@ class PlayerService : MediaSessionService() {
 
     // --- чтение ---
     private var playing = false
-    /** Прозвучало первое слово после play. */
+    /** Речь после play или перехода пошла. */
     private var sounding = false
     private var stopped = false
     private var ended = false
@@ -106,6 +113,38 @@ class PlayerService : MediaSessionService() {
     /** После паузы сервис еще 10 минут на переднем плане: кнопка гарнитуры и шторка запускают чтение сразу, из фона
      * система не дала бы. */
     private var holdForeground = false
+
+    // --- таймер сна ---
+    private val timer: SleepTimer = SleepTimer(::clock, object : SleepTimer.Listener {
+        override fun onWarning() {
+            warned = true
+            if (prefs.timerWarning == 1) loop?.warnTimer(true)
+            fade.run(); updateMotion()
+        }
+        override fun onFire() = fire()
+        override fun onReset() = clearWarning()
+    })
+    /** На сколько заведен: минуты, [CHAPTER_END] или 0. */
+    private var timerSet = 0
+    private var timerChapter = 0
+    /** Остаток на момент паузы: на паузе время не идет. */
+    private var timerLeft = 0L
+    /** Последняя минута: предупреждение прозвучало или громкость затихает. */
+    private var warned = false
+    private var faded = 1f
+    /** Время вышло, дочитывается предложение. */
+    private var firing = false
+    private var marks: List<AwakeMark> = emptyList()
+    private var slept: IntRange? = null
+    private var stoppedByTimer = false
+    private var motion: MotionListener? = null
+    /** Когда чтение встало по таймеру: минуту после этого встряхивание его продолжает. */
+    private var shakeFrom: Long? = null
+    /** Что вернуть встряхиванию: на сколько был заведен таймер. */
+    private var shakeTimer = 0
+    private val shakeLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:shake").apply { setReferenceCounted(false) } }
+    /** Когда подключили аудиоустройство, null - при нас не подключали. */
+    private var connectedAt: Long? = null
 
     internal val wantsPlay get() = playing || playWhenLoaded
     internal val playbackState: Int get() = when {
@@ -129,7 +168,9 @@ class PlayerService : MediaSessionService() {
         session = b.build()
         addSession(session)
         screenOn = getSystemService(PowerManager::class.java).isInteractive
-        registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+        registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
+        audio.registerAudioDeviceCallback(devices, main)
         io.execute { BookImageSource.cleanupStale() }
     }
 
@@ -156,7 +197,7 @@ class PlayerService : MediaSessionService() {
     override fun onDestroy() {
         closeBook(wait = true)
         main.removeCallbacksAndMessages(null)
-        unregisterReceiver(system)
+        unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         session.release(); player.release()
         self = null
         push()
@@ -172,8 +213,8 @@ class PlayerService : MediaSessionService() {
         val open = book
         if (open != null && r.uri == bookUri) {
             if (r.from == null && !r.same) { recheck(open, r); return }
-            r.from?.let(::moveByUser)
-            if (r.play) play() else changed()
+            r.from?.let(::userSeek)
+            if (r.play) userPlay() else changed()
             return
         }
         closeBook()
@@ -213,21 +254,23 @@ class PlayerService : MediaSessionService() {
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri
-        edits = e.edits; pausedAt = e.pausedAt
+        edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
         val l = newLoop(b.doc)
         loop = l
         l.preload()
         moveTo((from ?: e.position).coerceIn(0, b.doc.length - 1))
-        if (from != null) chosen = true
-        if (playWhenLoaded) play() else changed()
+        if (from != null) { chosen = true; stoppedByTimer = false }
+        if (playWhenLoaded) userPlay() else changed()
     }
 
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate
-        return SpeechLoop(this, doc, prefs, { edits }, Ears()).also { it.screenOn = screenOn; it.volume = volume() }
+        val ears = Ears().also { this.ears = it }
+        return SpeechLoop(this, doc, prefs, { edits }, ears).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
     }
 
     private fun closeBook(wait: Boolean = false) {
+        endShake()
         if (playing || focusPaused) halt()
         save(wait)
         loop?.stop(); loop = null
@@ -235,7 +278,8 @@ class PlayerService : MediaSessionService() {
         loadId++; epoch++
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
-        edits = emptyList(); pausedAt = 0
+        edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
+        setTimer(0)
         hold(false)
     }
 
@@ -250,22 +294,33 @@ class PlayerService : MediaSessionService() {
 
     // --- чтение ---
 
-    private fun play() {
+    /** [user] false: фокус вернулся сам. */
+    private fun play(user: Boolean = true) {
         val b = book
         if (b == null) { playLater(); return }
         if (playing) return
         if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); return }
         if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
         val l = loop!!
-        if (ended) moveTo(0)
-        val back = if (ended || chosen) 0 else PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, System.currentTimeMillis()))
-        if (back > 0) moveTo(backFrom(l, position, back))
+        val asleep = slept?.first
+        val from = when {
+            ended -> 0
+            chosen -> position
+            stoppedByTimer && prefs.resumeFromAsleep && asleep != null -> backFrom(l, asleep, prefs.asleepBack)
+            else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, System.currentTimeMillis())))
+        }
+        val jump = from != position
+        moveTo(from)
+        stoppedByTimer = false
+        endShake()
         playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
         l.volume = volume()
-        if (back > 0 || !l.resume()) l.play(position)
         epoch++
+        if (jump || !l.resume()) l.play(position)
         hold(false)
+        if (user && prefs.timerEveryStart && timerSet == 0 && prefs.timerMinutes != 0) setTimer(prefs.timerMinutes)
+        fade.run(); updateMotion()
         main.removeCallbacks(tick); main.postDelayed(tick, TICK_MS)
         changed()
     }
@@ -281,8 +336,10 @@ class PlayerService : MediaSessionService() {
     private fun halt(byFocus: Boolean = false) {
         val at = loop!!.pause()
         epoch++
-        playing = false; sounding = false; focusPaused = byFocus
+        playing = false; sounding = false; firing = false; focusPaused = byFocus
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
+        timerLeft = timer.remainingMs
+        updateMotion()
         pausedAt = System.currentTimeMillis()
         moveTo(at)
         hold(true)
@@ -312,7 +369,7 @@ class PlayerService : MediaSessionService() {
         val to = l.sentenceStart(offset.coerceIn(0, book!!.doc.length - 1))
         if (playing) { sounding = false; l.play(to) } else if (l.active) l.seekTo(to)
         epoch++
-        ended = false; chosen = true
+        ended = false; chosen = true; stoppedByTimer = false
         moveTo(to)
         save()
     }
@@ -321,6 +378,7 @@ class PlayerService : MediaSessionService() {
 
     private val tick = object : Runnable {
         override fun run() {
+            timer.tick()
             if (playing) save()
             push()
             if (playing || focusPaused) main.postDelayed(this, TICK_MS)
@@ -329,18 +387,27 @@ class PlayerService : MediaSessionService() {
 
     /** Колбэки SpeechLoop из его потоков и из-под его замка: только отправить на главный. */
     private inner class Ears : SpeechListener {
+        /** Чей это колбэк: событие прежней книги могло дождаться открытия новой. */
+        @Volatile var mine: SpeechLoop? = null
+        override fun onSound() { val e = epoch; main.post { if (e == epoch && playing && !sounding) { sounding = true; player.refresh() } } }
         override fun onWord(bookStart: Int, bookEnd: Int) { val e = epoch; main.post { if (e == epoch && playing) heard(bookStart, bookEnd) } }
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) {}
         /** На главном потоке это эхо нашей же pause(). */
-        override fun onEnd() { if (Looper.myLooper() != main.looper) main.post { if (playing && loop?.active == false) finished() } }
-        override fun onError(e: Throwable) { main.post { if (loop?.active == false) fail(e) } }
+        override fun onEnd() { if (Looper.myLooper() != main.looper) main.post {
+            val l = loop
+            if (l == null || l !== mine || !playing) return@post
+            if (firing || l.waiting) timerStopped() else if (!l.active) finished()
+        } }
+        override fun onError(e: Throwable) { main.post { if (loop === mine && loop?.active == false) fail(e) } }
     }
 
     private fun heard(start: Int, end: Int) {
         val p = para; val c = chapter
         moveTo(start, end)
-        if (!sounding) { sounding = true; player.refresh() }
+        slept?.let { if (start > it.last) slept = null }
+        // обычно вывод встает сам перед первым звуком главы (stopAt), сюда - если таймер завели, когда она уже в треке
+        if (timerSet == CHAPTER_END && chapter > timerChapter) fire()
         if (para != p) save()
         if (screenOn || chapter != c) push()
     }
@@ -360,14 +427,150 @@ class PlayerService : MediaSessionService() {
         describe()
     }
 
+    // --- таймер сна, метки бодрствования, движение ---
+
+    private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
+
+    private fun setTimer(minutes: Int) {
+        keepReading(); clearWarning()
+        timerSet = minutes; stopAfterChapter(); timerLeft = minutes * 60_000L
+        if (minutes > 0) timer.start(minutes) else timer.cancel()
+        val more = if (minutes <= 0) emptyList() else listOf(CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_timer_more)
+            .setDisplayName(getString(R.string.player_timer_more, MORE_MIN))
+            .setSessionCommand(SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, MORE_MIN) })).build())
+        if (more.size != session.mediaButtonPreferences.size) session.setMediaButtonPreferences(more)
+        updateMotion()
+    }
+
+    /** Время вышло: дочитать предложение. На паузе от звонка читать уже нечего, и возврат фокуса ее не продолжит. */
+    private fun fire() {
+        if (playing) { if (!firing) { firing = true; loop!!.stopAtSentenceEnd() } }
+        else if (focusPaused) timerStopped(shake = false)
+    }
+
+    /** Чтение встало по таймеру. [shake]: минуту ждать встряхивания, и только потом стоп - из фона, без уведомления,
+     * система не дала бы ни датчика, ни запуска чтения. */
+    private fun timerStopped(shake: Boolean = true) {
+        val set = timerSet
+        halt()
+        setTimer(0)
+        stoppedByTimer = true; slept = AwakeMarks.slept(marks, position)
+        save()
+        if (shake && prefs.motion) {
+            shakeFrom = clock(); shakeTimer = set
+            shakeLock.acquire(PlayerRules.SHAKE_MS + 1000)
+            main.postDelayed(shakeExpired, PlayerRules.SHAKE_MS)
+            updateMotion()
+        }
+        if (shakeFrom == null && !prefs.timerPause) stop() else changed()
+    }
+
+    private val shakeExpired = Runnable { endShake(); if (!prefs.timerPause) stop() }
+
+    /** Наушники сняли в эту минуту: из динамика в кармане книга играть не должна. ACTION_AUDIO_BECOMING_NOISY система
+     * не шлет, когда звука нет и фокус никто не держит. */
+    private val devices = object : AudioDeviceCallback() {
+        private var first = true   // сразу после подписки приходит список уже подключенных
+        override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) {
+            if (first) first = false else if (added.any { it.isSink }) connectedAt = clock()
+        }
+        override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) { if (shakeFrom != null && removed.any { it.isSink }) shakeExpired.run() }
+    }
+
+    /** Датчик больше не ждет: минута вышла, сняли наушники или пришла команда. */
+    private fun endShake() {
+        if (shakeFrom == null) return
+        shakeFrom = null
+        main.removeCallbacks(shakeExpired); shakeLock.release()
+        updateMotion()
+    }
+
+    /** Человек не спит, а предложение уже дочитывается последним: читать дальше. */
+    private fun keepReading() {
+        if (!playing) return
+        firing = false
+        loop!!.cancelStop(); loop!!.resume()   // resume: вывод мог уже встать, а onEnd еще не дошел
+    }
+
+    /** Метка бодрствования там, где звучит, и таймер заново. На паузе меток нет: после остановки таймером последняя
+     * метка - то место, где человек еще не спал. */
+    private fun awakeMark(reset: Boolean = true) {
+        endShake(); keepReading()
+        if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis()))
+        if (reset) timer.reset()
+        stopAfterChapter()
+    }
+
+    private fun stopAfterChapter() {
+        timerChapter = chapter
+        loop?.stopAt = if (timerSet != CHAPTER_END) -1 else book?.doc?.chapters?.drop(chapter + 1)?.firstOrNull { it.paras.isNotEmpty() }?.start ?: -1
+    }
+
+    private fun clearWarning() {
+        if (!warned) return
+        warned = false; faded = 1f
+        loop?.warnTimer(false); loop?.volume = volume()
+        updateMotion()
+    }
+
+    /** Последняя минута в режиме затихания. */
+    private val fade = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            if (!warned || !playing || prefs.timerWarning != 2) return
+            faded = PlayerRules.fade(timer.remainingMs); loop?.volume = volume()
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    /** Датчик слушаем, пока движение на что-то влияет: таймер идет (в режиме 1 только после предупреждения, чтобы его
+     * не сбрасывал поворот во сне) или первую минуту после его остановки. */
+    private fun updateMotion() {
+        val want = prefs.motion && (shakeFrom != null || playing && timerSet != 0 && (prefs.motionMode == 0 || warned))
+        if (want == (motion != null)) return
+        motion?.stop()
+        motion = if (want) MotionListener(this, prefs.motionThreshold, ::onMotion, window = prefs.motionMode == 1).also { it.start() } else null
+    }
+
+    private fun onMotion() {
+        if (playing) {
+            // вибрация - ответ на встряхивание, а не на каждый шаг с телефоном в кармане
+            val answer = warned || firing
+            awakeMark()
+            if (answer) { if (prefs.motionVibrate) Haptics.tick(this); changed() }
+        } else if (PlayerRules.shakeResumes(shakeFrom, clock())) {
+            val set = shakeTimer
+            endShake()
+            chosen = true   // с места остановки, не с метки
+            play(user = false)
+            if (!playing) { chosen = false; return }
+            slept = null
+            setTimer(set); awakeMark()
+            if (prefs.motionVibrate) Haptics.tick(this)
+            save(); changed()
+        } else if (shakeFrom != null) shakeExpired.run()
+    }
+
     // --- команды человека ---
 
-    internal fun userPlay() = play()
-    internal fun userPause() = pause()
-    internal fun userStop() = stop()
-    internal fun userTempo(tempo: Float) { prefs.tempo = tempo; loop?.tempo = prefs.tempo; changed() }
+    internal fun userPlay() { play(); awakeMark(); changed() }
+    internal fun userPause() { awakeMark(); pause() }
+    internal fun userStop() { awakeMark(); stop() }
+    internal fun userTempo(tempo: Float) { awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; changed() }
     internal fun userSkip(n: Int) { val l = loop ?: return; userSeek(l.skipFrom(if (playing) l.heardOffset else position, n)) }
-    private fun userSeek(offset: Int) { if (book != null) { moveByUser(offset); changed() } }
+    private fun userSeek(offset: Int) { if (book != null) { endShake(); keepReading(); moveByUser(offset); awakeMark(); changed() } }
+    private fun userTimer(minutes: Int) {
+        if (minutes != 0) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
+        awakeMark(); setTimer(minutes); changed()
+    }
+    /** К остатку, а не заново: кнопка обещает 10 минут. */
+    private fun userTimerMore(minutes: Int) {
+        if (timerSet <= 0) return
+        awakeMark(reset = false); timer.extend(minutes)
+        timerLeft += minutes * 60_000L
+        changed()
+    }
+    private fun touched() { endShake(); if (playing) { awakeMark(); push() } }
     private fun userChapter(step: Int) {
         val ch = book?.doc?.chapters ?: return
         var i = chapter + step
@@ -378,6 +581,7 @@ class PlayerService : MediaSessionService() {
     /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. */
     private fun userRefresh() {
         val b = book ?: return
+        awakeMark()
         val store = store(this)
         io.execute {
             val e = store.get(b.uri.toString())?.edits ?: return@execute
@@ -404,12 +608,28 @@ class PlayerService : MediaSessionService() {
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             val v = (if (args.containsKey(ARG)) args else customCommand.customExtras).getInt(ARG)
             when (customCommand.customAction) {
+                TIMER -> userTimer(v)
+                TIMER_MORE -> userTimerMore(v)
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
                 REFRESH -> userRefresh()
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        /** true - кнопка съедена. Удержание не дергает паузу туда-сюда (кроме перемотки). Play, который
+         * колонка или машина шлет сама при подключении, чтение не запускает; кнопки уведомления и приложения приходят контроллером
+         * media3, шторка Android 13+ не кнопкой, а командой play, их правило не касается. */
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+            if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
+            if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
+                controllerInfo.packageName == packageName) return false
+            val at = if (book != null) pausedAt else store(this@PlayerService).all().firstOrNull()?.pausedAt ?: 0
+            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
+            SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
+            return true
         }
     }
 
@@ -435,17 +655,19 @@ class PlayerService : MediaSessionService() {
     }
 
     private fun onFocus(change: Int) {
-        when (PlayerRules.onFocus(change, playing, false, focusPaused)) {
+        when (PlayerRules.onFocus(change, playing, firing, focusPaused)) {
             PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
             PlayerRules.Focus.UNDUCK -> { duck = 1f; loop?.volume = volume() }
             PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }
-            PlayerRules.Focus.RESUME -> play()
+            // время таймера могло выйти за время звонка, а процессор спал и тика не было
+            PlayerRules.Focus.RESUME -> { timer.tick(); if (focusPaused) play(user = false) }
             PlayerRules.Focus.STOP -> pause()
-            PlayerRules.Focus.TIMER_STOP, PlayerRules.Focus.NONE -> {}
+            PlayerRules.Focus.TIMER_STOP -> timerStopped(shake = false)
+            PlayerRules.Focus.NONE -> {}
         }
     }
 
-    private fun volume() = if (testMute) 0f else duck
+    private fun volume() = if (testMute) 0f else duck * faded
 
     // --- уведомление и экран ---
 
@@ -463,7 +685,8 @@ class PlayerService : MediaSessionService() {
 
     private fun push() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
-            else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo)
+            else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
+                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept)
         state = s
         watchers.toList().forEach { it.onState(s) }
     }
@@ -477,6 +700,8 @@ class PlayerService : MediaSessionService() {
                     loop?.screenOn = screenOn
                     if (screenOn) push()
                 }
+                // наушники выдернули или сели: и во время звонка продолжать в динамик незачем
+                AudioManager.ACTION_AUDIO_BECOMING_NOISY -> if (firing) timerStopped(shake = false) else if (shakeFrom != null) shakeExpired.run() else pause()
             }
         }
     }
@@ -520,12 +745,12 @@ class PlayerService : MediaSessionService() {
     private fun save(wait: Boolean = false) {
         val b = book ?: return
         val now = System.currentTimeMillis()
-        val at = position
+        val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
         val paused = if (playing) now else pausedAt
         val store = store(this)
         val job = io.submit {
-            try { store.update(b.uri.toString()) { it.copy(position = at, pausedAt = paused) } }
+            try { store.update(b.uri.toString()) { it.copy(position = at, pausedAt = paused, marks = marks, slept = slept, stoppedByTimer = byTimer) } }
             catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", e) }
         }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
@@ -536,8 +761,12 @@ class PlayerService : MediaSessionService() {
         const val CHAPTER = "ru.kost.ruvoice.CHAPTER"   // +1/-1
         const val SEEK = "ru.kost.ruvoice.SEEK"         // место в книге
         const val REFRESH = "ru.kost.ruvoice.REFRESH"   // правки, голос или частота сменились
+        const val TIMER = "ru.kost.ruvoice.TIMER"       // минуты, 0 выключить, -1 до конца главы
+        const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру
         const val ARG = "value"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH)
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, TIMER_MORE)
+        private const val CHAPTER_END = -1
+        private const val MORE_MIN = 10
 
         private const val SYSTEM_UI = "com.android.systemui"
         private const val CHANNEL = "player"
@@ -574,6 +803,9 @@ class PlayerService : MediaSessionService() {
             io.execute { store.remove(uri.toString()); BookFiles.delete(app, uri) }
         }
 
+        /** Касание экрана книги: человек не спит. */
+        fun awake() = onMain { self?.touched() }
+
         fun watch(w: Watcher): () -> Unit {
             onMain { watchers += w; w.onState(state) }
             return { onMain { watchers -= w } }
@@ -594,16 +826,32 @@ class PlayerService : MediaSessionService() {
         @VisibleForTesting val runningForTest get() = self != null
         @VisibleForTesting fun focusForTest(change: Int) { self!!.onFocus(change) }
         /** Громкость без учета testMute. */
-        @VisibleForTesting val volumeForTest get() = self!!.duck
+        @VisibleForTesting val volumeForTest get() = self!!.run { duck * faded }
+        @VisibleForTesting fun tickForTest() = self!!.tick.run { self!!.main.removeCallbacks(this); run() }
+        /** Защищенный broadcast приложение послать не может. */
+        @VisibleForTesting fun noisyForTest(ctx: Context) = self!!.system.onReceive(ctx, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        /** Подключили или отключили наушники. */
+        @VisibleForTesting fun devicesForTest(on: Boolean) = self!!.run {
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).let { if (on) devices.onAudioDevicesAdded(it) else devices.onAudioDevicesRemoved(it) }
+        }
+        /** Слушатель чтения открытой книги. */
+        @VisibleForTesting val listenerForTest: SpeechListener get() = self!!.ears!!
+        @VisibleForTesting fun screenForTest(ctx: Context, on: Boolean) = self!!.system.onReceive(ctx, Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
+        @VisibleForTesting fun buttonForTest(c: MediaSession.ControllerInfo, intent: Intent) = self!!.run { Commands().onMediaButtonEvent(session, c, intent) }
+        /** Встряхнуть телефон; false - датчик выключен. */
+        @VisibleForTesting fun motionForTest(): Boolean {
+            val m = self!!.motion ?: return false
+            var t = SystemClock.elapsedRealtime() + 10_000
+            for (i in 0..6) { t += 50; if (self?.motion === m) m.feed(floatArrayOf(if (i % 2 == 0) 0f else 5f, 0f, 9.8f), t) }
+            return true
+        }
     }
 }
 
-/** Кнопка гарнитуры, когда сервиса нет: поднимает его, только если есть что продолжать и пауза была недолгой. */
+/** Кнопка гарнитуры, когда сервиса нет: поднимает его, только если есть что продолжать. */
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val last = PlayerService.store(context).all().firstOrNull() ?: return
-        if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(last.pausedAt, System.currentTimeMillis())))
-            androidx.media3.session.MediaButtonReceiver().onReceive(context, intent)
+        if (PlayerService.store(context).all().isNotEmpty()) androidx.media3.session.MediaButtonReceiver().onReceive(context, intent)
     }
 }

@@ -13,11 +13,13 @@ class PlayerRulesTest {
         assertEquals("часы перевели назад", 0, PlayerRules.rewind(-5 * min))
     }
 
-    @Test fun mediaButtonStartsOnlyWithin30Minutes() {
-        assertTrue(PlayerRules.buttonMayStart(0))
-        assertTrue(PlayerRules.buttonMayStart(30 * min))
-        assertFalse(PlayerRules.buttonMayStart(30 * min + 1))
-        assertTrue("часы перевели назад", PlayerRules.buttonMayStart(-min))
+    /** Play, который машина шлет сама, едва подключившись, после долгой паузы не от человека. */
+    @Test fun mediaButtonIgnoredRightAfterConnect() {
+        assertFalse(PlayerRules.buttonMayStart(30 * min + 1, 0))
+        assertFalse(PlayerRules.buttonMayStart(8 * 60 * min, 10_000))
+        assertTrue("подключено давно", PlayerRules.buttonMayStart(8 * 60 * min, 10_001))
+        assertTrue("пауза короткая", PlayerRules.buttonMayStart(30 * min, 0))
+        assertTrue("сервис только поднялся", PlayerRules.buttonMayStart(8 * 60 * min, null))
     }
 
     private fun focus(change: Int, playing: Boolean = false, firing: Boolean = false, paused: Boolean = false) =
@@ -65,4 +67,11 @@ class PlayerRulesTest {
         assertEquals(0, PlayerRules.entry(null, "u", "Т", "А", 20, "h1").position)
     }
 
+    /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
+    @Test fun shakeResumesForAMinuteAfterTimerStop() {
+        assertTrue(PlayerRules.shakeResumes(1_000, 1_000))
+        assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000))
+        assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
+        assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
+    }
 }

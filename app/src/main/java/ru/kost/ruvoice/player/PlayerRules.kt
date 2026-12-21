@@ -17,9 +17,10 @@ object PlayerRules {
         else -> 3
     }
 
-    /** Кнопка гарнитуры, Bluetooth или машины запускает чтение, только если пауза не дольше 30 минут: машина жмет
-     * play сама при каждом подключении. */
-    fun buttonMayStart(pausedMs: Long): Boolean = pausedMs <= 30 * MIN
+    /** Машина и колонка жмут play сами, едва подключившись: после паузы дольше 30 минут play в первые 10 с после
+     * подключения не от человека. [connectedMs]: сколько прошло с подключения аудиоустройства, null - неизвестно. */
+    fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
+        pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
 
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
@@ -38,6 +39,11 @@ object PlayerRules {
 
     /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
     fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
+
+    /** Встряхивание продолжает чтение только минуту после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
+     * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
+    fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
+    const val SHAKE_MS = MIN
 
     /** Запись о книге при открытии. [content] - хеш файла: другое содержимое по тому же uri - другая книга, место, метки
      * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */

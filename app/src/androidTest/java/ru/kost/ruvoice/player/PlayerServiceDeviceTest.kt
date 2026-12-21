@@ -7,10 +7,11 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.Log
+import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
@@ -222,6 +223,7 @@ class PlayerServiceDeviceTest {
         send(PlayerService.SEEK, chapter(1))
         waitFor("место", 5000) { entry().position == chapter(1) }
         val edit = ParaEdit(chapter(1), 0, 1, "х")
+        open(file("b.fb2", "Другая"))   // проспанное открытой книги пишет сам сервис
         PlayerService.store(ctx).update(uri!!) { it.copy(edits = listOf(edit), slept = 1..5) }
         open(file("a.fb2", "Книга А"))
         assertEquals("тот же файл скачан еще раз: место на месте", chapter(1), now.offset)
@@ -233,10 +235,10 @@ class PlayerServiceDeviceTest {
         assertEquals("правки и проспанное были от другой книги", emptyList<ParaEdit>() to null, entry().run { edits to slept })
         open(Uri.parse(now.uri), from = chapter(1))
         assertEquals("из списка с местом", chapter(1), now.offset)
-        assertEquals(1, PlayerService.store(ctx).all().size)
+        assertEquals(2, PlayerService.store(ctx).all().size)
 
         // uri открытой книги тот же, а файл под ним сменился (так бывает у content-uri с постоянным правом)
-        PlayerService.store(ctx).update(uri) { it.copy(edits = listOf(edit), slept = 1..5) }
+        PlayerService.store(ctx).update(uri) { it.copy(edits = listOf(edit)) }
         file("a.fb2", "Книга В")
         File(books, "a.fb2").copyTo(File(Uri.parse(uri).path!!), overwrite = true)
         PlayerService.open(ctx, Uri.parse(uri), null, false)
@@ -263,6 +265,33 @@ class PlayerServiceDeviceTest {
         PlayerService.remove(ctx, Uri.parse(now.uri))
         waitFor("копия удалена", 5000) { !copy.exists() && PlayerService.store(ctx).all().isEmpty() }
         waitFor("книга закрыта", 5000) { PlayerService.doc == null && now.uri == null }
+    }
+
+    /** Конец и ошибка чтения прежней книги дошли, когда открыта уже другая. */
+    @Test fun lateEventsOfPreviousBookIgnored() {
+        open(); playTo()
+        val old = PlayerService.listenerForTest
+        open(file("b.fb2", "Книга Б"))
+        old.onError(IllegalStateException("от прежней книги"))
+        onMain {}
+        assertNull("ошибка А не у Б", onMain { controller.playerError })
+        assertEquals(Player.STATE_READY, onMain { controller.playbackState })
+        playTo()
+        send(PlayerService.TIMER, 1); PlayerService.testNow = { SystemClock.elapsedRealtime() + 70_000 }
+        onMain { PlayerService.tickForTest() }
+        old.onEnd(); onMain {}
+        assertTrue("конец А не останавливает Б", now.playing)
+    }
+
+    /** У числа, стоящего своим предложением, слов для подсветки нет, а звук есть. */
+    @Test fun soundWithoutWordsLeavesBuffering() {
+        open(file("a.fb2", "Туман", p("1234567.", "Дальше слова.")))
+        send(PlayerService.SEEK, starts(1)[0])
+        val n = states.size
+        onMain { controller.play() }
+        waitFor("звук пошел") { onMain { controller.isPlaying } }
+        assertTrue("слов еще не было", states.drop(n).none { it.wordEnd > it.offset })
+        assertEquals("место на числе", starts(1)[0], now.offset)
     }
 
     // --- фокус ---
@@ -303,5 +332,233 @@ class PlayerServiceDeviceTest {
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
     }
 
-    companion object { private const val TAG = "PlayerServiceTest" }
+    // --- таймер ---
+
+    @Volatile private var shift = 0L
+    /** Открыть книгу с часами таймера, которые двигает тест, завести его на [minutes] и дойти до второго предложения. */
+    private fun timed(minutes: Int = 1, uri: Uri = file("a.fb2")) {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open(uri)
+        playTo()
+        send(PlayerService.TIMER, minutes)
+        waitFor("второе предложение") { now.offset >= starts(1)[1] }
+    }
+    private fun tick() = onMain { PlayerService.tickForTest() }
+    /** Время таймера вышло: дочитывает предложение и встает. */
+    private fun expire() { shift += 70_000; tick() }
+    private fun expireAndStop() { expire(); waitFor("остановка по таймеру") { !now.playing } }
+    private val state get() = onMain { controller.playbackState }
+
+    @Test fun timerStopsAndMarksSlept() {
+        timed()
+        val asked = now.offset
+        expire()
+        assertTrue("дочитывает предложение", now.playing)
+        waitFor("остановка") { !now.playing }
+        val e = entry().let { waitFor("записано", 5000) { entry().stoppedByTimer }; entry() }
+        assertNotNull(e.slept); assertEquals(e.slept, now.slept)
+        assertTrue("место - начало следующего предложения", e.position > asked && starts(1).plus(starts(2)).contains(e.position))
+        assertEquals(e.position, e.slept!!.last)
+        assertEquals("таймер выключен", 0L, now.timerLeftMs)
+        assertEquals("движение выключено: стоп сразу", Player.STATE_IDLE, state)
+        // не раньше последней метки, минус два предложения; касание экрана уже после остановки метку не сдвигает
+        PlayerService.awake()
+        val n = states.size
+        onMain { controller.play() }
+        waitFor("читает") { states.drop(n).any { it.playing && it.wordEnd > it.offset } }
+        val from = states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset
+        val mark = e.slept!!.first
+        val l = doc.chapters.flatMap { it.paras }.flatMap { p -> Sentences.starts(p.text, Prefs(ctx).rules(), ru.kost.ruvoice.text.Layers.RU).map { it + p.start } }.distinct()
+        assertEquals("метка минус 2 предложения", l[maxOf(0, l.indexOfLast { it <= mark } - 2)], from)
+        waitFor("отметка снята", 5000) { !entry().stoppedByTimer }
+
+        // место выбрал человек: метка больше не при чем, и после короткой паузы тоже
+        send(PlayerService.TIMER, 1); expireAndStop()
+        val to = starts(4)[0]
+        send(PlayerService.SEEK, to)
+        repeat(2) {
+            val k = states.size
+            playTo(to); assertTrue(states.drop(k).all { it.offset >= to })
+            onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        }
+    }
+
+    @Test fun resumeFromAsleepOff() {
+        PlayerPrefs(ctx).apply { resumeFromAsleep = false; timerPause = true }
+        timed(); expireAndStop()
+        assertEquals("пауза вместо стопа", Player.STATE_READY, state)
+        val at = now.offset
+        playTo(at)
+        assertEquals(at, states.last { !it.playing }.offset)
+        assertTrue(states.takeLastWhile { it.playing }.filter { it.wordEnd > it.offset }.all { it.offset >= at })
+    }
+
+    /** Главное про ночь: таймер сработал, фокус вернулся - книга молчит. Во всех трех порядках. */
+    @Test fun focusNeverResumesAfterTimer() {
+        timed(); expire()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(now.playing)
+        focus(AudioManager.AUDIOFOCUS_GAIN); Thread.sleep(300)
+        assertFalse("звонок, пока дочитывалось предложение", now.playing)
+        waitFor("это остановка таймера", 5000) { entry().stoppedByTimer }
+
+        playTo(); send(PlayerService.TIMER, 1)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); shift += 30_000; focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("после короткого звонка читает", now.playing)
+        assertTrue("и таймер не начался заново: ${now.timerLeftMs}", now.timerLeftMs in 1..30_000)
+
+        for (slept in listOf(false, true)) {
+            playTo(); send(PlayerService.TIMER, 1)
+            focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            shift += 70_000
+            if (!slept) tick()   // иначе процессор спал и тика не было
+            focus(AudioManager.AUDIOFOCUS_GAIN); Thread.sleep(300)
+            assertFalse("время вышло во время звонка, тика не было: $slept", now.playing)
+            assertFalse("встряхивание тоже не продолжает", onMain { PlayerService.motionForTest() })
+        }
+    }
+
+    @Test fun commandsAndMotionPostponeTimer() {
+        PlayerPrefs(ctx).motion = true
+        timed()
+        expire()
+        assertTrue("датчик включен", onMain { PlayerService.motionForTest() })
+        val at = now.offset
+        waitFor("читает дальше") { now.offset > starts(2)[0] && now.offset > at }
+        assertTrue(now.playing); assertTrue("таймер заново: ${now.timerLeftMs}", now.timerLeftMs in 30_000..60_000)
+        shift += 30_000
+        send(PlayerService.TIMER_MORE, 10)
+        assertTrue("еще 10 минут: ${now.timerLeftMs}", now.timerLeftMs in 600_000..631_000)
+        assertEquals("кнопка в уведомлении", 1, onMain { controller.mediaButtonPreferences.size })
+        send(PlayerService.TIMER, 0)
+        assertEquals(0L, now.timerLeftMs)
+        waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.isEmpty() } }
+        assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
+    }
+
+    /** Минуту после остановки по таймеру встряхивание продолжает с места остановки, таймер снова на полный срок. */
+    @Test fun shakeAfterTimerResumes() {
+        PlayerPrefs(ctx).motion = true
+        timed(); expireAndStop()
+        val at = now.offset
+        assertEquals("минуту ждет встряхивания на паузе", Player.STATE_READY, state)
+        shift += 58_000
+        assertTrue("датчик включен", onMain { PlayerService.motionForTest() })
+        assertTrue("0:59 продолжает", now.playing)
+        assertEquals("с места остановки, не с метки", at, now.offset)
+        assertTrue("таймер на полный срок: ${now.timerLeftMs}", now.timerLeftMs in 55_000..60_000)
+        assertNull(now.slept)
+        waitFor("отметка снята", 5000) { !entry().stoppedByTimer }
+        waitFor("звучит") { now.wordEnd > now.offset }
+
+        expireAndStop()
+        shift += 61_000
+        onMain { PlayerService.motionForTest() }
+        assertFalse("1:01 уже нет", now.playing)
+        assertEquals("минута вышла: стоп", Player.STATE_IDLE, state)
+        assertFalse("датчик отпущен", onMain { PlayerService.motionForTest() })
+    }
+
+    /** После паузы рукой датчик выключен; команда в ту же минуту его отпускает. */
+    @Test fun shakeOnlyAfterTimer() {
+        PlayerPrefs(ctx).apply { motion = true; timerPause = true }
+        timed()
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        assertFalse("пауза рукой", onMain { PlayerService.motionForTest() })
+        playTo(); expireAndStop()
+        onMain { controller.setPlaybackSpeed(1.5f) }; waitFor("темп") { now.tempo == 1.5f }
+        assertFalse("после команды", onMain { PlayerService.motionForTest() })
+        assertFalse(now.playing)
+    }
+
+    /** Наушники сняли в ту же минуту: книга не заиграет из динамика. */
+    @Test fun shakeOffWhenUnplugged() {
+        PlayerPrefs(ctx).motion = true
+        timed()
+        for (unplug in listOf<() -> Unit>({ PlayerService.noisyForTest(ctx) }, { PlayerService.devicesForTest(false) })) {
+            send(PlayerService.TIMER, 1)
+            expireAndStop()
+            onMain(unplug)
+            assertFalse("датчик отпущен", onMain { PlayerService.motionForTest() })
+            assertFalse(now.playing)
+            assertEquals("минуту не ждет: стоп", Player.STATE_IDLE, state)
+            playTo()
+        }
+    }
+
+    /** Встает до первого звука следующей главы, продолжает с ее начала. */
+    @Test fun timerToChapterEnd() {
+        open(file("a.fb2", "Туман", p("Раз и два. Три и четыре."), ch2))
+        PlayerPrefs(ctx).apply { timerPause = true; resumeFromAsleep = false }
+        playTo(); send(PlayerService.TIMER, -1)
+        assertEquals(-1L, now.timerLeftMs)
+        val n = states.size
+        waitFor("остановка") { !now.playing }
+        assertTrue("из следующей главы ни слова", states.drop(n).none { it.playing && it.offset >= chapter(1) })
+        assertEquals("глава дочитана", chapter(1), now.offset)
+        assertNotNull(now.slept); assertEquals(0L, now.timerLeftMs)
+        waitFor("это остановка таймера", 5000) { entry().stoppedByTimer }
+        playTo(chapter(1))
+        assertEquals("заголовок главы не пропал", chapter(1), states.dropLastWhile { !it.playing }.takeLastWhile { it.playing }.first { it.wordEnd > it.offset }.offset)
+        waitFor("читает дальше") { now.offset >= starts(3)[1] }
+    }
+
+    @Test fun timerEveryStartAndFade() {
+        PlayerPrefs(ctx).apply { timerEveryStart = true; timerMinutes = 1; timerWarning = 2; timerPause = true }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open(); playTo()
+        assertTrue("заведен на play", now.timerLeftMs in 1..60_000)
+        shift += 30_000; tick()
+        waitFor("затихает", 3000) { PlayerService.volumeForTest in 0.4f..0.6f }
+        send(PlayerService.TIMER, 1)
+        assertEquals("сброс вернул громкость", 1f, PlayerService.volumeForTest)
+        expireAndStop(); assertEquals(0L, now.timerLeftMs)
+        playTo(); assertTrue("и на следующий play", now.timerLeftMs > 0)
+    }
+
+    // --- гарнитура, экран, картинки ---
+
+    @Test fun noisyPauses() {
+        open(); playTo()
+        onMain { PlayerService.noisyForTest(ctx) }
+        assertFalse(now.playing)
+        playTo(); focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        onMain { PlayerService.noisyForTest(ctx) }
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse("наушники выдернули во время звонка", now.playing)
+    }
+
+    @Test fun mediaButtonAfterLongPause() {
+        fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, repeat: Int = 0) = onMain {
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
+            PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
+        }
+        val bt = "com.android.bluetooth"
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        val legacy = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION
+        PlayerService.store(ctx).put(BookEntry("content://нет", "Т", "А", 0, 1, emptyList(), null, false, emptyList(), System.currentTimeMillis() - 31 * 60_000L))
+        assertFalse("когда подключили, неизвестно: играть", press(bt, legacy))
+        onMain { PlayerService.devicesForTest(true) }
+        assertTrue("машина подключилась и жмет play сама", press(bt, legacy))
+        assertFalse("из шторки можно", press("com.android.systemui", 1005001300))
+        assertFalse("другие кнопки не трогаем", press(bt, legacy, KeyEvent.KEYCODE_MEDIA_NEXT))
+        shift += 11_000
+        assertFalse("через 11 секунд это человек", press(bt, legacy))
+        assertTrue("удержание не дергает паузу", press(bt, legacy, repeat = 3))
+        onMain { PlayerService.devicesForTest(true) }
+        PlayerService.store(ctx).update("content://нет") { it.copy(pausedAt = System.currentTimeMillis() - 29 * 60_000L) }
+        assertFalse("пауза 29 минут: играть", press(bt, legacy))
+    }
+
+    @Test fun screenOffStopsWordUpdates() {
+        open(); playTo()
+        try {
+            onMain { PlayerService.screenForTest(ctx, false) }
+            val n = states.size; val at = now.offset
+            waitFor("место пишется", 20_000) { entry().position > starts(2)[0] }
+            assertTrue("слов не присылает", states.drop(n).size <= 3)
+            onMain { PlayerService.screenForTest(ctx, true) }
+            assertTrue("при включении сразу где мы", now.offset > at)
+        } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+    }
 }
