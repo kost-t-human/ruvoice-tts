@@ -535,8 +535,11 @@ object UkNumbers {
     // ---- род и падеж числа (правило cases) ----
 
     /** Морфология языка из пака (VESUM, `morph.bin`, tools/vesum_morph.py): род и падеж существительного за числом.
-     * null — у пака её нет: падеж только по предлогу. */
-    @Volatile var morph: Morph? = null
+     * null — у пака её нет: падеж только по предлогу. У каждого потока своя, ставит [ru.kost.ruvoice.withMorph]. */
+    var morph: Morph?
+        get() = threadMorph.get()
+        set(v) = threadMorph.set(v)
+    private val threadMorph = ThreadLocal<Morph?>()
 
     /** Теги слова: апостроф и «ъ» на его месте — без следа, как в morph.bin («сім'ями», «сімъями» → «сімями»). */
     private fun tags(w: String): Int = morph?.tags(w.lowercase().replace(APOS_HARD_RE, "")) ?: 0

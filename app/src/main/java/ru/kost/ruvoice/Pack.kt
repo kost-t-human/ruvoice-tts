@@ -2,7 +2,10 @@ package ru.kost.ruvoice
 
 import android.util.Log
 import org.json.JSONObject
+import ru.kost.ruvoice.text.BelNumbers
 import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.Morph
+import ru.kost.ruvoice.text.UkNumbers
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
@@ -52,6 +55,24 @@ class Pack(json: String, val dir: File) {
         defaultVoice = o.optString("default").takeIf { it in speakers }
         bases = o.optJSONObject("bases")?.let { j -> j.keys().asSequence().associateWith { j.getString(it) } } ?: emptyMap()
     }
+
+    /** Таблица из [Packs.MORPH], открывается (mmap) при первом обращении; null — файла в паке нет или он не открылся.
+     * Живет вместе с паком: поставили его заново — [Packs.installed] отдаст новый Pack с новой таблицей. */
+    val morph: Morph? by lazy {
+        File(dir, Packs.MORPH).takeIf { it.isFile }
+            ?.let { f -> runCatching { Morph.open(f) }.onFailure { e -> Log.e(SileroModels.TAG, "morph.bin пака $id не открылся", e) }.getOrNull() }
+    }
+}
+
+/** [block] с морфологией пака у слоя его языка (род и падеж числа); штатная модель (null) и русский пак — как есть.
+ * Таблица видна только этому потоку: книга плеера и запрос сервиса готовят текст разом, и паки у них могут быть разные при
+ * одном языке (cis_uk и cis_uk_ext). Нужна всем, кто зовет Pipeline.plan и слой ([ru.kost.ruvoice.text.TextLayer.prepare]);
+ * ни моделей, ни их монитора не касается. */
+fun <T> Pack?.withMorph(block: () -> T): T {
+    val table = when (this?.lang) { "uk" -> UkNumbers::morph; "be" -> BelNumbers::morph; else -> return block() }
+    val was = table.get()
+    table.set(this!!.morph)
+    try { return block() } finally { table.set(was) }
 }
 
 object Packs {
@@ -61,8 +82,7 @@ object Packs {
     /** Файлы языка в паке: нужны не всем, поэтому необязательные. */
     const val ACCENTOR = "accentor.ptl"
     const val STRESS = "stress.txt"
-    /** Морфология языка (форма → род, падеж; формат text/Morph.kt): род и падеж числа у белорусского и украинского ([ru.kost.ruvoice.text.BelNumbers.morph],
-     * [ru.kost.ruvoice.text.UkNumbers.morph]). */
+    /** Морфология языка (форма → род, падеж; формат text/Morph.kt): род и падеж числа у белорусского и украинского ([Pack.morph], [withMorph]). */
     const val MORPH = "morph.bin"
     /** Необязательные файлы пака: копируем, если пришли; обязательными не считаем. */
     private val EXTRA_FILES = listOf(ACCENTOR, STRESS, MORPH)

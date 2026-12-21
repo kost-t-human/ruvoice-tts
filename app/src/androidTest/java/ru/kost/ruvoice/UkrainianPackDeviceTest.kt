@@ -180,17 +180,17 @@ class UkrainianPackDeviceTest {
         try {
             val p = pack(BASE)
             m.ensureStress(p)
-            assertNotNull("morph.bin пака не открыт", UkNumbers.morph)
+            assertNotNull("morph.bin пака не открыт", p.morph)
             val stress = UkLayer.stress(m, Prefs(ctx).userDict("uk"), Rules())!!
             for (w in listOf("мʼясо", "м'ясо", "м’ясо")) {
-                val prepared = UkLayer.prepare(w, p.sym.allowed, Rules())
+                val prepared = p.withMorph { UkLayer.prepare(w, p.sym.allowed, Rules()) }
                 val out = stress(prepared)
                 Log.i("RuVoiceTest", "$w → $prepared → $out")
                 assertEquals(w, "мъясо", out.replace("+", ""))
                 assertEquals(w, 1, out.count { it == '+' })
             }
             // морфология в деле: род и падеж по существительному
-            assertEquals("з пъятьма друзями", UkLayer.prepare("з 5 друзями", p.sym.allowed, Rules()))
+            assertEquals("з пъятьма друзями", p.withMorph { UkLayer.prepare("з 5 друзями", p.sym.allowed, Rules()) })
         } finally { m.release() }
     }
 
@@ -228,10 +228,7 @@ class UkrainianPackDeviceTest {
         }
         val inF = File("/data/local/tmp/uk_layer_in.txt"); val jvmF = File("/data/local/tmp/uk_layer_jvm.txt")
         assumeTrue("нет $inF или $jvmF", inF.isFile && jvmF.isFile)
-        val m = SileroModels(ctx)
-        try {
-            val p = pack(BASE)
-            m.ensureStress(p) // морфология пака, как у JVM-генератора
+        pack(BASE).let { p -> p.withMorph {   // морфология пака, как у JVM-генератора
             // русская морфология (Normalizer.punctuation склеивает перенос по ней) и таблицы эмодзи и знаков — как у сервиса
             SileroModels.data(ctx)
             val ins = inF.readLines().map(::unesc); val want = jvmF.readLines().map(::unesc)
@@ -246,7 +243,7 @@ class UkrainianPackDeviceTest {
             Log.i("RuVoiceTest", "слой: ${ins.size} примеров, расхождений ${bad.size}")
             bad.take(40).forEach { Log.i("RuVoiceTest", it) }
             assertTrue("расхождений ${bad.size} из ${ins.size}:\n" + bad.take(20).joinToString("\n"), bad.isEmpty())
-        } finally { m.release() }
+        } }
     }
 
     /** Удаление cis_uk_ext: cis_uk ставится и читает, «Системный uk» остаётся. Пак ext возвращается в finally. */

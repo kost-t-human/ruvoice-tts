@@ -280,7 +280,8 @@ object BookAccent {
                 w.replace('ё', 'е').let { e -> listOf(w, e).any { it in d.homodict || it in d.gram || it in d.phrases } }
             }
             return fb2(source(bytes, title), if (prefs.accentBookPlus) Mode.PLUS else Mode.ACUTE, hardE, prefs.accentBookAbbr, progress, homo) { p ->
-                Pipeline.plan(p, d, 0, 0, replacements, rules, layer = layer, allowed = allowed).map { Pipeline.accent(it.text, d, stress, allowed, rules) }
+                // акцентор за книгу никто не подменит: models здесь свои, сервис выгружает SileroModels.shared
+                speaker?.pack.withMorph { Pipeline.plan(p, d, 0, 0, replacements, rules, layer = layer, allowed = allowed).map { Pipeline.accent(it.text, d, stress, allowed, rules) } }
             }
         } finally { models.releaseIfIdle() }
     }
