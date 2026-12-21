@@ -84,8 +84,12 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
     private var written = 0L        // сэмплов задачи до текущего куска
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
+    @Volatile var errorCode = 0; private set
 
-    override fun start(sampleRate: Int) = sampleRate == queue.sampleRate
+    override fun start(sampleRate: Int): Boolean {
+        if (sampleRate != queue.sampleRate) { failed = true; Log.e(SileroModels.TAG, "плеер: частота задачи $sampleRate, очереди ${queue.sampleRate}") }
+        return !failed
+    }
     override fun range(sample: Long, start: Int, end: Int) {
         words += Triple((sample - written).coerceAtLeast(0).toInt(), toBook(start), toBook(end))
     }
@@ -100,5 +104,5 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         return queue.put(Chunk(ShortArray(samples), false, emptyList(), -1))
     }
     override fun done() {}
-    override fun error(code: Int) { failed = true; Log.e(SileroModels.TAG, "плеер: задача синтеза, ошибка $code") }
+    override fun error(code: Int) { failed = true; errorCode = code; Log.e(SileroModels.TAG, "плеер: задача синтеза, ошибка $code") }
 }

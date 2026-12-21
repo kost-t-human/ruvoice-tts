@@ -130,6 +130,10 @@ class SileroModels(private val context: Context) : StressModels {
             if (backbone != null) { backbone?.destroy(); backbone = loadBackbone(); SileroTtsService.note("бэкбон ${if (v) "в памяти" else "отображением файла"}") }
         }
 
+    /** Когда начался последний synthesize (elapsedRealtime): выгрузка по простою плеера не выгружает модель, которой
+     * только что пользовался сервис. */
+    @Volatile var lastUseAt = 0L
+
     /** Загружена ли тройка синтеза (какого голоса — не важно). */
     val loaded: Boolean @Synchronized get() = mel != null
 
@@ -147,6 +151,13 @@ class SileroModels(private val context: Context) : StressModels {
     @Synchronized fun releaseIfIdle(): Boolean {
         if (holds > 0) return false
         release(); return true
+    }
+
+    /** Выгрузка по простою плеера: под тем же монитором, что synthesize, еще раз проверяет, что модель не держит
+     * экранный чтец (resident) и что ей не пользовались последние [idleMs]. */
+    @Synchronized fun releaseIfIdle(idleMs: Long, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
+        if (resident || now - lastUseAt < idleMs) return false
+        return releaseIfIdle()
     }
 
     @Synchronized fun release() {
@@ -205,6 +216,7 @@ class SileroModels(private val context: Context) : StressModels {
                    focus: LongArray, symbDurs: Map<Long, Long>, types: Boolean = true, cancelled: () -> Boolean = { false },
                    retime: ((FloatArray) -> Boolean)? = null): Synth {
         check(mel != null) { "модели не загружены" }   // ensureLoaded(pack) зовёт сервис — какой пак, знает только он
+        lastUseAt = android.os.SystemClock.elapsedRealtime()
         val n = seq.size.toLong()
         val t = System.nanoTime()
         // 11 аргументов как у v5_ru; type_ids и focus_mask (12-й и 13-й) есть только у v5_5_ru

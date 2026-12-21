@@ -78,6 +78,18 @@ class AudioQueueTest {
     }
 }
 
+class SpeechLoopIdleTest {
+    private val min = 60_000L
+
+    /** Таймер простоя плеера не выгружает модель, которой сервис пользовался недавно, и пока ее держит чтец. */
+    @Test fun idleUnloadWaitsForRecentServiceUse() {
+        val now = 100 * min
+        assertEquals("чтец говорил минуту назад: ждать остаток", 4 * min, SpeechLoop.unloadDelay(now, now - min, 5 * min, false))
+        assertEquals("простой вышел: выгружать", 0L, SpeechLoop.unloadDelay(now, now - 6 * min, 5 * min, false))
+        assertEquals("модель держит экранный чтец: спросить через простой", 5 * min, SpeechLoop.unloadDelay(now, now - 60 * min, 5 * min, true))
+    }
+}
+
 class ChunkTimingTest {
     @Test fun scaleRanges() {
         val r = listOf(Triple(0, 1, 2), Triple(4800, 3, 4), Triple(9600, 5, 6))

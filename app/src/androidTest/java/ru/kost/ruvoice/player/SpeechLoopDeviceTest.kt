@@ -25,6 +25,11 @@ import ru.kost.ruvoice.text.Layers
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 
 /** Цикл чтения книги на телефоне. Звук выключен (volume 0), фокус не берем. Prefs "ruvoice" и "player" как были.
  * Замер: -e bench 1 -e class ru.kost.ruvoice.player.SpeechLoopDeviceTest#benchmark. */
@@ -55,7 +60,7 @@ class SpeechLoopDeviceTest {
         val words = ArrayList<Word>()
         val progress = ArrayList<Pair<Long, Int>>()   // звук до растяжки, мс; сэмплов после
         @Volatile var ends = 0
-        val end = CountDownLatch(1)
+        @Volatile var end = CountDownLatch(1)
         var loop: SpeechLoop? = null
         @Volatile var onWordHook: ((Int) -> Unit)? = null
         override fun onWord(bookStart: Int, bookEnd: Int) {
@@ -65,6 +70,9 @@ class SpeechLoopDeviceTest {
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) { synchronized(progress) { progress += audioMs to (loop?.lastChunkSamples ?: 0) } }
         override fun onEnd() { ends++; end.countDown() }
+        val error = CountDownLatch(1)
+        @Volatile var errors = 0
+        override fun onError(e: Throwable) { errors++; error.countDown() }
         fun starts() = synchronized(words) { words.map { it.start } }
         fun await(s: Long = 180) {
             if (end.await(s, TimeUnit.SECONDS)) return
@@ -241,19 +249,233 @@ class SpeechLoopDeviceTest {
         assertTrue("старт на двух кусках раньше 3000 мс запаса", l.stats.firstAudioMs < l.stats.fill3sMs)
     }
 
+    /** Стык абзацев внутри главы и стык глав с одинаковыми словами по краям: от начала последнего слова "конец" до
+     * начала "Дальше". Внутри главы это само слово + настроенные паузы; стык глав не длиннее его больше чем на 300 мс. */
     @Test fun chapterBoundaryNoGap() {
-        val d = doc(listOf("Первая глава кончается здесь. Последняя фраза главы."), listOf("Вторая глава начинается так. И дальше идет."))
+        val d = doc(listOf("Первая часть кончилась вот так. Потом пришел конец.", "Дальше было утро. Потом пришел конец."),
+            listOf("Дальше было утро. И снова настал день."))
         val r = Rec(); val l = loop(d, r)
         l.play(0); r.await()
-        val ch2 = d.chapters[1].start
         val ws = synchronized(r.words) { r.words.toList() }
-        val last1 = ws.last { it.start < ch2 }; val first2 = ws.first { it.start >= ch2 }
-        val gap = first2.at - last1.at
+        fun gap(next: Int) = ws.first { it.start >= next }.at - ws.last { it.start < next }.at
+        val inChapter = gap(d.chapters[0].paras[1].start)
+        val atChapter = gap(d.chapters[1].start)
         val pauses = Prefs(ctx).sentencePauseMs + Prefs(ctx).paragraphPauseMs
-        Log.i(TAG, "стык глав: ${gap} мс между словами, паузы $pauses мс, недоборов ${l.stats.underruns}, AudioTrack ${l.stats.tracks}")
+        Log.i(TAG, "стык абзацев $inChapter мс, стык глав $atChapter мс, паузы $pauses мс, недоборов ${l.stats.underruns}, AudioTrack ${l.stats.tracks}")
         assertEquals(0, l.stats.underruns)
         assertEquals("AudioTrack не перезапускался", 1, l.stats.tracks)
-        assertTrue("стык глав $gap мс", gap <= pauses + 1500)
+        assertTrue("стык глав $atChapter мс против стыка абзацев $inChapter мс", atChapter <= inChapter + 300)
+    }
+
+    /** Правка убрала точку: синтез читает два предложения одним куском, а Sentences видит два. Пауза во втором -
+     * продолжение с начала куска, остаток не теряется. */
+    @Test fun resumeWhenEditMergedSentences() {
+        // первое предложение короткое: склеенное не первое в абзаце, fast_start его не режет
+        val text = "Он встал. Поздним вечером старый смотритель запер ворота. Над рекой медленно поднимался густой белый туман. Собака спала."
+        val d = doc(listOf(text))
+        val dot = text.indexOf(". Над")
+        val s2 = text.indexOf("Над")
+        assertTrue(s2 in sentences(d, 0))
+        val r = Rec()
+        val l = SpeechLoop(ctx, d, PlayerPrefs(ctx), { listOf(ParaEdit(0, dot, dot + 1, ",")) }, r).also { it.volume = 0f; r.loop = it; loops += it }
+        val second = CountDownLatch(1)
+        r.onWordHook = { if (r.starts().count { it >= s2 } >= 2) second.countDown() }
+        l.play(0)
+        assertTrue(second.await(60, TimeUnit.SECONDS))
+        l.pause(); r.onWordHook = null
+        val n = r.starts().size
+        Thread.sleep(300)
+        l.resume(); r.await(60)
+        val after = r.starts().drop(n)
+        Log.i(TAG, "правка: после паузы слова с ${after.firstOrNull()}")
+        assertTrue("повтор не позже начала второго предложения: ${after.first()}", after.first() <= s2)
+        assertEquals("дочитано до конца", text.indexOf("спала"), after.last())
+    }
+
+    @Test fun refreshOnPauseStaysPaused() = staysPaused { it.refresh() }
+
+    @Test fun seekOnPauseStaysPaused() = staysPaused { it.seekTo(three.chapters[0].paras[2].start) }
+
+    private fun staysPaused(cmd: (SpeechLoop) -> Unit) {
+        val r = Rec(); val l = loop(three, r)
+        val third = CountDownLatch(1)
+        r.onWordHook = { if (r.starts().size >= 3) third.countDown() }
+        l.play(0)
+        assertTrue(third.await(60, TimeUnit.SECONDS))
+        r.onWordHook = null
+        val at = l.pause()
+        cmd(l)
+        val n = r.starts().size
+        Thread.sleep(2000)
+        assertEquals("на паузе после команды звука нет", n, r.starts().size)
+        val want = l.pause()   // начало, с которого пойдет resume
+        assertTrue(want >= at)
+        l.resume(); r.await()
+        assertEquals("продолжение с места команды", reference().first { it >= want }, r.starts()[n])
+    }
+
+    /** AudioTrack не создался: ровно один onError, без onEnd, синтез встал, модели отпущены; следующий play читает. */
+    @Test fun trackFailureReportsError() {
+        val r = Rec(); val l = loop(three, r)
+        val factory = l.trackFactory
+        l.trackFactory = { throw IllegalStateException("тест: трек не создался") }
+        l.play(0)
+        assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
+        val t = SystemClock.elapsedRealtime()
+        fun synthAlive() = Thread.getAllStackTraces().keys.any { it.name == "player-synth" && it.isAlive }
+        while (synthAlive() && SystemClock.elapsedRealtime() - t < 10_000) Thread.sleep(100)
+        assertFalse("поток синтеза не встал", synthAlive())
+        assertEquals(1, r.errors); assertEquals(0, r.ends)
+        assertFalse("модели отпущены", l.holdsModels)
+        l.trackFactory = factory
+        l.play(0); r.await()
+        assertEquals(1, r.ends); assertEquals(1, r.errors)
+    }
+
+    private class Late : Rec() {
+        @Volatile var after = false
+        @Volatile var late = 0
+        override fun onWord(bookStart: Int, bookEnd: Int) { if (after) late++; super.onWord(bookStart, bookEnd) }
+        override fun onSentence(bookStart: Int, bookEnd: Int) { if (after) late++ }
+        override fun onProgress(chars: Int, audioMs: Long) { if (after) late++ }
+        override fun onEnd() { if (after) late++; super.onEnd() }
+    }
+
+    /** stop из onWord: после него ни одного события старой сессии. */
+    @Test fun stopFromOnWordSilencesSession() {
+        val r = Late(); val l = loop(three, r)
+        val done = CountDownLatch(1)
+        r.onWordHook = { if (r.starts().size == 3 && !r.after) { l.stop(); r.after = true; done.countDown() } }
+        l.play(0)
+        assertTrue(done.await(60, TimeUnit.SECONDS))
+        Thread.sleep(1500)
+        assertEquals("события после stop", 0, r.late)
+    }
+
+    /** seek из onWord: дальше только новое место (слова и предложения не раньше p3, onProgress старых кусков нет). */
+    @Test fun seekFromOnWordSilencesOldSession() {
+        val p3 = three.chapters[0].paras[2].start
+        val bad = java.util.concurrent.atomic.AtomicInteger()
+        val seeked = AtomicBoolean(); val newWord = AtomicBoolean()
+        val r = object : Rec() {
+            override fun onWord(bookStart: Int, bookEnd: Int) {
+                if (seeked.get()) { if (bookStart < p3) bad.incrementAndGet() else newWord.set(true) }
+                super.onWord(bookStart, bookEnd)
+            }
+            override fun onSentence(bookStart: Int, bookEnd: Int) { if (seeked.get() && bookStart < p3) bad.incrementAndGet() }
+            override fun onProgress(chars: Int, audioMs: Long) { if (seeked.get() && !newWord.get()) bad.incrementAndGet() }
+        }
+        val l = loop(three, r)
+        r.onWordHook = { if (r.starts().size == 3 && !seeked.get()) { l.seekTo(p3); seeked.set(true) } }
+        l.play(0); r.await()
+        assertEquals("события старой сессии после seek", 0, bad.get())
+        assertEquals(1, r.ends)
+    }
+
+    /** Вывод спит с полным буфером трека: stop и seek сразу ставят старый трек на паузу, не дожидаясь потока. */
+    @Test fun closePausesTrackWhileOutputSleeps() {
+        for (seek in listOf(false, true)) {
+            val r = Rec(); val l = loop(three, r)
+            val armed = AtomicBoolean()
+            val napped = CountDownLatch(1); val release = CountDownLatch(1)
+            l.testNapHook = { if (armed.getAndSet(false)) { napped.countDown(); release.await(10, TimeUnit.SECONDS) } }
+            r.onWordHook = { if (napped.count > 0) armed.set(true) }
+            l.play(0)
+            assertTrue(napped.await(60, TimeUnit.SECONDS))
+            val t = l.testTrack()!!
+            assertEquals(AudioTrack.PLAYSTATE_PLAYING, t.playState)
+            if (seek) l.seekTo(three.chapters[0].paras[2].start) else l.stop()
+            assertEquals("seek=$seek: старый трек на паузе до того, как вывод проснулся", AudioTrack.PLAYSTATE_PAUSED, t.playState)
+            l.testNapHook = null; r.onWordHook = null
+            release.countDown()
+            if (seek) r.await()
+            l.stop()
+        }
+    }
+
+    /** AudioTrack, который помнит последнюю громкость. */
+    private class VolTrack(sr: Int) : AudioTrack(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+        AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+        maxOf(getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), sr), MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) {
+        @Volatile var last = -1f
+        override fun setVolume(gain: Float): Int { last = gain; return super.setVolume(gain) }
+    }
+
+    /** Приглушение ровно между созданием трека и его публикацией не теряется. */
+    @Test fun volumeSetWhileTrackPublishes() {
+        val r = Rec(); val l = loop(three, r)   // громкость 0
+        val made = java.util.concurrent.atomic.AtomicReference<VolTrack>()
+        l.trackFactory = { sr -> VolTrack(sr).also { made.set(it) } }
+        val reached = CountDownLatch(1); val go = CountDownLatch(1)
+        l.testBeforePublish = { reached.countDown(); go.await(10, TimeUnit.SECONDS) }
+        val first = CountDownLatch(1)
+        r.onWordHook = { first.countDown() }
+        l.play(0)
+        assertTrue(reached.await(30, TimeUnit.SECONDS))
+        l.volume = 0.2f
+        go.countDown()
+        assertTrue(first.await(60, TimeUnit.SECONDS))
+        assertEquals("громкость трека", 0.2f, made.get().last)
+        l.stop()
+    }
+
+    /** Таймер: короткое A звучит, начало длинного Б уже записано в трек. Стоп после A, слов Б нет, resume - с Б. */
+    @Test fun stopAtSentenceEndStopsAfterHeardSentence() {
+        val text = "Да. Поздним вечером старый смотритель запер ворота и долго стоял у калитки, глядя на темную дорогу. Потом ушел."
+        val d = doc(listOf(text))
+        val b = text.indexOf("Поздним")
+        val r = Rec(); val l = loop(d, r)
+        val asked = CountDownLatch(1)
+        var heardBAtCall = true
+        // первый сон вывода после того, как A записан целиком: пишется Б
+        l.testNapHook = {
+            if (asked.count > 0 && synchronized(r.progress) { r.progress.size } >= 1) {
+                heardBAtCall = r.starts().any { it >= b }
+                l.stopAtSentenceEnd(); asked.countDown()
+            }
+        }
+        l.play(0)
+        assertTrue(asked.await(60, TimeUnit.SECONDS))
+        l.testNapHook = null
+        assertFalse("стоп попросили до первого слова Б", heardBAtCall)
+        assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+        Thread.sleep(1000)
+        assertTrue("слов Б не было: ${r.starts()}", r.starts().none { it >= b })
+        assertEquals("resume с Б", b, l.pause())
+        val n = r.starts().size
+        r.end = CountDownLatch(1)
+        l.resume(); r.await()
+        assertEquals("первое слово после resume", b, r.starts()[n])
+        assertEquals(2, r.ends)
+    }
+
+    /** Простой: нулевая задержка посчитана, но сервис успел синтезировать - выгрузка под монитором моделей отказывает. */
+    @Test fun idleUnloadRechecksUnderMonitor() {
+        val w = Rec(); val l = loop(doc(listOf("Прогрев модели.")), w); l.play(0); w.await(); l.stop()
+        val m = ru.kost.ruvoice.SileroModels.shared(ctx)
+        assertTrue(m.loaded); assertFalse(m.resident)
+        val idle = 60_000L
+        val now = SystemClock.elapsedRealtime()
+        m.lastUseAt = now - 2 * idle
+        assertEquals(0L, SpeechLoop.unloadDelay(now, m.lastUseAt, idle, m.resident))
+        m.lastUseAt = SystemClock.elapsedRealtime()   // сервис синтезировал между расчетом и выгрузкой
+        assertFalse(m.releaseIfIdle(idle))
+        assertTrue("модель осталась", m.loaded)
+        m.lastUseAt = SystemClock.elapsedRealtime() - 2 * idle
+        assertTrue("без свежего запроса выгружает", m.releaseIfIdle(idle))
+        assertFalse(m.loaded)
+    }
+
+    /** Ошибка синтеза (частота задачи не та, что у очереди) приходит как onError, не как onEnd; модели отпущены. */
+    @Test fun synthErrorReportedNotEnd() {
+        val r = Rec(); val l = loop(three, r)
+        Prefs(ctx).sampleRate = if (Prefs(ctx).sampleRate == 48000) 24000 else 48000
+        l.play(0)
+        assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+        Thread.sleep(500)
+        assertEquals("onEnd не было", 0, r.ends)
+        assertTrue(r.starts().isEmpty())
     }
 
     @Test fun staleRangeIgnoredAfterSeek() {
@@ -283,28 +505,41 @@ class SpeechLoopDeviceTest {
         val d = doc(List(30) { k -> List(3) { pool[(k * 3 + it * 5 + k / 4) % pool.size] }.joinToString(" ") })
         val w = Rec(); loop(doc(listOf("Прогрев модели.")), w).play(0); w.await()
         val fails = ArrayList<String>()
-        for (screen in listOf(true, false)) for (tempo in listOf(1f, 2f)) {
+        /** После сборки мусора: всего, dalvik, native PSS, кБ. */
+        fun mem(): Triple<Int, Int, Int> {
             System.gc(); Thread.sleep(1000)
+            val mi = Debug.MemoryInfo(); Debug.getMemoryInfo(mi)
+            return Triple(mi.totalPss, mi.dalvikPss, mi.nativePss)
+        }
+        // (экран, темп, сколько раз подряд та же книга в одном SpeechLoop: возвращается ли PSS)
+        for ((screen, tempo, rounds) in listOf(Triple(true, 1f, 1), Triple(true, 2f, 2), Triple(false, 1f, 1), Triple(false, 2f, 1))) {
             val r = Rec(); val l = loop(d, r)
             l.screenOn = screen; l.tempo = tempo
-            val pss0 = Debug.getPss()
-            var peak = pss0
-            val t0 = SystemClock.elapsedRealtime()
-            l.play(0)
-            while (!r.end.await(2, TimeUnit.SECONDS)) {
-                peak = maxOf(peak, Debug.getPss())
-                assertTrue("замер не кончился за 15 минут", SystemClock.elapsedRealtime() - t0 < 15 * 60_000L)
+            for (round in 1..rounds) {
+                r.end = CountDownLatch(1)
+                val m0 = mem()
+                val pss0 = m0.first
+                var peak = pss0
+                val t0 = SystemClock.elapsedRealtime()
+                val u0 = l.stats.underruns
+                l.play(0)
+                while (!r.end.await(2, TimeUnit.SECONDS)) {
+                    peak = maxOf(peak, Debug.getPss().toInt())
+                    assertTrue("замер не кончился за 15 минут", SystemClock.elapsedRealtime() - t0 < 15 * 60_000L)
+                }
+                val sec = (SystemClock.elapsedRealtime() - t0) / 1000
+                val m1 = mem()
+                val s = l.stats
+                val under = s.underruns - u0
+                val line = "BENCH screenOn=$screen tempo=$tempo круг $round: недоборов $under, первый звук ${s.firstAudioMs} мс, " +
+                    "звук ${s.audioMs} мс, синтез ${s.synthMs} мс (с начала SpeechLoop), RTF %.3f, PSS %d -> пик %d (+%d), после gc %d кБ (%+d); dalvik %d -> %d, native %d -> %d кБ, %d с".format(
+                        s.synthMs.toDouble() / s.audioMs, pss0, peak, peak - pss0, m1.first, m1.first - pss0, m0.second, m1.second, m0.third, m1.third, sec)
+                Log.i(TAG, line); println(line)
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") })
+                if (under != 0) fails += "$screen/$tempo/$round недоборов $under"
+                if (s.firstAudioMs !in 0..2000) fails += "$screen/$tempo/$round первый звук ${s.firstAudioMs}"
+                if (peak - pss0 > 60 * 1024) fails += "$screen/$tempo/$round PSS +${(peak - pss0) / 1024} МБ"
             }
-            val pssEnd = Debug.getPss()
-            val s = l.stats
-            val line = "BENCH screenOn=$screen tempo=$tempo: недоборов ${s.underruns}, первый звук ${s.firstAudioMs} мс, " +
-                "звук ${s.audioMs} мс, синтез ${s.synthMs} мс, RTF %.3f, PSS %d -> пик %d, конец %d кБ (+%d пик), %d с".format(
-                    s.synthMs.toDouble() / s.audioMs, pss0, peak, pssEnd, peak - pss0, (SystemClock.elapsedRealtime() - t0) / 1000)
-            Log.i(TAG, line); println(line)
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") })
-            if (s.underruns != 0) fails += "$screen/$tempo недоборов ${s.underruns}"
-            if (s.firstAudioMs !in 0..2000) fails += "$screen/$tempo первый звук ${s.firstAudioMs}"
-            if (peak - pss0 > 60 * 1024) fails += "$screen/$tempo PSS +${(peak - pss0) / 1024} МБ"
             l.stop()
         }
         assertTrue(fails.joinToString("; "), fails.isEmpty())
