@@ -27,10 +27,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Эталон звука и подсветки сервиса (план «Ядро синтеза»): набор фраз x настройки через synthesizeToFile, по строке
- * `case\tsha256 PCM\tбайт PCM\tframe:start-end,…` на фразу. `-e golden record` пишет files/golden/golden.tsv,
+ * `case\tsha256 PCM\tбайт PCM\tframe:start-end,…\tcache=1|0` на фразу (cache — звук отдан из кэша фраз, по журналу сервиса). `-e golden record` пишет files/golden/golden.tsv,
  * `compare` требует совпадения байт в байт, `tolerant` — ranges start-end точно, длина звука и frame в пределах 1 %.
  * Без `-e golden` тест пропускается. Prefs «ruvoice» и «ruvoice_profiles» до теста лежат в files/golden/prefs-backup.json
  * и возвращаются в @After (или в начале следующего прогона, если этот убили).
+ * Во время прогона движком RuVoice больше никто не должен пользоваться (читалки, экранный чтец, настройки): чужой запрос
+ * сдвинет общий lastAudioAt, кэш фраз и журнал, и эталон разойдётся.
  */
 @RunWith(AndroidJUnit4::class)
 class GoldenSynthTest {
@@ -47,12 +49,20 @@ class GoldenSynthTest {
         "В 1917 году было 3 события.\nТы придёшь завтра, правда? Пойдём в кино или останемся дома?"
     private val LONG_FIRST = "Поздним вечером, когда над рекой уже сгустился холодный туман, старый смотритель медленно запер " +
         "тяжёлые ворота и долго стоял у ограды. Потом он ушёл в дом."
+    private val EDIT = "https://ya.ru, Окно редактирования, Поиск"
     private val SSML = "<speak>Раз <break time=\"500ms\"/> два <prosody rate=\"slow\">три</prosody>.</speak>"
 
+    /** [caller] — кем сервис сочтёт запрос (ScreenReaders.selfAs); [rate] — темп клиента (setSpeechRate);
+     * [voice] — голос запроса через setVoice (голос движка "<voice>-ru", голос модели, не пака), null — голос по умолчанию. */
     private class Case(val name: String, val texts: List<CharSequence>, val continuous: Boolean = false,
-                       val sr: Boolean = false, val setup: Prefs.() -> Unit = {})
+                       val caller: ScreenReaders.Caller? = null, val rate: Float = 1f, val voice: String? = null,
+                       val setup: Prefs.() -> Unit = {})
 
     private val srCaller = ScreenReaders.Caller("ru.kost.golden.sr", "golden", true)
+    /** Известный пакет, не экранный чтец: книжная ветка, но caller не null (rememberCaller). */
+    private val readerCaller = ScreenReaders.Caller("ru.kost.golden.reader", "golden reader", false)
+    /** Темп, высота и громкость книг и чтеца разные и не 1: перепутанные prefs.rate/srRate и т. п. меняют звук. */
+    private val tempo: Prefs.() -> Unit = { rate = 1.4f; pitch = 1.15f; volume = 1.5f; srRate = 1.8f; srPitch = 0.9f; srVolume = 0.7f }
 
     private val cases = listOf(
         Case("book_plain", listOf(TEXT)),
@@ -72,18 +82,35 @@ class GoldenSynthTest {
             setSpan(TtsSpan.TelephoneBuilder().setNumberParts("8 916 123-45-67").build(), s, s + 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         })),
         // голос реплик действует только при включённой прямой речи (Prefs.rules: без quote_on правило speech выключено)
-        Case("book_quote", listOf("— Привет, — сказал он. — Как дела?\nОна молчала.")) { quoteOn = true; quoteVoice = "aidar" },
+        Case("book_quote", listOf("— Привет, — сказал он. — Как дела?\nОна молчала.")) { quoteOn = true; quoteVoice = "aidar"; quoteRate = 1.3f; quotePitch = 0.9f },
         Case("book_ssml", listOf(SSML)) { setRule("ssml", true) },
         Case("book_ssml_off", listOf(SSML)) { setRule("ssml", false) },
         Case("book_pause_marker", listOf("Первое.{pause:700} Второе.")),
         Case("book_numbers", listOf("В 1917 г. т. е. 3,5 км/ч, ул. Ленина, д. 5.")),
         Case("book_cache", listOf("Да.", "Да.")),
+        // второй из кэша сразу за первым: без lead_in, тишина в начале срезана (pause_min при continuous, playHit/leadCut)
+        Case("book_cache_continuous", listOf("Да.", "Да."), continuous = true) { sentencePauseMs = 400 },
+        // голос запроса (setVoice) главнее prefs.voice = xenia; пара — book_cache_1
+        Case("book_voice_request", listOf("Да."), voice = "aidar"),
+        // en_proxy_books при невыбранном движке: английский по-русски, звук как у book_plain
+        Case("book_en_proxy_no_engine", listOf(TEXT)) { setRule("en_proxy_books", true) },
+        // темп клиента 1,2 и свои темп, высота, громкость книг; пара — book_plain
+        Case("book_tempo", listOf(TEXT), rate = 1.2f, setup = tempo),
+        // известный пакет, не чтец: те же настройки, должен совпасть с book_tempo (книжные, не sr*)
+        Case("book_known_caller", listOf(TEXT), caller = readerCaller, rate = 1.2f, setup = tempo),
         Case("book_continuous", listOf("Раз.", "Два."), continuous = true) { sentencePauseMs = 400; setRule("pause_min", true) },
-        Case("sr_letter", listOf("Б"), sr = true),
-        Case("sr_phrase", listOf("Кнопка Назад", "Кнопка Назад"), sr = true),
-        Case("sr_pauses_off", listOf(TEXT), sr = true) { setRule("sr_pauses_off", true) },
+        Case("sr_letter", listOf("Б"), caller = srCaller),
+        Case("sr_phrase", listOf("Кнопка Назад", "Кнопка Назад"), caller = srCaller),
+        Case("sr_pauses_off", listOf(TEXT), caller = srCaller) { setRule("sr_pauses_off", true) },
         // sr_pauses_off по умолчанию включён: пара с паузами предложения и абзаца у чтеца
-        Case("sr_pauses_on", listOf(TEXT), sr = true) { setRule("sr_pauses_off", false) },
+        Case("sr_pauses_on", listOf(TEXT), caller = srCaller) { setRule("sr_pauses_off", false) },
+        // темп, высота, громкость чтеца (sr*), книжные при этом другие; пара — sr_pauses_off
+        Case("sr_tempo", listOf(TEXT), caller = srCaller, rate = 1.2f, setup = tempo),
+        // поле ввода (sr_edit_field, Rules.editField): ссылка как написана. sr_link_word вкл, иначе ссылка у чтеца и так
+        // читается как написана и правило звук не меняет. Пары — без слова роли и с выключенным правилом
+        Case("sr_edit_field", listOf(EDIT), caller = srCaller) { setRule("sr_link_word", true) },
+        Case("sr_edit_field_off", listOf(EDIT), caller = srCaller) { setRule("sr_link_word", true); setRule("sr_edit_field", false) },
+        Case("sr_edit_field_nomarker", listOf("https://ya.ru, Поиск"), caller = srCaller) { setRule("sr_link_word", true) },
     )
 
     @Before fun save() {
@@ -123,6 +150,9 @@ class GoldenSynthTest {
             tts.setSpeechRate(1f); tts.setPitch(1f)
             for (c in cases) {
                 prepare(c)
+                tts.setSpeechRate(c.rate)
+                if (c.voice != null) tts.voice = tts.voices.firstOrNull { it.name == "${c.voice}-ru" }
+                    ?: error("нет голоса ${c.voice}: ${tts.voices.map { it.name }}")
                 c.texts.forEachIndexed { i, text ->
                     // тишина lead_in и срез pause_min зависят от того, шёл ли звук последние LEAD_GAP_MS
                     if (!c.continuous || i == 0) Thread.sleep(3000)
@@ -130,6 +160,9 @@ class GoldenSynthTest {
                     rows += "$name\t" + synth(tts, text, name)
                     Log.i("RuVoiceTest", "golden ${rows.last()}")
                 }
+                if (c.voice != null) tts.setLanguage(Locale("ru", "RU")) // обратно голос из настроек
+                c.caller?.let { who -> assertTrue("${c.name}: ${who.pkg} не в recentCallers",
+                    Prefs(ctx).recentCallers().any { it.first.pkg == who.pkg }) }
             }
         } finally { tts.shutdown() }
         val out = "#dicts\t$fp\n" + rows.joinToString("\n") + "\n"
@@ -154,7 +187,7 @@ class GoldenSynthTest {
             voice = "xenia"; setRule("en_proxy_books", false); setRule("en_proxy_sr", false)
             c.setup(this)
         }
-        ScreenReaders.selfAs = if (c.sr) srCaller else null
+        ScreenReaders.selfAs = c.caller
         SileroTtsService.phrases.clear(); SileroTtsService.phrases.clearDisk()
     }
 
@@ -171,16 +204,23 @@ class GoldenSynthTest {
             override fun onRangeStart(id: String?, frame: Int, start: Int, end: Int) { synchronized(ranges) { ranges += "$frame:$start-$end" } }
         })
         val f = File(ctx.cacheDir, "golden_$id.wav")
+        val seq = SileroTtsService.journalSeq()
         assertEquals(TextToSpeech.SUCCESS, tts.synthesizeToFile(text, Bundle(), f, id))
         assertTrue("synth timeout $id", done.await(300, TimeUnit.SECONDS))
         assertEquals("ошибка синтеза $id", 0, errors)
         val bytes = f.readBytes(); f.delete()
         val pcm = bytes.copyOfRange(44, bytes.size)
-        return "${hex(MessageDigest.getInstance("SHA-256").digest(pcm))}\t${pcm.size}\t${synchronized(ranges) { ranges.joinToString(",") }}"
+        // итоговая строка «запрос …» пишется сразу после callback.done(), onDone может прийти раньше неё
+        var end: String? = null
+        for (k in 0 until 50) { end = SileroTtsService.journalSince(seq).lastOrNull { " запрос " in it }; if (end != null) break; Thread.sleep(100) }
+        assertNotNull("нет строки «запрос» в журнале для $id", end)
+        val cache = if ("из кэша" in end!!) 1 else 0
+        return "${hex(MessageDigest.getInstance("SHA-256").digest(pcm))}\t${pcm.size}\t${synchronized(ranges) { ranges.joinToString(",") }}\tcache=$cache"
     }
 
-    /** null — в допуске: ranges start-end точно, длина PCM и frame в пределах 1 %. */
+    /** null — в допуске: ranges start-end и cache точно, длина PCM и frame в пределах 1 %. */
     private fun tolerantDiff(e: String, g: String): String? {
+        if (e.substringAfterLast('\t') != g.substringAfterLast('\t')) return "эталон ${e.substringAfterLast('\t')}, сейчас ${g.substringAfterLast('\t')}"
         val (eb, er) = e.split('\t').let { it[2].toLong() to parseRanges(it.getOrElse(3) { "" }) }
         val (gb, gr) = g.split('\t').let { it[2].toLong() to parseRanges(it.getOrElse(3) { "" }) }
         fun near(a: Long, b: Long) = Math.abs(a - b) <= a / 100
@@ -192,10 +232,11 @@ class GoldenSynthTest {
 
     private fun parseRanges(s: String) = s.split(',').filter { it.isNotEmpty() }.map { it.substringBefore(':').toLong() to it.substringAfter(':') }
 
-    /** sha1 содержимого всех файлов под filesDir/dicts по порядку путей: время правки не в счёт. */
+    /** sha1 путей (от filesDir/dicts) и содержимого всех файлов под filesDir/dicts по порядку путей: время правки не в счёт. */
     private fun dictsFingerprint(): String {
         val md = MessageDigest.getInstance("SHA-1")
-        File(ctx.filesDir, "dicts").walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { md.update(it.readBytes()) }
+        val root = File(ctx.filesDir, "dicts")
+        root.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { md.update(it.relativeTo(root).path.toByteArray()); md.update(it.readBytes()) }
         return hex(md.digest())
     }
 
