@@ -656,6 +656,8 @@
     <string name="reader_page_about">Page about %1$d of %2$d</string>
     <string name="reader_page">Page</string>
     <string name="reader_read_from_here">Read from here</string>
+    <string name="reader_image_alt">Illustration: %s</string>
+    <string name="reader_open_image">Open illustration</string>
     <string name="reader_pronounce">Pronunciation</string>
     <string name="reader_note">Footnote %s</string>
     <string name="reader_theme_white">White</string>

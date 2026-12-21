@@ -377,4 +377,86 @@ class ChapterLayoutDeviceTest {
         while (bp.threadAlive && System.currentTimeMillis() < end) Thread.sleep(20)
         assertFalse(bp.threadAlive)
     }
+
+    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, f: (BookImageSource) -> T): T {
+        val file = imageFb2(ctx, imgs)
+        try { return BookImageSource(file).use(f) } finally { file.delete() }
+    }
+
+    @Test fun imageFitsPageWidth() = withImages(mapOf("big" to Triple(2000, 1000, RED), "small" to Triple(100, 50, RED))) { src ->
+        val cl = ChapterLayout(0, docOf("Текст.", ImageRef("#big", ""), ImageRef("#small", "")), 600, TextPaint(), prefs, src, 2000)
+        val big = cl.image(1)!!; val small = cl.image(2)!!
+        assertTrue("ширина ${big.w}", big.w in 560..600)
+        assertEquals(big.w / 2f, big.h.toFloat(), 1f)
+        assertEquals(100, small.w); assertEquals(50, small.h)  // не больше натуральной
+        assertEquals(big.h + 2 * cl.imagePad, cl.lineBottom(1, 0))
+        assertNull(cl.image(0))
+    }
+
+    @Test fun tallImageScaledToPage() = withImages(mapOf("tall" to Triple(600, 3000, RED))) { src ->
+        val cl = ChapterLayout(0, docOf("Текст.", ImageRef("#tall", ""), "Текст после."), 600, TextPaint(), prefs, src, 900)
+        val b = cl.image(1)!!
+        val line = cl.layouts[0].getLineBottom(0)
+        assertTrue("блок ${cl.lineBottom(1, 0)} выше ${900 - line}", cl.lineBottom(1, 0) <= 900 - line)
+        assertEquals(b.h / 5f, b.w.toFloat(), 1f)
+        val with = cl.pages(900).filter { 1 in it.span.firstPara..it.span.lastPara }
+        assertEquals("картинка разрезана: $with", 1, with.size)
+    }
+
+    @Test fun imageMovesToNextPageWhole() = withImages(mapOf("m" to Triple(400, 300, RED))) { src ->
+        val text = List(12) { words.joinToString(" ") }.joinToString(" ")
+        val doc = docOf(text, ImageRef("#m", ""), "После.")
+        val cl = ChapterLayout(0, doc, 600, TextPaint(), prefs, src, 2000)
+        val textH = cl.lineBottom(0, cl.layouts[0].lineCount - 1)
+        assertTrue(cl.lineBottom(1, 0) > 100)
+        val pg = cl.pages(textH + 100)
+        assertEquals("на первой странице не только текст: ${pg[0]}", 0, pg[0].span.lastPara)
+        val p2 = pg.first { 1 in it.span.firstPara..it.span.lastPara }
+        assertEquals(1, p2.span.firstPara); assertEquals(0, p2.span.firstLine)
+        assertEquals(doc.chapters[0].paras[1].start, p2.startOffset)
+    }
+
+    @Test fun lruEvictsOldBitmaps() = withImages(mapOf("a" to Triple(300, 200, RED), "b" to Triple(300, 200, RED), "c" to Triple(300, 200, RED))) { src ->
+        val doc = docOf(ImageRef("#a", ""), ImageRef("#b", ""), ImageRef("#c", ""))
+        val bp = BookPages(doc, 600, 2000, prefs, TextPaint(), {}, src)
+        try {
+            val cl = bp.layoutFor(awaitPage(bp, 0))
+            val boxes = (0..2).map { cl.image(it)!! }
+            val one = 300 * 200 * 2  // JPEG декодируется в RGB_565
+            bp.bitmaps.resize(2 * one + one / 2)
+            for (b in boxes) {
+                val end = System.currentTimeMillis() + 5000
+                while (bp.bitmap(b) == null && System.currentTimeMillis() < end) Thread.sleep(10)
+                assertNotNull("не загрузилась $b", bp.bitmap(b))
+            }
+            assertNull("старая не вытеснена", bp.bitmaps.get(boxes[0]))
+            assertNotNull(bp.bitmaps.get(boxes[2]))
+            assertTrue("${bp.bitmaps.size()} > ${bp.bitmaps.maxSize()}", bp.bitmaps.size() <= bp.bitmaps.maxSize())
+        } finally { bp.close() }
+    }
+}
+
+internal const val RED = 0xFFFF0000.toInt()
+
+/** fb2 во временном файле только с картинками: id -> (ширина, высота, цвет заливки), JPEG. */
+internal fun imageFb2(ctx: Context, imgs: Map<String, Triple<Int, Int, Int>>): File {
+    val sb = StringBuilder("<FictionBook><body/>")
+    for ((id, t) in imgs) {
+        val b = android.graphics.Bitmap.createBitmap(t.first, t.second, android.graphics.Bitmap.Config.RGB_565).apply { eraseColor(t.third) }
+        val bytes = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        b.recycle()
+        sb.append("<binary id=\"$id\">").append(android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)).append("</binary>")
+    }
+    return File.createTempFile("pages", ".fb2", ctx.cacheDir).also { it.writeText(sb.append("</FictionBook>").toString()) }
+}
+
+/** Глава из абзацев: String - TEXT, ImageRef - IMAGE (картинка в BookDoc.images). */
+internal fun docOf(vararg ps: Any): BookDoc {
+    var off = 0
+    val images = HashMap<Int, ImageRef>()
+    val paras = ps.map { x ->
+        if (x is ImageRef) Para(ParaKind.IMAGE, "", emptyList(), emptyList(), off).also { images[off] = x; off += 1 }
+        else (x as String).let { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), off).also { off += t.length + 1 } }
+    }
+    return BookDoc("t", "a", "ru", listOf(Chapter("c", paras)), emptyMap(), null, images)
 }

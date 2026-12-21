@@ -5,16 +5,26 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookImageSource
+import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.ParaKind
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Страница: сквозные смещения [startOffset, endOffset), без дыр между соседними страницами. */
 data class Page(val chapter: Int, val span: PageSpan, val startOffset: Int, val endOffset: Int)
 
-/** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет). */
+/** Картинка IMAGE-абзаца на странице: размер в px (ключ кэша Bitmap в BookPages). */
+data class ImageBox(val ref: ImageRef, val w: Int, val h: Int)
+
+/** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет).
+ *  IMAGE с известными размерами ([images].size, на потоке верстки) - блок из одной "строки" высотой картинки плюс
+ *  2 [imagePad] (место под рамку подсветки): по ширине текста, не больше натуральной, не выше [pageHeight] минус
+ *  строка. Без размеров - заглушка "Иллюстрация" в одну строку. */
 class ChapterLayout(
     val chapter: Int, private val doc: BookDoc, width: Int, paint: TextPaint, private val prefs: ReadingPrefs,
+    images: BookImageSource? = null, pageHeight: Int = Int.MAX_VALUE,
     breakStrategy: Int = Layout.BREAK_STRATEGY_HIGH_QUALITY,
 ) {
     private val ch = doc.chapters[chapter]
@@ -22,6 +32,8 @@ class ChapterLayout(
     val layouts: List<StaticLayout>
     /** Отступ перед абзацем (кроме первого на странице), px. */
     val gap: Int
+    val imagePad: Int = (4 * prefs.ctx.resources.displayMetrics.density).roundToInt()
+    private val boxes: Array<ImageBox?>
     private val blocks: List<ParaBlock>
     private val descent: Float
 
@@ -45,15 +57,34 @@ class ChapterLayout(
             b.build()
         }
         descent = p.fontMetrics.descent
+        boxes = Array(layouts.size) { i ->
+            val ref = ref(i)?.takeIf { it.key.isNotEmpty() } ?: return@Array null
+            val (nw, nh) = images?.size(ref) ?: return@Array null
+            var w = minOf(nw, avail - 2 * imagePad).coerceAtLeast(1)
+            var h = (nh.toLong() * w / nw).toInt().coerceAtLeast(1)
+            val maxH = pageHeight.toLong() - layouts[i].getLineBottom(0) - 2 * imagePad
+            if (h > maxH) { h = maxH.toInt().coerceAtLeast(1); w = (nw.toLong() * h / nh).toInt().coerceAtLeast(1) }
+            ImageBox(ref, w, h)
+        }
         var keep = false
         blocks = layouts.mapIndexed { i, l ->
             val para = ch.paras[i]
             // пустая строка сразу после заголовка держится с ним, иначе внизу остался бы заголовок с пустой строкой
             keep = para.kind == ParaKind.TITLE || para.kind == ParaKind.SUBTITLE ||
                 (keep && para.text.isEmpty() && para.kind != ParaKind.IMAGE)
-            ParaBlock(IntArray(l.lineCount) { l.getLineTop(it) }, IntArray(l.lineCount) { l.getLineBottom(it) }, if (i == 0) 0 else gap, keep)
+            ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
         }
     }
+
+    /** Картинка абзаца из книги (у IMAGE), без учета того, есть ли ее размеры. */
+    fun ref(para: Int): ImageRef? = ch.paras[para].takeIf { it.kind == ParaKind.IMAGE }?.let { doc.images[it.start] }
+
+    /** Картинка абзаца с размером на странице; null - не картинка или заглушка строкой. */
+    fun image(para: Int): ImageBox? = boxes[para]
+
+    /** Верх и низ строки абзаца от верха его layout: у картинки одна строка высотой блока. */
+    fun lineTop(para: Int, line: Int): Int = if (boxes[para] != null) 0 else layouts[para].getLineTop(line)
+    fun lineBottom(para: Int, line: Int): Int = boxes[para]?.let { it.h + 2 * imagePad } ?: layouts[para].getLineBottom(line)
 
     /** Смещение в layout абзаца -> сквозное смещение. У IMAGE весь абзац отображается на para.start. */
     fun modelOffset(para: Int, layoutOffset: Int): Int {
@@ -75,7 +106,7 @@ class ChapterLayout(
     fun pages(pageHeight: Int): List<Page> {
         if (blocks.isEmpty()) return emptyList()
         // запас под выносные последней строки страницы (не 0 только при межстрочном < 1)
-        val over = layouts.indices.maxOf { i -> (0 until layouts[i].lineCount).maxOfOrNull { inkBottom(i, it) - layouts[i].getLineBottom(it) } ?: 0 }
+        val over = layouts.indices.maxOf { i -> if (boxes[i] != null) 0 else (0 until layouts[i].lineCount).maxOfOrNull { inkBottom(i, it) - layouts[i].getLineBottom(it) } ?: 0 }
         val spans = Paginator.paginate(blocks, pageHeight - over.coerceAtLeast(0), prefs.widows)
         val chapterEnd = ch.start + ch.paras.sumOf { it.text.length + 1 }
         val starts = spans.map { modelOffset(it.firstPara, layouts[it.firstPara].getLineStart(it.firstLine)) }

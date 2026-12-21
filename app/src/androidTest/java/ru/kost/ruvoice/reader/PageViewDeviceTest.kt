@@ -55,15 +55,18 @@ class PageViewDeviceTest {
     }
 
     /** Активити с PageView во весь экран; [size] - ширина и высота страницы для BookPages, по умолчанию область текста View. */
-    private fun withView(doc: BookDoc, size: ((PageView) -> Pair<Int, Int>)? = null, test: (PageView, BookPages) -> Unit) {
+    /** [before] - после верстки первой страницы, до показа. */
+    private fun withView(doc: BookDoc, size: ((PageView) -> Pair<Int, Int>)? = null, images: BookImageSource? = null,
+                         before: () -> Unit = {}, test: (PageView, BookPages) -> Unit) {
         ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
             lateinit var pv: PageView
             sc.onActivity { pv = PageView(it); it.setContentView(pv) }
             val end = System.currentTimeMillis() + 5000
             while (main { pv.width } == 0 && System.currentTimeMillis() < end) Thread.sleep(20)
-            val bp = main { val (w, h) = size?.invoke(pv) ?: (pv.textWidth to pv.textHeight); BookPages(doc, w, h, prefs, TextPaint(), {}) }
+            val bp = main { val (w, h) = size?.invoke(pv) ?: (pv.textWidth to pv.textHeight); BookPages(doc, w, h, prefs, TextPaint(), {}, images) }
             try {
                 val p = awaitPage(bp, 0)
+                before()
                 main { pv.book = bp; pv.page = p }
                 ins.waitForIdleSync()
                 test(pv, bp)
@@ -356,6 +359,123 @@ class PageViewDeviceTest {
         }
     }
 
+    private fun <T> withImages(imgs: Map<String, Triple<Int, Int, Int>>, f: (BookImageSource) -> T): T {
+        val file = imageFb2(ctx, imgs)
+        try { return BookImageSource(file).use(f) } finally { file.delete() }
+    }
+
+    /** Пока картинка грузится (источник занят другим потоком), на ее месте рамка того же размера; главный поток не
+     *  ждет. Картинка без размеров - заглушка в одну строку. Ночью картинка притушена. */
+    @Test fun placeholderSameHeightAsImage() = withImages(mapOf("r" to Triple(300, 200, RED))) { src ->
+        prefs.theme = ReaderTheme.WHITE
+        val hold = CountDownLatch(1); val held = CountDownLatch(1)
+        val holder = Thread { synchronized(src) { held.countDown(); hold.await() } }
+        withView(docOf("Текст до.", ImageRef("#r", "Карта"), ImageRef("#нет", ""), "Текст после."), images = src,
+            before = { holder.start(); held.await() }) { pv, _ ->
+            val cl = main { pv.chapterLayout }!!
+            val box = cl.image(1)!!
+            val b0 = bounds(pv, 1); val page = main { pv.page }
+            assertEquals(box.h + 2 * cl.imagePad, b0.height())
+            fun center() = draw(pv).getPixel(b0.centerX(), b0.top + cl.imagePad + box.h / 4)
+            fun red(c: Int) = android.graphics.Color.red(c) > 200 && android.graphics.Color.green(c) < 60
+            assertFalse("картинка нарисована, хотя источник занят", red(center()))
+            hold.countDown()
+            val end = System.currentTimeMillis() + 5000
+            while (!red(center()) && System.currentTimeMillis() < end) Thread.sleep(20)
+            assertTrue("картинка не появилась", red(center()))
+            assertEquals(b0, bounds(pv, 1)); assertEquals(page, main { pv.page })
+            assertNull(cl.image(2))
+            assertEquals(cl.layouts[2].getLineBottom(0).toFloat(), bounds(pv, 2).height().toFloat(), 1f)
+            prefs.theme = ReaderTheme.BLACK
+            val dim = android.graphics.Color.red(center())
+            assertTrue("ночью не притушено: $dim", dim in 190..235)
+            prefs.dimImagesAtNight = false
+            assertTrue(android.graphics.Color.red(center()) > 245)
+        }
+    }
+
+    @Test fun imageNodeHasAlt() {
+        val doc = docOf("Текст.", ImageRef("#a", "Карта острова"), ImageRef("#b", "img_12"))
+        withView(doc) { pv, _ ->
+            assertEquals(ctx.getString(R.string.reader_image_alt, "Карта острова"), node(pv, 1).text.toString())
+            assertEquals(ctx.getString(R.string.book_illustration), node(pv, 2).text.toString())
+            val click = node(pv, 1).actionList.first { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+            assertEquals(ctx.getString(R.string.reader_open_image), click.label.toString())
+            var got: ImageRef? = null
+            main { pv.onImage = { got = it } }
+            assertTrue(main { provider(pv).performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null) })
+            assertEquals(ImageRef("#a", "Карта острова"), got)
+        }
+    }
+
+    @Test fun imageLoadDoesNotBlockUi() = withImages(mapOf("a" to Triple(1600, 1200, RED), "b" to Triple(800, 600, RED))) { src ->
+        withView(docOf("Текст.", ImageRef("#a", ""), "Текст.", ImageRef("#b", "")), images = src) { pv, bp ->
+            val end = System.currentTimeMillis() + 5000
+            while (bp.decodes.get() < 2 && System.currentTimeMillis() < end) { draw(pv); Thread.sleep(20) }
+            assertEquals(2, bp.decodes.get())
+            assertEquals("decode на главном потоке", 0, bp.decodesOnMain.get())
+        }
+    }
+
+    /** Замер: листание книги с картинкой через страницу-две (синтетика, шум JPEG 800x1100), память процесса. */
+    @Test fun perfFlipWithImages() {
+        val noise = android.graphics.Bitmap.createBitmap(800, 1100, android.graphics.Bitmap.Config.RGB_565)
+        val rnd = java.util.Random(3); noise.setPixels(IntArray(800 * 1100) { rnd.nextInt() or (0xFF shl 24) }, 0, 800, 0, 0, 800, 1100)
+        val jpg = java.io.ByteArrayOutputStream().also { noise.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        val enc = android.util.Base64.encodeToString(jpg, android.util.Base64.DEFAULT)
+        val sb = StringBuilder("<FictionBook><description><title-info><lang>ru</lang></title-info></description><body>")
+        var n = 0
+        repeat(4) { c ->
+            sb.append("<section><title><p>Глава ${c + 1}</p></title>")
+            repeat(30) { i -> sb.append("<p>").append(List(3) { long }.joinToString(" ")).append("</p>"); if (i % 4 == 3) sb.append("<image l:href=\"#i${n++}\"/>") }
+            sb.append("</section>")
+        }
+        sb.append("</body>")
+        repeat(n) { sb.append("<binary id=\"i$it\" content-type=\"image/jpeg\">$enc</binary>") }
+        val f = File.createTempFile("perfimg", ".fb2", ctx.cacheDir).also { it.writeText(sb.append("</FictionBook>").toString()) }
+        try {
+            val doc = BookParser.parse(f.readBytes(), f.name)
+            assertEquals(n, doc.images.size)
+            BookImageSource(f).use { src ->
+                System.gc(); Thread.sleep(300)
+                val native0 = android.os.Debug.getNativeHeapAllocatedSize() / 1024 / 1024; val pss0 = android.os.Debug.getPss() / 1024
+                withView(doc, images = src) { pv, bp ->
+                    val flips = ArrayList<Long>(); var placeholders = 0
+                    main {
+                        pv.onZone = { z ->
+                            if (z == Zone.NEXT) bp.next(pv.page!!)?.let { pv.page = it }
+                            android.os.Looper.myQueue().addIdleHandler { pv.page?.let { bp.next(it) }?.let { pv.prepare(it) }; false }
+                        }
+                        pv.page?.let { bp.next(it) }?.let { pv.prepare(it) }
+                    }
+                    Thread.sleep(1500)
+                    repeat(40) {
+                        val drawn = CountDownLatch(1); var t0 = 0L
+                        val ph = main { pv.placeholdersDrawn }
+                        main { pv.onDrawn = { if (drawn.count > 0) { flips += (System.nanoTime() - t0) / 1_000_000; drawn.countDown() } } }
+                        ins.runOnMainSync {
+                            t0 = System.nanoTime()
+                            val t = SystemClock.uptimeMillis(); val x = pv.width * 0.9f; val y = pv.height / 2f
+                            MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
+                            MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
+                        }
+                        assertTrue("перелистывание $it не нарисовано", drawn.await(5, TimeUnit.SECONDS))
+                        main { pv.onDrawn = null }
+                        if (main { pv.placeholdersDrawn } > ph) placeholders++
+                        Thread.sleep(400)
+                    }
+                    val native1 = android.os.Debug.getNativeHeapAllocatedSize() / 1024 / 1024; val pss1 = android.os.Debug.getPss() / 1024
+                    val s = flips.sorted()
+                    val msg = "картинок $n, листание с заготовкой: median=${s[s.size / 2]} p90=${s[s.size * 9 / 10]} max=${s.last()} | " +
+                        "заглушка при первом кадре $placeholders из ${flips.size} | кэш ${bp.bitmaps.size() / 1024} КБ, decode ${bp.decodes.get()} | " +
+                        "native $native0 -> $native1 МБ, pss $pss0 -> $pss1 МБ | $flips"
+                    Log.i("PageViewPerf", msg)
+                    assertTrue(msg, s.last() <= 50)
+                }
+            }
+        } finally { f.delete() }
+    }
+
     /** Замер Step 6 на настоящей книге: открытие из кэша до конца первой отрисовки, перелистывание касанием. */
     @Test fun perfOpenAndFlip() {
         val f = File(ctx.filesDir, "books-test/889671.fb2")
@@ -377,7 +497,7 @@ class PageViewDeviceTest {
                 lateinit var bp: BookPages
                 var shown = false  // onReady закрытой книги может прийти позже close: свой флаг, не pv.page == null
                 val show = { if (!shown) bp.pageAt(off)?.let { shown = true; pv.onDrawn = { drawn.countDown() }; pv.book = bp; pv.page = it } }
-                main { bp = BookPages(doc, w, h, prefs, TextPaint(TextPaint.ANTI_ALIAS_FLAG)) { show() }; show() }
+                main { bp = BookPages(doc, w, h, prefs, TextPaint(TextPaint.ANTI_ALIAS_FLAG), { show() }); show() }
                 if (!drawn.await(20, TimeUnit.SECONDS)) {
                     val pm = ctx.getSystemService(android.os.PowerManager::class.java)
                     fail("первая страница не нарисована: page=${main { pv.page }} pageAt=${main { bp.pageAt(off) }} " +

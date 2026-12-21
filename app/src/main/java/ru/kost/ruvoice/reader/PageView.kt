@@ -27,6 +27,7 @@ import androidx.customview.widget.ExploreByTouchHelper
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import kotlin.math.abs
@@ -45,8 +46,9 @@ enum class Zone { PREV, CENTER, NEXT }
 class PageView(ctx: Context) : View(ctx) {
     private val prefs = ReadingPrefs(ctx)
 
-    /** Книга, из которой берутся layout страниц и номер. Ставится до [page]. */
+    /** Книга, из которой берутся layout страниц, номер и картинки. Ставится до [page]. */
     var book: BookPages? = null
+        set(v) { field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
 
     /**
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
@@ -73,8 +75,10 @@ class PageView(ctx: Context) : View(ctx) {
      */
     fun prepare(p: Page) {
         if (width == 0) return
-        val c = book?.layoutIfReady(p) ?: return
+        val b = book ?: return
+        val c = b.layoutIfReady(p) ?: return
         picture(c, p, theme())
+        for (i in p.span.firstPara..p.span.lastPara) c.image(i)?.let { b.bitmap(it) }  // картинки грузятся в фоне
     }
 
     private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -85,6 +89,8 @@ class PageView(ctx: Context) : View(ctx) {
     /** Долгое нажатие по тексту и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
     var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     var onNote: ((id: String) -> Unit)? = null
+    /** Действие TalkBack на узле картинки: открыть ее (просмотр - хозяин). */
+    var onImage: ((ImageRef) -> Unit)? = null
     /** Действие TalkBack "Произношение" на абзаце: начало абзаца и сквозные диапазоны его слов на странице. */
     var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
     /** Вертикальный свайп по левой кромке (10 % ширины): dy в px, вниз положительно. */
@@ -196,8 +202,8 @@ class PageView(ctx: Context) : View(ctx) {
             val l1 = if (i == sp.lastPara) sp.endLine else l.lineCount
             if (l1 <= l0) continue
             if (out.isNotEmpty() && l0 == 0) y += c.gap
-            val origin = y - l.getLineTop(l0)
-            val bottom = origin + l.getLineBottom(l1 - 1)
+            val origin = y - c.lineTop(i, l0)
+            val bottom = origin + c.lineBottom(i, l1 - 1)
             out += Seg(i, l0, l1, y, bottom, origin)
             y = bottom
         }
@@ -225,10 +231,12 @@ class PageView(ctx: Context) : View(ctx) {
     private fun nodesOf(c: ChapterLayout, s: Seg): List<Node> {
         val l = c.layouts[s.para]
         val (a, b) = c.lineRange(s)
-        val text = l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ
+        val para = c.paras[s.para]
+        val alt = c.ref(s.para)?.spokenAlt().orEmpty()
+        val text = if (para.kind == ParaKind.IMAGE) (if (alt.isEmpty()) context.getString(R.string.book_illustration) else context.getString(R.string.reader_image_alt, alt))
+            else l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ
         if (text.isEmpty()) return emptyList()
         val out = arrayListOf(Node(s, null, RectF(textLeft.toFloat(), s.top, (width - textRight).toFloat(), s.bottom), text, c.modelOffset(s.para, a)))
-        val para = c.paras[s.para]
         if (para.kind == ParaKind.IMAGE) return out
         val min = 48 * density
         for (nr in para.notes) {
@@ -257,6 +265,13 @@ class PageView(ctx: Context) : View(ctx) {
         val tmp = Path()
         for (s in segs) {
             val (a, b) = c.cover(s, r) ?: continue
+            val box = c.image(s.para)
+            if (box != null) {  // картинка: рамка шириной imagePad вокруг нее (кольцо из двух встречных прямоугольников)
+                val ir = imageRect(c, s, box)
+                out.addRect(RectF(ir).apply { inset(-c.imagePad.toFloat(), -c.imagePad.toFloat()) }, Path.Direction.CW)
+                out.addRect(ir, Path.Direction.CCW)
+                continue
+            }
             c.layouts[s.para].getSelectionPath(a, b, tmp)
             tmp.offset(textLeft.toFloat(), s.origin)
             out.addPath(tmp)
@@ -271,8 +286,8 @@ class PageView(ctx: Context) : View(ctx) {
         for (s in segs) {
             val l = c.layouts[s.para]
             val (a, b) = c.cover(s, r) ?: continue
-            top = min(top, s.origin + l.getLineTop(l.getLineForOffset(a)))
-            bottom = max(bottom, s.origin + l.getLineBottom(l.getLineForOffset(b - 1)))
+            top = min(top, s.origin + c.lineTop(s.para, l.getLineForOffset(a)))
+            bottom = max(bottom, s.origin + c.lineBottom(s.para, l.getLineForOffset(b - 1)))
         }
         if (bottom < 0) return
         val x = textLeft / 2f
@@ -320,6 +335,7 @@ class PageView(ctx: Context) : View(ctx) {
         val pic = Picture()
         val canvas = pic.beginRecording(width, height)
         for (s in if (p == page && c === chapterLayout) segs else segsOf(c, p)) {
+            if (c.image(s.para) != null) continue  // картинка или ее заглушка рисуется в onDraw: Picture не ждет загрузки
             val l = c.layouts[s.para]
             l.paint.color = text; l.paint.linkColor = acc
             canvas.save()
@@ -335,6 +351,38 @@ class PageView(ctx: Context) : View(ctx) {
         return pic
     }
 
+    /** Место картинки в блоке: по центру ширины текста, imagePad от верха блока. */
+    private fun imageRect(c: ChapterLayout, s: Seg, b: ImageBox): RectF {
+        val x = (textLeft + (textWidth - b.w) / 2).toFloat(); val y = s.origin + c.imagePad
+        return RectF(x, y, x + b.w, y + b.h)
+    }
+
+    private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /** Сколько раз вместо картинки рисовалась заглушка (замер в тесте). */
+    @VisibleForTesting internal var placeholdersDrawn = 0
+
+    /** Картинки текущей страницы; не загруженная (или не декодируемая) - рамка с подписью "Иллюстрация" того же размера,
+     *  загрузка в фоне, по готовности BookPages.onImageLoaded перерисует. */
+    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ReaderTheme) {
+        for (s in segs) {
+            val box = c.image(s.para) ?: continue
+            val r = imageRect(c, s, box)
+            val bmp = book?.bitmap(box)
+            if (bmp != null) {
+                imagePaint.alpha = if (t.dark && prefs.dimImagesAtNight) 217 else 255  // 85 % на темном фоне
+                canvas.drawBitmap(bmp, null, r, imagePaint)
+                continue
+            }
+            placeholdersDrawn++
+            framePaint.color = ColorUtils.setAlphaComponent(t.text, 96); framePaint.strokeWidth = density
+            canvas.drawRect(r, framePaint)
+            val l = c.layouts[s.para]
+            l.paint.color = t.text
+            canvas.save(); canvas.translate(textLeft.toFloat(), r.centerY() - l.height / 2f); l.draw(canvas); canvas.restore()
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
         val t = theme()
@@ -344,7 +392,7 @@ class PageView(ctx: Context) : View(ctx) {
         if (c != null && p != null) {
             val acc = accent(t)
             if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
-                canvas.drawPicture(picture(c, p, t))
+                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
                 fill.style = Paint.Style.STROKE; fill.color = mark(t)
                 fill.strokeWidth = 1.5f * density; canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
@@ -355,7 +403,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.style = Paint.Style.FILL
                 fill.color = ColorUtils.setAlphaComponent(acc, 38); canvas.drawPath(sentencePath, fill)   // 15 %
                 fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
-                canvas.drawPicture(picture(c, p, t))
+                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
         }
@@ -427,6 +475,9 @@ class PageView(ctx: Context) : View(ctx) {
             .map { para.start + it.range.first..para.start + it.range.last }.toList()
     }
 
+    /** Картинка узла абзаца, если она есть в книге (иначе клик - "Читать отсюда"). */
+    private fun imageOf(n: Node): ImageRef? = if (n.note != null) null else chapterLayout?.ref(n.seg.para)?.takeIf { it.key.isNotEmpty() }
+
     private inner class Helper : ExploreByTouchHelper(this) {
         // Листание для TalkBack/Jieshuo: при исследовании касанием зон нет, двойной тап по абзацу = "Читать отсюда".
         override fun onPopulateNodeForHost(node: AccessibilityNodeInfoCompat) {
@@ -460,7 +511,8 @@ class PageView(ctx: Context) : View(ctx) {
                 return
             }
             node.text = n.text
-            node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK, context.getString(R.string.reader_read_from_here)))
+            node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK,
+                context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
             val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
             if (kind != ParaKind.IMAGE) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce)))
             node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
@@ -470,6 +522,7 @@ class PageView(ctx: Context) : View(ctx) {
             val n = nodes.getOrNull(id) ?: return false
             when {
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK && n.note != null -> onNote?.invoke(n.note.id)
+                action == AccessibilityNodeInfoCompat.ACTION_CLICK && imageOf(n) != null -> onImage?.invoke(imageOf(n)!!)
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK -> onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))

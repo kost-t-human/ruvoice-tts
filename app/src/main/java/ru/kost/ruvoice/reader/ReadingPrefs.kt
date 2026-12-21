@@ -103,6 +103,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) { sp.edit().putString("keepScreenOn", v.name).apply() }
     /** Листание кнопками громкости, только когда книга не читается вслух. */
     var volumeKeysTurnPages: Boolean get() = sp.getBoolean("volumeKeysTurnPages", true); set(v) = putB("volumeKeysTurnPages", v)
+    /** Картинки на темных темах (GRAY, BLACK) притушены до 85 %, как "Снижать яркость изображений" у AlReaderX. */
+    var dimImagesAtNight: Boolean get() = sp.getBoolean("dimImagesAtNight", true); set(v) = putB("dimImagesAtNight", v)
     /** Левая треть листает вперед, правая назад (для левши). */
     var tapZonesMirrored: Boolean get() = sp.getBoolean("tapZonesMirrored", false); set(v) = putB("tapZonesMirrored", v)
 

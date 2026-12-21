@@ -656,6 +656,8 @@
     <string name="reader_page_about">约第 %1$d 页，共 %2$d 页</string>
     <string name="reader_page">页面</string>
     <string name="reader_read_from_here">从这里朗读</string>
+    <string name="reader_image_alt">插图：%s</string>
+    <string name="reader_open_image">打开插图</string>
     <string name="reader_pronounce">发音</string>
     <string name="reader_note">脚注 %s</string>
     <string name="reader_theme_white">白色</string>

@@ -1,23 +1,27 @@
 package ru.kost.ruvoice.reader
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.text.TextPaint
+import android.util.LruCache
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookImageSource
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Страницы книги. Главы верстаются на одном фоновом потоке; StaticLayout держатся у текущей главы и двух соседних,
  * у остальных только списки страниц (смещения). Читает (playing): только текущая глава и следующая.
  * Погашенный экран: верстки нет. Позицию (pageAt) задавать до playing = true, иначе фокус остается на главе 0.
- * Вызвать close() при закрытии книги.
+ * Вызвать close() при закрытии книги. [images] (может быть null) закрывает хозяин, не BookPages.
  */
 class BookPages(
     private val doc: BookDoc, width: Int, height: Int,
     private val prefs: ReadingPrefs, private val paint: TextPaint, private val onReady: () -> Unit,
+    private val images: BookImageSource? = null,
 ) {
     @Volatile private var width = width
     @Volatile private var height = height
@@ -68,7 +72,7 @@ class BookPages(
         val (c, layoutOnly) = nextWork() ?: return@Runnable
         // this.: в инициализаторе свойства голое width - параметр конструктора (первоначальный размер), relayout его не меняет
         val w = this.width; val h = this.height
-        val cl = ChapterLayout(c, doc, w, paint, prefs)
+        val cl = ChapterLayout(c, doc, w, paint, prefs, images, h)
         val pg = if (layoutOnly) null else cl.pages(h)
         var ok = false
         synchronized(layoutsBy) {
@@ -90,6 +94,43 @@ class BookPages(
     fun close() {
         closed = true
         handler.removeCallbacksAndMessages(null); main.removeCallbacksAndMessages(null); thread.quitSafely()
+        imgHandler.removeCallbacksAndMessages(null); imgThread.quitSafely(); bitmaps.evictAll()
+    }
+
+    /** Картинки страниц: декодируются под размер блока на своем фоновом потоке, кэш по байтам (12 МБ - около трех
+     *  страниц картинок во весь экран на A32). */
+    @VisibleForTesting val bitmaps = object : LruCache<ImageBox, Bitmap>(12 shl 20) {
+        override fun sizeOf(key: ImageBox, value: Bitmap) = value.allocationByteCount
+    }
+    private val loading: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())  // newKeySet только с API 24
+    private val failed: MutableSet<ImageBox> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+    private val imgThread = HandlerThread("book-images", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
+    private val imgHandler = Handler(imgThread.looper)
+    /** Картинка загрузилась (главный поток): PageView перерисовывается. */
+    @Volatile var onImageLoaded: (() -> Unit)? = null
+    @VisibleForTesting val decodes = java.util.concurrent.atomic.AtomicInteger()
+    @VisibleForTesting val decodesOnMain = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Bitmap блока из кэша; null - еще нет (загрузка поставлена в очередь) или не декодируется (SVG, битая). С любого потока. */
+    fun bitmap(b: ImageBox): Bitmap? {
+        bitmaps.get(b)?.let { return it }
+        val src = images ?: return null
+        if (closed || b in failed || !loading.add(b)) return null
+        imgHandler.post {
+            decodes.incrementAndGet()
+            if (Looper.myLooper() == Looper.getMainLooper()) decodesOnMain.incrementAndGet()
+            // запас вдвое: степень двойки не уводит ниже размера блока, лишнее ужимается до блока ровно
+            val raw = src.decode(b.ref, 2 * b.w - 1, 2 * b.h - 1)
+            val bmp = try {
+                if (raw == null || (raw.width == b.w && raw.height == b.h)) raw
+                else Bitmap.createScaledBitmap(raw, b.w, b.h, true).also { if (it !== raw) raw.recycle() }
+            } catch (e: OutOfMemoryError) { null }
+            if (closed) return@post
+            if (bmp != null) { bmp.prepareToDraw(); bitmaps.put(b, bmp) } else failed += b
+            loading.remove(b)
+            main.post { if (!closed) onImageLoaded?.invoke() }
+        }
+        return null
     }
     @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
     /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */
@@ -116,7 +157,7 @@ class BookPages(
         setFocus(p.chapter)
         synchronized(layoutsBy) { layoutsBy[p.chapter] }?.let { return it }
         val t0 = System.nanoTime()
-        val cl = ChapterLayout(p.chapter, doc, width, paint, prefs)
+        val cl = ChapterLayout(p.chapter, doc, width, paint, prefs, images, height)
         syncBuilds.incrementAndGet()
         android.util.Log.w("BookPages", "layoutFor: глава ${p.chapter} собрана синхронно за ${(System.nanoTime() - t0) / 1_000_000} мс")
         synchronized(layoutsBy) { layoutsBy[p.chapter] = cl }

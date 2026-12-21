@@ -667,6 +667,8 @@
     <string name="reader_page_about">Страница около %1$d из %2$d</string>
     <string name="reader_page">Страница</string>
     <string name="reader_read_from_here">Читать отсюда</string>
+    <string name="reader_image_alt">Иллюстрация: %s</string>
+    <string name="reader_open_image">Открыть иллюстрацию</string>
     <string name="reader_pronounce">Произношение</string>
     <string name="reader_note">Сноска %s</string>
     <string name="reader_theme_white">Белая</string>
