@@ -26,6 +26,19 @@ class BookCacheTest {
         assertEquals(d, BookCache.read(f))
     }
 
+    @Test fun concurrentWritesSameKey() {
+        val f = tmp.newFile("book.bin"); val a = doc(); val b = doc("ж".repeat(200_000))
+        val errs = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val ts = listOf(a, b).map { d -> Thread { try { repeat(50) {
+            BookCache.write(d, f)
+            val r = BookCache.read(f)
+            if (r != a && r != b) throw AssertionError("null or mix")
+        } } catch (e: Throwable) { errs.add(e) } } }
+        ts.forEach { it.start() }; ts.forEach { it.join() }
+        assertEquals(emptyList<Throwable>(), errs.toList())
+        assertEquals(listOf("book.bin"), tmp.root.list()!!.toList())
+    }
+
     @Test fun noCoverRoundTrip() {
         val f = tmp.newFile(); val d = doc().copy(cover = null)
         BookCache.write(d, f)
@@ -76,5 +89,12 @@ class BookCacheTest {
         assertEquals(40, k.length)
         assertEquals(k, BookCache.key("u", 1, 2))
         assertNotEquals(k, BookCache.key("v", 1, 2)); assertNotEquals(k, BookCache.key("u", 3, 2)); assertNotEquals(k, BookCache.key("u", 1, 3))
+    }
+
+    @Test fun imagesSurviveCache() {
+        val f = tmp.newFile(); val d = doc().copy(images = mapOf(9 to ImageRef("#i1", "Рис"), 20 to ImageRef("OEBPS/a.png", "Он сказал: \"да\"\nи ушел \uD83D\uDE00")))
+        BookCache.write(d, f)
+        assertEquals(d.images, BookCache.read(f)!!.images)
+        assertNotEquals(d, d.copy(images = emptyMap()))
     }
 }

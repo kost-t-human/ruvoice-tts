@@ -4,7 +4,7 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 3
+    const val VERSION = 4
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
@@ -21,21 +21,29 @@ object BookParser {
 
     /** <binary> (base64 картинок, у книги до 90 % размера) не декодируем и не токенизируем: вырезаем из байтов, обложку берем отдельно. */
     private fun fb2Bytes(b: ByteArray): BookDoc {
-        val open = "<binary".toByteArray(); val close = "</binary>".toByteArray()
-        val keep = java.io.ByteArrayOutputStream(b.size); val bins = HashMap<String, IntRange>()
+        val keep = java.io.ByteArrayOutputStream(b.size); val bins = fb2Binaries(b, keep)
+        return fb2(Book.decode(keep.toByteArray())) { id -> bins[id]?.let { base64(b, it.first, it.last + 1) } }
+    }
+
+    /** Диапазоны base64 всех <binary> по id; если дан keep, в него пишутся байты файла без бинарников. */
+    internal fun fb2Binaries(b: ByteArray, keep: java.io.ByteArrayOutputStream?): Map<String, IntRange> {
+        val open = "<binary".toByteArray(); val close = "</binary>".toByteArray(); val bins = HashMap<String, IntRange>()
         var pos = 0
         while (true) {
             val a = indexOf(b, open, pos)
             if (a < 0) break
             val gt = indexOf(b, ">".toByteArray(), a); val e = if (gt < 0) -1 else indexOf(b, close, gt)
             if (e < 0) break
-            keep.write(b, pos, a - pos)
+            keep?.write(b, pos, a - pos)
             idRe.find(String(b, a, gt - a, Charsets.ISO_8859_1))?.let { bins[it.groupValues[1]] = (gt + 1) until e }
             pos = e + close.size
         }
-        keep.write(b, pos, b.size - pos)
-        return fb2(Book.decode(keep.toByteArray())) { id -> bins[id]?.let { base64(b, it.first, it.last + 1) } }
+        keep?.write(b, pos, b.size - pos)
+        return bins
     }
+
+    private fun readEntry(zipBytes: ByteArray, path: String): ByteArray? =
+        Book.readZip(zipBytes) { z -> generateSequence { z.nextEntry }.firstOrNull { Book.normalize(it.name) == path }?.let { z.readBytes().takeIf { it.isNotEmpty() } } }
 
     private fun indexOf(b: ByteArray, p: ByteArray, from: Int): Int {
         var i = from
@@ -116,10 +124,10 @@ object BookParser {
         return parts.mapIndexed { i, ps -> Chapter(if (i == 0) c.title else (c.title + " (${i + 1})").trim(), ps) }
     }
 
-    private fun assemble(title: String, author: String, lang: String, chapters: List<Chapter>, notes: Map<String, List<Para>>, cover: ByteArray?): BookDoc {
-        var off = 0
-        val chs = chapters.flatMap(::splitChapter).map { c -> Chapter(c.title, c.paras.map { p -> p.copy(start = off).also { off += p.text.length + 1 } }) }
-        return BookDoc(title, author, lang, chs, notes, cover)
+    private fun assemble(title: String, author: String, lang: String, chapters: List<Chapter>, notes: Map<String, List<Para>>, cover: ByteArray?, refs: List<ImageRef> = emptyList()): BookDoc {
+        var off = 0; var ri = 0; val images = LinkedHashMap<Int, ImageRef>()
+        val chs = chapters.flatMap(::splitChapter).map { c -> Chapter(c.title, c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = refs.getOrElse(ri++) { ImageRef("", "") }; off += p.text.length + 1 } }) }
+        return BookDoc(title, author, lang, chs, notes, cover, images)
     }
 
     // ---------- epub ----------
@@ -133,6 +141,7 @@ object BookParser {
     private val bodyOpenRe = Regex("<body\\b[^>]*>")
     private val metaCoverRe = Regex("<(?:\\w+:)?meta\\b[^>]*>")
     private val idRe = Regex("\\bid\\s*=\\s*[\"']([^\"']*)")
+    private val srcRe = Regex("\\bsrc\\s*=\\s*[\"']([^\"']*)")
     private val aOpenRe = Regex("<a\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val noteBlocks = setOf("div", "p", "li", "aside", "section")
 
@@ -160,7 +169,7 @@ object BookParser {
         val targets = HashSet<String>()
         for ((name, html) in htmls) for (m in aOpenRe.findAll(html))
             if (norefRe.containsMatchIn(m.value)) hrefRe.find(m.value)?.groupValues?.get(1)?.let { noteKey(name, it) }?.let(targets::add)
-        val chapters = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>()
+        val chapters = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         for ((name, html) in htmls) {
             val toks = tokenize(html, bodyOpenRe.find(html)?.range?.last?.plus(1) ?: 0)
             var w = EpubWalker(name, targets, toks)
@@ -169,11 +178,11 @@ object BookParser {
             if (w.idOnly > 0 && (w.headInIdNote || w.bigIdNote || w.textAfterIdNote)) { w = EpubWalker(name, emptySet(), toks); w.run() }
             notes.putAll(w.notes)
             // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
-            if (w.paras.isNotEmpty() && !(w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE })) chapters += Chapter(w.title ?: "", w.paras)
+            if (w.paras.isNotEmpty() && !(w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE })) { chapters += Chapter(w.title ?: "", w.paras); refs += w.refs }
         }
         val cover = epubCover(items, opf, dirOf(opfName), zipBytes)
         fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
-        return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, cover)
+        return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, cover, refs)
     }
 
     /** `<meta name="cover" content="id">` -> item манифеста -> байты файла; запасной вариант EPUB3 properties="cover-image". */
@@ -182,12 +191,12 @@ object BookParser {
         val href = items.firstOrNull { id != null && Book.attr(it, "id") == id }?.let { Book.attr(it, "href") }
             ?: items.firstOrNull { Book.attr(it, "properties")?.contains("cover-image") == true }?.let { Book.attr(it, "href") } ?: return null
         val want = Book.normalize(dir + urlDecode(href.substringBefore('#')))
-        return Book.readZip(zipBytes) { z -> generateSequence { z.nextEntry }.firstOrNull { Book.normalize(it.name) == want }?.let { z.readBytes().takeIf { it.isNotEmpty() } } }
+        return readEntry(zipBytes, want)
     }
 
     /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги. */
     private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: List<String>) {
-        val paras = ArrayList<Para>()
+        val paras = ArrayList<Para>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, MutableList<Para>>()
         var title: String? = null
         var idOnly = 0; var headInIdNote = false; var bigIdNote = false; var textAfterIdNote = false   // признаки главы, принятой за сноску: заголовок внутри, длиннее 3000, текст файла после нее
@@ -244,7 +253,10 @@ object BookParser {
                     "br" -> pb?.text(" ")
                     "aside" -> flush()
                     // Картинка внутри абзаца с текстом пропускается (как в fb2), иначе абзац рвется и теряет курсив.
-                    "img" -> if (noteId == null && pb?.sb?.isEmpty() != false) paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0)
+                    "img" -> if (noteId == null && pb?.sb?.isEmpty() != false) {
+                        paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0)
+                        refs += ImageRef(srcRe.find(t)?.groupValues?.get(1)?.let { Book.normalize(dirOf(file) + urlDecode(it)) } ?: "", altOf(t))
+                    }
                     "em", "i", "strong", "b" -> {
                         val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
                         if (b != null) { if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name == "strong" || name == "b") Style.BOLD else Style.ITALIC, null) }
@@ -280,6 +292,7 @@ object BookParser {
 
     private val tagStripRe = Regex("<[^>]+>")
     private val nameAttrRe = Regex("\\bname\\s*=")
+    private fun altOf(t: String) = unent(Book.attr(t, "alt")?.takeIf { it.isNotBlank() } ?: Book.attr(t, "title") ?: "").trim()
     private fun unent(t: String) = if (t.indexOf('&') < 0) t else Book.entityRe.replace(t) { Book.entity(it.groupValues[1]) ?: it.value }
     private fun plain(s: String) = unent(s.replace(tagStripRe, "")).trim()
     private fun tag(s: String, name: String) = Regex("<$name\\b[^>]*>([\\s\\S]*?)</$name>").find(s)?.groupValues?.get(1)
@@ -290,21 +303,21 @@ object BookParser {
         val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
         val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.removePrefix("#") }
         val cover = coverId?.let(binary)
-        val chapters = ArrayList<Chapter>()
+        val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, List<Para>>()
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
         for ((i, m) in bodyRe.findAll(s).withIndex()) {
             val named = i > 0 && nameAttrRe.containsMatchIn(m.groupValues[1])
             val w = Fb2Walker(tokenize(m.groupValues[2]), named)
             w.run()
-            if (named) notes.putAll(w.notes) else chapters += w.chapters
+            if (named) notes.putAll(w.notes) else { chapters += w.chapters; refs += w.refs }
         }
-        return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, cover)
+        return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, cover, refs)
     }
 
     private val b64 = IntArray(128) { -1 }.also { t -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".forEachIndexed { i, c -> t[c.code] = i } }
 
-    private fun base64(b: ByteArray, from: Int, to: Int): ByteArray? {
+    internal fun base64(b: ByteArray, from: Int, to: Int): ByteArray? {
         val out = java.io.ByteArrayOutputStream(); var acc = 0; var bits = 0
         for (i in from until to) {
             val v = b[i].toInt().takeIf { it in 0..127 }?.let { b64[it] } ?: continue
@@ -338,7 +351,7 @@ object BookParser {
     }
 
     private class Fb2Walker(private val tokens: List<String>, private val notesMode: Boolean) {
-        val chapters = ArrayList<Chapter>()
+        val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, MutableList<Para>>()
         private val containers = ArrayList<String>()
         private val sections = ArrayList<String?>()
@@ -397,7 +410,7 @@ object BookParser {
                     "a" -> pb?.let { b ->
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { it.startsWith("#") }?.drop(1))
                     }
-                    "image" -> if (pb == null && !notesMode && !closing) emit(ParaKind.IMAGE, "", emptyList(), emptyList())
+                    "image" -> if (pb == null && !notesMode && !closing) { refs += ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let { "#" + it.removePrefix("#") } ?: "", altOf(t)); emit(ParaKind.IMAGE, "", emptyList(), emptyList()) }
                 }
             }
             if (!notesMode) flush()
