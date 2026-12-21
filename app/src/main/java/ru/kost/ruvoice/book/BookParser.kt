@@ -4,7 +4,7 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 5
+    const val VERSION = 6
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
@@ -57,9 +57,7 @@ object BookParser {
     private fun txt(s: String, fileName: String): BookDoc {
         val title = fileName.substringAfterLast('/').substringBeforeLast('.')
         val lines = txtJoin(wide(s).lines())
-        // Заголовок сразу перед заголовком того же слова ("Глава 1", "Глава 2") - строка оглавления, а не глава.
-        val heads = lines.indices.filter { i -> headWord(lines[i]).let { it != null && it != lines.getOrNull(i + 1)?.let(::headWord) } }
-            .toSet().let { if (it.size < 2) emptySet() else it }
+        val heads = txtHeads(lines)
         val chapters = ArrayList<Chapter>(); var name = if (heads.isEmpty()) "" else title; var cur = ArrayList<Para>()
         for ((i, l) in lines.withIndex()) {
             if (i in heads) { if (cur.isNotEmpty()) chapters += Chapter(name, cur); cur = ArrayList(); name = l.removeSuffix(".") }
@@ -70,22 +68,46 @@ object BookParser {
         return assemble(title, "", "ru", chapters, emptyMap(), null)
     }
 
+    /** Номера строк-заголовков; меньше двух - глав нет. */
+    private fun txtHeads(lines: List<String>): Set<Int> {
+        val words = lines.map(::headWord); val out = HashSet<Int>()
+        fun key(i: Int) = lines[i].lowercase().split(' ').take(2).joinToString(" ") { it.trim('.', ':', ')') }
+        val keys = lines.indices.filter { words[it] != null }.groupBy(::key)
+        var i = 0
+        while (i < lines.size) {
+            if (words[i] == null) { i++; continue }
+            val from = i; while (i < lines.size && words[i] != null) i++
+            for (k in from until i) {
+                // Заголовок сразу перед заголовком того же слова ("Глава 1", "Глава 2") - строка оглавления, а не глава.
+                if (k + 1 < i && words[k] == words[k + 1]) continue
+                // Три и больше подряд - тоже оглавление ("Часть первая", "Глава 1", "Часть вторая"): глава там, где имя
+                // встретилось во второй раз.
+                val same = keys.getValue(key(k))
+                if (i - from >= 3 && (same.any { it in k + 1 until i } || same.none { it in from until k } && same.any { it !in from until i })) continue
+                out += k
+            }
+        }
+        return if (out.size < 2) emptySet() else out
+    }
+
     private val ordinal = "(?:(?:двадцать|тридцать|сорок|пятьдесят) )?(?:перв|втор|трет|четв[её]рт|пят|шест|седьм|восьм|девят|десят|[а-я]+надцат|двадцат|тридцат|сороков|пятидесят)(?:ая|ья|ый|ой|ий)"
-    private val headRe = Regex("(глава|часть|книга|том|розділ|частина|раздзел|частка|chapter|part|book|volume)\\s+(?:\\d{1,4}|[ivxlc]{1,8}|$ordinal|one|two|three|four|five|six|seven|eight|nine|ten)(?![\\p{L}\\p{N}])(.*)")
+    private val headRe = Regex("(глава|часть|книга|том|розділ|частина|раздзел|частка|chapter|part|book|volume)\\s+(?:[0-9]{1,4}|[ivxlc]{1,8}|$ordinal|one|two|three|four|five|six|seven|eight|nine|ten)(?![\\p{L}\\p{N}])(.*)")
     private val soloHeadRe = Regex("(пролог|эпилог|епілог|эпілог|prologue|epilogue)[.:]?")
-    private val romanRe = Regex("(?=[IVXL])(?:X{0,3}|XL|LX{0,3})(?:IX|IV|V?I{0,3})\\.?")
+    private val romanRe = Regex("(?=[IVXLC])(?!C\\.?$)C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})\\.?")
 
     /** Слово заголовка главы txt ("глава", "пролог", "" у одного римского числа) или null, если строка не заголовок.
      *  После номера годится знак с названием или название с заглавной без точки: "Глава 2 солдат ушла в лес." - текст. */
     private fun headWord(l: String): String? {
         if (l.length > 80 || l.isEmpty() || !l[0].isUpperCase()) return null
-        if (romanRe.matches(l)) return ""
+        if (l.length < 12 && romanRe.matches(l.replace('Х', 'X').replace('С', 'C').replace('І', 'I'))) return ""   // в русских книгах Х и С бывают кириллицей
         val low = l.lowercase()
         soloHeadRe.matchEntire(low)?.let { return it.groupValues[1] }
         val m = headRe.matchEntire(low) ?: return null
         val rest = l.takeLast(m.groupValues[2].length)
         val ok = rest.isBlank() || rest.trimStart()[0] in ".:)—–-" || rest.trimStart()[0].let { it.isUpperCase() || it in "«\"" } && rest.last() !in ".,;"
-        return if (ok && rest.lastOrNull() !in setOf(',', ';')) m.groupValues[1] else null
+        // "Глава 3 - самая скучная в романе." - предложение
+        val sentence = rest.isNotEmpty() && rest.last() in ".!?" && rest.firstOrNull { it.isLetterOrDigit() }?.isLowerCase() == true
+        return if (ok && !sentence && rest.lastOrNull() !in setOf(',', ';')) m.groupValues[1] else null
     }
 
     private fun isDash(l: String) = l.isNotEmpty() && (l[0] == '—' || l[0] == '–' || l[0] == '-' && l.length > 1 && l[1] == ' ')
@@ -126,7 +148,7 @@ object BookParser {
     private val SCENE = Para(ParaKind.SCENE, "", emptyList(), emptyList(), 0)
     /** Строка только из звездочек и украшений или не меньше трех тире. Одно тире - пустая ячейка или реплика. */
     private val sceneRe = Regex("(?=.*[*∗⁎✱✲✳★☆⁂♦◊❖~•])[\\s\u00A0*∗⁎✱✲✳★☆⁂♦◊❖~•=—–\\-]+|(?:[\\s\u00A0]*[—–\\-]){3,}\\s*")
-    private fun isScene(s: String) = s.length <= 100 && sceneRe.matches(s)
+    private fun isScene(s: String) = s.length <= 100 && s.none { it.isLetterOrDigit() } && sceneRe.matches(s)
 
     /** Широкие цифры и латиница ("１９４５", "ＡＢ") -> обычные той же длины: `\d` на Android их видит, на JVM нет. */
     private fun wide(s: String): String {
@@ -262,7 +284,7 @@ object BookParser {
         val tocIds = tocs.flatten().mapNotNull { p -> p.id?.let { "${p.file}#$it" } }.toSet()
         val marks = EpubNotes.find(htmls, targets, tocIds)
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
-        val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
+        val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
             val toks = tokenize(html)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds)
@@ -272,7 +294,7 @@ object BookParser {
             notes.putAll(w.notes)
             // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
             if (w.paras.isEmpty() || w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE || it.kind == ParaKind.SCENE }) continue
-            starts[name] = count; for ((id, at) in w.anchors) anchors["$name#$id"] = count + at
+            starts[name] = count; for ((id, at) in w.anchors) anchors["$name#$id"] = if (at < w.paras.size) count + at else null   // null - якорь за концом файла, глава следующего файла не его
             byFile += Chapter(w.title ?: "", w.paras); refs += w.refs; count += w.paras.size
         }
         val cover = epubCover(items, opf, dirOf(opfName), zipBytes)
@@ -291,21 +313,23 @@ object BookParser {
 
     /** Главы по оглавлению: книга режется на абзацах, куда ведут пункты. null - живых пунктов меньше двух. Текст до первого
      *  пункта - глава с именем книги, файл без своего пункта остается в предыдущей главе. */
-    private fun cut(byFile: List<Chapter>, toc: List<TocPoint>, starts: Map<String, Int>, anchors: Map<String, Int>, book: String): List<Chapter>? {
+    private fun cut(byFile: List<Chapter>, toc: List<TocPoint>, starts: Map<String, Int>, anchors: Map<String, Int?>, book: String): List<Chapter>? {
         val paras = byFile.flatMap { it.paras }
         val exact = toc.map { p -> if (p.id == null) starts[p.file] else anchors["${p.file}#${p.id}"] }
         val alive = toc.indices.filter { exact[it] != null }.map { toc[it].file }.toSet()
-        // Якоря в файле нет: читалки открывают файл с начала, но только если на него не ведет живой пункт.
-        val at = toc.mapIndexedNotNull { i, p -> (exact[i] ?: starts[p.file].takeIf { p.file !in alive })?.takeIf { it < paras.size }?.let { it to p } }
+        // Такого id в файле нет: читалки открывают файл с начала, но только если на него не ведет живой пункт.
+        val at = toc.mapIndexedNotNull { i, p -> (exact[i] ?: starts[p.file].takeIf { p.file !in alive && "${p.file}#${p.id}" !in anchors })?.takeIf { it < paras.size }?.let { it to p } }
             .groupBy({ it.first }, { it.second }).toSortedMap()
-        if (at.size < 2) return null
+        // Два пункта на сорок файлов со своими заголовками хуже, чем "файл = глава".
+        if (at.size < 2 || at.size * 4 < byFile.count { it.title.isNotEmpty() }) return null
         val from = at.keys.toList(); val out = ArrayList<Chapter>()
         if (from[0] > 0) out += Chapter(book, paras.subList(0, from[0]))
         for ((i, a) in from.withIndex()) {
-            val ps = paras.subList(a, from.getOrElse(i + 1) { paras.size }); val (first, second) = at.getValue(a).let { it[0] to it.getOrNull(1) }
+            val ps = paras.subList(a, from.getOrElse(i + 1) { paras.size }); val points = at.getValue(a)
             // Часть и ее первая глава на одном абзаце: в названии оба имени.
-            val title = if (second != null && second.level > first.level && second.title != first.title) "${first.title.trimEnd('.')}. ${second.title}" else first.title
-            out += Chapter(title.ifEmpty { ps.firstOrNull { it.kind == ParaKind.TITLE }?.text ?: "" }, ps, first.level)
+            val names = points.map { it.title }.distinct().let { l -> l.filter { t -> l.none { it != t && t in it } } }.take(3)
+            val title = names.withIndex().joinToString(". ") { (k, t) -> if (k < names.size - 1) t.trimEnd('.') else t }
+            out += Chapter(title.ifEmpty { ps.firstOrNull { it.kind == ParaKind.TITLE }?.text ?: "" }, ps, points[0].level)
         }
         return out
     }
@@ -343,10 +367,15 @@ object BookParser {
 
         private fun flush() {
             val b = pb ?: return; pb = null
-            val id = noteId; val text = noArrow(b.sb.toString(), id != null); val first = paras.size
+            val id = noteId; val text = noArrow(b.sb.toString(), id != null)
+            if (text.isNotEmpty() && id == null && kind == ParaKind.TITLE && hr && paras.lastOrNull()?.kind == ParaKind.SCENE) {   // линия перед заголовком - украшение
+                paras.removeAt(paras.size - 1); hr = false
+                for (e in anchors.entries) if (e.value > paras.size) e.setValue(paras.size)
+            }
+            val first = paras.size
             if (text.isNotEmpty()) add(text, b, id)
-            // якорь в хвосте абзаца стоит перед следующим
-            if (id == null) for ((a, at) in inPara) anchors[a] = if (at >= text.length) paras.size else first
+            // якорь в хвосте абзаца стоит перед следующим, а в хвосте заголовка - у самого заголовка
+            if (id == null) for ((a, at) in inPara) anchors[a] = if (at >= text.length && kind != ParaKind.TITLE) paras.size else first
             inPara.clear()
         }
 
@@ -383,7 +412,7 @@ object BookParser {
         }
 
         private fun walk() {
-            var i = tokens.indexOfFirst { it.startsWith("<body") }; var hidden = -1   // hidden - последний токен спрятанного элемента
+            var i = tokens.indexOfFirst { it.startsWith("<body") }; tokens.getOrNull(i)?.let { anchor(it, "body") }; var hidden = -1   // hidden - последний токен спрятанного элемента
             while (++i < tokens.size) {
                 val t = tokens[i]
                 if (blockEnd in 0 until i) endBlock()
@@ -510,10 +539,15 @@ object BookParser {
 
     private class Open(val tag: String, val style: Style?, val href: String?) { var start = -1 }
 
-    private val supNoteRe = Regex("\\d+|[*∗†‡§]+")
-    private val supMinusRe = Regex("[\\-−–]\\s?\\d+")
-    private val fracRe = Regex("\\s*[/⁄]\\s*\\d.*", RegexOption.DOT_MATCHES_ALL)
+    private val supNoteRe = Regex("[0-9]+|[*∗†‡§]+")   // не \d: на Android он ловит и арабские цифры
+    private val supMinusRe = Regex("[\\-−–]\\s?[0-9]+")
+    private val fracRe = Regex("\\s*[/⁄∕]\\s*[0-9].*", RegexOption.DOT_MATCHES_ALL)
     private fun superscript(s: String) = s.filter { !it.isWhitespace() }.map { if (it.isDigit()) "⁰¹²³⁴⁵⁶⁷⁸⁹"[it - '0'] else '⁻' }.joinToString("")
+
+    private val lawRe = Regex("(?<!\\p{L})(ст\\.|ч\\.|п\\.|стать|част|пункт|УК)", RegexOption.IGNORE_CASE)
+    private val units = setOf("мм", "см", "дм", "км", "mm", "cm", "dm", "km")
+    /** "(1+x)": в скобках формула, а не слова. */
+    private fun formula(p: String) = p.dropLast(1).substringAfterLast('(', "").let { s -> s.any { it in "+-−=*/·" } && !s.contains(Regex("\\p{L}{4}")) }
 
     /** Чем заменить `<sup>` с числом или знаком сноски после текста [pre]: "" - номер сноски, его не читаем; "²" - степень;
      *  null - оставить как есть. Правила сверены с надстрочными библиотеки (376 книг): после слова от четырех букв, года и
@@ -527,14 +561,20 @@ object BookParser {
         if (num && (spaced || end.isDigit()) && fracRe.matches(next)) return if (spaced) null else " $t"
         if (spaced && next.firstOrNull()?.isLetter() == true) return null   // изотоп: "и <sup>18</sup>O"
         val bare = if (end == ')') p.dropLast(1) else p
-        val word = bare.takeLastWhile { it.isLetter() }.length; val digits = bare.takeLastWhile { it.isDigit() }.length
+        val w = bare.takeLastWhile { it.isLetter() }; val word = w.length
+        val d = bare.takeLastWhile { it in '0'..'9' }; val digits = d.length; val n = d.toIntOrNull() ?: 0
         val power = t == "2" || t == "3"
+        val clock = digits in 1..2 && n <= 24 && t.length == 2 && bare.dropLast(digits).lastOrNull().let { it == null || it !in ",.·×" && !it.isLetter() } &&
+            (t == "00" || t[1] in "05" && t < "60" && n != 2 && n != 10)
         return when {
             minus -> if (!spaced && end != ')' && (word in 1..3 || digits in 1..3)) superscript(t) else null
-            end in ".,!?…»”\":;]}" || word >= 4 || digits >= 4 -> ""
-            end == ')' -> if (power && word + digits > 0) superscript(t) else ""
+            end in ".,!?…»”\":;]}" || word >= 4 -> ""
+            digits >= 4 -> if (power && !spaced && n !in 1100..2100) superscript(t) else ""   // 1000², а "в 1941²" - сноска у года
+            end == ')' -> if (power && word + digits > 0 || num && t != "1" && formula(p)) superscript(t) else ""
             word == 0 && digits == 0 || !num || spaced -> null
-            word in 2..3 && !power -> ""
+            t == "1" && !lawRe.containsMatchIn(p.takeLast(60)) -> ""   // степени 1 не бывает, а "ст. 264¹ УК" - своя статья
+            clock -> ":$t"                       // 9<sup>30</sup> - время
+            word in 2..3 && !power && !(t.length == 1 && w in units) -> ""
             else -> superscript(t)
         }
     }
@@ -606,6 +646,17 @@ object BookParser {
             cur += splitPara(kind, text, styles.sortedBy { it.start }, nt)
         }
 
+        /** Конец открытого абзаца: по своему тегу или там, где он уже не может продолжаться (нет </tr>, </p>). */
+        private fun endPara() {
+            val b = pb ?: return; pb = null
+            val kind = when (pbTag) {
+                "subtitle" -> ParaKind.SUBTITLE
+                "text-author" -> ParaKind.AUTHOR
+                else -> when (containers.lastOrNull()) { "title" -> ParaKind.TITLE; "epigraph" -> ParaKind.EPIGRAPH; "poem" -> ParaKind.POEM; "cite" -> ParaKind.CITE; else -> ParaKind.TEXT }
+            }
+            emit(kind, b.sb.toString(), b.spans, b.notes)
+        }
+
         private fun nextIsTitle(i: Int): Boolean {
             var j = i + 1
             while (j < tokens.size && !tokens[j].startsWith("<") && tokens[j].isBlank()) j++
@@ -617,6 +668,7 @@ object BookParser {
                 if (!t.startsWith("<")) { pb?.text(unent(t)); continue }
                 val name = nameRe.find(t)?.groupValues?.get(1) ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
+                if (name == "section" || pbTag == "tr" && (name == "table" || name == "tr" && !closing)) endPara()
                 when (name) {
                     "section" -> if (closing) { if (sections.isNotEmpty()) sections.removeAt(sections.size - 1) } else {
                         if (!notesMode && (sections.isEmpty() || nextIsTitle(i))) { flush() }
@@ -629,14 +681,7 @@ object BookParser {
                     "p", "v", "subtitle", "text-author", "td", "th", "tr" -> if (pb != null && pbTag == "tr" && name != "tr") {
                         if (!closing) pb?.run { if (name == "p") text(" ") else cell() }
                     } else if (closing) {
-                        pb?.takeIf { pbTag == name }?.let { b ->
-                            val kind = when {
-                                name == "subtitle" -> ParaKind.SUBTITLE
-                                name == "text-author" -> ParaKind.AUTHOR
-                                else -> when (containers.lastOrNull()) { "title" -> ParaKind.TITLE; "epigraph" -> ParaKind.EPIGRAPH; "poem" -> ParaKind.POEM; "cite" -> ParaKind.CITE; else -> ParaKind.TEXT }
-                            }
-                            emit(kind, b.sb.toString(), b.spans, b.notes); pb = null
-                        }
+                        if (pbTag == name) endPara()
                     } else if (!selfClosing && pb == null) { pb = ParaBuilder(); pbTag = name }
                     "sup" -> if (closing) pb?.supClose(peek(tokens, i)) else if (!selfClosing) pb?.supOpen()
                     "emphasis", "em", "i", "strong", "b" -> pb?.let { b ->
@@ -648,6 +693,7 @@ object BookParser {
                     "image" -> if (pb == null && !notesMode && !closing) { refs += ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let { "#" + it.removePrefix("#") } ?: "", altOf(t)); emit(ParaKind.IMAGE, "", emptyList(), emptyList()) }
                 }
             }
+            endPara()
             if (!notesMode) flush()
         }
     }

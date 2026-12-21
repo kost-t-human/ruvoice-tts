@@ -73,7 +73,13 @@ object Book {
         return order.takeIf { it.isNotEmpty() }
     }
 
-    internal fun attr(tag: String, name: String) = Regex("\\s$name\\s*=\\s*[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1)
+    private val attrRes = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    /** Значение до своей кавычки: в "Don't" апостроф его не обрывает. */
+    internal fun attr(tag: String, name: String): String? {
+        if (name !in tag) return null
+        val m = (attrRes[name] ?: Regex("\\s$name\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')").also { attrRes[name] = it }).find(tag) ?: return null
+        return (m.groups[1] ?: m.groups[2])!!.value
+    }
     /** «OEBPS/text/../ch1.xhtml» → «OEBPS/ch1.xhtml». */
     internal fun normalize(path: String): String {
         val out = ArrayList<String>()
