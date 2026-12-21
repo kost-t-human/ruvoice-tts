@@ -5,10 +5,28 @@
         <exclude domain="file" path="packs" />
         <!-- Копия ассета для ExecuTorch, пересоздаётся сама -->
         <exclude domain="file" path="backbone.pte" />
+        <!-- Встроенные списки (~11 МБ вместе с копиями .full): installSystem пересобирает их из assets при запуске,
+             syncPacks копирует списки паков из самих паков. Свои списки и «Системный удалённые» остаются в бэкапе. -->
+        <exclude domain="file" path="dicts/stress/Системный.txt" />
+        <exclude domain="file" path="dicts/stress/Системный.full" />
+        <exclude domain="file" path="dicts/replace/Системный.txt" />
+        <exclude domain="file" path="dicts/replace/Системный.full" />
+        <exclude domain="file" path="dicts/stress/Системный.packs" />
+        <exclude domain="file" path="dicts/stress/Системный be.txt" />
+        <exclude domain="file" path="dicts/stress/Системный uk.txt" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="packs" />
         <!-- Копия ассета для ExecuTorch, пересоздаётся сама -->
         <exclude domain="file" path="backbone.pte" />
+        <!-- Встроенные списки (~11 МБ вместе с копиями .full): installSystem пересобирает их из assets при запуске,
+             syncPacks копирует списки паков из самих паков. Свои списки и «Системный удалённые» остаются в бэкапе. -->
+        <exclude domain="file" path="dicts/stress/Системный.txt" />
+        <exclude domain="file" path="dicts/stress/Системный.full" />
+        <exclude domain="file" path="dicts/replace/Системный.txt" />
+        <exclude domain="file" path="dicts/replace/Системный.full" />
+        <exclude domain="file" path="dicts/stress/Системный.packs" />
+        <exclude domain="file" path="dicts/stress/Системный be.txt" />
+        <exclude domain="file" path="dicts/stress/Системный uk.txt" />
     </device-transfer>
 </data-extraction-rules>
