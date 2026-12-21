@@ -1,0 +1,54 @@
+package ru.kost.ruvoice.player
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SleepTimerTest {
+    private var t = 0L
+    private val ev = mutableListOf<String>()
+    private val timer = SleepTimer({ t }, object : SleepTimer.Listener {
+        override fun onWarning() { ev += "w" }
+        override fun onFire() { ev += "f" }
+        override fun onReset() { ev += "r" }
+    })
+    private fun at(min: Int, sec: Int = 0) { t = (min * 60L + sec) * 1000; timer.tick() }
+
+    @Test fun warnsOneMinuteBefore() {
+        timer.start(15)
+        at(13, 50); assertTrue(ev.isEmpty())
+        at(14); at(14, 10); assertEquals(listOf("w"), ev)
+        at(15); assertEquals(listOf("w", "f"), ev)
+        at(16); assertEquals(listOf("w", "f"), ev)
+    }
+
+    @Test fun resetRestarts() {
+        timer.start(15)
+        t = 870_000; timer.reset()
+        assertEquals(listOf("r"), ev)
+        at(28); assertEquals(listOf("r"), ev)
+        at(28, 30); assertEquals(listOf("r", "w"), ev)
+    }
+
+    @Test fun resetAfterWarningWarnsAgain() {
+        timer.start(15); at(14)
+        timer.reset(); at(28, 30)
+        assertEquals(listOf("w", "r", "w"), ev)
+    }
+
+    @Test fun firesWithoutUi() {
+        timer.start(15); at(15)
+        assertEquals(listOf("f"), ev)
+    }
+
+    @Test fun zeroAndCancelAreOff() {
+        timer.start(0); at(100); timer.reset()
+        timer.start(15); timer.cancel(); at(100); timer.reset()
+        assertTrue(ev.isEmpty())
+        assertEquals(0L, timer.remainingMs)
+    }
+
+    @Test fun remaining() {
+        timer.start(15); t = 60_000
+        assertEquals(14 * 60_000L, timer.remainingMs)
+    }
+}
