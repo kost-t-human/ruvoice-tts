@@ -38,7 +38,9 @@ internal class MarkupScan(val b: ByteArray, val n: Int, val dec: (Int, Int) -> S
             }
             if (at(i, "<!--")) { val e = find("-->", i + 4); i = if (e < 0) i + 4 else e + 3; continue }
             if (at(i, "<![CDATA[")) { val e = find("]]>", i + 9).let { if (it < 0) n else it }; if (e > i + 9) text(i + 9, e, true); i = e + 3; continue }
-            val e = tagEnd(i); if (e < 0) return
+            var e = tagEnd(i); if (e < 0) return
+            // Внутри DOCTYPE бывают свои объявления в скобках: ни раскрывать, ни читать вслух их не надо.
+            if (at(i, "<!doctype") && has("[", i, e)) find("]", e).let { if (it > 0) e = find(">", it).let { g -> if (g < 0) n else g + 1 } }
             i = if (b[i + 1] == '!'.code.toByte() || b[i + 1] == '?'.code.toByte()) e else maxOf(e, tag(i, e, Tag(dec(i, e))))
         }
     }

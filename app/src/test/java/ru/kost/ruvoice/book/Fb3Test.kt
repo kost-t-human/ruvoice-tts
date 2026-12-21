@@ -1,0 +1,107 @@
+package ru.kost.ruvoice.book
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
+
+class Fb3Test {
+    private val rel = "http://www.fictionbook.org/FictionBook3/relationships"
+    private fun rels(vararg r: Triple<String, String, String>) = r.joinToString("", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">", "</Relationships>") { (id, type, to) -> "<Relationship Id=\"$id\" Type=\"$type\" Target=\"$to\"/>" }
+    private val desc = "<?xml version=\"1.0\"?><fb3-description><title><main>Книга &amp; <!-- нет -->проба</main><sub>учебник</sub></title><sequence><title><main>Серия</main></title></sequence>" +
+        "<fb3-relations><subject link=\"translator\"><title><main>Чужой</main></title></subject><subject link=\"author\"><title><main>Иван Петров</main></title><first-name>Иван</first-name></subject><subject link=\"author\"><first-name>Анна</first-name><last-name>Ли</last-name></subject></fb3-relations>" +
+        "<lang>ru</lang><annotation><p>нет</p></annotation></fb3-description>"
+
+    private fun zip(files: Map<String, ByteArray>): File {
+        val o = ByteArrayOutputStream(); ZipOutputStream(o).use { z -> for ((n, b) in files) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } }
+        return PdbMake.file(o.toByteArray(), "fb3")
+    }
+    private fun files(body: String, images: Map<String, ByteArray> = emptyMap(), bodyRels: String = rels()) = linkedMapOf(
+        "_rels/.rels" to rels(Triple("c", "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "/fb3/img/cover.png"), Triple("b", "$rel/Book", "fb3/description.xml")).toByteArray(),
+        "fb3/description.xml" to desc.toByteArray(), "fb3/_rels/description.xml.rels" to rels(Triple("rId0", "$rel/body", "body.xml")).toByteArray(),
+        "fb3/body.xml" to "<?xml version=\"1.0\" encoding=\"UTF-8\"?><fb3-body xmlns=\"b\" xmlns:xlink=\"x\" id=\"i\">$body</fb3-body>".toByteArray(), "fb3/_rels/body.xml.rels" to bodyRels.toByteArray()) + images
+    private fun read(f: File) = Fb3(f).use { it.convert() }
+    private fun body(s: String) = read(zip(files(s))).html.substringAfter("<body>\n").substringBefore("</body>")
+
+    @Test fun structure() {
+        val r = read(zip(files("<title><p>Книга</p></title><section id=\"a\"><title><p>Часть<br/>1</p><p>Начало</p></title><epigraph><p>Эпиграф</p><subscription><p>Автор</p></subscription></epigraph>" +
+            "<section id=\"b\"><title><p>Глава <strong>1</strong><note href=\"нет\">*</note></p></title><p>Текст <em>курсив</em>, <underline>черта</underline>, м<sup>2</sup>.</p><subtitle>Подзаголовок</subtitle><poem><title><p>Стих</p></title><stanza><p>Раз</p><p>Два</p></stanza></poem><br/></section></section>" +
+            "<section id=\"c\"><p>Без названия.</p><ul><li>п1</li><ul><li>п1.1</li></ul><li>п2</li></ul><table><tr><th><p>а</p></th><td><p>б</p><p>в</p></td></tr></table><pre><p>код</p></pre><clipped/></section>")))
+        assertEquals("<h1>Книга</h1>\n<h2 id=\"s1\">Часть<br/>1</h2>\n<h2>Начало</h2>\n<blockquote><p>Эпиграф</p>\n<p>Автор</p>\n</blockquote>\n<h3 id=\"s2\">Глава <strong>1</strong>*</h3>\n<p>Текст <em>курсив</em>, черта, м<sup>2</sup>.</p>\n" +
+            "<h6>Подзаголовок</h6>\n<h6>Стих</h6>\n<p>Раз</p>\n<p>Два</p>\n<p>Без названия.</p>\n<ul><li>п1</li>\n<ul><li>п1.1</li>\n</ul>\n<li>п2</li>\n</ul>\n<table><tr><th>а</th>\n<td>б<br/>в</td>\n</tr>\n</table>\n<p>код</p>\n",
+            r.html.substringAfter("<body>\n").substringBefore("</body>"))
+        assertEquals("<nav epub:type=\"toc\"><ol><li><a href=\"#s1\">Часть 1 Начало</a><ol><li><a href=\"#s2\">Глава 1</a></li></ol></li></ol></nav>", r.toc)
+        assertEquals(listOf("Книга & проба", "Иван Петров, Анна Ли", "ru"), listOf(r.title, r.author, r.lang)); assertFalse(r.damaged)
+    }
+
+    @Test fun notesAndLinks() {
+        val h = body("<section id=\"a\"><title><p>Г</p></title><p>Слово<note href=\"n_1\" xlink:role=\"footnote\">[1]</note> и<note href=\"n2\" autotext=\"1\"/> еще<note href=\"нет\">9</note>, <a xlink:href=\"#p7\">сюда</a>, <a xlink:href=\"#никуда\">туда</a>, <a xlink:href=\"http://ya.ru\">сайт</a>.</p><p id=\"p7\">Цель.</p></section>" +
+            "<notes show=\"0\"><title><p>Примечания</p></title><notebody id=\"n_1\"><title><p>1</p></title><p>Первое.</p><p>Дальше.</p></notebody><notebody id=\"n2\"><title><p>О втором</p></title><p>Второе.</p></notebody></notes>")
+        assertTrue(h, "<p>Слово<a epub:type=\"noteref\" href=\"#n_1\">[1]</a> и<a epub:type=\"noteref\" href=\"#n2\">2</a> еще9, <a href=\"#p7\">сюда</a>, туда, сайт.</p>\n<p id=\"p7\">Цель.</p>\n" in h)
+        assertTrue(h, h.endsWith("<aside id=\"n_1\" epub:type=\"footnote\"><p>Первое.</p>\n<p>Дальше.</p>\n</aside>\n<aside id=\"n2\" epub:type=\"footnote\"><p>О втором</p>\n<p>Второе.</p>\n</aside>\n"))
+        // на комментарий никто не ссылается: он остается в тексте
+        assertTrue("<h2 id=\"s1\">Комментарии</h2>\n<p>Важное.</p>" in body("<section><p>т</p></section><notes show=\"1\"><title><p>Комментарии</p></title><notebody id=\"c1\"><p>Важное.</p></notebody></notes>"))
+    }
+
+    @Test fun picturesAndOddNames() {
+        val to = "$rel/image"; val svg = "<svg><path/></svg>".toByteArray()
+        val f = zip(linkedMapOf(
+            "_RELS/.rels" to rels(Triple("t", "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "/Pictures/../%D0%A4/%D1%8F%D0%B4%D1%80%D0%BE.PNG"), Triple("r", "$rel/Book", "%D1%84/foo/meta.xml")).toByteArray(),
+            "%D1%84/FOO/meta.xml" to desc.toByteArray(), "%D1%84/foo/_RELS/META.XML.RELS" to rels(Triple("x", "$rel/body", "../../книга")).toByteArray(),
+            "%D0%BA%D0%BD%D0%B8%D0%B3%D0%B0" to ("<fb3-body><section><p>До <img src=\"i1\" alt=\"Ядро \"/> после</p><p><img src=\"i2\"/><img src=\"i3\" alt=\"Рисунок\"/><img src=\"nope\"/><img src=\"Pictures/a+b.jpg\"/></p><div><marker><img src=\"i1\"/></marker><p>Вопрос</p></div></section></fb3-body>").toByteArray(),
+            "_rels/%D0%BA%D0%BD%D0%B8%D0%B3%D0%B0.rels" to rels(Triple("i1", to, "./ф/ядро.png"), Triple("i2", to, "/Pictures/A+B.jpg"), Triple("i3", to, "x.svg")).toByteArray(),
+            "ф/ядро.png" to MobiMake.png, "Pictures/a+b.jpg" to MobiMake.jpg, "x.svg" to svg))
+        Fb3(f).use { b ->
+            val r = b.convert(); val keys = Regex("src=\"([^\"]*)\"").findAll(r.html).map { it.groupValues[1] }.toList(); val (core, ab) = keys
+            assertTrue(r.html, "<p>До <img src=\"$core\" alt=\"Ядро\"/> после</p>\n<p><img src=\"$ab\"/><img src=\"\" alt=\"Рисунок\"/><img src=\"$ab\"/></p>\n<p><img src=\"$core\" alt=\"\"/></p>\n<p>Вопрос</p>" in r.html)
+            // разборщик epub раскодирует src и приводит путь к обычному виду
+            fun key(s: String) = ru.kost.ruvoice.Book.normalize(java.net.URLDecoder.decode(s, "UTF-8"))
+            assertArrayEquals(MobiMake.png, b.image(core)); assertArrayEquals(MobiMake.png, b.image(key(core))); assertArrayEquals(MobiMake.jpg, b.image(key(ab)))
+            assertArrayEquals(MobiMake.png, b.image(r.coverKey!!)); assertNull(b.image("x.svg")); assertNull(b.image("нет")); assertNull(b.image(""))
+        }
+    }
+
+    @Test fun noExternalEntities() {
+        val f = files("<section><p>&a; &x;Текст</p></section>"); val b = String(f.getValue("fb3/body.xml")).replace("<fb3-body", "<!DOCTYPE b [<!ENTITY a \"РАСКРЫТО\"><!ENTITY x SYSTEM \"file:///etc/hostname\">]><fb3-body")
+        val h = read(zip(f + ("fb3/body.xml" to b.toByteArray()))).html
+        assertFalse(h, "РАСКРЫТО" in h); assertFalse(h, "]" in h || "ENTITY" in h); assertTrue("Текст" in h)
+    }
+
+    @Test fun encodings() {
+        for (cs in listOf("UTF-16", "windows-1251", "UTF-8")) {
+            val f = files("") + ("fb3/body.xml" to "<?xml version=\"1.0\" encoding=\"$cs\"?><fb3-body><section><p>Съешь ещё.</p></section></fb3-body>".toByteArray(charset(cs)))
+            assertTrue(cs, "<p>Съешь ещё.</p>" in read(zip(f)).html)
+        }
+    }
+
+    @Test(timeout = 60_000) fun bomb() {
+        val f = files("") + ("fb3/body.xml" to ("<fb3-body><section><p>Начало</p>" + " ".repeat(60 shl 20)).toByteArray())
+        val r = read(zip(f)); assertTrue(r.damaged); assertTrue("Начало" in r.html); assertTrue(r.html.length < 1000)
+        Fb3(zip(files("") + ("fb3/img/big.png" to MobiMake.png + ByteArray(70 shl 20)))).use { assertNull(it.image("fb3/img/big.png")) }
+    }
+
+    @Test fun refusals() {
+        val open: (File) -> HtmlConverter = { Fb3(it) }; val ok = files("<section><p>т</p></section>")
+        assertEquals(BookError.Reason.EMPTY, reason(zip(files("<section><p> </p></section>")), open))
+        assertEquals(BookError.Reason.DAMAGED, reason(zip(ok - "_rels/.rels" - "fb3/body.xml"), open)); assertEquals(BookError.Reason.DAMAGED, reason(zip(mapOf("a" to ByteArray(3))), open))
+        assertEquals(BookError.Reason.DAMAGED, reason(PdbMake.file(ByteArray(100)), open)); assertEquals(BookError.Reason.DAMAGED, reason(zip(ok).let { PdbMake.file(it.readBytes().copyOf(300)) }, open))
+        assertTrue("<p>т</p>" in read(zip(ok - "_rels/.rels" - "fb3/_rels/description.xml.rels")).html)   // связей нет, но body.xml на месте
+    }
+
+    @Test(timeout = 60_000) fun damage() {
+        val src = zip(files((1..60).joinToString("") { "<section id=\"s$it\"><title><p>Глава $it</p></title><p>Текст<note href=\"n$it\">1</note> <img src=\"i\"/></p></section>" } + "<notes><notebody id=\"n1\"><p>п</p></notebody></notes>", mapOf("fb3/img/cover.png" to MobiMake.png), rels(Triple("i", "$rel/image", "img/cover.png")))).readBytes()
+        val r = Random(3)
+        repeat(200) {
+            val b = src.copyOf(if (it % 5 == 0) r.nextInt(src.size) else src.size); repeat(1 + r.nextInt(8)) { if (b.isNotEmpty()) b[r.nextInt(b.size)] = r.nextInt().toByte() }
+            try { Fb3(PdbMake.file(b)).use { c -> val h = c.convert(); h.coverKey?.let(c::image) } } catch (e: BookError) {} catch (e: Throwable) { fail("$it: $e ${e.stackTrace.take(5)}") }
+        }
+    }
+}
