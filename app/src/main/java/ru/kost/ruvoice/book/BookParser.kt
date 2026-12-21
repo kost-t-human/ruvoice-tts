@@ -102,46 +102,63 @@ object BookParser {
     private val bodyOpenRe = Regex("<body\\b[^>]*>")
     private val metaCoverRe = Regex("<(?:\\w+:)?meta\\b[^>]*>")
     private val idRe = Regex("\\bid\\s*=\\s*[\"']([^\"']*)")
+    private val aOpenRe = Regex("<a\\b[^>]*>", RegexOption.IGNORE_CASE)
+    private val noteBlocks = setOf("div", "p", "li", "aside", "section")
+
+    private fun dirOf(path: String) = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+    private fun urlDecode(s: String) = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+
+    /** Ключ сноски "файл#id" (путь в архиве): одинаковые fn1 из разных глав не затирают друг друга. "#id" - текущий файл. */
+    private fun noteKey(file: String, href: String): String? {
+        if ('#' !in href) return null
+        val path = href.substringBefore('#')
+        return (if (path.isEmpty()) file else Book.normalize(dirOf(file) + urlDecode(path))) + "#" + href.substringAfter('#')
+    }
 
     private fun epub(files: Map<String, ByteArray>, zipBytes: ByteArray): BookDoc {
-        val opf = Book.decode(files.entries.first { it.key.lowercase().endsWith(".opf") }.value)
-        val order = (Book.spine(files) ?: files.keys.toList()).distinct()
+        val opfName = files.keys.first { it.lowercase().endsWith(".opf") }
+        val opf = Book.decode(files.getValue(opfName))
+        val items = itemTagRe.findAll(opf).map { it.value }.toList()
+        // Оглавление EPUB3 (properties="nav") в spine - не глава.
+        val navs = items.filter { Book.attr(it, "properties")?.split(' ')?.contains("nav") == true }
+            .mapNotNull { Book.attr(it, "href") }.map { Book.normalize(dirOf(opfName) + urlDecode(it.substringBefore('#'))) }.toSet()
+        val htmls = (Book.spine(files) ?: files.keys.toList()).distinct()
+            .filter { it.lowercase().substringAfterLast('.') in htmlExt && Book.normalize(it) !in navs }
+            .mapNotNull { n -> files[n]?.let { n to junkRe.replace(Book.decode(it), "") } }
+        // Цели всех noteref книги: у InDesign сноска - <div id="footnote-069"> без epub:type, ее узнаем только по ссылке.
+        val targets = HashSet<String>()
+        for ((name, html) in htmls) for (m in aOpenRe.findAll(html))
+            if (norefRe.containsMatchIn(m.value)) hrefRe.find(m.value)?.groupValues?.get(1)?.let { noteKey(name, it) }?.let(targets::add)
         val chapters = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>()
-        for (name in order) {
-            if (name.lowercase().substringAfterLast('.') !in htmlExt) continue
-            val html = junkRe.replace(Book.decode(files[name] ?: continue), "")
-            val w = EpubWalker(tokenize(html, bodyOpenRe.find(html)?.range?.last?.plus(1) ?: 0))
+        for ((name, html) in htmls) {
+            val w = EpubWalker(name, targets, tokenize(html, bodyOpenRe.find(html)?.range?.last?.plus(1) ?: 0))
             w.run()
             notes.putAll(w.notes)
-            if (w.paras.isNotEmpty()) chapters += Chapter(w.title ?: "", w.paras)
+            // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
+            if (w.paras.isNotEmpty() && !(w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE })) chapters += Chapter(w.title ?: "", w.paras)
         }
-        val cover = epubCover(files, opf, zipBytes)
+        val cover = epubCover(items, opf, dirOf(opfName), zipBytes)
         fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
         return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, cover)
     }
 
     /** `<meta name="cover" content="id">` -> item манифеста -> байты файла; запасной вариант EPUB3 properties="cover-image". */
-    private fun epubCover(files: Map<String, ByteArray>, opf: String, zipBytes: ByteArray): ByteArray? {
-        val opfName = files.keys.first { it.lowercase().endsWith(".opf") }
-        val dir = opfName.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+    private fun epubCover(items: List<String>, opf: String, dir: String, zipBytes: ByteArray): ByteArray? {
         val id = metaCoverRe.findAll(opf).firstNotNullOfOrNull { m -> if (Book.attr(m.value, "name") == "cover") Book.attr(m.value, "content") else null }
-        val items = itemTagRe.findAll(opf).map { it.value }.toList()
         val href = items.firstOrNull { id != null && Book.attr(it, "id") == id }?.let { Book.attr(it, "href") }
             ?: items.firstOrNull { Book.attr(it, "properties")?.contains("cover-image") == true }?.let { Book.attr(it, "href") } ?: return null
-        val want = Book.normalize(dir + java.net.URLDecoder.decode(href.substringBefore('#'), "UTF-8"))
-        java.util.zip.ZipInputStream(zipBytes.inputStream()).use { z ->
-            generateSequence { z.nextEntry }.forEach { e -> if (Book.normalize(e.name) == want) return z.readBytes().takeIf { it.isNotEmpty() } }
-        }
-        return null
+        val want = Book.normalize(dir + urlDecode(href.substringBefore('#')))
+        return Book.readZip(zipBytes) { z -> generateSequence { z.nextEntry }.firstOrNull { Book.normalize(it.name) == want }?.let { z.readBytes().takeIf { it.isNotEmpty() } } }
     }
 
-    private class EpubWalker(private val tokens: List<String>) {
+    /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги. */
+    private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: List<String>) {
         val paras = ArrayList<Para>()
         val notes = LinkedHashMap<String, MutableList<Para>>()
         var title: String? = null
         private var pb: ParaBuilder? = null; private var kind = ParaKind.TEXT; private var lvl = 0
         private var quote = 0; private var noteId: String? = null
-        private val asides = ArrayList<Boolean>()
+        private var noteTag = ""; private var noteDepth = 0
 
         private fun start(k: ParaKind, level: Int = 0): ParaBuilder { flush(); kind = k; lvl = level; return ParaBuilder().also { pb = it } }
 
@@ -163,22 +180,21 @@ object BookParser {
                 }
                 val name = nameRe.find(t)?.groupValues?.get(1)?.lowercase() ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
+                // Сноска - блок с id, на который ведет noteref, или <aside epub:type="footnote">; конец - парный закрывающий тег.
+                if (!selfClosing && name in noteBlocks) {
+                    if (noteId != null) { if (name == noteTag) { if (!closing) noteDepth++ else if (noteDepth-- == 0) { flush(); noteId = null } } }
+                    else if (!closing) idRe.find(t)?.groupValues?.get(1)?.let { "$file#$it" }
+                        ?.takeIf { it in targets || name == "aside" && noteTypeRe.containsMatchIn(t) }
+                        ?.let { flush(); noteId = it; noteTag = name; noteDepth = 0 }
+                }
                 when (name) {
                     "p", "div", "li", "dt", "dd", "tr" -> if (closing) flush() else if (!selfClosing) start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
                     "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else start(ParaKind.TITLE, name[1] - '0')
                     "blockquote" -> { flush(); if (closing) quote = maxOf(0, quote - 1) else quote++ }
                     "br" -> pb?.text(" ")
-                    "aside" -> {
-                        flush()
-                        if (closing) { if (asides.isNotEmpty() && asides.removeAt(asides.size - 1)) noteId = null }
-                        else if (!selfClosing) {
-                            val note = noteId == null && noteTypeRe.containsMatchIn(t)
-                            val id = idRe.find(t)?.groupValues?.get(1)
-                            if (note && id != null) noteId = id
-                            asides += note && id != null
-                        }
-                    }
-                    "img" -> { flush(); if (noteId == null) paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0) }
+                    "aside" -> flush()
+                    // Картинка внутри абзаца с текстом пропускается (как в fb2), иначе абзац рвется и теряет курсив.
+                    "img" -> if (noteId == null && pb?.sb?.isEmpty() != false) paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0)
                     "em", "i", "strong", "b" -> {
                         val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
                         if (b != null) { if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name == "strong" || name == "b") Style.BOLD else Style.ITALIC, null) }
@@ -187,7 +203,7 @@ object BookParser {
                         val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
                         if (b != null) {
                             if (closing) b.close(name)
-                            else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) && '#' in it }?.substringAfter('#'))
+                            else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) }?.let { noteKey(file, it) })
                         }
                     }
                 }
