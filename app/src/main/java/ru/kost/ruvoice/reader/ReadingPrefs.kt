@@ -18,6 +18,8 @@ class ReadingPrefs(ctx: Context) {
     var redLineEm: Float get() = sp.getFloat("redLineEm", 1.5f); set(v) { sp.edit().putFloat("redLineEm", v).apply() }
     var justify: Boolean get() = sp.getBoolean("justify", true); set(v) { sp.edit().putBoolean("justify", v).apply() }
     var hyphenate: Boolean get() = sp.getBoolean("hyphenate", true); set(v) { sp.edit().putBoolean("hyphenate", v).apply() }
+    /** Не оставлять первую строку абзаца одну внизу страницы и последнюю одну вверху. */
+    var widows: Boolean get() = sp.getBoolean("widows", true); set(v) { sp.edit().putBoolean("widows", v).apply() }
     var night: Boolean get() = sp.getBoolean("night", false); set(v) { sp.edit().putBoolean("night", v).apply() }
 
     fun resolveTypeface(): Typeface = when (val t = typeface) {

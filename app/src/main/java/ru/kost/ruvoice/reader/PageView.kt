@@ -49,17 +49,19 @@ class PageView(ctx: Context) : View(ctx) {
     /**
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
      * новой ширине, а строки Page от старой): хозяин берет страницу заново через pageAt и присваивает сюда. До этого
-     * View рисует старую верстку. Присвоить ту же страницу заново можно, чтобы обновить номер в подписи.
+     * View рисует старую верстку. Присвоить ту же страницу заново можно, чтобы обновить номер в подписи: фокус TalkBack
+     * при этом остается где был.
      */
     var page: Page? = null
         set(v) {
+            val old = field; val oldLayout = chapterLayout
             field = v
             val b = book
             chapterLayout = if (v != null && b != null) b.layoutFor(v) else null
             contentDescription = v?.let { b?.number(it) }?.let { (n, t) ->
                 context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
             } ?: context.getString(R.string.reader_page)
-            refresh()
+            refresh(moveFocus = v != old || chapterLayout !== oldLayout)
         }
 
     /**
@@ -86,6 +88,8 @@ class PageView(ctx: Context) : View(ctx) {
     @VisibleForTesting internal var onDrawn: (() -> Unit)? = null
     /** Длительность последнего onDraw (замер в тесте). */
     @VisibleForTesting internal var drawNs = 0L
+    /** Сколько раз фокус TalkBack переносился на первый абзац (решение, даже если фокуса не было). */
+    @VisibleForTesting internal var focusMoves = 0
     @VisibleForTesting internal val wordPath = Path()
     private val sentencePath = Path()
     private var sentence: IntRange? = null
@@ -172,7 +176,7 @@ class PageView(ctx: Context) : View(ctx) {
         return out
     }
 
-    private fun refresh() {
+    private fun refresh(moveFocus: Boolean = true) {
         val c = chapterLayout
         val p = page
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
@@ -181,7 +185,8 @@ class PageView(ctx: Context) : View(ctx) {
         // фокус TalkBack был на узле старой страницы: переносим на первый абзац новой, иначе он висит на пустом id
         val focused = a11y.accessibilityFocusedVirtualViewId
         a11y.invalidateRoot()
-        if (focused != ExploreByTouchHelper.INVALID_ID) {
+        if (moveFocus) focusMoves++
+        if (moveFocus && focused != ExploreByTouchHelper.INVALID_ID) {
             val provider = a11y.getAccessibilityNodeProvider(this)
             if (nodes.isNotEmpty()) provider?.performAction(0, AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS, null)
             else provider?.performAction(focused, AccessibilityNodeInfoCompat.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
@@ -276,7 +281,8 @@ class PageView(ctx: Context) : View(ctx) {
             val l = c.layouts[s.para]
             l.paint.color = text; l.paint.linkColor = acc
             canvas.save()
-            canvas.clipRect(0f, s.top, width.toFloat(), s.bottom)
+            // при межстрочном < 1 выносные последней строки ниже s.bottom (запас на странице под них есть, см. pages)
+            canvas.clipRect(0f, s.top, width.toFloat(), max(s.bottom, s.origin + c.inkBottom(s.para, s.l1 - 1)))
             canvas.translate(textLeft.toFloat(), s.origin)
             l.draw(canvas)
             canvas.restore()

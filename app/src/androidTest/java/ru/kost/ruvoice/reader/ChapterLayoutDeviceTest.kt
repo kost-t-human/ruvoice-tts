@@ -89,6 +89,181 @@ class ChapterLayoutDeviceTest {
         assertTrue(x in p1.startOffset until p1.endOffset)
     }
 
+    /** Поворот туда и обратно 10 раз: страница ищется по якорю, якорь не меняется, страница не уезжает. После relayout
+     *  первой верстается глава якоря, даже если фокус ушел в соседнюю (заготовка следующей страницы). */
+    @Test fun rotateBackAndForthKeepsPage() {
+        val doc = book(3, 40)
+        val bp = pages(doc)
+        val x = doc.chapters[1].paras[30].start + 20
+        bp.anchor = x
+        val p0 = awaitPage(bp, bp.anchor)
+        val end = System.currentTimeMillis() + 15000
+        while (bp.laidOutChapters.size < 3 && System.currentTimeMillis() < end) Thread.sleep(20)
+        repeat(10) { i ->
+            for ((w, h) in listOf(900 to 600, 600 to 900)) {
+                var last = bp.pageAt(bp.anchor)!!
+                while (true) last = bp.next(last)?.takeIf { it.chapter == 1 } ?: break
+                bp.next(last)  // заготовка первой страницы главы 2: фокус уходит туда
+                bp.relayout(w, h)
+                var first = emptySet<Int>()
+                val e2 = System.currentTimeMillis() + 15000
+                while (first.isEmpty() && System.currentTimeMillis() < e2) { first = bp.laidOutChapters; Thread.sleep(2) }
+                assertTrue("круг $i ${w}x$h: первой сверстана $first, а не глава якоря", 1 in first)
+                val p = awaitPage(bp, bp.anchor)
+                assertEquals(x, bp.anchor)
+                assertTrue("круг $i ${w}x$h: $p без якоря", x in p.startOffset until p.endOffset)
+                if (h == 900) assertEquals(p0, p)
+            }
+        }
+        bp.close()
+    }
+
+    /** Размеры 12-64 sp, интервалы 0.9-2.0, поля (размер страницы): низ глифов последней строки страницы в пределах
+     *  высоты, заголовок не последней строкой страницы. */
+    @Test fun noLineCutAtEdge() {
+        var off = 0
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", List(40) { i ->
+            val k = if (i % 9 == 4) ParaKind.TITLE else ParaKind.TEXT
+            val t = if (k == ParaKind.TITLE) "Глава $i" else if (i % 7 == 6) "" else List(30 + i) { words[(it + i) % words.size] }.joinToString(" ")
+            Para(k, t, emptyList(), emptyList(), off).also { off += t.length + 1 }
+        })), emptyMap(), null)
+        val kinds = doc.chapters[0].paras.map { it.kind }
+        var checked = 0; var titleAtBottom = 0
+        val cut = ArrayList<String>()
+        for (sz in listOf(12f, 20f, 28f, 40f, 52f, 64f)) for (ls in listOf(0.9f, 1.0f, 1.15f, 1.5f, 2.0f)) {
+            prefs.fontSizeSp = sz; prefs.lineSpacing = ls
+            for ((w, h) in listOf(600 to 900, 560 to 857, 480 to 731)) {
+                val cl = ChapterLayout(0, doc, w, TextPaint(), prefs)
+                val pg = cl.pages(h)
+                for ((pi, p) in pg.withIndex()) {
+                    val s = p.span
+                    var y = 0; var origin = 0; var started = false
+                    for (i in s.firstPara..s.lastPara) {
+                        val l = cl.layouts[i]
+                        val l0 = if (i == s.firstPara) s.firstLine else 0
+                        val l1 = if (i == s.lastPara) s.endLine else l.lineCount
+                        if (l1 <= l0) continue
+                        if (started && l0 == 0) y += cl.gap
+                        origin = y - l.getLineTop(l0); y = origin + l.getLineBottom(l1 - 1); started = true
+                    }
+                    val l = cl.layouts[s.lastPara]
+                    // заголовок вместе с первой строкой следующего абзаца выше страницы: держать нечем, режется как влезло
+                    if (pi < pg.size - 1 && kinds[s.lastPara] == ParaKind.TITLE &&
+                        l.getLineBottom(l.lineCount - 1) + cl.gap + cl.layouts[s.lastPara + 1].getLineBottom(0) <= h) titleAtBottom++
+                    if (kinds[s.lastPara] != ParaKind.TEXT) continue
+                    val ink = origin + l.getLineBaseline(s.endLine - 1) + l.paint.fontMetricsInt.descent
+                    checked++
+                    if (ink > h) cut += "${sz}sp x$ls ${w}x$h стр.$pi: низ $ink > $h"
+                }
+            }
+        }
+        assertTrue(checked > 100)
+        assertTrue("обрезано ${cut.size}: ${cut.take(5)}", cut.isEmpty())
+        assertEquals("заголовок последней строкой страницы", 0, titleAtBottom)
+    }
+
+    @Test fun poemHangingIndentNoHyphens() {
+        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        prefs.hyphenate = true
+        // ширина 1000: слово целиком влезает в строку даже у заголовка, иначе оно рвется по буквам без всяких переносов
+        val long = List(8) { "неторопливо рассматривал достопримечательности" }.joinToString(" ")
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(
+            Para(ParaKind.POEM, long, emptyList(), emptyList(), 0),
+            Para(ParaKind.TITLE, long, emptyList(), emptyList(), long.length + 1),
+            Para(ParaKind.SUBTITLE, long, emptyList(), emptyList(), 2 * long.length + 2)))), emptyMap(), null)
+        val cl = ChapterLayout(0, doc, 1000, TextPaint(), prefs)
+        for (l in cl.layouts) {
+            assertTrue(l.lineCount > 2)
+            assertFalse("перенос внутри слова", (0 until l.lineCount - 1).any { val e = l.getLineEnd(it); long[e - 1] != ' ' && long[e] != ' ' })
+        }
+        val poem = cl.layouts[0]
+        val x0 = poem.getPrimaryHorizontal(poem.getLineStart(0)); val x1 = poem.getPrimaryHorizontal(poem.getLineStart(1))
+        assertTrue("нет висячего отступа: $x0 / $x1", x1 > x0)
+        assertEquals(x1, poem.getPrimaryHorizontal(poem.getLineStart(2)))
+    }
+
+    /** Замер: растягивает ли выравнивание по ширине неразрывный пробел. getPrimaryHorizontal выравнивания не видит,
+     *  поэтому строки рисуются в картинку и меряются пустые столбцы между словами (px). */
+    @Test fun nbspJustifyMeasure() {
+        val raw = "Он шел в лес и к реке, а потом у дома с ним снова говорил о том, что я давно знал, — и это было " +
+            "тяжело. Подпоручик Ржевский неторопливо рассматривал в окно достопримечательности и к вечеру устал, а утром " +
+            "снова пошел в город и к знакомым — они жили у реки с детьми и собакой, а я с ними."
+        val text = ParaStyles.nbsp(raw)
+        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+            textSize = ParaStyles.emPx(ctx, prefs); typeface = android.graphics.Typeface.SERIF; textLocale = java.util.Locale("ru")
+        }
+        fun layout(justify: Boolean) = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 600)
+            .setIncludePad(false).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY)
+            .setJustificationMode(if (justify) android.text.Layout.JUSTIFICATION_MODE_INTER_WORD else android.text.Layout.JUSTIFICATION_MODE_NONE)
+            .build()
+        val thr = (paint.measureText(" ") * 0.5f).toInt()
+        /** Пустые промежутки строки слева направо, с типом разделителя: ' ' или nbsp. null - не совпало число. */
+        fun gaps(l: android.text.StaticLayout, line: Int): List<Pair<Char, Int>>? {
+            val top = l.getLineTop(line); val h = l.getLineBottom(line) - top
+            val bmp = android.graphics.Bitmap.createBitmap(l.width, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp); c.translate(0f, -top.toFloat()); c.clipRect(0, top, l.width, top + h); l.draw(c)
+            val px = IntArray(l.width * h); bmp.getPixels(px, 0, l.width, 0, 0, l.width, h)
+            val ink = BooleanArray(l.width) { x -> (0 until h).any { y -> (px[y * l.width + x] ushr 24) > 40 } }
+            val out = ArrayList<Int>(); var run = 0
+            for (x in ink.indexOfFirst { it }..ink.indexOfLast { it }) if (!ink[x]) run++ else { if (run >= thr) out += run; run = 0 }
+            val seps = (l.getLineStart(line) until l.getLineEnd(line)).map { text[it] }.dropLastWhile { it == ' ' }.filter { it == ' ' || it == '\u00A0' }
+            return if (seps.size == out.size) seps.zip(out) else null
+        }
+        val j = layout(true); val n = layout(false)
+        val natural = (0 until n.lineCount).mapNotNull { gaps(n, it) }.flatten()
+        val natSp = natural.filter { it.first == ' ' }.map { it.second }; val natNb = natural.filter { it.first != ' ' }.map { it.second }
+        val sb = StringBuilder("без выравнивания: пробел ${natSp.average()} nbsp ${natNb.average()} | по ширине: ")
+        val ratios = ArrayList<Double>()
+        for (line in 0 until j.lineCount - 1) {
+            val g = gaps(j, line) ?: run { sb.append("стр$line не разобрана; "); null } ?: continue
+            val sp = g.filter { it.first == ' ' }.map { it.second }; val nb = g.filter { it.first != ' ' }.map { it.second }
+            if (nb.isNotEmpty() && sp.isNotEmpty()) ratios += nb.average() / sp.average()
+            sb.append("стр$line пробелы $sp nbsp $nb; ")
+        }
+        val msg = "nbsp/пробел в строке ср ${ratios.average()} ($ratios) | $sb"
+        android.util.Log.i("TypoMeasure", msg)
+        assertTrue(msg, ratios.isNotEmpty())
+    }
+
+    @Test fun nbspInLayoutText() {
+        prefs.justify = true
+        val t = "Шел в лес — и к дому"
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(
+            Para(ParaKind.TEXT, t, emptyList(), emptyList(), 0),
+            Para(ParaKind.POEM, t, emptyList(), emptyList(), t.length + 1)))), emptyMap(), null)
+        val cl = ChapterLayout(0, doc, 600, TextPaint(), prefs)
+        assertEquals("Шел в лес_— и к дому", cl.layouts[0].text.toString().replace('\u00A0', '_'))
+        assertEquals("Шел в_лес_— и_к_дому", cl.layouts[1].text.toString().replace('\u00A0', '_'))
+    }
+
+    /** Замер: верстка главы ~60 000 символов при разных setBreakStrategy (медиана 5 прогонов, вперемешку). */
+    @Test fun breakStrategyTiming() {
+        val words = "Подпоручик Ржевский неторопливо рассматривал в окно достопримечательности провинциального города, и размышлял о превратностях судьбы, а потом — к вечеру — пошел домой".split(" ")
+        var off = 0
+        val paras = List(190) { i ->
+            val t = List(30 + i % 25) { words[(it * 7 + i) % words.size] }.joinToString(" ")
+            Para(ParaKind.TEXT, t, emptyList(), emptyList(), off).also { off += t.length + 1 }
+        }
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", paras)), emptyMap(), null)
+        assertTrue("${doc.length}", doc.length in 50_000..70_000)
+        val names = mapOf(android.text.Layout.BREAK_STRATEGY_SIMPLE to "SIMPLE", android.text.Layout.BREAK_STRATEGY_BALANCED to "BALANCED",
+            android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY to "HIGH_QUALITY")
+        val ms = names.keys.associateWith { ArrayList<Long>() }
+        val pagesBy = HashMap<Int, Int>()
+        ChapterLayout(0, doc, 1000, TextPaint(), prefs)  // прогрев
+        repeat(5) {
+            for (s in names.keys) {
+                val t0 = System.nanoTime()
+                val cl = ChapterLayout(0, doc, 1000, TextPaint(), prefs, breakStrategy = s)
+                pagesBy[s] = cl.pages(1800).size
+                ms[s]!! += (System.nanoTime() - t0) / 1_000_000
+            }
+        }
+        val msg = names.entries.joinToString(" | ") { (s, n) -> "$n: median ${ms[s]!!.sorted()[2]} мс ${ms[s]} страниц ${pagesBy[s]}" } +
+            " | символов ${doc.length}"
+        android.util.Log.i("TypoMeasure", msg)
+    }
+
     @Test fun pageAtUnknownChapterReturnsNullThenReady() {
         val doc = book(30, 5)
         val ready = AtomicInteger()

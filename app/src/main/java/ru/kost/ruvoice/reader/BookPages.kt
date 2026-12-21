@@ -23,6 +23,10 @@ class BookPages(
     @Volatile private var height = height
     @Volatile private var generation = 0
     @Volatile private var focus = 0
+    /** Якорь позиции чтения (сквозное смещение): его меняет хозяин листанием и голосом, не перевесткой. После relayout
+     *  (поворот, шрифт) страница берется через pageAt(anchor), а не от startOffset старой страницы: иначе при повороте
+     *  туда и обратно позиция ползет к началу. */
+    @Volatile var anchor = 0
     @Volatile var playing = false
         set(v) { field = v; pump() }
     @Volatile var screenOn = true
@@ -163,7 +167,8 @@ class BookPages(
 
     fun relayout(width: Int, height: Int) {
         this.width = width; this.height = height
-        synchronized(layoutsBy) { generation++; pagesBy.clear(); layoutsBy.clear() }
+        // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы
+        synchronized(layoutsBy) { generation++; pagesBy.clear(); layoutsBy.clear(); focus = chapterOf(anchor) }
         pump()
     }
 }

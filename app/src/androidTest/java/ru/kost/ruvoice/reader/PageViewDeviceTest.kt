@@ -157,6 +157,20 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Подпись уточнилась (та же страница присвоена заново, в том числе равной копией): фокус TalkBack остается на
+     *  абзаце. Перенос на первый абзац только при смене страницы. */
+    @Test fun samePageReassignKeepsFocus() {
+        withView(book(ParaKind.TEXT to List(30) { long }.joinToString(" "))) { pv, bp ->
+            val p = main { pv.page }!!
+            val n0 = main { pv.focusMoves }
+            main { pv.page = p; pv.page = p.copy() }
+            assertEquals(n0, main { pv.focusMoves })
+            val p2 = main { bp.next(p) }!!
+            main { pv.page = p2 }
+            assertEquals(n0 + 1, main { pv.focusMoves })
+        }
+    }
+
     @Test fun scrollActionsTurnPages() {
         withView(book(ParaKind.TEXT to "Первый абзац.", ParaKind.TEXT to "Второй.")) { pv, _ ->
             val host = node(pv, AccessibilityNodeProvider.HOST_VIEW_ID)
