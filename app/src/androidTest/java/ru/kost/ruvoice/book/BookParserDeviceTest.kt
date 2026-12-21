@@ -20,5 +20,14 @@ class BookParserDeviceTest {
         Log.i("BookParserDeviceTest", "file=${f.name} bytes=${bytes.size} length=${doc.length} chapters=${doc.chapters.size} ms=$ms fullDecodeMs=$decodeMs")
         assertTrue("разбор $ms мс", ms < 3000)
         assertTrue("глав ${doc.chapters.size}", doc.chapters.size > 1)
+
+        val cf = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "books/test-${f.name}.bin")
+        val w0 = System.nanoTime(); BookCache.write(doc, cf); val writeMs = (System.nanoTime() - w0) / 1_000_000
+        val r0 = System.nanoTime(); val back = BookCache.read(cf); val readMs = (System.nanoTime() - r0) / 1_000_000
+        Log.i("BookParserDeviceTest", "cache bytes=${cf.length()} writeMs=$writeMs readMs=$readMs")
+        val same = back == doc
+        cf.delete()
+        assertTrue("кэш не равен разбору", same)
+        assertTrue("чтение из кэша $readMs мс", readMs < 800)
     }
 }
