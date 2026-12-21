@@ -45,6 +45,13 @@ class PlayerPrefs(ctx: Context) {
     var motionThreshold: Float
         get() = p.getFloat("motionThreshold", 0.75f)
         set(v) { p.edit().putFloat("motionThreshold", v).apply() }
+    /** 0 = одно событие выше порога (как AlReaderX), 1 = окно 500 мс (как Voice, датчик после предупреждения). */
+    var motionMode: Int
+        get() = p.getInt("motionMode", 0)
+        set(v) { p.edit().putInt("motionMode", v).apply() }
+    var motionVibrate: Boolean
+        get() = p.getBoolean("motionVibrate", true)
+        set(v) { p.edit().putBoolean("motionVibrate", v).apply() }
     var resumeFromAsleep: Boolean
         get() = p.getBoolean("resumeFromAsleep", true)
         set(v) { p.edit().putBoolean("resumeFromAsleep", v).apply() }
