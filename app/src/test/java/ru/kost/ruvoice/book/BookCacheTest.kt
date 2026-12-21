@@ -77,4 +77,11 @@ class BookCacheTest {
         assertEquals(k, BookCache.key("u", 1, 2))
         assertNotEquals(k, BookCache.key("v", 1, 2)); assertNotEquals(k, BookCache.key("u", 3, 2)); assertNotEquals(k, BookCache.key("u", 1, 3))
     }
+
+    @Test fun imagesSurviveCache() {
+        val f = tmp.newFile(); val d = doc().copy(images = mapOf(9 to ImageRef("#i1", "Рис"), 20 to ImageRef("OEBPS/a.png", "Он сказал: \"да\"\nи ушел \uD83D\uDE00")))
+        BookCache.write(d, f)
+        assertEquals(d.images, BookCache.read(f)!!.images)
+        assertNotEquals(d, d.copy(images = emptyMap()))
+    }
 }

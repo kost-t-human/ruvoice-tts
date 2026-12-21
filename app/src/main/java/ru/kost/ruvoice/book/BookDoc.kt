@@ -6,12 +6,26 @@ data class StyleSpan(val start: Int, val end: Int, val style: Style)
 /** at: смещение в тексте абзаца сразу после метки. */
 data class NoteRef(val at: Int, val id: String, val label: String)
 data class Para(val kind: ParaKind, val text: String, val styles: List<StyleSpan>, val notes: List<NoteRef>, val start: Int)
+/** Ссылка на картинку: fb2 - "#id" бинарника, epub - путь файла в архиве (как ключи сносок). key == "" - картинки нет. alt как в книге. */
+data class ImageRef(val key: String, val alt: String) {
+    /** alt для озвучки и подписи: пусто, если это имя файла ("image4.jpg", "cover.jpeg") или "img_12". */
+    fun spokenAlt(): String {
+        val a = alt.trim()
+        return if (' ' !in a && (fileAltRe.matches(a) || stubAltRe.matches(a))) "" else a
+    }
+    private companion object {
+        val fileAltRe = Regex(".+\\.(jpe?g|png|gif|webp|svg|bmp)", RegexOption.IGNORE_CASE)
+        val stubAltRe = Regex("(image|img|picture|pic|cover|fig)[_-]?\\d*", RegexOption.IGNORE_CASE)
+    }
+}
 data class Chapter(val title: String, val paras: List<Para>) { val start: Int get() = paras.firstOrNull()?.start ?: 0 }
 
 data class BookDoc(
     val title: String, val author: String, val lang: String,
     val chapters: List<Chapter>, val notes: Map<String, List<Para>>,
     val cover: ByteArray?,
+    /** Картинки IMAGE-абзацев по Para.start. */
+    val images: Map<Int, ImageRef> = emptyMap(),
 ) {
     /** Сквозная длина: сумма (text.length + 1) по всем абзацам глав. */
     val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
@@ -31,6 +45,6 @@ data class BookDoc(
     }
 
     override fun equals(other: Any?) = other is BookDoc && title == other.title && author == other.author && lang == other.lang &&
-        chapters == other.chapters && notes == other.notes && (cover contentEquals other.cover)
-    override fun hashCode() = listOf(title, author, lang, chapters, notes, cover?.contentHashCode()).hashCode()
+        chapters == other.chapters && notes == other.notes && images == other.images && (cover contentEquals other.cover)
+    override fun hashCode() = listOf(title, author, lang, chapters, notes, images, cover?.contentHashCode()).hashCode()
 }
