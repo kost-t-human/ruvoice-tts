@@ -1,6 +1,12 @@
 package ru.kost.ruvoice.book
 
-enum class ParaKind { TEXT, TITLE, SUBTITLE, EPIGRAPH, POEM, CITE, AUTHOR, IMAGE }
+/** SCENE - смена сцены (линия, строка из звездочек): текст пустой, голос молчит, страница показывает "* * *".
+ *  Новые виды только в конец: BookCache хранит порядковый номер. */
+enum class ParaKind {
+    TEXT, TITLE, SUBTITLE, EPIGRAPH, POEM, CITE, AUTHOR, IMAGE, SCENE;
+    /** В модели текста нет, на странице вместо него картинка, заглушка или "* * *": весь абзац - одно место, para.start. */
+    val stub: Boolean get() = this == IMAGE || this == SCENE
+}
 enum class Style { ITALIC, BOLD }
 data class StyleSpan(val start: Int, val end: Int, val style: Style)
 /** at: смещение в тексте абзаца сразу после метки. */
@@ -18,7 +24,11 @@ data class ImageRef(val key: String, val alt: String) {
         val stubAltRe = Regex("(image|img|picture|pic|cover|fig)[_-]?\\d*", RegexOption.IGNORE_CASE)
     }
 }
-data class Chapter(val title: String, val paras: List<Para>) { val start: Int get() = paras.firstOrNull()?.start ?: 0 }
+/** level - вложенность в оглавлении с нуля. part - продолжение длинной главы, разрезанной по MAX_CHAPTER для верстки:
+ *  название то же, что у первого куска, в оглавлении, "до конца главы" и переходах по главам не участвует. */
+data class Chapter(val title: String, val paras: List<Para>, val level: Int = 0, val part: Boolean = false) {
+    val start: Int get() = paras.firstOrNull()?.start ?: 0
+}
 
 data class BookDoc(
     val title: String, val author: String, val lang: String,
@@ -31,6 +41,14 @@ data class BookDoc(
     val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
 
     private val index: List<Pair<Int, Int>> by lazy { chapters.flatMapIndexed { ci, c -> c.paras.indices.map { ci to it } } }
+
+    /** Главы для человека: без кусков длинных глав. Продолжение читается сразу за своей главой, переход между ними не виден. */
+    val toc: List<Chapter> by lazy { chapters.filter { !it.part } }
+    private val starts: List<Int> by lazy { toc.filter { it.paras.isNotEmpty() }.map { it.start } }
+    /** Начало главы, в которой [offset]. */
+    fun chapterStart(offset: Int): Int = starts.lastOrNull { it <= offset } ?: 0
+    /** Начало следующей главы, оно же конец текущей; null - глава последняя. */
+    fun nextChapterStart(offset: Int): Int? = starts.firstOrNull { it > offset }
 
     /** (глава, абзац) по сквозному смещению: последний абзац с start <= offset. */
     fun paraAt(offset: Int): Pair<Int, Int> {

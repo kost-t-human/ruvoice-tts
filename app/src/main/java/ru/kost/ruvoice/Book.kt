@@ -43,13 +43,13 @@ object Book {
         }
     }
 
-    /** Файлы архива с расширением xhtml/html/htm/fb2/opf в порядке архива. */
+    /** Файлы архива с расширением xhtml/html/htm/fb2/opf/ncx в порядке архива. */
     internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
         val files = LinkedHashMap<String, ByteArray>()
         generateSequence { zip.nextEntry }.forEach { e ->
             val name = e.name.trimEnd('\u0000')   // старые упаковщики пишут NUL в конце имени
             val ext = name.lowercase().substringAfterLast('.')
-            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[name] = zip.readBytes()
+            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf", "ncx")) files[name] = zip.readBytes()
         }
         files
     }

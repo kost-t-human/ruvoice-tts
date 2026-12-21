@@ -25,6 +25,7 @@ import ru.kost.ruvoice.SynthRequest
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -129,10 +130,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         starts.getOrPut(i) { Sentences.starts(paras[i].text, rules, layer).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
     }
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
-    private fun nextSentence(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: paras.getOrNull(i + 1)?.start ?: s }
+    private fun nextSentence(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
+    /** Смена сцены беззвучна: шаг назад на нее вернул бы к тому же предложению. */
+    private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE
     private fun prevSentence(s: Int): Int {
         val i = paraIndex(s); val a = startsOf(i)
-        return a.lastOrNull { it < s } ?: if (i > 0) startsOf(i - 1).last() else s
+        return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s
     }
     private fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
 

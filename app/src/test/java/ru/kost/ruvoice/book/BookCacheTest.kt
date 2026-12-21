@@ -15,7 +15,7 @@ class BookCacheTest {
         listOf(Chapter("Г1", listOf(
             Para(ParaKind.TEXT, text, listOf(StyleSpan(0, 3, Style.ITALIC), StyleSpan(4, 6, Style.BOLD)), listOf(NoteRef(8, "n1", "[1]")), 0),
             Para(ParaKind.IMAGE, "", emptyList(), emptyList(), text.length + 1))),
-            Chapter("Г2", listOf(Para(ParaKind.POEM, "стих", emptyList(), emptyList(), text.length + 2)))),
+            Chapter("Г2", listOf(Para(ParaKind.POEM, "стих", emptyList(), emptyList(), text.length + 2)), level = 2, part = true)),
         mapOf("n1" to listOf(Para(ParaKind.TEXT, "Сноска.", emptyList(), emptyList(), 0))),
         byteArrayOf(1, 2, 3, -1),
     )

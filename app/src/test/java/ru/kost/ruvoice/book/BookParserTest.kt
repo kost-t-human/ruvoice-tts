@@ -97,7 +97,8 @@ class BookParserTest {
     @Test fun longChapterSplit() {
         val p = "а".repeat(500)
         val doc = parse(fb2("<body><section><title><p>Глава</p></title>" + "<p>$p</p>".repeat(299) + "</section></body>"))
-        assertEquals(listOf("Глава", "Глава (2)", "Глава (3)"), doc.chapters.map { it.title })
+        assertEquals(listOf("Глава", "Глава", "Глава"), doc.chapters.map { it.title })
+        assertEquals(listOf(false, true, true), doc.chapters.map { it.part })
         assertTrue(doc.chapters.all { c -> c.paras.sumOf { it.text.length } <= 60_000 })
         assertEquals(300, doc.chapters.sumOf { it.paras.size })
         val all = doc.chapters.flatMap { it.paras }
@@ -211,7 +212,7 @@ class BookParserTest {
 
     @Test fun fb2Table() {
         val doc = parse(fb2("<body><section><p>До.</p><table><tr><th>Имя</th><th>Год</th></tr><tr><td>Петр</td><td>1700</td></tr></table><p>После.</p></section></body>"))
-        assertEquals(listOf("До.", "Имя", "Год", "Петр", "1700", "После."), doc.chapters.single().paras.map { it.text })
+        assertEquals(listOf("До.", "Имя, Год", "Петр, 1700", "После."), doc.chapters.single().paras.map { it.text })
     }
 
     @Test fun epubInDesignFootnotes() {

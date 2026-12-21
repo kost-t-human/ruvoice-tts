@@ -118,6 +118,22 @@ class SpeechLoopDeviceTest {
         if (ref == null) ref = s
     }
 
+    /** Смена сцены молчит, и шаг по предложениям ее не замечает: назад - конец прошлого абзаца, а не то же предложение. */
+    @Test fun sceneBreakSkipped() {
+        val a = "Собака лаяла. Стемнело."; val b = "Утром пришел сосед."
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0),
+            Para(ParaKind.SCENE, "", emptyList(), emptyList(), a.length + 1), Para(ParaKind.TEXT, b, emptyList(), emptyList(), a.length + 2)))), emptyMap(), null)
+        val last = sentences(d, 0).last(); val next = a.length + 2
+        val l = loop(d, Rec())
+        l.play(next); l.pause()
+        l.skipSentences(-1); assertEquals(last, l.heardOffset)
+        l.skipSentences(1); assertEquals(next, l.heardOffset)
+        l.stop()
+        val r = Rec(); loop(d, r).play(0); r.await()
+        assertTrue("второй абзац не прозвучал: ${r.starts()}", r.starts().contains(next))
+        assertFalse("слово на смене сцены", r.starts().contains(a.length + 1))
+    }
+
     @Test fun underrunWaitsAndResumes() {
         val want = reference()
         for (delay in listOf(0f, 1.2f)) {   // 1.2: синтез медленнее звука, недоборы на каждом куске

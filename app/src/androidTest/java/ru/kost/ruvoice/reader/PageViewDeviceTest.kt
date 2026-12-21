@@ -234,6 +234,21 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Смена сцены: на странице "* * *", для чтеца узла нет, касание дает ее место, соседние абзацы не сдвинуты. */
+    @Test fun sceneBreakShownAndSilent() {
+        val doc = book(ParaKind.TEXT to "Текст до.", ParaKind.SCENE to "", ParaKind.TEXT to "Текст после.")
+        val ps = doc.chapters[0].paras
+        withView(doc) { pv, _ ->
+            val cl = main { pv.chapterLayout }!!
+            assertEquals("* * *", cl.layouts[1].text.toString())
+            assertEquals(ps[1].start to 0, cl.modelOffset(1, 3) to cl.layoutOffset(1, ps[2].start))
+            assertEquals(listOf("Текст до.", "Текст после."), (0 until node(pv, AccessibilityNodeProvider.HOST_VIEW_ID).childCount).map { node(pv, it).text.toString() })
+            val before = bounds(pv, 0); val after = bounds(pv, 1)
+            assertEquals(ps[1].start, main { pv.offsetAt(before.exactCenterX(), (before.bottom + after.top) / 2f) })
+            assertEquals(ps[2].start, main { pv.offsetAt(pv.textLeft + 1f, after.top + 2f) })
+        }
+    }
+
     private val saga = List(3) { List(30) { long }.joinToString(" ") }
 
     private fun draw(pv: PageView): android.graphics.Bitmap = main {

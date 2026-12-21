@@ -71,7 +71,7 @@ class ChapterLayout(
             val para = ch.paras[i]
             // пустая строка сразу после заголовка держится с ним, иначе внизу остался бы заголовок с пустой строкой
             keep = para.kind == ParaKind.TITLE || para.kind == ParaKind.SUBTITLE ||
-                (keep && para.text.isEmpty() && para.kind != ParaKind.IMAGE)
+                (keep && para.text.isEmpty() && !para.kind.stub)
             ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
         }
     }
@@ -86,16 +86,16 @@ class ChapterLayout(
     fun lineTop(para: Int, line: Int): Int = if (boxes[para] != null) 0 else layouts[para].getLineTop(line)
     fun lineBottom(para: Int, line: Int): Int = boxes[para]?.let { it.h + 2 * imagePad } ?: layouts[para].getLineBottom(line)
 
-    /** Смещение в layout абзаца -> сквозное смещение. У IMAGE весь абзац отображается на para.start. */
+    /** Смещение в layout абзаца -> сквозное смещение. У IMAGE и SCENE весь абзац отображается на para.start. */
     fun modelOffset(para: Int, layoutOffset: Int): Int {
         val p = ch.paras[para]
-        return if (p.kind == ParaKind.IMAGE) p.start else p.start + layoutOffset
+        return if (p.kind.stub) p.start else p.start + layoutOffset
     }
 
-    /** Обратное отображение для IMAGE: любое смещение внутри абзаца -> 0 в layout. */
+    /** Обратное отображение для IMAGE и SCENE: любое смещение внутри абзаца -> 0 в layout. */
     fun layoutOffset(para: Int, offset: Int): Int {
         val p = ch.paras[para]
-        return if (p.kind == ParaKind.IMAGE) 0 else (offset - p.start).coerceIn(0, p.text.length)
+        return if (p.kind.stub) 0 else (offset - p.start).coerceIn(0, p.text.length)
     }
 
     /** Низ глифов строки (px от верха layout абзаца). При межстрочном меньше 1 нижние выносные (у, р, д) уходят ниже
