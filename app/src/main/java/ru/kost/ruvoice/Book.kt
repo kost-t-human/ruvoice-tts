@@ -44,16 +44,18 @@ object Book {
     }
 
     /** Файлы архива с расширением xhtml/html/htm/fb2/opf в порядке архива. */
-    internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> {
+    internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
         val files = LinkedHashMap<String, ByteArray>()
-        ZipInputStream(bytes.inputStream()).use { zip ->
-            generateSequence { zip.nextEntry }.forEach { e ->
-                val ext = e.name.lowercase().substringAfterLast('.')
-                if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
-            }
+        generateSequence { zip.nextEntry }.forEach { e ->
+            val ext = e.name.lowercase().substringAfterLast('.')
+            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
         }
-        return files
+        files
     }
+
+    /** Имена в старых fb2.zip бывают в CP866 без флага UTF-8: ZipInputStream на них бросает IllegalArgumentException. */
+    internal inline fun <T> readZip(bytes: ByteArray, f: (ZipInputStream) -> T): T =
+        try { ZipInputStream(bytes.inputStream()).use(f) } catch (e: IllegalArgumentException) { ZipInputStream(bytes.inputStream(), charset("CP866")).use(f) }
 
     /** Имена файлов архива в порядке spine первого .opf; null — opf нет или spine пуст. */
     internal fun spine(files: Map<String, ByteArray>): List<String>? {
