@@ -47,8 +47,9 @@ object Book {
     internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
         val files = LinkedHashMap<String, ByteArray>()
         generateSequence { zip.nextEntry }.forEach { e ->
-            val ext = e.name.lowercase().substringAfterLast('.')
-            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[e.name] = zip.readBytes()
+            val name = e.name.trimEnd('\u0000')   // старые упаковщики пишут NUL в конце имени
+            val ext = name.lowercase().substringAfterLast('.')
+            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[name] = zip.readBytes()
         }
         files
     }

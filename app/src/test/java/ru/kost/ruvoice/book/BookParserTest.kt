@@ -252,7 +252,8 @@ class BookParserTest {
     @Test fun zipCp866Names() {
         val f = fb2("<body><section><p>Текст.</p></section></body>")
         val bo = ByteArrayOutputStream()
-        ZipOutputStream(bo, charset("CP866")).use { z -> z.putNextEntry(ZipEntry("Французская волчица.fb2")); z.write(f.toByteArray()); z.closeEntry() }
+        // как у Дрюона из библиотеки: имя в CP866 и NUL в конце
+        ZipOutputStream(bo, charset("CP866")).use { z -> z.putNextEntry(ZipEntry("Французская волчица.fb2\u0000")); z.write(f.toByteArray()); z.closeEntry() }
         assertEquals("Текст.", BookParser.parse(bo.toByteArray(), "a.fb2.zip").chapters.single().paras.single().text)
         assertTrue("Текст." in ru.kost.ruvoice.Book.text(bo.toByteArray()))
     }
