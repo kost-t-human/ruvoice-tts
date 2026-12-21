@@ -18,7 +18,7 @@ object BookCache {
     /** Пишет во временный файл и переименовывает: оборванная запись не оставляет битый кэш. */
     fun write(doc: BookDoc, f: File, parserVersion: Int = BookParser.VERSION) {
         f.parentFile?.mkdirs()
-        val tmp = File(f.path + ".tmp")
+        val tmp = File.createTempFile(f.name, ".tmp", f.parentFile) // своя времянка: параллельные записи не мешают друг другу
         try {
             writeTo(doc, tmp, parserVersion)
             if (!tmp.renameTo(f)) throw java.io.IOException("rename ${tmp.path}")
