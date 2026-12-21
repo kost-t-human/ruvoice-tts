@@ -233,6 +233,7 @@ class PageView(ctx: Context) : View(ctx) {
         val (a, b) = c.lineRange(s)
         val para = c.paras[s.para]
         if (para.kind == ParaKind.SCENE) return emptyList()  // "* * *" чтец прочел бы как "звездочка звездочка"
+        if (c.ref(s.para)?.decorative == true) return emptyList()   // украшение и на странице молчит
         val alt = c.ref(s.para)?.spokenAlt().orEmpty()
         val text = if (para.kind == ParaKind.IMAGE) (if (alt.isEmpty()) context.getString(R.string.book_illustration) else context.getString(R.string.reader_image_alt, alt))
             else l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ

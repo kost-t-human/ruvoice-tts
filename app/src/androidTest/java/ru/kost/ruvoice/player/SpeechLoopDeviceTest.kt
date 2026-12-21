@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.restorePrefs
@@ -118,12 +119,13 @@ class SpeechLoopDeviceTest {
         if (ref == null) ref = s
     }
 
-    /** Смена сцены молчит, и шаг по предложениям ее не замечает: назад - конец прошлого абзаца, а не то же предложение. */
+    /** Смена сцены и картинка-украшение молчат, и шаг по предложениям их не замечает: назад - конец прошлого абзаца, а не то же предложение. */
     @Test fun sceneBreakSkipped() {
         val a = "Собака лаяла. Стемнело."; val b = "Утром пришел сосед."
         val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0),
-            Para(ParaKind.SCENE, "", emptyList(), emptyList(), a.length + 1), Para(ParaKind.TEXT, b, emptyList(), emptyList(), a.length + 2)))), emptyMap(), null)
-        val last = sentences(d, 0).last(); val next = a.length + 2
+            Para(ParaKind.SCENE, "", emptyList(), emptyList(), a.length + 1), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), a.length + 2),
+            Para(ParaKind.TEXT, b, emptyList(), emptyList(), a.length + 3)))), emptyMap(), null, mapOf(a.length + 2 to ImageRef("#u", "", decorative = true)))
+        val last = sentences(d, 0).last(); val next = a.length + 3
         val l = loop(d, Rec())
         l.play(next); l.pause()
         l.skipSentences(-1); assertEquals(last, l.heardOffset)
@@ -131,7 +133,7 @@ class SpeechLoopDeviceTest {
         l.stop()
         val r = Rec(); loop(d, r).play(0); r.await()
         assertTrue("второй абзац не прозвучал: ${r.starts()}", r.starts().contains(next))
-        assertFalse("слово на смене сцены", r.starts().contains(a.length + 1))
+        assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
     }
 
     @Test fun underrunWaitsAndResumes() {

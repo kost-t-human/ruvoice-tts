@@ -10,7 +10,7 @@ import java.security.MessageDigest
 
 /** Разобранная книга на диске. Файл cacheDir/books/<key>.bin; другая версия формата или битый файл дают null. */
 object BookCache {
-    private const val VERSION = 3
+    private const val VERSION = 4
 
     fun key(uri: String, size: Long, modified: Long): String =
         MessageDigest.getInstance("SHA-1").digest("$uri|$size|$modified".toByteArray()).joinToString("") { "%02x".format(it) }
@@ -40,7 +40,7 @@ object BookCache {
             for ((id, ps) in doc.notes) { str(id); o.writeInt(ps.size); for (p in ps) para(p) }
             val cv = doc.cover
             if (cv == null) o.writeInt(-1) else { o.writeInt(cv.size); o.write(cv) }
-            o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt) }
+            o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt); o.writeBoolean(r.decorative) }
         }
     }
 
@@ -68,7 +68,7 @@ object BookCache {
             val cl = i.readInt()
             val cover = if (cl < 0) null else ByteArray(cl.also { if (it > limit) throw EOFException() }).also { i.readFully(it) }
             val images = LinkedHashMap<Int, ImageRef>()
-            repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str()) }
+            repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str(), i.readBoolean()) }
             BookDoc(title, author, lang, chapters, notes, cover, images)
         }
     } catch (e: Exception) { null }

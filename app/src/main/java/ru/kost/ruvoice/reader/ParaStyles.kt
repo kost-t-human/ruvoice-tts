@@ -28,9 +28,9 @@ object ParaStyles {
     fun emPx(ctx: Context, prefs: ReadingPrefs) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.effFontSizeSp, ctx.resources.displayMetrics)
 
-    /** Текст абзаца в layout: у IMAGE это строка "Иллюстрация", у SCENE "* * *" (в модели текст пустой). */
-    fun layoutText(ctx: Context, p: Para): String = when (p.kind) {
-        ParaKind.IMAGE -> ctx.getString(R.string.book_illustration)
+    /** Текст абзаца в layout: у IMAGE это строка "Иллюстрация" или "Иллюстрация: [alt]", у SCENE "* * *" (в модели текст пустой). */
+    fun layoutText(ctx: Context, p: Para, alt: String = ""): String = when (p.kind) {
+        ParaKind.IMAGE -> if (alt.isEmpty()) ctx.getString(R.string.book_illustration) else ctx.getString(R.string.reader_image_alt, alt)
         ParaKind.SCENE -> "* * *"
         else -> p.text
     }
@@ -53,9 +53,9 @@ object ParaStyles {
     }
 
     /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. */
-    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0): CharSequence {
+    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, alt: String = ""): CharSequence {
         val justified = prefs.justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
-        val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p) else nbsp(p.text, oneLetter = !justified))
+        val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(p.text, oneLetter = !justified))
         val n = s.length
         if (n == 0) return s
         val em = emPx(ctx, prefs)

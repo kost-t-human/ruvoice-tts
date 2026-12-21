@@ -4,25 +4,30 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 6
+    const val VERSION = 7
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
     fun parse(bytes: ByteArray, fileName: String): BookDoc {
         val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
         if (isZip) {
-            val files = Book.zipEntries(bytes)
-            if (files.keys.any { it.lowercase().endsWith(".opf") }) return epub(files, bytes)
+            // Прочие файлы архива: имя -> размер, если это картинка. Тем же проходом, что и главы.
+            val beside = HashMap<String, Pair<Int, Int>?>()
+            val files = Book.zipEntries(bytes) { n, z -> beside[Book.normalize(n)] = ImageHead.size(z.head(ImageHead.LIMIT)) }
+            if (files.keys.any { it.lowercase().endsWith(".opf") }) return epub(files, bytes, beside)
             val fb = files.entries.firstOrNull { it.key.lowercase().endsWith(".fb2") }?.value ?: throw IllegalArgumentException("В архиве нет ни epub, ни fb2")
-            return fb2Bytes(fb)
+            return fb2Bytes(fb, beside)
         }
         return if ("<FictionBook" in String(bytes, 0, minOf(bytes.size, 2000), Charsets.ISO_8859_1)) fb2Bytes(bytes) else txt(Book.decode(bytes), fileName)
     }
 
     /** <binary> (base64 картинок, у книги до 90 % размера) не декодируем и не токенизируем: вырезаем из байтов, обложку берем отдельно. */
-    private fun fb2Bytes(b: ByteArray): BookDoc {
+    private fun fb2Bytes(b: ByteArray, beside: Map<String, Pair<Int, Int>?> = emptyMap()): BookDoc {
         val keep = java.io.ByteArrayOutputStream(b.size); val bins = fb2Binaries(b, keep)
-        return fb2(Book.decode(keep.toByteArray())) { id -> bins[id]?.let { base64(b, it.first, it.last + 1) } }
+        fun head(r: IntRange, n: Int) = base64(b, r.first, minOf(r.last + 1, r.first + n))?.let(ImageHead::size)
+        return fb2(Book.decode(keep.toByteArray())) { cover -> Pics(bins.keys.map { "#$it" } + beside.keys,
+            { k -> if (k[0] != '#') beside[k] else bins[k.drop(1)]?.let { head(it, 4000) ?: head(it, ImageHead.LIMIT * 4 / 3) } },
+            { k -> bins[k.drop(1)]?.let { base64(b, it.first, it.last + 1) } }, cover) }
     }
 
     /** Диапазоны base64 всех <binary> по id; если дан keep, в него пишутся байты файла без бинарников. */
@@ -65,7 +70,7 @@ object BookParser {
             else cur += splitPara(if (i in heads) ParaKind.TITLE else ParaKind.TEXT, l, emptyList(), emptyList())
         }
         if (cur.isNotEmpty() || chapters.isEmpty()) chapters += Chapter(name, cur)
-        return assemble(title, "", "ru", chapters, emptyMap(), null)
+        return assemble(title, "", "ru", chapters, emptyMap())
     }
 
     /** Номера строк-заголовков; меньше двух - глав нет. */
@@ -196,10 +201,48 @@ object BookParser {
         return parts.mapIndexed { i, ps -> c.copy(paras = ps, part = i > 0) }
     }
 
-    private fun assemble(title: String, author: String, lang: String, chapters: List<Chapter>, notes: Map<String, List<Para>>, cover: ByteArray?, refs: List<ImageRef> = emptyList()): BookDoc {
+    /** Картинки книги: ключи, размер по заголовку файла, байты, ключ обложки. */
+    private class Pics(names: Collection<String>, val size: (String) -> Pair<Int, Int>?, val bytes: (String) -> ByteArray?, cover: String?) {
+        private val names = names.toHashSet(); private val lower by lazy { names.associateBy { it.lowercase() } }
+        /** Ключ, под которым картинка лежит: регистр в ссылке бывает другим, а у fb2 - файл рядом в архиве. */
+        fun key(k: String): String = if (k in names || k.isEmpty() || k.startsWith("data:")) k
+            else k.lowercase().let { lower[it] ?: lower[it.removePrefix("#")] } ?: k
+        val cover = cover?.let(::key)
+    }
+
+    private fun words(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Что из картинок не звучит: украшения (мельче 48 px, частый повтор одного файла), обложка в начале текста, alt, который
+     *  повторяет подпись рядом. Второе значение - ключ обложки, найденной в тексте, если своей у книги нет. */
+    private fun silence(paras: List<Para>, refs: List<ImageRef>, pics: Pics, needCover: Boolean): Pair<List<ImageRef>, String?> {
+        val keyed = refs.map { r -> pics.key(r.key).let { if (it == r.key) r else r.copy(key = it) } }
+        val count = keyed.groupingBy { it.key }.eachCount(); val sizes = HashMap<String, Pair<Int, Int>?>()
+        val out = ArrayList<ImageRef>(); var ri = 0; var front = true; var found: String? = null   // front - до текста книги
+        for ((i, p) in paras.withIndex()) {
+            if (p.kind == ParaKind.TEXT) front = false
+            if (p.kind != ParaKind.IMAGE) continue
+            var r = keyed[ri++]
+            if (r.alt.isNotEmpty()) {
+                val near = listOfNotNull((i + 1 until paras.size).firstOrNull { paras[it].kind != ParaKind.IMAGE }, (i - 1 downTo 0).firstOrNull { paras[it].kind != ParaKind.IMAGE })
+                if (words(r.alt).let { w -> w.isNotEmpty() && near.any { words(paras[it].text) == w } }) r = r.copy(alt = "")
+            }
+            if (r.key.isNotEmpty()) {
+                val size = sizes.getOrPut(r.key) { pics.size(r.key) }; val n = count.getValue(r.key); val mute = r.spokenAlt().isEmpty()
+                val ornament = size != null && size.first < 48 && size.second < 48 && mute || n > 5 && (mute || size != null && size.second < 120)
+                if (ornament || front && r.key == pics.cover && mute) r = r.copy(decorative = true)
+                if (needCover && front && found == null && !r.decorative && size != null && minOf(size.first, size.second) >= 250) found = r.key
+            }
+            out += r
+        }
+        return out to found
+    }
+
+    private fun assemble(title: String, author: String, lang: String, chapters: List<Chapter>, notes: Map<String, List<Para>>, refs: List<ImageRef> = emptyList(), pics: Pics? = null): BookDoc {
+        val own = pics?.cover?.let(pics.bytes)
+        val (shown, found) = if (pics == null || refs.isEmpty()) refs to null else silence(chapters.flatMap { it.paras }, refs, pics, own == null)
         var off = 0; var ri = 0; val images = LinkedHashMap<Int, ImageRef>()
-        val chs = chapters.flatMap(::splitChapter).map { c -> c.copy(paras = c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = refs.getOrElse(ri++) { ImageRef("", "") }; off += p.text.length + 1 } }) }
-        return BookDoc(title, author, lang, chs, notes, cover, images)
+        val chs = chapters.flatMap(::splitChapter).map { c -> c.copy(paras = c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = shown[ri++]; off += p.text.length + 1 } }) }
+        return BookDoc(title, author, lang, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images)
     }
 
     // ---------- epub ----------
@@ -216,7 +259,6 @@ object BookParser {
     private fun isHidden(t: String) = "hidden" in t && hiddenRe.containsMatchIn(t.replace(quotedRe, "\"\""))
     private val metaCoverRe = Regex("<(?:\\w+:)?meta\\b[^>]*>")
     private val idRe = Regex("\\bid\\s*=\\s*[\"']([^\"']*)")
-    private val srcRe = Regex("\\bsrc\\s*=\\s*[\"']([^\"']*)")
     private val aOpenRe = Regex("<a\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val noteBlocks = setOf("div", "p", "li", "aside", "section")
     internal val blockTags = noteBlocks + setOf("h1", "h2", "h3", "h4", "h5", "h6", "dl", "dt", "dd", "ul", "ol", "table", "tr", "td", "th",
@@ -224,7 +266,7 @@ object BookParser {
     private val voidTags = setOf("br", "hr", "img", "wbr", "input", "col", "link", "meta")
 
     internal fun dirOf(path: String) = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-    internal fun urlDecode(s: String) = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+    internal fun urlDecode(s: String) = runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
 
     /** Имя тега в нижнем регистре; "!DOCTYPE" и подобное - null. */
     internal fun nameOf(t: String): String? {
@@ -266,7 +308,7 @@ object BookParser {
         return (if (path.isEmpty()) file else Book.normalize(dirOf(file) + urlDecode(path))) + "#" + href.substringAfter('#')
     }
 
-    private fun epub(files: Map<String, ByteArray>, zipBytes: ByteArray): BookDoc {
+    private fun epub(files: Map<String, ByteArray>, zipBytes: ByteArray, beside: Map<String, Pair<Int, Int>?>): BookDoc {
         val opfName = files.keys.first { it.lowercase().endsWith(".opf") }
         val opf = Book.decode(files.getValue(opfName))
         val items = itemTagRe.findAll(opf).map { it.value }.toList()
@@ -297,10 +339,10 @@ object BookParser {
             starts[name] = count; for ((id, at) in w.anchors) anchors["$name#$id"] = if (at < w.paras.size) count + at else null   // null - якорь за концом файла, глава следующего файла не его
             byFile += Chapter(w.title ?: "", w.paras); refs += w.refs; count += w.paras.size
         }
-        val cover = epubCover(items, opf, dirOf(opfName), zipBytes)
+        val pics = Pics(beside.keys, { beside[it] }, { readEntry(zipBytes, it) }, epubCover(items, opf, dirOf(opfName)))
         fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
         val chapters = tocs.firstNotNullOfOrNull { cut(byFile, it, starts, anchors, dc("title")) } ?: byFile
-        return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, cover, refs)
+        return assemble(dc("title"), dc("creator"), dc("language").substringBefore('-').ifEmpty { "ru" }, chapters, notes, refs, pics)
     }
 
     /** Оглавления книги по порядку доверия: nav.xhtml, потом toc.ncx. */
@@ -334,13 +376,12 @@ object BookParser {
         return out
     }
 
-    /** `<meta name="cover" content="id">` -> item манифеста -> байты файла; запасной вариант EPUB3 properties="cover-image". */
-    private fun epubCover(items: List<String>, opf: String, dir: String, zipBytes: ByteArray): ByteArray? {
+    /** `<meta name="cover" content="id">` -> item манифеста -> путь файла; запасной вариант EPUB3 properties="cover-image". */
+    private fun epubCover(items: List<String>, opf: String, dir: String): String? {
         val id = metaCoverRe.findAll(opf).firstNotNullOfOrNull { m -> if (Book.attr(m.value, "name") == "cover") Book.attr(m.value, "content") else null }
         val href = items.firstOrNull { id != null && Book.attr(it, "id") == id }?.let { Book.attr(it, "href") }
             ?: items.firstOrNull { Book.attr(it, "properties")?.contains("cover-image") == true }?.let { Book.attr(it, "href") } ?: return null
-        val want = Book.normalize(dir + urlDecode(href.substringBefore('#')))
-        return readEntry(zipBytes, want)
+        return Book.normalize(dir + urlDecode(entities(href.substringBefore('#'))))
     }
 
     /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги, tokens - весь файл, marks - его сноски без
@@ -360,6 +401,7 @@ object BookParser {
         private var curIdOnly = false
         private var wrapId: String? = null; private var wrapDepth = 0
         private var pb: ParaBuilder? = null; private var kind = ParaKind.TEXT; private var lvl = 0
+        private val pics = ArrayList<ImageRef>()              // картинки внутри открытого абзаца: встанут за ним, фразу не рвут
         private var quote = 0; private var noteId: String? = null
         private var noteTag = ""; private var noteDepth = 0
 
@@ -377,6 +419,45 @@ object BookParser {
             // якорь в хвосте абзаца стоит перед следующим, а в хвосте заголовка - у самого заголовка
             if (id == null) for ((a, at) in inPara) anchors[a] = if (at >= text.length && kind != ParaKind.TITLE) paras.size else first
             inPara.clear()
+            pics.forEach(::show); pics.clear()
+        }
+
+        private fun show(r: ImageRef) { paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0); refs += r }
+
+        private fun textStart() = start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+
+        /** Картинка из тега [t] токена [i]. В сноске картинке места нет, остается подпись. */
+        private fun image(i: Int, src: String?, alt: String, t: String) {
+            val r = ImageRef(src?.let { if (it.startsWith("data:")) it else Book.normalize(dirOf(file) + urlDecode(entities(it.substringBefore('#')))) } ?: "", alt, muteRe.containsMatchIn(t))
+            if (noteId != null) { r.spokenAlt().let { if (it.isNotEmpty()) (pb ?: textStart()).text(" $it ") }; return }
+            val b = pb
+            if (b == null || b.sb.isEmpty()) { anchor(t, "img"); show(r); return }
+            if (!ownLine(i)) { anchor(t, "img"); pics += r; return }
+            // Своя строка между <br>: это не середина фразы, абзац делится, начертание продолжается во второй части.
+            val open = b.open.toList(); val k = kind; val l = lvl
+            for (o in open.asReversed()) b.close(o.tag)
+            flush(); anchor(t, "img"); show(r)
+            start(k, l).open += open.map { Open(it.tag, it.style, it.href) }
+        }
+
+        /** Токен [i] стоит между двумя <br>. */
+        private fun ownLine(i: Int): Boolean {
+            fun br(step: Int): Boolean {
+                var j = i + step
+                while (j in tokens.indices) { val t = tokens[j]; if (if (t.startsWith("<")) nameOf(t) == "br" else t.isNotBlank()) return t.startsWith("<"); if (nameOf(t) in blockTags) return false; j += step }
+                return false
+            }
+            return br(-1) && br(1)
+        }
+
+        /** Картинки внутри <svg> (обертка вокруг растра, частый случай обложки) или сам рисунок заглушкой с подписью. */
+        private fun svg(i: Int, end: Int) {
+            val t = tokens[i]; val inner = (i + 1 until end).filter { tokens[it].startsWith("<") && !tokens[it].startsWith("</") }
+            fun child(n: String) = inner.firstOrNull { nameOf(tokens[it])?.substringAfter(':') == n }?.let { a -> tokens.subList(a + 1, end).takeWhile { !it.startsWith("<") }.joinToString("") }
+            val alt = unent(Book.attr(t, "aria-label") ?: child("title") ?: child("desc") ?: "").trim()
+            val imgs = inner.filter { nameOf(tokens[it])?.substringAfter(':') == "image" }
+            for (k in imgs) image(i, hrefRe.find(tokens[k])?.groupValues?.get(1), alt, t)
+            if (imgs.isEmpty()) image(i, null, alt, if (alt.isEmpty() && iconRe.findAll(t).count() == 2) "$t aria-hidden=\"true\"" else t)
         }
 
         private fun scene() { if (paras.lastOrNull()?.kind != ParaKind.SCENE) { paras += SCENE; hr = false } }
@@ -420,7 +501,7 @@ object BookParser {
                 if (!t.startsWith("<")) {
                     if (i <= hidden && noteId == null) continue
                     if (pb == null && t.isBlank()) continue
-                    (pb ?: start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)).text(unent(t))
+                    (pb ?: textStart()).text(unent(t))
                     continue
                 }
                 val name = nameOf(t) ?: continue
@@ -451,27 +532,32 @@ object BookParser {
                     "td", "th" -> if (!closing) pb?.cell()
                     "sup" -> if (closing) pb?.supClose(peek(tokens, i)) else if (!selfClosing) pb?.supOpen()
                     "hr" -> if (noteId == null && !closing) { flush(); anchor(t, name); if (paras.lastOrNull()?.kind.let { it != null && it != ParaKind.TITLE && it != ParaKind.SCENE }) { scene(); hr = true } }
-                    "p", "div", "li", "dt", "dd", "tr" -> if (closing) flush() else if (!selfClosing) start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                    "p", "div", "li", "dt", "dd", "tr", "figure", "figcaption" -> if (closing) flush() else if (!selfClosing) textStart()
                     "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else { if (noteId != null && curIdOnly) headInIdNote = true; start(ParaKind.TITLE, name[1] - '0') }
                     "blockquote" -> { flush(); if (closing) quote = maxOf(0, quote - 1) else quote++ }
                     "br" -> pb?.text(" ")
                     "aside" -> flush()
-                    // Буквица картинкой (alt из одной буквы, дальше строчная) - буква слова. Остальная картинка внутри абзаца
-                    // с текстом пропускается (как в fb2), иначе абзац рвется и теряет курсив.
+                    // Буквица картинкой (alt из одной буквы, дальше строчная) - буква слова.
                     "img" -> if (altOf(t).let { it.length == 1 && it[0].isLetter() } && peek(tokens, i).trimStart().firstOrNull()?.isLowerCase() == true) {
                         anchor(t, name)
-                        (pb ?: start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)).text(altOf(t))
-                    } else if (noteId == null && pb?.sb?.isEmpty() != false) {
-                        anchor(t, name)
-                        paras += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0)
-                        refs += ImageRef(srcRe.find(t)?.groupValues?.get(1)?.let { Book.normalize(dirOf(file) + urlDecode(it)) } ?: "", altOf(t))
+                        (pb ?: textStart()).text(altOf(t))
+                    } else if (!closing) image(i, Book.attr(t, "src") ?: Book.attr(t, "data-src"), altOf(t), t)
+                    "svg", "svg:svg" -> if (!closing) elemEnd(tokens, i).let { if (it > i) { svg(i, it); i = it } }
+                    "image", "svg:image" -> if (!closing) image(i, hrefRe.find(t)?.groupValues?.get(1), "", t)   // <svg> без пары
+                    // Рисунок в <object>: если внутри есть запасной <img>, читается он
+                    "object" -> if (!closing) {
+                        val data = Book.attr(t, "data"); val end = elemEnd(tokens, i)
+                        if (data != null && end >= 0 && (picRe.containsMatchIn(data) || Book.attr(t, "type")?.startsWith("image/") == true) &&
+                            (i..end).none { tokens[it].startsWith("<img") }) {
+                            image(i, data, unent(tokens.subList(i + 1, maxOf(end, i + 1)).filter { !it.startsWith("<") }.joinToString("")).trim().replace(spacesRe, " "), t); i = end
+                        }
                     }
                     "em", "i", "strong", "b" -> {
-                        val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                        val b = pb ?: if (closing) null else textStart()
                         if (b != null) { if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name == "strong" || name == "b") Style.BOLD else Style.ITALIC, null) }
                     }
                     "a" -> {
-                        val b = pb ?: if (closing) null else start(if (quote > 0) ParaKind.CITE else ParaKind.TEXT)
+                        val b = pb ?: if (closing) null else textStart()
                         if (b != null) {
                             if (closing) b.close(name)
                             else if (!selfClosing) b.open += Open(name, null, marks?.refs?.get(i) ?: hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) }?.let { noteKey(file, it) })
@@ -495,23 +581,27 @@ object BookParser {
         }
         return out
     }
-    private val nameRe = Regex("^</?([\\w:.-]+)")
     internal val hrefRe = Regex("href\\s*=\\s*[\"']([^\"']*)[\"']")
     private val bodyRe = Regex("<body\\b([^>]*)>([\\s\\S]*?)</body>")
 
     private val tagStripRe = Regex("<[^>]+>")
     private val nameAttrRe = Regex("\\bname\\s*=")
     private fun altOf(t: String) = unent(Book.attr(t, "alt")?.takeIf { it.isNotBlank() } ?: Book.attr(t, "title") ?: "").trim()
-    internal fun unent(t: String) = wide(if (t.indexOf('&') < 0) t else Book.entityRe.replace(t) { Book.entity(it.groupValues[1]) ?: it.value })
+    private fun entities(t: String) = if (t.indexOf('&') < 0) t else Book.entityRe.replace(t) { Book.entity(it.groupValues[1]) ?: it.value }
+    internal fun unent(t: String) = wide(entities(t))
+    /** Украшение по словам самой книги. Одного alt="" мало: конвертеры ставят его всем картинкам подряд. */
+    private val muteRe = Regex("\\srole\\s*=\\s*[\"'](presentation|none)|\\saria-hidden\\s*=\\s*[\"']true", RegexOption.IGNORE_CASE)
+    private val iconRe = Regex("\\s(width|height)\\s*=\\s*[\"'][0-4]?[0-9](\\.[0-9]+)?(px)?[\"']")
+    private val picRe = Regex("\\.(jpe?g|png|gif|webp|bmp|svg)$", RegexOption.IGNORE_CASE)
+    private val spacesRe = Regex("\\s+")
     private fun plain(s: String) = unent(s.replace(tagStripRe, "")).trim()
     private fun tag(s: String, name: String) = Regex("<$name\\b[^>]*>([\\s\\S]*?)</$name>").find(s)?.groupValues?.get(1)
 
-    private fun fb2(s: String, binary: (String) -> ByteArray?): BookDoc {
+    private fun fb2(s: String, pics: (String?) -> Pics): BookDoc {
         val info = tag(s, "title-info") ?: ""
         val author = tag(info, "author")?.let { a -> listOf("first-name", "middle-name", "last-name").mapNotNull { tag(a, it)?.let(::plain) }.filter { it.isNotEmpty() }.joinToString(" ") } ?: ""
         val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
-        val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.removePrefix("#") }
-        val cover = coverId?.let(binary)
+        val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.let(::binKey) }
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, List<Para>>()
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
@@ -521,20 +611,21 @@ object BookParser {
             w.run()
             if (named) notes.putAll(w.notes) else { chapters += w.chapters; refs += w.refs }
         }
-        return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, cover, refs)
+        return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, refs, pics(coverId))
     }
+    private fun binKey(href: String) = "#" + entities(href).removePrefix("#")
 
     private val b64 = IntArray(128) { -1 }.also { t -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".forEachIndexed { i, c -> t[c.code] = i } }
 
     internal fun base64(b: ByteArray, from: Int, to: Int): ByteArray? {
-        val out = java.io.ByteArrayOutputStream(); var acc = 0; var bits = 0
+        val out = ByteArray((to - from).coerceAtLeast(0) / 4 * 3 + 3); var n = 0; var acc = 0; var bits = 0
         for (i in from until to) {
-            val v = b[i].toInt().takeIf { it in 0..127 }?.let { b64[it] } ?: continue
+            val c = b[i].toInt(); val v = if (c < 0) -1 else b64[c]
             if (v < 0) continue
             acc = ((acc shl 6) or v) and 0xFFFFFF; bits += 6
-            if (bits >= 8) { bits -= 8; out.write((acc shr bits) and 0xFF) }
+            if (bits >= 8) { bits -= 8; out[n++] = (acc shr bits).toByte() }
         }
-        return out.toByteArray().takeIf { it.isNotEmpty() }
+        return if (n == 0) null else out.copyOf(n)
     }
 
     private class Open(val tag: String, val style: Style?, val href: String?) { var start = -1 }
@@ -584,15 +675,19 @@ object BookParser {
         val spans = ArrayList<StyleSpan>(); val notes = ArrayList<NoteRef>(); val open = ArrayList<Open>()
         private var cell = false; private var sup = -1; private var supSp = false; private var glue = false
         fun text(s: String) {
-            for (c in s) {
-                if (c.isWhitespace()) { sp = true; continue }
+            var i = 0
+            while (i < s.length) {
+                val c = s[i]
+                if (isSpace(c)) { sp = true; i++; continue }
+                var j = i + 1; while (j < s.length && !isSpace(s[j])) j++   // слово целиком: книга - миллион символов
                 if (glue && c in ".,!?…;:)»") sp = false
                 glue = false
                 if (cell && sb.isNotEmpty()) sb.append(if (sb.last() in ".,;:!?…") " " else ", ") else if (sp && sb.isNotEmpty()) sb.append(' ')
-                cell = false; sp = false; sb.append(c)
-                for (o in open) if (o.start < 0) o.start = sb.length - 1
+                for (o in open) if (o.start < 0) o.start = sb.length
+                cell = false; sp = false; sb.append(s, i, j); i = j
             }
         }
+        private fun isSpace(c: Char) = c == ' ' || c !in 'а'..'я' && c.isWhitespace()
         /** Началась ячейка таблицы: перед ее текстом будет запятая, если в строке уже что-то есть. */
         fun cell() { cell = true }
 
@@ -626,6 +721,9 @@ object BookParser {
         private val sections = ArrayList<String?>()
         private var cur = ArrayList<Para>(); private val curTitle = ArrayList<String>(); private var level = 0
         private var pb: ParaBuilder? = null; private var pbTag = ""
+        private val pics = ArrayList<ImageRef>()   // картинки внутри открытого абзаца: встанут за ним, фразу не рвут
+
+        private fun show(r: ImageRef) { refs += r; cur += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0) }
 
         private fun flush() {
             if (cur.isNotEmpty() || curTitle.isNotEmpty()) chapters += Chapter(curTitle.joinToString(" "), cur, level)
@@ -634,7 +732,7 @@ object BookParser {
 
         private fun emit(kind: ParaKind, raw: String, styles: List<StyleSpan>, nt: List<NoteRef>) {
             val text = noArrow(raw, notesMode)
-            if (text.isEmpty() && kind != ParaKind.IMAGE) return
+            if (text.isEmpty()) return
             if (notesMode) {
                 if (containers.contains("title")) return
                 val id = sections.lastOrNull { it != null } ?: return
@@ -655,6 +753,7 @@ object BookParser {
                 else -> when (containers.lastOrNull()) { "title" -> ParaKind.TITLE; "epigraph" -> ParaKind.EPIGRAPH; "poem" -> ParaKind.POEM; "cite" -> ParaKind.CITE; else -> ParaKind.TEXT }
             }
             emit(kind, b.sb.toString(), b.spans, b.notes)
+            pics.forEach(::show); pics.clear()
         }
 
         private fun nextIsTitle(i: Int): Boolean {
@@ -666,7 +765,7 @@ object BookParser {
         fun run() {
             for ((i, t) in tokens.withIndex()) {
                 if (!t.startsWith("<")) { pb?.text(unent(t)); continue }
-                val name = nameRe.find(t)?.groupValues?.get(1) ?: continue
+                val name = nameOf(t) ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
                 if (name == "section" || pbTag == "tr" && (name == "table" || name == "tr" && !closing)) endPara()
                 when (name) {
@@ -690,7 +789,11 @@ object BookParser {
                     "a" -> pb?.let { b ->
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { it.startsWith("#") }?.drop(1))
                     }
-                    "image" -> if (pb == null && !notesMode && !closing) { refs += ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let { "#" + it.removePrefix("#") } ?: "", altOf(t)); emit(ParaKind.IMAGE, "", emptyList(), emptyList()) }
+                    "image" -> if (!closing) {
+                        val r = ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let(::binKey) ?: "", altOf(t))
+                        if (notesMode) r.spokenAlt().let { if (it.isNotEmpty()) pb?.text(" $it ") }   // в сноске картинке места нет, остается подпись
+                        else if (pb?.sb?.isEmpty() != false) show(r) else pics += r
+                    }
                 }
             }
             endPara()

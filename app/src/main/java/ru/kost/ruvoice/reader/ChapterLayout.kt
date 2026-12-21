@@ -46,7 +46,7 @@ class ChapterLayout(
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         val avail = width.coerceAtLeast(1)
         layouts = ch.paras.map { para ->
-            val text = ParaStyles.spanned(ctx, para, prefs, avail)
+            val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty())
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
             val flowing = para.kind == ParaKind.TEXT || para.kind == ParaKind.CITE
