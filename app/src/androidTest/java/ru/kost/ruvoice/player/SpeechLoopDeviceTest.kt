@@ -393,31 +393,207 @@ class SpeechLoopDeviceTest {
         }
     }
 
-    /** AudioTrack, который помнит последнюю громкость. */
-    private class VolTrack(sr: Int) : AudioTrack(
+    /** AudioTrack с буфером [bufMs], который помнит последнюю громкость, речевые куски (массив, кадр начала с последнего
+     * flush) и голову на первой паузе. */
+    private class Tap(sr: Int, bufMs: Int) : AudioTrack(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
         AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-        maxOf(getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), sr), MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) {
+        maxOf(getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), sr * 2 / 1000 * bufMs), MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) {
         @Volatile var last = -1f
+        @Volatile var pauseHead = -1L
+        val speech = java.util.concurrent.CopyOnWriteArrayList<Pair<ShortArray, Long>>()
+        private var cur: ShortArray? = null
+        private var frames = 0L
+        val head get() = playbackHeadPosition.toLong()
         override fun setVolume(gain: Float): Int { last = gain; return super.setVolume(gain) }
+        override fun write(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, writeMode: Int): Int {
+            if (audioData !== cur) { cur = audioData; if (audioData.any { it.toInt() != 0 }) speech += audioData to frames }
+            return super.write(audioData, offsetInShorts, sizeInShorts, writeMode).also { if (it > 0) frames += it }
+        }
+        override fun pause() { super.pause(); if (pauseHead < 0) pauseHead = head }
+        override fun flush() { super.flush(); cur = null; frames = 0 }
     }
 
-    /** Приглушение ровно между созданием трека и его публикацией не теряется. */
+    /** Следующий трек [l] - Tap. */
+    private fun tap(l: SpeechLoop, bufMs: Int = 1000) = java.util.concurrent.atomic.AtomicReference<Tap>().also { made ->
+        l.trackFactory = { sr -> Tap(sr, bufMs).also { made.set(it) } }
+    }
+
+    private fun waitFor(what: String, ms: Long = 60_000, ok: () -> Boolean) {
+        val t = SystemClock.elapsedRealtime()
+        while (!ok()) { assertTrue(what, SystemClock.elapsedRealtime() - t < ms); Thread.sleep(2) }
+    }
+
+    /** Приглушение ровно между громкостью трека и его публикацией не теряется. */
     @Test fun volumeSetWhileTrackPublishes() {
         val r = Rec(); val l = loop(three, r)   // громкость 0
-        val made = java.util.concurrent.atomic.AtomicReference<VolTrack>()
-        l.trackFactory = { sr -> VolTrack(sr).also { made.set(it) } }
-        val reached = CountDownLatch(1); val go = CountDownLatch(1)
-        l.testBeforePublish = { reached.countDown(); go.await(10, TimeUnit.SECONDS) }
+        val made = tap(l)
+        // смена из другого потока: успевает целиком или ждет публикации
+        l.testBeforePublish = { Thread { l.volume = 0.2f }.apply { start(); join(500) } }
         val first = CountDownLatch(1)
         r.onWordHook = { first.countDown() }
         l.play(0)
-        assertTrue(reached.await(30, TimeUnit.SECONDS))
-        l.volume = 0.2f
-        go.countDown()
         assertTrue(first.await(60, TimeUnit.SECONDS))
         assertEquals("громкость трека", 0.2f, made.get().last)
         l.stop()
+    }
+
+    private val timerText = "Да. Поздним вечером старый смотритель запер ворота и ушел. Собака лаяла у сарая."
+
+    /** Экран погашен, вывод спит до 200 мс; таймер просит стоп из другого потока посреди сна, когда голова в [atMs] от
+     * начала Б (второе предложение timerText). Возвращается после onEnd. */
+    private fun timerDuringNap(atMs: Int, check: (SpeechLoop, Rec, Tap, Long) -> Unit) {
+        val r = Rec(); val l = loop(doc(listOf(timerText)), r)
+        val made = tap(l)
+        l.screenOn = false
+        val armed = AtomicBoolean()
+        val askedAt = java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE)
+        l.testNapHook = {
+            val t = made.get()
+            val b = t.speech.getOrNull(1)?.second
+            if (b != null && !armed.get() && (b - t.head) * 1000 / sr <= 300) {
+                armed.set(true)
+                // сон начнется за 100 мс до Б и без побудки кончится через 100 мс после
+                while ((b - t.head) * 1000 / sr > 100) Thread.sleep(2)
+                Thread {
+                    Thread.sleep(20)
+                    while ((t.head - b) * 1000 / sr < atMs) Thread.sleep(1)
+                    askedAt.set((t.head - b) * 1000 / sr)
+                    l.stopAtSentenceEnd()
+                }.start()
+            }
+        }
+        l.play(0)
+        assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
+        l.testNapHook = null
+        val t = made.get()
+        val over = (t.pauseHead - t.speech[1].second) * 1000 / sr
+        Log.i(TAG, "таймер во сне: просьба в ${askedAt.get()} мс от Б, пауза в $over мс от Б")
+        assertTrue("просьба в ${askedAt.get()} мс от Б", if (atMs < 0) askedAt.get() < 0 else askedAt.get() >= 0)
+        Thread.sleep(300)
+        check(l, r, t, over)
+    }
+
+    /** resume после стопа таймера: первое слово [next], до конца книги, второй onEnd. */
+    private fun resumesAt(l: SpeechLoop, r: Rec, next: Int, last: Int) {
+        val n = r.starts().size
+        r.end = CountDownLatch(1)
+        l.resume(); r.await()
+        assertEquals("первое слово после resume", next, r.starts()[n])
+        assertEquals("до конца книги", last, r.starts().last())
+        assertEquals(2, r.ends)
+    }
+
+    @Test fun timerRequestWakesNap() = timerDuringNap(-60) { l, r, _, over ->
+        val b = timerText.indexOf("Поздним")
+        assertEquals("resume с Б", b, l.pause())
+        assertTrue("слов Б не было: ${r.starts()}", r.starts().none { it >= b })
+        assertTrue("пауза в $over мс от начала Б", over in 0..50)
+        resumesAt(l, r, b, timerText.indexOf("сарая"))
+    }
+
+    /** Б уже звучит (ни одного слова еще не отмечено): дочитывается Б, стоп перед третьим. */
+    @Test fun timerRequestInsideNextSentenceReadsIt() = timerDuringNap(20) { l, r, _, _ ->
+        val c = timerText.indexOf("Собака")
+        assertEquals("resume с третьего", c, l.pause())
+        assertEquals("Б дочитано", timerText.indexOf("ушел"), r.starts().last())
+        resumesAt(l, r, c, timerText.indexOf("сарая"))
+    }
+
+    /** Экран включили, пока вывод спит: пересчет сна сразу (подсветка), а не через 200 мс. */
+    @Test fun screenOnWakesNap() {
+        val r = Rec(); val l = loop(three, r); tap(l)
+        l.screenOn = false
+        val first = CountDownLatch(1); val napped = CountDownLatch(1)
+        val woke = java.util.concurrent.atomic.AtomicLong()
+        r.onWordHook = { first.countDown() }
+        l.testNapHook = { if (first.count == 0L) { if (napped.count > 0) napped.countDown() else woke.compareAndSet(0, SystemClock.elapsedRealtime()) } }
+        l.play(0)
+        assertTrue(napped.await(60, TimeUnit.SECONDS))
+        Thread.sleep(30)
+        val t = SystemClock.elapsedRealtime()
+        l.screenOn = true
+        waitFor("вывод проснулся", 5000) { woke.get() > 0 }
+        Log.i(TAG, "screenOn: вывод проснулся через ${woke.get() - t} мс")
+        assertTrue("вывод проснулся через ${woke.get() - t} мс", woke.get() - t in 0..80)
+        l.stop()
+    }
+
+    /** Звучит второе предложение three. */
+    private fun inSecond(run: (SpeechLoop, Rec, Int) -> Unit) {
+        val s2 = sentences(three, 0)[1]
+        val r = Rec(); val l = loop(three, r)
+        val second = CountDownLatch(1)
+        r.onWordHook = { if (it >= s2) second.countDown() }
+        l.play(0)
+        assertTrue(second.await(60, TimeUnit.SECONDS))
+        run(l, r, s2)
+    }
+
+    /** Просьба таймера и пауза: пауза ее выполняет (onEnd один раз), resume читает дальше. */
+    @Test fun pauseFulfilsTimerRequest() = inSecond { l, r, s2 ->
+        l.stopAtSentenceEnd()
+        assertEquals(s2, l.pause())
+        assertEquals("onEnd на паузе", 1, r.ends)
+        Thread.sleep(300)
+        assertEquals("onEnd один раз", 1, r.ends)
+        resumesAt(l, r, reference().first { it >= s2 }, reference().last())
+    }
+
+    @Test fun timerRequestOnPauseFulfilledAtOnce() = inSecond { l, r, s2 ->
+        assertEquals(s2, l.pause())
+        l.stopAtSentenceEnd()
+        assertEquals("onEnd сразу, звука не ждет", 1, r.ends)
+        Thread.sleep(300)
+        assertEquals("onEnd один раз", 1, r.ends)
+        resumesAt(l, r, reference().first { it >= s2 }, reference().last())
+    }
+
+    /** Просьба сразу после resume, звука еще нет: прерванное предложение дочитывается. */
+    @Test fun timerRequestRightAfterResumeReadsSentence() = inSecond { l, r, s2 ->
+        l.pause(); Thread.sleep(300)
+        val n = r.starts().size
+        l.resume(); l.stopAtSentenceEnd()
+        assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+        val s3 = sentences(three, 0)[2]
+        assertEquals("предложение прочитано", reference().filter { it in s2 until s3 }, r.starts().drop(n))
+        assertEquals(s3, l.pause())
+    }
+
+    /** Глава начинается числом: у его куска слов нет. Пауза на числе - resume повторяет его и ничего не теряет. */
+    @Test fun resumeRepeatsLeadingNumber() {
+        for (ps in listOf(listOf("12", "Дальше было утро. Потом пришел конец."), listOf("12. Дальше было утро. Потом пришел конец."))) {
+            val d = doc(listOf("Первая глава."), ps)
+            val r = Rec(); val l = loop(d, r); val made = tap(l)
+            val from = d.chapters[1].start
+            l.play(from)
+            waitFor("звук числа") { l.stats.firstAudioMs >= 0 }
+            assertEquals(from, l.pause())
+            assertTrue("слов еще не было", r.starts().isEmpty())
+            val number = made.get().speech[0].first
+            Thread.sleep(300)
+            val n = made.get().speech.size
+            l.resume(); r.await()
+            Log.i(TAG, "число ${ps[0].take(4)}: кусок ${number.size * 1000L / sr} мс, до паузы кусков $n")
+            assertSame("$ps: число повторено", number, made.get().speech[n].first)
+            val at = d.chapters[1].paras.last().let { it.start + it.text.indexOf("Дальше") }
+            assertEquals("$ps: после числа ничего не потеряно", at, r.starts().first())
+            assertEquals("$ps", 6, r.starts().size)
+            l.stop()
+        }
+    }
+
+    /** Таймер на числе: следующее уже записано в трек, но не читается. */
+    @Test fun timerOnLeadingNumberStopsAfterIt() {
+        val d = doc(listOf("12", "Дальше было утро. Потом пришел конец."))
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        l.play(0)
+        waitFor("следующий кусок записан") { (made.get()?.speech?.size ?: 0) >= 2 }
+        assertTrue("число еще звучит", made.get().head < made.get().speech[1].second)
+        l.stopAtSentenceEnd()
+        assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+        assertTrue("слов не было: ${r.starts()}", r.starts().isEmpty())
+        assertEquals(d.chapters[0].paras[1].start, l.pause())
     }
 
     /** Таймер: короткое A звучит, начало длинного Б уже записано в трек. Стоп после A, слов Б нет, resume - с Б. */
