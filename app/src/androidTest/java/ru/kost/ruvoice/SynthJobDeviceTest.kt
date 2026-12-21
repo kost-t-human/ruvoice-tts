@@ -334,6 +334,39 @@ class SynthJobDeviceTest {
         } finally { m.release() }
     }
 
+    /** Сбой forward на втором из трех предложений (исключение, нехватка памяти): задача плеера отдает звук первого и один
+     * error() без done(), иначе плеер молча пропустил бы абзац. Для запроса сервиса все как было: сегмент пропущен, done(). */
+    @Test fun forwardFailureIsErrorForPlayer() {
+        val pool = Executors.newSingleThreadExecutor()
+        val text = "Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман. Собака лаяла у сарая."
+        fun run(player: Boolean, fault: () -> Throwable): MemSink {
+            var n = 0
+            SileroModels.beforeMel = { if (++n == 2) throw fault() }
+            return MemSink().also { SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null, player), it) }
+        }
+        try {
+            Prefs(ctx).setRule("fast_start", false)
+            for (fault in listOf({ OutOfMemoryError("test") }, { IllegalStateException("test") })) {
+                val p = run(true, fault)
+                assertEquals("плеер, ${fault()}: error", 1, p.errors); assertEquals("плеер, ${fault()}: done", 0, p.done)
+                assertTrue("нет звука первого предложения", p.pcm.any { it != 0.toShort() })
+                SileroTtsService.phrases.clear()
+                val s = run(false, fault)
+                assertEquals("сервис, ${fault()}: error", 0, s.errors); assertEquals("сервис, ${fault()}: done", 1, s.done)
+                assertTrue("сервис не дочитал после сбоя", s.pcm.size > p.pcm.size)
+            }
+            // читать нечего: не сбой
+            SileroModels.beforeMel = null
+            val empty = MemSink(); SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("***"), empty)
+            assertEquals(0, empty.errors); assertEquals(1, empty.done)
+            // сбой у уже отмененной задачи: это отмена
+            val sink = MemSink(); val job = SynthJob(ctx, null, pool, AudioClock())
+            SileroModels.beforeMel = { job.cancel(); throw IllegalStateException("test") }
+            job.run(bookRequest(text), sink)
+            assertEquals("отмена не ошибка", 0, sink.errors)
+        } finally { SileroModels.beforeMel = null; SileroTtsService.phrases.clear(); pool.shutdownNow() }
+    }
+
     private fun srNotDelayed(bookText: String, label: String) {
         val pool = Executors.newSingleThreadExecutor()
         ScreenReaders.selfAs = srCaller

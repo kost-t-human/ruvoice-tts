@@ -235,7 +235,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         }
         fun mel(): Array<IValue> {
             if (cancelled()) throw java.util.concurrent.CancellationException()
-            melCalls.incrementAndGet()
+            melCalls.incrementAndGet(); beforeMel?.invoke()
             return mel!!.forward(*args.toTypedArray()).toTuple()
         }
         var out = mel()
@@ -299,6 +299,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
         /** Сколько раз запускался mel, для тестов. */
         @androidx.annotation.VisibleForTesting val melCalls = java.util.concurrent.atomic.AtomicLong()
+
+        /** Подмена сбоя forward в тестах: зовется перед каждым mel. */
+        @androidx.annotation.VisibleForTesting @Volatile var beforeMel: (() -> Unit)? = null
 
         /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.
          * Redmi Note 13 5G (Dimensity 6080, 2×A76 + 6×A55, sysfs показывает 4 быстрых): forward на 1/2/4/6/8

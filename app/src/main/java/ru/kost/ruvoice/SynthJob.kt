@@ -279,8 +279,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 screenReader -> models.gate.run(true) { synchronized(models, block) }
                 else -> synchronized(models, block)
             }
-            // Звук сегмента и токены для подсветки; null — нечего читать или синтез упал.
-            fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut.Model? {
+            // Звук сегмента и токены для подсветки; null — нечего читать, отменили или синтез упал (у плеера упал — Failed).
+            fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut? {
                 if (dead()) return null
                 val nice = android.os.Process.getThreadPriority(android.os.Process.myTid())
                 if (req.player) android.os.Process.setThreadPriority(PLAYER_NICE)
@@ -343,7 +343,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         null // запрос перебили между мелом и бэкбоном
                     } catch (e: Throwable) {
                         // Throwable, не Exception: OOM на длинном forward не должен убивать сервис.
-                        Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e); null
+                        Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e)
+                        // сервис читает дальше без сегмента, плеер должен узнать: иначе абзац молча пропал бы
+                        if (req.player && !dead()) SegOut.Failed else null
                     }
                 }
                 } catch (e: Exception) {
@@ -423,6 +425,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (gone()) { next?.cancel(false); break }
                 val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
                     .also { if (segments.size == 1) startPrefetch() }.get()
+                if (res === SegOut.Failed) { sink.error(TextToSpeech.ERROR_SYNTHESIS); return null }
                 if (si == segments.lastIndex) endUrgent()
                 next = if (si + 1 < segments.size) (ready(si + 1) ?: pool.submit(Callable { unit(segments[si + 1]) }))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
@@ -481,6 +484,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
     internal sealed class SegOut {
         class Model(val synth: SileroModels.Synth, val tokens: List<Marks.Token>) : SegOut()
         class Proxied(val pcm: ShortArray, val words: List<Pair<String, Double>>) : SegOut()
+        /** Forward упал (исключение, нехватка памяти); только у задач плеера. */
+        object Failed : SegOut()
     }
 
     companion object {
