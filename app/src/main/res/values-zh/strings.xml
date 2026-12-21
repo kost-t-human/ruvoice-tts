@@ -651,4 +651,7 @@
     <string name="regex_help_file">regex_help.zh.html</string>
     <string name="replace_row_desc">%1$s，替换为 %2$s</string>
     <string name="replace_row_skip_desc">%1$s，跳过不读</string>
+    <string name="tts_note_start">脚注。</string>
+    <string name="tts_note_end">脚注结束。</string>
+    <string name="tts_illustration">插图。</string>
 </resources>

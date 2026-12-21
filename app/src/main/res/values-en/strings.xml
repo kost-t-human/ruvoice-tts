@@ -651,4 +651,7 @@
     <string name="regex_help_file">regex_help.en.html</string>
     <string name="replace_row_desc">%1$s, replaced with %2$s</string>
     <string name="replace_row_skip_desc">%1$s, skipped</string>
+    <string name="tts_note_start">Footnote.</string>
+    <string name="tts_note_end">End of footnote.</string>
+    <string name="tts_illustration">Illustration.</string>
 </resources>

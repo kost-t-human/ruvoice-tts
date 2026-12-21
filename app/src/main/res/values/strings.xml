@@ -662,4 +662,7 @@
     <string name="regex_help_file">regex_help.html</string>
     <string name="replace_row_desc">%1$s, заменяется на %2$s</string>
     <string name="replace_row_skip_desc">%1$s, пропускается</string>
+    <string name="tts_note_start">Сноска.</string>
+    <string name="tts_note_end">Конец сноски.</string>
+    <string name="tts_illustration">Иллюстрация.</string>
 </resources>

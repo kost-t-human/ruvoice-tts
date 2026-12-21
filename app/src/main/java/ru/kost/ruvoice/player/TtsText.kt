@@ -1,0 +1,43 @@
+package ru.kost.ruvoice.player
+
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
+
+/** Текст абзаца для синтеза. map[i] - смещение в тексте абзаца для символа i текста, map[text.length] - конец. */
+class TtsText(val text: String, private val map: IntArray) {
+    fun toSource(offset: Int): Int = map[offset.coerceIn(0, text.length)]
+}
+
+object TtsTexts {
+    /** Текст абзаца с [from]: сноски вставляются словами после метки, картинка читается как [image],
+     *  правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят. */
+    fun build(
+        para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
+        noteStart: String, noteEnd: String, image: String,
+    ): TtsText {
+        if (para.kind == ParaKind.IMAGE) return TtsText(image, IntArray(image.length + 1))
+        val sb = StringBuilder(); val map = ArrayList<Int>()
+        fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
+        val src = para.text
+        val mine = edits.filter { it.paraStart == para.start }
+        val refs = if (footnotes) para.notes.filter { doc.notes[it.id] != null } else emptyList()
+        fun note(at: Int) {
+            for (r in refs) if (r.at == at) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)
+        }
+        var i = from.coerceIn(0, src.length)
+        while (i < src.length) {
+            note(i)
+            val e = mine.firstOrNull { it.from == i || (i == from && it.from < i && i < it.to) }
+            if (e != null) {
+                put(e.replacement, i)
+                // ponytail: метка внутри правки читается после замены; стык правок не обрабатываем
+                for (r in refs) if (r.at > i && r.at < e.to) note(r.at)
+                i = e.to.coerceAtLeast(i + 1)
+            } else { put(src[i].toString(), i); i++ }
+        }
+        note(src.length)
+        map.add(src.length)
+        return TtsText(sb.toString(), map.toIntArray())
+    }
+}
