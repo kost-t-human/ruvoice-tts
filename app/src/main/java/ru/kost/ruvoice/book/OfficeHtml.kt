@@ -138,10 +138,11 @@ internal class HtmlWriter(private val limit: Int = MAX) {
         val t = f.table ?: return; val row = t.row ?: return; t.row = null
         if (row.all { it.isEmpty() }) return
         when {
+            // Таблица для верстки: в ячейке целый текст или заголовки, читается обычными абзацами. Стоит первой: заголовок
+            // из таблицы в ячейке развернет и внешнюю.
+            row.any { c -> c.any { it.tag.startsWith("h") || it.tag.isEmpty() } || c.size > 1 && c.sumOf { it.len } > CELL_TEXT } -> { flushTable(t); row.forEach { c -> c.forEach(::add) } }
             // Таблица в ячейке: строка становится абзацем этой ячейки.
             f.kind == Kind.CELL -> add(Block("p", row.filter { it.isNotEmpty() }.joinToString(", ") { c -> c.joinToString("<br/>") { it.html } }, row.sumOf { c -> c.sumOf { it.len } }))
-            // Таблица для верстки: в ячейке целый текст или заголовки, читается обычными абзацами.
-            row.any { c -> c.any { it.tag.startsWith("h") || it.tag.isEmpty() } || c.size > 1 && c.sumOf { it.len } > CELL_TEXT } -> { flushTable(t); row.forEach { c -> c.forEach(::add) } }
             else -> {
                 t.html.append("<tr>"); for (c in row) t.html.append("<td>").append(c.joinToString("<br/>") { it.html }).append("</td>")
                 t.html.append("</tr>")

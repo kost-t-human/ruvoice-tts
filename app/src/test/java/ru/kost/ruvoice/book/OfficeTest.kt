@@ -128,6 +128,13 @@ class OfficeTest {
                 "<w:tbl><w:tr><w:tc>${p("а")}${p("б")}</w:tc><w:tc><w:p/></w:tc><w:tc><w:tbl><w:tr><w:tc>${p("в")}</w:tc><w:tc>${p("г")}</w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>"))
     }
 
+    /** Страница, скопированная из браузера: таблица в таблице, заголовок статьи во внутренней. Глава не должна потеряться. */
+    @Test fun docxHeadingInNestedTable() {
+        fun table(cell: String) = "<w:tbl><w:tr><w:tc>$cell<w:p/></w:tc></w:tr></w:tbl>"
+        assertEquals("<p>До</p>\n<h2>Глава</h2>\n<p>текст</p>\n<p>После</p>",
+            docx(p("До") + table(table(p("Глава", "<w:outlineLvl w:val=\"1\"/>") + p("текст"))) + p("После")))
+    }
+
     @Test fun docxErrors() {
         assertEquals(BookError.Reason.PASSWORD, reason { Docx(res("ru-pass.docx")) })
         assertEquals(BookError.Reason.DAMAGED, reason { Docx(tmp(ByteArray(5000) { 7 })) })
