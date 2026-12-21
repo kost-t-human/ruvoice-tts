@@ -653,6 +653,7 @@
     <string name="replace_row_skip_desc">%1$s, skipped</string>
     <string name="book_illustration">Illustration</string>
     <string name="reader_page_of">Page %1$d of %2$d</string>
+    <string name="reader_page_about">Page about %1$d of %2$d</string>
     <string name="reader_page">Page</string>
     <string name="reader_read_from_here">Read from here</string>
     <string name="reader_pronounce">Pronunciation</string>

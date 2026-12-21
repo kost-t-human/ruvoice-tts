@@ -157,6 +157,20 @@ class PageViewDeviceTest {
         }
     }
 
+    @Test fun scrollActionsTurnPages() {
+        withView(book(ParaKind.TEXT to "Первый абзац.", ParaKind.TEXT to "Второй.")) { pv, _ ->
+            val host = node(pv, AccessibilityNodeProvider.HOST_VIEW_ID)
+            assertTrue(host.isScrollable)
+            val ids = host.actionList.map { it.id }
+            assertTrue(ids.contains(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) && ids.contains(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+            val zones = ArrayList<Zone>()
+            main { pv.onZone = { zones += it } }
+            assertTrue(main { provider(pv).performAction(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) })
+            assertTrue(main { provider(pv).performAction(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) })
+            assertEquals(listOf(Zone.NEXT, Zone.PREV), zones)
+        }
+    }
+
     @Test fun accessibilityChecksPass() {
         runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
         val note = "Абзац со сноской[1] посередине."
@@ -196,6 +210,10 @@ class PageViewDeviceTest {
             assertEquals(ps[1].start, main { pv.offsetAt(img.exactCenterX(), img.exactCenterY()) })
             val next = bounds(pv, 2)
             assertEquals(ps[2].start, main { pv.offsetAt(pv.textLeft + 1f, next.top + 2f) })
+            // голос читает "Иллюстрация." со смещением para.start: подсвечен весь абзац картинки
+            main { pv.highlight(null, ps[1].start..ps[1].start) }
+            val r = android.graphics.RectF(); main { pv.wordPath.computeBounds(r, true) }
+            assertTrue("картинка не подсвечена: $r vs $img", r.height() > 0 && r.top >= img.top - 1 && r.bottom <= img.bottom + 1)
         }
     }
 
@@ -239,16 +257,23 @@ class PageViewDeviceTest {
             bp0.close()
             val (openMid, bp) = open { it.length / 2 }
             Log.i("PageViewPerf", "open0=${open0}ms openMid=${openMid}ms")
-            /** n касаний правой трети: (от DOWN до конца onDraw, от DOWN до конца обработки касания). */
-            val draws = ArrayList<Long>()
-            fun flips(n: Int): Pair<List<Long>, List<Long>> {
-                val total = ArrayList<Long>(); val sync = ArrayList<Long>()
+            /** n касаний правой трети: (от DOWN до конца onDraw, сам onDraw). [prepare] - как хозяин: после
+             *  перелистывания в простое UI-потока заготовить следующую страницу. */
+            fun flips(n: Int, prepare: Boolean): Pair<List<Long>, List<Long>> {
+                val total = ArrayList<Long>(); val draws = ArrayList<Long>()
                 var zones = 0; var nulls = 0
+                main {
+                    pv.onZone = { z ->
+                        zones++
+                        if (z == Zone.NEXT) bp.next(pv.page!!)?.let { pv.page = it } ?: nulls++
+                        if (prepare) android.os.Looper.myQueue().addIdleHandler { pv.page?.let { bp.next(it) }?.let { pv.prepare(it) }; false }
+                    }
+                    pv.page?.let { bp.next(it) }?.let { if (prepare) pv.prepare(it) }
+                }
                 repeat(n) {
                     val drawn = CountDownLatch(1)
                     var t0 = 0L
                     main {
-                        pv.onZone = { z -> zones++; if (z == Zone.NEXT) bp.next(pv.page!!)?.let { pv.page = it } ?: nulls++ }
                         pv.onDrawn = { total += (System.nanoTime() - t0) / 1_000_000; draws += pv.drawNs / 1_000_000; drawn.countDown() }
                     }
                     ins.runOnMainSync {
@@ -257,7 +282,6 @@ class PageViewDeviceTest {
                         val x = pv.width * 0.9f; val y = pv.height / 2f
                         MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
                         MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0).also { pv.dispatchTouchEvent(it); it.recycle() }
-                        sync += (System.nanoTime() - t0) / 1_000_000
                     }
                     if (!drawn.await(5, TimeUnit.SECONDS)) {
                         val pm = ctx.getSystemService(android.os.PowerManager::class.java)
@@ -265,25 +289,46 @@ class PageViewDeviceTest {
                             "shown=${main { pv.isShown }} interactive=${pm.isInteractive} flips=$total")
                     }
                     main { pv.onDrawn = null }
-                    Thread.sleep(100)
+                    Thread.sleep(150)
                 }
-                return total to sync
+                return total to draws
             }
             fun stat(l: List<Long>) = l.sorted().let { "median=${it[it.size / 2]} p90=${it[it.size * 9 / 10]} max=${it.last()}" }
 
             Thread.sleep(3000)  // соседние главы готовятся в фоне, остальная книга еще верстается
-            val (busy, busySync) = flips(30)
+            val (busy, busyDraw) = flips(30, prepare = true)
             val end = System.currentTimeMillis() + 120_000
             while (bp.estimated() && System.currentTimeMillis() < end) Thread.sleep(200)
             val laid = !bp.estimated()
             Thread.sleep(500)
-            val (idle, idleSync) = flips(30)
+            val (raw, rawDraw) = flips(30, prepare = false)
+            val (prep, prepDraw) = flips(30, prepare = true)
+
+            // смена подсвеченного слова на той же странице: от highlight до конца onDraw
+            val p = main { pv.page }!!
+            val ws = main { pv.chapterLayout }!!.paras.filter { it.start < p.endOffset && it.start + it.text.length > p.startOffset }
+                .flatMap { para -> Regex("\\p{L}+").findAll(para.text).map { para.start + it.range.first..para.start + it.range.last }.toList() }
+                .filter { it.first >= p.startOffset && it.last < p.endOffset }.take(30)
+            assertTrue("на странице нет слов", ws.size >= 10)
+            val hl = ArrayList<Long>(); val hlDraw = ArrayList<Long>()
+            for (w in ws) {
+                val drawn = CountDownLatch(1)
+                var t0 = 0L
+                main {
+                    pv.onDrawn = { hl += (System.nanoTime() - t0) / 1_000_000; hlDraw += pv.drawNs / 1_000_000; drawn.countDown() }
+                    t0 = System.nanoTime(); pv.highlight(p.startOffset until p.endOffset, w)
+                }
+                assertTrue(drawn.await(5, TimeUnit.SECONDS))
+                main { pv.onDrawn = null }
+                Thread.sleep(50)
+            }
             bp.close()
-            val msg = "open0=${open0}ms openMid=${openMid}ms | при фоновой верстке: ${stat(busy)} (касание ${stat(busySync)}) | " +
-                "книга сверстана=$laid: ${stat(idle)} (касание ${stat(idleSync)}) | сам onDraw ${stat(draws)} | syncBuilds=${bp.syncBuilds.get()} busy=$busy idle=$idle"
+            val msg = "open0=${open0}ms openMid=${openMid}ms | заготовка, фон верстает: ${stat(busy)} onDraw ${stat(busyDraw)} | " +
+                "книга сверстана=$laid, без заготовки: ${stat(raw)} onDraw ${stat(rawDraw)} | с заготовкой: ${stat(prep)} onDraw ${stat(prepDraw)} | " +
+                "смена слова (${ws.size}): ${stat(hl)} onDraw ${stat(hlDraw)} | syncBuilds=${bp.syncBuilds.get()} raw=$raw prep=$prep busy=$busy"
             Log.i("PageViewPerf", msg)
             assertTrue(msg, open0 <= 1500 && openMid <= 1500)
-            assertTrue(msg, (busy + idle).max() <= 50)
+            assertTrue(msg, (busy + prep).max() <= 50)
         }
     }
 }

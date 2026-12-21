@@ -154,6 +154,22 @@ class ChapterLayoutDeviceTest {
         bp.close()
     }
 
+    @Test fun onReadyNotAfterClose() {
+        val doc = book(40, 6)
+        val ready = AtomicInteger()
+        val bp = pages(doc) { ready.incrementAndGet() }
+        bp.pageAt(doc.chapters[20].paras[0].start)
+        val end = System.currentTimeMillis() + 15000
+        while (ready.get() < 3 && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue("onReady не приходит", ready.get() >= 3)
+        var atClose = 0
+        // верстка еще идет (40 глав): часть onReady уже в очереди главного потока или будет поставлена после close
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { bp.close(); atClose = ready.get() }
+        Thread.sleep(800)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        assertEquals(atClose, ready.get())
+    }
+
     @Test fun closeStopsThread() {
         val bp = pages(book(2, 3))
         assertTrue(bp.threadAlive)

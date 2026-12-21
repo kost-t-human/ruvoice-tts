@@ -73,14 +73,19 @@ class BookPages(
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
-        if (ok && pg != null) main.post(onReady)
+        if (ok && pg != null) main.post { if (!closed) onReady() }
         handler.post(task)
     }
 
     private fun pump() { handler.removeCallbacks(task); handler.post(task) }
 
-    /** Остановить поток верстки (при закрытии книги). */
-    fun close() { handler.removeCallbacksAndMessages(null); thread.quitSafely() }
+    @Volatile private var closed = false
+
+    /** Остановить поток верстки (при закрытии книги). onReady после close не приходит. */
+    fun close() {
+        closed = true
+        handler.removeCallbacksAndMessages(null); main.removeCallbacksAndMessages(null); thread.quitSafely()
+    }
     @VisibleForTesting val threadAlive: Boolean get() = thread.isAlive
     /** Сколько раз layoutFor пришлось собирать главу на вызывающем потоке. */
     @VisibleForTesting val syncBuilds = java.util.concurrent.atomic.AtomicInteger()
@@ -112,6 +117,9 @@ class BookPages(
         synchronized(layoutsBy) { layoutsBy[p.chapter] = cl }
         return cl
     }
+
+    /** Layout главы страницы, если он уже готов; без синхронной сборки и без смены фокуса (заготовка соседней страницы). */
+    fun layoutIfReady(p: Page): ChapterLayout? = synchronized(layoutsBy) { layoutsBy[p.chapter] }
 
     private fun index(p: Page): Int = pagesBy[p.chapter]?.indexOfFirst { it.startOffset == p.startOffset } ?: -1
 
