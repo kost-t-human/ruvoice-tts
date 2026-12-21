@@ -358,4 +358,21 @@ class BookParserTest {
         assertEquals(listOf("Сноска один."), doc.notes["c.xhtml#fn1"]!!.map { it.text })
         assertTrue(doc.chapters.single().paras.none { "Сноска" in it.text })
     }
+
+    @Test fun fb2ImageRefs() {
+        val doc = parse(fb2("""<body><section><p>А.</p><image l:href="#i1" alt="Карта &amp; путь"/><p>Б.</p><image l:href="#i2" title="Т"/><image l:href="#i3"/></section></body>
+            <binary id="i1" content-type="image/png">AQID</binary>"""))
+        val ps = doc.chapters.single().paras
+        val im = ps.filter { it.kind == ParaKind.IMAGE }
+        assertEquals(3, im.size)
+        assertEquals(mapOf(im[0].start to ImageRef("#i1", "Карта & путь"), im[1].start to ImageRef("#i2", "Т"), im[2].start to ImageRef("#i3", "")), doc.images)
+    }
+
+    @Test fun epubImageRefs() {
+        val c = xhtml("""<h1>Г</h1><p>А.</p><div><img src="../img/a%20b.png" alt="Рис"/></div><p><img src="x.jpg" title="Заг"/></p><p>Текст <img src="inline.png"/> дальше.</p>""")
+        val doc = BookParser.parse(zip("t/c.xhtml" to c, "content.opf" to opf("t/c")), "b.epub")
+        val im = doc.chapters.single().paras.filter { it.kind == ParaKind.IMAGE }
+        assertEquals(2, im.size)
+        assertEquals(mapOf(im[0].start to ImageRef("img/a b.png", "Рис"), im[1].start to ImageRef("t/x.jpg", "Заг")), doc.images)
+    }
 }
