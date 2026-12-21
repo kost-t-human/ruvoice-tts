@@ -1,0 +1,204 @@
+package ru.kost.ruvoice.book
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import ru.kost.ruvoice.book.PdbMake.u16
+import ru.kost.ruvoice.book.PdbMake.u32
+import java.io.ByteArrayOutputStream
+import kotlin.random.Random
+
+/** Сборщик mobi6 и KF8 для тестов. */
+internal object MobiMake {
+    val jpg = byteArrayOf(-1, 0xD8.toByte(), -1, 0xE0.toByte()) + ByteArray(40) { it.toByte() }
+    val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10) + ByteArray(40) { (it + 1).toByte() }
+    val font = "FONT".toByteArray() + ByteArray(60)
+
+    fun varint(v: Int): ByteArray { var x = v; val o = ArrayList<Byte>(); do { o.add(0, (x and 127).toByte()); x = x ushr 7 } while (x > 0); o[o.size - 1] = (o.last().toInt() or 128).toByte(); return o.toByteArray() }
+
+    /** Указатель INDX: [tags] - тег, значений на раз, маска; запись - имя, байт флагов, числа. */
+    class Entry(val label: String, val flags: Int, vararg val values: Int)
+    fun index(tags: List<Triple<Int, Int, Int>>, entries: List<Entry>, strings: List<String> = emptyList()): List<ByteArray> {
+        val tagx = "TAGX".toByteArray() + u32(12 + tags.size * 4 + 4) + u32(1) + tags.flatMap { (t, n, m) -> listOf(t.toByte(), n.toByte(), m.toByte(), 0) }.toByteArray() + byteArrayOf(0, 0, 0, 1)
+        fun head(idxt: Int, count: Int, total: Int, cncx: Int) = ("INDX".toByteArray() + u32(192) + ByteArray(12) + u32(idxt) + u32(count) + u32(65001) + u32(0) + u32(total) + ByteArray(12) + u32(cncx)).copyOf(192)
+        val data = ByteArrayOutputStream(); val at = ArrayList<Int>()
+        for (e in entries) { at += 192 + data.size(); data.write(e.label.length); data.write(e.label.toByteArray()); data.write(e.flags); e.values.forEach { data.write(varint(it)) } }
+        val body = head(192 + data.size(), entries.size, 0, 0) + data.toByteArray() + "IDXT".toByteArray() + at.fold(ByteArray(0)) { a, x -> a + u16(x) }
+        val cncx = strings.fold(ByteArray(0)) { a, s -> val b = s.toByteArray(); a + varint(b.size) + b }
+        return listOf(head(192 + tagx.size, 1, entries.size, if (strings.isEmpty()) 0 else 1) + tagx, body) + if (strings.isEmpty()) emptyList() else listOf(cncx)
+    }
+    /** Смещения строк в CNCX. */
+    fun offsets(strings: List<String>): List<Int> { var at = 0; return strings.map { s -> at.also { val n = s.toByteArray().size; at += n + varint(n).size } } }
+
+    class Point(val title: String, val level: Int, vararg val at: Int)
+    /** Оглавление: mobi6 - место в тексте (тег 1), KF8 - номер куска и смещение (тег 6). */
+    fun ncx(points: List<Point>, kf8: Boolean): List<ByteArray> {
+        val names = points.map { it.title }; val off = offsets(names)
+        return if (kf8) index(listOf(Triple(3, 1, 1), Triple(4, 1, 2), Triple(6, 2, 4)), points.mapIndexed { i, p -> Entry("%02d".format(i), 7, off[i], p.level, p.at[0], p.at[1]) }, names)
+        else index(listOf(Triple(1, 1, 1), Triple(3, 1, 2), Triple(4, 1, 4)), points.mapIndexed { i, p -> Entry("%02d".format(i), 7, p.at[0], off[i], p.level) }, names)
+    }
+
+    class Part(val text: ByteArray, val version: Int = 6, val cp: Int = 65001, val packed: Boolean = true, val images: List<ByteArray> = emptyList(), val cover: Int? = null,
+               val ncx: List<ByteArray>? = null, val frag: List<ByteArray>? = null, val skel: List<ByteArray>? = null, val guide: List<ByteArray>? = null, val flows: List<Int>? = null,
+               val title: String = "Книга", val author: String = "Автор", val lang: String = "ru", val multibyte: Boolean = false, val tbs: Boolean = false, val encryption: Int = 0, val boundary: Int? = null, val firstImage: Int? = null)
+
+    /** Записи части: заголовок, текст, указатели, картинки. */
+    fun part(p: Part): List<ByteArray> {
+        val cs = if (p.cp == 65001) Charsets.UTF_8 else charset("windows-${p.cp}"); val recs = ArrayList<ByteArray>()
+        var i = 0
+        while (i < p.text.size) {
+            val end = minOf(i + 4096, p.text.size); var tail = 0
+            if (p.multibyte && end < p.text.size) while (p.text[end + tail].toInt() and 0xC0 == 0x80) tail++   // хвост буквы, начатой в этой записи
+            var r = p.text.copyOfRange(i, end).let { if (p.packed) PdbMake.pack(it) else it }
+            if (p.multibyte) r = r + p.text.copyOfRange(end, end + tail) + byteArrayOf(tail.toByte())
+            if (p.tbs) r = r + byteArrayOf(9, 9, 9, 0x84.toByte())
+            recs += r; i = end
+        }
+        val texts = recs.size
+        fun add(x: List<ByteArray>?): Int = if (x == null) -1 else (recs.size + 1).also { recs += x }
+        val nontext = recs.size + 1; val ncx = add(p.ncx); val frag = add(p.frag); val skel = add(p.skel); val guide = add(p.guide)
+        val fdst = p.flows?.let { f -> add(listOf("FDST".toByteArray() + u32(12) + u32(f.size) + f.mapIndexed { k, s -> u32(s) + u32(f.getOrElse(k + 1) { p.text.size }) }.reduce(ByteArray::plus))) } ?: -1
+        val img = p.firstImage ?: (recs.size + 1); recs += p.images
+        fun ex(t: Int, b: ByteArray) = u32(t) + u32(b.size + 8) + b
+        val items = listOfNotNull(ex(100, p.author.toByteArray(cs)), ex(503, p.title.toByteArray(cs)), ex(524, p.lang.toByteArray()), p.cover?.let { ex(201, u32(it)) }, p.boundary?.let { ex(121, u32(it)) })
+        val exth = items.reduce(ByteArray::plus).let { "EXTH".toByteArray() + u32(12 + it.size) + u32(items.size) + it }
+        val h = ByteArray(16 + 264); fun put(at: Int, b: ByteArray) = System.arraycopy(b, 0, h, at, b.size)
+        put(0, u16(if (p.packed) 2 else 1)); put(4, u32(p.text.size)); put(8, u16(texts)); put(10, u16(4096)); put(12, u16(p.encryption)); put(16, "MOBI".toByteArray()); put(20, u32(264)); put(24, u32(2))
+        put(28, u32(p.cp)); put(36, u32(p.version)); put(80, u32(nontext)); put(92, u32(25)); put(108, u32(img)); put(128, u32(0x40))
+        put(192, u32(fdst)); put(196, u32(p.flows?.size ?: 0)); put(240, u32((if (p.multibyte) 1 else 0) or (if (p.tbs) 2 else 0))); put(244, u32(ncx)); put(248, u32(frag)); put(252, u32(skel)); put(260, u32(guide))
+        return listOf(h + exth) + recs
+    }
+    fun mobi(vararg p: Part): ByteArray = PdbMake.pdb("BOOKMOBI", p.map(::part).reduceIndexed { _, a, b -> a + listOf("BOUNDARY".toByteArray()) + b })
+
+    fun res(name: String): ByteArray = MobiMake::class.java.getResourceAsStream("/book/$name")!!.use { it.readBytes() }
+    fun read(b: ByteArray): HtmlBook = PdbBook(PdbMake.file(b, "mobi")).use { it.convert() }
+    fun reasonOf(b: ByteArray) = reason(PdbMake.file(b, "mobi"))
+
+    /** Порча: ответ или BookError, быстро и без большой памяти. */
+    fun damage(src: ByteArray, times: Int, seed: Int) {
+        val r = Random(seed)
+        repeat(times) {
+            val b = src.copyOf(if (it % 4 == 0) r.nextInt(src.size) else src.size); val head = minOf(b.size, 1200)
+            repeat(1 + r.nextInt(12)) { if (b.isNotEmpty()) b[r.nextInt(if (r.nextInt(3) > 0) head else b.size)] = if (r.nextBoolean()) -1 else r.nextInt().toByte() }
+            try { read(b) } catch (e: BookError) {} catch (e: Throwable) { fail("$it: $e ${e.stackTrace.take(6)}") }
+        }
+    }
+}
+
+class MobiTest {
+    private val words = (1..400).joinToString("") { "<p>Абзац $it, съешь ещё этих булок.</p>" }
+    private fun page(s: String) = "<html><head><guide><reference type=\"toc\" title=\"НЕТ\" filepos=0000000001 /></guide></head><body>$s</body></html>"
+
+    @Test fun textAndEncodings() {
+        val want = (1..400).map { "Абзац $it, съешь ещё этих булок." }
+        for (packed in listOf(true, false)) {
+            // хвосты записей: буква на стыке повторена, указатели TBS выброшены
+            val u = MobiMake.read(MobiMake.mobi(MobiMake.Part(page(words).toByteArray(), packed = packed, multibyte = true, tbs = true)))
+            assertEquals(want, paras(u.html)); assertFalse(u.damaged); assertEquals(listOf("Книга", "Автор", "ru"), listOf(u.title, u.author, u.lang))
+            val w = MobiMake.read(MobiMake.mobi(MobiMake.Part(page(words).toByteArray(charset("windows-1251")), cp = 1251, packed = packed)))
+            assertEquals(want, paras(w.html)); assertEquals("Книга", w.title)
+        }
+        val latin = MobiMake.read(MobiMake.mobi(MobiMake.Part(page("<p>Le café était fermé à Noël, garçon.</p>").toByteArray(charset("windows-1252")), cp = 1252, title = "Été", lang = "fr")))
+        assertEquals(listOf("Le café était fermé à Noël, garçon."), paras(latin.html)); assertEquals("Été", latin.title)
+    }
+
+    /** Старые русские prc: в заголовке 1252, внутри 1251. */
+    @Test fun russianUnder1252() {
+        val b = MobiMake.mobi(MobiMake.Part(page(words).toByteArray(charset("windows-1251")), cp = 1252))
+        val at = String(b, Charsets.ISO_8859_1).indexOf("?????"); assertTrue(at > 0)   // название в 1252 русским быть не может, кладем байты 1251
+        val fixed = b.copyOf(); "Книга".toByteArray(charset("windows-1251")).copyInto(fixed, String(b, Charsets.ISO_8859_1).lastIndexOf("?????"))
+        val r = MobiMake.read(fixed); assertEquals("Абзац 1, съешь ещё этих булок.", paras(r.html)[0]); assertEquals("Книга", r.title)
+    }
+
+    @Test fun picturesByKey() {
+        val f = PdbMake.file(MobiMake.mobi(MobiMake.Part(page("<p>До</p><img recindex=\"00001\" alt=\"Кот &quot;Вася&quot;\"><p>После <IMG RECINDEX=00003 alt=\"\"/></p><p><img recindex=\"00002\"/><img recindex=\"00099\"/></p>").toByteArray(),
+            images = listOf(MobiMake.jpg, MobiMake.font, MobiMake.png), cover = 2)))
+        PdbBook(f).use { b ->
+            val r = b.convert(); val keys = Regex("src=\"([^\"]*)\"").findAll(r.html).map { it.groupValues[1] }.toList()
+            assertEquals(2, keys.size)   // шрифт и номер мимо файла это не картинки
+            assertTrue(r.html, "<p>До</p>\n<p><img src=\"${keys[0]}\" alt=\"Кот &quot;Вася&quot;\"/></p>\n<p>После <img src=\"${keys[1]}\" alt=\"\"/></p>" in r.html)
+            assertArrayEquals(MobiMake.jpg, b.image(keys[0])); assertArrayEquals(MobiMake.png, b.image(keys[1])); assertEquals(keys[1], r.coverKey)
+        }
+        PdbBook(f).use { b -> val k = "rec2"; assertNull(b.image("rec0")); assertNull(b.image("rec99999")); assertNull(b.image("")); assertNull(b.image(k + "x")) }
+    }
+
+    @Test fun chaptersFromNcx() {
+        val s = page("<p>Обложка</p><mbp:pagebreak/><p><b>Часть первая</b></p><p>Начало пути</p><p>Текст один.</p><mbp:pagebreak/><h2>Глава 2</h2><p>Текст два.</p>")
+        val a = s.toByteArray(); fun at(x: String) = s.substring(0, s.indexOf(x)).toByteArray().size
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(a, ncx = MobiMake.ncx(listOf(MobiMake.Point("Часть первая. Начало пути", 0, at("<p><b>Ч")), MobiMake.Point("Глава 2 & конец", 1, at("<h2>"))), false))))
+        val p1 = "m" + at("<p><b>Ч"); val p2 = "m" + at("<h2>")
+        assertEquals("<nav epub:type=\"toc\"><ol><li><a href=\"#$p1\">Часть первая. Начало пути</a><ol><li><a href=\"#$p2\">Глава 2 &amp; конец</a></li></ol></li></ol></nav>", r.toc)
+        assertTrue(r.html, "<h1 id=\"$p1\"><strong>Часть первая</strong></h1>\n<h1>Начало пути</h1>\n<p>Текст один.</p>\n<h2 id=\"$p2\">Глава 2</h2>" in r.html)
+        assertFalse("НЕТ" in r.html); assertFalse("pagebreak" in r.html)
+    }
+
+    /** Без NCX: ссылки на странице, куда указывает guide. */
+    @Test fun chaptersFromTocPage() {
+        val f = "<html><head><guide><reference type=\"toc\" title=\"T\" filepos=%010d /></guide></head><body><p>Глава первая</p><p>Раз.</p><mbp:pagebreak/><p>Глава вторая</p><p>Два <a filepos=%010d>1</a>.</p><mbp:pagebreak/>" +
+            "<p>Содержание</p><p><a filepos=%010d>Глава первая</a></p><p><a filepos=%010d><b>Глава</b> вторая</a></p></body></html>"
+        fun at(x: String) = f.format(0, 0, 0, 0).let { s -> s.substring(0, s.indexOf(x)).toByteArray().size }
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(f.format(at("<p>Содержание"), at("<p>Раз"), at("<p>Глава п"), at("<p>Глава в")).toByteArray())))
+        assertEquals(listOf("Глава первая", "Глава вторая"), Regex("\">([^<]+)</a>").findAll(r.toc).map { it.groupValues[1] }.toList())
+        assertTrue(r.html, "<h1 id=\"m${at("<p>Глава в")}\">Глава вторая</h1>" in r.html)
+    }
+
+    /** Ни оглавления, ни заголовков: главы по страницам. */
+    @Test fun chaptersFromPages() {
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(page("<p>Титул</p><mbp:pagebreak/><p>Глава 1</p><p>Раз.</p><mbp:pagebreak/><p>Глава 2</p><p>Два.</p><mbp:pagebreak/>").toByteArray())))
+        assertEquals(listOf("Глава 1", "Глава 2"), Regex("\">([^<]+)</a>").findAll(r.toc).map { it.groupValues[1] }.toList())
+        assertEquals(listOf("Титул", "Глава 1", "Раз.", "Глава 2", "Два."), paras(r.html).map { it.trim() })
+    }
+
+    @Test fun footnotesStayLinked() {
+        val f = page("<p>Слово<a filepos=%010d><sup>[1]</sup></a> дальше.</p><mbp:pagebreak/><p>[1] Текст <a filepos=%010d>назад</a></p>")
+        val s = f.format(0, 0); val note = s.substring(0, s.indexOf("<p>[1]")).toByteArray().size; val back = s.substring(0, s.indexOf("<p>Слово")).toByteArray().size
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(f.format(note, back).toByteArray())))
+        assertTrue(r.html, "<p id=\"m$back\">Слово<a href=\"#m$note\"><sup>[1]</sup></a> дальше.</p>" in r.html)
+        assertTrue(r.html, "<p id=\"m$note\">[1] Текст <a href=\"#m$back\">назад</a></p>" in r.html)
+    }
+
+    @Test fun wildMarkup() {
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(page("<P ALIGN=center><FONT size=5><B>Раз</FONT><P>Два < трех & <i>курсив<P>Три<br><br>Четыре<br/>Пять<blockquote><p>Цитата</blockquote>Шесть<hr><table><tr><td>а<td>б<tr><td>в</table><ul><li>п1<li>п2</ul><!-- нет --><script>нет</script>").toByteArray())))
+        assertEquals("<p><strong>Раз</strong></p>\n<p>Два &lt; трех & <em>курсив</em></p>\n<p>Три</p>\n<p>Четыре<br/>Пять</p>\n<blockquote><p>Цитата</p>\n</blockquote>\n<p>Шесть</p>\n<hr/>\n" +
+            "<table><tr><td>а</td>\n<td>б</td>\n</tr>\n<tr><td>в</td>\n</tr>\n</table>\n<ul><li>п1</li>\n<li>п2</li>\n</ul>\n", r.html.substringAfter("<body>\n").substringBefore("</body>"))
+    }
+
+    /** Абзацы только через br: длинные строки это абзацы, короткие - стихи. */
+    @Test fun paragraphsByBr() {
+        fun read(line: String) = paras(MobiMake.read(MobiMake.mobi(MobiMake.Part(page((1..50).joinToString("<br>") { "$line $it." }).toByteArray()))).html).size
+        assertEquals(50, read("Длинный абзац, в котором хватает слов, чтобы не спутать его со строкой стихотворения или с жёстким переносом старого текста")); assertEquals(1, read("Буря мглою небо кроет"))
+    }
+
+    @Test fun samples() {
+        val a = MobiMake.read(MobiMake.res("tika-testMOBI.mobi")); val h = MobiMake.read(MobiMake.res("tika-testMOBI_huffcdic.mobi"))
+        assertTrue("<h1>Chapter One</h1>\n<p>The café opened at dawn." in a.html); assertEquals("The Test Book", a.title); assertEquals("Ada Example, Bob Example", a.author); assertEquals("en", a.lang)
+        assertFalse(h.damaged); assertTrue(h.html.length > 11_000); assertTrue(paras(h.html).isNotEmpty()); assertFalse('\uFFFD' in h.html)
+        assertEquals(BookError.Reason.DRM, MobiMake.reasonOf(MobiMake.res("tika-testMOBI_encrypted.mobi")))
+        assertEquals(BookError.Reason.DAMAGED, MobiMake.reasonOf(MobiMake.res("tika-testMOBI_huffcdic_broken.mobi")))
+        assertEquals(BookError.Reason.UNSUPPORTED, MobiMake.reasonOf(MobiMake.res("tika-testMOBI_unknown_compression.mobi")))
+        assertEquals(BookError.Reason.DRM, MobiMake.reasonOf(MobiMake.mobi(MobiMake.Part(page(words).toByteArray(), encryption = 1))))
+    }
+
+    /** Фразы словаря ссылаются друг на друга по кругу и растут вдвое на каждом шаге. */
+    @Test(timeout = 20_000) fun huffRecursion() {
+        fun huff(phrases: List<ByteArray>): Boolean {
+            val h = "HUFF".toByteArray() + u32(24) + u32(24) + u32(24 + 1024) + ByteArray(8) + ByteArray(1024).also { a -> for (i in 0..255) u32((255 shl 8) or 0x80 or 8).copyInto(a, i * 4) } + ByteArray(256)
+            var at = phrases.size * 2; val off = phrases.fold(ByteArray(0)) { a, p -> (a + u16(at)).also { at += p.size + 2 } }
+            val c = "CDIC".toByteArray() + u32(16) + u32(phrases.size) + u32(8) + off + phrases.fold(ByteArray(0)) { a, p -> a + u16(p.size) + p }
+            val out = Bytes(); return Huff(listOf(h, c)).unpack(byteArrayOf(-1), out).also { assertTrue(out.n < 1 shl 20) }
+        }
+        fun code(i: Int) = (255 - i).toByte()
+        assertFalse(huff(listOf(byteArrayOf(code(1)), byteArrayOf(code(0)))))
+        assertFalse(huff((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1)) } + listOf(byteArrayOf(code(0)))))
+        assertFalse(huff((0 until 60).map { byteArrayOf(code(it + 1), code(it + 1), code(it + 1), code(it + 1)) } + listOf(ByteArray(0))))
+    }
+
+    @Test(timeout = 120_000) fun damage() {
+        MobiMake.damage(MobiMake.mobi(MobiMake.Part(page(words).toByteArray(), images = listOf(MobiMake.jpg), cover = 0, multibyte = true, ncx = MobiMake.ncx((0..30).map { MobiMake.Point("Гл $it", 0, 200 + it * 90) }, false))), 150, 1)
+        MobiMake.damage(MobiMake.res("tika-testMOBI_huffcdic.mobi"), 150, 2)
+    }
+}

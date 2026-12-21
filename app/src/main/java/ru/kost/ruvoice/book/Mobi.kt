@@ -1,0 +1,229 @@
+package ru.kost.ruvoice.book
+
+import java.nio.charset.Charset
+
+/** Словарь HUFF/CDIC: запись HUFF с таблицами кодов и записи CDIC с фразами, фраза сама бывает сжата тем же словарем. */
+internal class Huff(records: List<ByteArray>) {
+    private companion object { const val DEPTH = 32; const val PHRASE = 1 shl 16; const val MEMO = 16 shl 20 }
+    private val quick = IntArray(256); private val low = LongArray(33); private val high = LongArray(33)
+    private val cdic: List<ByteArray> = records.drop(1)
+    private val at = ArrayList<IntArray>()                      // начала фраз в каждой записи CDIC
+    private val shift: Int
+    private val done = HashMap<Int, ByteArray>(); private var memo = 0
+    private val busy = HashSet<Int>()
+
+    init {
+        val h = records[0]
+        if (h.tag(0) != "HUFF" || cdic.isEmpty()) throw BookError(BookError.Reason.DAMAGED, "HUFF")
+        val a = h.idx(8); val b = h.idx(12)
+        if (a < 0 || b < 0 || a > h.size - 1024 || b > h.size - 256) throw BookError(BookError.Reason.DAMAGED, "HUFF")
+        for (i in 0..255) quick[i] = h.u32(a + i * 4).toInt()
+        for (len in 1..32) { low[len] = h.u32(b + (len - 1) * 8) shl (32 - len); high[len] = (h.u32(b + (len - 1) * 8 + 4) + 1 shl (32 - len)) - 1 }
+        var left = cdic[0].idx(8); shift = cdic[0].idx(12)
+        if (shift !in 1..16) throw BookError(BookError.Reason.DAMAGED, "CDIC")
+        for (c in cdic) {
+            if (c.tag(0) != "CDIC") throw BookError(BookError.Reason.DAMAGED, "CDIC")
+            val k = minOf(1 shl shift, left, (c.size - 16) / 2).coerceAtLeast(0); left -= k
+            at += IntArray(k) { 16 + c.u16(16 + it * 2) }
+        }
+    }
+
+    /** false - запись испорчена, в [out] начало до ошибки. */
+    fun unpack(d: ByteArray, out: Bytes): Boolean = decode(d, 0, d.size, out, 0, out.n + PHRASE)
+
+    private fun decode(d: ByteArray, from: Int, to: Int, out: Bytes, depth: Int, max: Int): Boolean {
+        val bits = (to - from) * 8; var pos = 0
+        while (true) {
+            var code = 0L   // 32 бита с места pos, за концом нули
+            for (i in 0..4) { val p = from + (pos shr 3) + i; code = code shl 8 or (if (p < to) d[p].toLong() and 255 else 0) }
+            code = code shr (8 - (pos and 7)) and 0xFFFFFFFFL
+            val q = quick[(code shr 24).toInt()]; var len = q and 31
+            if (len == 0) return pos >= bits
+            var top = ((q.toLong() and 0xFFFFFFFFL ushr 8) + 1 shl (32 - len)) - 1
+            if (q and 0x80 == 0) { while (len < 32 && code < low[len]) len++; top = high[len] }
+            pos += len; if (pos > bits) return true   // хвост последнего байта
+            val n = (top - code) shr (32 - len)
+            if (n < 0 || n > Int.MAX_VALUE || !phrase(n.toInt(), out, depth, max)) return false
+        }
+    }
+
+    private fun phrase(n: Int, out: Bytes, depth: Int, max: Int): Boolean {
+        done[n]?.let { if (out.n + it.size > max) return false; out.put(it, 0, it.size); return true }
+        val c = cdic.getOrNull(n shr shift) ?: return false
+        val p = at[n shr shift].getOrNull(n and (1 shl shift) - 1) ?: return false
+        val size = c.u16(p); val len = size and 0x7FFF
+        if (p + 2 + len > c.size || out.n + len > max && size and 0x8000 != 0) return false
+        if (size and 0x8000 != 0) { out.put(c, p + 2, len); return true }
+        if (depth >= DEPTH || !busy.add(n)) return false
+        val start = out.n; val ok = decode(c, p + 2, p + 2 + len, out, depth + 1, max)
+        busy.remove(n)
+        if (ok && memo < MEMO) { done[n] = out.a.copyOfRange(start, out.n); memo += out.n - start }
+        return ok
+    }
+}
+
+internal fun ByteArray.tag(i: Int): String = if (i < 0 || i + 4 > size) "" else String(this, i, 4, Charsets.ISO_8859_1)
+
+/** Указатель INDX: записи с именем и числами по номерам тегов. Нет или испорчен - пусто, оборван - сколько прочиталось. */
+internal class Indx(pdb: Pdb, at: Int) {
+    class Entry(val label: String, private val tags: Map<Int, IntArray>) { fun v(tag: Int, i: Int = 0): Int = tags[tag]?.getOrNull(i) ?: -1 }
+    private class Rule(val tag: Int, val values: Int, val mask: Int, val end: Boolean)
+    val entries = ArrayList<Entry>()
+    private val strings = ArrayList<ByteArray>()
+
+    init { val h = if (at > 0) pdb.read(at, REC) else ByteArray(0); if (h.tag(0) == "INDX") read(pdb, at, h) }
+
+    private fun read(pdb: Pdb, at: Int, h: ByteArray) {
+        val t = h.idx(4); if (h.tag(t) != "TAGX") return
+        val flags = h.idx(t + 8); val end = minOf(h.size, t + h.idx(t + 4).coerceIn(12, 4096)); if (flags !in 1..32) return
+        val rules = (t + 12..end - 4 step 4).map { Rule(h.u8(it), h.u8(it + 1), h.u8(it + 2), h.u8(it + 3) == 1) }
+        val parts = h.idx(24).coerceIn(0, pdb.size - at - 1)
+        for (i in 1..h.idx(52).coerceIn(0, 64)) strings += pdb.read(at + parts + i, REC)
+        for (i in 1..parts) {
+            val d = pdb.read(at + i, REC); if (d.tag(0) != "INDX") return
+            val idxt = d.idx(20); if (d.tag(idxt) != "IDXT") return
+            val n = d.idx(24).coerceIn(0, (d.size - idxt - 4) / 2)
+            for (k in 0 until n) {
+                val from = d.u16(idxt + 4 + k * 2); val to = if (k + 1 < n) d.u16(idxt + 6 + k * 2) else idxt
+                if (from >= to || to > d.size) continue
+                val label = minOf(from + 1 + d.u8(from), to)
+                entries += Entry(String(d, from + 1, label - from - 1, Charsets.UTF_8), tags(d, label, to, flags, rules))
+                if (entries.size > MAX) return
+            }
+        }
+    }
+
+    private fun tags(d: ByteArray, from: Int, to: Int, flags: Int, rules: List<Rule>): Map<Int, IntArray> {
+        var p = from + flags; var f = from; val m = HashMap<Int, IntArray>()
+        fun num(): Int { var v = 0; var k = 0; while (p < to && k++ < 5) { val c = d[p++].toInt(); v = v shl 7 or (c and 127); if (c < 0) break }; return v }
+        class Todo(val r: Rule, val count: Int, val bytes: Int)
+        val todo = ArrayList<Todo>()
+        for (r in rules) {
+            if (r.end) { f++; continue }
+            val v = d.u8(f) and r.mask; if (v == 0 || f >= to) continue
+            // Все биты широкой маски: дальше записана длина значений в байтах, иначе в битах само количество.
+            if (v == r.mask && Integer.bitCount(r.mask) > 1) todo += Todo(r, 0, num()) else todo += Todo(r, v shr Integer.numberOfTrailingZeros(r.mask), 0)
+        }
+        for (t in todo) {
+            val stop = if (t.bytes > 0) minOf(to.toLong(), p.toLong() + t.bytes).toInt() else to; val limit = if (t.bytes > 0) 1024 else t.count * t.r.values
+            val vs = ArrayList<Int>(); while (p < stop && vs.size < limit) vs += num()
+            m[t.r.tag] = vs.toIntArray()
+        }
+        return m
+    }
+
+    /** Строка CNCX по смещению. */
+    fun string(off: Int, cs: Charset): String {
+        val d = strings.getOrNull(off ushr 16) ?: return ""; var p = off and 0xFFFF; var n = 0; var k = 0
+        while (p < d.size && k++ < 4) { val c = d[p++].toInt(); n = n shl 7 or (c and 127); if (c < 0) break }
+        return if (p >= d.size) "" else String(d, p, minOf(n, d.size - p), cs)
+    }
+    private companion object { const val REC = 1 shl 20; const val MAX = 200_000 }
+}
+
+/** Mobi6 и KF8: заголовок в записи [base], остальные номера считаются от нее. [images] - номер первой записи с картинкой. */
+internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int? = null) {
+    private val h = pdb.read(base, 1 shl 16)
+    private val hlen = if (h.tag(16) == "MOBI") h.idx(20) else 0
+    private fun field(at: Int): Int = if (at + 4 <= 16 + hlen) h.idx(at) else -1
+    val version = field(36)
+    val firstImage: Int = images ?: field(108).let { if (it > 0) base + it else pdb.size }
+    private val exth: Map<Int, List<ByteArray>> = HashMap<Int, MutableList<ByteArray>>().also { m ->
+        var p = 16 + hlen; if (field(128) and 0x40 == 0 || h.tag(p) != "EXTH") return@also
+        val n = h.idx(p + 8); p += 12
+        for (i in 0 until n) { val len = h.idx(p + 4); if (len < 8 || len > h.size - p) break; m.getOrPut(h.idx(p)) { ArrayList() } += h.copyOfRange(p + 8, p + len); p += len }
+    }
+    /** Номер записи с заголовком KF8 в комбинированном файле. */
+    val kf8: Int? get() = exth[121]?.first()?.takeIf { it.size >= 4 }?.idx(0)
+    private lateinit var cs: Charset
+
+    fun convert(): HtmlBook {
+        if (h.size < 16) throw BookError(BookError.Reason.DAMAGED, "mobi")
+        if (h.u16(12) != 0) throw BookError(BookError.Reason.DRM, "mobi")
+        // Счетчик записей бывает испорчен: текст кончается там, где начинается первая запись не с текстом.
+        val count = listOf(h.u16(8), pdb.size - 1 - base, field(80) - 1, firstImage - base - 1).filter { it > 0 }.minOrNull() ?: 0
+        val flags = if (version >= 5 && hlen >= 228) h.u16(242) else 0
+        val packed = h.u16(0)
+        val unpack: (ByteArray, Int, Bytes) -> Boolean = when (packed) {
+            1 -> { d, n, out -> out.put(d, 0, n); true }
+            2 -> ::palmDoc
+            17480 -> huff().let { z -> { d, n, out -> z.unpack(if (n == d.size) d else d.copyOf(n), out) } }
+            else -> throw BookError(BookError.Reason.UNSUPPORTED, "mobi $packed")
+        }
+        val t = pdb.text(base + 1, count, h.u16(10)) { d, out -> unpack(d, trim(d, flags), out) }
+        cs = charset(field(28), t)
+        val r = mobi6(t)
+        if (r.empty) throw BookError(if (t.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
+        fun ex(n: Int) = exth[n]?.map { HtmlOut.label(String(it, cs)) }?.filter { it.isNotEmpty() } ?: emptyList()
+        val title = ex(503).firstOrNull() ?: h.idx(84).let { at -> val n = h.idx(88); if (at in 0..h.size && n in 0..h.size - at) String(h, at, n, cs) else "" }.trim()
+        return HtmlBook(r.html, title.ifEmpty { String(pdb.name, cs).trim() }, ex(100).joinToString(", "), ex(524).firstOrNull()?.substringBefore('-')?.lowercase() ?: langs[field(92) and 255] ?: "",
+            cover(), t.damaged || r.cut, r.toc)
+    }
+
+    private fun mobi6(t: PdbText): HtmlCleaner.Result {
+        val ncx = Indx(pdb, field(244).let { if (it > 0) base + it else -1 })
+        val toc = ncx.entries.mapNotNull { e -> HtmlOut.label(ncx.string(e.v(3), cs)).takeIf { it.isNotEmpty() && e.v(3) >= 0 }?.let { TocPos(it, e.v(1), maxOf(0, e.v(4))) } }
+        val guide = String(t.b, 0, minOf(t.n, 1 shl 16), Charsets.ISO_8859_1).let { s -> refRe.findAll(s).map { Tag(it.value) }.firstOrNull { it["type"]?.lowercase() == "toc" } }
+        return HtmlCleaner(t.b, t.n, { a, b -> String(t.b, a, b - a, cs) }, { it["filepos"]?.toIntOrNull() ?: -1 }, { picture(it["recindex"]?.toIntOrNull()) }, toc, guide?.get("filepos")?.toIntOrNull() ?: -1).run()
+    }
+
+    /** Ключ картинки номер [n] (с единицы); "" - такой записи нет, null - запись есть, но это шрифт, звук или видео. */
+    private fun picture(n: Int?): String? {
+        if (n == null || n < 1 || n > pdb.size - firstImage) return null
+        val i = firstImage + n - 1
+        return if (isPicture(pdb.read(i, 16))) "rec$i" else null
+    }
+
+    private fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
+        ?.let(::picture)
+
+    private fun huff(): Huff {
+        val at = field(112); val n = field(116)
+        if (at <= 0 || n < 2 || n > 1024) throw BookError(BookError.Reason.DAMAGED, "HUFF")
+        return Huff((0 until n).map { pdb.read(base + at + it, 1 shl 20) })
+    }
+
+    /** Длина записи без хвостов: в них указатели Kindle и конец буквы, которая начата в этой записи и целиком есть в следующей. */
+    private fun trim(d: ByteArray, flags: Int): Int {
+        var n = d.size; var f = flags shr 1
+        while (f != 0) {
+            if (f and 1 != 0) { var v = 0; for (i in maxOf(0, n - 4) until n) { val c = d.u8(i); if (c and 128 != 0) v = 0; v = v shl 7 or (c and 127) }; n -= v; if (n <= 0) return 0 }
+            f = f shr 1
+        }
+        return if (flags and 1 != 0) maxOf(0, n - (d.u8(n - 1) and 3) - 1) else n
+    }
+
+    /** В русских prc под кодом 1252 лежит 1251: в 1251 байты от C0 это почти все буквы, в западных языках их единицы. */
+    private fun charset(code: Int, t: PdbText): Charset {
+        var high = 0; var ascii = 0; var bad = 0; var i = 0
+        while (i < t.n) {
+            val c = t.b[i].toInt() and 255
+            if (c >= 0xC0) high++ else if (c.toChar().let { it in 'a'..'z' || it in 'A'..'Z' }) ascii++
+            if (code == 65001 && c >= 128) {
+                val k = when { c in 0xC2..0xDF -> 1; c in 0xE0..0xEF -> 2; c in 0xF0..0xF4 -> 3; else -> 0 }
+                if (k == 0 || (1..k).any { i + it >= t.n || t.b[i + it].toInt() and 0xC0 != 0x80 }) bad++ else i += k
+            }
+            i++
+        }
+        // ponytail: разметка латиницей тоже в счете, поэтому порог низкий; короткая книга с плотной разметкой может не дотянуть
+        val single = if (high * 4 > ascii) "windows-1251" else "windows-1252"
+        return when {
+            code == 65001 -> if (bad * 10 > high) Charset.forName(single) else Charsets.UTF_8
+            code == 1252 || code <= 0 -> Charset.forName(single)
+            code == 65002 -> throw BookError(BookError.Reason.UNSUPPORTED, "mobi UTF-16")
+            else -> try { Charset.forName("windows-$code") } catch (e: IllegalArgumentException) { Charset.forName(single) }
+        }
+    }
+
+    companion object {
+        private val refRe = Regex("<reference\\b[^>]*>", RegexOption.IGNORE_CASE)
+        private val embedRe = Regex("kindle:embed:([0-9A-Va-v]{1,6})")
+        private val langs = mapOf(25 to "ru", 34 to "uk", 35 to "be", 9 to "en", 7 to "de", 12 to "fr", 10 to "es", 16 to "it", 21 to "pl", 2 to "bg")
+
+        /** Типы, которые показывает BitmapFactory. */
+        fun isPicture(b: ByteArray): Boolean {
+            val s = String(b, 0, minOf(b.size, 12), Charsets.ISO_8859_1)
+            return s.startsWith("\u0089PNG") || s.startsWith("\u00FF\u00D8\u00FF") || s.startsWith("GIF8") || s.startsWith("BM") && s.startsWith("\u0000\u0000\u0000\u0000", 6) || s.startsWith("RIFF") && s.startsWith("WEBP", 8)
+        }
+    }
+}

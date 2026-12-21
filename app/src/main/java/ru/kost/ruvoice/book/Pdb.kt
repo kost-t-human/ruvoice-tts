@@ -100,7 +100,7 @@ internal fun Pdb.text(from: Int, count: Int, step: Int, unpack: (ByteArray, Byte
 }
 
 /**
- * Все книги в контейнере PalmDB: mobi, prc, azw, azw3 ([Mobi]), PalmDoc и zTXT. Кодировка PalmDoc и zTXT в файле не записана, ее
+ * Все книги в контейнере PalmDB: mobi, prc, azw, azw3 ([MobiPart]), PalmDoc и zTXT. Кодировка PalmDoc и zTXT в файле не записана, ее
  * решает [decode]: сюда подключается общий определитель кодировки. Ключ картинки "rec12" это номер записи.
  */
 internal class PdbBook(file: File, private val decode: (ByteArray) -> String = Book::decode) : HtmlConverter {
@@ -109,14 +109,16 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     override fun convert(): HtmlBook = try {
         val pdb = lazyPdb.value
         when (pdb.type) {
-            "BOOKMOBI" -> throw BookError(BookError.Reason.UNSUPPORTED, "mobi")
-            "TEXtREAd" -> palm(pdb)
+            "BOOKMOBI" -> MobiPart(pdb, 0).convert()
+            "TEXtREAd" -> if (pdb.read(0, 20).tag(16) == "MOBI") MobiPart(pdb, 0).convert() else palm(pdb)
             "zTXTGPlm" -> ztxt(pdb)
             else -> throw BookError(BookError.Reason.UNSUPPORTED, names[pdb.type] ?: if (pdb.type.all { it in ' '..'~' }) "pdb ${pdb.type}" else "")
         }
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) } catch (e: IndexOutOfBoundsException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) }
 
-    override fun image(key: String): ByteArray? = null
+    override fun image(key: String): ByteArray? = try {
+        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (MobiPart.isPicture(pdb.read(i, 16))) pdb.read(i) else null }
+    } catch (e: IOException) { null } catch (e: BookError) { null }
     override fun close() { if (lazyPdb.isInitialized()) lazyPdb.value.close() }
 
     private fun palm(pdb: Pdb): HtmlBook {

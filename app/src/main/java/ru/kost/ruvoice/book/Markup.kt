@@ -265,7 +265,7 @@ internal class HtmlCleaner(
 ) {
     class Result(val html: String, val toc: String, val cut: Boolean, val empty: Boolean)
     private val places = java.util.TreeSet<Int>(); private val local = HashSet<String>()
-    private val pages = java.util.TreeSet<Int>(); private var heads = 0; private var paras = 0; private var brs = 0
+    private val pages = java.util.TreeSet<Int>(); private var heads = 0; private var paras = 0; private var brs = 0; private var length = 0
 
     fun run(): Result {
         survey()
@@ -287,7 +287,7 @@ internal class HtmlCleaner(
     private fun survey() {
         pages += files.filter { it in 0 until n }
         val links = ArrayList<TocPos>(); var from = -1; var to = -1; var inToc = false
-        MarkupScan(b, n, dec).run({ _, _, _ -> }) { a, e, t ->
+        MarkupScan(b, n, dec).run({ a, e, _ -> for (i in a until e) if (b[i].toInt() and 0xC0 != 0x80) length++ }) { a, e, t ->
             when (t.name) {
                 "a" -> if (!t.close) {
                     to = target(t); from = e
@@ -308,7 +308,8 @@ internal class HtmlCleaner(
     }
 
     private fun walk(out: HtmlOut, byPage: Boolean) {
-        val at = places.toIntArray(); var k = 0; val brPara = brs > 20 * (paras + heads + 1); val scan = MarkupScan(b, n, dec)
+        val brPara = brs > 3 * (paras + heads + 1) && length / brs >= 100   // текст, где абзацы разделены только <br>; у стихов строки короче
+        val at = places.toIntArray(); var k = 0; val scan = MarkupScan(b, n, dec)
         fun mark(before: Int) { while (k < at.size && at[k] < before) { val p = at[k++]; out.mark("m$p", byPage && p in pages) } }
         scan.run({ a, e, cdata ->
             var from = a
