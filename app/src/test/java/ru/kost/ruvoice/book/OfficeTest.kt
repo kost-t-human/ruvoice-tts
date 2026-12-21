@@ -48,7 +48,7 @@ class OfficeTest {
     private val srcRe = Regex("<img src=\"([^\"]*)\"")
     private fun body(h: HtmlBook) = h.html.removePrefix("<html><body>").removeSuffix("</body></html>").trim()
     /** Разбор с заменой ключей картинок на их тип, как его видит image(); "" - показать нечего. */
-    private fun seen(c: HtmlConverter): String = body(c.convert()).replace(srcRe) { m ->
+    private fun seen(c: HtmlConverter, h: HtmlBook = c.convert()): String = body(h).replace(srcRe) { m ->
         val b = c.image(m.groupValues[1])
         "<img src=\"" + (if (b == null) "" else if (b[1] == 'P'.code.toByte()) "PNG" else if (b[0] == 'B'.code.toByte()) "BMP" else "JPEG") + "\""
     }
@@ -66,7 +66,7 @@ class OfficeTest {
     private fun p(t: String, ppr: String = "") = "<w:p><w:pPr>$ppr</w:pPr><w:r><w:t>$t</w:t></w:r></w:p>"
 
     @Test fun docxSample() = Docx(res("ru.docx")).use { c ->
-        assertEquals(ru, seen(c)); val b = c.convert()
+        val b = c.convert(); assertEquals(ru, seen(c, b))
         assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertEquals("ru", b.lang); assertFalse(b.damaged)
     }
 
@@ -179,7 +179,7 @@ class OfficeTest {
         "content.xml" to "<office:document-content $ns><office:automatic-styles>$auto</office:automatic-styles><office:body><office:text>$body</office:text></office:body></office:document-content>", *more)).use { seen(it) }
 
     @Test fun odtSample() = Odt(res("ru.odt")).use { c ->
-        assertEquals(ru, seen(c)); val b = c.convert()
+        val b = c.convert(); assertEquals(ru, seen(c, b))
         assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
     }
 
@@ -219,8 +219,7 @@ class OfficeTest {
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
     @Test fun rtfSample() = Rtf(res("ru.rtf")).use { c ->
-        assertEquals(ru.replace("JPEG", "PNG"), seen(c));   // LibreOffice пишет в rtf все картинки как png
-        val b = c.convert()
+        val b = c.convert(); assertEquals(ru.replace("JPEG", "PNG"), seen(c, b))   // LibreOffice пишет в rtf все картинки как png
         assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
     }
 
@@ -270,8 +269,8 @@ class OfficeTest {
     // ---------- doc ----------
 
     @Test fun docSample() = Doc(res("ru.doc")).use { c ->
-        assertEquals(ru.replace(Regex(" alt=\"[^\"]*\""), ""), seen(c));   // LibreOffice теряет описания в doc
         val b = c.convert()
+        assertEquals(ru.replace(Regex(" alt=\"[^\"]*\""), ""), seen(c, b))   // LibreOffice теряет описания в doc
         assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertFalse(b.damaged)
     }
 
@@ -284,6 +283,15 @@ class OfficeTest {
         assertEquals(BookError.Reason.UNSUPPORTED, reason { Doc(tmp(b)) })
     }
     @Test fun docFuzz() = fuzz("ru.doc") { Doc(it) }
+
+    /** Ключ картинки действует и в новом разборщике, который текст не читал: книга из кеша открывается без разбора. */
+    @Test fun imageWithoutConvert() {
+        val make = listOf<() -> HtmlConverter>({ Docx(res("ru.docx")) }, { Odt(res("ru.odt")) }, { Rtf(res("ru.rtf")) }, { Doc(res("ru.doc")) })
+        for (f in make) {
+            val keys = f().use { c -> srcRe.findAll(c.convert().html).map { it.groupValues[1] }.toList().also { try { c.convert(); fail() } catch (e: IllegalStateException) {} } }
+            assertEquals(3, keys.toSet().size); f().use { c -> keys.forEach { assertNotNull(it, c.image(it)) } }
+        }
+    }
 
     /** Случайная порча: текст или BookError, без зависания и нехватки памяти. */
     private fun fuzz(name: String, make: (File) -> HtmlConverter) {

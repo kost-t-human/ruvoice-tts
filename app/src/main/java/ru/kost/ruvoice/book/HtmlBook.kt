@@ -13,7 +13,8 @@ internal class HtmlBook(
     val damaged: Boolean = false,
 )
 
-/** Разборщик одного файла. [image] читает картинку по ключу из файла, не держа остальные в памяти; null - нет или тип не поддержан. */
+/** Разборщик одного файла. [convert] зовется один раз. [image] читает картинку по ключу из файла, не держа остальные в памяти, и работает
+ * без convert; null - нет или тип не поддержан. */
 internal interface HtmlConverter : java.io.Closeable {
     fun convert(): HtmlBook
     fun image(key: String): ByteArray?

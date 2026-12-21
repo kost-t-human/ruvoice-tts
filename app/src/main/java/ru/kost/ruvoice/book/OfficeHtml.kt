@@ -169,7 +169,9 @@ internal class HtmlWriter(private val limit: Int = MAX) {
 
     // ---------- вывод ----------
 
+    private var done = false
     fun finish(title: String, author: String, lang: String, damaged: Boolean): HtmlBook {
+        check(!done) { "convert() зовется один раз" }; done = true   // второй проход дописал бы книгу еще раз
         unwind(Kind.MAIN)
         list(false)
         if (out.length == HEAD.length) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
