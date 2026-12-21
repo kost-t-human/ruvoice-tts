@@ -55,8 +55,9 @@ object BookCache {
     }
 
     fun read(f: File, parserVersion: Int = BookParser.VERSION): BookDoc? = try {
-        val limit = f.length()
-        DataInputStream(BufferedInputStream(f.inputStream(), 1 shl 16)).use { i ->
+        val input = f.inputStream()
+        DataInputStream(BufferedInputStream(input, 1 shl 16)).use { i ->
+            val limit = input.channel.size()   // открытого файла: по пути в это время мог лечь уже другой
             // длина и счетчик больше размера файла = битый файл, не пытаемся выделять память
             fun cnt(): Int = i.readInt().also { if (it < 0 || it > limit) throw EOFException() }
             fun str(): String { val b = ByteArray(cnt()); i.readFully(b); return String(b, Charsets.UTF_8) }

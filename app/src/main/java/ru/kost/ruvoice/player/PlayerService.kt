@@ -49,7 +49,6 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
-import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
@@ -82,7 +81,7 @@ class PlayerService : MediaSessionService() {
 
     // --- книга ---
     private var book: LoadedBook? = null
-    private var loop: SpeechLoop? = null
+    internal var loop: SpeechLoop? = null; private set
     private var loopRate = 0
     private var ears: Ears? = null
     /** Правки книги для SpeechLoop: он читает их на каждый абзац из своего потока. */
@@ -90,6 +89,8 @@ class PlayerService : MediaSessionService() {
     /** Книга открыта или открывается. */
     internal var bookUri: Uri? = null; private set
     private var loadId = 0
+    /** Открытую книгу открывают снова, ее файл сверяется; любая команда за это время отменяет запрос. */
+    private var reopening: Request? = null
     /** Просили играть, пока книга открывается. */
     private var playWhenLoaded = false
     internal var metadata: MediaMetadata = MediaMetadata.EMPTY; private set
@@ -104,8 +105,6 @@ class PlayerService : MediaSessionService() {
     /** Место выбрал человек (переход на паузе): продолжать с него, без отмотки. */
     private var chosen = false
     private var pausedAt = 0L
-    /** Растет на каждой команде, после которой слова, уже отправленные потоком вывода на главный, устарели. */
-    @Volatile private var epoch = 0
 
     // --- чтение ---
     private var playing = false
@@ -184,7 +183,7 @@ class PlayerService : MediaSessionService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
-        io.execute { BookImageSource.cleanupStale() }
+        io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -238,7 +237,6 @@ class PlayerService : MediaSessionService() {
         io.execute {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title)
-                if (b.doc.length == 0) throw UserError("в файле нет текста", R.string.player_empty_book)
                 val uri = b.uri.toString()
                 val e = PlayerRules.entry(store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
                 store.put(e)
@@ -254,13 +252,17 @@ class PlayerService : MediaSessionService() {
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
     private fun recheck(b: LoadedBook, r: Request) {
+        reopening = r
         val app = applicationContext
         io.execute {
             val same = try { BookFiles.content(app, r.uri) == b.content } catch (e: Exception) { true }
             main.post {
                 if (self !== this || book !== b) return@post
+                val asked = reopening
+                if (same && asked == null) return@post
                 if (!same) closeBook()
-                openBook(Request(r.uri, null, r.play, same = true))
+                reopening = null
+                openBook(Request(r.uri, null, asked?.play == true, same = true))
             }
         }
     }
@@ -289,7 +291,7 @@ class PlayerService : MediaSessionService() {
         save(wait)
         loop?.stop(); loop = null
         book?.close(); book = null
-        loadId++; epoch++
+        loadId++; reopening = null
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
@@ -313,8 +315,9 @@ class PlayerService : MediaSessionService() {
     private fun play(user: Boolean = true) {
         val b = book
         if (b == null) { playLater(); return }
+        playWhenLoaded = false; reopening = null
         if (playing) return
-        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); return }
+        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); idleCheck.run(); return }
         if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
         val l = loop!!
         val asleep = slept?.first
@@ -328,10 +331,9 @@ class PlayerService : MediaSessionService() {
         moveTo(from)
         stoppedByTimer = false
         endShake()
-        playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false; focusPaused = false
+        error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
         l.volume = volume()
-        epoch++
         if (jump || !l.resume()) l.play(position)
         hold(false)
         if (user && prefs.timerEveryStart && timerSet == 0 && prefs.timerMinutes != 0) setTimer(prefs.timerMinutes)
@@ -349,8 +351,8 @@ class PlayerService : MediaSessionService() {
 
     /** Чтение встало: место, фокус, уведомление. Причину (пауза, стоп, фокус, конец книги) дописывает вызывающий. */
     private fun halt(byFocus: Boolean = false) {
+        reopening = null
         val at = loop!!.pause()
-        epoch++
         playing = false; sounding = false; firing = false; focusPaused = byFocus
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
@@ -363,13 +365,13 @@ class PlayerService : MediaSessionService() {
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */
     private fun pause() {
-        playWhenLoaded = false
+        playWhenLoaded = false; reopening = null
         if (playing || focusPaused) halt()
         changed()
     }
 
     private fun stop() {
-        playWhenLoaded = false
+        playWhenLoaded = false; reopening = null
         if (playing || focusPaused) halt()
         loop?.stop()
         stopped = true; ended = false
@@ -381,9 +383,9 @@ class PlayerService : MediaSessionService() {
     /** Переход по книге: чтение продолжается с нового места, на паузе и при остановленной книге звука нет. */
     private fun moveByUser(offset: Int) {
         val l = loop ?: return
+        reopening = null
         val to = l.sentenceStart(offset.coerceIn(0, book!!.doc.length - 1))
         if (playing) { sounding = false; l.play(to) } else if (l.active) l.seekTo(to)
-        epoch++
         ended = false; chosen = true; stoppedByTimer = false
         moveTo(to)
         save()
@@ -402,19 +404,21 @@ class PlayerService : MediaSessionService() {
 
     /** Колбэки SpeechLoop из его потоков и из-под его замка: только отправить на главный. */
     private inner class Ears : SpeechListener {
-        /** Чей это колбэк: событие прежней книги могло дождаться открытия новой. */
         @Volatile var mine: SpeechLoop? = null
-        override fun onSound() { val e = epoch; main.post { if (e == epoch && playing && !sounding) { sounding = true; player.refresh() } } }
-        override fun onWord(bookStart: Int, bookEnd: Int) { val e = epoch; main.post { if (e == epoch && playing) heard(bookStart, bookEnd) } }
+        /** Событие, дождавшееся в очереди новой команды или другой книги, пропадает. */
+        private fun post(f: (SpeechLoop) -> Unit) {
+            val l = mine ?: return; val g = l.generation
+            main.post { if (loop === l && l.generation == g) f(l) }
+        }
+        override fun onWord(bookStart: Int, bookEnd: Int) = post { if (playing) heard(bookStart, bookEnd) }
+        override fun onSound() = post { if (playing && !sounding) { sounding = true; player.refresh() } }
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) {}
         /** На главном потоке это эхо нашей же pause(). */
-        override fun onEnd() { if (Looper.myLooper() != main.looper) main.post {
-            val l = loop
-            if (l == null || l !== mine || !playing) return@post
-            if (firing || l.waiting) timerStopped() else if (!l.active) finished()
+        override fun onEnd() { if (Looper.myLooper() != main.looper) post { l ->
+            if (playing) { if (firing || l.waiting) timerStopped() else if (!l.active) finished() }
         } }
-        override fun onError(e: Throwable) { main.post { if (loop === mine && loop?.active == false) fail(e) } }
+        override fun onError(e: Throwable) = post { if (!it.active) fail(e) }
     }
 
     private fun heard(start: Int, end: Int) {
@@ -661,9 +665,9 @@ class PlayerService : MediaSessionService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun requestFocus(): Boolean = testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
+    private fun requestFocus(): Boolean = !testDenyFocus && (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
         if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
-        else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN))
 
     @Suppress("DEPRECATION")
     private fun abandonFocus() {
@@ -861,6 +865,10 @@ class PlayerService : MediaSessionService() {
         @VisibleForTesting @Volatile var storeFileForTest: File? = null
         /** Без звука и без запроса фокуса. */
         @VisibleForTesting @Volatile var testMute = false
+        @VisibleForTesting @Volatile var testDenyFocus = false
+        @VisibleForTesting internal val selfForTest get() = self
+        /** Занять поток файлов. */
+        @VisibleForTesting fun ioForTest(f: () -> Unit) { io.execute(f) }
         /** Часы SleepTimer. */
         @VisibleForTesting @Volatile var testNow: (() -> Long)? = null
         @VisibleForTesting val runningForTest get() = self != null

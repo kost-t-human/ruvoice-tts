@@ -168,6 +168,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
     /** Новая сессия с начала предложения; [paused]: стоит на паузе, синтез дозаполняет очередь по правилу экрана. */
     private fun begin(fromOffset: Int, paused: Boolean) = synchronized(lock) {
+        generation++
         session?.close()
         autoResume = -1; stopHead = -1
         handler.removeCallbacks(unload)
@@ -190,6 +191,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         session?.takeIf { it.paused }?.pauseSentence ?: autoResume.takeIf { it >= 0 } ?: sentenceStart(heardOffset.coerceAtLeast(0))
     }
 
+    /** Растет на каждой команде, после которой прежние события (слова, конец, ошибка) устарели. Меняется под замком, в
+     * колбэке это поколение его сессии. */
+    @Volatile var generation = 0; private set
+
     /** Чтение идет, на паузе или встало само после 10 минут паузы: [seekTo] и [refresh] оставят его там же. false: не
      * начато, остановлено, кончилась книга или была ошибка, seekTo и refresh запустили бы звук. */
     val active: Boolean get() = synchronized(lock) { session != null || autoResume >= 0 }
@@ -202,6 +207,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     fun pause(): Int = synchronized(lock) {
         val s = session ?: return@synchronized anchor()
         if (!s.paused) {
+            generation++
             s.paused = true; s.pauses++; s.pausedAt = SystemClock.elapsedRealtime()
             s.pauseSentence = sentenceStart(heardOffset.coerceAtLeast(0))
             s.track?.pause()
@@ -218,6 +224,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val s = session
         if (s == null) { if (autoResume < 0) return@synchronized false; play(autoResume); return@synchronized true }
         if (!s.paused) return@synchronized true
+        generation++
         s.paused = false; s.resumedAt = SystemClock.elapsedRealtime()
         s.applyCapacity()
         keepAwake(true)
@@ -226,6 +233,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     }
 
     fun stop() = synchronized(lock) {
+        generation++
         session?.close(); session = null
         autoResume = -1
         finish()

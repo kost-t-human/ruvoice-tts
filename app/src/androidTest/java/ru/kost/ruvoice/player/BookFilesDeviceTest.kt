@@ -1,11 +1,20 @@
 package ru.kost.ruvoice.player
 
+import android.content.ContentProvider
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.ContextWrapper
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,18 +36,52 @@ class BookFilesDeviceTest {
         "<FictionBook><description><title-info><book-title>$title</book-title><lang>ru</lang></title-info></description><body><section><p>$text</p></section></body></FictionBook>"
 
     @Test fun copiesWithoutPermission() {
-        src.parentFile!!.mkdirs(); src.writeBytes(ByteArray(1000) { (it * 7).toByte() })
-        val r = BookFiles.persist(ctx, uri())
+        src.parentFile!!.mkdirs(); src.writeText(book("Книга А", "Первая."))
+        val r = BookFiles.load(ctx, uri(), null).uri
         assertEquals("file", r.scheme)
         assertEquals(File(ctx.filesDir, "books").canonicalPath, File(r.path!!).parentFile!!.canonicalPath)
         assertArrayEquals(src.readBytes(), File(r.path!!).readBytes())
     }
 
-    @Test fun persistIdempotent() {
-        val f = File(ctx.filesDir, "books/idem.txt"); f.parentFile!!.mkdirs(); f.writeText("x")
-        val u = Uri.fromFile(f)
-        assertEquals(u, BookFiles.persist(ctx, u))
-        assertEquals(1, f.parentFile!!.listFiles { x -> x.name.startsWith("idem") }!!.size)
+    /** По uri теперь битый файл или книга без текста: прежняя копия цела и открывается, времянок не осталось. */
+    @Test fun brokenReplacementKeepsOldCopy() {
+        src.parentFile!!.mkdirs(); src.writeText(book("Книга А", "Первая."))
+        val a = BookFiles.load(ctx, uri(), null)
+        val old = File(a.uri.path!!).readBytes(); val had = files()
+        for (bad in listOf("PK\u0003\u0004мусор", book("Книга Б", ""))) {
+            src.writeText(bad)
+            try { BookFiles.load(ctx, uri(), null); fail("открылась: $bad") } catch (e: Exception) { }
+            assertArrayEquals(old, File(a.uri.path!!).readBytes())
+            assertEquals(had, files())
+            assertEquals("Книга А", BookFiles.load(ctx, a.uri, "Книга А").doc.title)
+        }
+    }
+
+    /** Провайдер на втором открытии отдает уже другой файл: хеш, разбор и копия все равно от одного содержимого. */
+    @Test fun hashAndParseFromOneSnapshot() {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= 29)
+        src.parentFile!!.mkdirs()
+        var opens = 0
+        val provider = object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, v: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+            override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+                src.writeText(book(if (opens++ == 0) "Книга А" else "Книга Б", "Первая."))
+                return ParcelFileDescriptor.open(src, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        }
+        provider.attachInfo(ctx, ProviderInfo().apply { authority = "ru.kost.ruvoice.moving" })
+        val resolver = ContentResolver.wrap(provider)
+        val wrapped = object : ContextWrapper(ctx) { override fun getContentResolver() = resolver }
+        val b = BookFiles.load(wrapped, Uri.parse("content://ru.kost.ruvoice.moving/book.fb2"), null)
+        val again = BookFiles.load(ctx, b.uri, null)   // копия и ее кэш
+        assertEquals(b.doc.title, again.doc.title); assertEquals(b.content, again.content)
+        assertTrue("копия от той же книги", File(b.uri.path!!).readText().contains(b.doc.title))
+        assertEquals("источник читается один раз", 1, opens)
     }
 
     /** Другая книга той же длины по тому же uri (Telegram переиспользует путь): открыта она, кэш разобран заново, старого

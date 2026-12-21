@@ -31,6 +31,7 @@ import ru.kost.ruvoice.restorePrefs
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Сервис плеера через MediaController, как его видят шторка и экран книги. Звук и фокус выключены (testMute),
@@ -76,7 +77,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            PlayerService.testMute = false; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            PlayerService.testMute = false; PlayerService.testDenyFocus = false; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -270,6 +271,47 @@ class PlayerServiceDeviceTest {
         PlayerService.remove(ctx, Uri.parse(now.uri))
         waitFor("копия удалена", 5000) { !copy.exists() && PlayerService.store(ctx).all().isEmpty() }
         waitFor("книга закрыта", 5000) { PlayerService.doc == null && now.uri == null }
+    }
+
+    /** Книгу открыли с чтением, а фокус не дали: ничего не ждет, следующий play работает. */
+    @Test fun focusDeniedOnOpen() {
+        PlayerService.testDenyFocus = true
+        open(play = true)
+        waitFor("открыта", 5000) { onMain { controller.playbackState } == Player.STATE_READY }
+        assertFalse(now.playing); assertFalse("играть не собирается", onMain { controller.playWhenReady })
+        PlayerService.testDenyFocus = false
+        playTo()
+    }
+
+    /** Открытую книгу открывают еще раз с чтением, а пока файл сверяется, человек жмет паузу или стоп. */
+    @Test fun commandCancelsReopen() {
+        open()
+        val s = PlayerService.selfForTest!!
+        for (cancel in listOf<(() -> Unit)?>({ s.userPause() }, { s.userStop() }, null)) {
+            val slow = CountDownLatch(1)
+            PlayerService.ioForTest { slow.await(10, TimeUnit.SECONDS) }
+            PlayerService.open(ctx, Uri.parse(now.uri), null, true)
+            Thread.sleep(500)   // запрос дошел до сервиса и ждет файл
+            cancel?.let { onMain(it) }
+            slow.countDown()
+            if (cancel == null) waitFor("без команды читает", 5000) { now.playing }
+            else { Thread.sleep(500); assertFalse("команда позже открытия", now.playing) }
+        }
+    }
+
+    /** События чтения уже в очереди главного потока, а перед ними выполнилась команда. */
+    @Test fun queuedEventsAfterCommandIgnored() {
+        open(); playTo()
+        val s = PlayerService.selfForTest!!
+        fun queued(event: () -> Unit, command: () -> Unit) = onMain { Thread(event).apply { start(); join() }; command() }
+        val far = chapter(1); val n = states.size
+        queued({ PlayerService.listenerForTest.onWord(far, far + 3) }, { s.loop!!.refresh() })
+        onMain {}
+        assertTrue("слово до refresh", states.drop(n).none { it.offset == far })
+        queued({ PlayerService.listenerForTest.onError(IllegalStateException("до стопа")) }, { s.userStop() })
+        onMain {}
+        assertNull("ошибка до стопа", onMain { controller.playerError })
+        assertNull(onMain { s.error })
     }
 
     /** Конец и ошибка чтения прежней книги дошли, когда открыта уже другая. */

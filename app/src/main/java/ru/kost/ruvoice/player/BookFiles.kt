@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookCache
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
@@ -14,7 +16,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.security.DigestInputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 
 /** Открытая книга: [uri] - постоянный (его и хранить), [content] - хеш файла (по нему видно, что по тому же uri уже
@@ -25,54 +27,64 @@ class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images
 
 /** Файлы книг. Не на главном потоке: копирует, читает и разбирает книгу. */
 object BookFiles {
-    /** Постоянный доступ к книге: свой файл из filesDir/books/ отдается как есть (открытие из списка последних книг),
-     * иначе берется persistable-право на uri, а если его не дали (Telegram, почта, file://) - копия в
-     * filesDir/books/<sha1(uri)>.<расш>, ее file-uri. Копируется каждый раз: по тому же uri может лежать уже другая
-     * книга. */
-    fun persist(ctx: Context, uri: Uri): Uri {
-        if (own(ctx, uri) != null) return uri
-        if (uri.scheme == "content") {
-            try {
-                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                return uri
-            } catch (e: SecurityException) { /* права не дали - копия */ }
-            catch (e: IllegalArgumentException) { }
+    /** Открыть книгу. Своя копия из filesDir/books (открытие из списка последних книг) читается на месте. Для чужого uri
+     * берется persistable-право, а если его не дали (Telegram, почта, file://), книга копируется в
+     * filesDir/books/<sha1(uri)>.<расш>, каждый раз: по тому же uri может лежать уже другая. Хеш, разбор и картинки -
+     * с одного снимка файла; копию он заменяет, только когда разобрался, битый файл прежнюю книгу не портит.
+     * [title] - название из списка последних книг: у копии txt имя файла - хеш, а название txt берется из имени. */
+    fun load(ctx: Context, source: Uri, title: String?): LoadedBook {
+        val own = own(ctx, source)
+        val name = own?.takeIf { title != null }?.let { "$title.${it.extension}" } ?: name(ctx, source)
+        val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
+        val stays = own != null || persist(ctx, source)
+        // книга из списка не менялась: одно чтение, снимок ради картинок не нужен
+        if (own == null && stays && title != null) {
+            val content = content(ctx, source)
+            BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))?.takeIf { it.images.isEmpty() }
+                ?.let { return LoadedBook(source, content, it, null, null) }
         }
-        val dir = dir(ctx).apply { mkdirs() }
-        val dst = File(dir, "${hex(sha1().digest(uri.toString().toByteArray()))}.${extension(name(ctx, uri))}")
-        val tmp = File.createTempFile("book", ".tmp", dir)
+        val snap = own ?: File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
-            input(ctx, uri).use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            if (!tmp.renameTo(dst)) throw IOException("rename ${tmp.path}")
-        } catch (e: Exception) { tmp.delete(); throw e }
-        return Uri.fromFile(dst)
+            val content = if (own != null) hash(own.inputStream(), null) else hash(input(ctx, source), snap.outputStream())
+            val dst = if (stays) snap else File(dir(ctx), "${hex(sha1().digest(source.toString().toByteArray()))}.${extension(name)}")
+            val uri = if (stays) source else Uri.fromFile(dst)
+            val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
+            val cached = BookCache.read(cache)
+            val doc = cached ?: BookParser.parse(snap.readBytes(), name)
+            if (doc.length == 0) throw UserError("в файле нет текста", R.string.player_empty_book)
+            if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            if (cached == null) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
+            val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
+            // снимок чужой книги нужен только картинкам
+            val tmp = dst.takeIf { own == null && stays }
+            if (images == null) tmp?.delete()
+            return LoadedBook(uri, content, doc, images, tmp)
+        } catch (e: Throwable) {
+            if (own == null) snap.delete()
+            if (own == null && stays && !had) release(ctx, source)
+            throw e
+        }
     }
 
-    /** Открыть книгу: [persist], разбор или кэш разбора этого содержимого. Файл читается целиком и ради хеша: это доли
-     * секунды против секунд разбора. [title] - название из списка последних книг: у копии txt имя
-     * файла - хеш, а название txt берется из имени. */
-    fun load(ctx: Context, source: Uri, title: String?): LoadedBook {
-        val name = own(ctx, source)?.takeIf { title != null }?.let { "$title.${it.extension}" } ?: name(ctx, source)
-        val uri = persist(ctx, source)
-        val content = content(ctx, uri)
-        val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
-        val doc = BookCache.read(cache) ?: BookParser.parse(input(ctx, uri).use { it.readBytes() }, name).also { d ->
-            runCatching { BookCache.put(cache, d) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
-        }
-        // BookImageSource читает файл, а не uri: книге по чужому uri нужна копия, пока она открыта
-        val tmp = if (doc.images.isEmpty() || own(ctx, uri) != null) null else try { local(ctx, uri) } catch (e: IOException) { null }
-        val images = if (doc.images.isEmpty()) null else (own(ctx, uri) ?: tmp)?.let { try { BookImageSource(it) } catch (e: IOException) { null } }
-        return LoadedBook(uri, content, doc, images, tmp)
+    /** Снимки, оставшиеся после смерти процесса. Пока книга не открыта. */
+    fun cleanup(ctx: Context) { dir(ctx).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(TMP) }?.forEach { it.delete() } }
+
+    /** Право читать uri и после перезапуска; false - не дали. */
+    private fun persist(ctx: Context, uri: Uri): Boolean = uri.scheme == "content" && try {
+        ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); true
+    } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
+    private fun release(ctx: Context, uri: Uri) {
+        try { ctx.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 
     /** Хеш содержимого книги. */
-    fun content(ctx: Context, uri: Uri): String = hash(input(ctx, uri))
+    fun content(ctx: Context, uri: Uri): String = hash(input(ctx, uri), null)
 
     /** Книгу убрали из списка: удалить ее копию и кэш или отдать право на uri. Исходный файл не трогается. */
     fun delete(ctx: Context, uri: Uri) {
         BookCache.delete(cacheDir(ctx), uri.toString())
         own(ctx, uri)?.let { it.delete(); return }
-        try { ctx.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+        release(ctx, uri)
     }
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "books")
@@ -81,13 +93,6 @@ object BookFiles {
     /** Файл своей копии или null, если uri не из filesDir/books/. */
     private fun own(ctx: Context, uri: Uri): File? =
         uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.canonicalFile.parentFile == dir(ctx).canonicalFile }
-
-    /** Имя времянки то же, что у самой BookImageSource: осталась после смерти процесса - уберет ее cleanupStale. */
-    private fun local(ctx: Context, uri: Uri): File {
-        val f = File.createTempFile("book", ".fb2")
-        try { input(ctx, uri).use { i -> f.outputStream().use { i.copyTo(it) } } } catch (e: IOException) { f.delete(); throw e }
-        return f
-    }
 
     private fun input(ctx: Context, uri: Uri): InputStream = ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri")
     private fun name(ctx: Context, uri: Uri): String = column(ctx, uri, OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment ?: ""
@@ -102,9 +107,12 @@ object BookFiles {
 
     private fun sha1() = MessageDigest.getInstance("SHA-1")
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-    private fun hash(i: InputStream): String {
+    /** Хеш потока, заодно пишет его в [out]. */
+    private fun hash(i: InputStream, out: OutputStream?): String {
         val md = sha1(); val buf = ByteArray(1 shl 16)
-        DigestInputStream(i, md).use { while (it.read(buf) >= 0) Unit }
+        i.use { out.use { while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n); out?.write(buf, 0, n) } } }
         return hex(md.digest())
     }
+
+    private const val TMP = ".tmp"
 }
