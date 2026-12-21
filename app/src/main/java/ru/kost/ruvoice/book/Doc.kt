@@ -29,15 +29,17 @@ internal class Doc(private val file: File) : HtmlConverter {
         if (magic != 0xA5EC || le(fib, 2, 2) < 193) throw BookError(BookError.Reason.UNSUPPORTED, "Word 6/95")
         val t = c.stream(if (flags and 0x200 != 0) "1Table" else "0Table") ?: throw BookError(BookError.Reason.DAMAGED, "doc")
         table = t
-        pieces(); chpx = Bte(0xFA); papx = Bte(0x102); styles(); lists(); shapes(); notes()
         var limit = false
-        try { walk(0, ccp(0)) } catch (e: OfficeLimit) { limit = true }
+        try {
+            pieces(); chpx = Bte(0xFA); papx = Bte(0x102); styles(); lists(); shapes(); notes()
+            walk(0, ccp(0)); leftovers()
+        } catch (e: OfficeLimit) { limit = true }
         val (title, author) = summary()
         return out.finish(title, author, "", limit || c.damaged)
     }
 
-    /** Кусок таблицы по паре (смещение, длина) из заголовка файла. */
-    private fun fc(at: Int): ByteArray = table!!.bytes(le(fib, at, 4).toLong(), le(fib, at + 4, 4).toLong())
+    /** Кусок таблицы по паре (смещение, длина) из заголовка файла. Больше 16 МБ ни одна из таблиц не бывает. */
+    private fun fc(at: Int): ByteArray = table!!.bytes(le(fib, at, 4).toLong(), le(fib, at + 4, 4).coerceAtMost(16 shl 20).toLong())
     /** Длины частей текста: 0 тело, 1 сноски, 2 колонтитулы, 3 макросы, 4 примечания, 5 концевые, 6 надписи. */
     private fun ccp(i: Int) = le(fib, 0x4C + i * 4, 4).coerceAtLeast(0)
     private fun part(i: Int) = (0 until i).sumOf { ccp(it) }
@@ -57,7 +59,7 @@ internal class Doc(private val file: File) : HtmlConverter {
             val a = le(clx, p + k * 4, 4); val b = le(clx, p + k * 4 + 4, 4); val f = le(clx, p + (n + 1) * 4 + k * 8 + 2, 4)
             if (a < last || b <= a) continue
             last = b; val narrow = f and 0x40000000 != 0; val at = (f and 0x3FFFFFFF).toLong()
-            list += Piece(a, b, if (narrow) at / 2 else at, !narrow)
+            budget.mem(20); list += Piece(a, b, if (narrow) at / 2 else at, !narrow)
         }
         text = list
     }
@@ -83,8 +85,7 @@ internal class Doc(private val file: File) : HtmlConverter {
             if (k < 0 || fc >= u(b, n * 4)) { end = if (k < 0 && n > 0) u(b, 0) else Long.MAX_VALUE; return -1 }
             val pn = le(b, (n + 1) * 4 + k * 4, 4) and 0x3FFFFF
             if (pn != page) { p = word!!.bytes(pn * 512L, 512).copyOf(512); page = pn }
-            val runs = p[511].toInt() and 255
-            for (i in 0 until runs) if (fc < u(p, i * 4 + 4)) { if (fc < u(p, i * 4)) { end = u(p, i * 4); return -1 }; end = u(p, i * 4 + 4); return i }
+            for (i in 0 until runs()) if (fc < u(p, i * 4 + 4)) { if (fc < u(p, i * 4)) { end = u(p, i * 4); return -1 }; end = u(p, i * 4 + 4); return i }
             end = u(b, (k + 1) * 4); return -1
         }
         /** Свойства знаков отрезка [i]. */
@@ -96,13 +97,14 @@ internal class Doc(private val file: File) : HtmlConverter {
             return if (cb == 0) intArrayOf(o + 2, (p[o + 1].toInt() and 255) * 2) else intArrayOf(o + 1, cb * 2 - 1)
         }
         val bytes get() = p
+        /** Число отрезков. Больше 101 на странице не помещается, другое число - порча. */
         private fun runs() = (p[511].toInt() and 255).coerceAtMost(101)
         private fun u(b: ByteArray, at: Int) = le(b, at, 4).toLong() and 0xFFFFFFFFL
     }
     private lateinit var chpx: Bte; private lateinit var papx: Bte
 
     private class Chp { var style = -1; var bold: Int? = null; var italic: Int? = null; var hidden: Int? = null; var deleted = false; var vert = 0; var special = false; var pic = -1; var data = false; var ole = false }
-    private class Pap(var style: Int) { var table = false; var rowEnd = false; var depth = 0; var outline: Int? = null; var ilvl: Int? = null; var ilfo: Int? = null; var drop = false }
+    private class Pap(var style: Int) { var table = false; var rowEnd = false; var outline: Int? = null; var ilvl: Int? = null; var ilfo: Int? = null; var drop = false }
 
     /** Перебор свойств: код и место значения. Длина значения записана в самом коде. */
     private inline fun sprms(b: ByteArray, from: Int, len: Int, f: (Int, Int) -> Unit) {
@@ -131,10 +133,10 @@ internal class Doc(private val file: File) : HtmlConverter {
         sprms(b, from, len) { op, i ->
             val v = b[i].toInt() and 255
             when (op) {
-                0x4600 -> p.style = le(b, i, 2); 0x2416 -> p.table = v != 0; 0x2417 -> p.rowEnd = v != 0; 0x6649 -> p.depth = le(b, i, 4); 0x244C -> if (v != 0) p.depth = maxOf(p.depth, 2)
+                0x4600 -> p.style = le(b, i, 2); 0x2416 -> p.table = v != 0; 0x2417 -> p.rowEnd = v != 0
                 0x2640 -> p.outline = v; 0x260A -> p.ilvl = v; 0x460B -> p.ilfo = le(b, i, 2); 0x442C -> p.drop = v and 7 != 0
                 // Длинные свойства (таблица из многих колонок) лежат отдельно в потоке Data.
-                0x6646, 0x6645 -> if (far) data?.let { d -> val at = le(b, i, 4).toLong(); val n = le(d.bytes(at, 2), 0, 2); val g = d.bytes(at + 2, n.toLong()); pap(g, 0, g.size, p, false) }
+                0x6646, 0x6645 -> if (far) data?.let { d -> val at = le(b, i, 4).toLong(); val n = le(d.bytes(at, 2), 0, 2); val g = d.bytes(at + 2, n.toLong()); budget.work(20 + g.size / 16); pap(g, 0, g.size, p, false) }
             }
         }
     }
@@ -142,15 +144,15 @@ internal class Doc(private val file: File) : HtmlConverter {
     private fun chpAt(fc: Long): Chp { val i = chpx.find(fc); return (if (i < 0) null else chpx.chp(i))?.let { (o, n) -> chp(chpx.bytes, o, n) } ?: Chp() }
     private fun papAt(fc: Long): Pap {
         val i = papx.find(fc); val (o, n) = (if (i < 0) null else papx.pap(i)) ?: return Pap(0)
-        return Pap(le(papx.bytes, o, 2)).also { depth = 0; pap(papx.bytes, o + 2, n - 2, it) }
+        return Pap(le(papx.bytes, o, 2)).also { pap(papx.bytes, o + 2, n - 2, it) }
     }
 
     /** Свойства абзаца с места [cp] в куске [k]. Их хранит знак конца абзаца, а он бывает в другом куске: вставленный текст лежит
-     *  в файле рядом с чужими абзацами. */
+     *  в файле рядом с чужими абзацами. Абзац из сотен кусков - это сломанная таблица абзацев, искать дальше незачем. */
     private fun papOf(k: Int, cp: Int): Pap {
         var fc = text[k].let { it.fc + (cp - it.cp).toLong() * if (it.wide) 2 else 1 }
-        for (i in k until text.size) {
-            val p = text[i]; if (i > k) fc = p.fc
+        for (i in k until minOf(text.size, k + 500)) {
+            val p = text[i]; if (i > k) { fc = p.fc; budget.work(20) }
             val r = papAt(fc); if (papx.end <= p.fc + (p.end - p.cp).toLong() * if (p.wide) 2 else 1) return r
         }
         return papAt(text[k].fc)
@@ -254,30 +256,51 @@ internal class Doc(private val file: File) : HtmlConverter {
     private class Range(val from: Int, val to: Int)
     /** Метка в тексте -> номер сноски и место ее текста. */
     private val noteAt = HashMap<Int, Pair<Boolean, Range>>()
-    private class Shape(val pic: String?, val alt: String?, val hidden: Boolean, val hasPic: Boolean)
-    private val shapes = HashMap<Int, Shape>(); private val boxes = HashMap<Int, Range>(); private val anchors = HashMap<Int, Int>()
+    private class Shape(val pic: String?, val alt: String?, val hidden: Boolean, val hasPic: Boolean, val flags: Int)
+    private val shapes = HashMap<Int, Shape>(); private val boxes = LinkedHashMap<Int, Range>(); private val anchors = HashMap<Int, Int>()
+    /** Группа -> ее части. Якорь в тексте указывает только на группу. */
+    private val kids = HashMap<Int, ArrayList<Int>>()
+    /** Фигуры тела (не колонтитулов) по порядку; прочитанные или спрятанные вместе с текстом попадают в [met]. */
+    private val body = ArrayList<Int>(); private val met = HashSet<Int>()
 
     private fun notes() {
         for ((ref, txt, end) in listOf(Triple(0xAA, 0xB2, false), Triple(0x20A, 0x212, true))) {
             val r = fc(ref); val t = fc(txt); val base = part(if (end) 5 else 1)
-            for (i in 0 until (r.size - 4) / 6) if (i * 4 + 8 <= t.size) noteAt[le(r, i * 4, 4)] = end to Range(base + le(t, i * 4, 4), base + le(t, i * 4 + 4, 4))
+            for (i in 0 until minOf((r.size - 4) / 6, t.size / 4 - 1)) { budget.mem(60); noteAt[le(r, i * 4, 4)] = end to Range(base + le(t, i * 4, 4), base + le(t, i * 4 + 4, 4)) }
         }
     }
 
     private fun shapes() {
         val spa = fc(0x1DA); val n = (spa.size - 4) / 30
-        for (i in 0 until n) anchors[le(spa, i * 4, 4)] = le(spa, (n + 1) * 4 + i * 26, 4)
-        if (anchors.isEmpty()) return
+        for (i in 0 until n) { budget.mem(40); anchors[le(spa, i * 4, 4)] = le(spa, (n + 1) * 4 + i * 26, 4) }
         val tx = fc(0x25A); val m = (tx.size - 4) / 26; val base = part(6)
-        for (i in 0 until m) { val o = (m + 1) * 4 + i * 22; val id = le(tx, o + 14, 4); if (id != 0) boxes.getOrPut(id) { Range(base + le(tx, i * 4, 4), base + le(tx, i * 4 + 4, 4)) } }
-        val art = fc(0x22A); val blips = ArrayList<String?>()
-        records(art, 0, art.size) { ver, type, at, len ->
-            if (type == 0xF007) {   // запись о картинке: сама она в потоке WordDocument
-                val off = le(art, at + 28, 4); val size = le(art, at + 20, 4)
-                blips += if (off >= 0 && size > 0) "doc/w$off" else null
+        for (i in 0 until m) { budget.mem(40); val o = (m + 1) * 4 + i * 22; val id = le(tx, o + 14, 4); if (id != 0 && le(tx, o + 8, 2) == 0) boxes.getOrPut(id) { Range(base + le(tx, i * 4, 4), base + le(tx, i * 4 + 4, 4)) } }
+        if (anchors.isEmpty() && boxes.isEmpty()) return
+        val art = fc(0x22A); val blips = ArrayList<String?>(); var main = false
+        fun add(at: Int, len: Int): Int = shape(art, at, len)?.let { (id, s) ->
+            budget.mem(60); shapes[id] = Shape(s.pic?.toIntOrNull()?.let { blips.getOrNull(it - 1) }, s.alt, s.hidden, s.hasPic, s.flags); if (main) body += id; id
+        } ?: 0
+        // Первая фигура группы - это сама группа, дальше идут части, среди них бывают другие группы. Весь рисунок тоже одна группа.
+        fun group(from: Int, len: Int, depth: Int): Int {
+            var own = 0
+            records(art, from, from + len) { _, type, at, n ->
+                val id = if (type == 0xF004) add(at, n) else if (type == 0xF003 && depth < 50) group(at, n, depth + 1) else 0
+                if (id != 0) { if (own == 0) own = id else kids.getOrPut(own) { ArrayList() } += id }
+                false
             }
-            if (type == 0xF004) shape(art, at, len)?.let { (id, s) -> shapes[id] = Shape(s.pic?.toIntOrNull()?.let { blips.getOrNull(it - 1) }, s.alt, s.hidden, s.hasPic) }
-            ver == 15 && type != 0xF004
+            return own
+        }
+        records(art, 0, art.size) { ver, type, at, len ->
+            when (type) {
+                0xF007 -> {   // запись о картинке: сама она в потоке WordDocument
+                    val off = le(art, at + 28, 4); val size = le(art, at + 20, 4)
+                    budget.mem(30); blips += if (off >= 0 && size > 0) "doc/w$off" else null
+                }
+                0xF002 -> main = le(art, at - 9, 1) == 0   // байт перед рисунком: 0 тело, 1 колонтитулы
+                0xF004 -> add(at, len)
+                0xF003 -> group(at, len, 0)
+            }
+            ver == 15 && type != 0xF004 && type != 0xF003
         }
     }
 
@@ -296,16 +319,16 @@ internal class Doc(private val file: File) : HtmlConverter {
 
     /** Фигура: ее номер, номер картинки (в pic) и описание. */
     private fun shape(b: ByteArray, from: Int, len: Int): Pair<Int, Shape>? {
-        var id = 0; var pib = 0; var alt: String? = null; var hidden = false
+        var id = 0; var pib = 0; var alt: String? = null; var hidden = false; var flags = 0
         records(b, from, from + len) { v, type, at, n ->
-            if (type == 0xF00A) id = le(b, at, 4)
+            if (type == 0xF00A) { id = le(b, at, 4); flags = le(b, at + 4, 4) }
             if (type == 0xF00B || type == 0xF122) {
-                val count = le(b, at - 8, 2) ushr 4; var extra = at + count * 6
+                val count = le(b, at - 8, 2) ushr 4; var extra = at + count * 6L   // длины из файла, сумма может не поместиться в Int
                 for (k in 0 until count) {
                     val o = at + k * 6; if (o + 6 > at + n) break
                     val op = le(b, o, 2); val value = le(b, o + 2, 4)
                     if (op and 0x8000 != 0) {
-                        if (op and 0x3FFF == 0x381 && value > 0 && extra + value <= at + n) alt = String(b, extra, value, Charsets.UTF_16LE).trimEnd('\u0000').ifBlank { null }
+                        if (op and 0x3FFF == 0x381 && value > 0 && extra + value <= at + n) alt = String(b, extra.toInt(), minOf(value, 4000), Charsets.UTF_16LE).trimEnd('\u0000').ifBlank { null }
                         extra += maxOf(0, value)
                     } else if (op and 0x3FFF == 0x104) pib = value
                     else if (op and 0x3FFF == 0x3BF) hidden = value and 0x20002 == 0x20002
@@ -313,7 +336,7 @@ internal class Doc(private val file: File) : HtmlConverter {
             }
             v == 15
         }
-        return if (id == 0 && pib == 0 && alt == null) null else id to Shape("$pib", alt, hidden, pib > 0)
+        return if (id == 0 && pib == 0 && alt == null) null else id to Shape("$pib", alt, hidden, pib > 0, flags)
     }
 
     // ---------- проход по тексту ----------
@@ -324,18 +347,18 @@ internal class Doc(private val file: File) : HtmlConverter {
     private fun walk(from: Int, to: Int) {
         if (++depth > 5) { depth--; return }
         var cp = from; var newPara = true; var float = -9; var inTable = false; var cell = false
-        var pp = Pap(0); val codes = ArrayList<Boolean>()   // открытые поля: true - идет код
+        var pp = Pap(0); val fields = Fields(budget)
         val sb = StringBuilder(); var style = 0; var shown = true; var c = Chp()
-        fun flush() { if (sb.isNotEmpty()) { if (shown && codes.none { it }) out.text(sb.toString(), style); sb.setLength(0) } }
+        fun flush() { if (sb.isNotEmpty()) { if (shown && !fields.inCode) out.text(sb.toString(), style); sb.setLength(0) } }
         fun open() { if (!inTable) { out.tableStart(); inTable = true }; if (!cell) { out.cellStart(); cell = true } }
-        fun endPara(p: Pap) { if (p.drop) out.joinPara() else { val (l, item) = label(p); out.endPara(level(p), l, item) }; for (i in codes.indices) codes[i] = false; newPara = true }
+        fun endPara(p: Pap) { if (p.drop) out.joinPara() else { val (l, item) = label(p); out.endPara(level(p), l, item) }; fields.paraEnd(); newPara = true }
         var k = text.binarySearch { p -> if (p.end <= from) -1 else if (p.cp > from) 1 else 0 }.let { if (it < 0) -it - 1 else it }
         while (cp < to && k < text.size) {
             val p = text[k++]; if (p.cp >= to) break
             cp = maxOf(cp, p.cp); val end = minOf(to, p.end); val w = if (p.wide) 2 else 1; var runEnd = -1L
             while (cp < end) {
                 val at = p.fc + (cp - p.cp).toLong() * w
-                val n = minOf(end - cp, 16384); val b = word!!.bytes(at, n.toLong() * w)
+                val n = minOf(end - cp, 16384); budget.work(n + 8); val b = word!!.bytes(at, n.toLong() * w)
                 if (b.size < w) { cp = end; break }   // кусок за концом обрезанного файла
                 for (i in 0 until b.size / w) {
                     val here = at + i * w
@@ -347,7 +370,7 @@ internal class Doc(private val file: File) : HtmlConverter {
                         shown = !c.deleted && !flag(c, pp.style) { it.hidden }
                         style = c.vert or if (level > 0) 0 else (if (flag(c, pp.style) { it.bold }) HtmlWriter.BOLD else 0) or (if (flag(c, pp.style) { it.italic }) HtmlWriter.ITALIC else 0)
                     }
-                    val visible = shown && codes.none { it }
+                    val visible = shown && !fields.inCode
                     when {
                         ch == '\r' -> { flush(); if (!c.deleted) endPara(papAt(here)) }
                         // Конец раздела закрывает абзац, разрыв страницы стоит внутри него.
@@ -358,12 +381,13 @@ internal class Doc(private val file: File) : HtmlConverter {
                             newPara = true
                         }
                         ch == '\u000B' -> { flush(); if (visible) out.br() }
-                        ch == '\u0013' -> { flush(); codes += true }
-                        ch == '\u0014' -> { flush(); if (codes.isNotEmpty()) codes[codes.size - 1] = false }
-                        ch == '\u0015' -> { flush(); if (codes.isNotEmpty()) codes.removeAt(codes.size - 1) }
+                        ch == '\u0013' -> { flush(); fields.begin() }
+                        ch == '\u0014' -> { flush(); fields.separate() }
+                        ch == '\u0015' -> { flush(); fields.end() }
                         ch == '\u001E' -> sb.append('-')
+                        ch == '\u000E' -> sb.append(' ')   // разрыв колонки внутри абзаца
                         ch == '\u0001' -> { flush(); if (visible && !c.data && !c.ole && c.pic >= 0 && float != cp + i - 1) inline(c.pic) }   // после 08 стоит запасная копия той же фигуры
-                        ch == '\u0008' -> { flush(); if (visible) anchors[cp + i]?.let { if (floating(it)) float = cp + i } }
+                        ch == '\u0008' -> { flush(); anchors[cp + i]?.let { if (floating(it, visible)) float = cp + i } }
                         c.special && (ch == '(' || ch == '\u0002' || ch == '\u0005') || ch == '\u0002' -> { flush(); if (visible) noteAt[cp + i]?.let { (e, r) -> note(cp + i, e, r) } }
                         else -> { if (noteAt.isNotEmpty() && depth == 1 && cp + i in noteAt) { flush(); if (visible) { val (e, r) = noteAt.getValue(cp + i); note(cp + i, e, r, ch.toString()) } } else sb.append(ch) }
                     }
@@ -387,12 +411,26 @@ internal class Doc(private val file: File) : HtmlConverter {
         out.noteRef(key, end, label); out.noteStart(key); walk(r.from, r.to); out.noteEnd(); level = lv
     }
 
-    /** false - у фигуры нет ни картинки, ни текста. */
-    private fun floating(id: Int): Boolean {
-        val s = shapes[id]; val pic = s != null && s.hasPic
-        if (s != null && pic && !s.hidden) out.img(s.pic ?: "", s.alt)
-        boxes[id]?.let { val lv = level; out.boxStart(); walk(it.from, it.to); out.boxEnd(); level = lv }
-        return pic || id in boxes
+    /** Фигура или группа со всеми частями. show = false - якорь скрыт, фигура только отмечается. false - нет ни картинки, ни текста. */
+    private fun floating(id: Int, show: Boolean = true): Boolean {
+        if (!met.add(id)) return false
+        val s = shapes[id]; val see = show && s?.hidden != true; var any = false
+        if (s != null && s.hasPic) { any = true; if (see) { out.img(s.pic ?: "", s.alt ?: groupAlt); groupAlt = null } }
+        boxes[id]?.let { any = true; if (see) { val lv = level; out.boxStart(); walk(it.from, it.to); out.boxEnd(); level = lv } }
+        kids[id]?.let { parts ->
+            // Описание группы достается ее первой картинке без своего.
+            val was = groupAlt; groupAlt = s?.alt ?: was
+            for (k in parts) if (floating(k, see)) any = true
+            groupAlt = was
+        }
+        return any
+    }
+    private var groupAlt: String? = null
+
+    /** Фигуры, на которые текст так и не указал (сломан якорь или связь с группой): лучше прочитать их в конце, чем потерять. */
+    private fun leftovers() {
+        // 4 корень рисунка, 8 удаленная фигура, 0x400 фон страницы
+        for (id in body + boxes.keys) if (id !in met && (shapes[id]?.flags ?: 0) and 0x40C == 0) { floating(id); out.endPara() }
     }
 
     // ---------- картинки ----------
@@ -402,7 +440,7 @@ internal class Doc(private val file: File) : HtmlConverter {
         val d = data ?: return; val h = d.bytes(at.toLong(), 68); if (h.size < 68) return
         val size = le(h, 0, 4); val head = le(h, 4, 2); val mm = le(h, 6, 2); if (size <= head) return
         // Описание всегда в начале, до пикселей.
-        val b = d.bytes(at.toLong() + head, minOf(size - head, 1 shl 16).toLong()); var s: Shape? = null
+        val b = d.bytes(at.toLong() + head, minOf(size - head, 1 shl 16).toLong()); budget.work(b.size / 16); var s: Shape? = null
         val from = if (mm == 0x66) 1 + le(b, 0, 1) else 0
         records(b, from, b.size) { _, type, p, n -> if (type == 0xF004 && s == null) s = shape(b, p, n)?.second; false }
         if (s?.hidden != true) out.img("doc/d$at", s?.alt)
