@@ -1,12 +1,19 @@
 package ru.kost.ruvoice
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.SharedPreferences
+import android.os.Binder
 import android.os.Bundle
+import android.os.IBinder
+import android.os.Parcel
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.TtsSpan
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,7 +36,7 @@ import java.util.concurrent.TimeUnit
  * Эталон звука и подсветки сервиса (план «Ядро синтеза»): набор фраз x настройки через synthesizeToFile, по строке
  * `case\tsha256 PCM\tбайт PCM\tframe:start-end,…\tcache=1|0` на фразу (cache — звук отдан из кэша фраз, по журналу сервиса). `-e golden record` пишет files/golden/golden.tsv,
  * `compare` требует совпадения байт в байт, `tolerant` — ranges start-end точно, длина звука и frame в пределах 1 %.
- * Без `-e golden` тест пропускается. Prefs «ruvoice» и «ruvoice_profiles» до теста лежат в files/golden/prefs-backup.json
+ * Без `-e golden` golden() пропускается (prefetchUsedForQueuedChunk идёт всегда и так же прячет prefs). Prefs «ruvoice» и «ruvoice_profiles» до теста лежат в files/golden/prefs-backup.json
  * и возвращаются в @After (или в начале следующего прогона, если этот убили).
  * Во время прогона движком RuVoice больше никто не должен пользоваться (читалки, экранный чтец, настройки): чужой запрос
  * сдвинет общий lastAudioAt, кэш фраз и журнал, и эталон разойдётся.
@@ -114,7 +121,6 @@ class GoldenSynthTest {
     )
 
     @Before fun save() {
-        assumeTrue("эталон только с -e golden record|compare|tolerant", mode != null)
         if (backup.exists()) restoreBackup() // прошлый прогон убили посреди
         dir.mkdirs()
         backup.writeText(JSONObject().put("ruvoice", dump(live)).put("ruvoice_profiles", dump(store)).toString())
@@ -122,12 +128,12 @@ class GoldenSynthTest {
 
     @After fun restore() {
         ScreenReaders.selfAs = null
-        if (mode == null) return
         if (backup.exists()) restoreBackup()
         backup.delete()
     }
 
     @Test fun golden() {
+        assumeTrue("эталон только с -e golden record|compare|tolerant", mode != null)
         assertTrue("-e golden record|compare|tolerant, а не $mode", mode in setOf("record", "compare", "tolerant"))
         assertFalse("выключите экранный чтец на время эталона", ScreenReaders.anyActive(ctx))
         Prefs(ctx) // системные списки ставятся при первом Prefs после установки APK — до отпечатка
@@ -177,6 +183,55 @@ class GoldenSynthTest {
             else tolerantDiff(e, row)?.let { diffs += "$k: $it" }
         }
         assertTrue("расхождения с эталоном ($mode), прогон в files/golden/last.tsv:\n" + diffs.joinToString("\n"), diffs.isEmpty())
+    }
+
+    /** Заготовка следующего куска: QUEUE_ADD идёт прямо в binder обёртки (in-process TextToSpeech получает локальный stub
+     * и обёртку не видит, см. BinderWrapTest.inProcessGetsLocalStub). Второй кусок обязан взять заготовку. */
+    @Test fun prefetchUsedForQueuedChunk() {
+        assertFalse("выключите экранный чтец на время теста", ScreenReaders.anyActive(ctx))
+        Prefs(ctx)
+        prepare(Case("prefetch", emptyList()) { setRule("prefetch", true) })
+        val got = CountDownLatch(1); var binder: IBinder? = null
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(n: ComponentName?, b: IBinder?) { binder = b; got.countDown() }
+            override fun onServiceDisconnected(n: ComponentName?) {}
+        }
+        val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(ctx.packageName)
+        assertTrue(ctx.bindService(intent, conn, Context.BIND_AUTO_CREATE))
+        try {
+            assertTrue("bind timeout", got.await(60, TimeUnit.SECONDS))
+            Thread.sleep(3000)
+            val seq = SileroTtsService.journalSeq()
+            val callingApp = Binder()
+            listOf("Первый кусок книги, довольно длинный, чтобы заготовка успела.", "Второй кусок книги сразу следом.")
+                .forEachIndexed { i, t -> speak(binder!!, callingApp, t, "prefetch_$i") }
+            var log = emptyList<String>()
+            val end = System.currentTimeMillis() + 60_000
+            while (System.currentTimeMillis() < end) {
+                log = SileroTtsService.journalSince(seq)
+                if (log.count { " запрос " in it } >= 2) break
+                Thread.sleep(200)
+            }
+            val text = log.joinToString("\n")
+            assertEquals("не дождались двух запросов:\n$text", 2, log.count { " запрос " in it })
+            assertTrue("нет строки заготовки:\n$text", log.any { "заготовка " in it })
+            assertTrue("второй кусок не из заготовки:\n$text", log.any { " запрос " in it && ", из заготовки " in it })
+        } finally { ctx.unbindService(conn) }
+    }
+
+    /** Как ITextToSpeechService.Stub.Proxy.speak: (IBinder, CharSequence, int, Bundle, String). */
+    private fun speak(b: IBinder, callingApp: IBinder, text: String, id: String) {
+        val p = Parcel.obtain(); val r = Parcel.obtain()
+        try {
+            p.writeInterfaceToken("android.speech.tts.ITextToSpeechService"); p.writeStrongBinder(callingApp)
+            p.writeInt(1); TextUtils.writeToParcel(text, p, 0)
+            p.writeInt(TextToSpeech.QUEUE_ADD)
+            p.writeInt(1); Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }.writeToParcel(p, 0)
+            p.writeString(id)
+            assertTrue(b.transact(IBinder.FIRST_CALL_TRANSACTION, p, r, 0))
+            r.readException()
+            assertEquals(TextToSpeech.SUCCESS, r.readInt())
+        } finally { p.recycle(); r.recycle() }
     }
 
     /** Prefs «ruvoice» по умолчанию плюс настройки случая; метки установки системных списков остаются, иначе каждый
