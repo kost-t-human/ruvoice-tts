@@ -543,6 +543,8 @@
     <string name="rule_accentor_hint_uk">由乌克兰语语音包的重音神经网络为所有单词标重音。关闭时只使用您的词典和语音包自带修正中的重音，其余单词由语音自行处理。</string>
     <string name="rule_yo">按词典补写字母 «ё»</string>
     <string name="rule_yo_hint">俄语文本常把 ё 写成 е。«ё» 确定无疑的单词（ёжик、ещё、зелёный，eyo 词典，10.6 万个词形）在神经网络处理之前就改成 «ё»。有歧义的（все/всё、небо/нёбо）交给模型判断。关闭时只由模型添加 «ё»。</string>
+    <string name="rule_yo_text">只按原文读 «ё»</string>
+    <string name="rule_yo_text_hint">适用于已正确标出 «ё» 的书：«е» 就读 «е»，词典、内置替换和神经网络都不再补写 «ё»。这类词的重音仍由神经网络决定。没有 «ё» 的书最好不要开启，否则 «еще»、«елка» 会按 «е» 读。</string>
     <string name="rule_hard_e">外来词中的硬音 «э»</string>
     <string name="rule_hard_e_hint">按规范 «е» 前辅音读硬音的单词（энергия、тест、компьютер、проект，取自维基词典依据正音词典整理的列表，约一千个词及其派生词），在标完重音后写成 «э»。关闭时模型把 «е» 读成软音。</string>
     <string name="rule_prefix_space">前缀后的连字符改为空格</string>

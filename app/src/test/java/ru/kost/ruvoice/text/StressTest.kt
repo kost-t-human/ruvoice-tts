@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.text
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.TestData
@@ -448,5 +449,39 @@ class StressTest {
         assertEquals("восьмифунт+овых четырехфунт+овою четырёхфунт+овых", s.apply("восьмифунтовых четырехфунтовою четырёхфунтовых"))
         // фраза «п+отомъ» (жалоба 28.10.2026): словарь «потом = пот+ом» её не трогает, «ъ» остаётся
         assertEquals("пахн+уло п+отомъ, пот+ом", s.apply("пахн+уло п+отомъ, потом"))
+    }
+
+    /** Последний слог перед тире посреди фразы медленнее (жалоба 21.12.2026); индексы rates — seq = sos + spoken + eos. */
+    @Test fun dashHoldSlowsSyllableBeforeDash() {
+        val s = Stress(d, firstVowel)
+        fun slowed(spoken: String) = FloatArray(spoken.length + 2) { 1f }.also { s.dashHold(spoken, it, "aidar") }
+            .withIndex().filter { it.value < 1f }.joinToString("") { spoken[it.index - 1].toString() }
+        assertEquals("+а", slowed("д+ом +ам – д+а."))
+        assertEquals("", slowed("н+е +я – он+и."))          // одна гласная — не множителем, вторым проходом
+        assertEquals("", slowed("– д+а, – сказ+ал."))      // тире реплики и тире после запятой
+        assertEquals("", slowed("кт+о-то."))
+        assertTrue(FloatArray(17) { 1f }.also { s.dashHold("д+ом +ам – д+а.", it, "xenia") }.all { it == 1f })
+
+        // «+я» — индексы seq 5 и 6; первый проход дал «я» 6 кадров — темп 0,5, вышло бы 12
+        val rates = FloatArray(16) { 1f }
+        val singles = s.dashHold("н+е +я – он+и.", rates, "xenia")
+        assertEquals(listOf(listOf(5, 6)), singles.map { it.toList() })
+        val durs = FloatArray(16) { 8f }.also { it[6] = 6f }
+        assertTrue(s.dashRetime(durs, rates, singles))
+        assertEquals(listOf(0.5f, 0.5f), listOf(rates[5], rates[6]))
+        // «был я –» у kseniya и так 17 кадров — не трогаем, второго прохода нет
+        val long = FloatArray(16) { 1f }
+        assertFalse(s.dashRetime(FloatArray(16) { 17f }, long, singles))
+        assertTrue(long.all { it == 1f })
+    }
+
+    /** «СКС и» — тишина на пробеле между «эс» и «и» (жалоба 21.12.2026); индекс seq = индекс в spoken + 1. */
+    @Test fun abbrevGapAfterEs() {
+        val s = Stress(d, firstVowel)
+        val t = "монтажник+и +эс к+а +эс +и сет+ей"
+        assertEquals(mapOf((t.indexOf("эс +и") + 2 + 1).toLong() to 10L), s.abbrevGap(t))   // пробел за «эс», +1 за sos
+        assertEquals(emptyMap<Long, Long>(), s.abbrevGap("+эр +эф +и др+угих"))
+        assertEquals(emptyMap<Long, Long>(), s.abbrevGap("в+есь +и"))
+        assertEquals(emptyMap<Long, Long>(), s.abbrevGap("+эс +их"))
     }
 }

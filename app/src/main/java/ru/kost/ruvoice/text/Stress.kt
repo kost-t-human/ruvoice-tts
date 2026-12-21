@@ -100,6 +100,8 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         val preset = wordRe.findAll(sentence).filter { '+' in it.value }.map { it.value.lowercase() }.toSet()
         if (rules.on("gram")) step("gram", gramPass(surnamePass(s, source), source = source))
         if (rules.on("homo")) step("homo", homographPass(s))
+        // «ё» только из текста: что поставили таблицы и омографы поверх «е» автора — назад; акцентор её не ставит
+        if (rules.on("yo_text")) step("yo_text", YoDict.keepTextYo(s, source))
         if (rules.on("accentor")) step("accentor", accentorPass(s))
         step("dict", userDictPass(s, sentence, preset))
         // «скаж+и-к+а» — у частицы свой «+», модель тянет «а»: слитно и без знака, «скаж+ика» (жалоба 28.10.2026). После словаря:
@@ -593,6 +595,60 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * (10.10.2026; symb_durs тут не годится — делает из кадров тишину, «я» начинается с обрыва). */
     fun yaOnset(spoken: String) = noLeadDash(spoken).let { if (yaStartRe.containsMatchIn(it)) "– $it" else it }
     private val yaStartRe = Regex("^\\+я(?!\\p{L})", RegexOption.IGNORE_CASE)
+    /** Тире посреди фразы («не я – они») модель предвидит и комкает последний слог перед ним: «+я» 3–5 кадров против 6–10
+     * без тире, на слух «не – они» (жалоба 21.12.2026; v5_5, пауза тире 150 мс: aidar 7/10, kseniya 5/8, eugene 4/6).
+     * Запятая вместо тире у kseniya и eugene комкает так же. Лечится темпом слога (durs_rate) — [rates] по индексам seq,
+     * seq = sos + spoken + eos; согласную после гласной не тянем («он» — «н» и так 8–10). Тире после знака не трогаем:
+     * там пауза знака, слог не сжат. Слову из двух и больше букв — множитель DASH_HOLD сразу; голосу xenia не нужно
+     * (у неё «я» перед тире 19 кадров, с правкой 32), [voice] — Speaker.base.
+     * Слово из одной гласной («я», «и») сжато очень по-разному: «был я –» у kseniya 17 кадров, «не я –» 5–6, у eugene
+     * 2–8. Постоянный множитель то не дотягивал, то раздувал до 34, поэтому такие слова возвращаем: [dashRetime]
+     * растянет их до DASH_TARGET по длительностям первого прохода модели. ponytail: множитель подобран по кадрам и на слух. */
+    private val DASH_HOLD = 0.6f
+    fun dashHold(spoken: String, rates: FloatArray, voice: String): List<IntArray> {
+        val singles = ArrayList<IntArray>()
+        for ((p, c) in spoken.withIndex()) {
+            if (c != '–' && c != '—') continue
+            var e = p - 1
+            while (e >= 0 && spoken[e] == ' ') e--
+            if (e < 0 || !spoken[e].isLetter()) continue
+            var v = e
+            while (v >= 0 && spoken[v].isLetter() && spoken[v].lowercaseChar() !in vowels) v--
+            if (v < 0 || !spoken[v].isLetter()) continue
+            val start = if (v > 0 && spoken[v - 1] == '+') v - 1 else v
+            if (v + 1 >= rates.size) continue
+            if (v == e && (start == 0 || !spoken[start - 1].isLetter())) singles += IntArray(v - start + 1) { start + 1 + it }
+            else if (voice != "xenia") for (i in start..v) rates[i + 1] *= DASH_HOLD
+        }
+        return singles
+    }
+
+    /** Второй проход для [dashHold]: слово из одной гласной перед тире короче DASH_TARGET кадров — темп его символов (знак
+     * ударения и гласная) так, чтобы вышло DASH_TARGET. [durs] — длительности первого прохода по индексам seq. true — темп
+     * поменялся, модель надо прогнать ещё раз. Цель 12 по GigaAM на хосте (21.12.2026, 7 фраз × 5 голосов): «я» слышно
+     * в 28 из 30 фраз против 17 без правки; 10 — 21 из 30, 14 — 30 из 30, но kseniya так тянула «я» слишком (на слух).
+     * Длиннее цели — не трогаем: «был я –» у kseniya так и остаётся 17. */
+    private val DASH_TARGET = 12f
+    fun dashRetime(durs: FloatArray, rates: FloatArray, singles: List<IntArray>): Boolean {
+        var changed = false
+        for (w in singles) {
+            val pred = durs.getOrNull(w.last()) ?: continue
+            if (pred <= 0f || pred >= DASH_TARGET) continue
+            for (i in w) rates[i] *= pred / DASH_TARGET
+            changed = true
+        }
+        return changed
+    }
+
+    /** «СКС и сетей» → «эскаэсы сетей» (жалоба 21.12.2026): «с» + «и» на стыке слов звучит как [сы], у baya и eugene «и»
+     * пропадает совсем. Растягивать «и» бесполезно — длиннее «ы». Пробел между буквой «эс» и «и» — 10 кадров тишины
+     * (symb_durs, индекс seq = индекс в spoken + 1). По GigaAM на СКС/ЛВС/РФ/СССР × 5 голосов «и» слышно в 18 из 20 против 17,
+     * запятая 19, но на слух пользователя лучше тишина. После «РФ», «СССР», «МВД» «и» слышно и так — их не трогаем. */
+    fun abbrevGap(spoken: String): Map<Long, Long> =
+        esIRe.findAll(spoken).associate { (it.range.first + 1 + it.value.indexOf(' ')).toLong() to ABBREV_GAP }
+    private val ABBREV_GAP = 10L
+    private val esIRe = Regex("(?<![\\p{L}+])\\+?эс \\+?и(?![\\p{L}])", RegexOption.IGNORE_CASE)
+
     /** Голоса kseniya и eugene, кусок начинается с двух согласных («Страх», «Спасибо», «Что», «Штора») или с предлога
      * перед согласной («С тех пор», «С помощью», «К тому же»): модель даёт sos 1 кадр и первой согласной 1–3, «с»/«ч»/«к»
      * не слышно. С тире перед куском 4–5 кадров до согласной и 5–7 на неё, как у baya без тире. У xenia и baya тире
@@ -679,7 +735,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             val sp = stressProbs[bi]; val yp = yoProbs[bi]; bi++
             // бесспорная «ё» по словарю раньше модели: «ежик» → «ёжик», ударение на «ё» поставит ветка haveYo ниже;
             // слово из пользовательского словаря не трогаем, иначе он его не найдёт (как и setYo)
-            if (rules.on("yo") && yo != null && '+' !in rawWord && 'ё' !in rawWord && 'Ё' !in rawWord && cleanWord !in userDict)
+            if (rules.on("yo") && !rules.on("yo_text") && yo != null && '+' !in rawWord && 'ё' !in rawWord && 'Ё' !in rawWord && cleanWord !in userDict)
                 yo.restore(rawWord.trimEnd('-'))?.let { rawWord = it + rawWord.substring(rawWord.trimEnd('-').length) }
             val lower = rawWord.lowercase()
             val haveStress = '+' in lower; val haveYo = 'ё' in lower
@@ -705,7 +761,8 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
                 for ((k, p) in yoPos.withIndex()) rawWord = rawWord.substring(0, p + k) + "+" + rawWord.substring(p + k)
                 out.append(rawWord); continue
             }
-            if (cleanWord in d.exceptions) { out.append(accentuateException(cleanWord, rawWord, haveStress)); continue }
+            // исключение с «ё» при yo_text — мимо: его ударение стоит на месте «ё», а автор написал «е» («осел» не «ос+ел»)
+            if (cleanWord in d.exceptions && !(rules.on("yo_text") && d.exceptions.getValue(cleanWord)[1] != -1)) { out.append(accentuateException(cleanWord, rawWord, haveStress)); continue }
             val stressPred = sp.indices.maxByOrNull { sp[it] } ?: 0
             var stressedVowelIds = listOf(stressPred)
             val passedStress = sp[stressPred] > 0.5f
@@ -713,7 +770,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             val yoPred = yp.indices.maxByOrNull { yp[it] } ?: 0
             val yoVowelIds = listOf(yoPred)
             // акцентор без второго выхода (пак bel/ukr) отдаёт пустые строки «ё»
-            val setYo = yp.isNotEmpty() && yp[yoPred] > 0.5f && cleanWord !in userDict &&   // «бытие быти+е» в словаре: модель не ставит «ё», иначе словарь слово не найдёт
+            val setYo = yp.isNotEmpty() && yp[yoPred] > 0.5f && cleanWord !in userDict && !rules.on("yo_text") &&   // «бытие быти+е» в словаре: модель не ставит «ё», иначе словарь слово не найдёт
                 !(haveStress && cleanWord in plusE)
             // номер гласной перед каждым «+» с начала слова; кусок после последнего «+» не ударение — иначе «сует+е»
             // давало [2, 1], и «ё» акцентора на гласной 1 вписывалась: «суёт+е» (жалоба 28.10.2026)

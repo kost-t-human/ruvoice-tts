@@ -542,6 +542,8 @@
     <string name="rule_accentor_hint_uk">The stress neural network of the Ukrainian pack places the stress in every word. When off, stress comes only from your dictionaries and the pack\'s own corrections, and the voice reads the other words its own way.</string>
     <string name="rule_yo">Letter «ё» from a dictionary</string>
     <string name="rule_yo_hint">Russian texts often print «е» instead of «ё». Words where «ё» is certain (ёжик, ещё, зелёный, from the eyo dictionary, 106 thousand word forms) get it before the neural network runs. Ambiguous ones (все/всё, небо/нёбо) are left to the model. When off, only the model puts in «ё».</string>
+    <string name="rule_yo_text">Letter «ё» only from the text</string>
+    <string name="rule_yo_text_hint">For books that already have «ё» in place: «е» is read as «е», and neither the dictionary, nor the built-in replacements, nor the neural network put «ё» in. The network still sets the stress in such words. Better keep it off for books without «ё», or «еще» and «елка» will be read with «е».</string>
     <string name="rule_hard_e">Hard «э» in loanwords</string>
     <string name="rule_hard_e_hint">In some borrowed words the consonant before «е» is pronounced hard, as if written «э»: тест is said «тэст». Such words (энергия, тест, компьютер, проект, a Wiktionary list based on the pronunciation dictionary, about a thousand words with their derivatives) get «э» after the stress is placed. When off, the model reads «е» soft.</string>
     <string name="rule_prefix_space">Hyphen after a prefix read as a space</string>

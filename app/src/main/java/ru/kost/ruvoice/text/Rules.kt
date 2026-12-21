@@ -55,7 +55,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val FOCUS_MAX = 3
 
         /** Правила, выключенные по умолчанию. */
-        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER)
+        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text")
 
         /** Порядок списка = порядок на экране. Вверху «Чтение с экрана» (только запросы экранного чтеца),
          * за ней «Разное» — для настроек без своего раздела. */
@@ -67,7 +67,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
             "abbrev", "spell_cyr", "class_letter", "spell_lat", "letter_digit", "latin", "homoglyphs",
             "en_proxy_books", "en_proxy_sr",
             "dehyphen", "soft_break", "punct", "stretch", "ssml",
-            "gram", "first_pl", "homo", "accentor", "yo", "hard_e", "prefix_space", "double_k", "end_dot", "end_oxy", "short_word", "intonation", "focus", "exclaim", "question",
+            "gram", "first_pl", "homo", "accentor", "yo", "yo_text", "hard_e", "prefix_space", "double_k", "end_dot", "end_oxy", "short_word", "intonation", "focus", "exclaim", "question",
             "pause_semicolon", "pause_parens", "pause_min", "fast_cores",
             "verbose_log",
         )

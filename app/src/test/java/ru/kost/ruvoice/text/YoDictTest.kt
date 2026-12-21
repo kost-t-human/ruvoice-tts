@@ -58,4 +58,32 @@ class YoDictTest {
         // слово уже с ударением из фразы/текста — не трогаем
         assertEquals("еж+ик", s.apply("еж+ик"))
     }
+
+    /** Правило yo_text: «ё» только из текста (жалоба 21.12.2026). */
+    @Test fun yoTextKeepsAuthorE() {
+        assertEquals("все знают вс+ё", YoDict.keepTextYo("вс+ё знают вс+ё", "Все знают всё"))   // по порядку, не по набору слов
+        assertEquals("Бедра", YoDict.keepTextYo("Б+ёдра", "Бедра"))                           // регистр свой, «+» снят
+        assertEquals("четырёх", YoDict.keepTextYo("четырёх", "4"))                             // слову без пары верим
+        assertEquals("ос+ёл и осел", YoDict.keepTextYo("ос+ёл и ос+ёл", "осёл и осел"))
+
+        // акцентор ставит «ё» на первую «е» и ударение туда же
+        val yoModel = object : StressModels {
+            override fun accentor(words: List<String>) = Pair(Array(words.size) { FloatArray(10).also { it[0] = 1f } },
+                Array(words.size) { FloatArray(7).also { it[1] = 1f } })
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
+        }
+        val strict = Rules().with("yo_text", true)
+        assertEquals("+ёлка", Stress(d, yoModel, yo = yo).apply("елка"))
+        assertEquals("+елка", Stress(d, yoModel, yo = yo, rules = strict).apply("елка"))
+        assertEquals("+ежик", Stress(d, firstVowel, yo = yo, rules = strict).apply("ежик"))       // словарь eyo молчит
+        assertEquals("+ёжик", Stress(d, firstVowel, yo = yo, rules = strict).apply("ёжик"))       // своя «ё» автора остаётся
+        assertEquals("узна+ёт", Stress(d, firstVowel).apply("узнает"))
+        assertEquals("+узнает", Stress(d, firstVowel, rules = strict).apply("узнает"))            // ударение заново, без «ё»
+
+        // системная фраза «бедра в крови = б+ёдра в крови» — тоже назад, в книге «е»
+        val repl = ru.kost.ruvoice.DictCache.replacements(listOf(File(TestData.root(), "app/src/main/assets/dicts/replace/Системный.txt")))
+        assertEquals("б+ёдра в крови", ru.kost.ruvoice.Pipeline.plan("бедра в крови", d, 0, 0, repl).single().text)
+        assertEquals("бедра в крови", ru.kost.ruvoice.Pipeline.plan("бедра в крови", d, 0, 0, repl, strict).single().text)
+        assertEquals("бёдра в крови", ru.kost.ruvoice.Pipeline.plan("бёдра в крови", d, 0, 0, repl, strict).single().text)
+    }
 }

@@ -229,6 +229,6 @@ class RuPathSnapshotTest {
         )
         assertEquals(emptyList<String>(), v101 - Rules.KEYS.toSet())
         assertEquals(setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr",
-            "letter_echo_all", "letter_echo", "verbose_log", "sr_link_word", "link_word", "screen_reader"), Rules.DEFAULT_OFF)
+            "letter_echo_all", "letter_echo", "verbose_log", "sr_link_word", "link_word", "screen_reader", "yo_text"), Rules.DEFAULT_OFF)
     }
 }

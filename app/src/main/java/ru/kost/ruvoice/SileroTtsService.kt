@@ -136,7 +136,8 @@ object Pipeline {
             var openReply = false
             // Замены — до разбиения на предложения; маркер {pause:N} (пришедший из замены или
             // стоявший прямо в тексте) режет результат на куски, между которыми — пауза N мс.
-            val txt = replacements.apply(seg.text)
+            // «ё» только из текста: системные фразы ставят её по контексту («бедра в крови» → «б+ёдра»), автор написал «е»
+            val txt = replacements.apply(seg.text).let { if (rules.on("yo_text")) YoDict.keepTextYo(it, seg.text) else it }
             val pieces = ArrayList<String>(); val pauses = ArrayList<Int>()
             var from = 0
             for (m in pauseMarker.findAll(txt)) {
@@ -734,6 +735,7 @@ class SileroTtsService : TextToSpeechService() {
                         val curPitch = pitch * (if (seg.speech) quotePitch else 1f)
                         val al = Marks.align(marks.words, spoken, seq.size, sym)
                         for (i in al.pitches.indices) al.pitches[i] *= curPitch
+                        val dashSingles = if (segVoice.types) stress.dashHold(spoken, al.rates, segVoice.base) else emptyList()   // мерено только на v5_5_ru
                         // У пака без types входа «тип предложения» нет вовсе (11 аргументов forward против 13):
                         // вопрос звучал бы утверждением, а «!» до модели не доходит. Контур высоты ставим по символам —
                         // только голосам не на русском: cis_ru звучит, как звучал.
@@ -745,8 +747,9 @@ class SileroTtsService : TextToSpeechService() {
                         val symbDurs = (2 until seq.size).mapNotNull { i ->
                             val fr = pauseFrames[seq[i].toInt()] ?: return@mapNotNull null
                             if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
-                        }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs
-                        SegOut.Model(models.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead), Marks.tokens(accented, sym))
+                        }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
+                        SegOut.Model(models.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
+                            dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } }), Marks.tokens(accented, sym))
                     } catch (e: java.util.concurrent.CancellationException) {
                         null // запрос перебили между мелом и бэкбоном
                     } catch (e: Throwable) {

@@ -287,8 +287,9 @@ object Normalizer {
     }
 
     // «в 1917 году» → порядковое: год → -й, года → -го, году → -м
-    // Одно-двузначное — только перед «году» («в 21 году»): «2 года» — срок, не год.
-    private val yearRe = Regex("""(?<![\d-])(\d{3,4}|\d{1,2}(?=\s+году))(\s+)(годом|году|года|год)(?![а-яё])""", RegexOption.IGNORE_CASE)
+    // Одно-двузначное — только перед «году» («в 21 году»): «2 года» — срок, не год. И перед эрой: «весна 26 года н. э.»,
+    // «25 год н. э.» (книга Фаббри, жалоба 21.12.2026; было «двадцать шесть года»).
+    private val yearRe = Regex("""(?<![\d-])(\d{3,4}|\d{1,2}(?=\s+году|\s+год(?:а|ом)?\s+(?:до\s+)?(?:н\.\s*э|нашей\s+эры)))(\s+)(годом|году|года|год)(?![а-яё])""", RegexOption.IGNORE_CASE)
     private val yearSuffix = mapOf("год" to "й", "года" to "го", "году" to "м", "годом" to "ым")
 
     // 1. Разряды тысяч, разделённые НЕразрывным/узким/тонким пробелом (НЕ обычным — review t17 п.3,
@@ -886,6 +887,26 @@ object Normalizer {
         """(?:(?<![\p{L}])(около|ок\.|в|во|до|с|от|после|к)\s*)?(?<![\d\-–—]\s?)(?<![\d\-–—])(\d{1,5})\s+(?=(?:до\s+)?н\.\s*э(?:\.|(?![а-яё])))""",
         RegexOption.IGNORE_CASE
     )
+    // «488 г, н. э.» — опечатка вместо «г.» (книга Фаббри, было «граммов»): перед эрой это год
+    private val yearGCommaEraRe = Regex("""(?<![а-яё\d])(\d{1,5})\s*г,\s*(?=(?:до\s+)?н\.\s*э)""", RegexOption.IGNORE_CASE)
+    // «III тыс. до н. э.», «1-го тыс. до н. э.» — тысячелетие, а не «трёх тысяч» (книга Фаббри, жалоба 21.12.2026).
+    // Падеж: по окончанию в тексте («1-го», «2-м»), иначе «в» — предложный, «к» — дательный, остальное — родительный
+    // («в середине III тыс.», «ранее III тыс.»). ponytail: «III тыс. до н. э.» в скобках без предлога тоже родительным.
+    private val millenniumEraRe = Regex(
+        """(?<![\p{L}\d])(?:(в|во|к|ко)\s+)?(\d{1,2}|[IVXІХ]{1,5})(?:-?(го|ого|е|й|м|ом))?\s*тыс\.(?=\s*(?:до\s+)?н\.\s*э)""")
+    private fun millenniumEra(text: String) = millenniumEraRe.replace(text) { m ->
+        val (prep, num, suf) = m.destructured
+        val n = num.toIntOrNull() ?: romanValue(num) ?: return@replace m.value
+        val tail = when {
+            suf == "го" || suf == "ого" -> "-го тысячелетия"
+            suf == "м" || suf == "ом" -> "-м тысячелетии"
+            suf == "е" || suf == "й" -> "-е тысячелетие"
+            prep.lowercase().startsWith("в") -> "-м тысячелетии"
+            prep.isNotEmpty() -> "-му тысячелетию"
+            else -> "-го тысячелетия"
+        }
+        (if (prep.isEmpty()) "" else "$prep ") + n + tail
+    }
     // «41м году», «21ом году» — порядковый без дефиса перед годом: дописываем дефис для numberRe.
     private val bareOrdinalYearRe = Regex("""(?<![\p{L}\d])(\d+)(м|ом|ым)(?=\s+год[ау]?(?![а-яё]))""", RegexOption.IGNORE_CASE)
 
@@ -979,6 +1000,7 @@ object Normalizer {
     private fun yearsWithG(text: String): String {
         // Одинокий год в скобках после слова — «Аустерлицем (1805)», «Джокер (2019)»: порядковое.
         var s = yearInParensRe.replace(yearsBare(yearGgDottedRe.replace(text, " гг."))) { m -> "(${m.groupValues[1]}-й)" }
+        s = yearGCommaEraRe.replace(s, "$1 г. ")
         s = bareOrdinalYearRe.replace(s) { m -> m.groupValues[1] + "-" + m.groupValues[2] }
         s = yearBirthRe.replace(s) { m -> m.groupValues[1] + "-го года рождения" }
         s = yearPairVRe.replace(s) { m -> "${m.groupValues[1]} ${m.groupValues[2]}-м и ${m.groupValues[3]}-м годах" }
@@ -997,7 +1019,14 @@ object Normalizer {
         }
         s = eraBareRe.replace(s) { m ->
             val (prep, y) = m.destructured
-            if (prep.isEmpty()) "$y-й год " else "${if (prep.equals("ок.", true)) "около" else prep} $y-го года "
+            when {
+                // «2 сентября 31 до н. э.» — год даты, родительный (было «тридцать первый год»)
+                prep.isEmpty() -> if (monthBehindRe.containsMatchIn(s.substring(0, m.range.first))) "$y-го года " else "$y-й год "
+                // «в 79 н. э.» — предложный, «к 50 до н. э.» — дательный (было «в семьдесят девятого года»)
+                prep.equals("в", true) || prep.equals("во", true) -> "$prep $y-м году "
+                prep.equals("к", true) -> "$prep $y-му году "
+                else -> "${if (prep.equals("ок.", true)) "около" else prep} $y-го года "
+            }
         }
         s = yearGNoDotRe.replace(s) { m -> m.groupValues[1] + "." }
         s = yearPairMezhduRe.replace(s) { m -> "между ${m.groupValues[1]}-ым и ${m.groupValues[2]}-ым годами" }
@@ -3624,6 +3653,7 @@ object Normalizer {
         // Градусы — до римских цифр: одиночная «C» после «°» иначе читается как римское 100
         // (eligibleAlone в romanNumerals не заглядывает влево, task 18 п.4).
         s = step("degrees", ::degrees)(s)
+        s = step("years", ::millenniumEra)(s)
         s = step("roman_name", ::romanAfterName)(s)
         s = step("roman", ::arabicCentury)(s)
         s = step("roman", ::romanNumerals)(s)
