@@ -578,7 +578,7 @@ class SileroTtsService : TextToSpeechService() {
             val spoken = spokenText(request.charSequenceText, lang)
             val reqText = spoken.text
             // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
-            val rules = if (!screenReader) baseRules else baseRules.screenReader().let { if (Rules.isEditField(reqText)) it.editField() else it }
+            val rules = if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
             // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка
             if (!screenReader && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))

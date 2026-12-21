@@ -63,9 +63,15 @@ class ScreenReaderRulesTest {
     @Test fun editFieldReadsAsWritten() {
         val tb = "https://www.youtube.com/watch?v=abc → 5×3, Окно редактирования, Текст для прослушивания"
         val js = "https://www.youtube.com/watch?v=abc → 5×3 редактор Коснитесь дважды для редактирования."
-        assertTrue(Rules.isEditField(tb)); assertTrue(Rules.isEditField(js)); assertTrue(Rules.isEditField("abc редактор"))
-        assertFalse(Rules.isEditField("Системные настройки синтеза речи, Кнопка"))
-        assertFalse(Rules.isEditField("Главный редактор журнала сказал"))
+        val m = Rules.EDIT_FIELD_MARKERS
+        assertTrue(Rules.isEditField(tb, m)); assertTrue(Rules.isEditField(js, m)); assertTrue(Rules.isEditField("abc редактор", m))
+        assertFalse(Rules.isEditField("Системные настройки синтеза речи, Кнопка", m))
+        assertFalse(Rules.isEditField("редакторы журнала", m))             // целыми словами
+        assertTrue(Rules.isEditField("Главный редактор журнала", m))       // фраза ищется везде — об этом подсказка
+        // свой чтец: фраза пользователя, регистр и пробелы не важны; пустые строки — мимо
+        assertTrue(Rules.isEditField("hello, Edit box, double tap", "\n  edit   BOX \n"))
+        assertFalse(Rules.isEditField("hello, Кнопка", "\n\n"))
+        assertTrue(Rules().on("sr_edit_field"))                            // включено по умолчанию
         // ссылка словом и символы выключены — в поле всё равно целиком и по имени
         val sr = Rules(setOf("sr_symbols")).with("sr_link_word", true).with("drop_links", true).screenReader()
         val plain = Normalizer.numbers("https://www.youtube.com/watch?v=abc → 5", sr)

@@ -31,6 +31,8 @@ class Prefs(private val context: Context) {
     /** Поправка темпа и громкости английского поверх общих (0,5–2): «×1» у двух движков звучит по-разному.
      * Громкость ещё и выравнивается к Silero сама (Pcm.matchGain), это — сверху. */
     /** Сколько экранный чтец ждёт звук от движка для английского, мс; не дождался — фраза по-русски. */
+    /** Фразы, по которым запрос чтеца узнаётся как поле ввода (правило sr_edit_field), по строке. */
+    var srEditMarkers: String get() = p.getString("sr_edit_markers", Rules.EDIT_FIELD_MARKERS)!!; set(v) = p.edit().putString("sr_edit_markers", v).apply()
     var enSrTimeoutMs: Int get() = p.getInt("en_sr_timeout", EnglishProxy.SR_TIMEOUT_DEFAULT); set(v) = p.edit().putInt("en_sr_timeout", v).apply()
     var enRate: Float get() = p.getFloat("en_rate", 1f); set(v) = p.edit().putFloat("en_rate", v).apply()
     /** Высота английского поверх высоты приложения (0,5–2); общий ползунок высоты на английский не действует. */
@@ -208,6 +210,7 @@ class Prefs(private val context: Context) {
             "en_rate" to enRate.toDouble(),
             "en_pitch" to enPitch.toDouble(),
             "en_sr_timeout" to enSrTimeoutMs,
+            "sr_edit_markers" to srEditMarkers,
             "en_volume" to enVolume.toDouble(),
             "audit_names" to auditNames,
             "audit_dict_names" to auditDict(Audit.Kind.NAMES),
@@ -259,6 +262,7 @@ class Prefs(private val context: Context) {
         (prefsMap["sr_max_len"] as? Number)?.let { srMaxLen = it.toInt().coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX) }
         (prefsMap["en_min_words"] as? Number)?.let { enMinWords = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["en_min_words_sr"] as? Number)?.let { enMinWordsSr = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
+        (prefsMap["sr_edit_markers"] as? String)?.let { srEditMarkers = it }
         (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
         (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_pitch"] as? Number)?.let { enPitch = it.toFloat().coerceIn(0.5f, 2f) }

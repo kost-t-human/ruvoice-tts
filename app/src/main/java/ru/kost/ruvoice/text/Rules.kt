@@ -48,11 +48,14 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val SCREEN_READER = "screen_reader"
         /** Служебный ключ, не тумблер: ссылка — словом «ссылка» (sr_link_word, только чтецу), важнее drop_links. */
         const val LINK_WORD = "link_word"
-        /** Роль поля ввода в запросе чтеца, снято с A32 21.12.2026: TalkBack Samsung — «<текст>, Окно редактирования, <подсказка>»,
-         * Jieshuo — «<текст> редактор Коснитесь дважды для редактирования.» (подсказку можно выключить — тогда «редактор» в конце).
-         * ponytail: Google TalkBack и другие чтецы не сняты; их слово роли дописать сюда. */
-        private val editFieldRe = Regex(""",\s*Окно редактирования(?:,|\s*$)|\sредактор(?:\s+Коснитесь дважды для редактирования)?\.?\s*$""")
-        fun isEditField(request: String) = editFieldRe.containsMatchIn(request)
+        /** Слова роли поля ввода по умолчанию (Prefs.srEditMarkers, правило sr_edit_field), сняты с A32 21.12.2026:
+         * TalkBack Samsung — «<текст>, Окно редактирования, <подсказка>», Jieshuo — «<текст> редактор Коснитесь дважды…».
+         * Другие чтецы пользователь дописывает сам, по строке на фразу. */
+        const val EDIT_FIELD_MARKERS = "Окно редактирования\nредактор"
+        /** Запрос чтеца о поле ввода: в нём есть одна из фраз [markers] (по строке), целыми словами, регистр не важен. */
+        fun isEditField(request: String, markers: String): Boolean = markers.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+            .any { m -> Regex("(?<![\\p{L}\\d])" + m.split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) } + "(?![\\p{L}\\d])",
+                RegexOption.IGNORE_CASE).containsMatchIn(request) }
         const val MAX_LEN_DEFAULT = 400
         const val SR_MAX_LEN_DEFAULT = 200
         const val MAX_LEN_MIN = 100
@@ -70,7 +73,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         /** Порядок списка = порядок на экране. Вверху «Чтение с экрана» (только запросы экранного чтеца),
          * за ней «Разное» — для настроек без своего раздела. */
         val KEYS = listOf(
-            "sr_fast_start", "sr_symbols", "sr_link_word", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
+            "sr_fast_start", "sr_symbols", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
             "symbol_names", "emoji", "letter_name", "letter_echo_all", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
             "phones", "codes", "numbers", "arith", "cases", "roman", "roman_name", "dates", "day_month", "years", "times", "units",
             "degrees", "currency", "fractions", "spoons", "gen_suffix", "sections", "thousands", "footnotes",

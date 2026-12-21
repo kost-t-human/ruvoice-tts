@@ -382,6 +382,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 }, getString(R.string.en_rate) + " " + getString(R.string.en_pitch) + " " + getString(R.string.en_volume) + " " + getString(R.string.en_sliders_hint))
                 checkOffline(voiceRow)
             }
+            // фразы, по которым узнаётся поле ввода, — под своим тумблером, с инструкцией
+            if (key == "sr_edit_field") extra(inflater.inflate(R.layout.item_sr_edit_markers, list, false).apply {
+                findViewById<EditText>(R.id.srEditMarkers).setText(prefs.srEditMarkers)
+            }, getString(R.string.sr_edit_markers) + " " + getString(R.string.sr_edit_markers_hint) + " " + prefs.srEditMarkers)
             // поле силы ударения — сразу под своим тумблером
             if (key == "focus") extra(inflater.inflate(R.layout.item_focus_level, list, false).apply {
                 findViewById<EditText>(R.id.focusLevel).setText(prefs.focusLevel.toString())
@@ -706,6 +710,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         v.findViewById<Slider>(R.id.enRate)?.let { prefs.enRate = it.value }
         v.findViewById<Slider>(R.id.enPitch)?.let { prefs.enPitch = it.value }
         v.findViewById<Slider>(R.id.enVolume)?.let { prefs.enVolume = it.value }
+        // стёрто всё — исходный список (так и сказано в подсказке)
+        v.findViewById<EditText>(R.id.srEditMarkers)?.let { e ->
+            prefs.srEditMarkers = e.str().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { Rules.EDIT_FIELD_MARKERS }
+        }
         v.findViewById<EditText>(R.id.focusLevel)?.let { prefs.focusLevel = (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
             .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
     }
