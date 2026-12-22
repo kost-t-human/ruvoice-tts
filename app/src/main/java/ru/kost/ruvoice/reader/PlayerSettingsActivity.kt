@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextPaint
+import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -69,6 +71,21 @@ import kotlin.math.roundToInt
 
 /** Ближайшее к [v] значение, на которое ползунок может встать: с чужим он падает при разметке. */
 internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from + ((v - from) / step).roundToInt() * step).coerceIn(from, to)
+
+/** Название и значение над ползунком: рядом, а если вместе не помещаются, значение под названием. */
+class TitleValue(ctx: Context, attrs: AttributeSet?) : LinearLayout(ctx, attrs) {
+    /** Ширина самого длинного значения: решать по нынешнему - строка прыгала бы под пальцем. */
+    var widest = 0f
+    override fun onMeasure(w: Int, h: Int) {
+        val title = getChildAt(0) as TextView; val lp = title.layoutParams as LayoutParams
+        val under = title.paint.measureText(title.text.toString()) + lp.marginEnd + widest > MeasureSpec.getSize(w)
+        if (under != (orientation == VERTICAL)) {
+            orientation = if (under) VERTICAL else HORIZONTAL
+            lp.width = if (under) LayoutParams.MATCH_PARENT else 0; lp.weight = if (under) 0f else 1f
+        }
+        super.onMeasure(w, h)
+    }
+}
 
 /**
  * Настройки плеера книг: "Чтение вслух" и "Вид текста" с живым образцом страницы. Кнопки "Сохранить" нет, каждая строка пишет
@@ -208,6 +225,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                        visible: () -> Boolean = { true }, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible)
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
+        v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
         s.contentDescription = getString(title)
         s.setLabelFormatter { format(it) }
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
@@ -336,8 +354,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(POWERS.map { getString(it.first) }.toTypedArray(), POWERS.indexOfFirst { it.second == player.motionThreshold }) { _, i ->
                 change { player.motionThreshold = POWERS[i].second }; attempt()
             }
-            .setView(say).setPositiveButton(R.string.ps_done, null)
-            .setOnDismissListener { probe?.stop(); probe = null }.show()
+            .setPositiveButton(R.string.ps_done, null)
+            .setOnDismissListener { probe?.stop(); probe = null }.create()
+            // строкой списка, а не отдельным видом под ним: крупный шрифт прокручивается, кнопка остается на месте
+            .also { it.listView.addFooterView(say, null, false); it.show() }
         attempt()
     }
 
@@ -353,10 +373,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun run() {
             max = 0f
             ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE)
-            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_text) + "\n\n" + getString(R.string.ps_tune_now, number(m), number(max)) }
+            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_now, number(m), number(max)) + "\n\n" + getString(R.string.ps_tune_text) }
             main.removeCallbacks(end); main.postDelayed(end, MEASURE_MS)
         }
-        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(say)
+        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(ScrollView(this).apply { addView(say) })
             // лежащий телефон тоже чуть шумит: порог на уровне шума заводил бы таймер сам
             .setPositiveButton(R.string.save) { _, _ -> if (max > 0) change { player.motionThreshold = max.coerceAtLeast(MIN_POWER) } }
             .setNeutralButton(R.string.ps_tune_again, null).setNegativeButton(R.string.cancel, null)
