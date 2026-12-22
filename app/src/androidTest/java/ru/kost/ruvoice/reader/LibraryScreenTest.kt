@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -92,6 +93,13 @@ class LibraryScreenTest : BookScreen() {
     private fun away(sc: ActivityScenario<BooksActivity>) { sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED) }
     private fun again() = waitFor("экран заново") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it !== a }?.also { a = it } != null }
 
+    /** Телефон мог и не повернуться: экран остается прежним. */
+    private fun turn(to: Int) {
+        val want = if (to == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+        main { a.requestedOrientation = to }
+        waitFor("поворот") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it.resources.configuration.orientation == want }?.also { a = it } != null }
+    }
+
     /** Новость от обхода приходит между касанием и показом строк: папка все равно названа, а назад - на строку, из которой вошли. */
     @Test fun newsDoesNotLoseEntry() {
         docs.many("Books", 3000, Docs.fb2("Книга NN"))
@@ -175,6 +183,7 @@ class LibraryScreenTest : BookScreen() {
                 docs.restart(); File(ctx.cacheDir, "test-library.txt").writeText(LibIndex().text())
                 sh("settings put system font_scale $scale"); waitFor("шрифт") { ctx.resources.configuration.fontScale == scale.toFloat() }
                 screen {
+                    turn(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
                     waitFor("пусто") { main { v<View>(R.id.libraryEmpty).isShown } }; shot("$n-1-пусто")
                     pick("mem:Книги"); waitFor("названия") { Library.index.books.run { isNotEmpty() && all { it.read } } }
                     PlayerService.open(ctx, main { Library.uri(Library.index.books.single { it.title == "Таинственный остров" }) }, null, false); waitFor("открыта", 60_000) { store.all().isNotEmpty() }
@@ -186,9 +195,10 @@ class LibraryScreenTest : BookScreen() {
                     tap("Станислав Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }; shot("$n-4-внутри папки")
                     main { v<EditText>(R.id.libraryQuery).setText("лем") }; waitFor("найдено") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_found, books(2)) } } }; shot("$n-5-поиск")
                     main { v<EditText>(R.id.libraryQuery).setText("") }; waitFor("поиск убран") { main { v<TextView>(R.id.libraryStatus).run { !isShown } } }
-                    main { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }; again(); waitFor("лежа") { titles().isNotEmpty() }; shot("$n-6-лежа")
-                    main { v<View>(R.id.libraryRows).performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) }; shot("$n-7-лежа, прокручено")
-                    main { val r = Rect(); v<View>(R.id.libraryRows).getGlobalVisibleRect(r); assertTrue("списку осталось ${r.height()}", r.height() > 88 * a.resources.displayMetrics.density) }
+                    turn(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); waitFor("лежа") { titles().isNotEmpty() }; shot("$n-6-лежа")
+                    // короткий список сам не прокручивается, чтец листает весь экран вместе с шапкой
+                    assertTrue(main { v<View>(R.id.library).performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) }); shot("$n-7-лежа, прокручено")
+                    main { val r = Rect(); v<View>(R.id.libraryHead).run { assertFalse("шапка на месте", getGlobalVisibleRect(r)) }; v<View>(R.id.libraryRows).getGlobalVisibleRect(r); assertTrue("списку осталось ${r.height()}", r.height() > 88 * a.resources.displayMetrics.density) }
                 }
                 ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
                 store.edit { emptyList() }

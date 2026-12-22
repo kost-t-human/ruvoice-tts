@@ -146,7 +146,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
                 rows = new; view = p to q; place = p; sort = false; Library.near = p
                 if (diff != null) diff.dispatchUpdatesTo(adapter) else adapter.notifyDataSetChanged()
                 val key = left; val to = rows.indexOfFirst { it.key == key }.coerceAtLeast(0)
-                if (enter || !same && shown != null) { list.scrollToPosition(to); root.findViewById<AppBarLayout>(R.id.libraryHead).setExpanded(true, false) }
+                if (!same && shown != null) { list.scrollToPosition(to); root.findViewById<AppBarLayout>(R.id.libraryHead).setExpanded(true, false) }
                 around(p, q, enter)
                 if (enter) focus(rows.getOrNull(to)?.key)
                 enter = false; left = null
