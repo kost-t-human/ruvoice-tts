@@ -254,6 +254,34 @@ class ReadSpeed(tempo: Float) {
     internal companion object { const val GUESS = 800 }
 }
 
+/** Полоса шторки: книга как запись в темпе 1, ход умножает на темп сама система. Доля всегда равна доле прочитанного, сколько
+ * бы ни обещала оценка скорости. Между поправками место ведут часы: система рисует ход так же, и лишних обновлений ей не надо. */
+class ShadeBar {
+    var durationMs = 0L; private set
+    private var pace = 0f
+    private var at = 0L
+    private var since = 0L
+    private var rate = 0f
+
+    /** Место на полосе сейчас, мс. [perMin] - знаков в минуту на темпе 1, [rate] - темп, 0 - стоит. */
+    fun place(offset: Int, length: Int, perMin: Float, rate: Float, now: Long): Long {
+        val repaced = abs(perMin - pace) > pace * PACE_SLIP
+        if (repaced) pace = perMin
+        durationMs = (length * 60_000.0 / pace).toLong()
+        val exact = (offset * 60_000.0 / pace).toLong()
+        val run = minOf(durationMs, at + ((now - since) * rate).toLong())
+        at = if (repaced || rate == 0f || rate != this.rate || abs(exact - run) > SLIP_MS) exact else run
+        since = now; this.rate = rate
+        return at
+    }
+
+    private companion object {
+        /** Оценка скорости гуляет: длительность меняется, только когда ошиблись заметно. */
+        const val PACE_SLIP = 0.05f
+        const val SLIP_MS = 5_000L
+    }
+}
+
 /** Вывод встал: голова трека не движется дольше [limitMs]. Отсчет от первого вопроса, пока движется - заново. */
 class Stall(private val limitMs: Long) {
     private var head = -1L

@@ -1044,6 +1044,8 @@
         <item quantity="other">后退 %1$d 句</item>
     </plurals>
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_sleep">%1$d 分钟后睡眠</string>
+    <string name="player_sleep_chapter">本章结束时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>

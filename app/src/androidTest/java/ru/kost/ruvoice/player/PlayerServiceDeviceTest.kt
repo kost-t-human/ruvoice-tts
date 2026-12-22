@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.restorePrefs
@@ -285,12 +286,82 @@ class PlayerServiceDeviceTest {
     @Test fun metadataNeverEmpty() {
         open()
         val m = onMain { controller.mediaMetadata }
-        assertEquals("Туман", m.title.toString()); assertEquals("Петров · Глава 1", m.artist.toString()); assertEquals("Глава 1", m.albumTitle.toString())
+        assertEquals("Туман", m.title.toString()); assertEquals("0 % · Петров · Глава 1", plain(m.artist)); assertEquals("Глава 1", m.albumTitle.toString())
         val txt = File(books, "Без автора.txt").apply { writeText("Одна строка текста.") }
         open(FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", txt))
         val t = onMain { controller.mediaMetadata }
         assertEquals("Без автора", t.title.toString())
         assertFalse(t.artist.isNullOrBlank()); assertFalse(t.albumTitle.isNullOrBlank())
+    }
+
+    private fun plain(s: CharSequence?) = s.toString().replace("%", " %").replace(Regex("\\s+"), " ")
+    /** Вторая строка шторки. */
+    private val line get() = plain(onMain { controller.mediaMetadata.artist })
+    /** Сессия глазами системы: по ней рисуют шторка и экран блокировки. */
+    private fun platform() = onMain { android.media.session.MediaController(ctx, svc.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)).platformToken) }
+
+    /** Полоса шторки: доля равна проценту, на паузе стоит, при чтении идет сама; двинуть ее нельзя. */
+    @Test fun shadeBarShowsPlace() {
+        open()
+        val p = platform()
+        fun duration() = p.metadata!!.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+        fun share() = p.playbackState!!.position.toDouble() / duration()
+        waitFor("длительность", 3000) { p.metadata != null && duration() > 0 }
+        send(PlayerService.CHAPTER, 1)
+        waitFor("доля места", 3000) { kotlin.math.abs(share() - chapter(1).toDouble() / doc.length) < 0.005 }
+        assertEquals(onMain { controller.duration }, duration())
+        val seek = android.media.session.PlaybackState.ACTION_SEEK_TO
+        assertEquals("ползунок двигается", 0L, p.playbackState!!.actions and seek)
+        assertFalse(onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) })
+        send(PlayerService.CHAPTER, -1)
+        playTo()
+        waitFor("идет", 3000) { p.playbackState!!.state == android.media.session.PlaybackState.STATE_PLAYING && p.playbackState!!.playbackSpeed == 1f }
+        val was = onMain { controller.currentPosition }; Thread.sleep(2000)
+        assertTrue("контроллер не дорисовывает", onMain { controller.currentPosition } - was in 1500..2600)
+        onMain { controller.pause() }
+        waitFor("пауза") { !now.playing }
+        waitFor("точно на месте", 3000) { kotlin.math.abs(share() - now.offset.toDouble() / doc.length) < 0.005 && p.playbackState!!.playbackSpeed == 0f }
+        val at = onMain { controller.currentPosition }; Thread.sleep(1200); assertEquals("на паузе пошла", at, onMain { controller.currentPosition })
+    }
+
+    /** Вторая строка: сколько до сна, процент, автор, глава. "+10" видно сразу, на паузе срок стоит. */
+    @Test fun shadeLineTellsTimerAndPercent() {
+        fun sleep(m: Int) = ctx.getString(R.string.player_sleep, m)
+        timed(24)
+        waitFor("срок", 2000) { line.startsWith(sleep(24) + " · ") }
+        assertTrue(line, line.matches(Regex(Regex.escape(sleep(24)) + " · \\d+ % · Петров · Глава 1")))
+        send(PlayerService.TIMER_MORE, 10); assertTrue(line, line.startsWith(sleep(34) + " ·"))
+        shift += 61_000; tick()
+        assertTrue("минута прошла: $line", line.startsWith(sleep(33) + " ·"))
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        val paused = line; val left = now.timerLeftMs
+        shift += 600_000; Thread.sleep(200); assertEquals(paused, line); assertEquals(left, now.timerLeftMs)
+        send(PlayerService.TIMER_MORE, 10)
+        waitFor("+10 на паузе: $line", 2000) { line.startsWith(ctx.getString(R.string.player_sleep, ru.kost.ruvoice.reader.ReaderRules.minutes(now.timerLeftMs))) && now.timerLeftMs >= left + 600_000 }
+        send(PlayerService.TIMER, -1); assertTrue(line, line.startsWith(ctx.getString(R.string.player_sleep_chapter) + " · "))
+        send(PlayerService.TIMER, 0); assertTrue(line, line.matches(Regex("\\d+ % · Петров · Глава 1")))
+        send(PlayerService.CHAPTER, 1)
+        waitFor("глава и процент сразу", 2000) { line == "${100 * chapter(1) / doc.length} % · Петров · Глава 2" }
+        assertEquals("название не тронуто", "Туман", onMain { controller.mediaMetadata.title.toString() })
+    }
+
+    /** Без команд человека метаданные в систему уходят не чаще раза в минуту, место - только когда разошлось. */
+    @Test fun shadeIsNotUpdatedEveryWord() {
+        open(file("long.fb2", "Туман", (1..12).joinToString("") { ch1 }))
+        send(PlayerService.TIMER, 30)
+        playTo()
+        val p = platform(); var data = 0; var state = 0
+        val cb = object : android.media.session.MediaController.Callback() {
+            override fun onMetadataChanged(m: android.media.MediaMetadata?) { data++ }
+            override fun onPlaybackStateChanged(s: android.media.session.PlaybackState?) { state++ }
+        }
+        Thread.sleep(1500)
+        onMain { p.registerCallback(cb) }
+        val n = states.size; Thread.sleep(35_000)
+        onMain { p.unregisterCallback(cb) }
+        android.util.Log.i("RuVoiceTest", "шторка за 35 с: слов ${states.size - n}, метаданных $data, состояний $state")
+        assertTrue("читало", states.size - n > 20)
+        assertTrue("метаданных $data", data <= 2); assertTrue("состояний $state", state <= 4)
     }
 
     /** Сервис поднят кнопкой после смерти: play без открытой книги продолжает последнюю с ее места. */
