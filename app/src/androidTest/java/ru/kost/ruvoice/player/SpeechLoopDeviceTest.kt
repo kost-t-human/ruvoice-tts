@@ -1251,6 +1251,51 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Ждали предложение, а оно дважды не вышло: чтение начинается с него заново само. Просьба таймера и отсчет задержки прежние. */
+    @Test fun failedWhileWaitedKeepsTimer() {
+        val s3 = shortText.indexOf("Собака"); val calls = java.util.concurrent.atomic.AtomicInteger()
+        val reached = CountDownLatch(1); val hold = CountDownLatch(1)
+        val d = doc(listOf(shortText, "Потом пришел сосед.")); val r = Rec(); val l = loop(d, r)
+        SynthJob.beforePrepare = {
+            val c = calls.incrementAndGet()
+            if (c == 3) { reached.countDown(); hold.await(30, TimeUnit.SECONDS) }
+            if (c in 3..4) throw IllegalStateException("test")
+        }
+        try {
+            l.play(0)
+            assertTrue(reached.await(60, TimeUnit.SECONDS)); Thread.sleep(300)
+            val seq = SileroTtsService.journalSeq()
+            l.play(s3); l.stopAtSentenceEnd()
+            val n = r.starts().size
+            Thread.sleep(1000); hold.countDown()
+            assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+            assertEquals("прочитано только оно", shortWords.filter { it in s3 until d.chapters[0].paras[1].start }, r.starts().drop(n))
+            assertEquals(d.chapters[0].paras[1].start, l.pause()); assertTrue(l.waiting)
+            assertTrue("задержка от команды: ${l.stats.firstAudioMs} мс", l.stats.firstAudioMs >= 1000)
+            assertEquals("строка перехода одна", 1, SileroTtsService.journalSince(seq).count { "плеер: переход" in it })
+        } finally { hold.countDown(); SynthJob.beforePrepare = null; l.stop() }
+    }
+
+    /** Лента кончается внутри длинной сноски: следующее предложение не ждет, пока она досчитается. */
+    @Test fun moveOverNoteInWorkDoesNotWait() {
+        PlayerPrefs(ctx).footnotes = true
+        val text = "Собака лаяла у сарая[1]. Потом ушла."; val at = text.indexOf("]") + 1
+        val note = Para(ParaKind.TEXT, List(5) { P[it % 3] }.joinToString(" "), emptyList(), emptyList(), 0)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), listOf(NoteRef(at, "n1", "[1]")), 0)))), mapOf("n1" to listOf(note)), null)
+        val calls = java.util.concurrent.atomic.AtomicInteger(); val reached = CountDownLatch(1); val hold = CountDownLatch(1)
+        val r = Rec(); val l = loop(d, r)
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() == 5) { reached.countDown(); hold.await(30, TimeUnit.SECONDS) } }
+        try {
+            l.play(0)
+            assertTrue(reached.await(60, TimeUnit.SECONDS)); Thread.sleep(300)
+            l.play(text.indexOf("Потом"))
+            val n = r.starts().size
+            hold.countDown(); r.await()
+            assertEquals(listOf(text.indexOf("Потом"), text.indexOf("ушла")), r.starts().drop(n))
+            assertTrue("сноска досчитывалась: ${calls.get()}", calls.get() <= 7)
+        } finally { hold.countDown(); SynthJob.beforePrepare = null; l.stop() }
+    }
+
     /** Последний готовый кусок: звучит сразу, хотя следующего нет; ожидаемый недобор за медленный синтез не считается. */
     @Test fun moveToLastReadyPlaysAtOnce() {
         val s2 = shortText.indexOf("Над"); val want = shortWords.filter { it >= s2 }
@@ -1287,10 +1332,11 @@ class SpeechLoopDeviceTest {
         val n = fromTape("внутрь куска", l, r) { l.play(s2) }
         waitFor("слова") { r.starts().size >= n + 3 }
         assertEquals(listOf(s2, text.indexOf("рекой"), text.indexOf("медленно")), r.starts().drop(n).take(3))
-        val m = mels
+        val m = mels; val seq = SileroTtsService.journalSeq()
         edits.set(emptyList()); l.refresh()
         val k = r.starts().size
         r.await()
+        assertEquals("refresh не переход", 0, SileroTtsService.journalSince(seq).count { "плеер: переход" in it })
         assertTrue("посчитано заново", mels > m); assertFalse(l.stats.fromTape)
         assertEquals("с того же предложения", s2, r.starts()[k]); assertEquals(text.indexOf("спала"), r.starts().last())
     }
@@ -1309,13 +1355,14 @@ class SpeechLoopDeviceTest {
         }
     }
 
-    /** Замер переходов: команда -> первый звук, назад и вперед на 1, короткие и длинные предложения. Потом память: лента
-     * полна назад и вперед при screenOn = false. Идет и со сборкой без ленты (сравнение "до"). -e bench 1 */
+    private val long = "Поздним вечером, когда над рекой уже поднимался густой белый туман и собаки в деревне наконец замолчали, старый смотритель " +
+        "медленно обошел весь двор, запер тяжелые ворота, проверил замок и еще долго стоял у калитки, глядя на темную дорогу."
+    private fun out(line: String) { Log.i(TAG, line); InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
+
+    /** Замер переходов: команда -> первый звук, на 1 назад и вперед и далеко за край ленты, короткие и длинные предложения.
+     * Идет и со сборкой без ленты (сравнение "до"), как и [benchmarkTape]. -e bench 1 */
     @Test fun benchmarkMoves() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
-        fun out(line: String) { Log.i(TAG, line); InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
-        val long = "Поздним вечером, когда над рекой уже поднимался густой белый туман и собаки в деревне наконец замолчали, старый смотритель " +
-            "медленно обошел весь двор, запер тяжелые ворота, проверил замок и еще долго стоял у калитки, глядя на темную дорогу."
         for ((what, text) in listOf("короткие" to "Он встал. Над рекой поднимался туман. Собака спала. Часы пробили девять.", "длинные" to "$long $long")) {
             val d = doc(List(20) { text })
             val r = Rec(); val l = loop(d, r)
@@ -1323,21 +1370,34 @@ class SpeechLoopDeviceTest {
             l.play(0); sounded()
             Thread.sleep(15_000)
             // сначала вперед: сыгранное остается на ленте для "назад"
-            for (by in listOf(1, -1)) {
+            for (way in listOf("вперед", "назад", "за край")) {
                 val seq = SileroTtsService.journalSeq()
-                val ms = List(5) { l.play(l.skipFrom(l.heardOffset, by)); sounded().also { Thread.sleep(3000) } }
+                val ms = List(5) { k ->
+                    l.play(when (way) { "вперед" -> l.skipFrom(l.heardOffset, 1); "назад" -> l.skipFrom(l.heardOffset, -1)
+                        else -> d.chapters[0].paras[if (k % 2 == 0) 18 else 9].start })
+                    sounded().also { Thread.sleep(3000) }
+                }
                 val tape = SileroTtsService.journalSince(seq).count { "с ленты" in it }
-                out("BENCH переход $what ${if (by < 0) "назад" else "вперед"}: медиана ${ms.sorted()[2]} мс, $ms, с ленты $tape из 5")
+                out("BENCH переход $what $way: медиана ${ms.sorted()[2]} мс, $ms, с ленты $tape из 5")
             }
             l.stop()
         }
+    }
+
+    /** Память и сборка мусора за 200 с чтения при screenOn = false: лента полна и назад, и вперед. -e bench 1 */
+    @Test fun benchmarkTape() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
+        fun gc() = listOf("gc-count", "gc-time", "blocking-gc-count", "blocking-gc-time").map { Debug.getRuntimeStat("art.gc.$it").toLong() }
         fun heap(): Pair<Long, Int> { System.gc(); Thread.sleep(1000)
             return Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 } to Debug.getPss().toInt() }
         val r = Rec(); val l = loop(doc(List(60) { long }), r)
         l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
         val (h0, p0) = heap()
         l.screenOn = false
+        val g = gc()
         Thread.sleep(200_000)
+        val (n, ms, bn, bms) = gc().zip(g) { b, a -> b - a }
+        out("BENCH мусор за 200 с: сборок $n, $ms мс, из них с остановкой $bn, $bms мс, недоборов ${l.stats.underruns}")
         val (h1, p1) = heap()
         l.stop(); Thread.sleep(2000)
         val (h2, p2) = heap()

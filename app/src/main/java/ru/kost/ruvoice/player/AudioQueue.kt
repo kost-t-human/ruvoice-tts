@@ -53,9 +53,8 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
         true
     }
 
-    fun take(timeoutMs: Long): Chunk? = lock.withLock {
-        var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (pos == items.size && !closed && left > 0) left = changed.awaitNanos(left)
+    /** Кусок с места чтения; null - впереди пусто, ждать через [awaitReady]. */
+    fun take(): Chunk? = lock.withLock {
         items.getOrNull(pos)?.also { pos++; samples -= it.pcm.size; behind += it.pcm.size; trim(); changed.signalAll() }
     }
 

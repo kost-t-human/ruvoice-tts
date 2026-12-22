@@ -28,6 +28,7 @@ import ru.kost.ruvoice.SynthRequest
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
@@ -174,12 +175,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s
     }
     private fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
-    /** Между [a] и [b] в книге читать нечего. */
+    /** Между [a] и [b] в книге читать нечего. Метка сноски без букв ("[1]") не читается. */
     private fun bare(a: Int, b: Int): Boolean {
         val j = paraIndex(b)
         return a <= b && (paraIndex(a)..j).all { i ->
             val p = paras[i]; val n = p.text.length
-            (i == j || p.kind != ParaKind.IMAGE) && p.text.substring((a - p.start).coerceIn(0, n), (b - p.start).coerceIn(0, n)).none(Char::isLetterOrDigit)
+            (i == j || p.kind != ParaKind.IMAGE) && ((a - p.start).coerceIn(0, n) until (b - p.start).coerceIn(0, n)).none { k ->
+                p.text[k].isLetterOrDigit() && p.notes.none { k in it.at - it.label.length until it.at && it.label.none(Char::isLetter) }
+            }
         }
     }
     /** Предложение, в котором [offset]. */
@@ -204,16 +207,18 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Звучит сноска, вставленная после своей метки: место метки, иначе null. У слов вставки начало и конец - сама метка. */
     val inNote: Int? get() {
         val at = heardOffset
-        if (at < 0 || heardEnd != at || !prefs.footnotes) return null
+        if (at < 0 || heardEnd != at) return null
         val p = paras[paraIndex(at)]
-        return at.takeIf { p.notes.any { n -> p.start + n.at == at && doc.notes[n.id] != null } }
+        return at.takeIf { p.notes.any { n -> p.start + n.at == at && reads(n) } }
     }
+    private fun reads(n: NoteRef) = prefs.footnotes && doc.notes[n.id] != null
     /** Сноску [note] ([inNote]) не дочитывать: дальше с того, что стоит за меткой. */
     fun playAfterNote(note: Int) = begin(note, false, afterNote = true)
 
     /** Читать с начала предложения ([afterNote] - ровно отсюда): место есть на ленте - с нее, иначе (и при [anew]) новой сессией.
-     * [paused]: стоит на паузе, синтез дозаполняет очередь по правилу экрана. */
-    private fun begin(fromOffset: Int, paused: Boolean, afterNote: Boolean = false, anew: Boolean = false): Unit = synchronized(lock) {
+     * [paused]: стоит на паузе, синтез дозаполняет очередь по правилу экрана. [since]: от чего считать задержку первого звука. */
+    private fun begin(fromOffset: Int, paused: Boolean, afterNote: Boolean = false, anew: Boolean = false,
+                      since: Long = SystemClock.elapsedRealtime()): Unit = synchronized(lock) {
         generation++
         autoResume = -1; stopHead = -1
         handler.removeCallbacks(unload)
@@ -221,13 +226,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val from = if (afterNote) fromOffset else sentenceStart(fromOffset.coerceIn(0, doc.length))
         heardOffset = from; heardEnd = -1
         stats.firstAudioMs = -1; stats.resumeAudioMs = -1
-        moving = session != null
+        moving = session != null && !anew
         if (paused) wake.release() else keepAwake(true)
         if (!anew && session?.moveTo(from, paused, afterNote) == true) return
         session?.close()
         if (!held) { models.hold(); held = true }
         stats.fill3sMs = -1; stats.fromTape = false
-        session = Session(from, paused, afterNote).also { it.start() }
+        session = Session(from, paused, afterNote, since).also { it.start() }
     }
 
     /** На паузе (и после автостопа) остаемся на паузе, во время чтения читаем дальше. */
@@ -319,7 +324,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
         } catch (e: Throwable) { Log.e(SileroModels.TAG, "плеер: своя фраза", e); return null }   // и нехватка памяти: из-за фразы процесс не падает
         if (sink.failed) return null
-        return generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
+        return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
             Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
     }
 
@@ -395,7 +400,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private class Played(val c: Chunk, val sent: Int) { var frame = -1L }
     private class Word(val frame: Long, val start: Int, val end: Int)
 
-    private inner class Session(val from: Int, startPaused: Boolean, val afterNote: Boolean) {
+    private inner class Session(val from: Int, startPaused: Boolean, val afterNote: Boolean, val t0: Long) {
         val queue = AudioQueue(capacityMs, sr, keepMs)
         @Volatile var alive = true
         @Volatile var job: SynthJob? = null
@@ -413,7 +418,6 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Предложение, которое синтез сейчас считает: вывод ждет его начала на ленте, -1 нет. */
         @Volatile var want = -1
         var pauseSentence = if (startPaused) from else -1
-        val t0 = SystemClock.elapsedRealtime()
 
         // --- место чтения на ленте; все под lock ---
         /** Звук прежнего места стоп, место чтения уже новое. */
@@ -441,12 +445,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return true
         }
 
-        /** Синтез сейчас считает предложение [s]: оно сразу за последним куском ленты. Бросить и начать заново вышло бы дольше. */
+        /** Синтез сейчас считает предложение [s]: оно сразу за последним куском ленты. Бросить и начать заново вышло бы дольше.
+         * Между ними читаемая сноска (или лента кончается внутри нее) - ждать пришлось бы и ее, это не сейчас. */
         private fun nextIs(items: List<Chunk>, s: Int): Boolean {
             if (items.lastOrNull()?.last == true) return false
             val c = items.lastOrNull { it.sourceStart >= 0 } ?: return s == from
             val w = c.ranges.lastOrNull() ?: return false
-            return nextSentence(sentenceStart(w.second)) == s && bare(w.third, s)
+            val p = paras[paraIndex(w.second)]
+            return nextSentence(sentenceStart(w.second)) == s && bare(w.third, s) && p.notes.none { p.start + it.at in w.third until s && reads(it) }
         }
 
         /** Предложение [want] дошло до ленты - играть с него. Не прочиталось или границу не видно - новая сессия с него. */
@@ -461,7 +467,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     ready = at != null
                     at ?: Spot(items.size).takeIf { (pos until items.size).none { items[it].last || items[it].sourceStart >= s } }
                 }
-                if (ready) want = -1 else if (!kept) begin(s, false, anew = true)
+                if (ready) want = -1 else if (!kept) {
+                    // не команда человека: просьба таймера и начало отсчета задержки прежние
+                    val stop = stopHead >= 0
+                    begin(s, false, anew = true, since = goAt)
+                    if (stop) stopHead = 0
+                    moving = !resumed
+                }
             }
         }
 
@@ -581,7 +593,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         // замер первого звука: кадр начала первого куска речи после play или resume
         private var markPending = true; private var markFrame = -1L; private var markT0 = 0L; private var markResume = false
         private var drained = false
-        private var edge = false     // место чтения поставлено у края готового: первый недобор ожидаем
+        private var edge = false     // место чтения поставлено у края готового, запас еще не набрался: недобор ожидаем
         private var handled = 0      // перестановок места обработано выводом
         private fun interrupted() = paused || cuts != handled
 
@@ -615,7 +627,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 }
                 val playing = started && head(t) < frames
                 // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
-                val q = synchronized(lock) { if (interrupted()) null else queue.take(0) }
+                if (edge && queue.bufferedMs >= START_MS) edge = false
+                val q = synchronized(lock) { if (interrupted()) null else queue.take() }
                 if (q == null) {
                     tick(t)
                     if (interrupted()) continue
@@ -822,7 +835,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         /** Место чтения переставлено (пауза, переход): буфер AudioTrack выбросить, на паузе ждать. Возвращает, какого запаса ждать. */
         private fun cutWait(t: AudioTrack): Int {
-            t.pause(); t.flush()
+            synchronized(lock) { t.pause(); t.flush() }   // под замком: команда еще сводит громкость (hush)
             frames = 0; fillFrom = 0; started = false; drained = false; words.clear()
             val sounded = history.isNotEmpty()
             history.clear(); heardSent = -1
