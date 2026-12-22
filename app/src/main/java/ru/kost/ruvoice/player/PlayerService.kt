@@ -1094,8 +1094,10 @@ class PlayerService : MediaSessionService() {
 
         /** Положить текст в список книг под названием [title]: load() берет название из записи. [done] - на главном потоке:
          * uri и откуда читать (null - с сохраненного места, дочитанный раньше - с начала). На том же потоке, что [remove]
-         * и уборка времянок. */
+         * и уборка времянок; книга, которую еще открывают, уступает: ее разбор держал бы текст в очереди. Главный поток. */
         fun addText(ctx: Context, text: String, title: String, done: (Result<Pair<Uri, Int?>>) -> Unit) {
+            pending = null
+            self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } }
             val app = ctx.applicationContext; val store = store(app)
             io.execute {
                 val r = runCatching {

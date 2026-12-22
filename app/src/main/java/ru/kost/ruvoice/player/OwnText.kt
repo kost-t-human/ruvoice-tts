@@ -14,12 +14,15 @@ object OwnText {
      * одна ссылка, "" - читать нечего. */
     fun prepare(raw: String): String? {
         val s = raw.trim()
-        if (s.none { it.isLetterOrDigit() || it.isSurrogate() || it.category == CharCategory.OTHER_SYMBOL }) return ""
+        if (silent(s)) return ""
         if (LINK.matches(unquote(s))) return null
         val cut = s.lastIndexOf('\n')
         if (cut < 0 || !LINK.matches(s.substring(cut).trim())) return s
-        return unquote(s.substring(0, cut).trim()).takeIf { !LINK.matches(it) }
+        return unquote(s.substring(0, cut).trim()).takeIf { !LINK.matches(it) && !silent(it) }
     }
+
+    /** Ни слов, ни эмодзи. */
+    private fun silent(s: String) = s.none { it.isLetterOrDigit() || it.isSurrogate() || it.category == CharCategory.OTHER_SYMBOL }
 
     /** Без кавычек вокруг всего текста. Если первая же кавычка внутри закрывающая, это кавычки самого текста: "Да" и "нет". */
     private fun unquote(s: String): String {

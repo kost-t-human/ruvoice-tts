@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
@@ -78,9 +80,11 @@ class OwnTextDeviceTest : BookScreen() {
     }
 
     @Test fun selectedTextReadsAndRotationKeepsOneEntry() {
+        val t = SystemClock.elapsedRealtime()
         ctx.startActivity(process(text))
         opened()
         waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        Log.i("OwnTextTest", "до первого слова ${SystemClock.elapsedRealtime() - t} мс")
         val a = top<ReaderActivity>()!!
         main { a.recreate() }
         waitFor("новое окно") { top<ReaderActivity>().let { it != null && it !== a && it.pv.page != null } }
@@ -91,6 +95,18 @@ class OwnTextDeviceTest : BookScreen() {
         ctx.startActivity(send("Другой текст. Он молчит.").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("второй") { store.all().size == 2 && now.uri == store.all()[0].uri }
         assertFalse(now.playing)
+    }
+
+    /** Большая книга еще разбирается: присланный текст ее не ждет, а она в список не попадает. */
+    @Test fun textDoesNotWaitForBookBeingOpened() {
+        val big = file("big.fb2", fb2("Долгая книга", List(60) { paras(700, seed = it) }))
+        PlayerService.open(ctx, big, null, true)
+        waitFor("открывается") { now.playing && now.uri == null }
+        Thread.sleep(300)
+        assertNull("книга мала для теста", now.uri)
+        ctx.startActivity(send(text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        opened()
+        assertEquals(listOf(now.uri), store.all().map { it.uri }); assertFalse(now.playing)
     }
 
     @Test fun fileBeatsCaption() {

@@ -769,6 +769,7 @@
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>
     <string name="reader_failed">The book did not open. %s</string>
     <string name="reader_no_file">There is no book file in what was shared</string>
+    <string name="reader_no_text">There are no words in this text, nothing to read</string>
     <string name="reader_zoom_in">Zoom in</string>
     <string name="reader_zoom_out">Zoom out</string>
     <string name="reader_image_failed">This illustration could not be shown</string>

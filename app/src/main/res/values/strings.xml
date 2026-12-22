@@ -780,6 +780,7 @@
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_failed">Книга не открылась. %s</string>
     <string name="reader_no_file">В том, чем поделились, нет файла книги</string>
+    <string name="reader_no_text">В этом тексте нет слов, читать нечего</string>
     <string name="reader_zoom_in">Увеличить</string>
     <string name="reader_zoom_out">Уменьшить</string>
     <string name="reader_image_failed">Эту иллюстрацию показать не получилось</string>

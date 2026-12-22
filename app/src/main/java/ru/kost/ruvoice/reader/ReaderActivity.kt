@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -115,6 +116,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Присланный текст еще пишется в файл: ничего другого пока не открывать. Допишется и после поворота. */
         var adding = false
         var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
+        /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
+        var toPause = false
         override fun onCleared() { added = { _, _ -> }; pages?.close(); link?.release() }
     }
 
@@ -199,22 +202,22 @@ class ReaderActivity : AppCompatActivity() {
     private fun takeText(raw: CharSequence?, play: Boolean) {
         val text = OwnText.prepare(raw?.toString().orEmpty())
         if (text == null) { toBooks(link = true); return }
-        if (text.isEmpty()) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
+        if (text.isEmpty()) { Toast.makeText(this, if (play || !raw.isNullOrBlank()) R.string.reader_no_text else R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
         val at = Date(); val k = kept
         val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
         again = false; k.adding = true
-        PlayerService.addText(this, text, title) { k.adding = false; k.added(it, play) }
+        // чтец называет открывшийся экран: первая фраза не должна лечь на его голос
+        val wait = if (play && getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
+        PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({ k.adding = false; k.added(it, play) }, wait) }
     }
 
     private fun added(r: Result<Pair<Uri, Int?>>, play: Boolean) {
         if (isFinishing) return
-        r.fold({ (uri, from) -> toPause = play; if (play) tried = true; open(uri, from, play) }) {
+        r.fold({ (uri, from) -> if (play) tried = true; open(uri, from, play) }) {
             Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show()
             if (now.uri == null) toBooks()
         }
     }
-    /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
-    private var toPause = false
 
     /** Ссылка на внутренний файл самого приложения: свои копии книг открывать можно, остальное прислали чужие. */
     private fun foreign(uri: Uri) = try { BookRules.inside(File(uri.path.orEmpty()).canonicalPath, packageName, File(filesDir, "books").canonicalPath) }
@@ -223,7 +226,7 @@ class ReaderActivity : AppCompatActivity() {
     /** [pick] - какую книгу взять из архива [uri]. */
     private fun open(uri: Uri, from: Int? = null, play: Boolean = false, pick: String? = null) {
         if (uri.toString() != kept.uri) { forget(); kept.killed = null }
-        kept.asked = uri; kept.before = PlayerService.doc
+        kept.asked = uri; kept.before = PlayerService.doc; kept.toPause = play
         PlayerService.open(this, uri, from, play, pick)
     }
 
@@ -464,7 +467,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
         land(); pill()
-        if (toPause && s.playing) { toPause = false; play.postDelayed({ if (now.playing) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }
+        if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }
         toc?.update(::where, chapterNow())
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
