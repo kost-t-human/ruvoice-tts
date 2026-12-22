@@ -149,6 +149,30 @@ class BookParserTest {
         assertEquals(listOf("Сн."), doc.notes["notes.xhtml#n1"]!!.map { it.text })
     }
 
+    @Test fun deletedTextIsNotInBook() {
+        val body = """<p>Встреча <del>не </del>состоится.</p><p>Цена <del>15</del><ins>17</ins> рублей.</p><p><del datetime="2020">Весь <b>абзац</b> вычеркнут.</del></p>
+            <p>Он <s>дурак</s> <strike>хам</strike> не прав.</p><p>Два <del>раз<del>а</del>, три</del> дома.</p><p>Без пары <del>и дальше.</p><p>Конец.</p>"""
+        val want = listOf("Встреча состоится.", "Цена 17 рублей.", "Он дурак хам не прав.", "Два дома.", "Без пары и дальше.", "Конец.")
+        fun check(doc: BookDoc) {
+            val ps = doc.chapters.flatMap { it.paras }
+            assertEquals(want, ps.map { it.text })
+            for ((a, b) in ps.zipWithNext()) assertEquals(a.start + a.text.length + 1, b.start)
+        }
+        check(BookParser.parse(zip("c.xhtml" to xhtml(body), "content.opf" to opf("c")), "b.epub"))
+        check(BookParser.parse("<html><body>$body</body></html>".toByteArray(), "a.html"))
+        check(parse(fb2("<body><section>$body</section></body>")))
+    }
+
+    @Test fun deletedNoteRefTakesNothingElse() {
+        val c = xhtml("""<p>Слово<del> лишнее<a epub:type="noteref" href="#n1">1</a></del> и другое<a epub:type="noteref" href="#n2">2</a>.</p>
+            <aside epub:type="footnote" id="n1"><p>Первая.</p></aside><aside epub:type="footnote" id="n2"><p>Вторая <del>старая </del>сноска.</p></aside>""")
+        val doc = BookParser.parse(zip("c.xhtml" to c, "content.opf" to opf("c")), "b.epub")
+        val p = doc.chapters.single().paras.single()
+        assertEquals("Слово и другое2.", p.text)
+        assertEquals(listOf(NoteRef("Слово и другое2".length, "c.xhtml#n2", "2")), p.notes)
+        assertEquals("Вторая сноска.", doc.notes["c.xhtml#n2"]!!.single().text)
+    }
+
     @Test fun fb2Zip() {
         val f = fb2("<body><section><title><p>Г</p></title><p>Текст.</p></section></body>", "<book-title>Т</book-title>")
         assertEquals(parse(f), BookParser.parse(zip("a.fb2" to f), "a.fb2.zip"))
