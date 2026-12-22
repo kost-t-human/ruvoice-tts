@@ -26,8 +26,9 @@ sealed interface RecordState {
     /** [files] - сколько готовых глав осталось в папке. */
     data class Failed(val request: RecordRequest, val reason: RecordError, val files: Int) : RecordState
 }
-/** [TIME] - вышло время, которое Android 15 дает службе в фоне. */
-enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, TIME, OTHER }
+/** [TIME] - вышло время, которое Android 15 дает службе в фоне. [BUSY] - файл выбрали пустым, а к концу записи в нем чужое или
+ * его не прочитать: он не тронут, запись осталась в приложении. */
+enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, BUSY, TIME, OTHER }
 
 /** Запись книги в аудиофайл (m4a), одна за раз. [start] и [cancel] - с главного потока. */
 object BookRecording {

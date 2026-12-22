@@ -276,7 +276,7 @@ class RecordDialogTest : BookScreen() {
             tapOn(withText(R.string.close), isDialog()); Thread.sleep(400)
             sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertTrue("закрыто насовсем", main { a.hasWindowFocus() })
         }
-        for ((e, id) in listOf(RecordError.NO_VOICE to R.string.rec_no_voice, RecordError.NO_ACCESS to R.string.rec_no_access, RecordError.TIME to R.string.rec_time, RecordError.OTHER to R.string.rec_other)) reader {
+        for ((e, id) in listOf(RecordError.NO_VOICE to R.string.rec_no_voice, RecordError.NO_ACCESS to R.string.rec_no_access, RecordError.BUSY to R.string.rec_busy, RecordError.TIME to R.string.rec_time, RecordError.OTHER to R.string.rec_other)) reader {
             set(RecordState.Failed(r, e, 0)); onView(withText("Другая книга\n" + str(id))).inRoot(isDialog()).check(matches(isDisplayed())); tapOn(withText(R.string.close), isDialog())
         }
     }

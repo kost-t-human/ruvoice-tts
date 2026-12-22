@@ -1089,7 +1089,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Окном, а не плашкой: причину надо успеть прочитать. Поворот его закроет, и новый экран покажет снова. */
     private fun unfinished(s: RecordState.Failed) {
         val refocus = returning()
-        val why = getString(when (s.reason) { RecordError.NO_SPACE -> R.string.rec_no_space; RecordError.NO_VOICE -> R.string.rec_no_voice; RecordError.NO_ACCESS -> R.string.rec_no_access; RecordError.TIME -> R.string.rec_time; RecordError.OTHER -> R.string.rec_other })
+        val why = getString(when (s.reason) { RecordError.NO_SPACE -> R.string.rec_no_space; RecordError.NO_VOICE -> R.string.rec_no_voice; RecordError.NO_ACCESS -> R.string.rec_no_access; RecordError.BUSY -> R.string.rec_busy; RecordError.TIME -> R.string.rec_time; RecordError.OTHER -> R.string.rec_other })
         unfinished = MaterialAlertDialogBuilder(this).setTitle(R.string.rec_failed).setMessage(of(s.request, listOfNotNull(why, if (s.files > 0) getString(R.string.rec_ready, s.files) else null).joinToString("\n")))
             .setPositiveButton(R.string.close, null).setOnDismissListener { if (unfinished != null) { unfinished = null; recordTold = s; refocus() } }.show()
     }

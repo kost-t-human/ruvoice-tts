@@ -919,6 +919,7 @@
     <string name="rec_no_space">На телефоне не хватило места</string>
     <string name="rec_no_voice">Голос не загрузился</string>
     <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
+    <string name="rec_busy">Файл занят другой программой, выберите другой</string>
     <string name="rec_time">Android останавливает запись через 6 часов. Длинную книгу лучше записывать по главам</string>
     <string name="rec_other">Во время записи случилась ошибка</string>
     <string name="rec_ready">Готовых глав в папке: %1$d</string>

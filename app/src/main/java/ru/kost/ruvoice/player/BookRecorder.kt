@@ -51,7 +51,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     /** Все до конца, на своем потоке. Возвращает [RecordState.Done], [RecordState.Failed] или, после [cancel], [RecordState.Idle]. */
     fun run(): RecordState {
         val models = SileroModels.player(app); val engine = Prefs(app)
-        val t = SystemClock.elapsedRealtime(); val place = Place(app, r)
+        val t = SystemClock.elapsedRealtime(); val place = Place(app, r); var keep = false
         models.hold()
         try {
             tell(0, "", false)
@@ -82,9 +82,10 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
             if (stopped) return expired?.let { RecordState.Failed(r, it, files) } ?: RecordState.Idle
             Log.e(SileroModels.TAG, BookSynth.failure("запись", e))
+            keep = e is Busy
             return RecordState.Failed(r, reason(e), files)
         } finally {
-            place.clean(); pool.shutdown()
+            place.clean(keep); pool.shutdown()
             models.unhold(); SpeechLoop.unloadLater(app, engine)
             if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
             SileroTtsService.note("запись: файлов $files, не прочитано предложений $skipped, звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс, всего ${SystemClock.elapsedRealtime() - t} мс")
@@ -104,11 +105,13 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     private fun size(s: BookRecording.Span) = BookRecording.bytes(s.until - s.from, r.tempo)
     private fun free() = testFree ?: app.noBackupFilesDir.usableSpace
     private class NoSpace : IOException()
+    private class Busy : IOException()
     private fun room(bytes: Long) { if (free() < bytes * 2) throw NoSpace() }
 
     private fun reason(e: Throwable): RecordError = when {
         e is NoVoiceException -> RecordError.NO_VOICE
         e is NoSpace || free() < LOW_BYTES || generateSequence(e) { it.cause }.any { it is BookError && it.reason == BookError.Reason.NO_SPACE || it.message?.contains("ENOSPC") == true } -> RecordError.NO_SPACE
+        e is Busy -> RecordError.BUSY
         e is SecurityException || e is FileNotFoundException -> RecordError.NO_ACCESS
         else -> RecordError.OTHER
     }
@@ -184,7 +187,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             if (!tmp.renameTo(job)) throw IOException("rename")
         }
         /** По памяти, а не по файлу: его могло не выйти записать. */
-        fun clean() = clean(app, left())
+        fun clean(keep: Boolean) = clean(app, left(), keep)
 
         /** Папка книги, до синтеза: заодно видно, что писать дают. */
         fun folder(doc: BookDoc) {
@@ -200,6 +203,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             check()
             val to = if (tree) DocumentsContract.createDocument(cr, folder!!, "audio/mp4", name) ?: throw FileNotFoundException() else r.target
             if (tree) { file = to; save() }
+            else if (file != null && !blank(app, to)) { file = null; throw Busy() }   // выбрали пустым, а теперь там чужое
             from.inputStream().use { i -> (cr.openOutputStream(to, "wt") ?: throw FileNotFoundException()).use { o ->
                 file = to; save()   // прежний файл человека удалять можно, только когда он уже затерт
                 testCopy?.invoke()
@@ -220,14 +224,16 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private fun dir(app: Context) = File(app.noBackupFilesDir, "record")
 
         /** Убрать недописанное: временный файл, начатый файл и пустую папку в месте пользователя, права на него. [left] - право
-         * писать, право читать, файл, папка ([Place.left]). */
-        private fun clean(app: Context, left: List<Uri?>) {
+         * писать, право читать, файл, папка ([Place.left]). [keep] - готовой записи некуда лечь: временный файл остается, без [JOB]. */
+        private fun clean(app: Context, left: List<Uri?>, keep: Boolean = false) {
             val (write, read, file, folder) = left
             file?.let { if (ours(app, it)) delete(app, it) else SileroTtsService.note("запись: в начатом файле чужое или его не прочитать, не удален") }
             folder?.let { if (empty(app, it)) delete(app, it) }
             read?.let { Library.giveBack(app, it) }
             write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
-            dir(app).deleteRecursively()
+            if (!keep) File(dir(app), PART).delete()
+            File(dir(app), JOB).delete()   // последним: без него cleanStale оставшееся не уберет
+            if (!keep) dir(app).deleteRecursively()
         }
         private fun job(app: Context): List<Uri?> = ((try { File(dir(app), JOB).readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
             .map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
@@ -244,6 +250,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                 same && (!some || p.read() >= 0)
             } }
         }.getOrDefault(false)
+        /** Не прочитать - не пуст. */
+        private fun blank(app: Context, uri: Uri): Boolean = runCatching { app.contentResolver.openInputStream(uri)!!.use { it.read() < 0 } }.getOrDefault(false)
         private fun delete(app: Context, uri: Uri) {
             runCatching { if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, uri) }
                 .onFailure { SileroTtsService.note("запись: недописанный файл не удален: ${it.javaClass.simpleName}") }
@@ -253,8 +261,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             app.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder)), null, null, null, null)!!.use { Library.whole(it) && it.count == 0 }
         }.getOrDefault(false)
 
-        /** То же после смерти процесса посреди записи. */
-        fun cleanStale(app: Context) = synchronized(BookRecording) { if (!BookRecording.running) cleanJob(app) }
+        /** То же после смерти процесса посреди записи. Без [JOB] прошлая запись прибрала за собой сама, а оставила то, чему не нашлось
+         * места: до следующей записи. */
+        fun cleanStale(app: Context) = synchronized(BookRecording) { if (!BookRecording.running && File(dir(app), JOB).exists()) cleanJob(app) }
 
         /** Сколько места свободно, вместо настоящего. */
         @VisibleForTesting @Volatile var testFree: Long? = null

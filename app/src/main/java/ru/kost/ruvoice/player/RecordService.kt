@@ -97,6 +97,7 @@ class RecordService : Service() {
                 RecordError.NO_SPACE -> R.string.rec_no_space
                 RecordError.NO_VOICE -> R.string.rec_no_voice
                 RecordError.NO_ACCESS -> R.string.rec_no_access
+                RecordError.BUSY -> R.string.rec_busy
                 RecordError.TIME -> R.string.rec_time
                 RecordError.OTHER -> R.string.rec_other
             }), if (s.files > 0) ctx.getString(R.string.rec_ready, s.files) else null).joinToString("\n")

@@ -254,6 +254,22 @@ class BookRecorderDeviceTest {
         }
     }
 
+    /** То же, но запись дошла до конца: чужое не затирается, недоступный файл не удаляется, а запись остается в приложении до
+     * следующей. */
+    @Test fun filledFileIsNotOverwritten() {
+        for (hidden in listOf(false, true)) {
+            val target = newFile(); val r = request(target, RecordSplit.ONE)
+            val end = recorder(r) { if (it.chapter == "Вечер") { if (hidden) docs.card(false) else docs.write("out/Книга.m4a", "чужое") } }.run()
+            docs.card(true)
+            assertEquals(RecordState.Failed(r, RecordError.BUSY, 0), end)
+            assertEquals(if (hidden) "" else "чужое", text(target))
+            fun kept() = File(work, "part.m4a").length() > 10_000 && !File(work, "job").exists()
+            assertTrue("запись осталась", kept()); BookRecorder.cleanStale(ctx); assertTrue("и после перезапуска", kept())
+            assertTrue("право отдано", ctx.contentResolver.persistedUriPermissions.none { it.uri.authority == Docs.AUTHORITY })
+        }
+        val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done); assertTrue(duration(target) > 3000); clean()
+    }
+
     /** После смерти процесса под прежним uri может лежать другой файл: удаляется только пустой и начало нашего. Совпал целиком - запись готова. */
     @Test fun otherFileStaysAfterDeath() {
         for ((there, part, stays) in listOf(Triple("чужое", null, true), Triple("чужое", "наше", true), Triple("наше и чужое", "наше", true), Triple("на", "наше", false), Triple("наше", "наше", true),
@@ -504,6 +520,7 @@ class BookRecorderDeviceTest {
             RecordState.Done(many, 2) to ctx.resources.getQuantityString(R.plurals.rec_done_files, 2, 2),
             RecordState.Done(one, 1, 3) to s(R.string.rec_done) + "\n" + s(R.string.rec_skipped, 3),
             RecordState.Failed(one, RecordError.NO_VOICE, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_voice),
+            RecordState.Failed(one, RecordError.BUSY, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_busy),
             RecordState.Failed(one, RecordError.TIME, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_time),
             RecordState.Failed(many, RecordError.NO_SPACE, 2) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_space) + "\n" + s(R.string.rec_ready, 2)))
             assertEquals(want, RecordService.message(ctx, state))

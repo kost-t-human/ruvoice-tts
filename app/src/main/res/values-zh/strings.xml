@@ -902,6 +902,7 @@
     <string name="rec_no_space">手机存储空间不足</string>
     <string name="rec_no_voice">语音加载失败</string>
     <string name="rec_no_access">无法保存到所选位置</string>
+    <string name="rec_busy">文件已被其他应用占用，请选择其他文件</string>
     <string name="rec_time">Android 会在 6 小时后停止录制。较长的书最好按章节录制</string>
     <string name="rec_other">录制时出错</string>
     <string name="rec_ready">文件夹中已完成的章节：%1$d</string>

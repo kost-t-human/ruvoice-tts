@@ -904,6 +904,7 @@
     <string name="rec_no_space">The phone ran out of space</string>
     <string name="rec_no_voice">The voice did not load</string>
     <string name="rec_no_access">Could not save to the chosen place</string>
+    <string name="rec_busy">Another app is using this file, choose a different one</string>
     <string name="rec_time">Android stops a recording after 6 hours. It is better to record a long book by chapter</string>
     <string name="rec_other">An error happened during recording</string>
     <string name="rec_ready">Finished chapters in the folder: %1$d</string>
