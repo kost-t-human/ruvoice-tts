@@ -1052,8 +1052,9 @@ class PlayerService : MediaLibraryService() {
         main.removeCallbacks(release)
         if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    /** Срок без чтения вышел или чужая читалка читает подряд ([SileroTtsService.onOtherReads]): сервиса не остается, и сессии
-     * тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
+    /** Срок без чтения вышел или через движок заговорила чужая программа ([SileroTtsService.onOtherReads]): сервиса не
+     * остается, и сессии тоже, дальше кнопку берет PlayerButtonReceiver. Уходить надо до ее первого звука: позже кнопка уже
+     * у нас, и читалке система ее сама не вернет. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
      * Открытый экран сервис держит, и дочитанная книга на нем по-прежнему начнется сначала. */
     private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
     /** Ушли сами, а не по команде: таймер сна вернется с этой книгой ([leftTimer]). */
