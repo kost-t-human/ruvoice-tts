@@ -242,6 +242,7 @@ class PlayerService : MediaLibraryService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
+        SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
     }
 
@@ -266,6 +267,8 @@ class PlayerService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); super.onTaskRemoved(rootIntent) }
 
     override fun onDestroy() {
+        SileroTtsService.onOtherReads = null
+        if (left && timerSet != 0) leftTimer = Triple(bookUri, timerSet, timerLeft)
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
         val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
@@ -363,6 +366,7 @@ class PlayerService : MediaLibraryService() {
             moveTo(to)
             chosen = true; stoppedByTimer = false
         }
+        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
@@ -517,7 +521,7 @@ class PlayerService : MediaLibraryService() {
         playWhenLoaded = false; reopening = null
         if (playing || focusPaused) halt()
         loop?.stop()
-        stopped = true; ended = false
+        stopped = true; ended = false; left = false
         hold(false)
         changed()
         stopSelf()   // пока подключен экран книги, сервис живет дальше
@@ -659,10 +663,10 @@ class PlayerService : MediaLibraryService() {
 
     private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
 
-    private fun setTimer(minutes: Int) {
+    private fun setTimer(minutes: Int, leftMs: Long = minutes * 60_000L) {
         timerSet = minutes
-        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = minutes * 60_000L
-        if (minutes > 0) timer.start(minutes) else timer.cancel()
+        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = leftMs
+        if (minutes > 0) timer.start(minutes, leftMs) else timer.cancel()
         showButtons()
         updateMotion()
     }
@@ -923,6 +927,7 @@ class PlayerService : MediaLibraryService() {
             if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
             if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
                 controllerInfo.packageName == packageName) return false
+            if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
@@ -1045,10 +1050,14 @@ class PlayerService : MediaLibraryService() {
     private fun hold(on: Boolean) {
         holdForeground = on
         main.removeCallbacks(release)
-        // звонок бывает длиннее: без сервиса возврат фокуса слушать некому
-        if (on && !focusPaused) main.postDelayed(release, testHoldMs ?: HOLD_MS)
+        if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    private val release = Runnable { holdForeground = false; onUpdateNotification(session, false) }
+    /** Срок без чтения вышел или чужая читалка читает подряд ([SileroTtsService.onOtherReads]): сервиса не остается, и сессии
+     * тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
+     * Открытый экран сервис держит, и дочитанная книга на нем по-прежнему начнется сначала. */
+    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
+    /** Ушли сами, а не по команде: таймер сна вернется с этой книгой ([leftTimer]). */
+    private var left = false
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
@@ -1140,6 +1149,8 @@ class PlayerService : MediaLibraryService() {
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
         private var self: PlayerService? = null
+        /** Таймер ушедшего сервиса ([left]): книга, на сколько заведен, остаток. До открытия книги, на диск не идет. */
+        private var leftTimer: Triple<Uri?, Int, Long>? = null
         /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
         @Volatile private var pending: Request? = null
         private val watchers = ArrayList<Watcher>()
@@ -1349,11 +1360,16 @@ class PlayerService : MediaLibraryService() {
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (PlayerService.store(context).last() == null) return
+        if (overSpeech() || PlayerService.store(context).last() == null) return
         // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,
             KeyEvent(key.downTime, key.eventTime, key.action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, key.repeatCount))
         androidx.media3.session.MediaButtonReceiver().onReceive(context, i)
+    }
+
+    internal companion object {
+        fun overSpeech() = PlayerRules.buttonOverSpeech(SileroTtsService.otherSpokeAt, SystemClock.elapsedRealtime())
+            .also { if (it) SileroTtsService.note("плеер: кнопка пропущена, говорит другая программа") }
     }
 }
