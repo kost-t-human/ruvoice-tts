@@ -1394,8 +1394,9 @@ class PlayerService : MediaLibraryService() {
         /** Начало первого предложения не раньше [offset]: "читать с этой страницы". Главный поток. */
         fun sentenceFrom(offset: Int): Int = self?.loop?.run { if (sentenceStart(offset) == offset) offset else skipFrom(offset, 1) } ?: offset
 
-        /** Откуда читать после сна: отметка бодрствования [at] и чуть раньше. Главный поток. */
-        fun asleepFrom(at: Int): Int = self?.run { loop?.let { backFrom(it, at, prefs.asleepBack) } } ?: at
+        /** Начало предложения, с которого пойдет чтение от [at]; [asleep] - это отметка бодрствования, от нее читают чуть раньше.
+         * Главный поток. */
+        fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { backFrom(it, at, if (asleep) prefs.asleepBack else 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.write { it.copy(view = offset) } }
@@ -1443,7 +1444,7 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting fun connectForTest(c: MediaSession.ControllerInfo) = self!!.run { Commands().onConnect(session, c) }
         /** Слегка двинуть телефон; false - слабых движений не ждут. */
         @VisibleForTesting fun stirForTest(): Boolean {
-            val m = self!!.stir ?: return false; val t = SystemClock.elapsedRealtime() + 10_000
+            val m = self!!.stir ?: return false; val t = self!!.clock() + 10_000
             for (i in 0..1) m.feed(floatArrayOf(i.toFloat(), 0f, 9.8f), t + i * 200)
             return true
         }

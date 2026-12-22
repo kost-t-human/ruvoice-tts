@@ -942,17 +942,16 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** После сна честных мест до трех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали и где
-     * чтение встало. Все в одном предложении - спрашивать не о чем. */
+     * чтение встало. Слова - откуда и правда пойдет чтение, от отметки это чуть раньше. Везде одно предложение - спрашивать не о чем. */
     private fun askAsleep() {
         val doc = kept.doc ?: return; val s = now; val r = s.slept ?: return
-        fun mark(name: Int, at: Int) = getString(name, ReaderRules.firstWords(doc, at)) to { jump(PlayerService.asleepFrom(at), play = true) }
-        val places = ArrayList<Pair<String, () -> Unit>>()
-        places += mark(if (s.touch == r.first) R.string.reader_asleep_touch else R.string.reader_asleep_quiet, r.first)
-        s.touch?.takeIf { !ReaderRules.sameSentence(doc, it, r.first) }?.let { places += mark(R.string.reader_asleep_touch, it) }
-        if (s.sentence?.contains(r.first) != true) places += getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, s.offset)) to { jump(s.offset, play = true) }
-        if (places.size == 1) { places[0].second(); return }
+        val touch = s.touch?.let { R.string.reader_asleep_touch to PlayerService.readFrom(it, asleep = true) }
+        val quiet = if (s.touch == r.first) null else R.string.reader_asleep_quiet to PlayerService.readFrom(r.first, asleep = true)
+        val places = listOfNotNull(quiet, touch, R.string.reader_asleep_stop to PlayerService.readFrom(s.offset, asleep = false)).distinctBy { it.second }
+        fun read(i: Int) = jump(places[i].second, play = true)
+        if (places.size == 1) { read(0); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title)
-            .setItems(places.map { it.first }.toTypedArray()) { _, i -> places[i].second() }.setNegativeButton(R.string.cancel, null).show().own()
+            .setItems(places.map { (name, at) -> getString(name, ReaderRules.firstWords(doc, at)) }.toTypedArray()) { _, i -> read(i) }.setNegativeButton(R.string.cancel, null).show().own()
     }
 
     // --- где я, окна и меню ---

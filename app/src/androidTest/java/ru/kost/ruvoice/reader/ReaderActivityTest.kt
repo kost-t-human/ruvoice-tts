@@ -278,6 +278,31 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Отметка и остановка в третьем предложении, отступ 2: с отметки читают первое, и окно говорит об этом. Отступа нет - место одно, окна нет. */
+    @Test fun asleepWordsFromRealStart() {
+        val uri = file("s.fb2", fb2("Туман", listOf(listOf("Первым делом он встал. Потом открыл окно. Наконец долго смотрел на реку и молчал. Дальше было тихо."))))
+        PlayerService.open(ctx, uri, null, false); waitFor("открыта") { now.uri != null }
+        val p = doc.chapters.flatMap { it.paras }.first { it.text.startsWith("Первым") }; val third = p.start + p.text.indexOf("Наконец")
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val at = System.currentTimeMillis() - 120_000
+        for (back in listOf(2, 0)) {
+            PlayerPrefs(ctx).asleepBack = back
+            store.put(e.copy(position = third + 20, marks = listOf(AwakeMark(third + 8, at - 5000)), slept = third + 8..third + 20, stoppedByTimer = true, pausedAt = at))
+            val n = states.size
+            reader(uri) {
+                waitFor("кнопка") { shown(R.id.asleep) }
+                press(R.id.asleep)
+                if (back > 0) {
+                    onView(withText(startsWith(str(R.string.reader_asleep_stop, "Наконец")))).inRoot(isDialog()).check(matches(isDisplayed()))
+                    tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "Первым"))), isDialog())
+                }
+                playing()
+                assertEquals(if (back > 0) p.start else third, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+            }
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        }
+    }
+
     @Test fun accessibilityChecksReader() = reader {
         val p = PlayerPrefs(ctx)
         assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, p.skipShort, p.skipShort), said(R.id.back))
