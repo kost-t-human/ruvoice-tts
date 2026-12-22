@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
+    <!-- словом в шапке, а не в ⋮: из синтезатора иначе не узнать, что плеер книг есть -->
+    <item
+        android:id="@+id/books"
+        android:title="@string/books_title"
+        app:showAsAction="always" />
     <item
         android:id="@+id/rules"
         android:title="@string/rules_title"

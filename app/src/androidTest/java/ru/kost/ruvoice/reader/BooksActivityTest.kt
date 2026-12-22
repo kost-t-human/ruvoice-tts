@@ -21,6 +21,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -66,6 +67,17 @@ class BooksActivityTest : BookScreen() {
             onView(withId(R.id.open)).check(matches(isDisplayed()))
         }
     }
+
+    /** "Книги" в шапке настроек синтезатора - то же, что второй значок. "Назад" возвращает в настройки. */
+    @Test fun openedFromSettings() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            onView(withText(R.string.books_title)).check(matches(isCompletelyDisplayed())).perform(click())
+            waitFor("книги") { resumed() is BooksActivity }
+            ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            waitFor("настройки") { resumed() is SettingsActivity }
+        }
+    }
+    private fun resumed(): Activity? { var a: Activity? = null; ins.runOnMainSync { a = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }; return a }
 
     /** Права на файл больше нет: запись цела, строка предлагает выбрать файл снова, у той же книги место остается. */
     @Test fun lostFilePickedAgainKeepsPlace() {

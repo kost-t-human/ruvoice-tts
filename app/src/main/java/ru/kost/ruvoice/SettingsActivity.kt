@@ -38,6 +38,7 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import java.util.Locale
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.reader.BooksActivity
 import ru.kost.ruvoice.reader.NowReading
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
@@ -110,6 +111,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 // как перед экспортом: refreshPages глушит save() старых фрагментов, правки вкладки иначе пропадут
+                R.id.books -> { startActivity(BooksActivity.launcher(this)); true }
                 R.id.voice_packs -> { saveAllVisiblePages(); showPacks(); true }
                 R.id.rules -> { startActivity(Intent(this, RulesActivity::class.java)); true }
                 R.id.english -> { startActivity(Intent(this, RulesActivity::class.java).putExtra(RulesActivity.EXTRA_ENGLISH, true)); true }
