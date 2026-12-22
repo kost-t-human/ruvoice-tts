@@ -1,0 +1,62 @@
+package ru.kost.ruvoice.player
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+import ru.kost.ruvoice.book.BookDoc
+
+enum class RecordSplit { ONE, CHAPTERS }
+/** Что записать. [chapters] - индексы doc.toc, пустые главы (заголовок части без текста) пропускаются. [target] - файл из
+ * CreateDocument ([RecordSplit.ONE], и для одной главы) или папка из OpenDocumentTree ([RecordSplit.CHAPTERS]: внутри
+ * создается папка с названием книги). */
+data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri)
+sealed interface RecordState {
+    object Idle : RecordState
+    /** [chapter] - название главы, "" - без названия или книга еще открывается; [waiting] - ждет, пока книгу читают вслух. */
+    data class Running(val request: RecordRequest, val percent: Int, val chapter: String, val waiting: Boolean) : RecordState
+    /** Записано файлов: [files]. */
+    data class Done(val request: RecordRequest, val files: Int) : RecordState
+    /** [files] - сколько готовых глав осталось в папке. */
+    data class Failed(val request: RecordRequest, val reason: RecordError, val files: Int) : RecordState
+}
+enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, OTHER }
+
+/** Запись книги в аудиофайл (m4a), одна за раз. [start] и [cancel] - с главного потока. */
+object BookRecording {
+    private val live = MutableLiveData<RecordState>(RecordState.Idle)
+    /** Отмена возвращает [RecordState.Idle]; Done и Failed держатся до следующей записи или смерти процесса. */
+    val state: LiveData<RecordState> get() = live
+
+    /** Идет запись - ничего не делает. Право на target берет себе само. */
+    fun start(ctx: Context, r: RecordRequest) {}
+    fun cancel(ctx: Context) {}
+
+    /** Имя файла с ".m4a": глава [chapter] (индекс doc.toc) с номером впереди, null - вся книга. */
+    fun fileName(doc: BookDoc, chapter: Int?): String {
+        if (chapter == null) return "${folderName(doc)}.m4a"
+        // номера, как в оглавлении: пустых глав там нет
+        val real = doc.toc.indices.filter { doc.toc[it].paras.isNotEmpty() }
+        val n = real.count { it <= chapter }.toString().padStart(maxOf(2, real.size.toString().length), '0')
+        return "$n ${clean(doc.toc[chapter].title)}".trim() + ".m4a"
+    }
+    internal fun folderName(doc: BookDoc): String = clean(doc.title).ifEmpty { clean(doc.author) }.ifEmpty { "book" }
+
+    private val BAD = Regex("[\\p{Cc}\\p{Z}\\\\/:*?\"<>|]+")
+    /** До 80 знаков: и по три байта на знак имя с номером укладывается в 255 байт. Точку в конце FAT теряет, в начале она прячет файл. */
+    private fun clean(s: String): String = PlayerRules.words(s.replace(BAD, " ").trim(' ', '.'), 0, 80).trimEnd { it.isHighSurrogate() || it in " ." }
+
+    /** Сколько выйдет: мс звука и байт файлов. Прикидка по числу знаков. */
+    fun estimate(doc: BookDoc, chapters: IntRange, tempo: Float): Pair<Long, Long> {
+        val ms = (spans(doc, chapters).sumOf { it.until - it.from } * 60_000L / (ReadSpeed.GUESS * tempo)).toLong()
+        return ms to ms * BYTES_PER_S / 1000
+    }
+
+    /** Глава [chapter] (индекс doc.toc) в книге: с [from] до [until]. */
+    internal class Span(val chapter: Int, val from: Int, val until: Int)
+    internal fun spans(doc: BookDoc, chapters: IntRange): List<Span> = chapters.filter { doc.toc.getOrNull(it)?.paras?.isNotEmpty() == true }
+        .map { i -> doc.toc[i].start.let { Span(i, it, doc.nextChapterStart(it) ?: doc.length) } }
+
+    /** AAC 64 кбит/с и обвязка mp4. */
+    private const val BYTES_PER_S = 8200
+}

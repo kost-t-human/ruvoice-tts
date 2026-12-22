@@ -1,0 +1,66 @@
+package ru.kost.ruvoice.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
+
+class BookRecordingTest {
+    /** Главы: название и абзацы; название с "+" впереди - продолжение длинной главы. */
+    private fun doc(vararg ch: Pair<String, List<String>>, title: String = "Туман", author: String = "Петров"): BookDoc {
+        var at = 0
+        return BookDoc(title, author, "ru", ch.map { (t, ps) ->
+            Chapter(t.removePrefix("+"), ps.map { Para(ParaKind.TEXT, it, emptyList(), emptyList(), at).also { p -> at += p.text.length + 1 } }, part = t.startsWith("+"))
+        }, emptyMap(), null)
+    }
+    private fun name(title: String) = BookRecording.fileName(doc(title to listOf("Текст.")), 0)
+
+    @Test fun badSignsBecomeSpaces() {
+        assertEquals("01 Да или нет.m4a", name("Да/или: \"нет\"?*"))
+        assertEquals("01 а б.m4a", name("а\n\u00A0<|>\\\tб"))
+        assertEquals("01 Глава 1.m4a", name("Глава 1."))
+        assertEquals("01.m4a", name("")); assertEquals("01.m4a", name(" ... ")); assertEquals("01.m4a", name("???"))
+    }
+
+    @Test fun longNamesFit() {
+        val words = name("слово ".repeat(40))
+        assertTrue(words, words.length <= 3 + 80 + 4 && words.endsWith("слово.m4a"))
+        // эмодзи на границе не режется пополам, имя вместе с " (1)" влезает в 255 байт
+        for (t in listOf("a" + "\uD83D\uDE00".repeat(60), "漢".repeat(200), "ж".repeat(200))) {
+            val n = name(t)
+            assertTrue(n, n.removeSuffix(".m4a").last().let { !it.isHighSurrogate() }); assertTrue(n.toByteArray().size <= 250)
+        }
+    }
+
+    @Test fun sameTitlesKeepOrder() {
+        val d = doc(*Array(120) { "Глава" to listOf("Текст.") })
+        val names = d.toc.indices.map { BookRecording.fileName(d, it) }
+        assertEquals("001 Глава.m4a", names[0]); assertEquals("120 Глава.m4a", names[119])
+        assertEquals(120, names.distinct().size); assertEquals(names, names.sorted())
+    }
+
+    /** Номера, как в оглавлении: заголовок части без текста и продолжение длинной главы - не главы. */
+    @Test fun numbersAsInToc() {
+        val d = doc("Часть 1" to emptyList(), "Утро" to listOf("Раз."), "+Утро" to listOf("Два."), "Вечер" to listOf("Три."))
+        assertEquals("01 Утро.m4a", BookRecording.fileName(d, 1)); assertEquals("02 Вечер.m4a", BookRecording.fileName(d, 2))
+        assertEquals(listOf(Triple(1, 0, 10), Triple(2, 10, 15)), BookRecording.spans(d, 0..2).map { Triple(it.chapter, it.from, it.until) })
+        assertEquals("за концом оглавления глав нет", 1, BookRecording.spans(d, 2..9).size)
+        assertEquals(0, BookRecording.spans(d, 0..0).size)
+    }
+
+    @Test fun wholeBook() {
+        assertEquals("Туман.m4a", BookRecording.fileName(doc(), null))
+        assertEquals("Петров.m4a", BookRecording.fileName(doc(title = "?"), null))
+        assertEquals("book.m4a", BookRecording.fileName(doc(title = "", author = ""), null))
+    }
+
+    @Test fun estimates() {
+        val d = doc("а" to listOf("x".repeat(799)), "б" to listOf("x".repeat(1599)))
+        val (ms, bytes) = BookRecording.estimate(d, 0..1, 1f)
+        assertEquals(180_000L, ms); assertEquals(180L * 8200, bytes)
+        assertEquals(60_000L, BookRecording.estimate(d, 1..1, 2f).first)
+    }
+}
