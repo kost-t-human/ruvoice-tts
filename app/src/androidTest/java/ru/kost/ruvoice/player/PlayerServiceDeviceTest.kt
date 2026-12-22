@@ -100,9 +100,10 @@ class PlayerServiceDeviceTest {
     }
     private val now get() = states.last()
     /** [value] null - команда без места, как из шторки. */
-    private fun send(cmd: String, value: Int? = 0): Int = onMain {
+    private fun send(cmd: String, value: Int? = 0): Int = ask(cmd, value).get(10, TimeUnit.SECONDS).resultCode
+    private fun ask(cmd: String, value: Int? = 0) = onMain {
         controller.sendCustomCommand(SessionCommand(cmd, Bundle.EMPTY), Bundle().apply { value?.let { putInt(PlayerService.ARG, it) } })
-    }.get(10, TimeUnit.SECONDS).resultCode
+    }
 
     private val svc get() = PlayerService.selfForTest!!
     /** Сервис на переднем плане по мнению системы. Не foregroundServiceType: тот остается и после снятия. */
@@ -1157,7 +1158,8 @@ class PlayerServiceDeviceTest {
         timed()
         val slow = CountDownLatch(1); val passed = CountDownLatch(1)
         PlayerService.ioForTest { slow.await(20, TimeUnit.SECONDS) }
-        send(PlayerService.REFRESH)
+        // ответ будет, когда правки применены: до этого не дождаться. Второй проход главного потока - команда уже у сервиса
+        val refreshed = ask(PlayerService.REFRESH); onMain {}
         PlayerService.ioForTest { passed.countDown() }
         shift += 70_000
         onMain {
@@ -1167,6 +1169,7 @@ class PlayerServiceDeviceTest {
             while (!svc.loop!!.waiting && SystemClock.elapsedRealtime() - t < 20_000) Thread.sleep(5)
         }
         waitFor("остановка", 3000) { !now.playing }
+        assertEquals("правки взяты", 0, refreshed.get(10, TimeUnit.SECONDS).resultCode)
         assertNotNull("проспанное записано", now.slept)
         waitFor("это остановка таймера", 5000) { entry().stoppedByTimer }
         val n = states.size
