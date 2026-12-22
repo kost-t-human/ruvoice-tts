@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.VisibleForTesting
@@ -86,6 +87,8 @@ class BooksActivity : AppCompatActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
+        // система по "Назад" только прячет экран со значка, и значок показал бы снова список. Раньше library: там свой "Назад" по папкам
+        onBackPressedDispatcher.addCallback(this) { finish() }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
         findViewById<LinearLayout>(R.id.buttons).stackIfTight()
         findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
@@ -104,8 +107,20 @@ class BooksActivity : AppCompatActivity() {
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
         savedInstanceState?.let { library.restore(it); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
-        if (savedInstanceState == null) onIntent(intent)
+        if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON) toLast() }
     }
+
+    /** Открыли значком: сразу последняя книга, список под ней по "Назад". */
+    private fun toLast() {
+        val app = applicationContext
+        io.execute {
+            val e = PlayerService.store(app).last(); val granted = granted(app)
+            if (BookRules.resumes(e) { lost(it, granted) }) runOnUiThread { if (!isFinishing && !isDestroyed) ReaderActivity.open(this, Uri.parse(e!!.uri)) }
+        }
+    }
+
+    private fun granted(ctx: Context) = ctx.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
+    private fun lost(uri: String, granted: Set<String>) = BookRules.lost(uri, granted) { File(it).exists() }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); onIntent(intent) }
     private fun onIntent(i: Intent) {
@@ -127,10 +142,10 @@ class BooksActivity : AppCompatActivity() {
     private fun load() {
         val app = applicationContext
         io.execute {
-            val granted = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
+            val granted = granted(app)
             val all = PlayerService.store(app).all()
             // отмеченная дочитанной без открытия видна только в библиотеке
-            val list = all.filter { it.openedAt > 0 }.map { Row(it, BookRules.lost(it.uri, granted) { p -> File(p).exists() }) }
+            val list = all.filter { it.openedAt > 0 }.map { Row(it, lost(it.uri, granted)) }
             val read = all.asReversed().mapNotNull { e -> Library.file(e.uri)?.let { it to e } }.toMap()   // у одного файла две записи - верх за последней
             runOnUiThread { show(list); library.progress = read }
         }
@@ -305,9 +320,11 @@ class BooksActivity : AppCompatActivity() {
                 else Intent(a, BooksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
 
+        private const val ICON = "ru.kost.ruvoice.Books"
+
         /** То же, что значок "RuVoice Книги": плеер в своей задаче, открытая книга остается на экране. */
         private fun launcher(ctx: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            .setClassName(ctx, "ru.kost.ruvoice.Books").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            .setClassName(ctx, ICON).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
         /** Список книг; [pick] - сразу выбрать файл, [link] - сказать, что вместо текста пришла ссылка. */
         fun open(ctx: Context, pick: Boolean = false, link: Boolean = false) =

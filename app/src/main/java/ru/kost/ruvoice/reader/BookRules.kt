@@ -32,6 +32,9 @@ object BookRules {
         else ((e.length - e.position) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10
     fun state(e: BookEntry, perMin: Int): LibState = stage(e).let { if (it == LibStage.STARTED) LibState(it, percent(e), left(e, perMin)) else LibState(it) }
 
+    /** Открывать ли книгу [e] по значку вместо списка: дочитанную и ту, до которой не дотянуться ([lost]), - нет. */
+    fun resumes(e: BookEntry?, lost: (uri: String) -> Boolean): Boolean = e != null && !finished(e) && !lost(e.uri)
+
     /** Как назвать книги архива с путями [paths]: имя файла, а если такое же у другой - путь целиком. */
     fun names(paths: List<String>): List<String> {
         val short = paths.map { it.substringAfterLast('/') }; val count = short.groupingBy { it }.eachCount()

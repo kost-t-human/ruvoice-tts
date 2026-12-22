@@ -40,6 +40,26 @@ class MotionDetectorTest {
         assertTrue(c.feed(floatArrayOf(0f, 0f, 9.8f), 1700))
     }
 
+    /** Сила движения -> ворочание, встряхивание или ничего. Слабый датчик меряет раз в 150 мс, как бы часто ни слали события. */
+    @Test fun strengthTable() {
+        fun of(force: Float): Pair<Boolean, Boolean> {
+            val p = floatArrayOf(0f, 0f, 9.8f); val q = floatArrayOf(force, 0f, 9.8f)
+            val stir = MotionCore(0.4f, window = false, gapMs = STIR_GAP_MS); val shake = MotionCore(2.5f, window = false)
+            stir.feed(p, 0); shake.feed(p, 0)
+            return stir.feed(q, 200) to shake.feed(q, 200)
+        }
+        assertEquals(false to false, of(0.3f)); assertEquals(true to false, of(0.5f)); assertEquals(true to false, of(2.4f)); assertEquals(true to true, of(3f))
+        val fast = MotionCore(0.4f, window = false, gapMs = STIR_GAP_MS)   // поворот за 0,2 с при 50 событиях в секунду
+        assertTrue((0..10).any { fast.feed(floatArrayOf(it * 0.1f, 0f, 9.8f), it * 20L) })
+    }
+
+    @Test fun tuned() {
+        assertEquals(1f to 7f, PlayerRules.tuned(3f, 4f, 10f))
+        assertEquals("не ниже шума", 0.2f to 5.5f, PlayerRules.tuned(0.3f, 1f, 10f))
+        assertNull("встряхнули не сильнее", PlayerRules.tuned(3f, 4f, 4f)); assertNull("телефон лежал", PlayerRules.tuned(0.05f, 0.05f, 0.1f))
+        PlayerRules.tuned(9f, 0.5f, 1f).let { assertNull("сброс слабее ворочания", it) }
+    }
+
     @Test fun noRetriggerWithinCooldownWindowMode() {
         val c = MotionCore(0.75f, window = true)
         var n = 0

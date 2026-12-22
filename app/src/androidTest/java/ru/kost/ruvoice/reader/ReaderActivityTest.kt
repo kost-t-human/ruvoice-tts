@@ -36,6 +36,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -160,7 +161,7 @@ class ReaderActivityTest : BookScreen() {
         PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val stop = e.length * 2 / 3
-        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         ReadingPrefs(ctx).run { panelHidden = true; panelTold = true }
         reader(Uri.parse(e.uri)) {
             waitFor("кнопка") { shown(R.id.asleep) }
@@ -230,13 +231,34 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(str(R.string.player_pause), said(R.id.play))
     }
 
+    /** Шаг назад на паузе к предложению, которое началось на прошлой странице, показывает его начало, а не хвост. */
+    @Test fun stepBackShowsSentenceStart() = reader {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        var edge = page!!.endOffset
+        while (true) { seek(edge); if (now.sentence!!.first < edge) break; edge = main { pv.book!!.pageAt(edge)!!.endOffset } }
+        val r = now.sentence!!
+        seek(r.last + 2); waitFor("страница с хвостом") { now.offset in page!!.run { startOffset until endOffset } }
+        assertTrue("$r не на двух страницах: $page", r.last >= page!!.startOffset && r.first < page!!.startOffset)
+        press(R.id.back)
+        waitFor("шаг назад") { now.offset == r.first }
+        fun start() = waitFor("начало предложения не на экране: $page, $r", 3000) { r.first in page!!.run { startOffset until endOffset } }
+        start()
+        // и сама пауза на хвосте возвращает к началу
+        press(R.id.play); waitFor("голос на хвосте", 120_000) { now.playing && now.offset in page!!.run { startOffset until endOffset } && page!!.startOffset in r }
+        press(R.id.play); waitFor("пауза") { !now.playing }
+        start()
+        // пролистнули к хвосту руками: страницу назад не тянет, "Играть" - про то же предложение
+        val head = page!!; tap(0.95f); waitFor("листание") { page != head }
+        Thread.sleep(500); assertNotEquals(head, page); assertEquals(str(R.string.player_play), said(R.id.play))
+    }
+
     @Test fun sleptShownAfterTimer() {
         PlayerService.open(ctx, threeChapters, null, false)
         waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val len = e.length
         val stop = len * 2 / 3; val mark = len / 3
-        store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             assertFalse(now.playing)
             assertTrue("открылась не на проспанном: $page", mark in page!!.run { startOffset until endOffset })
@@ -247,6 +269,58 @@ class ReaderActivityTest : BookScreen() {
             playing()
             assertTrue("не с места остановки: ${now.offset}", now.offset in stop - 200..stop + 200)
             waitFor("кнопка убрана") { !shown(R.id.asleep) && shown(R.id.back) }
+        }
+    }
+
+    /** Уснул не сразу: ворочался уже после касания. Мест три, по порядку от последнего движения, и каждое ведет к себе. */
+    @Test fun asleepThreePlaces() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val len = e.length; val at = System.currentTimeMillis()
+        val touch = len / 5; val quiet = len / 2; val stop = len * 4 / 5
+        fun put() = store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 60_000), AwakeMark(quiet, at - 30_000, stir = true)), slept = quiet..stop, stoppedByTimer = true, pausedAt = at - 120_000))
+        for ((i, place) in listOf(quiet, touch, stop).withIndex()) {
+            put()
+            reader(Uri.parse(e.uri)) {
+                waitFor("кнопка") { shown(R.id.asleep) }
+                press(R.id.asleep)
+                val names = listOf(R.string.reader_asleep_quiet, R.string.reader_asleep_touch, R.string.reader_asleep_stop)
+                lateinit var list: android.widget.ListView
+                onView(isAssignableFrom(android.widget.ListView::class.java)).inRoot(isDialog()).check { v, _ -> list = v as android.widget.ListView }
+                val said = main { List(list.count) { list.getItemAtPosition(it).toString() } }
+                assertEquals("$said", 3, said.size)
+                names.forEachIndexed { k, id -> assertTrue("$said", said[k].startsWith(str(id, "").trim())) }
+                tapOn(withText(said[i]), isDialog())
+                playing()
+                assertTrue("место $i: ${now.offset}, ждали $place", now.offset in place - 500..place + 200)
+            }
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        }
+    }
+
+    /** Отметка и остановка в третьем предложении, отступ 2: с отметки читают первое, и окно говорит об этом. Отступа нет - место одно, окна нет. */
+    @Test fun asleepWordsFromRealStart() {
+        val uri = file("s.fb2", fb2("Туман", listOf(listOf("Первым делом он встал. Потом открыл окно. Наконец долго смотрел на реку и молчал. Дальше было тихо."))))
+        PlayerService.open(ctx, uri, null, false); waitFor("открыта") { now.uri != null }
+        val p = doc.chapters.flatMap { it.paras }.first { it.text.startsWith("Первым") }; val third = p.start + p.text.indexOf("Наконец")
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val at = System.currentTimeMillis() - 120_000
+        for (back in listOf(2, 0)) {
+            PlayerPrefs(ctx).asleepBack = back
+            store.put(e.copy(position = third + 20, marks = listOf(AwakeMark(third + 8, at - 5000)), slept = third + 8..third + 20, stoppedByTimer = true, pausedAt = at))
+            val n = states.size
+            reader(uri) {
+                waitFor("кнопка") { shown(R.id.asleep) }
+                press(R.id.asleep)
+                if (back > 0) {
+                    onView(withText(startsWith(str(R.string.reader_asleep_stop, "Наконец")))).inRoot(isDialog()).check(matches(isDisplayed()))
+                    tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "Первым"))), isDialog())
+                }
+                playing()
+                assertEquals(if (back > 0) p.start else third, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+            }
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         }
     }
 
@@ -712,7 +786,7 @@ class ReaderActivityTest : BookScreen() {
         val stop = doc.chapters[2].paras[2].start   // начало предложения: "Вернуться" ставит на него
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val touch = e.length / 3
-        store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             press(R.id.contents); tapOn(withText("Глава 1"), isDialog())
             waitFor("глава 1") { now.offset == 0 && now.back != null }
@@ -936,7 +1010,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single()
-        store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) { sc ->
             waitFor("кнопка") { shown(R.id.asleep) }
             recreate(sc)
@@ -1074,7 +1148,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val stop = e.length * 2 / 3
-        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             assertTrue(shown(R.id.asleep)); assertEquals(str(R.string.player_play), said(R.id.play))
             val was = page

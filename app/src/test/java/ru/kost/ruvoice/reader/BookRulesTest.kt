@@ -44,6 +44,15 @@ class BookRulesTest {
         assertEquals(LibState(), BookRules.state(entry("a", 0, 1000), 1000))
     }
 
+    @Test fun iconOpensUnfinishedBook() {
+        assertTrue(BookRules.resumes(entry("a", 0, 1000)) { false })
+        assertTrue("длина неизвестна", BookRules.resumes(entry("a", 10, 0)) { false })
+        assertFalse("дочитана", BookRules.resumes(entry("a", 999_800, 1_000_000)) { false })
+        assertFalse("отмечена рукой", BookRules.resumes(entry("a", 10, 1000).copy(finishedAt = 5)) { false })
+        assertFalse("файла нет", BookRules.resumes(entry("a", 10, 1000)) { it == "a" })
+        assertFalse("книг нет", BookRules.resumes(null) { false })
+    }
+
     @Test fun dayNames() {
         val z = TimeZone.getTimeZone("Europe/Moscow"); val h = 3_600_000L
         val now = 1_797_900_000_000L.let { it - (it + 3 * h) % (24 * h) + h }   // час ночи по Москве

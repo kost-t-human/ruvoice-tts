@@ -54,6 +54,10 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Книгу остановил таймер, и человек слушает дальше: таймер снова на тот же срок, иначе ночью она читала бы до утра. Через
+     * 5 часов это уже утро. */
+    fun timerReturns(pausedMs: Long): Boolean = pausedMs < 5 * 60 * MIN
+
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
     private val TERM_GAP = Regex("[,;\\s，；、]+")
@@ -125,7 +129,7 @@ object PlayerRules {
      * не видна (openedAt 0). Пустую хранить незачем; из ждущих без закладок и правок остаются [MAX_SHELVED] последних. */
     private fun shelve(rest: List<BookEntry>, e: BookEntry, now: Long): List<BookEntry> {
         if (blank(e) || e.content.isEmpty()) return rest
-        val a = e.copy(uri = LOST + e.content, openedAt = 0, readAt = readAt(e), playing = false, queue = "", order = 0)
+        val a = e.copy(uri = LOST + e.content, openedAt = 0, readAt = readAt(e), playing = false, queue = "", order = 0, timer = 0)
         rest.firstOrNull { it.content == a.content }?.let { return rest - it + merge(it, a, now) }
         val waiting = (rest + a).filter { it.uri.startsWith(LOST) && it.openedAt == 0L }
         val extra = waiting.filter { it.bookmarks.isEmpty() && it.edits.isEmpty() }.sortedBy(::readAt).take((waiting.size - MAX_SHELVED).coerceAtLeast(0))
@@ -170,7 +174,7 @@ object PlayerRules {
     /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
      * книги). [now] в readAt: иначе слияние с другим телефоном вернуло бы старое место. */
     fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = now, finishedAt = 0, marks = emptyList(), slept = null,
-        stoppedByTimer = false, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
+        stoppedByTimer = false, timer = 0, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
 
     // --- несколько файлов подряд ---
 
@@ -231,10 +235,19 @@ object PlayerRules {
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
     fun merge(local: List<BookEntry>, file: List<BookEntry>, now: Long = System.currentTimeMillis()): List<BookEntry> {
-        val there = file.filter { it.content.isNotEmpty() }.associate { it.content to it.copy(uri = LOST + it.content, playing = false) }
+        val there = file.filter { it.content.isNotEmpty() }.associate { it.content to it.copy(uri = LOST + it.content, playing = false, timer = 0) }
         val here = local.mapTo(HashSet()) { it.content }
         return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
     }
+    /** Пороги по самым сильным движениям точной настройки: ворочание [stir], оно же на частоте встряхивания [toss], встряхивание
+     * [shake]. (ворочание, встряхивание); null - встряхнули не сильнее, чем ворочались. */
+    fun tuned(stir: Float, toss: Float, shake: Float): Pair<Float, Float>? {
+        val low = maxOf(stir / 3, NOISE); val high = (toss + shake) / 2
+        return if (shake > toss && high > low) low to high else null
+    }
+    /** Слабее - шум датчика: он есть и у лежащего телефона. */
+    private const val NOISE = 0.2f
+
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 

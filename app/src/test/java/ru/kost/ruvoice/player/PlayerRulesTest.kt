@@ -204,6 +204,17 @@ class PlayerRulesTest {
         assertEquals("не начинали", 0L, PlayerRules.readAt(open(open(emptyList(), "u", d, "h1").all, "u", d, "h1", 2000).entry))
     }
 
+    /** Срок таймера, остановившего чтение, живет, пока книгу могут слушать дальше: у ждущей файла, приехавшей с другого телефона и начатой сначала его нет. */
+    @Test fun timerOnlyWhileBookGoesOn() {
+        val d = doc(story); val a = read("u", d, "h1").copy(stoppedByTimer = true, timer = 30)
+        assertEquals("тот же файл", 30, open(listOf(a), "u", d, "h1").entry.timer); assertEquals("новая версия", 30, open(listOf(a), "u", doc(story, story.map { "И еще: $it" }), "h2").entry.timer)
+        val o = open(listOf(a), "u", doc(story, title = "Гроза"), "h2")
+        assertEquals("другая книга, прежняя ждет", listOf(0, 0), listOf(o.entry.timer, o.all.single { it.content == "h1" }.timer))
+        assertEquals("с другого телефона", listOf(0, 0), PlayerRules.merge(listOf(a.copy(uri = "u2", readAt = 1, timer = 15)), listOf(a.copy(readAt = 900), a.copy(content = "h3"))).map { it.timer })
+        assertEquals("здесь слушали позже", 15, PlayerRules.merge(listOf(a.copy(readAt = 900, timer = 15)), listOf(a)).single().timer)
+        assertEquals("сначала", 0, PlayerRules.restart(a, 1000).timer)
+    }
+
     /** Спрятанных не больше ста; закладки и правки не выбрасываются. */
     @Test fun lostAreLimited() {
         val d = doc(story); var all = listOf(book("content://lost/чужая", 5, content = "чужая"))
@@ -295,6 +306,10 @@ class PlayerRulesTest {
         assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000))
         assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
+    }
+
+    @Test fun timerReturnsBeforeMorning() {
+        assertTrue(PlayerRules.timerReturns(0)); assertTrue(PlayerRules.timerReturns(300 * min - 1)); assertFalse(PlayerRules.timerReturns(300 * min))
     }
 
     /** Недавние места: не чаще одного в минуту, последние десять. */

@@ -820,7 +820,7 @@
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_left">Sleep timer, %1$s left</string>
     <string name="reader_timer_resets">Touch the page and the countdown starts over</string>
-    <string name="reader_timer_resets_move">Touch the page or move the phone and the countdown starts over</string>
+    <string name="reader_timer_resets_move">Touch the page or shake the phone and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_ch">ch.</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
@@ -828,6 +828,7 @@
     <string name="reader_timer_every">Set it every time reading starts</string>
     <string name="reader_asleep">From where I fell asleep</string>
     <string name="reader_asleep_title">Where to read from?</string>
+    <string name="reader_asleep_quiet">When you went still: %s</string>
     <string name="reader_asleep_touch">After the last touch: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
@@ -1007,9 +1008,12 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
+    <string name="ps_timer_every_hint">Even without this, after the timer stops the book it starts again if less than five hours have passed</string>
     <string name="ps_from">Where to continue after the timer</string>
     <string name="ps_from_touch">From the last touch</string>
     <string name="ps_from_touch_shake">From the last touch or shake</string>
+    <string name="ps_from_quiet">From where you went still</string>
+    <string name="ps_from_quiet_hint">The book goes back to where you last touched the player or moved the phone even slightly%s. Movements after 10 minutes of stillness do not count: people turn over in their sleep too. If you did not, to where reading started. Volume does not count.</string>
     <string name="ps_from_stop">From where it stopped</string>
     <string name="ps_from_touch_hint">The book goes back to where you last touched the player or headset%s. If you did not, to where reading started. Volume does not count.</string>
     <string name="ps_from_back_hint">, and starts %s earlier</string>
@@ -1017,7 +1021,7 @@
     <string name="ps_from_stop_hint">The book continues from where it went silent. If more than a minute has passed, one to three sentences earlier.</string>
     <string name="ps_from_other_hint">Another place: the \"%s\" button in the book.</string>
     <string name="ps_shake">Shaking</string>
-    <string name="ps_shake_hint">Moving the phone restarts the sleep timer, and for a minute after it stops, resumes reading</string>
+    <string name="ps_shake_hint">A strong movement of the phone restarts the sleep timer, and for a minute after it stops, resumes reading</string>
     <string name="ps_power">Shake strength</string>
     <string name="ps_power_light">Light</string>
     <string name="ps_power_normal">Normal</string>
@@ -1025,6 +1029,13 @@
     <string name="ps_power_own">Custom, threshold %s</string>
     <string name="ps_power_try">Shake the phone. If that is strong enough, it will vibrate.</string>
     <string name="ps_power_hit">It worked</string>
+    <string name="ps_stir">Notice me tossing and turning</string>
+    <string name="ps_stir_hint">A weak movement of the phone does not extend the timer, but the place is remembered, and after sleep the book starts from it</string>
+    <string name="ps_stir_power">Tossing strength</string>
+    <string name="ps_stir_faint">Barely noticeable</string>
+    <string name="ps_stir_light">Weak</string>
+    <string name="ps_stir_plain">Noticeable</string>
+    <string name="ps_stir_try">Move the phone as it moves in bed. If it notices, it will vibrate.</string>
     <string name="ps_skip_short">Short skip</string>
     <string name="ps_skip_long">Long skip, by long press</string>
     <plurals name="ps_sentences">
@@ -1044,11 +1055,14 @@
     <string name="ps_vibrate">Vibrate in reply to shaking</string>
     <string name="ps_tune">Fine tuning of strength</string>
     <string name="ps_tune_value">Threshold %s</string>
-    <string name="ps_tune_text">For ten seconds move the phone the way it moves in bed when you turn over. Only stronger movements will count as shaking.</string>
+    <string name="ps_tune_values">Tossing %1$s, shaking %2$s</string>
+    <string name="ps_tune_toss">Step 1 of 2. Put the phone where it lies at night. In five seconds it will vibrate: toss and turn until it vibrates again.</string>
+    <string name="ps_tune_shake">Step 2 of 2. Shake the phone the way you will extend the timer.</string>
     <string name="ps_tune_now">Now %1$s, strongest %2$s</string>
-    <string name="ps_tune_end">Done. Strongest movement %s</string>
+    <string name="ps_tune_end">Done. Tossing threshold %1$s, shaking %2$s</string>
+    <string name="ps_tune_wrong">The shake was no stronger than the tossing. Try again and shake harder.</string>
     <string name="ps_tune_again">Again</string>
-    <string name="ps_asleep_back">Step back from the last touch</string>
+    <string name="ps_asleep_back">Step back from where I fell asleep</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_synth">RuVoice settings</string>
