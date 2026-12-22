@@ -23,29 +23,46 @@ sealed interface RecordState {
     data class Running(val request: RecordRequest, val percent: Int, val chapter: String, val waiting: Boolean) : RecordState
     /** Записано файлов: [files]; [skipped] - предложений, которые не вышло синтезировать: их в записи нет. */
     data class Done(val request: RecordRequest, val files: Int, val skipped: Int = 0) : RecordState
-    /** [files] - сколько готовых глав осталось в папке. */
+    /** Встала, но записанное цело: до [percent] и главы [chapter], готовых глав в папке [files]. [reason] null - остановил человек или
+     * умер процесс. Держится, пока запись не продолжат, не сохранят как есть или не удалят. */
+    data class Stopped(val request: RecordRequest, val percent: Int, val chapter: String, val files: Int, val reason: RecordError?) : RecordState
+    /** Не вышло, и продолжать нечего. [files] - сколько готовых глав осталось в папке. */
     data class Failed(val request: RecordRequest, val reason: RecordError, val files: Int) : RecordState
 }
 /** [TIME] - вышло время, которое Android 15 дает службе в фоне. [BUSY] - файл выбрали пустым, а к концу записи в нем чужое или
- * его не прочитать: он не тронут, запись осталась в приложении. */
-enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, BUSY, TIME, OTHER }
+ * его не прочитать: он не тронут, запись осталась в приложении. [CHANGED] - книга уже другая, дописывать нельзя. */
+enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, BUSY, CHANGED, TIME, OTHER }
 
 /** Запись книги в аудиофайл (m4a), одна за раз. [start] и [cancel] - с главного потока. */
 object BookRecording {
     private val live = MutableLiveData<RecordState>(RecordState.Idle)
-    /** Отмена возвращает [RecordState.Idle]; Done и Failed держатся до следующей записи или смерти процесса. */
+    /** Отмена возвращает [RecordState.Idle], если еще ничего не записано; Done и Failed держатся до следующей записи или смерти
+     * процесса, а [RecordState.Stopped] ее переживает ([recall]). */
     val state: LiveData<RecordState> get() = live
 
-    /** Идет запись - ничего не делает. Право на target берет себе само. */
-    fun start(ctx: Context, r: RecordRequest) {
+    /** Идет запись - ничего не делает. Право на target берет себе само. Новая стирает незаконченную. */
+    fun start(ctx: Context, r: RecordRequest, mode: RecordMode = RecordMode.NEW) {
         if (running) return
         val app = ctx.applicationContext
-        live.value = RecordState.Running(r, 0, "", false)
-        job = BookRecorder(app, r, PlayerService.doc(r.uri), voice(app, r.uri)) { live.postValue(it) }
+        val s = (live.value as? RecordState.Stopped)?.takeIf { mode != RecordMode.NEW }
+        live.value = RecordState.Running(r, s?.percent ?: 0, s?.chapter.orEmpty(), false)
+        job = BookRecorder(app, r, PlayerService.doc(r.uri), voice(app, r.uri), mode) { live.postValue(it) }
         try { ContextCompat.startForegroundService(app, Intent(app, RecordService::class.java)) }
         catch (e: IllegalStateException) { job!!.expire(RecordError.OTHER); run {} }   // из фона не поднять, но пустой файл убрать
     }
     fun cancel(ctx: Context) { job?.cancel() }
+    /** Удалить незаконченную запись; готовые главы остаются. */
+    fun discard(ctx: Context) {
+        if (running) return
+        val app = ctx.applicationContext
+        live.value = RecordState.Idle; RecordService.forget(app)
+        thread(name = "record-discard") { BookRecorder.discard(app) }
+    }
+    /** Процесс умер посреди записи: убрать недописанное, а если записанное цело - сказать о нем. Не на главном потоке. */
+    internal fun recall(app: Context) {
+        val log = BookRecorder.cleanStale(app) ?: return
+        Handler(Looper.getMainLooper()).post { if (live.value === RecordState.Idle) live.value = BookRecorder.stopped(log, null) }
+    }
 
     /** Главный поток. */
     internal var job: BookRecorder? = null; private set
@@ -65,13 +82,13 @@ object BookRecording {
 
     /** Имя файла с ".m4a": глава [chapter] (индекс doc.toc) с номером впереди, null - вся книга. */
     fun fileName(doc: BookDoc, chapter: Int?): String {
-        if (chapter == null) return "${folderName(doc)}.m4a"
+        if (chapter == null) return "${folderName(doc.title, doc.author)}.m4a"
         // номера, как в оглавлении: пустых глав там нет
         val real = doc.toc.indices.filter { doc.toc[it].paras.isNotEmpty() }
         val n = real.count { it <= chapter }.toString().padStart(maxOf(2, real.size.toString().length), '0')
         return "$n ${clean(doc.toc[chapter].title)}".trim() + ".m4a"
     }
-    internal fun folderName(doc: BookDoc): String = clean(doc.title).ifEmpty { clean(doc.author) }.ifEmpty { "book" }
+    internal fun folderName(title: String, author: String = ""): String = clean(title).ifEmpty { clean(author) }.ifEmpty { "book" }
 
     private val BAD = Regex("[\\p{Cc}\\p{Z}\\\\/:*?\"<>|]+")
     /** До 80 знаков: и по три байта на знак имя с номером укладывается в 255 байт. Точку в конце FAT теряет, в начале она прячет файл. */

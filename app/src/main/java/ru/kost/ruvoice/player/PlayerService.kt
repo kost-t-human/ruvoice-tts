@@ -249,7 +249,7 @@ class PlayerService : MediaLibraryService() {
         audio.registerAudioDeviceCallback(devices, main)
         SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
-        thread(name = "record-clean") { BookRecorder.cleanStale(applicationContext) }   // не на io: сверка долгого файла задержала бы открытие книги
+        thread(name = "record-clean") { BookRecording.recall(applicationContext) }   // не на io: сверка долгого файла задержала бы открытие книги
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session

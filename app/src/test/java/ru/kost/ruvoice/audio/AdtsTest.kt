@@ -56,4 +56,16 @@ class AdtsTest {
             assertTrue(at, k * AdtsFile.FRAME - samples in 0..3 * AdtsFile.FRAME)
         }
     }
+
+    /** Мало тишины (24 кГц, пауза 0): место выпало, а не съело начало следующего предложения. Минута без места - ставится все равно. */
+    @Test fun noEdgeInShortGap() {
+        var kept = 0; var dropped = 0
+        for (samples in 5000L..6100L step 13) for (gap in listOf(0, 300, 600, 1000, 1500, 2100, 3000)) for (ahead in listOf(0, gap / 2, gap)) {
+            val loud = samples - (gap - ahead); val k = AacFile.edge(samples, loud, ahead, anyway = false); val at = "$samples, $gap, $ahead"
+            if (k == null) dropped++ else { kept++; assertTrue(at, k * AdtsFile.FRAME - AacFile.DELAY >= loud && (k + 1) * AdtsFile.FRAME - AacFile.DELAY <= samples + ahead) }
+            if (gap > 2048) assertTrue(at, k != null)
+            assertEquals(at, AacFile.edge(samples, loud), AacFile.edge(samples, loud, ahead, anyway = true))
+        }
+        assertTrue("$kept $dropped", kept > 100 && dropped > 100)
+    }
 }

@@ -111,8 +111,9 @@ class AacFile(private val out: AdtsFile) : Closeable {
     }
 
     /** Сколько кадров потока оставить, чтобы продолжить с этого места: все записанное в них слышно, а от того, что запишут
-     * дальше, нет и начала. В потоке их может еще не быть: кодировщик отдает с запаздыванием. */
-    val edge: Long get() = base + edge(samples, loud)
+     * дальше, нет и начала. [ahead] - сколько тишины впереди. Null - тишины между ними мало, начало попало бы в стык; [anyway] -
+     * все равно. В потоке этих кадров может еще не быть: кодировщик отдает с запаздыванием. */
+    fun edge(ahead: Int, anyway: Boolean = false): Long? = edge(samples, loud, ahead, anyway)?.let { base + it }
 
     fun write(pcm: ShortArray) {
         val (quiet, tail) = Pcm.silentEdges(pcm)
@@ -161,6 +162,7 @@ class AacFile(private val out: AdtsFile) : Closeable {
 
         /** Кадр слышен вместе со следующим: последний оставленный захватывает еще FRAME сэмплов после себя. Поэтому обычно на
          * кадр раньше конца, но не раньше последнего слышного. */
-        fun edge(samples: Long, loud: Long): Long = maxOf((samples + DELAY) / AdtsFile.FRAME - 1, (loud + DELAY + AdtsFile.FRAME - 1) / AdtsFile.FRAME)
+        internal fun edge(samples: Long, loud: Long): Long = maxOf((samples + DELAY) / AdtsFile.FRAME - 1, (loud + DELAY + AdtsFile.FRAME - 1) / AdtsFile.FRAME)
+        internal fun edge(samples: Long, loud: Long, ahead: Int, anyway: Boolean): Long? = edge(samples, loud).takeIf { anyway || (it + 1) * AdtsFile.FRAME - DELAY <= samples + ahead }
     }
 }

@@ -32,6 +32,7 @@ import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
+import ru.kost.ruvoice.player.RecordMode
 import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
@@ -43,7 +44,9 @@ class RecordDialogTest : BookScreen() {
     private lateinit var a: ReaderActivity
     private val state = MutableLiveData<RecordState>(RecordState.Idle)
     private val started = CopyOnWriteArrayList<RecordRequest>()
+    private val modes = CopyOnWriteArrayList<RecordMode>()
     @Volatile private var cancels = 0
+    @Volatile private var discards = 0
     private val asked = CopyOnWriteArrayList<Intent>()
     /** Что выбрали; null - передумали. */
     private var target: Uri? = Uri.parse("content://test/one")
@@ -56,7 +59,7 @@ class RecordDialogTest : BookScreen() {
         }
     }
 
-    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r -> started += r }, { cancels++ }); ins.addMonitor(picker) }
+    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }); ins.addMonitor(picker) }
     @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker) }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
@@ -197,28 +200,43 @@ class RecordDialogTest : BookScreen() {
             tapOn(withText(R.string.rec_hide), isDialog()); waitFor("скрыто") { main { a.recording } == null }
             set(running(34)); Thread.sleep(400); assertNull(main { a.recording }); assertEquals(0, cancels)
             menu(str(R.string.rec_menu_percent, 34)); waitFor("снова") { main { a.recording } != null }
-            cancel(); asks(R.string.rec_cancel_file)
-            // пока решают, запись идет, а чтецу не мешает
-            val before = said.size; set(running(56)); assertEquals(str(R.string.rec_percent, 56), p(R.id.percent)); Thread.sleep(500); assertEquals(before, said.size)
-            tapOn(withText(R.string.rec_go_on), isDialog()); Thread.sleep(500); assertEquals(0, cancels); assertTrue("ход записи на месте", main { a.recording!!.dialog.isShowing })
-            cancel(); asks(R.string.rec_cancel_file); cancel()
+            tapOn(withText(R.string.rec_cancel), isDialog())
             waitFor("отмена") { cancels == 1 && main { a.recording } == null }; assertNull(bar())
             set(RecordState.Idle); waitFor("сказано") { bar() == "Смотритель\n" + str(R.string.rec_cancelled) }
             main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
         } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
     }
 
-    /** "Отменить запись" сверху: в окне хода, а потом в вопросе. */
-    private fun cancel() = tapOn(withText(R.string.rec_cancel), isDialog())
-    private fun asks(why: Int) { for (t in listOf(R.string.rec_cancel_ask, why)) onView(withText(t)).inRoot(isDialog()).check(matches(isDisplayed())) }
+    private fun left(s: RecordState.Stopped) { set(s); waitFor("окно остатка") { main { a.unfinished?.dialog?.isShowing == true } } }
+    private fun gone() = waitFor("окно закрыто") { main { a.unfinished } == null }
+    private fun labels() = main { listOf(-1, -2, -3).mapNotNull { n -> a.unfinished!!.dialog.getButton(n)?.takeIf { it.isShown }?.text?.toString() } }
 
-    /** Запись кончилась, пока решали, отменять ли: спрашивать больше не о чем. */
-    @Test fun questionClosesWithRecording() = reader {
-        open(); tap(R.id.wholeBook); tap(R.id.byChapter); write(); waitFor("запись") { started.isNotEmpty() }
-        set(running(95)); waitFor("ход записи") { main { a.recording } != null }
-        cancel(); asks(R.string.rec_cancel_files)
-        set(RecordState.Done(started[0], 2)); waitFor("окна закрылись") { main { a.recording == null && a.hasWindowFocus() } }
-        assertEquals(0, cancels)
+    /** Запись встала: дальше, сохранить, удалить с вопросом или решить потом - тогда о ней напомнит меню вместо новой записи. */
+    @Test fun unfinishedAsks() = reader {
+        record(); set(running(35)); waitFor("ход записи") { main { a.recording } != null }
+        val r = started[0]; val s = RecordState.Stopped(r, 35, "Вечер", 0, null)
+        left(s); assertNull(main { a.recording }); assertNull("не отменена", bar())
+        onView(withText("Смотритель\n" + str(R.string.rec_until, 35, "Вечер"))).inRoot(isDialog()).check(matches(isDisplayed()))
+        assertEquals(listOf(R.string.rec_go_on, R.string.rec_save, R.string.delete).map { str(it) }, labels())
+        tapOn(withText(R.string.rec_go_on), isDialog()); waitFor("дальше") { started.size == 2 }; gone(); assertEquals(r to RecordMode.RESUME, started[1] to modes[1])
+        set(running(36)); left(s.copy(percent = 40, reason = RecordError.OTHER))
+        main { a.unfinished!!.dialog.dismiss() }; gone()
+        menu(str(R.string.rec_menu_left, 40)); waitFor("из меню") { main { a.unfinished } != null }
+        tapOn(withText(R.string.rec_save), isDialog()); waitFor("как есть") { started.size == 3 }; gone(); assertEquals(r to RecordMode.SAVE, started[2] to modes[2])
+        set(running(40)); left(s.copy(percent = 41))
+        tapOn(withText(R.string.delete), isDialog()); onView(withText(R.string.rec_cancel_file)).inRoot(isDialog()).check(matches(isDisplayed()))
+        tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(400); assertEquals(0, discards); assertNotNull(main { a.unfinished })
+        tapOn(withText(R.string.delete), isDialog()); Thread.sleep(400); tapOn(withText(R.string.delete), isDialog()); waitFor("удалена") { discards == 1 }; gone()
+        main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+    }
+
+    /** Прежнее место не годится - выбрать другое, и о нем сказать записи; книга изменилась - продолжать не предлагаем. */
+    @Test fun unfinishedElsewhere() = reader {
+        record(); val r = started[0]; asked.clear()
+        left(RecordState.Stopped(r, 99, "Вечер", 0, RecordError.BUSY)); assertEquals(listOf(R.string.rec_other_file, R.string.delete).map { str(it) }, labels())
+        target = Uri.parse("content://test/other"); tapOn(withText(R.string.rec_other_file), isDialog()); waitFor("запись") { started.size == 2 }
+        assertEquals("Смотритель.m4a", asked.single().getStringExtra(Intent.EXTRA_TITLE)); assertEquals(r.copy(target = target!!) to RecordMode.MOVE, started[1] to modes[1])
+        set(running(99)); left(RecordState.Stopped(r.copy(split = RecordSplit.CHAPTERS), 60, "", 1, RecordError.CHANGED)); assertEquals(listOf(R.string.rec_save, R.string.delete).map { str(it) }, labels())
     }
 
     private val done get() = "Смотритель\n" + str(R.string.rec_done)
