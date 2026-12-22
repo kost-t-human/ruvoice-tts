@@ -95,10 +95,16 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     private fun loadLite(pack: Pack?, name: String): Module =
         if (pack == null) LiteModuleLoader.loadModuleFromAsset(context.assets, "silero/$name") else LiteModuleLoader.load(File(pack.dir, name).path)
 
-    /** ExecuTorch грузит только с пути: ассет копируем в filesDir после каждой установки APK, файл пака берём из его папки. */
+    /** ExecuTorch грузит только с пути: ассет копируем в filesDir после каждой установки APK, файл пака берём из его папки.
+     * Метод грузим сразу, а не первым forward: на его загрузке создается пул потоков модели, и nice у него должен быть
+     * наш; ошибка делегатов здесь приходит исключением Java, а из forward роняет процесс (tools/build_executorch_aar.sh). */
     private fun loadBackbone(): org.pytorch.executorch.Module {
         val f = packDir?.let { File(it, "backbone.pte") } ?: builtinBackbone(context)
-        return normalNice { org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores) }
+        return normalNice {
+            val m = org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores)
+            try { m.loadMethod("forward") } catch (e: Throwable) { m.destroy(); throw e }
+            m
+        }
     }
 
     /** true: бэкбон был, после смены настроек нужен [restoreBackbone]. */
@@ -290,9 +296,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         /** Тройка задач плеера книги, своя и при том же паке: forward не прерывается (~7 мс на символ на A32), и фраза
          * экранного чтеца ждала бы досчета куска книги (2,6 с против 0,4 на длинных предложениях). Жизнь — hold/unhold и
          * releaseIfIdle этого экземпляра; монитор свой, порядок мониторов: плеер, потом [shared].
-         * Совсем независимы бэкбоны не стали: XNNPACK в нашем AAR держит на каждый вызов делегата (их в бэкбоне 10) два замка
-         * на процесс, рабочей памяти и кэша весов. Первый снимается опцией workspace_sharing_mode, второй только сборкой AAR
-         * с EXECUTORCH_XNNPACK_ENABLE_WEIGHT_CACHE=OFF, поодиночке толку нет (SynthJobDeviceTest.srBackboneNotBlockedByBook). */
+         * Бэкбоны считают одновременно, потому что в нашем AAR у каждой модели своя рабочая память XNNPACK и свой пул потоков
+         * (tools/executorch-1.5.0.patch): в штатном они общие на процесс, и бэкбон чтеца с книгой занимал до 0,8-1,6 с вместо 0,2.
+         * Веса у двух троек одного пака общие. Проверяет SynthJobDeviceTest.srBackboneNotBlockedByBook. */
         @Volatile private var playerInstance: SileroModels? = null
         fun player(context: Context): SileroModels =
             playerInstance ?: synchronized(this) { playerInstance ?: SileroModels(context.applicationContext, withStress = false).also { playerInstance = it } }
@@ -309,8 +315,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
          * медленные ядра только вредят. Galaxy A32 (2×A75 + 6×A55): 2 потока 1009 мс против 776 мс на всех,
          * процессорного времени 1,9 с против 4,7 с. Mobile-сборка PyTorch пересоздаёт pthreadpool на каждый
          * setNumThreads, менять можно между запросами; у ExecuTorch потоки задаются при загрузке — перегружаем backbone.
-         * Число одно на процесс: пул потоков ExecuTorch (и PyTorch Lite) общий на все тройки, загрузка бэкбона с другим
-         * числом пересоздает пул (_unsafe_reset_threadpool), а XNNPACK уже загруженной тройки держит указатель на старый. */
+         * Число одно на процесс: пул PyTorch Lite и пул ExecuTorch для операций вне XNNPACK общие на все тройки, загрузка
+         * бэкбона с другим числом пересоздает второй (_unsafe_reset_threadpool). У XNNPACK пул свой у каждой модели, числом он
+         * берется с общего на загрузке метода. */
         @Volatile var threads = 0; private set
         fun useThreads(context: Context, n: Int) {
             if (n == threads) return
@@ -320,13 +327,14 @@ class SileroModels(private val context: Context, private val withStress: Boolean
                 // прогрев грузит бэкбон при threads = 0, то есть на fastCores: первый запрос с тем же числом не перегружает его
                 val was = threads.takeIf { it > 0 } ?: fastCores
                 threads = n; normalNice { LitePyTorchAndroid.setNumThreads(n) }; SileroTtsService.note("потоков синтеза: $n")
-                // сначала снять оба, потом грузить: первая же загрузка пересоздает пул, и указатель второй тройки повис бы
+                // сначала снять оба, потом грузить: свой пул XNNPACK у бэкбона остается прежнего размера до перезагрузки
                 if (n != was) listOf(s, p).filter { it.dropBackbone() }.forEach { it.restoreBackbone() }
             } }
         }
 
-        /** Потоки пулов ExecuTorch и PyTorch Lite наследуют nice потока, создавшего пул, а пул общий с чтецом: поток книги
-         * (SynthJob.PLAYER_NICE) на время создания возвращаем к обычному приоритету. */
+        /** Потоки пулов ExecuTorch и PyTorch Lite наследуют nice потока, создавшего пул: поток книги (SynthJob.PLAYER_NICE) на
+         * время создания возвращаем к обычному приоритету. Общие пулы нужны и чтецу, а свой пул книги с nice 9 на A32
+         * чтецу почти ничего не дает и замедляет книгу (RTF 0,40 против 0,26). */
         private inline fun <T> normalNice(block: () -> T): T {
             val was = Process.getThreadPriority(Process.myTid())
             if (was <= 0) return block()

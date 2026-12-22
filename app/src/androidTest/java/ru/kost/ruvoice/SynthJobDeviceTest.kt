@@ -153,8 +153,8 @@ class SynthJobDeviceTest {
     }
 
     /** Forward бэкбона чтеца поверх идущих подряд длинных forward книги (nice 9): сколько занял сам бэкбон чтеца и сколько
-     * в его начале оставалось до конца бэкбона книги. Замер, `-e nice 0` меняет приоритет книги. Замки XNNPACK на вызов
-     * делегата общие (SileroModels.player), поэтому проверяем только, что чтец не ждет дольше полутора бэкбонов книги. */
+     * в его начале оставалось до конца бэкбона книги; `-e nice 0` меняет приоритет книги. A32: без книги 160-184, с книгой
+     * медиана 167-198, максимум 250-315. С AAR без tools/executorch-1.5.0.patch было 300-436 и до 1,6 с, тест на нем падает. */
     @Test fun srBackboneNotBlockedByBook() {
         val nice = InstrumentationRegistry.getArguments().getString("nice")?.toInt() ?: 9
         val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
@@ -184,7 +184,7 @@ class SynthJobDeviceTest {
         val msg = "бэкбон чтеца, мс: без книги медиана ${alone[10]} макс ${alone.last()}; с книгой медиана ${with[20]} макс ${with.last()}; " +
             "бэкбон книги один ${bookAlone[1]}, под чтецом ${bookRuns.map { ms(it) }.sorted()}; начали внутри бэкбона книги ${inside.size} (чтец/оставалось книге/чтец после ее конца): $inside"
         msg.chunked(900).forEach { android.util.Log.i("RuVoiceTest", it) }
-        assertTrue(msg, with.last() < bookAlone[1] * 3 / 2)
+        assertTrue(msg, with[20] < alone[10] * 3 / 2 && with.last() < bookAlone[1] / 2)
     }
 
     /** Голос книги из пака ru_voices, чтец штатной xenia вперемешку с ней: каждая тройка загружена ровно один раз. */
