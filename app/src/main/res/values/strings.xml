@@ -753,6 +753,15 @@
     <string name="books_loaded">Загружено. Новых и обновленных книг: %1$d</string>
     <string name="books_load_bad">Это не файл мест и закладок RuVoice, или он поврежден</string>
     <string name="books_load_newer">Этот файл сохранен в более новой версии RuVoice. Обновите приложение</string>
+    <string name="places_folder">Общая папка мест и закладок</string>
+    <string name="places_folder_ask">RuVoice будет сам сохранять места и закладки в папку, которую вы выберете, и брать из неё места с других телефонов. Общей папку делает не RuVoice, а Syncthing, Nextcloud или другая такая программа.\n\nВ файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг и вставленных текстов в нём нет.\n\nПапку «Загрузки» и всю память телефона система выбрать не даст: создайте внутри них свою.</string>
+    <string name="places_folder_pick">Выбрать папку</string>
+    <string name="places_folder_on">Места и закладки сохраняются в папку «%1$s» и берутся из неё.</string>
+    <string name="places_folder_other">Другая папка</string>
+    <string name="places_folder_off">Выключить</string>
+    <string name="places_folder_set">Папка с местами теперь «%1$s»</string>
+    <string name="places_folder_stopped">Места в папку больше не сохраняются. Файл в ней остался</string>
+    <string name="places_folder_lost">Общая папка мест недоступна: её удалили, отключили или в неё нельзя писать. Места на этом телефоне целы</string>
     <plurals name="library_books">
         <item quantity="one">%1$d книга</item>
         <item quantity="few">%1$d книги</item>
@@ -1227,6 +1236,7 @@
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>
+    <string name="player_next_series">Следующая: %1$s, книга %2$s</string>
     <string name="player_no_title">Без названия</string>
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>

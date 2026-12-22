@@ -85,6 +85,7 @@ import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordMode
 import ru.kost.ruvoice.player.RecordRequest
@@ -557,7 +558,7 @@ class ReaderActivity : AppCompatActivity() {
     @VisibleForTesting internal fun onState(s: LiveState) {
         val doc = PlayerService.doc
         s.killed?.takeIf { ReaderRules.killedByPhone(it.reason) }?.let { kept.killed = it }
-        if (s.playing) kept.killed = null
+        if (s.playing) { kept.killed = null; passed = null }
         val why = ReaderRules.trouble(s)
         refused = tried && why != null && !s.playing
         if (refused || s.playing != now.playing || why != ReaderRules.trouble(now)) told = null
@@ -630,7 +631,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -738,9 +739,12 @@ class ReaderActivity : AppCompatActivity() {
                 val at = DateFormat.getTimeFormat(this).format(Date(dead.at))
                 if (ReaderRules.outOfMemory(dead)) trouble.show(getString(R.string.reader_no_memory, at), R.string.player_play, run = ::read)
                 else trouble.show(getString(if (dead.reason == 0) R.string.reader_broken else R.string.reader_killed, at), R.string.reader_battery) { kept.killed = null; controls(); openBattery() }
-            } else trouble.show(error, run = ::read)
+            } else if (error == null && s.next != null && s.next != passed) trouble.show(s.next, R.string.player_play, run = ::read)
+            else trouble.show(error, run = ::read)
         }
     }
+    /** Предложенная следующая книга, мимо которой листают глазами: строка текст больше не закрывает. */
+    private var passed: String? = null
 
     /** Страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои. */
     private fun openBattery() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
@@ -854,7 +858,7 @@ class ReaderActivity : AppCompatActivity() {
         if (if (z == Zone.NEXT) p.endOffset >= b.length else p.startOffset <= 0) return
         landing = false
         if (!now.playing && trouble.visible) {   // читают глазами: строка о сбое текст больше не закрывает
-            told = ReaderRules.trouble(now); kept.killed = null; trouble.hush(); drawn = null; controls()
+            told = ReaderRules.trouble(now); passed = now.next; kept.killed = null; trouble.hush(); drawn = null; controls()
         }
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
@@ -1034,7 +1038,7 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }

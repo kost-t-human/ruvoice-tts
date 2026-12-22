@@ -1,0 +1,102 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.view.View
+import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.material.appbar.MaterialToolbar
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.PlacesFolder
+import ru.kost.ruvoice.player.PlayerService
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Общая папка мест: папка - из TestDocs, второй телефон - файл, который кладет в нее тест. */
+@RunWith(AndroidJUnit4::class)
+class PlacesFolderTest : BookScreen() {
+    private val docs = Docs(ctx)
+    private val setup = File(ctx.cacheDir, "test-places.json")
+    @Before fun docs() { docs.start(); PlacesFolder.resetForTest(setup, every = 50) }
+    @After fun noDocs() { PlacesFolder.resetForTest(null); docs.finish(); setup.delete() }
+
+    private val other = "ruvoice-0a1b2c3d.json"
+    private fun entry(content: String, at: Long, position: Int) = BookEntry("content://x/$content", "Книга $content", "", position, at, emptyList(), null, false, emptyList(), content = content, length = 5000)
+    private fun theirs(vararg e: BookEntry) = BooksFile.build(e.toList(), emptyMap<String, Any>(), emptyMap<String, Any>()).also { docs.write("Sync/$other", it) }
+    private fun ours() = docs.files("Sync").single { it != other && !it.startsWith("ruvoice-bbbb") }
+    private fun written() = runCatching { BooksFile.parse(docs.read("Sync/${ours()}")).books.associate { it.content to it.position } }.getOrNull()
+    private fun <T> wait(start: ((T) -> Unit) -> Unit): T { val l = CountDownLatch(1); var r: T? = null; start { r = it; l.countDown() }; assertTrue(l.await(10, TimeUnit.SECONDS)); return r!! }
+    private fun pull() = wait<Boolean> { PlacesFolder.pull(ctx, it) }
+    private fun share() { val tree = docs.pickToWrite("mem:Sync", tree = true); wait<Result<Unit>> { PlacesFolder.choose(ctx, tree, it) }.getOrThrow() }
+
+    @Test fun twoPhonesOneFolder() {
+        val b = theirs(entry("b", 2000, 700)); val half = b.take(b.length / 2); docs.write("Sync/ruvoice-bbbbbbbb.json", half)
+        store.put(entry("a", 1000, 100)); share()
+        assertNull(PlacesFolder.trouble); assertEquals(setOf("a", "b"), store.all().map { it.content }.toSet()); assertEquals(mapOf("a" to 100, "b" to 700), written())
+        assertEquals("чужие файлы те же", listOf(b, half), listOf(docs.read("Sync/$other"), docs.read("Sync/ruvoice-bbbbbbbb.json")))
+
+        val name = ours()
+        store.update("content://x/a") { it.copy(position = 300) }; PlacesFolder.push(ctx); waitFor("записано", 5000) { written()?.get("a") == 300 }
+        docs.plain(true)   // без переименования
+        store.update("content://x/a") { it.copy(position = 400) }; PlacesFolder.push(ctx); waitFor("и целиком", 5000) { written()?.get("a") == 400 && docs.files("Sync").size == 3 }
+        assertEquals("файл один и тот же", name, ours())
+
+        theirs(entry("b", 3000, 900)); assertTrue(pull()); assertEquals(900, store.all().single { it.content == "b" }.position); assertFalse("второй раз нового нет", pull())
+        docs.card(there = false); pull(); assertEquals(R.string.places_folder_lost, PlacesFolder.trouble)
+        docs.card(there = true); pull(); assertNull(PlacesFolder.trouble)
+
+        PlacesFolder.resetForTest(setup, every = 50); assertEquals("Sync", PlacesFolder.name(ctx))   // процесс умер и поднялся
+        store.update("content://x/a") { it.copy(position = 500) }; PlacesFolder.push(ctx); waitFor("после перезапуска", 5000) { written()?.get("a") == 500 }; assertEquals(name, ours())
+        wait<Result<Unit>> { PlacesFolder.off(ctx, it) }.getOrThrow(); assertEquals(emptyList<String>(), docs.rights); assertNull(PlacesFolder.name(ctx))
+        assertEquals("файл остался", 500, written()!!["a"])
+    }
+
+    /** Место с другого телефона берется до открытия книги, а открытую не двигает: ей достается только закладка. */
+    @Test fun openingTakesPlace() {
+        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); fun open() { states.clear(); PlayerService.open(ctx, uri, null, false); waitFor("открыта") { states.lastOrNull()?.uri != null } }
+        open(); val e = store.all().single(); share()
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        theirs(e.copy(position = 300, pausedAt = System.currentTimeMillis())); open()
+        assertEquals("слушали там", 300, now.offset)
+        theirs(e.copy(position = 600, pausedAt = System.currentTimeMillis(), bookmarks = listOf(Place(20, 5, "Их"))))
+        assertTrue(pull()); assertEquals(300, now.offset); store.all().single().run { assertEquals(300, position); assertEquals(listOf(20), bookmarks.map { it.offset }) }
+    }
+
+    /** Меню, предупреждение, книги с другого телефона в списке; папка пропала - строка над списком, вернулась - строки нет. */
+    @Test fun shareFromList() {
+        theirs(entry("b", 2000, 700)); val tree = docs.pickToWrite("mem:Sync", tree = true)
+        val picker = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(i: Intent) = if (i.action == Intent.ACTION_OPEN_DOCUMENT_TREE) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(tree)) else null
+        }
+        ins.addMonitor(picker)
+        try {
+            ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+                fun <T> on(f: (BooksActivity) -> T): T { var r: T? = null; sc.onActivity { r = f(it) }; @Suppress("UNCHECKED_CAST") return r as T }
+                fun problem() = on { a -> a.findViewById<View>(R.id.trouble).run { if (isShown) findViewById<TextView>(R.id.troubleText).text.toString() else null } }
+                fun again() { sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED) }
+                on { it.findViewById<MaterialToolbar>(R.id.toolbar).showOverflowMenu() }; tapOn(withText(R.string.places_folder), isPlatformPopup())
+                tapOn(withText(R.string.places_folder_pick), isDialog())
+                waitFor("книга оттуда") { on { it.findViewById<RecyclerView>(R.id.books).adapter!!.itemCount } == 1 }; assertNull(problem()); assertEquals(mapOf("b" to 700), written())
+                docs.card(there = false); again(); waitFor("папки нет") { problem() == ctx.getString(R.string.places_folder_lost) }
+                docs.card(there = true); again(); waitFor("вернулась") { problem() == null }
+            }
+        } finally { ins.removeMonitor(picker) }
+    }
+}

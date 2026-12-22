@@ -168,6 +168,99 @@ class BooksFileTest {
         assertEquals(0, v.merge(ten)); assertEquals(once, v.all().single())
     }
 
+    // --- общая папка: файл другого телефона вливается сам, снова и снова ---
+
+    private fun BookStore.auto(vararg b: BookEntry, open: String? = null) = merge(books(*b), auto = true, open = open)
+
+    /** Снятую закладку чужой файл не возвращает, а о снятии узнает и другой телефон; поставленная после этого снова остается. */
+    @Test fun removedMarkStaysRemoved() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 5000, "Он встал"); val other = Place(40, now - 5000, "Дождь")
+        val there = book("a", 1000).copy(bookmarks = listOf(m, other))
+        val s = store(); s.put(there.copy(uri = "content://here"))
+        s.update("content://here") { PlayerRules.unmark(it, m, now - 3000) }
+        assertEquals(0, s.auto(there)); assertEquals(listOf(other), s.all().single().bookmarks)
+        val t = store(); t.put(there); assertEquals("на другом телефоне снялась тоже", 1, t.auto(s.all().single())); assertEquals(listOf(other), t.all().single().bookmarks)
+        assertEquals(0, t.auto(s.all().single()))
+
+        val again = m.copy(at = now - 1000); s.update("content://here") { it.copy(bookmarks = it.bookmarks + again) }
+        assertEquals(0, s.auto(there)); assertEquals(setOf(again, other), s.all().single().bookmarks.toSet())
+        t.auto(s.all().single()); assertEquals("вернулась и там", setOf(again, other), t.all().single().bookmarks.toSet())
+        // у третьего еще старая закладка: сменить ее должна новая, а не снятие
+        val u = store(); u.put(there); u.auto(s.all().single()); assertEquals(setOf(again, other), u.all().single().bookmarks.toSet())
+    }
+
+    /** Файл загрузили рукой: снятая закладка и убранная книга возвращаются, и сама папка их потом не снимет. */
+    @Test fun loadedByHandComesBack() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 5000, "Он встал"); val there = book("a", 1000).copy(bookmarks = listOf(m)); val gone = book("b", 1000)
+        val s = store(); s.put(there); s.update(there.uri) { PlayerRules.unmark(it, m, now - 3000) }; val marks = s.all().single(); s.put(gone); s.remove(gone.uri)
+        assertEquals(2, s.merge(books(there, gone)))
+        assertEquals(setOf("a", "b"), s.all().map { it.content }.toSet()); assertEquals(listOf(9), s.all().single { it.content == "a" }.bookmarks.map { it.offset })
+        s.auto(marks, gone); assertEquals(listOf(9), s.all().single { it.content == "a" }.bookmarks.map { it.offset }); assertEquals(2, s.all().size)
+    }
+
+    /** Убранная книга сама не возвращается, пока ее не открыли снова здесь или не читали там позже. */
+    @Test fun removedBookStaysRemoved() {
+        val now = System.currentTimeMillis(); val a = book("a", now - 9000).copy(pausedAt = now - 8000)
+        val f = File(tmp.newFolder(), "books.json"); val s = BookStore(f); s.put(a); s.put(book("c", 5)); s.remove(a.uri)
+        assertEquals(0, s.auto(a)); assertEquals(listOf("c"), BookStore(f).all().map { it.content })
+        s.put(a.copy(openedAt = now)); assertEquals(0, s.auto(a)); assertEquals("открыли снова", 2, s.all().size)
+        s.remove(a.uri, now - 2000); assertEquals("там читали позже", 1, s.auto(a.copy(pausedAt = now - 1000)))
+        // метка живет, и когда книг не осталось, и файл с ней одной - не битый
+        s.all().forEach { s.remove(it.uri) }; s.put(book("d", 5)); assertFalse(File(f.path + ".bak").exists()); assertEquals(0, s.auto(book("c", 5)))
+    }
+
+    /** Полгода спустя метки забываются. */
+    @Test fun oldRemovalsForgotten() {
+        val now = System.currentTimeMillis(); val m = Place(9, 90, "Он встал"); val long = now - PlayerRules.GONE_MS - 1000
+        val e = PlayerRules.unmark(book("a", 1000).copy(bookmarks = listOf(m, Place(1, 1, "Да"))), m, long); assertEquals(1, e.removed.size)
+        assertEquals("новая вытесняет старую", listOf(1), PlayerRules.unmark(e, Place(1, 1, "Да"), now).removed.map { it.offset })
+        val s = store(); s.put(book("x", 1)); s.remove("content://old/x", long); s.put(book("y", 1)); s.remove("content://old/y", now)
+        assertEquals("старая забыта, новая нет", 1, s.auto(book("x", 1), book("y", 1))); assertEquals("x", s.all().single().content)
+    }
+
+    /** Книга открыта в плеере: место, темп и правки держит он, из папки ей достаются только закладки. Закрыли - место прежнее, пока
+     * там не прочли дальше. */
+    @Test fun openBookKeepsPlace() {
+        val here = book("a", 1000, 100, "content://here"); val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(20, 200, "их")), tempo = 2f)
+        val s = store(); s.put(here); assertEquals(1, s.auto(there, open = here.uri))
+        s.all().single().run { assertEquals(100, position); assertEquals(1000, openedAt); assertEquals(1.5f, tempo); assertEquals(listOf(9, 20), bookmarks.map { it.offset }) }
+        assertEquals(0, s.auto(there, open = here.uri))
+        assertEquals("смещения по другому разбору открытой книге не годятся", 0, store().run { put(here.copy(parser = 15)); auto(there.copy(parser = 14), open = here.uri) })
+        assertEquals("открыта другая", 1, s.auto(there, open = "content://other")); assertEquals(700, s.all().single().position)
+    }
+
+    /** Файл читается при каждом открытии списка: менять второй раз нечего, старые места из недавних он не вытесняет, а удаленная здесь
+     * правка не возвращается. */
+    @Test fun repeatedAutoChangesNothing() {
+        val here = book("a", 3000, 100).copy(places = (1..10).map { Place(it * 10, 2500L + it, "мое") }, edits = emptyList()); val there = book("a", 2000, 700)
+        val s = store(); s.put(here); assertEquals(1, s.auto(there.copy(bookmarks = listOf(Place(1, 1, "Да")))))
+        s.all().single().run { assertEquals(here.places, places); assertEquals(here.edits, edits); assertEquals(2, bookmarks.size) }
+        repeat(3) { assertEquals(0, s.auto(there)) }
+        val t = store(); t.put(there); t.auto(here); assertEquals("свое место ушло в недавние", 700, t.all().single().places.last().offset); assertEquals(0, t.auto(here))
+    }
+
+    /** Отметку "дочитана" сняли: файл, записанный раньше, ее не вернет, а поставленная позже придет. */
+    @Test fun unfinishedStays() {
+        val here = book("a", 1000); val done = here.copy(finishedAt = 3000)
+        val s = store(); s.put(here.copy(unfinishedAt = 4000)); s.auto(done); assertEquals(0L, s.all().single().finishedAt)
+        val t = store(); t.put(done); t.auto(here.copy(unfinishedAt = 4000)); assertEquals("сняли там", 0L, t.all().single().finishedAt)
+        s.auto(here.copy(finishedAt = 5000)); assertEquals(5000L, s.all().single().finishedAt)
+    }
+
+    /** Программа синхронизации оставила половину файла: это отказ, а не полкниги. Прежняя версия новые поля пропускает. */
+    @Test fun halfFileAndFields() {
+        val text = file(book("a", 1), book("b", 2)); for (n in listOf(0, 1, text.length / 2, text.length - 1)) assertEquals(R.string.books_load_bad, refused(text.take(n)))
+        val e = book("a", 1).copy(removed = listOf(Place(7, 70, "Нет")), unfinishedAt = 50); assertEquals(e.removed to 50L, books(e).single().let { it.removed to it.unfinishedAt })
+        val old = JSONObject(file(e)).apply { getJSONArray("books").getJSONObject(0).run { remove("removed"); remove("unfinishedAt") } }
+        assertEquals(e.copy(removed = emptyList(), unfinishedAt = 0, uri = ""), BooksFile.parse(old.toString()).books.single())
+    }
+
+    @Test fun whoseFile() {
+        assertTrue(PlacesFolder.foreign("ruvoice-0a1b2c3d.json", "ruvoice-11111111.json")); assertFalse("свой", PlacesFolder.foreign("ruvoice-11111111.json", "ruvoice-11111111.json"))
+        for (n in listOf("ruvoice-0a1b2c3d.json.tmp", "ruvoice-books.json", "ruvoice-0a1b2c3d (1).json", "ruvoice-0a1b2c3d.sync-conflict-20261223-101010-ABCDEFG.json", ".ruvoice-0a1b2c3d.json", "книга.fb2"))
+            assertFalse(n, PlacesFolder.foreign(n, "ruvoice-11111111.json"))
+    }
+
     /** После смены разбора две закладки могут встать на одно смещение: загрузка не теряет ни их, ни новую. */
     @Test fun marksOnOneOffsetSurvive() {
         val pair = listOf(Place(9, 90, "Он встал"), Place(9, 95, "Она села"))

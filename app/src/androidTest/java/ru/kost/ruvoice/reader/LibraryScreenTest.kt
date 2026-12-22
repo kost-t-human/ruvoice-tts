@@ -253,7 +253,7 @@ class LibraryScreenTest : BookScreen() {
             main { a.recreate() }; again(); waitFor("отбор пережил поворот") { titles() == listOf("Солярис") }
             assertEquals(ctx.getString(R.string.library_show, stages[3]), main { v<View>(R.id.libraryStage).contentDescription })
             act("Солярис", R.string.books_unmark); waitFor("отбор пуст, приглашения нет") { titles().isEmpty() && status() == ctx.getString(R.string.library_shown, stages[3], books(0)) && !main { v<View>(R.id.libraryEmpty).isShown } }
-            assertEquals("записи о неоткрытой больше нет", listOf(uri), store.all().map { it.uri })
+            assertEquals("неоткрытую продолжать нечего", uri, store.last()!!.uri)
 
             choose(R.id.libraryStage, stages[2]); waitFor("начатые") { titles() == listOf("Старый мост") }
             main { row("Старый мост").performLongClick() }; tapOn(withText(R.string.books_mark), isPlatformPopup()); waitFor("дочитана") { titles().isEmpty() }

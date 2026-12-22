@@ -845,6 +845,13 @@ class ReaderActivityTest : BookScreen() {
         assertFalse(shown(R.id.trouble))
     }
 
+    /** Следующая книга серии названа строкой с кнопкой; листают глазами - строка уходит. */
+    @Test fun nextInSeriesRow() = reader {
+        main { a.onState(now.copy(next = "Следующая: Мост, книга 2")) }
+        assertTrue(shown(R.id.trouble)); assertEquals("Следующая: Мост, книга 2", text(R.id.troubleText)); assertEquals(str(R.string.player_play), text(R.id.troubleFix))
+        tap(0.95f); assertFalse("закрывает текст", shown(R.id.trouble))
+    }
+
     @Test fun killedRowGoesWithPageTurn() = reader {
         main { a.onState(now.copy(killed = Killed(System.currentTimeMillis(), 0))) }
         assertTrue(shown(R.id.trouble)); assertTrue(text(R.id.troubleText).startsWith(str(R.string.reader_broken, "").trim()))

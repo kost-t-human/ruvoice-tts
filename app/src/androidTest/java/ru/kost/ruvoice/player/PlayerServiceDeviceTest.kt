@@ -36,6 +36,8 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.restorePrefs
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -737,6 +739,30 @@ class PlayerServiceDeviceTest {
         assertEquals("читают заново", 0L, PlayerService.store(ctx).all().single().finishedAt)
         assertEquals("с начала", 0, states.drop(n).first { it.wordEnd > it.offset }.chapter)
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
+    }
+
+    /** Кончилась книга серии: следующую назвали и молчат, play начинает ее. После таймера сна play остается при прежней книге. */
+    @Test fun endOfBookOffersNextInSeries() {
+        val docs = Docs(ctx); docs.start()
+        try {
+            for (i in 1..3) docs.write("Books/$i.fb2", Docs.fb2("Книга $i", text = "Раз и два.", series = "<sequence name=\"Мосты\" number=\"$i\"/>"))
+            val tree = docs.pick("mem:Books"); onMain { Library.add(ctx, tree) {} }
+            waitFor("серия") { Library.index.books.run { size == 3 && all { it.read } } }
+            fun book(n: Int) = Library.uri(Library.index.books.single { it.number == n.toDouble() })
+            open(book(1)); playTo()
+            waitFor("конец книги") { onMain { controller.playbackState } == Player.STATE_ENDED }
+            val say = ctx.getString(R.string.player_next_series, "Книга 2", "2")
+            assertEquals(say, now.next); onMain { controller.mediaMetadata.artist }.toString().let { assertTrue(it, it.startsWith(say)) }
+            Thread.sleep(1000); assertEquals("сама не начинается", "${book(1)}", now.uri); assertFalse(now.playing)
+            onMain { controller.play() }
+            waitFor("вторая") { now.uri == "${book(2)}" && now.wordEnd > now.offset }
+            assertNull(now.next)
+
+            open(book(1)); send(PlayerService.TIMER, -1); playTo()
+            waitFor("конец по таймеру") { onMain { controller.playbackState } == Player.STATE_ENDED }
+            assertNull("уснувшему не предлагают", now.next)
+            playTo(); assertEquals("${book(1)}", now.uri)
+        } finally { onMain { Library.stop() }; docs.finish() }
     }
 
     /** После конца "назад" считает от конца: сначала последнее предложение; выбранное место читается, а не начало книги. */

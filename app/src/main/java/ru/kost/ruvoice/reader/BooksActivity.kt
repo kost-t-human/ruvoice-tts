@@ -46,7 +46,9 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
+import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.stackIfTight
@@ -76,6 +78,7 @@ class BooksActivity : AppCompatActivity() {
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
     private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
+    private val shared: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder()) { if (it != null) share(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
@@ -98,6 +101,7 @@ class BooksActivity : AppCompatActivity() {
             add(R.string.library_folders).setOnMenuItemClickListener { tabs.selectTab(tabs.getTabAt(1)); library.folders(); true }
             add(R.string.books_save).setOnMenuItemClickListener { askSave(); true }
             add(R.string.books_load).setOnMenuItemClickListener { choose { loader.launch(arrayOf("application/json", "text/*", "*/*")) }; true }
+            add(R.string.places_folder).setOnMenuItemClickListener { askShare(); true }
         }
         findViewById<View>(R.id.paste).setOnClickListener { paste() }
         fun tab(i: Int) { findViewById<View>(R.id.recent).visibility = if (i == 0) View.VISIBLE else View.GONE; refresh.isVisible = i == 1; library.show(i == 1) }
@@ -130,8 +134,11 @@ class BooksActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState) }
 
-    override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load(); library.start() }
-    override fun onStop() { library.stop(); now.stop(); super.onStop() }
+    override fun onStart() {
+        super.onStart(); now.start(); trouble.check(); shareTrouble(); load(); library.start()
+        PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
+    }
+    override fun onStop() { PlacesFolder.push(this); library.stop(); now.stop(); super.onStop() }
 
     /** Чтецу вкладка [i] называется с числом книг. */
     private fun count(i: Int, name: Int, n: Int) {
@@ -198,6 +205,25 @@ class BooksActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null).show()
     }
 
+    // --- общая папка мест ([PlacesFolder]) ---
+
+    private fun askShare() {
+        val name = PlacesFolder.name(this)
+        MaterialAlertDialogBuilder(this).setTitle(R.string.places_folder).setMessage(if (name == null) getString(R.string.places_folder_ask) else getString(R.string.places_folder_on, name))
+            .setPositiveButton(if (name == null) R.string.places_folder_pick else R.string.places_folder_other) { _, _ -> choose { shared.launch(null) } }
+            .apply { if (name != null) setNeutralButton(R.string.places_folder_off) { _, _ -> PlacesFolder.off(this@BooksActivity) { shareDone(it, getString(R.string.places_folder_stopped)) } } }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun share(tree: Uri) = PlacesFolder.choose(this, tree) { shareDone(it, getString(R.string.places_folder_set, PlacesFolder.name(this))) }
+    private fun shareDone(r: Result<Unit>, said: String) {
+        if (isDestroyed) return
+        load(); shareTrouble()
+        if (r.isFailure || PlacesFolder.trouble == null) snack(r.fold({ said }, { errorText(it) }))
+    }
+    /** Места в папку не попадают: строка над списком, уведомлений нет. */
+    private fun shareTrouble() = trouble.show(PlacesFolder.trouble?.let(::getString), R.string.places_folder_pick) { askShare() }
+
     /** Буфер читается только по нажатию: система показывает человеку, кто в него заглянул. */
     private fun paste() {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
@@ -239,11 +265,13 @@ class BooksActivity : AppCompatActivity() {
         fun change(said: Int, work: () -> Unit) = said to { disk(work) { load(); snack(getString(if (said == R.string.books_mark) R.string.books_marked else R.string.books_unmarked)) } }
         return listOfNotNull(
             if (e == null || !BookRules.finished(e)) change(R.string.books_mark) {
-                val now = System.currentTimeMillis()
-                if (store.get(uri) != null) store.update(uri) { it.copy(finishedAt = now) }
-                else if (b != null) store.put(BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)), finishedAt = now))
+                // файл читается до замка списка: пока он читается, книгу могли и открыть
+                val fresh = if (b == null || store.get(uri) != null) null else BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)))
+                var gone = emptyList<String>()
+                store.edit { l -> PlayerRules.marked(l, uri, fresh, System.currentTimeMillis(), PlayerService.openUri).also { n -> gone = l.map { it.uri } - n.mapTo(HashSet()) { it.uri } } }
+                gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
             } else if (!BookRules.atEnd(e)) change(R.string.books_unmark) {
-                store.edit { l -> l.mapNotNull { if (it.uri != uri) it else if (it.openedAt == 0L) null else it.copy(finishedAt = 0) } }
+                store.update(uri) { it.copy(finishedAt = 0, unfinishedAt = System.currentTimeMillis()) }
             } else null,
             if (e != null && e.position > 0) R.string.books_restart to {
                 PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }

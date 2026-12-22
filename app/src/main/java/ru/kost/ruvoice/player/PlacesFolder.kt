@@ -1,0 +1,209 @@
+package ru.kost.ruvoice.player
+
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import org.json.JSONObject
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.UserError
+import ru.kost.ruvoice.library.Library
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/** Общая папка мест и закладок: у каждого телефона в ней свой файл ([BooksFile] без настроек), чужие читаются и вливаются
+ * ([PlayerRules.Auto]). Переносит файлы не приложение, а Syncthing, облако или карта. Чужие файлы только читаются. */
+object PlacesFolder {
+    private const val EVERY_MS = 3 * 60_000L
+    /** Плеер записывает место и отметку "дочитана" чуть позже, чем просит [push]. */
+    private const val SOON_MS = 2_000L
+    private const val WAIT_MS = 2_000L
+
+    /** [id] - имя этого телефона в папке, [tree] - папка, "" - выключено, [name] - ее название, [sent] - что записано в последний раз. */
+    private class Setup(val id: String, val tree: String, val name: String, val sent: String)
+
+    private val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "places") }
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var setup: Setup? = null
+    private var next: ScheduledFuture<*>? = null
+    @Volatile private var sentAt: Long? = null
+    /** Чужие файлы, влитые с запуска процесса: номер документа - время и размер. */
+    private val seen = HashMap<String, String>()
+    @Volatile private var unread: Int? = null
+    @Volatile private var unwritten: Int? = null
+    /** Почему места в папку не попадают (строка), null - все в порядке. */
+    val trouble: Int? get() = unread ?: unwritten
+
+    fun tree(ctx: Context): String = setup(ctx).tree
+    /** Название папки, null - выключено. */
+    fun name(ctx: Context): String? = setup(ctx).run { name.takeIf { tree.isNotEmpty() } }
+
+    /** Папка из системного окна; первый обмен - сразу. [done] на главном потоке. */
+    fun choose(ctx: Context, tree: Uri, done: (Result<Unit>) -> Unit) = job(ctx, done) { app ->
+        app.contentResolver.takePersistableUriPermission(tree, RIGHTS)
+        val old = setup(app)
+        save(app, Setup(old.id, "$tree", Library.name(app.contentResolver, tree), ""))
+        if (old.tree != "$tree") release(app, old.tree)
+        exchange(app); send(app)
+    }
+
+    /** Файл в папке остается: он и на новом телефоне пригодится. */
+    fun off(ctx: Context, done: (Result<Unit>) -> Unit) = job(ctx, done) { app ->
+        val old = setup(app); save(app, Setup(old.id, "", "", "")); release(app, old.tree)
+    }
+
+    private fun job(ctx: Context, done: (Result<Unit>) -> Unit, work: (Context) -> Unit) {
+        val app = ctx.applicationContext
+        io.execute { val r = runCatching { seen.clear(); unread = null; unwritten = null; work(app) }; main.post { done(r) } }
+    }
+
+    /** Прочесть чужие файлы и, если есть что, записать свой. [then] на главном потоке: изменился ли список книг. */
+    fun pull(ctx: Context, then: (Boolean) -> Unit = {}): Future<*> {
+        val app = ctx.applicationContext
+        return io.submit { val news = exchange(app); main.post { then(news) }; push(app) }
+    }
+    /** То же перед открытием книги: место с другого телефона нужно раньше, чем плеер возьмет здешнее. Облако может думать долго, книга
+     * его не ждет. */
+    fun pullFirst(ctx: Context) {
+        if (tree(ctx).isEmpty()) return
+        try { pull(ctx).get(WAIT_MS, TimeUnit.MILLISECONDS) } catch (e: TimeoutException) { }
+    }
+
+    /** Место сменилось: записать свой файл. Не чаще раза в три минуты, последняя просьба не теряется. */
+    fun push(ctx: Context) {
+        val app = ctx.applicationContext
+        synchronized(this) {
+            if (next?.isDone == false) return
+            val wait = sentAt?.let { it + (everyForTest ?: EVERY_MS) - SystemClock.elapsedRealtime() } ?: 0
+            next = io.schedule({ send(app) }, maxOf(everyForTest ?: SOON_MS, wait), TimeUnit.MILLISECONDS)
+        }
+    }
+
+    // --- поток папки ---
+
+    private fun exchange(app: Context): Boolean {
+        val s = setup(app); if (s.tree.isEmpty()) return false
+        val cr = app.contentResolver; val tree = Uri.parse(s.tree)
+        val docs = try { list(cr, tree).docs } catch (e: Exception) { unread = lost("чтение", e); return false }
+        unread = null
+        var news = false
+        for (d in docs.filter { foreign(it.name, file(s)) }) {
+            val stamp = "${d.time} ${d.size}"
+            if (d.time > 0 && seen[d.id] == stamp) continue
+            // файл бывает и недописан программой синхронизации: в другой раз
+            val f = try { cr.openInputStream(uri(tree, d.id))?.use(BooksFile::read) } catch (e: Exception) { null } ?: continue
+            val store = PlayerService.store(app); val open = PlayerService.openUri
+            try { if (store.merge(f.books, auto = true, open = open) > 0) news = true } catch (e: IOException) { lost("слияние", e); continue }
+            // место открытой книги не бралось: после закрытия файл нужен еще раз
+            val held = open?.let(store::get)?.content
+            if (held == null || f.books.none { it.content == held }) seen[d.id] = stamp
+        }
+        return news
+    }
+
+    private fun send(app: Context) {
+        val s = setup(app); if (s.tree.isEmpty()) return
+        try {
+            val bytes = BooksFile.bytes(BooksFile.build(PlayerService.store(app).all(), emptyMap<String, Any>(), emptyMap<String, Any>()))
+            val sum = BookFiles.hash(bytes); val cr = app.contentResolver; val tree = Uri.parse(s.tree)
+            val all = list(cr, tree); val own = all.docs.firstOrNull { it.name == file(s) }
+            if (own != null && own.size != 0L && sum == s.sent) { unwritten = null; return }
+            if (all.partial) return   // облако еще не все показало: своего файла может быть просто не видно
+            for (d in all.docs) if (d.name == file(s) + TMP) DocumentsContract.deleteDocument(cr, uri(tree, d.id))
+            write(cr, tree, own, file(s), bytes)
+            save(app, Setup(s.id, s.tree, s.name, sum))
+            sentAt = SystemClock.elapsedRealtime(); unwritten = null
+        } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }
+    }
+
+    /** Через временный файл: программа синхронизации половину не увезет. Не умеет провайдер переименовывать - запись целиком. */
+    private fun write(cr: ContentResolver, tree: Uri, own: Doc?, name: String, bytes: ByteArray) {
+        fun put(to: Uri) = (cr.openOutputStream(to, "wt") ?: throw IOException("не открылся")).use { it.write(bytes) }
+        fun create(name: String): Uri {
+            val made = DocumentsContract.createDocument(cr, uri(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", name) ?: throw IOException("не создан")
+            if (row(cr, made)?.first == name) return made
+            DocumentsContract.deleteDocument(cr, made); throw IOException("имя другое")   // иначе каждый раз появлялся бы новый
+        }
+        var there = own != null
+        val tmp = create(name + TMP)
+        try { put(tmp) } catch (e: Exception) { runCatching { DocumentsContract.deleteDocument(cr, tmp) }; throw e }   // нет места: прежний файл цел
+        try {
+            if (row(cr, tmp)!!.second and Document.FLAG_SUPPORTS_RENAME != 0) {
+                if (there) there = !DocumentsContract.deleteDocument(cr, uri(tree, own!!.id))
+                if (!there && DocumentsContract.renameDocument(cr, tmp, name) != null) return
+            }
+        } catch (e: Exception) { }
+        runCatching { DocumentsContract.deleteDocument(cr, tmp) }
+        put(if (there) uri(tree, own!!.id) else create(name))
+    }
+
+    private class Doc(val id: String, val name: String, val time: Long, val size: Long)
+    /** [partial]: провайдер еще дочитывает список. */
+    private class Docs(val docs: List<Doc>, val partial: Boolean)
+
+    private fun list(cr: ContentResolver, tree: Uri): Docs = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+        arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE), null, null, null)?.use { c ->
+        // порядок и набор колонок провайдер может дать и свой
+        val at = listOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE).map(c::getColumnIndex)
+        val l = ArrayList<Doc>()
+        while (c.moveToNext()) l += Doc(c.getString(at[0]), c.getString(at[1]).orEmpty(), if (at[2] < 0) 0 else c.getLong(at[2]), if (at[3] < 0) -1 else c.getLong(at[3]))
+        Docs(l, c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true)
+    } ?: throw IOException("папка не ответила")
+    /** Имя и флаги документа. */
+    private fun row(cr: ContentResolver, uri: Uri): Pair<String, Int>? = cr.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_FLAGS), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)) to c.getInt(c.getColumnIndexOrThrow(Document.COLUMN_FLAGS)) else null }
+    private fun uri(tree: Uri, id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+
+    private const val TMP = ".tmp"
+    private val NAME = Regex("ruvoice-[0-9a-f]{8}\\.json")
+    private fun file(s: Setup) = "ruvoice-${s.id}.json"
+    @VisibleForTesting internal fun foreign(name: String, own: String) = name != own && NAME.matches(name)
+
+    /** Путь папки и названия книг в журнал не идут. */
+    private fun lost(what: String, e: Exception): Int { Log.w(SileroModels.TAG, "общая папка, $what: ${e.javaClass.simpleName}"); return R.string.places_folder_lost }
+
+    // --- настройка ---
+
+    private const val RIGHTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    /** Папку могли добавить и в библиотеку: право читать ее тогда остается. */
+    private fun release(app: Context, tree: String) {
+        if (tree.isEmpty()) return
+        try { app.contentResolver.releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) { }
+        Library.giveBack(app, Uri.parse(tree))
+    }
+
+    /** noBackupFilesDir: на новый телефон имя этого не переезжает, иначе оба писали бы в один файл. */
+    private fun disk(ctx: Context) = fileForTest ?: File(ctx.noBackupFilesDir, "places-folder.json")
+    private fun setup(ctx: Context): Setup = if (fileForTest == null && PlayerService.storeFileForTest != null) Setup("", "", "", "")   // книги тестов в настоящую папку не попадут
+        else setup ?: synchronized(this) { setup ?: read(disk(ctx)).also { setup = it } }
+    private fun read(f: File): Setup = try { JSONObject(f.readText()).run { Setup(getString("id"), getString("tree"), getString("name"), optString("sent")) } }
+        catch (e: Exception) { Setup(UUID.randomUUID().toString().take(8), "", "", "") }
+    private fun save(ctx: Context, s: Setup) {
+        val f = disk(ctx); val tmp = File(f.path + ".tmp")
+        tmp.writeText(JSONObject().put("id", s.id).put("tree", s.tree).put("name", s.name).put("sent", s.sent).toString())
+        if (!tmp.renameTo(f)) throw IOException("rename")
+        setup = s
+    }
+
+    private var fileForTest: File? = null
+    private var everyForTest: Long? = null
+    /** Будто процесс новый, а настройка в [file]; null - настоящая. [every] - вместо трех минут. Ждет, пока кончится прежняя работа. */
+    @VisibleForTesting fun resetForTest(file: File?, every: Long? = null) {
+        synchronized(this) { next?.cancel(false); next = null }
+        io.submit { fileForTest = file; everyForTest = every; setup = null; sentAt = null; seen.clear(); unread = null; unwritten = null }.get()
+    }
+}
