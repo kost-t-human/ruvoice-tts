@@ -27,7 +27,6 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
@@ -40,6 +39,7 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.util.Date
@@ -138,7 +138,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun pick() = choose { picker.launch(arrayOf("*/*")) }
     private fun choose(start: () -> Unit) { try { start() } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) } }
-    private fun snack(text: String) = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+    private fun snack(text: String) { snack(findViewById(R.id.root), text) }
 
     // --- файл мест и закладок для другого телефона ---
 
@@ -182,7 +182,7 @@ class BooksActivity : AppCompatActivity() {
         val text = clip?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).text }.joinToString("\n") }.orEmpty()
         when (OwnText.prepare(text)) {
             null -> linkOnly()
-            "" -> Snackbar.make(findViewById(R.id.root), R.string.books_no_text, Snackbar.LENGTH_LONG).show()
+            "" -> snack(getString(R.string.books_no_text))
             else -> ReaderActivity.paste(this, text)
         }
     }

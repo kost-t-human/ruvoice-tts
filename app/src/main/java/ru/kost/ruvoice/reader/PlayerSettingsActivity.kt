@@ -42,7 +42,6 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
@@ -65,6 +64,7 @@ import ru.kost.ruvoice.player.MotionListener
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import kotlin.math.roundToInt
@@ -267,9 +267,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    // Material держит плашку слабой ссылкой: пока прежняя уезжает, следующую мог убрать сборщик мусора, и сообщение пропадало
-    private var bar: Snackbar? = null
-    private fun snack(text: String) { bar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).also { it.show() } }
+    private fun snack(text: String) { snack(findViewById(R.id.root), text) }
 
     // --- чтение вслух ---
 

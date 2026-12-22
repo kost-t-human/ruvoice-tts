@@ -33,7 +33,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -319,15 +318,17 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val removed = removeLine(lineIndex)
         persist(); moved(root, name, removed, away = true); refresh()
         // якорь на FAB: иначе снекбар ложится под «+», и тап по «Отменить» открывает диалог
-        Snackbar.make(recycler, when (name) { Dicts.SYSTEM -> R.string.system_disabled; Dicts.REMOVED -> R.string.system_restored; else -> R.string.deleted },
-            6000) // LENGTH_LONG (2,75 с) не хватает, чтобы дотянуться до «Отменить»
-            .setAnchorView(requireView().findViewById<View>(R.id.add))
-            .setAction(R.string.undo) {
+        snack(recycler, getString(when (name) { Dicts.SYSTEM -> R.string.system_disabled; Dicts.REMOVED -> R.string.system_restored; else -> R.string.deleted }),
+            6000) { // LENGTH_LONG (2,75 с) не хватает, чтобы дотянуться до «Отменить»
+            setAnchorView(requireView().findViewById<View>(R.id.add))
+            setAction(R.string.undo) {
                 // за 6 с могли открыть другой список — возвращаем строку туда, откуда убрали
                 if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
                 insertLine(lineIndex.coerceAtMost(lines.size), removed)
                 persist(); moved(root, name, removed, away = false); refresh()
-            }.patient().show()
+            }
+            patient()
+        }
     }
 
     /** Вторая половина переноса между системным и удалёнными: [away] — строку [line] только что убрали
@@ -355,7 +356,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
 
     private fun snack(text: String) {
         val v = view ?: return
-        Snackbar.make(v, text, Snackbar.LENGTH_LONG).setAnchorView(v.findViewById<View>(R.id.add)).show()
+        snack(v, text) { setAnchorView(v.findViewById<View>(R.id.add)) }
     }
 
     /** Прогрев кэша словарей в фоне; индикатор показывается, только если не уложились в 150 мс. */

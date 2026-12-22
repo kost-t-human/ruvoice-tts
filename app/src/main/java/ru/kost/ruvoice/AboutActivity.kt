@@ -12,7 +12,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.DynamicColors
-import com.google.android.material.snackbar.Snackbar
 
 /** «О программе» из меню ⋮: группа в Telegram, кнопка поддержки, версия, исходники и лицензии. */
 class AboutActivity : AppCompatActivity() {
@@ -34,7 +33,7 @@ class AboutActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             } catch (e: ActivityNotFoundException) {
-                Snackbar.make(root, R.string.browser_missing, Snackbar.LENGTH_LONG).show()
+                snack(root, getString(R.string.browser_missing))
             }
         }
         findViewById<View>(R.id.support).setOnClickListener { open(SUPPORT_URL) }

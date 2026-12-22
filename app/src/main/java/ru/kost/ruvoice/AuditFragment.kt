@@ -39,7 +39,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
 
@@ -63,7 +62,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             out == null -> src?.let { releaseRead(it) }
             src == null -> {
                 runCatching { DocumentsContract.deleteDocument(requireContext().contentResolver, out) }
-                view?.let { Snackbar.make(it, R.string.accent_book_lost, Snackbar.LENGTH_LONG).show() }
+                view?.let { snack(it, getString(R.string.accent_book_lost)) }
             }
             else -> accentBook(src, out)
         }
@@ -109,8 +108,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 .setPositiveButton(R.string.audit_clear) { _, _ ->
                     val before = prefs.audit.text(kind)
                     prefs.audit.clear(kind, hidden); refresh()
-                    Snackbar.make(requireView(), R.string.audit_cleared, 6000)
-                        .setAction(R.string.undo) { prefs.audit.load(kind, before); refresh() }.patient().show()
+                    snack(requireView(), getString(R.string.audit_cleared), 6000) { setAction(R.string.undo) { prefs.audit.load(kind, before); refresh() }.patient() }
                 }
                 .setNegativeButton(R.string.cancel, null).show()
         }
@@ -125,7 +123,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             bodyDialog(R.string.audit_scan, getString(R.string.audit_scan_help), emptyList(),
                 R.string.cancel to {}, R.string.audit_scan_pick to {
                     // имена ищутся по русским словарям и морфологии: голосу другого языка собирать нечем
-                    if (voiceLang(requireContext()) != "ru") Snackbar.make(requireView(), R.string.audit_scan_not_ru, Snackbar.LENGTH_LONG).show()
+                    if (voiceLang(requireContext()) != "ru") snack(requireView(), getString(R.string.audit_scan_not_ru))
                     else scanLauncher.launch(arrayOf("*/*"))
                 },
                 extra = Triple(R.string.accent_book_caption, R.string.accent_book_go) { accentDialog() })
@@ -208,7 +206,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             } catch (e: Exception) { res.errorText(e) } finally { audit.flush(); models.releaseIfIdle() }
             activity?.runOnUiThread {
                 dialog.dismiss()
-                if (view != null) { refresh(); Snackbar.make(requireView(), result, Snackbar.LENGTH_LONG).show() }
+                if (view != null) { refresh(); snack(requireView(), result) }
             }
         }.start()
     }
@@ -345,7 +343,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             activity?.runOnUiThread {
                 activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 dialog.dismiss()
-                if (view != null) Snackbar.make(requireView(), result, Snackbar.LENGTH_LONG).show()
+                if (view != null) snack(requireView(), result)
             }
         }.start()
     }
@@ -452,11 +450,12 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 val dictBefore = Dicts.appendLine(ctx.filesDir, dict, name, line)
                 prefs.audit.remove(kind, e.word); refresh()
                 val shown = if (replace) line.substringAfter(" = ") else DictLines.accentDisplay(line.substringAfter(' '))
-                Snackbar.make(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000)
-                    .setAction(R.string.undo) {
+                snack(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000) {
+                    setAction(R.string.undo) {
                         if (dictBefore == null) f.delete() else f.writeText(dictBefore)
                         prefs.audit.load(kind, auditBefore); refresh()
-                    }.patient().show()
+                    }.patient()
+                }
             }
             .setNegativeButton(R.string.cancel, null).show()
         // пустая замена или ни одной гласной — «Сохранить» неактивна: иначе окно молча закрывалось без записи,

@@ -25,7 +25,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.snackbar.Snackbar
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.asHeading
 import ru.kost.ruvoice.clickLabel
@@ -35,6 +34,7 @@ import ru.kost.ruvoice.library.LibPlace
 import ru.kost.ruvoice.library.LibRow
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.snack
 import java.util.concurrent.Executor
 
 /** Вкладка "Библиотека" списка книг. Строки готовит [io]: на тысячах книг это не для главного потока. [pick] открывает системное
@@ -111,7 +111,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         }) { say(a.getString(R.string.library_no_right)) }
         fill()
     }
-    private fun say(text: String) = Snackbar.make(root, text, Snackbar.LENGTH_LONG).show()
+    private fun say(text: String) = snack(root, text)
 
     override fun onIndex() { if (Library.loaded) count(Library.index.books.size); if (visible) fill() }
 

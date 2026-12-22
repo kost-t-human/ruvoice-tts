@@ -10,4 +10,6 @@
     <item name="reader_read_here" type="id" />
     <!-- Кнопка "Дополнительно" в настройках плеера. -->
     <item name="more_settings" type="id" />
+    <!-- Последняя плашка внизу экрана, тег корня окна (Snack.kt). -->
+    <item name="snack" type="id" />
 </resources>

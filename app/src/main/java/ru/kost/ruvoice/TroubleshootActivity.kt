@@ -17,7 +17,6 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
-import com.google.android.material.snackbar.Snackbar
 
 /** «Решение проблем» из меню ⋮: список типичных проблем не на нашей стороне и что с ними делать. */
 class TroubleshootActivity : AppCompatActivity() {
@@ -52,7 +51,7 @@ class TroubleshootActivity : AppCompatActivity() {
         if (journal.isEmpty()) sb.append("\n(пусто: движок в этом процессе ещё не читал)")
         for (l in journal) sb.append("\n").append(l)
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("RuVoice", sb))
-        Snackbar.make(anchor, R.string.ts_crash_copied, Snackbar.LENGTH_LONG).show()
+        snack(anchor, getString(R.string.ts_crash_copied))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
