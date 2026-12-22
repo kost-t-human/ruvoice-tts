@@ -375,6 +375,28 @@ class ReaderActivityTest : BookScreen() {
         main { tabs.selectTab(tabs.getTabAt(1)); assertNull(a.toc!!.focusing) }
     }
 
+    /** Верх окна и вкладки на одном месте: и с длинным списком глав, и с пустыми закладками. */
+    @Test fun contentsKeepPlace() {
+        val many = file("many.fb2", fb2("Старый мост", List(30) { paras(1, seed = it) }))
+        for (land in listOf(false, true)) {
+            ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
+            reader(many) {
+                waitFor("поворот") { runCatching { main { a.resources.configuration.run { screenWidthDp > screenHeightDp } } }.getOrNull() == land && page != null }
+                press(R.id.contents); waitFor("закладки") { main { a.toc!!.entry } != null }; Thread.sleep(800)
+                val d = a.toc!!.dialog; val tabs = d.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!!
+                fun at() = main { listOf(d.window!!.decorView, tabs).map { v -> IntArray(2).also(v::getLocationOnScreen)[1] } }
+                val was = at(); val list = main { d.findViewById<View>(R.id.lines)!!.height }
+                for (i in listOf(1, 2, 0)) {
+                    main { tabs.selectTab(tabs.getTabAt(i)) }; Thread.sleep(400)
+                    assertEquals("$land вкладка $i", was, at())
+                    assertTrue("закрыть", main { d.getButton(-2).run { android.graphics.Rect().let { getGlobalVisibleRect(it) && it.height() == height } } })
+                }
+                assertEquals("список глав", list, main { d.findViewById<View>(R.id.lines)!!.height })
+                main { a.closeWindows() }
+            }
+        }
+    }
+
     /** Оглавление закрыли и открыли снова: о закрытии прежнего узнают позже, новое остается на связи. */
     @Test fun closedContentsLeavesNewOne() = reader {
         val (old, new) = main { v<View>(R.id.contents).performClick(); val t = a.toc!!; a.closeWindows(); v<View>(R.id.contents).performClick(); t to a.toc!! }
@@ -807,11 +829,12 @@ class ReaderActivityTest : BookScreen() {
         store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
         reader(Uri.parse(e.uri)) {
             assertTrue(shown(R.id.asleep)); assertEquals(str(R.string.player_play), said(R.id.play))
-            tap(0.95f)
+            val was = page
+            tap(0.95f); waitFor("следующая глава сверстана") { page != was }   // место сна у конца главы
             val p = page!!
             assertEquals(str(R.string.reader_from_page), said(R.id.play)); assertFalse(shown(R.id.asleep))
             press(R.id.toVoice); assertTrue(shown(R.id.asleep))
-            tap(0.95f); tap(0.5f); playing()
+            tap(0.95f); waitFor("та же страница") { page == p }; tap(0.5f); playing()
             assertTrue("не с этой страницы: ${now.offset}, $p", now.offset in p.startOffset until p.endOffset)
         }
     }

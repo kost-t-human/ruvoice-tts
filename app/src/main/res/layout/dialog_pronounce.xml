@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Как читать слово из книги (reader/PronounceDialog). Кнопка "Прослушать" сразу под выбором: остальное можно не смотреть. -->
+<!-- Как читать слово или фразу из книги (reader/PronounceDialog). Слова фразы и соседи по бокам ставит код в phrase, ряды гласных - в stresses. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
     <LinearLayout
@@ -9,31 +10,85 @@
         android:paddingTop="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <TextView
-            android:id="@+id/inDict"
-            android:visibility="gone"
-            android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-        <TextView
-            android:id="@+id/chipsLabel"
-            style="@style/SectionHint"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="0dp"
-            android:text="@string/stress_vowel" />
         <com.google.android.material.chip.ChipGroup
-            android:id="@+id/chips"
-            xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:id="@+id/phrase"
+            app:chipSpacingHorizontal="8dp"
+            app:chipSpacingVertical="0dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <Button
+                android:id="@+id/addBefore"
+                style="@style/PhraseWord"
+                app:icon="@drawable/ic_add" />
+            <Button
+                android:id="@+id/addAfter"
+                style="@style/PhraseWord"
+                app:icon="@drawable/ic_add" />
+        </com.google.android.material.chip.ChipGroup>
+        <!-- не влезает в строку - код ставит кнопки столбиком -->
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/mode"
             app:singleSelection="true"
             app:selectionRequired="true"
+            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
+            <Button
+                android:id="@+id/modeStress"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="4dp"
+                android:text="@string/audit_mode_stress"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content" />
+            <Button
+                android:id="@+id/modeReplace"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="4dp"
+                android:text="@string/audit_mode_replace"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content" />
+            <Button
+                android:id="@+id/modeSkip"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="4dp"
+                android:text="@string/pron_skip"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+        <LinearLayout
+            android:id="@+id/stressBox"
+            android:orientation="vertical"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                style="@style/SectionHint"
+                android:layout_marginBottom="0dp"
+                android:text="@string/stress_vowel" />
+            <LinearLayout
+                android:id="@+id/stresses"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:id="@+id/inDict"
+                android:visibility="gone"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/readAsBox"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            xmlns:app="http://schemas.android.com/apk/res-auto"
             android:hint="@string/pron_read_as"
             app:helperText="@string/audit_replace_helper"
-            android:layout_marginTop="12dp"
+            app:endIconMode="custom"
+            app:endIconDrawable="@drawable/ic_play"
+            app:endIconContentDescription="@string/preview"
+            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <com.google.android.material.textfield.TextInputEditText
@@ -42,18 +97,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </com.google.android.material.textfield.TextInputLayout>
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:id="@+id/skip"
-            android:minHeight="48dp"
-            android:text="@string/pron_skip"
-            android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/listen"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:minHeight="56dp"
-            android:text="@string/preview"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:text="@string/pron_listen"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
         <TextView
@@ -74,12 +122,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
             <com.google.android.material.radiobutton.MaterialRadioButton
-                android:id="@+id/scopePair"
-                android:minHeight="48dp"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <com.google.android.material.radiobutton.MaterialRadioButton
                 android:id="@+id/scopeAll"
                 android:minHeight="48dp"
                 android:text="@string/pron_all"
@@ -87,6 +129,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </RadioGroup>
+        <TextView
+            android:id="@+id/twoWays"
+            android:visibility="gone"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/pron_two_ways"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/warn"
             android:visibility="gone"

@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
-import android.content.Context
+import android.app.Activity
+import android.graphics.Rect
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -8,19 +9,31 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
-import android.widget.RadioButton
+import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.doOnLayout
+import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doAfterTextChanged
-import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
@@ -30,6 +43,9 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.dictLabel
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -42,59 +58,200 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
-/** Как читать слово: ударение чипом, своими словами или не читать вовсе; где это действует. "Прослушать" читает предложение
- * с этим словом и дальше до конца абзаца тем же путем, что книгу, ничего не записывая. [edits] - правки этой книги с диска,
- * [pause] - остановить чтение книги, [save] - записать: как читать и где. */
-class PronounceDialog(private val ctx: Context, private val doc: BookDoc, private val p: Pronounce, private val edits: () -> List<ParaEdit>,
-                      private val pause: () -> Unit, private val save: (Pronounce.Scope, String) -> Unit) {
-    private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null)
-    private val chips: ChipGroup = view.findViewById(R.id.chips)
+/** Как читать слово или фразу: ударение, замена или не читать; где это действует. Касание гласной и кнопка в поле замены
+ * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
+ * книгу, ничего не записывая. [known] - правки этой книги. [pause] - остановить книгу перед первым звуком, true - она
+ * читала; закроют окно - [resume]. [save] - записать фразу: как читать и где; продолжить книгу после записи - дело того, кто
+ * пишет ([goOn]). */
+class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, private val known: List<ParaEdit>,
+                      private val pause: () -> Boolean, private val resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String) -> Unit) {
+    private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
+    private val phrase: ChipGroup = view.findViewById(R.id.phrase)
+    private val mode: MaterialButtonToggleGroup = view.findViewById(R.id.mode)
+    private val stresses: LinearLayout = view.findViewById(R.id.stresses)
     private val readAs: TextView = view.findViewById(R.id.readAs)
-    private val skip: MaterialCheckBox = view.findViewById(R.id.skip)
     private val scopes: RadioGroup = view.findViewById(R.id.scopes)
     private val warn: TextView = view.findViewById(R.id.warn)
     private val listen: Button = view.findViewById(R.id.listen)
     private val main = Handler(Looper.getMainLooper())
     private val prefs = Prefs(ctx)
     private val work = Executors.newSingleThreadExecutor()
-    private var known = emptyList<ParaEdit>()
+    /** Слово или фраза; внутри прежней фразы открывается вся она. */
+    private var p = place.over(known)
+    /** Выбранные гласные: место слова в абзаце - место в слове. Слово ушло из фразы и вернулось - выбор тот же. */
+    private val chosen = HashMap<Int, Int>()
+    /** Слова из словаря омографов, что встретились в окне. */
+    private val homographs = HashSet<String>()
     /** Включенные списки: чье правило здесь сильнее. null - еще читаются или не прочитались. */
-    private var rules: PronounceCheck? = null
+    private var rules: ((Pronounce) -> PronounceCheck)? = null
     /** Включен ли "Основной", куда пойдет строка. */
     private var mainOff = emptySet<Dicts.Kind>()
     /** Человек уже выбрал сам: подсказка словаря его выбор не трогает. */
     private var touched = false
     /** Номер последнего изменения: ответ проверки на прежнее опоздал. */
     private var turn = 0
+    /** Номер последней просьбы о звуке: предложение, которое еще сверяется со списками, более новую не перебивает. */
+    private var asks = 0
     @VisibleForTesting internal var preview: SpeechLoop? = null; private set
+    /** [preview] читает предложение, а не само слово. */
+    private var sentence = false
+    /** Книга стоит из-за нас. */
+    private var held = false
+    /** Продолжать ее нельзя: звук забрали (звонок) или ушли с экрана. */
+    private var gone = false
+    /** Нажали "Сохранить": книга продолжит после записи. */
+    private var saving = false
     val dialog: AlertDialog
 
     init {
-        val vowels = DictLines.vowelPositions(p.word)
-        for (pos in vowels) (LayoutInflater.from(ctx).inflate(R.layout.item_chip, chips, false) as Chip).let {
-            it.id = View.generateViewId(); it.showStress(p.word, pos); it.tag = pos
-            chips.addView(it)
+        dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
+            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it) } }.setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { silence(); if (focused) abandonFocus(); work.shutdown(); if (!saving) goOn() }.showOnTop()
+        view.setOnScrollChangeListener { _, _, y, _, _ -> if (y == 0) view.getChildAt(0).minimumHeight = 0 }
+        for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
+        val modes = mode.children.map { it as Button }.toList()
+        mode.doOnLayout { if (modes.any { b -> b.paint.measureText(b.text.toString()) + b.paddingLeft + b.paddingRight > mode.width / modes.size }) mode.post { inColumn(modes) } }
+        readAs.text = p.word
+        remember(p); rebuild()
+        val before = p.here(known).firstOrNull()?.replacement
+        show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
+        mode.addOnButtonCheckedListener { _, _, on -> if (on) { hold(); picked() } }
+        readAs.doAfterTextChanged { picked() }
+        view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
+        scopes.setOnCheckedChangeListener { _, _ ->
+            unasked(); changed()
+            // на низком экране совет появился бы за краем
+            view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
-        if (vowels.isEmpty()) for (id in listOf(R.id.chipsLabel, R.id.chips)) view.findViewById<View>(id).visibility = View.GONE
-        view.findViewById<RadioButton>(R.id.scopePair).run { if (p.pair == null) visibility = View.GONE else text = ctx.getString(R.string.pron_pair, p.pair) }
-        dialog = MaterialAlertDialogBuilder(ctx).setTitle(ctx.getString(R.string.pron_title, p.word)).setView(view)
-            .setPositiveButton(R.string.save) { _, _ -> say()?.let { save(scope(), it) } }.setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { stop(); work.shutdown() }.show()
-        // свое написание с "ё": она и ударная, если слово не составное
-        check(p.word.lowercase().let { w -> w.indexOf('ё').takeIf { it >= 0 && '-' !in w } } ?: vowels.singleOrNull())
-        // действует последнее, что сделал человек, и это видно: чип стирает поле, буквы в поле снимают чип
-        chips.setOnCheckedStateChangeListener { _, ids -> if (ids.isNotEmpty()) readAs.text = ""; touched = true; changed() }
-        readAs.doAfterTextChanged { if (!it.isNullOrBlank()) chips.clearCheck(); touched = true; changed() }
-        skip.setOnCheckedChangeListener { _, on -> readAs.isEnabled = !on; for (c in chipViews()) c.isEnabled = !on; touched = true; changed() }
-        scopes.setOnCheckedChangeListener { _, _ -> changed() }
-        listen.setOnClickListener { if (preview == null) play() else stop() }
+        listen.setOnClickListener { if (preview != null && sentence) stop() else playSentence() }
         changed()
-        work.execute {
-            // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
-            val e = runCatching(edits).getOrDefault(emptyList())
-            val v = hint { variants(e) }.orEmpty(); val r = hint { load(e) }
-            main.post { if (dialog.isShowing) { known = e; if (r != null) { rules = r.first; mainOff = r.second }; suggest(p.here(e).firstOrNull()?.replacement, v); changed() } }
+        // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
+        work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
+        look(p, first = before == null && p.parts.size == 1)
+        // первое касание должно звучать сразу: списки замен разбираются секунды (своим потоком: подсказки их не ждут), а модель
+        // могла выгрузиться по простою
+        Thread { hint { prefs.replacements(lang()) } }.start()
+        loop(one(p.word), emptyList()) {}.preload()
+    }
+
+    private fun inColumn(modes: List<Button>) {
+        mode.orientation = LinearLayout.VERTICAL
+        for (b in modes) { b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); (b as MaterialButton).run { insetTop = 0; insetBottom = 0 }; b.minimumHeight = dp(48) }
+    }
+    private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
+
+    // --- фраза ---
+
+    private fun add(after: Boolean): MaterialButton = view.findViewById(if (after) R.id.addAfter else R.id.addBefore)
+
+    private fun grow(after: Boolean) {
+        val n = p.next(after, known) ?: return
+        val text = p.grow(readAs.text.toString(), n, n.said(known), after)
+        p += n
+        remember(n); look(n)
+        moved(text, after)
+    }
+    private fun shrink(after: Boolean) {
+        val q = p.without(after) ?: return
+        val text = p.shrink(readAs.text.toString(), after, known)
+        p = q
+        moved(text, after)
+    }
+    /** Фраза сменилась с этой стороны: фокус остается там же, на соседе, а если его больше нет - на крайнем слове. */
+    private fun moved(text: String, after: Boolean) {
+        val old = phrase.focusedChild; val spoken = phrase.children.any { it.isAccessibilityFocused }
+        readAs.text = text
+        rebuild(); picked()
+        phrase.announceForAccessibility(p.word)
+        val to = add(after).takeIf { it.visibility == View.VISIBLE } ?: phrase.getChildAt(if (after) phrase.childCount - 2 else 1)
+        if (old != null) to.requestFocus()
+        if (spoken) to.post { to.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+    }
+
+    /** Слова фразы, соседи и ряды гласных. */
+    private fun rebuild() {
+        phrase.removeViews(1, phrase.childCount - 2)
+        neighbours()
+        for ((i, w) in p.parts.withIndex()) {
+            val edge = p.parts.size > 1 && (i == 0 || i == p.parts.lastIndex)
+            val v = if (edge) (LayoutInflater.from(ctx).inflate(R.layout.item_phrase_word, phrase, false) as Button).apply {
+                contentDescription = ctx.getString(R.string.pron_drop, w); setOnClickListener { shrink(after = i > 0) }
+            } else TextView(ctx).apply { TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL }
+            v.text = w
+            phrase.addView(v, i + 1)
         }
+        stresses.removeAllViews()
+        for (i in rows()) {
+            val at = p.starts[i]; val w = p.parts[i]
+            val row = ChipGroup(ctx).apply { isSingleSelection = true; isSelectionRequired = true; tag = at }
+            for (pos in DictLines.vowelPositions(w)) (LayoutInflater.from(ctx).inflate(R.layout.item_chip, row, false) as Chip).let { c ->
+                c.id = View.generateViewId(); c.showStress(w, pos); c.tag = pos
+                row.addView(c)
+                if (pos == vowel(i)) c.isChecked = true
+                c.setOnClickListener { chosen[at] = pos; picked(); say()?.let(::sound) }
+            }
+            stresses.addView(row)
+        }
+        val vowels = stresses.childCount > 0
+        view.findViewById<View>(R.id.modeStress).isEnabled = vowels
+        if (!vowels && mode.checkedButtonId == R.id.modeStress) check(R.id.modeReplace)
+    }
+    private fun neighbours() {
+        for (after in listOf(false, true)) add(after).run {
+            val n = p.next(after, known)
+            visibility = if (n == null) View.GONE else View.VISIBLE
+            text = n?.word; contentDescription = n?.let { ctx.getString(R.string.pron_add, it.word) }
+        }
+    }
+    /** Слова, у которых есть что выбирать; одни односложные - все, где есть гласная. */
+    private fun rows(): List<Int> {
+        val n = p.parts.map { DictLines.vowelPositions(it).size }
+        return n.indices.filter { n[it] > 1 }.ifEmpty { n.indices.filter { n[it] == 1 } }
+    }
+    /** Ударение слова [i]: выбранное, а без выбора и прежней правки "ё" (если слово не составное) или единственная гласная. */
+    private fun vowel(i: Int): Int? = chosen[p.starts[i]] ?: p.parts[i].takeIf { p.read(known)[i] == null }?.let { w -> w.lowercase().indexOf('ё').takeIf { it >= 0 && '-' !in w } ?: DictLines.vowelPositions(w).singleOrNull() }
+
+    private fun check(id: Int) { mode.check(if (id == R.id.modeStress && stresses.childCount == 0) R.id.modeReplace else id) }
+
+    // --- что уже действует ---
+
+    /** Прежние ударения слов [q] отметить чипами. */
+    private fun remember(q: Pronounce) {
+        val read = q.read(known)
+        for (i in q.parts.indices) read[i]?.let { Pronounce.vowel(it, q.parts[i]) }?.let { if (q.starts[i] !in chosen) chosen[q.starts[i]] = it }
+    }
+
+    /** Открыть на чтении [said]: ударением, заменой или "не читать". */
+    private fun show(said: String, stress: Boolean) {
+        if (said.isNotEmpty() && !stress) readAs.text = said
+        check(if (said.isEmpty()) R.id.modeSkip else if (stress) R.id.modeStress else R.id.modeReplace)
+        touched = false
+    }
+
+    /** Что о словах [q] знают словари: ударение отмечается, если его не выбирали. У добавленного слова - только единственное
+     * известное: за человека омограф не решать. [first] - слово, с которым открыли окно: действует первое чтение, оно может
+     * быть и заменой. */
+    private fun look(q: Pronounce, first: Boolean = false) = work.execute {
+        val found = hint { q.parts.map(::variants) } ?: return@execute
+        main.post {
+            if (!dialog.isShowing) return@post
+            for ((i, w) in q.parts.withIndex()) {
+                val (v, homo) = found[i]
+                if (homo) homographs += w.lowercase()
+                val one = if (first) v.firstOrNull() else v.singleOrNull()
+                val pos = one?.let { Pronounce.vowel(it, w) }
+                if (pos != null && q.starts[i] !in chosen && q.read(known)[i] == null) chosen[q.starts[i]] = pos
+                if (first && one != null && pos == null && !touched) show(one, false)
+            }
+            // чтения, которых чипами не показать: "все" и "всё"
+            val other = found.singleOrNull()?.first.orEmpty().filter { Pronounce.vowel(it, q.word) == null }
+            view.findViewById<TextView>(R.id.inDict).run { if (tag == null && other.isNotEmpty()) { tag = q.word; text = ctx.getString(R.string.pron_in_dict, other.joinToString(", ", transform = DictLines::accentDisplay)) } }
+            mark(); changed()
+        }
+    }
+    /** Отметить в готовых рядах то, что узнали: сами ряды прежние, фокус чтеца на месте. */
+    private fun mark() {
+        for (i in rows()) stresses.children.firstOrNull { it.tag == p.starts[i] }?.let { row -> (row as ChipGroup).children.firstOrNull { it.tag == vowel(i) }?.let { (it as Chip).isChecked = true } }
     }
 
     private fun <T> hint(f: () -> T): T? = try { f() } catch (e: IOException) { Log.w("RuVoice", "подсказка произношения", e); null }
@@ -102,70 +259,89 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     private fun lang() = Speaker.lang(PlayerPrefs(ctx).voice.ifEmpty { Voices.currentName(ctx).orEmpty() }, Voices.packs(ctx))
 
     /** Списки голоса книги по порядку чтения. "Основного" еще нет - его место все равно известно, строка его заведет. */
-    private fun load(e: List<ParaEdit>): Pair<PronounceCheck, Set<Dicts.Kind>> {
+    private fun load(): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
         val lang = lang()
         val off = Dicts.Kind.values().filterTo(HashSet()) { Dicts.MAIN in prefs.off(it) }
         fun files(k: Dicts.Kind) = (prefs.langDictFiles(k, lang) + Dicts.file(ctx.filesDir, k, Dicts.MAIN)).distinct()
             .sortedWith(compareBy<File> { !Dicts.isSystem(Dicts.name(it)) }.thenBy(Dicts.COLLATOR) { Dicts.name(it) })
         fun read(l: List<File>) = l.map { Dicts.name(it) to if (it.exists()) it.readLines() else emptyList() }
         val replace = prefs.langDictFiles(Dicts.Kind.REPLACE, lang); val stress = prefs.langDictFiles(Dicts.Kind.STRESS, lang)
-        return PronounceCheck(p, doc, e, DictCache.userWords(replace, stress), read(files(Dicts.Kind.REPLACE)),
-            read(files(Dicts.Kind.STRESS).dropWhile { Dicts.name(it) != Dicts.MAIN }.drop(1))) to off
+        val words = DictCache.userWords(replace, stress); val r = read(files(Dicts.Kind.REPLACE))
+        val st = read(files(Dicts.Kind.STRESS).dropWhile { Dicts.name(it) != Dicts.MAIN }.drop(1))
+        var last: Pair<Pronounce, PronounceCheck>? = null   // зовут только с потока work
+        return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, known, words, r, st).also { last = q to it } } to off
     }
 
-    private fun chipViews() = (0 until chips.childCount).map { chips.getChildAt(it) as Chip }
-    private fun check(pos: Int?) { chipViews().firstOrNull { it.tag == pos }?.isChecked = true }
-    private fun vowel(): Int? = chips.checkedChipId.takeIf { it != View.NO_ID }?.let { chips.findViewById<Chip>(it)?.tag as? Int }
-    private fun scope() = when (scopes.checkedRadioButtonId) { R.id.scopePair -> Pronounce.Scope.PAIR; R.id.scopeAll -> Pronounce.Scope.ALL; else -> Pronounce.Scope.PARA }
+    private fun scope() = if (scopes.checkedRadioButtonId == R.id.scopeAll) Pronounce.Scope.ALL else Pronounce.Scope.PARA
 
-    /** Как читать: "" - не читать, null - еще ничего не выбрано. */
-    private fun say(): String? = when {
-        skip.isChecked -> ""
-        readAs.text.isNotBlank() -> readAs.text.toString().trim().filter { it != '=' && it != '\n' }.ifBlank { null }
-        else -> vowel()?.let(p::stressed)
+    /** Поле замены без того, что сломало бы строку списка; null - пусто. */
+    private fun written() = readAs.text.toString().trim().filter { it != '=' && it != '\n' }.ifBlank { null }
+
+    /** Как читать: "" - не читать, null - еще ничего не выбрано. Слово фразы без выбранного ударения - как читалось. */
+    private fun say(): String? = when (mode.checkedButtonId) {
+        R.id.modeSkip -> ""
+        R.id.modeReplace -> written()
+        else -> if (rows().none { vowel(it) != null }) null
+            else p.read(known).let { r -> p.say(p.parts.indices.map { i -> vowel(i)?.let { p.stressed(it, i) } ?: r[i] ?: p.parts[i] }) }
     }
 
-    /** Чтения слова, которые уже известны: прежняя правка этого места, свои и системный списки, омографы и словарь ударений. */
-    private fun variants(e: List<ParaEdit>): List<String> {
-        val key = p.word.lowercase(); val lang = lang()
+    /** Чтения слова, которые уже известны: свои и системный списки, омографы и словарь ударений. Второе - омограф ли. */
+    private fun variants(word: String): Pair<List<String>, Boolean> {
+        val key = word.lowercase(); val lang = lang()
         val d = if (lang == "ru") SileroModels.shared(ctx).data else null
-        return (listOfNotNull(p.here(e).firstOrNull()?.replacement, prefs.userDict(lang)[key]) +
-            d?.homodict?.get(key).orEmpty() + listOfNotNull(d?.exceptions?.get(key)?.let { x -> val w = if (x[1] < 0) key else key.replaceRange(x[1], x[1] + 1, "ё"); w.substring(0, x[0]) + "+" + w.substring(x[0]) }))
-            .filter { it.isNotEmpty() }.distinct()
+        val homo = d?.homodict?.get(key).orEmpty()
+        return (listOfNotNull(prefs.userDict(lang)[key]) + homo +
+            listOfNotNull(d?.exceptions?.get(key)?.let { x -> val w = if (x[1] < 0) key else key.replaceRange(x[1], x[1] + 1, "ё"); w.substring(0, x[0]) + "+" + w.substring(x[0]) }))
+            .filter { it.isNotEmpty() }.distinct() to homo.isNotEmpty()
     }
 
-    /** [before] - прежняя правка этого места, она же первая в [v]; пустая - "не читать". */
-    private fun suggest(before: String?, v: List<String>) {
-        val shown = view.findViewById<TextView>(R.id.inDict)
-        if (v.isNotEmpty()) { shown.text = ctx.getString(R.string.pron_in_dict, v.joinToString(", ", transform = DictLines::accentDisplay)); shown.visibility = View.VISIBLE }
-        if (touched) return
-        val first = before ?: v.firstOrNull() ?: return
-        if (first.isEmpty()) skip.isChecked = true
-        else if ('+' in first && first.replace("+", "").equals(p.word, true)) check(first.indexOf('+')) else readAs.text = first
-        touched = false
+    /** Предложение, которое еще сверяется со списками, с прежним выбором уже не начнется. */
+    private fun unasked() { if (preview == null) asks++ }
+    /** Человек выбрал сам. */
+    private fun picked() { touched = true; unasked(); changed() }
+
+    /** Меняется раздел прокрученного окна: содержимого должно хватить на ту же прокрутку, и когда уйдет клавиатура, иначе раздел
+     * поменьше утащил бы переключатель из-под пальца. До верха докрутили или переключатель за краем - размер по содержимому:
+     * иначе короткий раздел остался бы пустым. */
+    private fun hold() {
+        val screen = ctx.window.decorView; val bars = ViewCompat.getRootWindowInsets(screen)?.getInsets(WindowInsetsCompat.Type.systemBars())
+        val full = screen.height - (bars?.run { top + bottom } ?: 0) - (dialog.window!!.decorView.height - view.height)
+        view.getChildAt(0).minimumHeight = if (view.scrollY in 1 until mode.bottom) view.scrollY + maxOf(full, view.height) else 0
     }
 
     private fun changed() {
         val s = say(); val at = ++turn
-        listen.isEnabled = s != null || preview != null
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = s != null
+        view.findViewById<View>(R.id.stressBox).visibility = if (mode.checkedButtonId == R.id.modeStress) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.readAsBox).visibility = if (mode.checkedButtonId == R.id.modeReplace) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.inDict).run { visibility = if (tag == p.word) View.VISIBLE else View.GONE }
+        view.findViewById<View>(R.id.twoWays).visibility = if (scope() == Pronounce.Scope.ALL && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE
+        buttons()
         if (s == null || scope() == Pronounce.Scope.PARA) { tell(null); return }
         blocked(s) { if (at == turn) tell(it) }
     }
+    private fun buttons() {
+        val on = preview != null && sentence
+        listen.setText(if (on) R.string.pron_stop else R.string.pron_listen)
+        listen.isEnabled = on || say() != null
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = say() != null
+    }
 
-    private fun tell(text: String?) {
+    /** [why] - почему правка не прозвучит; перед ним - что с записью пропадет. */
+    private fun tell(why: String?) {
+        val lost = p.lost(known)?.let { ctx.getString(R.string.pron_lost, Pronounce(p.para, it.from until it.to).word, DictLines.accentDisplay(it.replacement)) }
+        val text = listOfNotNull(lost, why).joinToString("\n").ifEmpty { null }
         warn.visibility = if (text == null) View.GONE else View.VISIBLE
         if (warn.text.toString() != text.orEmpty()) warn.text = text
     }
 
     /** Почему запись здесь не прозвучит, словами; null - прозвучит или неизвестно. Правил сотни, поэтому не на главном потоке. */
     private fun blocked(say: String, then: (String?) -> Unit) {
-        val r = rules; val scope = scope()
-        if (r == null || scope == Pronounce.Scope.PARA) { then(null); return }
-        val (kind, line) = p.line(scope, say)
+        val r = rules; val q = p
+        if (r == null || scope() == Pronounce.Scope.PARA) { then(null); return }
+        val (kind, line) = q.line(say)
         if (kind in mainOff) { then(ctx.getString(R.string.pron_main_off, ctx.dictLabel(Dicts.MAIN))); return }
         work.execute {
-            val by = r.blocker(kind, line, say)
+            val by = r(q).blocker(kind, line, say)
             main.post { if (dialog.isShowing) then(by?.let { if (it.isEmpty()) ctx.getString(R.string.pron_book_stress) else ctx.getString(R.string.pron_blocked, it) }) }
         }
     }
@@ -173,7 +349,9 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     // --- прослушать ---
 
     private val audio = ctx.getSystemService(AudioManager::class.java)
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) stop() }
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) { if (it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) gone = true; stop() } }
+    /** Фокус у нас: от касания к касанию, а если книга ждет - пока окно открыто, иначе ее место займет чужая музыка. */
+    private var focused = false
     private val focusRequest by lazy {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -187,53 +365,72 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     private fun requestFocus() = !needsFocus || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
         if (old) audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) else audio.requestAudioFocus(focusRequest)
     @Suppress("DEPRECATION")
-    private fun abandonFocus() { if (needsFocus) { if (old) audio.abandonAudioFocus(focusListener) else audio.abandonAudioFocusRequest(focusRequest) } }
+    private fun abandonFocus() { focused = false; if (needsFocus) { if (old) audio.abandonAudioFocus(focusListener) else audio.abandonAudioFocusRequest(focusRequest) } }
 
     /** Читает то же, что прочтет книга после записи: правку, а если здесь сильнее другое правило - без нее, и говорит, какое.
      * ponytail: правка списка звучит подстановкой в этом месте, а не через временный список. */
-    private fun play() {
-        val say = say() ?: return; val at = turn
+    private fun playSentence() {
+        val say = say() ?: return; silence(); val at = asks; val q = p
         listen.isEnabled = false   // пока сверяется со списками
         blocked(say) { by ->
-            if (at != turn) return@blocked   // выбрали другое: кнопку включил changed()
-            listen.isEnabled = true; tell(by); start(known - p.here(known).toSet() + listOfNotNull(p.edit(say).takeIf { by == null }))
+            if (at != asks) return@blocked   // выбрали другое или просили другой звук: кнопку включили там
+            tell(by)
+            start(doc, q.para, q.para.start + q.range.first, q.put(known, listOfNotNull(q.edit(say).takeIf { by == null })), true)
         }
     }
 
-    private fun start(all: List<ParaEdit>) {
-        pause()
-        if (!requestFocus()) { tell(ctx.getString(R.string.reader_trouble_focus)); return }
-        val next = doc.chapters.flatMap { it.paras }.firstOrNull { it.start > p.para.start }?.start ?: -1
+    /** Только [text]: книга из одного абзаца. */
+    private fun sound(text: String) { silence(); one(text).let { start(it, it.chapters[0].paras[0], 0, emptyList(), false) } }
+    private fun one(text: String) = BookDoc("", "", doc.lang, listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)
+
+    /** Чтец окна; [over] - дочитал или не смог, зовется не с главного потока. */
+    private fun loop(book: BookDoc, edits: List<ParaEdit>, over: (Throwable?) -> Unit) = SpeechLoop(ctx, book, PlayerPrefs(ctx), { edits }, object : SpeechListener {
+        override fun onWord(bookStart: Int, bookEnd: Int) {}
+        override fun onSentence(bookStart: Int, bookEnd: Int) {}
+        override fun onProgress(chars: Int, audioMs: Long) {}
+        override fun onEnd() = over(null)
+        override fun onError(e: Throwable) = over(e)
+    }, capacityMs = 10_000)
+
+    private fun start(book: BookDoc, para: Para, at: Int, all: List<ParaEdit>, whole: Boolean) {
+        if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова
+        if (!focused && !requestFocus()) { buttons(); tell(ctx.getString(R.string.reader_trouble_focus)); return }
+        focused = true
         lateinit var l: SpeechLoop
-        fun over(e: Throwable? = null) = main.post { if (preview === l) { stop(); if (e != null) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) } } }
-        l = SpeechLoop(ctx, doc, PlayerPrefs(ctx), { all }, object : SpeechListener {
-            override fun onWord(bookStart: Int, bookEnd: Int) {}
-            override fun onSentence(bookStart: Int, bookEnd: Int) {}
-            override fun onProgress(chars: Int, audioMs: Long) {}
-            override fun onEnd() { over() }
-            override fun onError(e: Throwable) { over(e) }
-        }, capacityMs = 10_000)
-        val at = p.para.start + p.range.first
+        l = loop(book, all) { e -> main.post { if (preview === l) { stop(); if (e != null) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) } } } }
         // читать нечего - чтение ушло бы в следующий абзац
-        if (TtsTexts.build(p.para, l.sentenceStart(at) - p.para.start, doc, false, all, "", "", "").text.none { it.isLetterOrDigit() }) {
-            l.stop(); abandonFocus(); tell(ctx.getString(R.string.pron_silent)); return
+        if (TtsTexts.build(para, l.sentenceStart(at) - para.start, book, false, all, "", "", "").text.none { it.isLetterOrDigit() }) {
+            l.stop(); free(); buttons(); if (whole) tell(ctx.getString(R.string.pron_silent)); return
         }
         if (PlayerService.testMute) l.volume = PlayerService.TEST_GAIN
-        l.stopAt = next
-        preview = l
+        l.stopAt = book.chapters.flatMap { it.paras }.firstOrNull { it.start > para.start }?.start ?: -1
+        preview = l; sentence = whole
         l.play(at)
-        listen.setText(R.string.pron_stop)
+        buttons()
     }
 
-    fun stop() {
-        val l = preview ?: return run { if (dialog.isShowing) changed() }   // еще сверялось со списками: начать уже не даст
-        preview = null
-        l.stop(); abandonFocus()
-        listen.setText(R.string.preview); changed()
-    }
+    /** Звук оборвать, фокус оставить: следующий начнется сразу. */
+    private fun silence() { asks++; preview?.stop(); preview = null }
+    private fun free() { if (focused && (!held || gone)) abandonFocus() }
+    private fun stop() { silence(); free(); if (dialog.isShowing) buttons() }
+
+    /** С экрана ушли: ни окно, ни книга сами больше не зазвучат. */
+    fun leave() { gone = true; stop() }
+
+    /** Книга ждала закрытия окна: читать дальше. */
+    fun goOn() { if (held && !gone) { held = false; resume() } }
 
     companion object {
         /** Проверка ветки Android 6-7: фокус просится по-старому и по-настоящему, звук при этом выключен. */
         @VisibleForTesting internal var testOldFocus = false
+    }
+}
+
+/** Показать окно у верха экрана: что бы в нем ни менялось, верх стоит на месте, растет и сжимается только низ. */
+internal fun MaterialAlertDialogBuilder.showOnTop(): AlertDialog {
+    val gap = (16 * context.resources.displayMetrics.density).toInt()
+    return setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).create().apply {
+        window!!.run { setGravity(Gravity.TOP); setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+        show()
     }
 }

@@ -20,25 +20,56 @@ class PronounceTest {
         assertNull(Pronounce.wordAt("Да  ... нет", 5))
     }
 
+    /** Фраза вокруг слова: [l] соседей слева и [r] справа. */
+    private fun Pronounce.with(l: Int = 0, r: Int = 0, edits: List<ParaEdit> = emptyList()): Pronounce {
+        var p = this
+        repeat(l) { p += p.next(false, edits)!! }; repeat(r) { p += p.next(true, edits)!! }
+        return p
+    }
+
     /** Соседнее слово только через пробел или запятую: дальше уже другое предложение. */
-    @Test fun neighbour() {
-        assertEquals("замок на", at("Старый Замок на горе.", "Замок").pair)
-        assertEquals("замок, что", at("Старый замок,  что на горе.", "замок").pair)
-        assertEquals("старый замок", at("Он видел старый замок. На горе.", "замок").pair)
-        assertNull(at("Гора. Замок. Река.", "Замок").pair)
+    @Test fun neighbours() {
+        assertEquals("Замок на", at("Старый Замок на горе.", "Замок").with(r = 1).word)
+        assertEquals("замок, что", at("Старый замок,  что на горе.", "замок").with(r = 1).word)
+        assertEquals("неразрывный пробел", "в замок", at("Вошел в\u00A0замок.", "замок").with(l = 1).word)
+        val p = at("Он видел старый за\u00ADмок. На горе.", "\u00ADмок")
+        assertNull("точка", p.next(true)); assertEquals("старый", p.next(false)!!.word)
+        val all = p.with(l = 3); assertEquals("Он видел старый замок", all.word); assertNull("начало абзаца", all.next(false))
+        assertEquals("видел старый замок", all.without(false)!!.word); assertEquals("Он видел старый", all.without(true)!!.word)
+        assertNull("последнее не убирается", p.without(true)); assertNull(p.without(false))
+        val alone = at("Гора. Замок. Река.", "Замок"); assertNull(alone.next(true)); assertNull(alone.next(false))
+        val long = at("раз два три четыре пять шесть семь", "два").with(r = 4)
+        assertEquals("шесть слов - предел", 6, long.with(l = 1).parts.size); assertNull(long.with(l = 1).next(true))
+        assertEquals("составное - одно слово", listOf("Кто-то", "снял"), at("Кто-то снял замок", "Кто").with(r = 1).parts)
     }
 
     @Test fun lines() {
-        val p = at("Старый Замок на горе.", "Замок"); val s = p.stressed(3)
-        assertEquals(Dicts.Kind.STRESS to "замок зам+ок", p.line(Pronounce.Scope.ALL, s))
-        assertEquals(Dicts.Kind.REPLACE to "замок на = зам+ок на", p.line(Pronounce.Scope.PAIR, s))
-        assertEquals(Dicts.Kind.REPLACE to "замок = крепость", p.line(Pronounce.Scope.ALL, "крепость"))
-        assertEquals(Dicts.Kind.REPLACE to "замок = ", p.line(Pronounce.Scope.ALL, ""))
-        assertEquals("ё - уже не ударение", Dicts.Kind.REPLACE, at("Все ушли", "Все").line(Pronounce.Scope.ALL, "вс+ё").first)
-        fun read(l: String, t: String) = Replacements.parse(listOf(l)).apply(t)
-        assertEquals("Старый Зам+ок на горе, замок у реки.", read(p.line(Pronounce.Scope.PAIR, s).second, "Старый Замок на горе, замок у реки."))
-        assertEquals("Старый на горе.", read(p.line(Pronounce.Scope.PAIR, "").second, "Старый Замок на горе."))
-        assertEquals("Старый на горе.", read(p.line(Pronounce.Scope.ALL, "").second, "Старый Замок на горе."))
+        val t = "Старый Замок на горе, замок у реки."; val p = at(t, "Замок"); val s = p.stressed(3)
+        assertEquals(Dicts.Kind.STRESS to "замок зам+ок", p.line(s))
+        assertEquals(Dicts.Kind.REPLACE to "замок = крепость", p.line("крепость"))
+        assertEquals(Dicts.Kind.REPLACE to "замок = ", p.line(""))
+        assertEquals("ё - уже не ударение", Dicts.Kind.REPLACE, at("Все ушли", "Все").line("вс+ё").first)
+        val f = p.with(l = 1); val both = f.say(listOf(f.stressed(4, 0), f.stressed(3, 1)))
+        assertEquals("Стар+ый Зам+ок", both); assertEquals(Dicts.Kind.REPLACE to "старый замок = стар+ый зам+ок", f.line(both))
+        fun read(l: String) = Replacements.parse(listOf(l)).apply(t)
+        assertEquals("Стар+ый Зам+ок на горе, замок у реки.", read(f.line(both).second))
+        assertEquals("на горе, замок у реки.", read(f.line("").second))
+        assertEquals("Дворец на горе, замок у реки.", read(f.line("Дворец").second))
+        assertEquals("Старый на горе, у реки.", read(p.line("").second))
+        val c = at("Старый замок, что на горе.", "замок").with(r = 1)
+        assertEquals("Старый зам+ок, что на горе.", Replacements.parse(listOf(c.line(c.say(listOf("зам+ок", "что"))).second)).apply("Старый замок, что на горе."))
+        assertEquals("непрочитанное слово лишних знаков не оставляет", "что", c.say(listOf("", "что")))
+    }
+
+    /** Поле замены растет и убывает вместе с фразой, а написанное человеком остается. */
+    @Test fun fieldFollowsPhrase() {
+        val p = at("Он видел старый замок, что на горе.", "замок"); val l = p.next(false)!!; val r = p.next(true)!!
+        assertEquals("старый замок", p.grow("замок", l, "старый", false)); assertEquals("замок, что", p.grow("замок", r, "что", true))
+        assertEquals("старый крепость", p.grow("крепость ", l, "старый", false).trim())
+        assertEquals("пусто - одно новое слово", "что", p.grow(" ", r, "что", true)); assertEquals("сосед молчит", "замок", p.grow("замок", l, "", false))
+        assertEquals("замок", Pronounce.shrink("старый замок", "старый", false)); assertEquals("замок", Pronounce.shrink("замок, что", "что", true))
+        assertEquals("тронутое не снимается", "древний замок", Pronounce.shrink("древний замок", "старый", false))
+        assertEquals("край другого слова", "староста", Pronounce.shrink("староста", "стар", false)); assertEquals("нечто", Pronounce.shrink("нечто", "что", true))
     }
 
     /** Правка места: соседние целы, прежняя на том же слове заменена, в другом абзаце то же слово читается как было. */
@@ -52,15 +83,75 @@ class PronounceTest {
         assertEquals(2, e.size)
         fun read(p: Para, edits: List<ParaEdit>) = TtsTexts.build(p, 0, doc, false, edits, "", "", "").text
         assertEquals("Зам+ок на горе, зам+ок у реки.", read(a, e)); assertEquals("Замок.", read(b, e))
+        // фраза поверх правки слова в ней: прежняя уходит, соседняя такая же цела, "Отменить" возвращает
+        val before = e; val f = second.with(l = 1, edits = e)
+        assertEquals("горе, замок", f.word); assertEquals(listOf(null, "зам+ок"), f.read(e)); assertEquals(listOf(before[0]), f.here(e))
+        put(f, "горе, крепость"); assertEquals("Зам+ок на горе, крепость у реки.", read(a, e)); assertEquals(2, e.size)
+        // слово внутри прежней фразы открывается вместе с ней; сосед из нее приходит целиком
+        assertEquals("горе, замок", second.over(e).word); assertEquals("чтение фразы на слова не делится", listOf(null, null), second.over(e).read(e))
+        assertEquals("на горе, замок", Pronounce(a, 6..7).with(r = 1, edits = e).word)
+        put(second.over(e), "г+оре, зам+ок"); assertEquals(listOf("г+оре", "зам+ок"), second.over(e).read(e))
+        assertEquals("длинная прежняя фраза не влезла", null, at("а б в г д е ж", "а").let { q -> q.next(true, listOf(ParaEdit(0, 2, 13, "x"))) })
+    }
+
+    /** Слово уже исправленной фразы убрали и вернули, с обеих сторон: фраза та же, а сосед - само слово. */
+    @Test fun dropAndReturn() {
+        val t = "Он видел старый замок на горе."; val p = at(t, "старый").with(r = 1); val e = listOf(p.edit("стар+ый зам+ок"))
+        for (after in listOf(false, true)) {
+            val less = p.without(after)!!; val n = less.next(after, e)!!
+            assertEquals(if (after) "замок" else "старый", n.word); assertEquals(p.range, (less + n).range); assertEquals("старый замок", (less + n).word)
+            assertEquals(listOf(if (after) "зам+ок" else "стар+ый"), n.read(e))
+        }
+        assertEquals("чужая фраза приходит целиком", "старый замок", at(t, "видел").next(true, e)!!.word)
+    }
+
+    /** Чтение, которое на слова не делится, одному слову не приписать; пустое - не читается каждое. */
+    @Test fun wholeReadingIsNotOneWord() {
+        val t = "Он видел старый замок на горе."; val p = at(t, "старый").with(r = 1)
+        val e = listOf(p.edit("крепость")); assertEquals(listOf(null), p.without(false)!!.read(e)); assertEquals(listOf(null, null), p.read(e))
+        assertEquals(listOf(""), p.without(false)!!.read(listOf(p.edit(""))))
+        assertEquals(listOf("крепость"), p.without(false)!!.read(listOf(p.without(false)!!.edit("крепость"))))
+    }
+
+    /** Новая правка задела прежнюю фразу: остаток, который делится на слова, живет дальше, о другом известно до записи. */
+    @Test fun restOfOldPhrase() {
+        val t = "Он видел старый замок на горе."; val old = at(t, "старый").with(l = 1, r = 1); val word = old.without(false)!!.without(false)!!
+        val e = listOf(old.edit("в+идел стар+ый зам+ок")); val other = ParaEdit(500, 0, 2, "x")
+        fun read(l: List<ParaEdit>) = TtsTexts.build(old.para, 0, doc(old.para), false, l, "", "", "").text
+        val after = word.put(e + other, listOf(word.edit("крепость")))
+        assertEquals("Он в+идел стар+ый крепость на горе.", read(after)); assertEquals("одна правка на остаток", 3, after.size); assertTrue(other in after)
+        val mid = old.without(false)!!.without(true)!!   // середина: остатки с обеих сторон
+        assertEquals("Он в+идел древний зам+ок на горе.", read(mid.put(e, listOf(mid.edit("древний")))))
+        assertEquals("список: место свободно", "Он в+идел стар+ый замок на горе.", read(word.put(e, emptyList())))
+        assertNull(word.lost(e)); assertNull("вся фраза - терять нечего", old.lost(listOf(old.edit("крепость"))))
+        val whole = listOf(old.edit("увидел крепость")); assertEquals(whole[0], word.lost(whole)); assertEquals("Он видел старый дом на горе.", read(word.put(whole, listOf(word.edit("дом")))))
+        assertEquals("обычное слово правки не требует", 1, word.put(listOf(old.edit("видел старый зам+ок")), listOf(word.edit("дом"))).size)
+        assertEquals("свой текст: слов в книгах нет", listOf("", ""), word.put(listOf(old.edit("в+идел стар+ый зам+ок").copy(word = "")), listOf(word.edit("дом").copy(word = ""))).map { it.word })
+        // отмена
+        val wide = word.over(e); assertEquals(old.range, wide.range)
+        assertEquals("пропуск остается пропуском", "Он дом на горе.", read(word.put(listOf(old.edit("")), listOf(word.edit("дом")))).replace(Regex(" +"), " "))
+    }
+
+    /** Прежняя правка была ударением, а в поле само слово: убывает и оно. */
+    @Test fun fieldShrinksAfterStress() {
+        val p = at("Он видел старый замок.", "старый").with(r = 1); val e = listOf(p.edit("стар+ый зам+ок"))
+        assertEquals("замок", p.shrink("старый замок", false, e)); assertEquals("зам+ок", p.shrink("стар+ый зам+ок", false, e))
+        assertEquals("старый", p.shrink("старый замок", true, e)); assertEquals("тронутое", "древний замок", p.shrink("древний замок", false, e))
+    }
+
+    @Test fun chipOfReading() {
+        assertEquals(3, Pronounce.vowel("Зам+ок", "замок")); assertEquals(0, Pronounce.vowel("+ёлка", "ёлка"))
+        for (x in listOf("замок", "крепость", "", "т+ёмно-с+иний")) assertNull(x, Pronounce.vowel(x, x.replace("+", "")))
+        assertNull(Pronounce.vowel("вс+ё", "все"))
     }
 
     /** Мягкий перенос и апостроф книги: слово целое, и строка списка его находит. */
     @Test fun softHyphenAndApostrophe() {
         val p = at("Старый за\u00ADмок на горе.", "\u00ADмок"); assertEquals("замок", p.word)
         fun read(p: Pronounce, l: String) = Replacements.parse(listOf(l)).apply(TtsTexts.build(p.para, 0, doc(p.para), false, emptyList(), "", "", "").text)
-        assertEquals("Старый зам+ок на горе.", read(p, p.line(Pronounce.Scope.PAIR, p.stressed(3)).second))
+        assertEquals("Старый зам+ок на горе.", read(p, p.with(r = 1).let { it.line(it.say(listOf(it.stressed(3), "на"))) }.second))
         val d = at("Вошел Д\u2019Артаньян и сел.", "Артаньян"); assertEquals("Д'Артаньян", d.word)
-        val (kind, line) = d.line(Pronounce.Scope.ALL, d.stressed(8))
+        val (kind, line) = d.line(d.stressed(8))
         assertEquals("ударения слово с апострофом не найдут", Dicts.Kind.REPLACE, kind)
         assertEquals("Вошел Д\u2019Артань+ян и сел.", read(d, line))
         assertEquals("Вошел дартаньян и сел.", read(d, "д'артаньян = дартаньян"))
@@ -71,35 +162,33 @@ class PronounceTest {
         val t = "Старый \u00AD замок \u0301 стоял -\u00AD да."
         assertEquals(listOf("Старый", "замок", "стоял", "да"), Pronounce.WORD.findAll(t).map { it.value }.toList())
         assertNull(Pronounce.wordAt(t, 8))
-        val p = at(t, "замок"); assertNull("через ударение без буквы соседа нет", p.pair)
-        assertEquals("замок = ", p.line(Pronounce.Scope.PAIR, "").second)
+        val p = at(t, "замок"); assertNull("через ударение без буквы соседа нет", p.next(true)); assertNull(p.next(false))
         assertNull("строка без ключа ничего не роняет", PronounceCheck(p, doc(p.para), emptyList(), emptySet(), emptyList(), emptyList()).blocker(Dicts.Kind.REPLACE, " = ", ""))
     }
 
     /** Сосед в замене остается, как в книге: "США", а не "сша". */
     @Test fun neighbourKeepsCase() {
-        val p = at("В армии США служил.", "армии")
-        assertEquals("армии сша = войске США", p.line(Pronounce.Scope.PAIR, "войске").second)
-        assertEquals("армии сша = США", p.line(Pronounce.Scope.PAIR, "").second)
-        assertEquals("армии сша = +армии сша", p.line(Pronounce.Scope.PAIR, "+армии").second)
+        val p = at("В армии США служил.", "армии").with(r = 1)
+        assertEquals("армии сша = войске США", p.line(p.say(listOf("войске", p.parts[1]))).second)
+        assertEquals("армии сша = +армии сша", p.line(p.say(listOf("+армии", p.parts[1]))).second)
     }
 
     private fun doc(p: Para) = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(p))), emptyMap(), null)
 
-    /** [r], [s] - списки по порядку: замены и ударения после "Основного". Как в [ru.kost.ruvoice.DictCache]. */
-    private fun blocker(text: String, scope: Pronounce.Scope, say: String = "зам+ок", r: List<Pair<String, List<String>>> = emptyList(),
+    /** [right]: слово вместе с соседом справа. [r], [s] - списки по порядку: замены и ударения после "Основного". Как в [ru.kost.ruvoice.DictCache]. */
+    private fun blocker(text: String, right: Boolean, say: String = "зам+ок", r: List<Pair<String, List<String>>> = emptyList(),
                         s: List<Pair<String, List<String>>> = emptyList(), user: Set<String> = emptySet(), word: String = "замок", edits: List<ParaEdit> = emptyList()): String? {
-        val p = at(text, word); val (kind, line) = p.line(scope, say)
+        val p = at(text, word).with(r = if (right) 1 else 0); val full = if (right) p.say(listOf(say, p.parts[1])) else say; val (kind, line) = p.line(full)
         val lists = if (r.any { it.first == Dicts.MAIN }) r else r.takeWhile { it.first == Dicts.SYSTEM } + (Dicts.MAIN to emptyList()) + r.dropWhile { it.first == Dicts.SYSTEM }
-        return PronounceCheck(p, doc(p.para), edits, user, lists, s).blocker(kind, line, say)
+        return PronounceCheck(p, doc(p.para), edits, user, lists, s).blocker(kind, line, full)
     }
 
     /** Длиннее, позже, с "~" или из самой книги: чужое правило прозвучит вместо новой строки, и ключ его назван. */
     @Test fun blockers() {
-        val all = Pronounce.Scope.ALL; val pair = Pronounce.Scope.PAIR; val t = "Щелкнет замок на двери."
+        val all = false; val pair = true; val t = "Щелкнет замок на двери."
         val long = listOf(Dicts.SYSTEM to listOf("щелкнет замок = щелкнет з+амок", "мост = м+ост"))
         assertNull(blocker(t, pair)); assertNull(blocker(t, all)); assertNull(blocker(t, all, "крепость"))
-        assertEquals("системная фраза длиннее пары", "щелкнет замок", blocker(t, pair, r = long))
+        assertEquals("системная фраза длиннее своей", "щелкнет замок", blocker(t, pair, r = long))
         assertNull("то же чтение", blocker(t, pair, r = listOf(Dicts.SYSTEM to listOf("щелкнет замок = щелкнет зам+ок"))))
         assertNull("свое слово снимает системную фразу", blocker(t, all, r = long))
         assertEquals("из своего списка не снимает", "щелкнет замок", blocker(t, all, r = listOf("Имена" to listOf("щелкнет замок = щелкнет з+амок"))))
@@ -109,6 +198,9 @@ class PronounceTest {
         assertEquals("замок з+амок", blocker(t, all, s = listOf("Поздний" to listOf("замок з+амок"))))
         assertNull("поздний говорит то же", blocker(t, all, s = listOf("Поздний" to listOf("замок зам+ок"))))
         assertEquals("ударение автора", "", blocker("Щелкнет за\u0301мок на двери.", all, word = "за\u0301мок"))
+        assertEquals("ударение автора внутри фразы", "", blocker("Щелкнет за\u0301мок на двери.", pair, word = "за\u0301мок"))
+        // такая же фраза рядом закрыта
+        assertEquals("щелкнет замок", blocker("Замок на реке. Щелкнет замок на двери.", pair, r = long, word = "замок на д"))
         // правило задевает такое же слово рядом, а это нет
         assertNull(blocker("Замок стоял. Щелкнет замок на двери.", pair, r = long, word = "Замок"))
     }

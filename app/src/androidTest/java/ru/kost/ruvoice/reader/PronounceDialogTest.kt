@@ -2,8 +2,10 @@ package ru.kost.ruvoice.reader
 
 import android.content.Intent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.replaceText
@@ -12,6 +14,8 @@ import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.material.chip.Chip
+import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.not
 import org.junit.After
@@ -51,6 +55,8 @@ class PronounceDialogTest : BookScreen() {
     @After fun dropLists() { SynthJob.toModel = null; Dicts.testRoot = null; PronounceDialog.testOldFocus = false; root.deleteRecursively() }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
+    /** Первый абзац длинный: книга не уйдет дальше, пока открывают окно. */
+    private val long = arrayOf("Старый замок стоял на горе. " + paras(1, 10)[0], "Древний замок стоял у реки.", "Кто-то нарядил ёлка, вот так.")
     private fun reader(vararg book: String = arrayOf("Старый замок стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка, вот так."), test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
         .setData(file("p.fb2", fb2("Книга", listOf(book.toList()))))).use { sc ->
         sc.onActivity { a = it }
@@ -58,7 +64,22 @@ class PronounceDialogTest : BookScreen() {
         test()
     }
     private fun tryFor(f: () -> Unit) { var last: Throwable? = null; for (i in 0..40) { last = runCatching(f).exceptionOrNull() ?: return; Thread.sleep(150) }; throw last!! }
-    private fun title(word: String) = tryFor { onView(withText(str(R.string.pron_title, word))).inRoot(isDialog()).check(matches(isDisplayed())) }
+    private fun title(word: String) = tryFor { onView(withText(R.string.pron_title)).inRoot(isDialog()).check(matches(isDisplayed())); assertEquals(word, words()) }
+    /** Слова фразы в окне, без соседей. */
+    private fun words() = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.phrase)!!.let { g -> (1 until g.childCount - 1).joinToString(" ") { (g.getChildAt(it) as TextView).text } } }
+    /** Гласные слова [word] (место слова в абзаце): отмеченная. */
+    private fun checked(start: Int): Int? = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.stresses)!!.findRow(start)?.children?.firstOrNull { (it as Chip).isChecked }?.tag as Int? }
+    private fun ViewGroup.findRow(start: Int) = children.firstOrNull { it.tag == start } as ViewGroup?
+    private fun tapVowel(start: Int, pos: Int) = tapOn(allOf(withTagValue(`is`(pos as Any)), withParent(withTagValue(`is`(start as Any)))), isDialog())
+    private fun addWord(w: String) = tapOn(withContentDescription(str(R.string.pron_add, w)), isDialog())
+    private fun dropWord(w: String) = tapOn(withContentDescription(str(R.string.pron_drop, w)), isDialog())
+    private fun field() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.readAs)!!.text.toString() }
+    private fun type(t: String) = onView(withId(R.id.readAs)).inRoot(isDialog()).perform(replaceText(t))
+    private fun read() = main { a.findViewById<View>(R.id.play).performClick() }.also { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
+    private fun closed() = waitFor("окно закрыто") { main { !a.pronouncing!!.dialog.isShowing } }
+    /** Дождаться конца звука из окна: что ушло в модель с [listenFrom]. */
+    private fun heard(): String { waitFor("прозвучало", 90_000) { sent.isNotEmpty() && main { a.pronouncing!!.preview } == null }; return sent.joinToString(" ") }
+    private fun listenFrom() { sent.clear(); SynthJob.toModel = { sent += it.lowercase() } }
     /** Долгое нажатие на слово и пункт меню о нем. */
     private fun fix(word: String, para: Int) {
         val p = paras[para]
@@ -118,7 +139,7 @@ class PronounceDialogTest : BookScreen() {
         stress.appendText("мука мук+а\n")   // дописали, пока видна "Отменить"
         undo(); waitFor("убрана только своя") { stress.readText() == "берег б+ерег\nмука мук+а\n" }
         waitFor("строка ушла") { bar() == null }
-        fix("замок", 0); tapOn(withId(R.id.skip), isDialog()); save()
+        fix("замок", 0); tapOn(withId(R.id.modeSkip), isDialog()); save()
         waitFor("строка") { bar() == str(R.string.pron_saved_skip, "замок") }
         assertEquals("", store.all().single().edits.single().replacement)
         undo(); waitFor("правки нет") { store.all().single().edits.isEmpty() }
@@ -139,23 +160,299 @@ class PronounceDialogTest : BookScreen() {
         tryFor { onView(withText(R.string.pron_pick)).inRoot(isDialog()).check(matches(isDisplayed())) }
     }
 
-    /** "Прослушать" читает правку, но ничего не пишет и места не двигает; книга на это время на паузе. */
-    @Test fun previewWritesNothing() = reader {
-        main { a.findViewById<View>(R.id.play).performClick() }
-        waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset }
-        fix("замок", 0)
+    /** Касание гласной сразу звучит одним словом, и повторное тоже; само окно при открытии молчит. */
+    @Test fun vowelTapSpeaksOnlyWord() = reader {
+        listenFrom()
+        fix("замок", 0); Thread.sleep(1500)
+        assertTrue("заговорило само", sent.isEmpty())
         tapVowel(3)
-        sent.clear(); SynthJob.toModel = { sent += it.lowercase() }
-        tapOn(withId(R.id.listen), isDialog())
+        heard().let { assertTrue(it, "зам+ок" in it); assertFalse("прочло и соседей: $it", "стар" in it || "стоял" in it) }
+        listenFrom(); tapVowel(3)
+        heard().let { assertTrue("касание отмеченной: $it", "зам+ок" in it) }
+        // новое касание обрывает прежний звук: остается один
+        main { val chips = a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.stresses)!!.findRow(paras[0].text.indexOf("замок"))!!.children.toList()
+            var last: Any? = null
+            repeat(6) { chips[it % 2].performClick(); val p = a.pronouncing!!.preview; assertNotNull(p); assertNotSame(last, p); last = p } }
+        listenFrom(); waitFor("дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        tapOn(withText(R.string.cancel), isDialog())
+        assertTrue(store.all().single().edits.isEmpty()); assertEquals("", stress.readText() + replace.readText())
+    }
+
+    /** Поле замены произносится само по себе. */
+    @Test fun replacementSpeaksField() = reader {
+        fix("замок", 0); tapOn(withId(R.id.modeReplace), isDialog())
+        assertEquals("само слово", "замок", field())
+        type("крепость"); listenFrom()
+        tapOn(withContentDescription(str(R.string.preview)), isDialog())
+        heard().let { assertTrue(it, "креп" in it.replace("+", "")); assertFalse(it, "стоял" in it) }
+        save(); waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
+    }
+
+    /** Предложение читается с правкой, но ничего не пишет и места не двигает. */
+    @Test fun previewWritesNothing() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3)
         waitFor("пауза") { !now.playing }
-        val at = now.offset
+        waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        val at = now.offset; listenFrom()
+        tapOn(withId(R.id.listen), isDialog())
         fun label(t: Int) = runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(t))) }.isSuccess
         waitFor("звучит") { label(R.string.pron_stop) }
-        waitFor("дочитано", 90_000) { label(R.string.preview) }
-        val m = sent.joinToString(" ")
-        assertTrue(m, "зам+ок" in m)
+        heard().let { assertTrue(it, "зам+ок" in it && "стоял" in it.replace("+", "")) }
+        waitFor("кнопка вернулась") { label(R.string.pron_listen) }
         assertEquals(at, now.offset); assertFalse(now.playing)
         assertTrue(store.all().single().edits.isEmpty()); assertEquals("", stress.readText() + replace.readText())
+    }
+
+    /** Книга читала: стоит с первого звука, после закрытия продолжает, после записи - уже с правкой. */
+    @Test fun bookGoesOnAfterWindow() = reader(*long) {
+        read()
+        fix("замок", 0); Thread.sleep(500); assertTrue("встала раньше звука", now.playing)
+        tapVowel(3); waitFor("пауза") { !now.playing }
+        waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        Thread.sleep(500); assertFalse("окно еще открыто", now.playing)
+        tapOn(withText(R.string.cancel), isDialog()); waitFor("читает после отмены") { now.playing }
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        androidx.test.espresso.Espresso.pressBack(); closed(); waitFor("читает после назад") { now.playing }
+        fix("замок", 1); listenFrom(); tapVowel(3); waitFor("пауза") { !now.playing }
+        waitFor("слово дозвучало", 90_000) { sent.isNotEmpty() && main { a.pronouncing!!.preview } == null }
+        listenFrom(); save()
+        waitFor("читает после записи") { now.playing }
+        assertEquals("зам+ок", store.all().single().edits.single().replacement)
+        waitFor("дошло до правки", 120_000) { now.offset >= paras[2].start }
+        assertTrue(sent.joinToString(" "), "зам+ок" in sent.joinToString(" "))
+    }
+
+    /** Стояла на паузе или звук забрали - сама не начинает. */
+    @Test fun pausedBookStaysPaused() = reader(*long) {
+        fix("замок", 0); tapVowel(3)
+        waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        tapOn(withText(R.string.cancel), isDialog()); closed()
+        Thread.sleep(1500); assertFalse(now.playing)
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        main { a.pronouncing!!.leave() }   // onStop зовет его, когда уходят с экрана
+        tapOn(withText(R.string.cancel), isDialog()); closed()
+        Thread.sleep(1500); assertFalse("после ухода с экрана", now.playing)
+    }
+
+    /** Поворот закрывает окно, а это не уход с экрана: книга продолжает. */
+    @Test fun bookGoesOnAfterRotation() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        main { a.recreate() }
+        waitFor("читает") { now.playing }
+    }
+
+    /** Соседние слова добавляются и убираются, выбор и текст человека остаются. */
+    @Test fun phraseGrowsAndShrinks() = reader {
+        val at = paras[0].text.indexOf("замок")
+        fix("замок", 0); tapVowel(at, 3)
+        addWord("Старый"); assertEquals("Старый замок", words()); assertEquals("выбор", 3, checked(at))
+        assertNull("начало абзаца", main { a.pronouncing!!.dialog.findViewById<View>(R.id.addBefore)!!.takeIf { it.isShown } })
+        addWord("стоял"); assertEquals("Старый замок стоял", words()); assertEquals(3, checked(at))
+        dropWord("Старый"); assertEquals("замок стоял", words())
+        dropWord("стоял"); assertEquals("замок", words()); assertEquals(3, checked(at))
+        tapOn(withId(R.id.modeReplace), isDialog()); assertEquals("замок", field())
+        type("крепость"); addWord("Старый"); assertEquals("Старый крепость", field())
+        dropWord("Старый"); assertEquals("крепость", field())
+        addWord("Старый"); type("Старая крепость"); dropWord("Старый"); assertEquals("тронутое осталось", "Старая крепость", field())
+    }
+
+    /** Фраза во всех книгах: одна строка замен, другая фраза с тем же словом читается по-старому. */
+    @Test fun phraseEverywhere() = reader("Старый замок виден издали.", "Древний замок виден издали.", "Кто-то нарядил ёлка, вот так.") {
+        val at = paras[0].text.indexOf("замок")
+        fix("замок", 0); addWord("Старый")
+        listenFrom(); tapVowel(at, 3)
+        heard().let { assertTrue("звучит вся фраза: $it", "зам+ок" in it && "старый" in it.replace("+", "") && "виден" !in it.replace("+", "")) }
+        tapOn(withId(R.id.scopeAll), isDialog()); Thread.sleep(500); warned(null); save()
+        waitFor("записано") { replace.readText().isNotEmpty() }
+        assertTrue(replace.readText(), Regex("старый замок = ст\\+?ар\\+?ый зам\\+ок\n").matches(replace.readText())); assertEquals("", stress.readText())
+        val m = model(); assertTrue(m, "зам+ок" in m); assertTrue(m, "з+амок" in m.substringAfter("зам+ок"))
+    }
+
+    /** Прежняя правка слова внутри новой фразы: видна, заменяется, "Отменить" ее возвращает. Слово открывается вместе с фразой. */
+    @Test fun phraseOverOldEdit() = reader {
+        val at = paras[0].text.indexOf("замок")
+        fix("замок", 0); tapVowel(at, 3); save()
+        waitFor("слово") { store.all().single().edits.singleOrNull()?.replacement == "зам+ок" }
+        val old = store.all().single().edits
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        fix("замок", 0); tryFor { assertEquals(3, checked(at)) }
+        addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("Древняя крепость"); save()
+        waitFor("фраза") { store.all().single().edits.singleOrNull()?.replacement == "Древняя крепость" }
+        waitFor("строка") { bar() == str(R.string.pron_saved, "Древняя крепость") }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        val p = paras[0]; main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
+        tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
+        tryFor { assertEquals("Старый замок", words()); assertEquals("Древняя крепость", field()) }
+        tapOn(withText(R.string.cancel), isDialog()); closed()
+        waitFor("строка на месте") { bar() != null }
+        undo(); waitFor("вернулась") { store.all().single().edits == old }
+    }
+
+    /** Сохранить фразу "Старый замок" с ударениями и дождаться, пока окно закроется. */
+    private fun savePhrase() {
+        val p = paras[0]; val at = p.text.indexOf("замок")
+        fix("замок", 0); addWord("Старый"); tapVowel(0, 4); tapVowel(at, 3); save()
+        waitFor("фраза") { store.all().single().edits.singleOrNull()?.replacement == "Стар+ый зам+ок" }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+    }
+    /** Долгое нажатие на [word], который откроется уже внутри прежней фразы. */
+    private fun openIn(word: String, whole: String) {
+        val p = paras[0]; val old = a.pronouncing
+        main { pv.onLongPress!!(p.start + p.text.indexOf(word) + 1, pv.width / 2f, pv.height / 2f) }
+        tapOn(withText(str(R.string.pron_word, word)), isPlatformPopup())
+        waitFor("окно") { main { a.pronouncing !== old } }; tryFor { assertEquals(whole, words()) }
+    }
+
+    /** Слово сохраненной фразы убрали и вернули: окно цело, чтение то же. */
+    @Test fun savedWordDropsAndReturns() = reader {
+        savePhrase(); openIn("замок", "Старый замок")
+        dropWord("Старый"); addWord("Старый"); assertEquals("Старый замок", words()); assertEquals(4, checked(0))
+        dropWord("замок"); addWord("замок"); assertEquals("Старый замок", words())
+    }
+
+    /** Из сохраненной фразы убрали слово и записали другое: правка убранного жива, "Отменить" возвращает фразу. */
+    @Test fun droppedWordKeepsEdit() = reader {
+        savePhrase(); val was = store.all().single().edits
+        openIn("замок", "Старый замок"); dropWord("Старый"); tapVowel(paras[0].text.indexOf("замок"), 1); save()
+        waitFor("обе") { store.all().single().edits.sortedBy { it.from }.map { it.replacement } == listOf("Стар+ый", "з+амок") }
+        waitFor("строка") { bar() == str(R.string.pron_saved, "з\u0430\u0301мок") }
+        undo(); waitFor("фраза вернулась") { store.all().single().edits == was }
+    }
+
+    /** Чтение всей фразы на слова не делится: о том, что оно пропадет, сказано до записи. */
+    @Test fun lostReadingIsTold() = reader {
+        fix("замок", 0); addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("Древняя крепость"); save()
+        waitFor("фраза") { store.all().single().edits.singleOrNull()?.replacement == "Древняя крепость" }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        openIn("замок", "Старый замок"); warned(null)
+        dropWord("Старый"); warned(str(R.string.pron_lost, "Старый замок", "Древняя крепость"))
+        addWord("Старый"); warned(null)
+    }
+
+    /** Гласную нажали, как только окно появилось: прежняя фраза все равно на месте. */
+    @Test fun earlyTapKeepsPhrase() = reader {
+        savePhrase()
+        val p = paras[0]; val at = p.text.indexOf("замок"); val old = a.pronouncing
+        main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
+        onView(withText(str(R.string.pron_word, "замок"))).inRoot(isPlatformPopup()).check { v, _ -> generateSequence(v) { it.parent as? View }.first { it.parent is android.widget.AdapterView<*> }.let { row -> (row.parent as android.widget.AdapterView<*>).let { l -> l.performItemClick(row, l.getPositionForView(row), 0) } } }
+        waitFor("окно") { main { a.pronouncing.let { w -> w !== old && w!!.dialog.findViewById<ViewGroup>(R.id.stresses)!!.findRow(at)!!.children.first().performClick() } } }
+        Thread.sleep(1500); assertEquals("Старый замок", words()); save()
+        waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "Стар+ый з+амок" }
+    }
+
+    /** Окно потеряло звук, но книгу запустили снова: следующее касание ее останавливает, закрытие - продолжает. */
+    @Test fun bookStartedAgainGoesOn() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        main { a.pronouncing!!.leave() }
+        // с гарнитуры: кнопка экрана под окном недоступна
+        val link = main { PlayerLink(ctx).also { l -> l.run { it.play() } } }
+        try { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } } finally { main { link.release() } }
+        tapVowel(1); waitFor("пауза") { !now.playing }
+        tapOn(withText(R.string.cancel), isDialog()); waitFor("читает") { now.playing }
+    }
+
+    /** Книга ждет, пока плеер возьмет новую правку: прежнее чтение не мелькнет. */
+    @Test fun bookWaitsForNewEdit() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        try { save(); closed(); Thread.sleep(2000); assertFalse("читает без правки", now.playing) } finally { gate.countDown() }
+        waitFor("читает") { now.playing }
+    }
+
+    /** Омограф во всех книгах: совет добавить соседнее слово; с ним совета нет. Записи совет не мешает. */
+    @Test fun homographAdvised() = reader {
+        fun advice(on: Boolean) = tryFor { onView(withId(R.id.twoWays)).inRoot(isDialog()).check(matches(withEffectiveVisibility(if (on) Visibility.VISIBLE else Visibility.GONE))) }
+        fix("замок", 0); tapVowel(3); advice(false)
+        tapOn(withId(R.id.scopeAll), isDialog()); advice(true)
+        onView(withText(R.string.save)).inRoot(isDialog()).check(matches(isEnabled()))
+        addWord("Старый"); advice(false)
+    }
+
+    /** Окно "замок" на экране с таким поворотом и шрифтом. Крупный шрифт - только в ресурсах экрана, не в настройках телефона. */
+    private inner class Win(val d: androidx.appcompat.app.AlertDialog, val what: String) {
+        val scroll = v(R.id.phrase).parent.parent as android.widget.ScrollView
+        fun v(id: Int): View = d.findViewById(id)!!
+        fun y(v: View) = main { IntArray(2).also(v::getLocationOnScreen)[1] }
+        val mode get() = y(v(R.id.mode))
+        /** Верх окна и место переключателя без учета прокрутки. */
+        fun at() = y(d.window!!.decorView) to mode + main { scroll.scrollY }
+        fun click(id: Int) { main { v(id).performClick() }; Thread.sleep(400) }
+        fun scrollTo(y: Int) { main { scroll.scrollTo(0, y) }; Thread.sleep(300) }
+        fun whole(v: View) = main { android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.height() == v.height } }
+        fun buttons(step: String) { for (b in listOf(-1, -2)) assertTrue("$what $step: кнопки", whole(d.getButton(b))) }
+        private fun keys() = main { androidx.core.view.ViewCompat.getRootWindowInsets(d.window!!.decorView)!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) }
+        fun keys(on: Boolean) {
+            val m = ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            main { v(R.id.readAs).let { if (on) { it.requestFocus(); m.showSoftInput(it, 0) } else m.hideSoftInputFromWindow(it.windowToken, 0) } }
+            waitFor("$what клавиатура $on", 10_000) { keys() == on }; Thread.sleep(700)
+        }
+    }
+    private fun window(land: Boolean, font: Float, test: Win.() -> Unit) {
+        ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
+        reader {
+            @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
+            val p = paras[0]
+            main { pv.onLongPress!!(p.start + p.text.indexOf("замок") + 1, pv.width / 2f, pv.height / 2f) }
+            tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
+            waitFor("окно") { main { a.pronouncing?.dialog?.isShowing == true } }; Thread.sleep(1500)   // выехало, словари ответили
+            Win(a.pronouncing!!.dialog, "$land $font").run { test(); main { d.dismiss() } }
+        }
+    }
+
+    /** Верх окна и переключатель стоят на месте: разделы, совет, соседнее слово и клавиатура меняют только низ. Прокрутили -
+     * переключатель при смене раздела остается под пальцем. */
+    @Test fun windowKeepsPlace() {
+        for (land in listOf(false, true)) for (font in listOf(1f, 2f)) window(land, font) {
+            val was = at()
+            fun same(step: String) { assertEquals("$what $step", was, at()); buttons(step) }
+            for (id in listOf(R.id.modeReplace, R.id.modeSkip, R.id.modeStress)) { click(id); same("раздел"); assertEquals("$what прокрутка", 0, main { scroll.scrollY }) }
+            click(R.id.scopeAll); same("совет"); click(R.id.scopePara)
+            click(R.id.modeReplace); keys(true); same("клавиатура")
+            if (!land && font == 1f) assertEquals("$what клавиатура, прокрутка", 0, main { scroll.scrollY })
+            click(R.id.modeSkip); same("клавиатура и раздел"); Thread.sleep(700)
+            // прокрутили до переключателя
+            click(R.id.modeStress); click(R.id.scopeAll); scrollTo(v(R.id.mode).top)
+            val there = mode
+            for (id in listOf(R.id.modeSkip, R.id.modeReplace, R.id.modeStress)) { click(id); assertEquals("$what прокручено", there, mode); same("прокручено") }
+            // переключатель за краем: короткий раздел не остается пустым
+            click(R.id.modeReplace); scrollTo(scroll.getChildAt(0).height)
+            if (main { scroll.scrollY > v(R.id.mode).bottom }) { click(R.id.modeSkip); assertTrue("$what: пустое окно", main { v(R.id.scopes).getGlobalVisibleRect(android.graphics.Rect()) }) }
+        }
+    }
+
+    /** Прокрутили, сменили раздел, открыли клавиатуру: поле видно и до низа можно докрутить. Закрыли - высота прежняя. */
+    @Test fun scrolledWindowMakesRoomForKeyboard() = window(false, 2f) {
+        for (id in listOf(R.id.addBefore, R.id.addAfter)) click(id)   // иначе "Ударение" влезает целиком
+        scrollTo(dp(24)); assertEquals("прокрутилось", dp(24), main { scroll.scrollY }); val there = mode
+        click(R.id.modeReplace); assertEquals("переключатель", there, mode)
+        val full = main { scroll.height }
+        keys(true)
+        assertTrue("поле видно", whole(v(R.id.readAsBox))); buttons("клавиатура")
+        scrollTo(9999); assertTrue("низ виден", whole(v(R.id.scopeAll))); buttons("докрутили")
+        scrollTo(dp(24)); type("замок."); Thread.sleep(400)
+        keys(false); assertEquals("высота вернулась", full, main { scroll.height })
+        // сменили раздел при клавиатуре и закрыли ее: переключатель под пальцем
+        keys(true); scrollTo(dp(40)); val here = mode
+        click(R.id.modeSkip); assertEquals("переключатель с клавиатурой", here, mode)
+        keys(false); assertEquals("переключатель без клавиатуры", here, mode)
+    }
+    private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
+
+    /** Подписи для чтеца и видимость кнопок окна. */
+    @Test fun spokenLabels() = reader {
+        fix("замок", 0)
+        for (id in listOf(R.string.save, R.string.cancel)) onView(withText(id)).inRoot(isDialog()).check(matches(isDisplayed()))
+        addWord("Старый")
+        onView(withContentDescription(str(R.string.pron_drop, "Старый"))).inRoot(isDialog()).check(matches(withText("Старый")))
+        onView(withContentDescription(str(R.string.pron_drop, "замок"))).inRoot(isDialog()).check(matches(withText("замок")))
+        onView(withContentDescription(str(R.string.pron_add, "стоял"))).inRoot(isDialog()).check(matches(withText("стоял")))
     }
 
     private fun warned(text: String?) = tryFor { onView(withId(R.id.warn)).inRoot(isDialog())
@@ -171,23 +468,27 @@ class PronounceDialogTest : BookScreen() {
             tapOn(withText(R.string.cancel), isDialog())
             replace.writeText("")
             fix("замок", 1); tapVowel(1)
-            tapOn(withId(R.id.scopePair), isDialog()); warned(str(R.string.pron_blocked, "щелкнет замок"))
+            // своя фраза короче системной "щелкнет замок"
+            addWord("на"); tapOn(withId(R.id.scopeAll), isDialog()); warned(str(R.string.pron_blocked, "щелкнет замок"))
         }
     }
 
-    /** Действует последнее, что сделал человек: чип стирает поле, буквы снимают чип. */
-    @Test fun lastChoiceWins() = reader {
-        fun field(t: String) = tryFor { onView(withId(R.id.readAs)).inRoot(isDialog()).check(matches(withText(t))) }
+    /** Пишется то, что стоит в открытом разделе; следующее окно открывается на записанном. */
+    @Test fun modeDecides() = reader {
         fix("замок", 0); tapVowel(3)
-        onView(withId(R.id.readAs)).inRoot(isDialog()).perform(replaceText("крепость"))
-        vowel(3).check(matches(isNotChecked())); save()
-        waitFor("поле") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
+        tapOn(withId(R.id.modeReplace), isDialog()); type("крепость"); save()
+        waitFor("замена") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
         waitFor("окно закрыто") { main { a.hasWindowFocus() } }
-        fix("замок", 0); field("крепость")
-        tapVowel(1); field("")
-        tapVowel(1); vowel(1).check(matches(isChecked()))   // касание отмеченной гласной выбор не снимает
+        fix("замок", 0); tryFor { assertEquals("крепость", field()); onView(withId(R.id.readAs)).inRoot(isDialog()).check(matches(isDisplayed())) }
+        tapOn(withId(R.id.modeStress), isDialog())
+        onView(withText(R.string.save)).inRoot(isDialog()).check(matches(not(isEnabled())))
+        tapVowel(1); tapVowel(1); vowel(1).check(matches(isChecked()))   // касание отмеченной гласной выбор не снимает
         save()
-        waitFor("чип") { store.all().single().edits.singleOrNull()?.replacement == "з+амок" }
+        waitFor("ударение") { store.all().single().edits.singleOrNull()?.replacement == "з+амок" }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        fix("замок", 0); tryFor { vowel(1).check(matches(isChecked())) }
+        tapOn(withId(R.id.modeSkip), isDialog()); save()
+        waitFor("не читать") { store.all().single().edits.singleOrNull()?.replacement == "" }
     }
 
     /** Нажали "Прослушать" и сразу ушли с экрана, пока сверялись списки: в фоне не зазвучит, кнопка вернется. */
@@ -197,9 +498,10 @@ class PronounceDialogTest : BookScreen() {
             fix("замок", 0); tapVowel(3)
             tapOn(withId(R.id.scopeAll), isDialog()); warned(str(R.string.pron_blocked, "замок"))   // списки прочитаны
             val w = a.pronouncing!!; val listen = w.dialog.findViewById<Button>(R.id.listen)!!
-            main { listen.performClick(); assertNull(w.preview); w.stop() }   // stop зовет onStop
+            waitFor("слово дозвучало", 90_000) { main { w.preview } == null }
+            main { listen.performClick(); assertNull(w.preview); w.leave() }   // leave зовет onStop
             Thread.sleep(1500)
-            main { assertNull(w.preview); assertTrue(listen.isEnabled); assertEquals(str(R.string.preview), listen.text.toString()) }
+            main { assertNull(w.preview); assertTrue(listen.isEnabled); assertEquals(str(R.string.pron_listen), listen.text.toString()) }
         }
     }
 
@@ -217,13 +519,17 @@ class PronounceDialogTest : BookScreen() {
         val audio = ctx.getSystemService(android.media.AudioManager::class.java)
         var lost = 0
         val other = android.media.AudioManager.OnAudioFocusChangeListener { lost = it }
-        reader {
+        reader(*long) {
+            read()
             fix("замок", 0); tapVowel(3); tapOn(withId(R.id.listen), isDialog())
             waitFor("звучит") { runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(R.string.pron_stop))) }.isSuccess }
             // фокус забрали - прослушивание встало
             @Suppress("DEPRECATION") main { audio.requestAudioFocus(other, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) }
-            try { waitFor("остановлено", 5000) { runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(R.string.preview))) }.isSuccess } }
+            try { waitFor("остановлено", 5000) { runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(R.string.pron_listen))) }.isSuccess } }
             finally { @Suppress("DEPRECATION") main { audio.abandonAudioFocus(other) } }
+            // звук забрали, пока книга ждала: после закрытия она сама не начинает
+            tapOn(withText(R.string.cancel), isDialog()); closed()
+            Thread.sleep(1500); assertFalse(now.playing)
         }
         assertEquals(0, lost)
     }
