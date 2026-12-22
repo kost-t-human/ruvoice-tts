@@ -75,10 +75,10 @@ object PlayerRules {
         else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content)
 }
 
-/** Главы, как их видит человек: переходы, "до конца главы", номер, пауза перед главой. Все правила в [real]: когда
- * появится Chapter.part, добавить туда && !part (или звать BookDoc.chapterStart/nextChapterStart). */
+/** Главы, как их видит человек: переходы, "до конца главы", номер, пауза перед главой. Продолжение длинной
+ * главы (Chapter.part) и глава без текста - не главы. */
 object Chapters {
-    private fun real(doc: BookDoc) = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
+    private fun real(doc: BookDoc) = doc.chapters.indices.filter { i -> doc.chapters[i].let { it.paras.isNotEmpty() && !it.part } }
     /** Номер главы в doc.chapters, в которой [offset]. */
     fun at(doc: BookDoc, offset: Int): Int = real(doc).run { lastOrNull { doc.chapters[it].start <= offset } ?: firstOrNull() ?: 0 }
     /** Начало главы через [step] от той, в которой [offset]; null - такой нет. */
