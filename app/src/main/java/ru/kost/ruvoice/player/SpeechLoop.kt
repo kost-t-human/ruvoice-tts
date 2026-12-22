@@ -687,6 +687,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         /** Доиграть записанное; true: прервано паузой. */
         private fun drain(t: AudioTrack): Boolean {
+            // после play или flush трек молчит, пока его буфер ни разу не заполнен: короткий хвост ("Да." после паузы) не
+            // зазвучал бы никогда, добить тишиной
+            if (started && frames < t.bufferSizeInFrames) frames(t, ShortArray((t.bufferSizeInFrames - frames).toInt()))
             while (alive && started && head(t) < frames) { if (interrupted()) return true; tick(t); nap(t) }
             tick(t)
             return interrupted()
