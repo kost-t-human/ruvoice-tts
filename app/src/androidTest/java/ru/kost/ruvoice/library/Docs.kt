@@ -1,0 +1,40 @@
+package ru.kost.ruvoice.library
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import java.io.File
+
+/** Папки из [TestDocs] и пустой индекс в кэше: настоящие папки и индекс человека не трогаются. */
+class Docs(private val ctx: Context) {
+    private val index = File(ctx.cacheDir, "test-library.txt")
+    private fun call(m: String, arg: String? = null, x: Bundle? = null) = ctx.contentResolver.call(Uri.parse("content://ru.kost.ruvoice.test.control"), m, arg, x)!!
+    private val granted get() = ctx.contentResolver.persistedUriPermissions.map { it.uri }.filter { it.authority == AUTHORITY }
+    val rights get() = granted.map { DocumentsContract.getTreeDocumentId(it) }.sorted()
+
+    fun start() { call("clear"); index.delete(); Library.resetForTest(index) }
+    fun finish() {
+        Library.resetForTest(null)
+        granted.forEach { ctx.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        call("clear"); index.delete()
+    }
+    /** Процесс умер и поднялся: индекс с диска. */
+    fun restart() = Library.resetForTest(index)
+
+    fun write(path: String, text: String) { call("write", path, Bundle().apply { putByteArray("bytes", text.toByteArray()) }) }
+    fun many(dir: String, n: Int, text: String) { call("many", dir, Bundle().apply { putInt("n", n); putString("text", text) }) }
+    fun delete(path: String) { call("delete", path) }
+    fun card(there: Boolean) { call("down", null, Bundle().apply { putBoolean("on", !there) }) }
+    fun revoke(id: String) { call("revoke", id) }
+    val queries get() = call("queries").getInt("n")
+    /** Что вернуло бы системное окно, когда выбрали папку [id]. */
+    fun pick(id: String): Uri { call("grant", id); return DocumentsContract.buildTreeDocumentUri(AUTHORITY, id) }
+
+    companion object {
+        const val AUTHORITY = "ru.kost.ruvoice.test.docs"
+        fun fb2(title: String, author: String = "Петров", text: String = "Поздним вечером смотритель запер ворота.") = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info>" +
+            "<author><last-name>$author</last-name></author><book-title>$title</book-title><lang>ru</lang></title-info></description><body><section><p>$text</p></section></body></FictionBook>"
+    }
+}

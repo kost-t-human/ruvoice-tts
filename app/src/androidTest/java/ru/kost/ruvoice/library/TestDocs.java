@@ -1,0 +1,48 @@
+package ru.kost.ruvoice.library;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract.Document;
+import android.provider.DocumentsContract.Root;
+import android.provider.DocumentsProvider;
+import java.io.File;
+import java.io.FileNotFoundException;
+
+/** Файлы из cache/docs тестового пакета. Номер документа, как у настоящей памяти телефона, - путь: "mem:Books/a.fb2". */
+public class TestDocs extends DocumentsProvider {
+    static final String AUTHORITY = "ru.kost.ruvoice.test.docs";
+    /** Карта вынута. */
+    static volatile boolean down;
+    static volatile int queries;
+
+    static File base(Context c) { return new File(c.getCacheDir(), "docs"); }
+    private File file(String id) throws FileNotFoundException {
+        File f = new File(base(getContext()), id.substring(id.indexOf(':') + 1));
+        if (down || !f.exists()) throw new FileNotFoundException(id);
+        return f;
+    }
+
+    private static final String[] COLS = {Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID, Document.COLUMN_FLAGS};
+    private static void row(MatrixCursor c, String id, File f) {
+        c.newRow().add(Document.COLUMN_DOCUMENT_ID, id).add(Document.COLUMN_DISPLAY_NAME, f.getName()).add(Document.COLUMN_FLAGS, 0)
+            .add(Document.COLUMN_MIME_TYPE, f.isDirectory() ? Document.MIME_TYPE_DIR : "application/octet-stream")
+            .add(Document.COLUMN_SIZE, f.length()).add(Document.COLUMN_LAST_MODIFIED, f.lastModified());
+    }
+
+    @Override public boolean onCreate() { return true; }
+    @Override public Cursor queryRoots(String[] p) { return new MatrixCursor(new String[] {Root.COLUMN_ROOT_ID}); }
+    @Override public Cursor queryDocument(String id, String[] p) throws FileNotFoundException { MatrixCursor c = new MatrixCursor(COLS); row(c, id, file(id)); return c; }
+    @Override public Cursor queryChildDocuments(String id, String[] p, String sort) throws FileNotFoundException {
+        queries++;
+        MatrixCursor c = new MatrixCursor(COLS); File[] all = file(id).listFiles();
+        if (all != null) for (File f : all) row(c, id.endsWith(":") ? id + f.getName() : id + "/" + f.getName(), f);
+        return c;
+    }
+    @Override public boolean isChildDocument(String parent, String id) { return id.startsWith(parent.endsWith(":") ? parent : parent + "/"); }
+    @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal s) throws FileNotFoundException {
+        return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+}

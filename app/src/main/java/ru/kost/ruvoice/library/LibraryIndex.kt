@@ -122,8 +122,8 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
     companion object {
         private const val HEAD = "ruvoice-library"
         private const val VERSION = 1
-        /** Чем читали названия. Другая - прочесть их заново. */
-        const val HEADS = 0
+        /** Какие форматы умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
+        const val HEADS = 1
 
         /** Не наш или более новый файл - null, битые строки пропускаются. */
         fun parse(lines: Sequence<String>): LibIndex? {
