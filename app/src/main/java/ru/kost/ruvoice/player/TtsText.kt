@@ -49,7 +49,7 @@ object TtsTexts {
                 continue
             }
             val l = labels.firstOrNull { i >= it.at - it.label.length && i < it.at }
-            if (l == null) { put(src[i].toString(), i); i++; continue }
+            if (l == null) { if (src[i] != '\u00AD') put(src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
             i = l.at
             // "слово [1]." -> "слово.": пробел перед пропавшей меткой не отрывает знак
             if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) }

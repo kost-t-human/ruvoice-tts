@@ -187,4 +187,11 @@ class ReplacementsRegexTest {
         val r = Replacements.parse(listOf("на берегах озера = на берегах +озера", "озера мичиган = +озера мичиган"))
         assertEquals("на берегах +озера Мичиган", r.apply("на берегах озера Мичиган"))
     }
+
+    /** Апостроф из книги и с клавиатуры - одна буква, в обе стороны; знак текста остается как был. */
+    @Test fun apostropheEitherWay() {
+        assertEquals("Вошел дартаньян.", Replacements.parse(listOf("д'артаньян = дартаньян")).apply("Вошел Д\u2019Артаньян."))
+        assertEquals("Вошел дартаньян.", Replacements.parse(listOf("д\u2019артаньян = дартаньян")).apply("Вошел Д'Артаньян."))
+        assertEquals("Д\u2019Артаньян и дом", Replacements.parse(listOf("дом = дом")).apply("Д\u2019Артаньян и дом"))
+    }
 }

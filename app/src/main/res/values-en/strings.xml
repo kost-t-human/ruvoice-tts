@@ -800,21 +800,23 @@
     <string name="reader_battery">Battery settings</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="pron_menu">Fix pronunciation</string>
-    <string name="pron_word">Fix "%s"</string>
+    <string name="pron_word">Fix \"%s\"</string>
     <string name="pron_pick">Which word to fix?</string>
-    <string name="pron_title">How to read "%s"</string>
+    <string name="pron_title">How to read \"%s\"</string>
     <string name="pron_in_dict">In the dictionary: %s</string>
     <string name="pron_read_as">Read as</string>
     <string name="pron_skip">Do not read</string>
     <string name="pron_where">Where it applies</string>
     <string name="pron_para">Only here</string>
-    <string name="pron_pair">In the phrase "%s"</string>
+    <string name="pron_pair">In the phrase \"%s\"</string>
     <string name="pron_all">In all books</string>
     <string name="pron_stop">Stop</string>
-    <string name="pron_main_off">The "%s" list is off, the fix will not be heard</string>
-    <string name="pron_blocked">The fix will not be heard: this word is already in the "%s" list</string>
+    <string name="pron_main_off">The \"%s\" list is off, the fix will not be heard</string>
+    <string name="pron_blocked">Another rule applies here: %s. To fix it, choose \"Only here\"</string>
+    <string name="pron_book_stress">The stress is set in the book itself. To fix it, choose \"Only here\"</string>
+    <string name="pron_silent">Without this word there is nothing to read here</string>
     <string name="pron_saved">Saved, reads as: %s</string>
-    <string name="pron_saved_skip">Saved, "%s" is not read</string>
+    <string name="pron_saved_skip">Saved, \"%s\" is not read</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Settings</string>
     <string name="ps_tab_voice">Reading aloud</string>

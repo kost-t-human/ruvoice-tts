@@ -64,6 +64,7 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Trouble
@@ -229,7 +230,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
-        keepFocus()
+        dropFocus(); pronouncing?.stop()
         if (!isChangingConfigurations) {
             kept.pages?.screenOn = false
             val uri = now.uri
@@ -625,7 +626,8 @@ class ReaderActivity : AppCompatActivity() {
         focusing = Runnable { if (kept.doc === doc && pv.page?.startOffset == at) f() }.also { pv.postDelayed(it, 400) }
     }
     /** Отложенный фокус больше не нужен: человек уже делает другое. */
-    private fun keepFocus() { deeds++; focusing?.let(pv::removeCallbacks); focusing = null }
+    private fun keepFocus() { deeds++; dropFocus() }
+    private fun dropFocus() { focusing?.let(pv::removeCallbacks); focusing = null }
     private var deeds = 0
 
     /** К месту голоса, без звука. */
@@ -790,7 +792,7 @@ class ReaderActivity : AppCompatActivity() {
         val refocus = returning()
         val all = words.map { Pronounce(p, it.first - p.start..it.last - p.start) }
         if (all.size == 1) { pronounce(all[0]); return }
-        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { it.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { w -> if (all.count { it.word == w.word } > 1) w.pair ?: w.word else w.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
             .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
@@ -802,14 +804,14 @@ class ReaderActivity : AppCompatActivity() {
             // запись и ее отмена; файлы - не на главном потоке
             fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
             write({
-                if (scope == Pronounce.Scope.PARA) {
-                    val before = store.get(uri)?.edits.orEmpty()
-                    store.update(uri) { it.copy(edits = Pronounce.with(it.edits, p.edit(say))) };
-                    { store.update(uri) { it.copy(edits = before) } }
-                } else {
-                    val (kind, line) = p.line(scope, say)
-                    val before = Dicts.appendLine(filesDir, kind, Dicts.MAIN, line); val f = Dicts.file(filesDir, kind, Dicts.MAIN);
-                    { if (before == null) f.delete() else f.writeText(before) }
+                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say)) else emptyList()
+                val line = if (edit.isEmpty()) p.line(scope, say) else null
+                line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
+                var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка
+                store.update(uri) { old = p.here(it.edits); it.copy(edits = it.edits - old.toSet() + edit) };
+                {   // убрать только свое: списки и правки за это время могли поменять
+                    line?.let { (kind, l) -> Dicts.removeLine(filesDir, kind, Dicts.MAIN, l) }
+                    store.update(uri) { if (p.here(it.edits) == edit) it.copy(edits = it.edits - edit.toSet() + old) else it }
                 }
             }) { undo ->
                 val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, DictLines.accentDisplay(say))
@@ -817,13 +819,14 @@ class ReaderActivity : AppCompatActivity() {
                     .setAction(R.string.undo) { write({ undo(); {} }) {} }.also { it.show() }
             }
         }
-        w.dialog.own()
+        w.dialog.own(); pronouncing = w
         w.dialog.window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) = refocus()
         })
     }
     private var savedBar: Snackbar? = null
+    private var pronouncing: PronounceDialog? = null
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return
