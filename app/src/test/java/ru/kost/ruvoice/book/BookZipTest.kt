@@ -72,6 +72,7 @@ class BookZipTest {
         assertEquals("чужая сумма: имя переписали, поле старое", cyr, name(dos, extra = stale))
         assertEquals("utf-8 без флага", cyr, name(cyr.toByteArray()))
         assertEquals(cyr, name(cyr.toByteArray(charset("windows-1251")))); assertEquals(cyr, name(cyr.toByteArray(charset("KOI8-R"))))
+        for (s in listOf("книга.txt", "сборник.txt", "война и мир.fb2")) { assertEquals(s, name(s.toByteArray(charset("windows-1251")))); assertEquals(s, name(s.toByteArray(charset("IBM866")))) }
         assertEquals("a/b.fb2", name("a\\b.fb2\u0000".toByteArray()))
     }
 
@@ -138,12 +139,15 @@ class BookZipTest {
         // метод 8, данные уже сжаты: собираем как метод 0 и меняем номер метода в обоих заголовках
         val b = RawZip().add("a.txt".toByteArray(), o.toByteArray(), method = 0).add("ok.txt", "живой").build(); b[8] = 8; b[String(b, Charsets.ISO_8859_1).indexOf("PK\u0001\u0002") + 10] = 8
         BookZip(b, limit = 10L shl 20).use { z ->
-            assertEquals(BookError.Reason.DAMAGED, reason { z.read(z.entries[0]) })
+            assertEquals(BookError.Reason.TOO_BIG, reason { z.read(z.entries[0]) })
             assertEquals(100, z.head(z.entries[0], 100)!!.size); assertEquals("живой", z.text("ok.txt"))
         }
         // предел общий на все записи архива
         val many = RawZip(); repeat(5) { many.add("$it.txt".toByteArray(), ByteArray(1000)) }
-        BookZip(many.build(), limit = 4500).use { z -> repeat(4) { z.read(z.entries[it]) }; assertEquals(BookError.Reason.DAMAGED, reason { z.read(z.entries[4]) }) }
+        BookZip(many.build(), limit = 4500).use { z -> repeat(4) { z.read(z.entries[it]) }; assertEquals(BookError.Reason.TOO_BIG, reason { z.read(z.entries[4]) })
+            assertEquals("повторное чтение предел не тратит", 1000, z.read(z.entries[0]).size) }
+        // в память целиком идет не больше четверти кучи, остальное только потоком
+        BookZip(b).use { z -> assertEquals(BookError.Reason.TOO_BIG, reason { z.read(z.entries[0]) }); assertEquals("живой", z.text("ok.txt")) }
     }
 
     @Test fun headReadsPrefix() {
@@ -156,9 +160,42 @@ class BookZipTest {
 
     @Test fun gzip() {
         val o = ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(long.toByteArray()) }; val b = o.toByteArray()
-        assertEquals(long, String(BookZip.gunzip(b.inputStream()).bytes)); assertFalse(BookZip.gunzip(b.inputStream()).damaged)
-        val cut = BookZip.gunzip(b.copyOf(b.size * 7 / 10).inputStream()); assertTrue(cut.damaged && cut.bytes.size > long.length / 2)
-        assertEquals(BookError.Reason.DAMAGED, reason { BookZip.gunzip(b.inputStream(), 1000) })
+        val out = ByteArrayOutputStream(); assertFalse(BookZip.gunzip(b.inputStream(), out)); assertEquals(long, out.toString())
+        val cut = ByteArrayOutputStream(); assertTrue(BookZip.gunzip(b.copyOf(b.size * 7 / 10).inputStream(), cut)); assertTrue(cut.size() > long.length / 2)
+        assertEquals(BookError.Reason.TOO_BIG, reason { BookZip.gunzip(b.inputStream(), ByteArrayOutputStream(), 1000) })
+    }
+
+    /** Вложенный архив живет во временном файле со своим именем и уходит вместе с ним. */
+    @Test fun nestedInTempFile() {
+        val dir = java.nio.file.Files.createTempDirectory("zip").toFile()
+        try {
+            val inner = RawZip().add("b.txt", "внутри").build(); val b = RawZip().add("../../in.zip".toByteArray(), inner).add("big.txt", long).build()
+            BookZip(b, tmp = dir).use { z ->
+                z.nested(z.entries[0]).use { n -> assertEquals("внутри", n.text("b.txt")); assertTrue(dir.list()!!.single().let { it.startsWith("book") && it.endsWith(".fb2") }) }
+                assertEquals(0, dir.list()!!.size)
+                val t = z.temp(z.entries[1]); assertEquals(long, t.readText()); assertEquals(dir, t.parentFile); t.delete()
+            }
+            BookZip(b, 100, dir).use { z -> assertEquals(BookError.Reason.TOO_BIG, reason { z.temp(z.entries[1]) }) }
+            assertEquals("недописанное убрано", 0, dir.list()!!.size)
+        } finally { dir.deleteRecursively() }
+    }
+
+    /** Подписи без конца: время по размеру файла, а не по квадрату. */
+    @Test(timeout = 20_000) fun hostileArchives() {
+        fun local(flags: Int, method: Int) = RawZip.le(0x04034b50, 4) + RawZip.le(20, 2) + RawZip.le(flags.toLong(), 2) + RawZip.le(method.toLong(), 2) + ByteArray(16) + RawZip.le(1, 2) + RawZip.le(0, 2)
+        fun fill(size: Int, piece: ByteArray) = ByteArray(size) { piece[it % piece.size] }
+        // заголовок и битый поток, заголовок и пустые блоки без сжатия до самого конца, одни подписи
+        val bad = local(8, 8) + "a".toByteArray() + byteArrayOf(-1, -1); val stored = local(8, 8) + "a".toByteArray() + byteArrayOf(0, 0, 0, -1, -1)
+        for (p in listOf(bad, stored, RawZip.le(0x04034b50, 4), RawZip.le(0x08074b50, 4), local(8, 0) + "a".toByteArray())) BookZip(RawZip.le(0x04034b50, 4) + fill(5 shl 20, p)).use { z -> assertTrue(z.damaged); assertTrue("${z.entries.size}", z.entries.size <= 20_000) }
+        // записей больше предела, у каждой заголовок не на месте
+        val many = RawZip(); repeat(30_000) { many.add("$it".toByteArray(), ByteArray(0), method = 0) }
+        val b = many.build(); val s = String(b, Charsets.ISO_8859_1); var at = s.indexOf("PK\u0001\u0002"); while (at >= 0) { b[at + 42] = 3; at = s.indexOf("PK\u0001\u0002", at + 4) }
+        BookZip(b).use { z -> assertEquals(20_000, z.entries.size); assertTrue(z.damaged); z.entries.forEach { z.head(it, 10) } }
+    }
+
+    /** Две записи с одним именем: у каждой свое, поздняя держит имя. */
+    @Test fun sameNames() = BookZip(RawZip().add("a.fb2", "старая").add("a.fb2", "новая").add("a.fb2", "третья").build()).use { z ->
+        assertEquals(3, z.entries.map { it.name }.toSet().size); assertEquals("третья", z.text("a.fb2")); assertEquals(listOf("старая", "новая", "третья"), z.entries.map { z.text(it.name) })
     }
 
     /** Сто порч: текст или BookError, без других исключений и без зависаний. */

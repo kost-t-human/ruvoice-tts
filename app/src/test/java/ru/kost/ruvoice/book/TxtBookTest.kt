@@ -3,9 +3,23 @@ package ru.kost.ruvoice.book
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import ru.kost.ruvoice.book.TxtKind.*
 
 /** Номера - грабли из docs/research/formats.md, раздел 4.5. */
+/** Для [TxtBookTest.bigTxtInSmallHeap]: мегабайты и вид текста. */
+internal object TxtMemory {
+    @JvmStatic fun main(a: Array<String>) {
+        val r = java.util.Random(1); val ws = "дорога вела через лес и поле мимо старой мельницы где никто давно не жил а потом к реке".split(' ').map { it.toByteArray(charset("windows-1251")) }
+        val b = ByteArray(a[0].toInt() shl 20); var n = 0; var line = 0
+        while (n < b.size) {
+            val w = ws[r.nextInt(ws.size)]; val k = minOf(w.size, b.size - n); System.arraycopy(w, 0, b, n, k); n += k; line += k + 1; if (n >= b.size) break
+            if (line > (if (a[1] == "wrapped") 68 else 300)) { if (r.nextInt(5) == 0) b[n - 1] = '.'.code.toByte(); b[n++] = '\n'.code.toByte(); line = 0 } else b[n++] = ' '.code.toByte()
+        }
+        println(try { if (a[1] == "decode") "ok ${BookCharset.decode(b).text.length}" else "ok ${TxtBook.parse(BookCharset.open(b)).size}" } catch (e: BookError) { e.reason.toString() } catch (e: OutOfMemoryError) { "OutOfMemoryError" })
+    }
+}
+
 class TxtBookTest {
     private fun paras(s: String, vararg words: String) = TxtBook.parse(s, isWord = { it in words })
     private fun texts(s: String, vararg words: String) = paras(s, *words).map { it.text }
@@ -67,6 +81,35 @@ class TxtBookTest {
         val p = paras(s); assertEquals(verse.split("\n").filter { it.isNotEmpty() }, p.filter { it.kind == POEM }.map { it.text }); assertEquals(n + "", (p.filter { it.kind != POEM }.map { it.text } + ""))
         assertEquals("и без прозы вокруг", 8, paras(verse).count { it.kind == POEM })
         assertTrue("список и оглавление - не стихи", paras("Белый волк\nСерый кот\nПетр Иванов\nАнна\nМоре").none { it.kind == POEM })
+    }
+
+    /** Словарь, где строки длинные, без точек и со строчной: статья - абзац. Порванная в файле фраза по прежнему одна. */
+    @Test fun glossaryIsNotGlued() {
+        val r = java.util.Random(5); val g = List(40) { i -> "${words[i % words.size]} - ${List(5 + r.nextInt(12)) { words[r.nextInt(words.size)].lowercase() }.joinToString(" ")} и лицо, которое пользуется услугами" }
+        assertEquals(g, texts(g.joinToString("\n")))
+        val n = novel(40); val mixed = n.take(20) + g + n.drop(20); assertEquals("среди прозы", mixed, texts(mixed.joinToString("\n")))
+        val cut = g.mapIndexed { i, x -> x.take(40 + i * 7 % 20).trim() }; val wrapped = n.take(20).joinToString("\n") { wrap(it, 72, 3).joinToString("\n") } + "\n" + cut.joinToString("\n") + "\n" + n.drop(20).joinToString("\n") { wrap(it, 72, 3).joinToString("\n") }
+        assertEquals("среди нарезанной прозы", cut, texts(wrapped).filter { it in cut })
+        val broken = "Он долго шел по дороге к старой мельнице и\nпотом свернул в поле."; assertTrue(broken.replace("\n", " ") in texts((n + broken).joinToString("\n")))
+        val far = "много дней и ночей они дойдут до старой мельницы ".repeat(4); val torn = listOf("Если через ${far}и", "${far}да", "они вернутся домой.")
+        assertEquals("длинный абзац порван дважды", torn.joinToString(" "), texts((n + torn).joinToString("\n")).last())
+        val even = wrap("Он " + "шел по дороге и смотрел на старую мельницу ".repeat(6) + "и ушел.", 60); assertEquals("ровная нарезка в одном месте", even.joinToString(" "), texts((n + even).joinToString("\n")).last())
+    }
+
+    /** Перечисление через ";" в нарезанном тексте: короткая строка - конец пункта. */
+    @Test fun listItemsInWrappedText() {
+        val items = List(6) { "пункт ${words[it]} про старую мельницу и дорогу;" }; val n = novel(60)
+        val s = n.joinToString("\n") { wrap(it, 72, 3).joinToString("\n") } + "\n" + items.joinToString("\n"); assertEquals(items, texts(s).takeLast(6))
+    }
+
+    /** 20 МБ cp1251 при куче 128 МБ читаются, 60 МБ - отказ, а не падение. Отдельный процесс: куча у него своя. */
+    @Test fun bigTxtInSmallHeap() {
+        fun run(vararg a: String): String {
+            val p = ProcessBuilder(listOf(File(System.getProperty("java.home"), "bin/java").path, "-Xmx128m", "-XX:+UseSerialGC", "-cp", System.getProperty("java.class.path"), "ru.kost.ruvoice.book.TxtMemory") + a).redirectErrorStream(true).start()
+            return p.inputStream.bufferedReader().readText().trim().also { p.waitFor(); println(a.toList().toString() + it) }
+        }
+        for (mode in listOf("wrapped", "plain")) { assertTrue(run("20", mode).startsWith("ok")); assertEquals("TOO_BIG", run("60", mode)) }
+        assertEquals("TOO_BIG", run("60", "decode"))
     }
 
     // ---------- переносы ----------
@@ -160,11 +203,12 @@ class TxtBookTest {
         assertEquals("Резолюция доктора Мачека", texts("Р е з о л ю ц и я д о к т о р а М а ч е к а", "резолюция", "доктора").single()); assertEquals("Улава. Пятница", texts("У л а в а. Пятница", "лава").single())
         assertEquals("целое слово важнее", "это пример при мер", texts("это п р и м е р при мер", "пример").single())
         assertEquals("длинный ряд без знакомых слов", "О ч е н ь д л и н н а я с т р о к а", one("О ч е н ь д л и н н а я с т р о к а"))
-        for (s in listOf("а я и в лесу", "буквы А Б В Г Д", "А. С. П. И.", "x x x x", "и о в а")) assertEquals(s, one(s))
+        for (s in listOf("а я и в лесу", "буквы А Б В Г Д", "А. С. П. И.", "x x x x", "и о в а", "а в б г", "г б в а")) assertEquals(s, one(s))
     }
 
     @Test fun scenes() {
         for (s in listOf("* * *", "***", "———", "-----", "=======", "_________", "~~~~~", "• • •", "*", "+----+----+", "###")) assertEquals(s, listOf(TEXT to "А.", SCENE to "", TEXT to "Б."), kinds("А.\n\n$s\n\nБ."))
+        assertEquals("маркер списка на своей строке", listOf("•", "Раз."), texts("•\nРаз."))
         assertEquals("подряд - одна", listOf(TEXT to "А.", SCENE to "", TEXT to "Б."), kinds("А.\n***\n\n* * *\nБ."))
         for (s in listOf("—", "...", "-", "!!!", "#", "= 5")) assertEquals(s, listOf("А.", s, "Б."), texts("А.\n$s\nБ."))
         assertTrue("пустые строки между абзацами сценой не бывают", paras(novel().joinToString("\n\n\n")).none { it.kind == SCENE })
@@ -194,11 +238,13 @@ class TxtBookTest {
             Triple(TEXT, "цитата дальше", 0), Triple(SCENE, "", 0), Triple(TEXT, "карта", 0), Triple(TITLE, "Заголовок", 0), Triple(TEXT, "Текст 2 * 3 * 4.", 0), Triple(TEXT, "а, б", 0), Triple(TEXT, "1, 2", 0), Triple(TEXT, "код 1", 0), Triple(TEXT, "код 2", 0)), p.map { Triple(it.kind, it.text, it.level) })
     }
 
+    @Test fun markdownHardBreak() = assertEquals(listOf("Белеет парус одинокой", "В тумане моря голубом!"), TxtBook.parse("Белеет парус одинокой  \nВ тумане моря голубом!", markdown = true).map { it.text })
+
     // ---------- скорость ----------
 
     /** Квадратичный проход на таких файлах заметен сразу. Порог щедрый: машина бывает занята. */
     @Test(timeout = 60000) fun linearOnUglyInput() {
         val n = 200_000
-        for (s in listOf("1\n".repeat(n), "a-\n".repeat(n), "* ".repeat(n), "Глава 1\n".repeat(n), "а б ".repeat(n), "\n".repeat(n * 5), "ЛЕВ ТОЛСТОЙ\n".repeat(n), "слово ".repeat(n * 2), "по- ".repeat(n))) { TxtBook.parse(s); TxtBook.parse(s, markdown = true) }
+        for (s in listOf("1\n".repeat(n), "a-\n".repeat(n), "* ".repeat(n), "Глава 1\n".repeat(n), "а б ".repeat(n), "\n".repeat(n * 5), "ЛЕВ ТОЛСТОЙ\n".repeat(n), "слово ".repeat(n * 2), "по- ".repeat(n), "а" + "`".repeat(n))) { TxtBook.parse(s); TxtBook.parse(s, markdown = true) }
     }
 }

@@ -1,5 +1,8 @@
 package ru.kost.ruvoice.book
 
+import java.io.ByteArrayInputStream
+import java.io.InputStreamReader
+import java.io.Reader
 import java.nio.charset.Charset
 
 /**
@@ -9,7 +12,7 @@ import java.nio.charset.Charset
 object BookCharset {
     /** [charset] - имя из [NAMES], объявленное чужое имя или "UTF-8+windows-1251" у файла, склеенного из кусков.
      *  [bad] - сколько мест не прочлось (в тексте там U+FFFD). */
-    class Decoded(val text: String, val charset: String, val bad: Int)
+    class Decoded(val text: String, val charset: String, val bad: Int, internal val controls: Int)
 
     private const val U8 = "UTF-8"
     private const val LE = "UTF-16LE"
@@ -65,20 +68,83 @@ object BookCharset {
     }
     private val scorers by lazy { tables.filterKeys { it != LATIN }.map { (n, t) -> Scorer(n, t) } }
 
+    /** Кодировка известна, текст читается потоком: большой txt целиком в память не влезает. */
+    class Source internal constructor(private val b: ByteArray, private val parts: List<Part>) {
+        val charset: String = parts.map { it.name }.distinct().sortedBy { it != U8 }.joinToString("+")
+        /** Сколько мест не прочлось, считают читатели из [reader]. */
+        internal var bad = 0
+        /** Сколько управляющих знаков убрано: у двоичного файла их много. */
+        internal var controls = 0
+        internal val size get() = b.size
+        internal val chars: Long = parts.sumOf { p -> if (p.name == U8) { var n = 0L; for (i in p.from until p.to) if (b[i].toInt() and 0xC0 != 0x80) n++; n } else if (p.name == LE || p.name == BE) (p.to - p.from) / 2L else (p.to - p.from).toLong() }
+
+        /** Управляющих знаков в тексте нет: NUL и VT - перевод строки, остальные выброшены. FF остается, для txt это граница страницы. */
+        fun reader(): Reader = object : Reader() {
+            private var i = 0; private var cur: Reader? = null
+            override fun close() {}
+            override fun read(c: CharArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                while (true) {
+                    val r = cur ?: if (i < parts.size) parts[i++].reader(b).also { cur = it } else return -1
+                    val n = r.read(c, off, len); if (n < 0) { cur = null; continue }
+                    var k = off
+                    for (j in off until off + n) {
+                        val x = c[j]; if (x == '\uFFFD') bad++
+                        if (x < ' ' && x != '\n' && x != '\t' && x != '\r' && x != '\u000C') { controls++; if (x == '\u0000' || x == '\u000B') c[k++] = '\n' } else if (x < '\uFFFE') c[k++] = x
+                    }
+                    if (k > off) return k - off
+                }
+            }
+        }
+    }
+
+    /** Кусок файла в одной кодировке. */
+    internal class Part(val from: Int, val to: Int, val name: String) {
+        fun reader(b: ByteArray): Reader {
+            val t = tables[name] ?: return InputStreamReader(ByteArrayInputStream(b, from, to - from), Charset.forName(name))
+            return object : Reader() {
+                private var p = from
+                override fun close() {}
+                override fun read(c: CharArray, off: Int, len: Int): Int {
+                    if (p >= to) return -1
+                    val n = minOf(len, to - p)
+                    for (i in 0 until n) { val x = b[p + i].toInt(); c[off + i] = if (x >= 0) x.toChar() else t[x and 127] }
+                    p += n; return n
+                }
+            }
+        }
+    }
+
     // ---------- решение ----------
 
-    /** Текст файла. [declared] - что написано в файле ([declared]), [forced] - что выбрал человек, тогда ничего не угадываем. */
+    /** Текст файла целиком, для fb2 и html. [BookError] TOO_BIG, если он не поместится в память. */
     fun decode(bytes: ByteArray, declared: String? = null, forced: String? = null): Decoded {
-        if (forced != null) return read(bytes, known(forced) ?: forced)
+        val s = open(bytes, declared, forced)
+        fits(s, 4)   // знаки по два байта, и строка из StringBuilder - вторая копия
+        try {
+            val sb = StringBuilder(s.chars.toInt()); val r = s.reader(); val c = CharArray(1 shl 16)
+            while (true) { val n = r.read(c, 0, c.size); if (n < 0) break; sb.append(c, 0, n) }
+            return Decoded(sb.toString(), s.charset, s.bad, s.controls)
+        } catch (e: OutOfMemoryError) { throw BookError(BookError.Reason.TOO_BIG, "txt") }
+    }
+
+    /** Нужно [perChar] байтов на знак сверх самого файла. Лучше отказать, чем уронить вместе с книгой и озвучку. */
+    internal fun fits(s: Source, perChar: Int) { if (s.size + s.chars * perChar > Runtime.getRuntime().maxMemory()) throw BookError(BookError.Reason.TOO_BIG, "txt") }
+
+    /** Кодировка файла. [declared] - что написано в файле ([declared]), [forced] - что выбрал человек, тогда ничего не угадываем. */
+    fun open(bytes: ByteArray, declared: String? = null, forced: String? = null): Source = Source(bytes, parts(bytes, declared, forced?.let { known(it) ?: it.takeIf(::supported) }))
+
+    private fun parts(bytes: ByteArray, declared: String?, forced: String?): List<Part> {
+        if (forced != null) return read(bytes, forced)
         if (starts(bytes, 0xFF, 0xFE)) return read(bytes, LE)
         if (starts(bytes, 0xFE, 0xFF)) return read(bytes, BE)
         utf16(bytes)?.let { return read(bytes, it) }
         val from = if (starts(bytes, 0xEF, 0xBB, 0xBF)) 3 else 0
         val all = Utf8Count().also { it.run(bytes, from, bytes.size) }
         val most = all.bad == 0 || all.good >= 3 && all.good > all.bad * 4
-        if (most && !hasForeignLine(bytes, from, all)) return utf8(bytes, from, bytes.size)
+        if (most && !hasForeignLine(bytes, from, all)) return listOf(Part(from, bytes.size, U8))
         // Кириллицы в UTF-8 почти нет: верные последовательности сложились из букв однобайтной кодировки.
-        if (!most && all.cyr < 3) return table(bytes, from, bytes.size, single(bytes, from, declared))
+        if (!most && all.cyr < 3) return listOf(Part(from, bytes.size, single(bytes, from, declared)))
         return byLines(bytes, from, all, declared)
     }
 
@@ -132,7 +198,7 @@ object BookCharset {
     }
 
     /** Файл склеен из кусков UTF-8 и однобайтной кодировки: решаем по строкам, спорную строку - по большинству файла. */
-    private fun byLines(b: ByteArray, from: Int, all: Utf8Count, declared: String?): Decoded {
+    private fun byLines(b: ByteArray, from: Int, all: Utf8Count, declared: String?): List<Part> {
         val c = Utf8Count(); val most = all.good > all.bad; val rest = java.io.ByteArrayOutputStream(); val cuts = ArrayList<Int>(); var u8 = false
         // cuts: границы кусков, четные - UTF-8, нечетные - однобайтные
         lines(b, from) { x, y ->
@@ -142,15 +208,10 @@ object BookCharset {
             if (single == (cuts.size % 2 == 0)) cuts += x
             if (single) rest.write(b, x, y - x) else u8 = true
         }
-        if (!u8) return table(b, from, b.size, single(b, from, declared))
-        val name = if (rest.size() == 0) null else single(rest.toByteArray(), 0, declared)
-        val sb = StringBuilder(b.size); var bad = 0; var a = from
-        for (i in 0..cuts.size) {
-            val e = cuts.getOrElse(i) { b.size }
-            val d = if (i % 2 == 0 || name == null) utf8(b, a, e) else table(b, a, e, name)
-            sb.append(d.text); bad += d.bad; a = e
-        }
-        return Decoded(sb.toString(), if (name == null) U8 else "$U8+$name", bad)
+        if (!u8) return listOf(Part(from, b.size, single(b, from, declared)))
+        if (rest.size() == 0) return listOf(Part(from, b.size, U8))
+        val name = single(rest.toByteArray(), 0, declared); var a = from
+        return (cuts + b.size).mapIndexed { i, e -> Part(a, e, if (i % 2 == 0) U8 else name).also { a = e } }.filter { it.to > it.from }
     }
 
     /** Однобайтная кодировка (или чужая объявленная) для байтов, которые не UTF-8. */
@@ -182,27 +243,10 @@ object BookCharset {
         }
     }
 
-    // ---------- чтение ----------
-
-    private fun utf8(b: ByteArray, from: Int, to: Int): Decoded {
-        val c = Utf8Count().also { it.run(b, from, to) }
-        return Decoded(String(b, from, to - from, Charsets.UTF_8), U8, c.bad)
-    }
-
-    private fun table(b: ByteArray, from: Int, to: Int, name: String): Decoded {
-        val t = tables[name] ?: return foreign(b, from, to, name)
-        var bad = 0
-        val s = CharArray(to - from) { i -> val c = b[from + i].toInt(); if (c >= 0) c.toChar() else t[c and 127].also { if (it == '\uFFFD') bad++ } }
-        return Decoded(String(s), name, bad)
-    }
-
-    private fun foreign(b: ByteArray, from: Int, to: Int, name: String) =
-        String(b, from, to - from, Charset.forName(name)).let { s -> Decoded(s, name, s.count { it == '\uFFFD' }) }
-
-    private fun read(b: ByteArray, name: String): Decoded = when (name) {
-        U8 -> utf8(b, if (starts(b, 0xEF, 0xBB, 0xBF)) 3 else 0, b.size)
-        LE, BE -> foreign(b, if (starts(b, 0xFF, 0xFE) && name == LE || starts(b, 0xFE, 0xFF) && name == BE) 2 else 0, b.size, name)
-        else -> table(b, 0, b.size, name)
+    /** Одна кодировка на весь файл, метка в начале не текст. */
+    private fun read(b: ByteArray, name: String): List<Part> {
+        val mark = if (name == U8 && starts(b, 0xEF, 0xBB, 0xBF)) 3 else if (name == LE && starts(b, 0xFF, 0xFE) || name == BE && starts(b, 0xFE, 0xFF)) 2 else 0
+        return listOf(Part(mark, b.size, name))
     }
 
     // ---------- имена ----------

@@ -1,5 +1,7 @@
 package ru.kost.ruvoice.book
 
+import java.io.Reader
+
 /** Вид абзаца txt. TITLE - начало главы, SCENE - смена сцены, текст пустой. */
 enum class TxtKind { TEXT, TITLE, POEM, SCENE }
 
@@ -13,12 +15,21 @@ class TxtPara(val kind: TxtKind, val text: String, val level: Int = 0)
  */
 object TxtBook {
     /** [isWord] - есть ли слово (строчными) в словаре: перенос в слове склеивается, только если слитное слово нашлось в книге или в нем. */
-    fun parse(text: String, markdown: Boolean = false, isWord: (String) -> Boolean = { false }): List<TxtPara> {
-        val lines = split(text); despace(lines, isWord)
+    fun parse(text: String, markdown: Boolean = false, isWord: (String) -> Boolean = { false }): List<TxtPara> = parse(text.reader(), markdown, isWord)
+
+    /** То же прямо из файла: текст целиком в памяти не лежит. [BookError] TOO_BIG, если не поместятся и абзацы. */
+    fun parse(src: BookCharset.Source, markdown: Boolean = false, isWord: (String) -> Boolean = { false }): List<TxtPara> {
+        BookCharset.fits(src, 4)
+        // много коротких строк тяжелее своих знаков, заранее этого не видно
+        return try { parse(src.reader(), markdown, isWord) } catch (e: OutOfMemoryError) { throw BookError(BookError.Reason.TOO_BIG, "txt") }
+    }
+
+    private fun parse(r: Reader, markdown: Boolean, isWord: (String) -> Boolean): List<TxtPara> {
+        val lines = split(r); despace(lines, isWord)
         if (markdown) return Markdown(lines).parse()
         dropPages(lines)
-        val live = lines.filter { !it.gone }
-        return if (live.isEmpty()) emptyList() else Paragraphs(live, isWord).build()
+        lines.removeAll { it.gone }
+        return if (lines.isEmpty()) emptyList() else Paragraphs(lines, isWord).build()
     }
 
     // ---------- строки ----------
@@ -28,6 +39,8 @@ object TxtBook {
         val len = indent + s.length
         /** Номер страницы или колонтитул. */
         var gone = false
+        /** Два пробела в конце: перенос строки в markdown. */
+        var hard = false
         val last: Char get() = s[s.length - 1]
     }
 
@@ -35,23 +48,35 @@ object TxtBook {
     private fun space(c: Char) = c <= ' ' || c == '\u00A0' || c == '\u3000' || c in '\u2000'..'\u200A' || c == '\u202F'
     private fun junk(c: Char) = c == SHY || c == '\u200B' || c == '\uFEFF' || c == '\u2060' || c < ' ' && c != '\t' || c == '\u00AC' || c in '\uFF10'..'\uFF5A' || c == '\uFFFE' || c == '\uFFFF'
 
-    private fun split(t: String): MutableList<Line> {
-        val out = ArrayList<Line>(t.length / 60 + 16); var a = 0; var gap = 0; var page = false; val n = t.length
-        while (a < n) {
-            var e = a; var dirty = false
-            while (e < n) { val c = t[e]; if (c == '\n' || c == '\r' || c == '\u000C' || c == '\u0000' || c == '\u2028' || c == '\u2029' || c == '\u0085') break; if (junk(c)) dirty = true; e++ }
-            val s = if (dirty) clean(t, a, e) else null; val src = s ?: t; var x = if (s != null) 0 else a; var y = s?.length ?: e; var indent = 0
-            while (x < y && (space(src[x]))) { indent += if (src[x] == '\t') 4 else 1; x++ }
+    private fun ends(c: Char) = c == '\n' || c == '\r' || c == '\u000B' || c == '\u000C' || c == '\u0000' || c == '\u2028' || c == '\u2029' || c == '\u0085'
+
+    private fun split(r: Reader): MutableList<Line> {
+        val out = ArrayList<Line>(); var gap = 0; var page = false
+        var b = CharArray(1 shl 16); var a = 0; var n = 0; var eof = false   // текущая строка начинается в a, прочитано до n
+        fun more(): Boolean {
+            if (eof) return false
+            if (a > 0) { System.arraycopy(b, a, b, 0, n - a); n -= a; a = 0 } else if (n == b.size) b = b.copyOf(n * 2)
+            val k = r.read(b, n, b.size - n); if (k < 0) eof = true else n += k
+            return k >= 0
+        }
+        while (a < n || more()) {
+            var len = 0; var dirty = false
+            while (a + len < n || more()) { val c = b[a + len]; if (ends(c)) break; if (junk(c)) dirty = true; len++ }
+            val end = if (a + len < n) b[a + len] else '\n'; val last = a + len >= n
+            val s = if (dirty) clean(b, a, a + len).toCharArray() else null; val src = s ?: b; var x = if (s != null) 0 else a; var y = s?.size ?: (a + len); var indent = 0; val full = y
+            while (x < y && space(src[x])) { indent += if (src[x] == '\t') 4 else 1; x++ }
             while (y > x && space(src[y - 1])) y--
-            if (x < y) { out += Line(src.substring(x, y), indent, if (out.isEmpty()) 0 else gap, page); gap = 0; page = false } else if (e >= n || t[e] != '\u000C') gap++
-            if (e < n && t[e] == '\u000C') page = true
-            a = if (e + 1 < n && t[e] == '\r' && t[e + 1] == '\n') e + 2 else e + 1
+            if (x < y) { out += Line(String(src, x, y - x), indent, if (out.isEmpty()) 0 else gap, page).also { it.hard = full - y >= 2 }; gap = 0; page = false } else if (end != '\u000C') gap++
+            if (end == '\u000C') page = true
+            a += len; if (last) break
+            if (end == '\r' && (a + 1 < n || more()) && a + 1 < n && b[a + 1] == '\n') a++
+            a++
         }
         return out
     }
 
     /** Без невидимых и управляющих знаков; знак переноса остается только последним в строке: он про склейку со следующей. */
-    private fun clean(t: String, a: Int, b: Int): String {
+    private fun clean(t: CharArray, a: Int, b: Int): String {
         val sb = StringBuilder(b - a); var end = b; while (end > a && space(t[end - 1])) end--
         for (i in a until end) {
             val c = t[i]
@@ -113,6 +138,8 @@ object TxtBook {
             if (c !in "аикосувжябАИКОСУВЖЯБiIaA") small = false
             if (k > a) { if (c.isLowerCase()) upper = false else lower = false }
         }
+        // "а в б г" - ответы теста вразбивку, а не слово
+        val abc = (a..b step 2).map { s[it].lowercaseChar() }.sorted(); if (abc[0] == 'а' && abc.indices.all { abc[it] == 'а' + it }) return false
         return !row && (upper && s[a].isUpperCase() || lower && !small)
     }
 
@@ -138,12 +165,15 @@ object TxtBook {
     private fun dropPages(ls: List<Line>) {
         // ключ колонтитула -> его строки; у "Война и мир 57" ключ без числа, само число в nums
         val nums = IntArray(ls.size) { -1 }; val groups = HashMap<String, MutableList<Int>>()
+        // сначала грубый счет повторов по хешу: в большой книге список на каждую строку занял бы десятки мегабайт
+        val seen = ByteArray(1 shl 20); fun slot(s: String) = s.hashCode().let { it xor (it ushr 15) } and seen.size - 1
+        for (l in ls) if (l.s.length <= 80) slot(l.s).let { if (seen[it] < 4) seen[it]++ }
         for ((i, l) in ls.withIndex()) {
             if (l.s.length > 80) continue
             val n = number(l.s)
             if (n >= 0) { nums[i] = n; groups.getOrPut("") { ArrayList() } += i; continue }
             if (!l.s.any { it.isLetter() } || l.s.startsWith("—")) continue
-            if (!lowStart(l.s)) groups.getOrPut(l.s) { ArrayList() } += i   // со строчной - хвост слова: "ска-" + "зал:"
+            if (seen[slot(l.s)] >= 4 && !lowStart(l.s)) groups.getOrPut(l.s) { ArrayList() } += i   // со строчной - хвост слова: "ска-" + "зал:"
             val a = l.s.takeWhile { it in '0'..'9' }; val b = l.s.takeLastWhile { it in '0'..'9' }; val d = if (a.isNotEmpty()) a else b
             if (d.length !in 1..4 || a.length == l.s.length) continue
             val rest = (if (a.isNotEmpty()) l.s.drop(a.length) else l.s.dropLast(b.length)); val key = rest.trim(' ', '.', '—', '-', '|')
@@ -195,7 +225,7 @@ object TxtBook {
 
     /** Строка-разделитель: звездочки и украшения либо не меньше трех одинаковых линий. Одно тире, "..." и "!!!" - текст. */
     internal fun isScene(s: String): Boolean {
-        if (s.length > 120) return false
+        if (s.length > 120 || s == "•") return false
         var star = false; var bars = 0
         for (c in s) if (c in "*∗⁎✱✲✳★☆⁂♦◊❖•") star = true else if (c in "—–-=_~+#") bars++ else if (!space(c) && c != '|') return false
         return star || bars >= 3
@@ -215,6 +245,7 @@ object TxtBook {
         private val head = Array(ls.size) { if (scene[it]) null else headWord(ls[it].s) }
         private val zones = zones()
         private val wrapped = zones.any { it.w > 0 }
+        private val loose = loose()
         /** Наименьший частый отступ строк; больше его - начало абзаца. Самый частый не годится: в диалогах с отступа начинается почти все. */
         private val base: Int
         /** Реплики в этом файле всегда отделены пустой строкой или отступом. */
@@ -261,15 +292,42 @@ object TxtBook {
             return Wrap(w, (rest[(rest.size - 1) * 9 / 10] + 1).coerceIn(0, w * 15 / 100))
         }
 
+        /** Прошлая строка упирается в ширину: слово отсюда туда не влезло бы. */
+        private fun full(i: Int): Boolean { val z = zone(i); val p = ls[i - 1]; return p.len + 1 + first(i) > z.w - z.slack && p.len <= z.w * 5 / 4 }
+
+        /**
+         * Склейки без ширины: фраза оборвана, следующая строка со строчной. Одна такая - порванный абзац. Несколько подряд - словарь
+         * или стихи без точек, их не трогаем, если только строки не нарезаны ровно в этом месте.
+         */
+        private fun loose(): BooleanArray {
+            val out = BooleanArray(ls.size)
+            for (i in 1 until ls.size) {
+                val p = ls[i - 1]; val q = ls[i]; val w = zone(i).w
+                out[i] = q.gap == 0 && low[i] && open[i - 1] && !scene[i - 1] && head[i - 1] == null && (if (w == 0) q.s[0].isLetter() && !q.s.startsWith("http") && p.len >= 40 && p.last !in ":;»\"" else p.len >= w / 2 && p.last !in ":;" && !full(i))
+            }
+            var a = 1
+            while (a < ls.size) {
+                if (!out[a]) { a++; continue }
+                var b = a; var max = 0; while (b < ls.size && out[b]) { max = maxOf(max, ls[b - 1].len); b++ }
+                if (b - a > 1 && !(a until b).all { ls[it - 1].len + 1 + first(it) > max * 9 / 10 })
+                    // строка длиннее 120 знаков - не стих, а без тире после первых слов и не статья словаря: проза, порванная дважды
+                    for (i in a until b) out[i] = b - a <= 3 && ls[i - 1].len > 120 && ls[i].s.take(60).let { " — " !in it && " – " !in it && " - " !in it }
+                a = b
+            }
+            // граница страницы сама объясняет разрыв
+            for (i in 1 until ls.size) if (ls[i].page && ls[i].gap == 0 && low[i] && open[i - 1] && ls[i].s[0].isLetter() && ls[i - 1].last !in ":;»\"") out[i] = true
+            return out
+        }
+
         /** Склеить строку [i] с прошлой? */
         private fun joins(i: Int): Boolean {
             val p = ls[i - 1]; val q = ls[i]; val z = zone(i); val go = low[i] && open[i - 1]
             if (scene[i] || scene[i - 1] || head[i] != null && !open[i - 1] || head[i - 1] != null && !low[i]) return false
             if (q.gap == 0 && hyphenEnd(p.s) && q.s[0].isLetterOrDigit() && (z.w > 0 || p.last == SHY || low[i] || sameKind(p.s[p.s.length - 2], q.s))) return true
-            if (z.w == 0) return q.gap == 0 && go && q.s[0].isLetter() && !q.s.startsWith("http") && (p.len >= 40 || q.page) && p.last !in ":;»\""
-            val full = p.len + 1 + first(i) > z.w - z.slack && p.len <= z.w * 5 / 4
+            if (z.w == 0) return loose[i]
+            val full = full(i)
             if (q.gap > 0) return go && full && p.last !in ":;"
-            if (low[i]) return p.len >= z.w / 2 || full
+            if (low[i]) return full || loose[i]
             if (!full) return false
             if (q.indent > base) return false
             if (isDash(q.s)) return open[i - 1] || lowStart(q.s.trimStart('—', '–', '-', ' ').ifEmpty { "—" }) || dashMarked
@@ -292,6 +350,7 @@ object TxtBook {
             for ((n, a) in starts.withIndex()) {
                 val b = if (n + 1 < starts.size) starts[n + 1] else ls.size
                 if (scene[a]) { if (out.lastOrNull()?.kind != TxtKind.SCENE) { out += TxtPara(TxtKind.SCENE, ""); lines += -1 }; continue }
+                if (b == a + 1 && ls[a].last != SHY) { out += TxtPara(if (a in heads) TxtKind.TITLE else TxtKind.TEXT, if (zone(a).w > 0) oneSpace(ls[a].s) else ls[a].s); lines += a; continue }
                 sb.setLength(0)
                 for (i in a until b) {
                     val s = ls[i].s
@@ -304,6 +363,7 @@ object TxtBook {
                 if (sb[sb.length - 1] == SHY) sb.setLength(sb.length - 1)
                 val t = sb.toString().let { if (zone(a).w > 0) oneSpace(it) else it }
                 out += TxtPara(if (a in heads) TxtKind.TITLE else TxtKind.TEXT, t); lines += if (b == a + 1) a else -1
+                if (b > a + 1) for (i in a until b) ls[i].s = ""   // строки ушли в абзац, большой книге их память нужна
             }
             return poems(out, lines)
         }
@@ -494,7 +554,7 @@ internal class Markdown(private val ls: List<TxtBook.Line>) {
             while (s.startsWith(">")) s = s.drop(1).trimStart()
             if (s.isEmpty()) { flush(); continue }
             if (s.length > 1 && s[0] in "-*+" && s[1] == ' ') { flush(); s = s.drop(2).trimStart() } else if (itemRe.find(s) != null) flush()
-            if (cur.isNotEmpty()) cur.append(' '); cur.append(s)
+            if (cur.isNotEmpty()) cur.append(' '); cur.append(s); if (l.hard) flush()
         }
         flush()
         return out
@@ -514,7 +574,7 @@ internal class Markdown(private val ls: List<TxtBook.Line>) {
         val escRe = Regex("""\\([!-/:-@\[-`{-~])""")
         val imageRe = Regex("""!\[([^\]\[]*)]\([^()\s]*(?:\s+"[^"]*")?\)""")
         val linkRe = Regex("""\[([^\]\[]+)](?:\([^()]*\)|\[[^\]\[]*])""")
-        val codeRe = Regex("`+([^`]+)`+")
+        val codeRe = Regex("(?<!`)`+([^`]+)`+")
         val starRe = Regex("""(\*{1,3}|~~)(?=\S)([^*~]*[^*~\s])\1""")
         val wordRe = Regex("""(?<![\p{L}\p{N}])(_{1,3})(?=\S)([^_]*[^_\s])\1(?![\p{L}\p{N}])""")
     }

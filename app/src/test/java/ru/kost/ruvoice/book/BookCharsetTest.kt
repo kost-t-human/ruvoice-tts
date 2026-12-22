@@ -19,7 +19,8 @@ class BookCharsetTest {
         for ((ours, theirs) in jvm + ("windows-1252" to "windows-1252")) {
             val a = BookCharset.decode(bytes, forced = ours).text; val b = String(bytes, charset(theirs))
             // свои отличия: ў в koi8 из KOI8-RU, Ґ и € в новой маковской таблице
-            for (i in 0..255) if (a[i] !in "ўЎґҐ€" && b[i] != '\uFFFD') assertEquals("$ours ${i.toString(16)}", b[i], a[i])
+            // управляющие знаки выброшены, поэтому сравниваем с пробела
+            assertEquals(224, a.takeLast(224).length); for (i in 32..255) if (a[a.length - 256 + i] !in "ўЎґҐ€" && b[i] != '\uFFFD') assertEquals("$ours ${i.toString(16)}", b[i], a[a.length - 256 + i])
         }
     }
 
@@ -114,6 +115,24 @@ class BookCharsetTest {
         assertNull(d("Просто текст, где charset=utf-8 упомянут, а encoding=\"x\" тоже."))
         assertNull(BookCharset.declared(ByteArray(0)))
     }
+
+    /** Управляющие знаки чистятся здесь, один раз для всех форматов: NUL и VT - перевод строки, FF остается (граница страницы). */
+    @Test fun controlCharsAreGone() {
+        val s = "а\u0000б\u000Bв\u0001г\u001Bд\u000Cе\tж\r\nз"; val want = "а\nб\nвгд\u000Cе\tж\r\nз"
+        for (c in listOf("UTF-8", "windows-1251", "UTF-16LE")) assertEquals(c, want + page, text((s + page).toByteArray(charset(c))))
+        assertEquals("$page\n", text("$page\uFFFE\uFFFF\n".toByteArray()))
+    }
+
+    /** Поток отдает то же, что [BookCharset.decode], кусками любого размера. */
+    @Test fun sourceReadsTheSame() {
+        val mixed = page.toByteArray() + "\n".toByteArray() + page.toByteArray(charset("windows-1251")) + "\nеще\u0000строка".toByteArray()
+        for (b in listOf(ByteArray(0), page.repeat(200).toByteArray(), page.repeat(200).toByteArray(charset("KOI8-R")), page.toByteArray(Charsets.UTF_16BE), mixed)) {
+            val d = BookCharset.decode(b); val src = BookCharset.open(b); assertEquals(d.charset, src.charset); assertEquals(d.text, src.reader().readText())
+            val r = src.reader(); val sb = StringBuilder(); val c = CharArray(7); while (true) { val n = r.read(c, 0, 7); if (n < 0) break; assertTrue(n > 0); sb.append(c, 0, n) }; assertEquals(d.text, sb.toString())
+        }
+    }
+
+    @Test fun unknownForcedIsIgnored() = assertEquals(page, BookCharset.decode(page.toByteArray(), forced = "нет такой").text)
 
     @Test fun smallAndBroken() {
         assertEquals("", text(ByteArray(0)))

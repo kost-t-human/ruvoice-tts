@@ -131,7 +131,7 @@ class TextProbeTest {
     /** Чистые файлы: что изменилось, с примерами для просмотра глазами. */
     @Test fun txtUntouched() = report("untouched.txt") { w ->
         var paras = 0; var time = 0.0; var chars = 0L; val n = HashMap<String, Int>(); val shown = HashMap<String, Int>()
-        fun note(what: String, f: File, s: String) { n.merge(what, 1, Int::plus); if (shown.merge(what, 1, Int::plus)!! <= 60) w.println("$what\t${f.name.take(30)}\t${s.take(260)}") }
+        fun note(what: String, f: File, s: String) { n.merge(what, 1, Int::plus); if (shown.merge(what, 1, Int::plus)!! <= (if (what == "склеено") 1_000_000 else 60)) w.println("$what\t${f.name.take(30)}\t${s.take(260)}") }
         for (f in books(System.getenv("RUVOICE_TEXT_N")?.toInt() ?: 1500, 3)) {
             val t = f.readText(); val want = t.split('\n').map { it.trim { c -> c <= ' ' || c == '\u00A0' } }.filter { it.isNotEmpty() }; var got = emptyList<TxtPara>()
             time += ms { got = TxtBook.parse(t) }; chars += t.length; paras += want.size
@@ -165,7 +165,7 @@ class TextProbeTest {
         File(env("RUVOICE_TEXT_FILES")).walk().filter { it.isFile }.sorted().forEach { f ->
             var d: BookFormats.Detected? = null; val t = ms { d = BookFormats.detect(f) }
             val more = try { when (d!!.format) {
-                BookFormat.ZIP -> BookZip(f).use { z -> BookFormats.list(z).joinToString { "${it.path}=${it.format}" } + if (z.damaged) " ПОВРЕЖДЕН" else "" }
+                BookFormat.ZIP -> BookZip(f).use { z -> BookFormats.list(z).items.joinToString { "${it.path}=${it.format}" } + if (z.damaged) " ПОВРЕЖДЕН" else "" }
                 BookFormat.TXT -> BookCharset.decode(f.readBytes()).let { x -> File(out, f.name + ".parsed").writeText(TxtBook.parse(x.text).joinToString("\n") { "${it.kind}\t${it.text}" }); "${x.charset}, битых ${x.bad}" }
                 BookFormat.HTML, BookFormat.FB2 -> f.readBytes().let { b -> val x = BookCharset.decode(b, BookCharset.declared(b)); "${x.charset}, объявлено ${BookCharset.declared(b)}, битых ${x.bad}" }
                 BookFormat.EPUB -> BookZip(f).use { "drm ${BookFormats.epubDrm(it)}" + if (it.damaged) " ПОВРЕЖДЕН" else "" }

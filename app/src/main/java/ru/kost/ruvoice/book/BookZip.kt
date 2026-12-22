@@ -17,55 +17,84 @@ import java.util.zip.Inflater
  * Чтение zip своими силами: у ZipFile и ZipInputStream на Android 6 нет выбора кодировки имен, а битый архив они не открывают
  * вовсе. Записи берутся из центрального каталога, если его нет или он испорчен - обходом локальных заголовков.
  * Каждая запись читается отдельно, остальные не разжимаются. Из нескольких потоков можно.
+ * Размеры в архиве врут, поэтому в память идет не больше четверти кучи ([read]), остальное потоком ([copy], [temp]). limit -
+ * сколько распаковать на одну книгу, tmp - каталог временных файлов (по умолчанию системный).
  */
-class BookZip private constructor(private val file: RandomAccessFile?, private val mem: ByteArray?, private val limit: Long) : Closeable {
-    constructor(file: File, limit: Long = LIMIT) : this(RandomAccessFile(file, "r"), null, limit)
-    constructor(bytes: ByteArray, limit: Long = LIMIT) : this(null, bytes, limit)
+class BookZip private constructor(private val file: RandomAccessFile?, private val mem: ByteArray?, private val limit: Long, private val tmp: File?, private val own: File? = null) : Closeable {
+    constructor(file: File, limit: Long = LIMIT, tmp: File? = null) : this(RandomAccessFile(file, "r"), null, limit, tmp)
+    constructor(bytes: ByteArray, limit: Long = LIMIT, tmp: File? = null) : this(null, bytes, limit, tmp)
 
     /** [size] - размер по каталогу, -1 не известен; верить ему нельзя. */
     class Entry internal constructor(val name: String, val size: Long, val encrypted: Boolean,
-                                     internal val method: Int, internal val crc: Long, internal val packed: Long, internal val header: Long)
-
-    class Unpacked(val bytes: ByteArray, val damaged: Boolean)
+                                     internal val method: Int, internal val crc: Long, internal val packed: Long, internal val header: Long) {
+        internal fun named(s: String) = Entry(s, size, encrypted, method, crc, packed, header)
+    }
 
     companion object {
-        /** Сколько всего можно разжать через [read] из одного архива. */
+        /** Сколько можно разжать на одну книгу. */
         const val LIMIT = 300L shl 20
+        /** Записей в архиве читаем не больше, остальные теряются с отметкой [damaged]. */
+        private const val MAX = 20_000
+        private val memory = Runtime.getRuntime().maxMemory() / 4
         private const val LOCAL = 0x04034b50L; private const val DIR = 0x02014b50L; private const val END = 0x06054b50L
         private const val END64 = 0x06064b50L; private const val LOCATOR = 0x07064b50L; private const val TAIL = 0x08074b50L
         private val methods = mapOf(1 to "Shrink", 6 to "Implode", 9 to "Deflate64", 12 to "BZip2", 14 to "LZMA", 93 to "Zstandard", 95 to "XZ", 98 to "PPMd")
 
-        /** Содержимое .gz; оборванный файл отдает прочитанное. */
-        fun gunzip(input: InputStream, limit: Long = LIMIT): Unpacked {
-            val out = Buffer(1 shl 16); var bad = false
-            try {
-                GZIPInputStream(input).use { z -> val b = ByteArray(1 shl 16); while (true) { val n = z.read(b); if (n < 0) break; if (out.size() + n > limit) throw tooBig(limit); out.write(b, 0, n) } }
-            } catch (e: IOException) { bad = true }
-            return Unpacked(out.done(), bad)
+        /** Содержимое .gz потоком. true - файл оборван или испорчен, в [to] то, что прочлось. */
+        fun gunzip(input: InputStream, to: OutputStream, limit: Long = LIMIT): Boolean {
+            var left = limit; val b = ByteArray(1 shl 16)
+            val z = try { GZIPInputStream(input) } catch (e: IOException) { return true }
+            while (true) {
+                val n = try { z.read(b) } catch (e: IOException) { return true }
+                if (n < 0) return false
+                left -= n; if (left < 0) throw tooBig(limit)
+                to.write(b, 0, n)
+            }
         }
 
-        private fun tooBig(limit: Long) = BookError(BookError.Reason.DAMAGED, "после распаковки больше ${limit shr 20} МБ")
+        private fun tooBig(limit: Long) = BookError(BookError.Reason.TOO_BIG, "${limit shr 20}")
         private fun num(b: ByteArray, at: Int, n: Int): Long { var v = 0L; for (i in n - 1 downTo 0) v = v shl 8 or (b[at + i].toLong() and 255); return v }
     }
 
-    /** Без второй копии массива, если размер угадан. */
-    private class Buffer(n: Int) : ByteArrayOutputStream(n) { fun done(): ByteArray = if (count == buf.size) buf else buf.copyOf(count) }
+    /** Без второй копии массива, если размер угадан. Больше [max] байтов не берет. */
+    private class Buffer(n: Int, val max: Long) : ByteArrayOutputStream(n) {
+        fun done(): ByteArray = if (count == buf.size) buf else buf.copyOf(count)
+        override fun write(b: ByteArray, off: Int, len: Int) { if (count + len > max) throw tooBig(max); super.write(b, off, len) }
+    }
 
     /** Часть архива потеряна или не сошлась контрольная сумма прочитанного через [read] и [copy]. */
     @Volatile var damaged = false
         private set
-    private var used = 0L
-    private val length: Long = mem?.size?.toLong() ?: file!!.length()
+    private var used = 0L; private val counted = HashSet<Entry>()
+    internal val length: Long = mem?.size?.toLong() ?: file!!.length()
 
     /** Почему запись не прочесть: пароль или незнакомое сжатие. null - читается. */
     fun problem(e: Entry): BookError? = if (e.encrypted) BookError(BookError.Reason.PASSWORD, "zip")
         else if (e.method != 0 && e.method != 8) BookError(BookError.Reason.UNSUPPORTED, "zip ${methods[e.method] ?: e.method}") else null
 
+    // эти трое нужны уже при чтении списка записей, поэтому стоят раньше него
+    private val found by lazy { scan().asReversed().associateBy { it.name } }
+    /** Начало данных -> подпись с размерами после них. Один проход на архив. */
+    private val tails by lazy {
+        val m = HashMap<Long, Long>(); var p = next(0, TAIL); var n = 0
+        while (p >= 0 && n++ < MAX * 5) { part(p, 16)?.let { t -> val from = p - num(t, 8, 4); if (from !in m) m[from] = p }; p = next(p + 4, TAIL) }
+        m
+    }
+    /** Сколько еще байтов можно прочесть и разжать, вымеряя записи без размера: битых потоков бывает много. */
+    private var work = 1L shl 30
+
     /** Файлы архива, без папок, в порядке каталога. Имена с "/", без NUL в конце. */
     val entries: List<Entry> = try {
         val (found, whole) = directory()
         val all = if (whole) found else { damaged = length > 0; scan().let { if (it.size >= found.size) it else found } }
-        all.filter { !it.name.endsWith("/") }
+        val seen = HashSet<String>(); val again = HashMap<String, Int>()
+        // из записей с одним именем имя остается у последней: ее и дописывали поверх старой
+        all.filter { !it.name.endsWith("/") }.asReversed().map { e ->
+            if (seen.add(e.name)) return@map e
+            val dot = e.name.lastIndexOf('.').let { if (it > e.name.lastIndexOf('/')) it else e.name.length }; var k = again[e.name] ?: 2
+            while (!seen.add(e.name.take(dot) + " ($k)" + e.name.drop(dot))) k++
+            again[e.name] = k + 1; e.named(e.name.take(dot) + " ($k)" + e.name.drop(dot))
+        }.asReversed()
     } catch (e: Throwable) { file?.close(); throw e }
 
     private val byName by lazy { entries.associateBy { Book.normalize(it.name) } }
@@ -74,24 +103,33 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     /** Запись по пути, при промахе без учета регистра. */
     fun find(path: String): Entry? = Book.normalize(path).let { byName[it] ?: byLower[it.lowercase()] }
 
-    /** Вся запись. Битый конец или сумма: отдает прочитанное и ставит [damaged]. [BookError]: пароль, чужое сжатие, предел размера. */
+    /** Вся запись в памяти. Битый конец или сумма: отдает прочитанное и ставит [damaged]. [BookError]: пароль, чужое сжатие, TOO_BIG
+     *  (запись больше четверти кучи или все прочитанные вместе больше limit). */
     @Synchronized fun read(e: Entry): ByteArray {
-        val left = limit - used; val out = buffer(e, left)
-        if (unpack(e, out, left + 1, true) > left) throw tooBig(limit)
-        used += out.size()
-        return out.done()
+        val max = minOf(memory, if (e in counted) limit else limit - used)
+        try {
+            val out = buffer(e, max); unpack(e, out, Long.MAX_VALUE, true)
+            if (counted.add(e)) used += out.size()
+            return out.done()
+        } catch (x: OutOfMemoryError) { throw tooBig(max) }
     }
 
     /** Не больше [max] первых байтов, для картинок и распознавания: в предел и в [damaged] не идет. null - запись не прочесть. */
     fun head(e: Entry, max: Int): ByteArray? = try { buffer(e, max.toLong()).also { unpack(e, it, max.toLong(), false) }.done() } catch (x: BookError) { null }
 
-    /** Запись в поток (большой fb2 во временный файл), не больше [limit]. Возвращает число байтов. */
+    /** Запись в поток, не больше limit. Возвращает число байтов. */
     fun copy(e: Entry, to: OutputStream): Long = unpack(e, to, limit + 1, true).also { if (it > limit) throw tooBig(limit) }
 
-    /** Архив внутри архива, целиком в памяти. Предел размера общий. */
-    fun nested(e: Entry): BookZip = BookZip(read(e), limit - used)
+    /** Запись в новом временном файле, удаляет его тот, кто просил. Имя такое, что после смерти процесса его уберет BookImageSource.cleanupStale. */
+    fun temp(e: Entry): File {
+        val f = File.createTempFile("book", ".fb2", tmp)
+        try { f.outputStream().use { copy(e, it) }; return f } catch (x: Throwable) { f.delete(); throw x }
+    }
 
-    override fun close() { file?.close() }
+    /** Архив внутри архива, живет во временном файле до [close]. Предел у него свой. */
+    fun nested(e: Entry): BookZip = temp(e).let { f -> try { BookZip(RandomAccessFile(f, "r"), null, limit, tmp, f) } catch (x: Throwable) { f.delete(); throw x } }
+
+    override fun close() { file?.close(); own?.delete() }
 
     // ---------- данные ----------
 
@@ -104,21 +142,20 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     }
     private fun part(pos: Long, n: Int): ByteArray? = ByteArray(n).takeIf { at(pos, it) == n }
 
-    private fun buffer(e: Entry, max: Long) = Buffer(minOf(if (e.size < 0) e.packed * 4 else e.size, e.packed * 1032 + 64, max, 1L shl 28).toInt().coerceAtLeast(32))
+    private fun buffer(e: Entry, max: Long) = Buffer(minOf(if (e.size < 0) e.packed * 4 else e.size, e.packed * 1032 + 64, max, 1L shl 28).toInt().coerceAtLeast(32), max)
 
     /** Место данных записи; заголовок не там, где сказал каталог, - ищем обходом. -1 - нет нигде. */
     private fun data(e: Entry, mark: Boolean): Long {
         fun start(p: Long) = part(p, 30)?.takeIf { num(it, 0, 4) == LOCAL }?.let { p + 30 + num(it, 26, 2) + num(it, 28, 2) }
         start(e.header)?.let { return it }
         if (mark) damaged = true
-        return found.firstOrNull { it.name == e.name }?.let { start(it.header) } ?: -1
+        return found[e.name]?.let { start(it.header) } ?: -1
     }
-    private val found by lazy { scan() }
 
     private fun unpack(e: Entry, to: OutputStream, max: Long, mark: Boolean): Long {
         problem(e)?.let { throw it }
         val from = data(e, mark); val crc = CRC32(); var n = 0L; var ok = from >= 0
-        if (ok) ok = if (e.method == 8) inflate(from, e.packed, max) { b, k -> to.write(b, 0, k); crc.update(b, 0, k); n += k } >= 0
+        if (ok) ok = if (e.method == 8) inflate(from, e.packed, max) { b, k -> to.write(b, 0, k); crc.update(b, 0, k); n += k }.let { it.whole || n >= max }
         else {
             val b = ByteArray(1 shl 16); val want = minOf(e.packed, max)
             while (n < want) { val k = at(from + n, b, 0, minOf(b.size.toLong(), want - n).toInt()); if (k <= 0) break; to.write(b, 0, k); crc.update(b, 0, k); n += k }
@@ -128,23 +165,26 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         return n
     }
 
-    /** Сколько сжатых байтов прочитано до конца потока или до [max] разжатых, -1 - поток битый или оборван. */
-    private inline fun inflate(from: Long, packed: Long, max: Long, sink: (ByteArray, Int) -> Unit): Long {
-        val z = Inflater(true); val src = ByteArray(1 shl 15); val out = ByteArray(1 shl 16); var p = from; val end = from + packed; var n = 0L; var last = false
+    /** [whole] - поток дошел до своего конца, [packed] и [size] - сколько прочитано и разжато. */
+    private class Run(val whole: Boolean, val packed: Long, val size: Long)
+
+    /** Разжимает до конца потока, порчи или [max] байтов. */
+    private inline fun inflate(from: Long, packed: Long, max: Long, sink: (ByteArray, Int) -> Unit): Run {
+        val z = Inflater(true); val src = ByteArray(1 shl 15); val out = ByteArray(1 shl 16); var p = from; val end = from + packed; var n = 0L; var last = false; var bad = false
         try {
-            while (!z.finished() && n < max) {
+            while (!bad && !z.finished() && n < max) {
                 if (z.needsInput()) {
                     val k = if (p < end) at(p, src, 0, minOf(src.size.toLong(), end - p).toInt()) else 0
                     if (k > 0) { z.setInput(src, 0, k); p += k }
-                    else if (last) return -1
+                    else if (last) { bad = true; continue }
                     else { last = true; src[0] = 0; z.setInput(src, 0, 1) }   // старым zlib нужен лишний байт в конце
                 }
-                val k = z.inflate(out, 0, minOf(out.size.toLong(), max - n).toInt())
-                if (k > 0 && last && !z.finished()) return -1   // поток оборван, это лишний байт превратился в знаки
-                if (k > 0) { sink(out, k); n += k } else if (z.needsDictionary()) return -1
+                val k = try { z.inflate(out, 0, minOf(out.size.toLong(), max - n).toInt()) } catch (e: DataFormatException) { bad = true; continue }
+                if (k > 0 && last && !z.finished()) bad = true   // поток оборван, это лишний байт превратился в знаки
+                else if (k > 0) { sink(out, k); n += k } else if (z.needsDictionary()) bad = true
             }
-            return z.bytesRead
-        } catch (e: DataFormatException) { return -1 } finally { z.end() }
+            return Run(!bad && z.finished(), z.bytesRead, n)
+        } finally { z.end() }
     }
 
     // ---------- список записей ----------
@@ -166,14 +206,16 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         val base = longArrayOf(end - size - off, 0).firstOrNull { part(off + it, 4)?.let { s -> num(s, 0, 4) } == DIR } ?: return none
         // запись раньше начала каталога: это каталог вложенного архива, а свой потерян
         if (base > 0 && next(0, LOCAL) in 0 until base) return none
-        val d = part(off + base, size.toInt()) ?: return none
+        val d = part(off + base, minOf(size, 1L shl 24).toInt()) ?: return none; var full = size > d.size
         val out = ArrayList<Entry>(); var p = 0
         while (p + 46 <= d.size && num(d, p, 4) == DIR) {
+            if (out.size == MAX) { full = true; break }
             val n = num(d, p + 28, 2).toInt(); val x = num(d, p + 30, 2).toInt(); if (p + 46 + n + x > d.size) break
             out += entry(d, p + 46, n, x, num(d, p + 8, 2).toInt(), num(d, p + 10, 2).toInt(), num(d, p + 16, 4), num(d, p + 20, 4), num(d, p + 24, 4), num(d, p + 42, 4), base)
             p += 46 + n + x + num(d, p + 32, 2).toInt()
         }
-        return out to (out.size.toLong() and 0xFFFF == count and 0xFFFF)
+        if (full) damaged = true   // записей больше предела
+        return out to (full || out.size.toLong() and 0xFFFF == count and 0xFFFF)
     }
 
     /** Имя в [b] с места [at], за ним дополнительные поля. */
@@ -200,13 +242,15 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         if (b.all { it >= 0 }) return String(b, Charsets.ISO_8859_1)
         val any = BookCharset.decode(b); if (any.charset == "UTF-8" && any.bad == 0) return any.text
         val dos = BookCharset.decode(b, forced = "IBM866").text
-        return if (dos.any { it in '\u2500'..'\u259F' }) any.text else dos
+        // строчные буквы cp1251 в cp866 превращаются в "р-я", рамок там нет
+        val abc = dos.filter { it.isLetter() && it > '\u007F' }
+        return if (dos.any { it in '\u2500'..'\u259F' || it in "°∙·√¤■ЄєЇїЎў" } || abc.length >= 4 && any.charset == "windows-1251" && abc.all { it in 'р'..'я' || it in "ёЁ" }) any.text else dos
     }
 
     /** Обход локальных заголовков от начала файла: каталога нет, файл недокачан. */
     private fun scan(): List<Entry> {
-        val out = ArrayList<Entry>(); var p = 0L
-        while (true) {
+        val out = ArrayList<Entry>(); var p = 0L; var tries = 0
+        while (out.size < MAX && tries++ < MAX * 10) {
             p = next(p, LOCAL); if (p < 0) break
             val h = part(p, 30) ?: break; val n = num(h, 26, 2).toInt(); val x = num(h, 28, 2).toInt(); val flags = num(h, 6, 2).toInt(); val method = num(h, 8, 2).toInt()
             if (n == 0 || n > 4096 || method > 99) { p += 4; continue }
@@ -220,25 +264,19 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
 
     /** Длина данных записи, размеры которой стоят после нее. */
     private fun measure(from: Long, method: Int): Long {
-        if (method == 8) inflate(from, length - from, Long.MAX_VALUE) { _, _ -> }.let { if (it >= 0) return it }
-        var p = from
-        while (true) {
-            p = next(p, TAIL); if (p < 0) break
-            val t = part(p, 16) ?: break; if (num(t, 8, 4) == p - from) return p - from
-            p += 4
-        }
+        tails[from]?.let { return it - from }
+        if (method == 8 && work > 0) { val r = inflate(from, minOf(length - from, work), work) { _, _ -> }; work -= r.packed + r.size + 100; if (r.whole) return r.packed }
         if (method == 0) return length - from
-        val stop = listOf(next(from, LOCAL), next(from, DIR)).filter { it >= 0 }.minOrNull() ?: length
-        return stop - from
+        return (next(from, LOCAL, DIR).takeIf { it >= 0 } ?: length) - from
     }
 
-    /** Ближайшая подпись не раньше [from], -1 - нет. */
-    private fun next(from: Long, sign: Long): Long {
-        val b = ByteArray(1 shl 16); var p = from; val c = ByteArray(4) { (sign ushr 8 * it).toByte() }
+    /** Ближайшая из подписей не раньше [from], -1 - нет. Куски растут: соседняя подпись обычно рядом. */
+    private fun next(from: Long, sign: Long, other: Long = sign): Long {
+        var b = ByteArray(512); var p = from
         while (p < length) {
             val n = at(p, b); if (n < 4) return -1
-            for (i in 0..n - 4) if (b[i] == c[0] && b[i + 1] == c[1] && b[i + 2] == c[2] && b[i + 3] == c[3]) return p + i
-            p += n - 3
+            for (i in 0..n - 4) if (b[i] == 'P'.code.toByte() && b[i + 1] == 'K'.code.toByte()) { val s = num(b, i, 4); if (s == sign || s == other) return p + i }
+            p += n - 3; if (b.size < 1 shl 16) b = ByteArray(b.size * 4)
         }
         return -1
     }

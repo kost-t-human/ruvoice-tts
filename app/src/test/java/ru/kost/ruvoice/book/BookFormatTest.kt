@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.book.BookFormat.*
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Номера - грабли из docs/research/formats.md, разделы 4.2 и 4.3. */
@@ -15,7 +16,7 @@ class BookFormatTest {
     private fun f(b: ByteArray, name: String = "x") = BookFormats.detect(b, name)
     private fun f(s: String, name: String = "x") = f(s.toByteArray(), name).format
     private fun zip(vararg files: Pair<String, Any>) = RawZip().also { z -> for ((n, d) in files) z.add(n.toByteArray(), d as? ByteArray ?: (d as String).toByteArray(), flags = 0x800) }.build()
-    private fun list(b: ByteArray) = BookZip(b).use { z -> BookFormats.list(z).map { it.path to it.format } }
+    private fun list(b: ByteArray) = BookZip(b).use { z -> BookFormats.list(z).items.map { it.path to it.format } }
     private fun reason(f: () -> Unit) = try { f(); null } catch (e: BookError) { e.reason to e.detail }
     private val epub = arrayOf<Pair<String, Any>>("mimetype" to "application/epub+zip", "META-INF/container.xml" to "<container/>", "content.opf" to "<package/>", "a.xhtml" to html)
     private fun types(main: String) = """<Types><Default Extension="xml" ContentType="application/xml"/><Override PartName="/x" ContentType="application/vnd.$main+xml"/></Types>"""
@@ -35,7 +36,7 @@ class BookFormatTest {
     @Test fun textKinds() {
         assertEquals(HTML, f("<p>Абзац.</p>", "a.txt")); assertEquals(HTML, f("Заголовок\n" + "<p>$prose</p><br>".repeat(5), "a.txt"))
         assertEquals("курсив в txt - не html", TXT, f("$prose<i>слово</i> $prose".repeat(9), "a.txt")); assertEquals(TXT, f("<Мария> вошла. $prose")); assertEquals(TXT, f("a < b, c > d. $prose"))
-        assertEquals(HTML, f("<?xml version=\"1.0\"?><doc><para>Текст</para></doc>")); assertEquals(TXT, f("")); assertEquals(TXT, f("да"))
+        assertEquals(HTML, f("<?xml version=\"1.0\"?><!DOCTYPE html [<!ENTITY a \"<b>\">]><!-- <x> --><html xmlns=\"a\"><p>А</p></html>")); assertEquals("кусок html", HTML, f("<?xml version=\"1.0\"?><div><p>Текст</p></div>")); assertEquals(TXT, f("")); assertEquals(TXT, f("да"))
         for (c in listOf("windows-1251", "KOI8-R", "IBM866", "UTF-16LE", "UTF-16BE")) assertEquals(c, TXT, f(prose.toByteArray(charset(c))).format)
         assertEquals("редкие управляющие знаки - текст", TXT, f(prose.repeat(5) + "\u0000\u0001\u000C" + prose))
     }
@@ -44,6 +45,9 @@ class BookFormatTest {
         fun b(vararg x: Any) = x.fold(ByteArray(0)) { a, v -> a + if (v is Int) byteArrayOf(v.toByte()) else (v as String).toByteArray(Charsets.ISO_8859_1) } + ByteArray(300) { (it * 37).toByte() }
         val all = listOf("PDF" to b("%PDF-1.4\n"), "PDF" to b("\r\nмусор\n".take(2), "%PDF-1.7"), "DjVu" to b("AT&TFORM"), "RAR" to b("Rar!", 0x1A, 7, 0), "7z" to b("7z", 0xBC, 0xAF, 0x27, 0x1C), "CHM" to b("ITSF", 3, 0, 0, 0),
             "LIT" to b("ITOLITLS"), "KFX" to b("CONT", 2, 0), "LRF" to b("L", 0, "R", 0, "F", 0), "TCR" to b("!!8-Bit!!"), "bz2" to b("BZh91AY&SY"), "xz" to b(0xFD, "7zXZ", 0), "Topaz" to b("TPZ0"), "Plucker" to b("a".repeat(60), "DataPlkr"),
+            "fodt" to b("<?xml version='1.0'?>\n<office:document xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:meta/>"),
+            "Word 2003 XML" to b("<?xml version=\"1.0\"?><?mso-application progid=\"Word.Document\"?><w:wordDocument xmlns:w=\"a\"><w:p/>"), "Word XML" to b("<pkg:package xmlns:pkg=\"a\"><pkg:part/>"),
+            "svg" to b("<?xml version=\"1.0\"?><!DOCTYPE svg><svg xmlns=\"a\"><p/></svg>"), "XML opml" to b("<?xml version=\"1.0\"?><opml><body/></opml>"),
             "mp3" to b("ID3", 3, 0), "png" to b(0x89, "PNG\r\n"), "jpg" to b(0xFF, 0xD8, 0xFF, 0xE0))
         for ((name, bytes) in all) { val d = f(bytes, "книга.txt"); assertEquals(name, OTHER, d.format); assertEquals(name, d.title); assertEquals(BookError.Reason.UNSUPPORTED, d.refusal()!!.reason); assertEquals(name, d.refusal()!!.detail) }
         assertEquals(BookError.Reason.DRM, f(b(0xEA, "DRMION", 0xEE)).refusal()!!.reason)
@@ -55,11 +59,36 @@ class BookFormatTest {
 
     @Test fun palmAndWord() {
         fun pdb(t: String) = "Kniga".toByteArray().copyOf(60) + t.toByteArray() + ByteArray(200)
-        assertEquals(MOBI, f(pdb("BOOKMOBI"), "a.azw3").format); assertEquals(PDB, f(pdb("TEXtREAd"), "a.txt").format); assertEquals("другой Palm", PDB, f(pdb("AbcdEfgh"), "a.prc").format)
-        val cfb = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()) + ByteArray(90000)
-        fun with(n: String) = f(cfb + n.toByteArray(Charsets.UTF_16LE), "a.bin")
-        assertEquals(DOC, with("WordDocument").format); assertEquals("docx под паролем", DOCX, with("EncryptedPackage").format); assertEquals("xls", with("Workbook").title); assertEquals("ppt", with("PowerPoint Document").title)
+        assertEquals(MOBI, f(pdb("BOOKMOBI"), "a.azw3").format); assertEquals(PDB, f(pdb("TEXtREAd"), "a.txt").format); assertEquals(PDB, f(pdb("zTXTGPlm"), "a.txt").format); assertEquals("другой Palm", PDB, f(pdb("AbcdEfgh"), "a.prc").format)
+        val cfb = ole("Data")
+        fun with(vararg n: String) = f(ole(*n), "a.bin")
+        assertEquals(DOC, with("WordDocument").format); assertEquals("docx под паролем", DOCX, with("EncryptedPackage").format); assertEquals("xls", with("Workbook").title); assertEquals("в таблицу вложен документ", "xls", with("Workbook", ">WordDocument").title); assertEquals("ppt", with("PowerPoint Document").title)
         assertEquals(DOC, f(cfb, "a.doc").format); assertEquals(OTHER, f(cfb, "a.msg").format); assertEquals(GZ, f(byteArrayOf(0x1F, 0x8B.toByte(), 8, 0)).format)
+    }
+
+    /** Контейнер OLE: заголовок, таблица секторов, каталог. Имя с ">" лежит во вложенном хранилище. */
+    private fun ole(vararg names: String): ByteArray {
+        val top = names.filter { it[0] != '>' }; val deep = names.filter { it[0] == '>' }.map { it.drop(1) }
+        fun rec(n: String, type: Int, right: Int, child: Int) = n.toByteArray(Charsets.UTF_16LE).copyOf(64) + RawZip.le(n.length * 2L + 2, 2) + byteArrayOf(type.toByte(), 1) + RawZip.le(-1, 4) + RawZip.le(right.toLong(), 4) + RawZip.le(child.toLong(), 4) + ByteArray(48)
+        var dir = rec("Root Entry", 5, -1, 1); val all = top + "ObjectPool"
+        all.forEachIndexed { i, n -> dir += rec(n, if (n == "ObjectPool") 1 else 2, if (i + 1 < all.size) i + 2 else -1, if (n == "ObjectPool" && deep.isNotEmpty()) all.size + 1 else -1) }
+        deep.forEachIndexed { i, n -> dir += rec(n, 2, if (i + 1 < deep.size) all.size + i + 2 else -1, -1) }
+        return oleHead(1, 0) + (RawZip.le(0xFFFFFFFDL, 4) + (1..127).flatMap { RawZip.le(if (it * 512 < dir.size) it + 1L else 0xFFFFFFFEL, 4).toList() }) + dir.copyOf((dir.size + 511) / 512 * 512)
+    }
+    private fun oleHead(dir: Long, fat: Long, difat: Long = 0xFFFFFFFEL) = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()) + ByteArray(22) + RawZip.le(9, 2) + ByteArray(16) + RawZip.le(dir, 4) + ByteArray(16) + RawZip.le(difat, 4) + ByteArray(4) + RawZip.le(fat, 4) + ByteArray(432) { -1 }
+
+    /** Файл на 700 МБ (дырявый): каталог в конце, его второй сектор виден только через цепочку DIFAT. Целиком в память не влез бы. */
+    @Test fun bigDoc() {
+        val t = File.createTempFile("ole", null); val at = 1_300_000; val k = at / 128   // сектор каталога и номер куска таблицы для него
+        try {
+            java.io.RandomAccessFile(t, "rw").use { f ->
+                fun put(sector: Int, pos: Int, b: ByteArray) { f.seek((sector + 1L) * 512 + pos); f.write(b) }
+                f.write(oleHead(at.toLong(), 0, 1000)); val hop = (k - 109) / 127; for (i in 0 until hop) put(1000 + i, 508, RawZip.le(1001L + i, 4))
+                put(1000 + hop, (k - 109) % 127 * 4, RawZip.le(5000, 4)); put(5000, at % 128 * 4, RawZip.le(at + 7L, 4)); put(5000, (at + 7) % 128 * 4, RawZip.le(0xFFFFFFFEL, 4))
+                val dir = ole("a", "b", "c", "WordDocument").let { it.copyOfRange(1024, it.size) }; put(at, 0, dir.copyOf(512)); put(at + 7, 0, dir.copyOfRange(512, 1024)); f.setLength(700L shl 20)
+            }
+            assertEquals(DOC, BookFormats.detect(t, "x").format)
+        } finally { t.delete() }
     }
 
     @Test fun g12_zipKinds() {
@@ -85,6 +114,28 @@ class BookFormatTest {
         assertEquals(BookError.Reason.DAMAGED, reason { list("PK\u0003\u0004".toByteArray()) }!!.first)
     }
 
+    @Test fun skippedIsTold() {
+        val gz = ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(fb2.toByteArray()) } }.toByteArray(); val bad = zip("x.fb2" to fb2).let { it.copyOf(it.size * 6 / 10) }
+        val b = RawZip().add("a.fb2".toByteArray(), ByteArray(50), flags = 1).add("b.fb2", fb2).add("c.fb2.gz".toByteArray(), gz).add("d.pdf", "%PDF-1.4").add("e.zip".toByteArray(), bad).add("f.bin".toByteArray(), ByteArray(99)).add("g.xls".toByteArray(), ole("Workbook")).add("h.doc".toByteArray(), ole("WordDocument")).build()
+        val l = BookZip(b).use(BookFormats::list)
+        assertEquals(listOf("b.fb2" to FB2, "e.zip!/x.fb2" to FB2, "h.doc" to DOC), l.items.map { it.path to it.format })
+        assertEquals(listOf(BookError.Reason.PASSWORD to "zip", BookError.Reason.UNSUPPORTED to "gz", BookError.Reason.UNSUPPORTED to "PDF", BookError.Reason.DAMAGED to "e.zip", BookError.Reason.UNSUPPORTED to "xls"), l.skipped.map { it.reason to it.detail })
+        assertEquals("без каталога размер не известен, но это книга", 2, list(RawZip().add("a.fb2".toByteArray(), fb2.toByteArray(), tail = true).add("b.txt".toByteArray(), prose.repeat(200).toByteArray(), tail = true).build(false)).size)
+    }
+
+    /** Предел распаковки на одну книгу, а не на весь обход: в библиотеке из мелких архивов видны все. */
+    @Test fun libraryLargerThanLimit() {
+        val r = java.util.Random(1); val lib = zip(*Array(12) { i -> "$i.zip" to zip("$i.fb2" to fb2, "$i.bin" to ByteArray(50_000).also(r::nextBytes)) })
+        BookZip(lib, limit = 100_000).use { z ->
+            val l = BookFormats.list(z); assertEquals(12, l.items.size); assertEquals(0, l.skipped.size)
+            for (x in l.items) assertEquals(fb2, String(BookFormats.open(z, x.path) { q, e -> q.read(e) }))
+        }
+        // каждая бомба - это распакованные до предела 300 МБ: после нескольких обход кончается
+        val bombs = zip("a.fb2" to fb2, *Array(40) { i -> "$i.zip" to zip("x.bin" to ByteArray(5000).also(r::nextBytes)) })
+        BookZip(bombs, limit = 1000).use { z -> val l = BookFormats.list(z); assertEquals(1, l.items.size); assertTrue("${l.skipped.size}", l.skipped.size in 5..10 && l.skipped.all { it.reason == BookError.Reason.TOO_BIG }) }
+        BookZip(lib, limit = 1000).use { z -> assertEquals(BookError.Reason.TOO_BIG, reason { BookFormats.list(z) }!!.first) }
+    }
+
     @Test fun g24_nested() {
         val inner = zip("b.fb2" to fb2, "c.txt" to prose.repeat(200)); val two = zip("in.zip" to inner, "book.epub" to zip(*epub), "без имени" to zip(*docx))
         assertEquals(listOf("in.zip!/b.fb2" to FB2, "in.zip!/c.txt" to TXT, "book.epub" to EPUB, "без имени" to DOCX), list(two))
@@ -105,6 +156,8 @@ class BookFormatTest {
         assertFalse("запутанный шрифт", drm(enc("http://www.idpf.org/2008/embedding", "OEBPS/f.otf"))); assertFalse(drm(enc("http://ns.adobe.com/pdf/enc#RC", "OEBPS/f.otf")))
         assertFalse("зашифрована картинка: текст читается", drm(enc("http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/a.jpg")))
     }
+
+    @Test(timeout = 10_000) fun longEncryptionXml() = assertFalse(BookZip(zip(*epub, "META-INF/encryption.xml" to "<EncryptionMethod ".repeat(200_000))).use(BookFormats::epubDrm))
 
     @Test fun fileAndBytesAgree() {
         val t = File.createTempFile("fmt", null)
