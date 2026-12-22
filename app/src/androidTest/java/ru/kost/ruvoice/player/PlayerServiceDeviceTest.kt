@@ -540,6 +540,47 @@ class PlayerServiceDeviceTest {
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
     }
 
+    /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
+    @Test fun markWaitsForDisk() {
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        val busy = CountDownLatch(1); PlayerService.ioForTest { busy.await(30, TimeUnit.SECONDS) }
+        val mark = try {
+            ask(PlayerService.MARK, null).also { send(PlayerService.SEEK, chapter(1)); Thread.sleep(300); assertFalse("ответ раньше записи", it.isDone) }
+        } finally { busy.countDown() }
+        assertEquals(0 to s, mark.get(10, TimeUnit.SECONDS).run { resultCode to extras.getInt(PlayerService.ARG) })
+        assertEquals(listOf(s), entry().bookmarks.map { it.offset })
+    }
+
+    /** Список не записывается с самого открытия: закладке отказ с ее местом, о месте в книге сказано один раз. Диск ожил: повтор ставит
+     * туда же и заводит запись, а новый сбой - снова новость. */
+    @Test fun markRefusedThenRepeated() {
+        books.mkdirs(); val wall = File(File(books, "wall").apply { writeText("") }, "books.json")
+        PlayerService.storeFileForTest = wall
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        val no = ask(PlayerService.MARK, null).get(10, TimeUnit.SECONDS)
+        assertEquals(SessionResult.RESULT_ERROR_IO to s, no.resultCode to no.extras.getInt(PlayerService.ARG))
+        assertEquals(listOf(R.string.player_unsaved, null), List(2) { onMain { PlayerService.tellUnsaved() } })
+        PlayerService.storeFileForTest = storeFile
+        send(PlayerService.SEEK, chapter(1))
+        assertEquals(0, send(PlayerService.MARK, s))
+        assertEquals(listOf(s), entry().bookmarks.map { it.offset }); waitFor("место", 5000) { entry().position == chapter(1) }
+        PlayerService.storeFileForTest = wall; send(PlayerService.SEEK, s)
+        waitFor("снова не пишется", 5000) { onMain { PlayerService.tellUnsaved() } == R.string.player_unsaved }
+        PlayerService.storeFileForTest = storeFile
+    }
+
+    /** Открыть книгу не значит читать: время места меняют переход и чтение. */
+    @Test fun openingKeepsReadAt() {
+        open(); val uri = now.uri!!; send(PlayerService.SEEK, starts(2)[1])
+        waitFor("переход", 5000) { entry().readAt > 0 }
+        val at = entry().readAt
+        open(file("b.fb2", "Другая")); open(Uri.parse(uri)); open(file("b.fb2", "Другая"))
+        fun a() = PlayerService.store(ctx).get(uri)!!
+        assertEquals(at, a().readAt); assertTrue(a().openedAt > at)
+        open(Uri.parse(uri)); playTo()
+        waitFor("чтение", 5000) { a().readAt > at }
+    }
+
     /** Место последнего запуска: до отмотки, и не переписывается возвратом фокуса и паузой короче минуты. */
     @Test fun sessionStartBeforeRewind() {
         open()

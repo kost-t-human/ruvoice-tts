@@ -693,11 +693,20 @@
     <string name="books_pick_again">重新选择文件</string>
     <string name="books_remove">从列表中移除</string>
     <string name="books_remove_ask">从列表中移除“%s”？</string>
-    <string name="books_remove_text">阅读位置将被删除。图书文件仍保留在手机上。</string>
+    <string name="books_remove_text">图书文件仍保留在手机上。</string>
+    <string name="books_lose">将会删除：%1$s。</string>
+    <string name="books_lose_place">阅读位置</string>
+    <string name="books_lose_text">文本本身</string>
+    <plurals name="books_lose_marks">
+        <item quantity="other">%1$d 个书签</item>
+    </plurals>
+    <plurals name="books_lose_edits">
+        <item quantity="other">%1$d 处发音修正</item>
+    </plurals>
+    <string name="list_comma">、</string>
     <string name="books_paste">粘贴文本</string>
     <string name="books_no_text">剪贴板中没有文本</string>
     <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
-    <string name="books_remove_own">阅读位置将被删除，文本本身也会从手机上删除。</string>
     <string name="listen_here">用 RuVoice 朗读</string>
     <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>

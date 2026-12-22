@@ -199,12 +199,22 @@ class BooksActivity : AppCompatActivity() {
     private fun askRemove(r: Row) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.books_remove_ask, title(r.book)))
-            .setMessage(if (OwnText.mine(r.book.uri)) R.string.books_remove_own else R.string.books_remove_text)
+            .setMessage(loses(r.book))
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
                 show(rows.filter { it.book.uri != r.book.uri })
             }
             .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    /** Что пропадет вместе с записью [e] и что останется; чего нет, того не называет. */
+    private fun loses(e: BookEntry): String {
+        fun count(id: Int, n: Int) = if (n == 0) null else resources.getQuantityString(id, n, n)
+        val own = OwnText.mine(e.uri)
+        val list = listOfNotNull(if (e.position > 0 || e.view > 0) getString(R.string.books_lose_place) else null,
+            count(R.plurals.books_lose_marks, e.bookmarks.size), count(R.plurals.books_lose_edits, e.edits.size), if (own) getString(R.string.books_lose_text) else null)
+        return listOfNotNull(if (list.isEmpty()) null else getString(R.string.books_lose, list.joinToString(getString(R.string.list_comma))),
+            if (own) null else getString(R.string.books_remove_text)).joinToString(" ")
     }
 
     /** Что можно сделать с книгой, кроме как открыть и убрать: [e] - ее запись, [b] - файл в библиотеке. Дошедшую до конца отмечать не нужно. */

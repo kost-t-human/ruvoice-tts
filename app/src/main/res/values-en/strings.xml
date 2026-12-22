@@ -693,11 +693,22 @@
     <string name="books_pick_again">Pick the file again</string>
     <string name="books_remove">Remove from the list</string>
     <string name="books_remove_ask">Remove \"%s\" from the list?</string>
-    <string name="books_remove_text">The reading place will be forgotten. The book file itself stays on the phone.</string>
+    <string name="books_remove_text">The book file stays on the phone.</string>
+    <string name="books_lose">This will be lost: %1$s.</string>
+    <string name="books_lose_place">your reading place</string>
+    <string name="books_lose_text">the text itself</string>
+    <plurals name="books_lose_marks">
+        <item quantity="one">%1$d bookmark</item>
+        <item quantity="other">%1$d bookmarks</item>
+    </plurals>
+    <plurals name="books_lose_edits">
+        <item quantity="one">%1$d pronunciation edit</item>
+        <item quantity="other">%1$d pronunciation edits</item>
+    </plurals>
+    <string name="list_comma">", "</string>
     <string name="books_paste">Paste text</string>
     <string name="books_no_text">There is no text in the clipboard</string>
     <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
-    <string name="books_remove_own">The reading place will be forgotten and the text itself will be deleted from the phone.</string>
     <string name="listen_here">Listen in RuVoice</string>
     <string name="own_text_title">Text from %s</string>
     <string name="books_more">Actions for \"%s\"</string>
