@@ -9,8 +9,8 @@ import ru.kost.ruvoice.book.BookDoc
 enum class RecordSplit { ONE, CHAPTERS }
 /** Что записать. [chapters] - индексы doc.toc, пустые главы (заголовок части без текста) пропускаются. [target] - файл из
  * CreateDocument ([RecordSplit.ONE], и для одной главы) или папка из OpenDocumentTree ([RecordSplit.CHAPTERS]: внутри
- * создается папка с названием книги). */
-data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri)
+ * создается папка с названием книги). [title] - название книги для человека. */
+data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri, val title: String = "")
 sealed interface RecordState {
     object Idle : RecordState
     /** [chapter] - название главы, "" - без названия или книга еще открывается; [waiting] - ждет, пока книгу читают вслух. */

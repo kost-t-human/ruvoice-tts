@@ -131,6 +131,7 @@ class RecordProgress(private val ctx: Context, s: RecordState.Running, private v
     fun show(s: RecordState.Running) {
         val text = ctx.getString(R.string.rec_percent, s.percent)
         view.findViewById<TextView>(R.id.percent).text = text
+        view.findViewById<TextView>(R.id.book).run { this.text = s.request.title; visibility = if (s.request.title.isBlank()) View.GONE else View.VISIBLE }
         view.findViewById<ProgressBar>(R.id.bar).progress = s.percent
         view.findViewById<TextView>(R.id.chapter).run { this.text = s.chapter; visibility = if (s.chapter.isEmpty()) View.GONE else View.VISIBLE }
         view.findViewById<View>(R.id.waiting).visibility = if (s.waiting) View.VISIBLE else View.GONE

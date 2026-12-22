@@ -202,14 +202,14 @@ class ReaderActivity : AppCompatActivity() {
         paint(); wire()
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
-        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY) }
+        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!) }
         recorder.state.observe(this, ::onRecord)
         if (savedInstanceState == null) take(intent)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo)) }
+        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
@@ -343,6 +343,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
+        recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
             pronouncing?.leave()   // поворот закроет окно, и книга продолжит
@@ -359,7 +360,7 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         closeWindows()
-        recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dismiss() }; recordBar?.dismiss()
+        recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dismiss() }
         super.onDestroy()
     }
 
@@ -1035,16 +1036,13 @@ class ReaderActivity : AppCompatActivity() {
     @VisibleForTesting internal var recordChoice: RecordDialog? = null; private set
 
     private val recordFile = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4"), ::record)
-    private val recordFolder = registerForActivityResult(object : ActivityResultContracts.OpenDocumentTree() {
-        override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input)
-            .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
-    }, ::record)
+    private val recordFolder = registerForActivityResult(PickFolder(), ::record)
 
     @VisibleForTesting internal fun record() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning()
-        recordChoice = RecordDialog(this, doc, ReaderRules.place(now), now.tempo, refocus) { chapter, split, tempo ->
-            asking = RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY); afterRecord = refocus
+        recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), now.tempo, refocus) { chapter, split, tempo ->
+            asking = RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title); afterRecord = refocus
             try { if (split == RecordSplit.ONE) recordFile.launch(BookRecording.fileName(doc, chapter)) else recordFolder.launch(null) }
             catch (e: ActivityNotFoundException) { asking = null; recordBar(getString(R.string.books_no_picker)); refocus() }
         }.also { it.dialog.own() }
@@ -1066,12 +1064,30 @@ class ReaderActivity : AppCompatActivity() {
         } else recording?.dialog?.dismiss()
         if (s !== RecordState.Idle) starting = false
         when {
-            s === RecordState.Idle -> if (was is RecordState.Running) recordBar(getString(R.string.rec_cancelled))
+            s === RecordState.Idle -> if (was is RecordState.Running) recordBar(of(was.request, getString(R.string.rec_cancelled)))
             s === recordTold -> {}   // итог висит до следующей записи, а сказать о нем надо один раз
-            s is RecordState.Done -> { recordTold = s; recordBar(if (s.request.split == RecordSplit.ONE) getString(R.string.rec_done) else resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files)) }
+            s is RecordState.Done -> tellDone()
             s is RecordState.Failed -> unfinished(s)
         }
     }
+
+    /** Итог, плашка о котором сейчас на экране. */
+    private var telling: RecordState? = null
+    /** Плашка об итоге, когда ее видно: поверх экрана ничего нет. Сказано, когда она ушла сама или ее смахнули: с экраном, не в счет. */
+    private fun tellDone() {
+        val s = rec as? RecordState.Done ?: return
+        if (s === recordTold || s === telling || !hasWindowFocus()) return
+        telling = s
+        recordBar(of(s.request, if (s.request.split == RecordSplit.ONE) getString(R.string.rec_done) else resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files))) {
+            if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
+            if (telling === s) telling = null
+        }
+    }
+
+    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (on) tellDone() }
+
+    /** Чья запись: на экране может быть уже другая книга. */
+    private fun of(r: RecordRequest, text: String) = listOf(r.title, text).filter { it.isNotBlank() }.joinToString("\n")
 
     private fun showRecording(refocus: () -> Unit) {
         val s = recorder.state.value as? RecordState.Running ?: return   // пока шли до пункта меню, закончилась
@@ -1082,11 +1098,16 @@ class ReaderActivity : AppCompatActivity() {
     private fun unfinished(s: RecordState.Failed) {
         val refocus = returning()
         val why = getString(when (s.reason) { RecordError.NO_SPACE -> R.string.rec_no_space; RecordError.NO_VOICE -> R.string.rec_no_voice; RecordError.NO_ACCESS -> R.string.rec_no_access; RecordError.OTHER -> R.string.rec_other })
-        unfinished = MaterialAlertDialogBuilder(this).setTitle(R.string.rec_failed).setMessage(listOfNotNull(why, if (s.files > 0) getString(R.string.rec_ready, s.files) else null).joinToString("\n"))
+        unfinished = MaterialAlertDialogBuilder(this).setTitle(R.string.rec_failed).setMessage(of(s.request, listOfNotNull(why, if (s.files > 0) getString(R.string.rec_ready, s.files) else null).joinToString("\n")))
             .setPositiveButton(R.string.close, null).setOnDismissListener { if (unfinished != null) { unfinished = null; recordTold = s; refocus() } }.show()
     }
 
-    private fun recordBar(text: String) { recordBar = snack(findViewById(R.id.root), text) { setAnchorView(R.id.panel).setTextMaxLines(8).patient() } }
+    private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
+        recordBar = snack(findViewById(R.id.root), text) {
+            setAnchorView(R.id.panel).setTextMaxLines(8).patient()
+            addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
+        }
+    }
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return

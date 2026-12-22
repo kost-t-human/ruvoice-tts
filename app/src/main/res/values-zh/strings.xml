@@ -888,7 +888,7 @@
     <string name="rec_start">录制</string>
     <string name="rec_running">正在录制</string>
     <string name="rec_percent">已录制 %1$d%%</string>
-    <string name="rec_waiting">朗读本书时录制会等待，之后自动继续</string>
+    <string name="rec_waiting">有书正在朗读时录制会等待，之后自动继续</string>
     <string name="rec_cancel">取消录制</string>
     <string name="rec_cancel_ask">取消录制？</string>
     <string name="rec_cancel_file">已录制的内容将丢失</string>

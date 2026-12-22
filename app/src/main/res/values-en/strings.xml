@@ -890,7 +890,7 @@
     <string name="rec_start">Record</string>
     <string name="rec_running">Recording</string>
     <string name="rec_percent">%1$d%% recorded</string>
-    <string name="rec_waiting">Recording waits while the book is read aloud, then goes on by itself</string>
+    <string name="rec_waiting">Recording waits while a book is read aloud, then goes on by itself</string>
     <string name="rec_cancel">Cancel recording</string>
     <string name="rec_cancel_ask">Cancel recording?</string>
     <string name="rec_cancel_file">What has been recorded will be lost</string>
