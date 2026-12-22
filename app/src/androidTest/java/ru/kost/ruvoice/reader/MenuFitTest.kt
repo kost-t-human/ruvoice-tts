@@ -52,13 +52,11 @@ class MenuFitTest : BookScreen() {
     private lateinit var a: Activity
     private val bad = ArrayList<String>()
 
-    private val dress = ActivityLifecycleCallback { act, stage -> if (stage == Stage.PRE_ON_CREATE) {
-        val c = Configuration(act.resources.configuration)
-        val k = look.sw?.let { c.smallestScreenWidthDp / it.toFloat() } ?: 1f
-        c.fontScale = look.font; c.setLocale(Locale(look.lang))
-        c.densityDpi = (c.densityDpi * k).toInt(); c.smallestScreenWidthDp = (c.smallestScreenWidthDp / k).toInt()
-        c.screenWidthDp = (c.screenWidthDp / k).toInt(); c.screenHeightDp = (c.screenHeightDp / k).toInt()
-        @Suppress("DEPRECATION") act.resources.updateConfiguration(c, null)
+    private val dress = ActivityLifecycleCallback { act, stage -> if (stage == Stage.PRE_ON_CREATE) redress(act) {
+        val k = look.sw?.let { smallestScreenWidthDp / it.toFloat() } ?: 1f
+        fontScale = look.font; setLocale(Locale(look.lang))
+        densityDpi = (densityDpi * k).toInt(); smallestScreenWidthDp = (smallestScreenWidthDp / k).toInt()
+        screenWidthDp = (screenWidthDp / k).toInt(); screenHeightDp = (screenHeightDp / k).toInt()
     } }
     @Before fun wear() = main { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(dress) }
     @After fun takeOff() { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(dress) }; ReaderActivity.recorder = Recorder() }
@@ -187,6 +185,15 @@ class MenuFitTest : BookScreen() {
         val b = store.all().single(); store.remove(b.uri); store.put(b.copy(uri = "content://gone/1"))
         everyLook(Intent(ctx, BooksActivity::class.java), { main { shown(R.id.more) } != null }) {
             Thread.sleep(500)   // пропажу узнают, прочитав файл
+            main {
+                for (b in listOf(R.id.open, R.id.paste).map { a.findViewById<TextView>(it) }) {
+                    val l = b.layout
+                    if (l.lineCount > 2) bad += "$look: кнопка '${b.text}' в ${l.lineCount} строки"
+                    if (cut(b) || (0 until l.lineCount - 1).any { b.text[l.getLineEnd(it) - 1] != ' ' }) bad += "$look: слово разорвано или обрезано на кнопке '${b.text}'"
+                }
+                val list = a.findViewById<View>(R.id.books).height / a.resources.displayMetrics.density
+                if (list < 48) bad += "$look: списку осталось ${list.toInt()} dp"
+            }
             finger("⋮ списка", overflow()); finger("⋮ строки", main { shown(R.id.more)!! })
             check("меню книги в списке", 2) { shown(R.id.more)!!.performClick() }
         }

@@ -12,6 +12,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -40,6 +41,7 @@ import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.snack
+import ru.kost.ruvoice.stackIfTight
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.util.Date
@@ -78,6 +80,7 @@ class BooksActivity : AppCompatActivity() {
             insets
         }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
+        findViewById<LinearLayout>(R.id.buttons).stackIfTight()
         findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
         val refresh: MenuItem
         findViewById<MaterialToolbar>(R.id.toolbar).menu.run {

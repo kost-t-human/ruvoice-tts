@@ -286,7 +286,7 @@ class RecordDialogTest : BookScreen() {
         for (land in listOf(false, true)) for (font in listOf(1f, 2f)) {
             ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
             reader {
-                @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
+                main { redress(a) { fontScale = font } }
                 val at = "$land $font"
                 ins.setInTouchMode(false)
                 main { a.record() }; Thread.sleep(1200)

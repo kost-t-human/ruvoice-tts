@@ -59,6 +59,7 @@
         </FrameLayout>
 
         <LinearLayout
+            android:id="@+id/buttons"
             android:layout_marginHorizontal="20dp"
             android:layout_marginVertical="12dp"
             android:baselineAligned="false"

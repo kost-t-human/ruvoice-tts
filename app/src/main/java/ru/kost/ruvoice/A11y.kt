@@ -16,6 +16,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.CompoundButton
@@ -27,6 +28,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.children
+import androidx.core.view.doOnLayout
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.snackbar.Snackbar
@@ -192,5 +194,14 @@ fun Toolbar.wholeTitle() {
         val need = TextPaint(name.paint).apply { textSize = full }.measureText(title.toString()) * 1.02f   // ширина букв растет со шрифтом не совсем ровно
         val size = if (need > room) full * room / need else full
         if (kotlin.math.abs(size - name.textSize) > 0.5f) post { name.setTextSize(TypedValue.COMPLEX_UNIT_PX, size) }
+    }
+}
+
+/** Кнопки поровну в ряд. Не влезает в свою долю даже одно слово (рвалось посередине) или подпись выше двух строк - кнопки
+ * встают одна под другой во всю ширину. */
+fun LinearLayout.stackIfTight() = doOnLayout {
+    if (children.any { b -> b is Button && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
+        orientation = LinearLayout.VERTICAL
+        for (b in children) b.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 }

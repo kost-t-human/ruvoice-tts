@@ -31,6 +31,7 @@ import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.any
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,8 +45,16 @@ import org.junit.runner.RunWith
 class KeyboardTest {
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+    /** Экран правил, уходя, пишет свое заново: порядок правил другой, ползунок вернулся не до последнего знака. Вернуть как было. */
+    private val prefs get() = ctx.getSharedPreferences("ruvoice", 0)
+    private lateinit var had: Map<String, *>
+    @After fun putBack() { prefs.edit().apply { for (k in listOf("rules_off", "sr_rate", "sr_pitch", "sr_volume")) when (val v = had[k]) {
+        is String -> putString(k, v); is Float -> putFloat(k, v); else -> remove(k)
+    } }.commit() }
+
     @Before fun skipFirstRunHelp() {
         Prefs(ctx).setupShown = true
+        had = prefs.all.toMap()
         // как после первого нажатия на клавиатуре: в режиме касания requestFocus() строке правила отказывает
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         ScreenReaderSettle.await()

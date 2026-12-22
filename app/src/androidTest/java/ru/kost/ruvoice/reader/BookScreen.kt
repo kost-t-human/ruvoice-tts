@@ -1,8 +1,11 @@
 package ru.kost.ruvoice.reader
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.SystemClock
@@ -66,7 +69,16 @@ abstract class BookScreen {
         }
     }
 
+    /** Экран [act] в другом виде: шрифт, язык, масштаб. Ресурсы у экранов процесса общие, и без возврата в [tearDownScreen] вид
+     * доставался следующему тесту. */
+    protected fun redress(act: Activity, change: Configuration.() -> Unit) = act.resources.run {
+        worn += this
+        @Suppress("DEPRECATION") updateConfiguration(Configuration(configuration).apply(change), null)
+    }
+    private val worn = HashSet<Resources>()
+
     @After fun tearDownScreen() {
+        @Suppress("DEPRECATION") main { for (r in worn) r.updateConfiguration(Resources.getSystem().configuration, null) }
         ctx.stopService(Intent(ctx, PlayerService::class.java))
         try { waitFor("сервис остановлен", 10_000) { !PlayerService.runningForTest } } finally {
             unwatch?.invoke()

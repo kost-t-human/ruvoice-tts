@@ -398,7 +398,7 @@ class PronounceDialogTest : BookScreen() {
     private fun window(land: Boolean, font: Float, test: Win.() -> Unit) {
         ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
         reader {
-            @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
+            main { redress(a) { fontScale = font } }
             val p = paras[0]
             // как с чтецом или клавиатурой: фокус достается окну сразу, а открыться оно должно с начала
             ins.setInTouchMode(false)
