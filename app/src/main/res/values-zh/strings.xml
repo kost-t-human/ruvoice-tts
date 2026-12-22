@@ -957,7 +957,7 @@
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
     <string name="ps_from_quiet">从您安静下来的位置</string>
-    <string name="ps_from_quiet_hint">从您最后一次触摸播放器或轻微移动手机的位置继续%s。如果都没有，则从开始朗读的位置继续。音量键不算。</string>
+    <string name="ps_from_quiet_hint">从您最后一次触摸播放器或轻微移动手机的位置继续%s。静止 10 分钟之后的移动不算，因为人睡着时也会翻身。如果都没有，则从开始朗读的位置继续。音量键不算。</string>
     <string name="ps_from_stop">从停止处</string>
     <string name="ps_from_touch_hint">从您最后一次触摸播放器或耳机的位置继续%s。如果没有触摸过，则从开始朗读的位置继续。音量键不算。</string>
     <string name="ps_from_back_hint">，并提前 %s</string>

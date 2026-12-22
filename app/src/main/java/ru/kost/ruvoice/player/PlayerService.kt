@@ -383,7 +383,7 @@ class PlayerService : MediaLibraryService() {
             // не команда человека: таймер идет дальше, а не заново, и мог выйти за время загрузки
             placeAt(position).let { p -> write { it.copy(sessionStart = p) } }
             play(user = false)
-            if (playing) { marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis())); timer.tick() }   // проспал - вернуться к началу этого файла
+            if (playing) { marks = AwakeMarks.add(marks, AwakeMark(position, wall())); timer.tick() }   // проспал - вернуться к началу этого файла
             changed()
         } else if (playWhenLoaded) userPlay() else changed()
     }
@@ -446,7 +446,7 @@ class PlayerService : MediaLibraryService() {
         if (!requestFocus()) { focusDenied(user); return }
         renewLoop()
         val l = loop!!
-        val now = System.currentTimeMillis()
+        val now = wall()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
         val asleep = slept?.first
         val from = when {
@@ -513,7 +513,7 @@ class PlayerService : MediaLibraryService() {
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
         updateMotion()
-        pausedAt = System.currentTimeMillis()
+        pausedAt = wall()
         speed.jump()
         moveTo(at)
         hold(true)
@@ -674,6 +674,8 @@ class PlayerService : MediaLibraryService() {
     // --- таймер сна, метки бодрствования, движение ---
 
     private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
+    /** Обычные часы: переживают смерть процесса. Тест двигает их вместе с [clock]. */
+    private fun wall() = System.currentTimeMillis() + clock() - SystemClock.elapsedRealtime()
 
     private fun setTimer(minutes: Int, leftMs: Long = minutes * 60_000L) {
         timerSet = minutes
@@ -706,7 +708,7 @@ class PlayerService : MediaLibraryService() {
         val set = timerSet
         halt()
         setTimer(0)
-        stoppedByTimer = true; slept = AwakeMarks.slept(marks, position)
+        stoppedByTimer = true; slept = AwakeMarks.slept(marks, position, pausedAt)
         save()
         placeAt(position).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p, always = true)) } }
         if (shake && prefs.motion) {
@@ -755,7 +757,7 @@ class PlayerService : MediaLibraryService() {
      * метка - то место, где человек еще не спал. */
     private fun awakeMark(reset: Boolean = true) {
         endShake(); keepReading()
-        if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis()))
+        if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, wall()))
         if (reset) timer.reset()
         stopAfterChapter()
     }
@@ -783,7 +785,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Слабое движение: только отметка места, таймер, предупреждение и остановка идут своим чередом. */
-    private fun onStir() { if (playing) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis(), stir = true)) }
+    private fun onStir() { if (playing) marks = AwakeMarks.add(marks, AwakeMark(position, wall(), stir = true)) }
 
     /** Датчик слушаем, пока движение на что-то влияет: таймер идет (в режиме 1 только после предупреждения, чтобы его
      * не сбрасывал поворот во сне) или первую минуту после его остановки. Слабое движение - все время, что идет таймер. */

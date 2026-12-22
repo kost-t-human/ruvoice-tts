@@ -1278,8 +1278,8 @@ class PlayerServiceDeviceTest {
     @Test fun stirOnlyMarksPlace() {
         PlayerPrefs(ctx).apply { motion = true; motionMode = 1; stirThreshold = 0.4f; asleepBack = 0 }
         timed(30)
+        val touch = now.offset; waitFor("дальше касания") { now.offset > touch }
         onMain { PlayerService.screenForTest(ctx, false) }
-        Thread.sleep(10_500)   // ближе 10 с к касанию ворочание не считается
         shift += 60_000
         val left = now.timerLeftMs - 60_000
         assertFalse("встряхивания ждут только в последнюю минуту", onMain { PlayerService.motionForTest() })
@@ -1289,12 +1289,12 @@ class PlayerServiceDeviceTest {
         tick()
         assertTrue("таймер продлен: ${now.timerLeftMs}, было $left", now.timerLeftMs in 1..left)
         shift += now.timerLeftMs + 1000; tick()
-        assertTrue(onMain { PlayerService.stirForTest() })
+        assertTrue(onMain { PlayerService.stirForTest() })   // поворот во сне: через полчаса покоя
         waitFor("остановку не отменяет") { !now.playing }
         waitFor("записано", 5000) { entry().stoppedByTimer }
         assertEquals(mark.offset, now.slept!!.first)
         assertTrue("касание было раньше: ${now.touch}, $mark", now.touch!! < mark.offset)
-        assertEquals(mark, entry().marks.last())
+        assertEquals(listOf(true, true), entry().marks.takeLast(2).map { it.stir })
         assertFalse("после остановки", onMain { PlayerService.stirForTest() }); assertFalse(now.playing)
         onMain { PlayerService.screenForTest(ctx, true) }   // без экрана слова не рассылаются
         val n = states.size

@@ -962,7 +962,7 @@
     <string name="ps_from_touch">From the last touch</string>
     <string name="ps_from_touch_shake">From the last touch or shake</string>
     <string name="ps_from_quiet">From where you went still</string>
-    <string name="ps_from_quiet_hint">The book goes back to where you last touched the player or moved the phone even slightly%s. If you did not, to where reading started. Volume does not count.</string>
+    <string name="ps_from_quiet_hint">The book goes back to where you last touched the player or moved the phone even slightly%s. Movements after 10 minutes of stillness do not count: people turn over in their sleep too. If you did not, to where reading started. Volume does not count.</string>
     <string name="ps_from_stop">From where it stopped</string>
     <string name="ps_from_touch_hint">The book goes back to where you last touched the player or headset%s. If you did not, to where reading started. Volume does not count.</string>
     <string name="ps_from_back_hint">, and starts %s earlier</string>
