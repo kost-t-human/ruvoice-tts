@@ -1,6 +1,5 @@
-import java.math.BigInteger
-import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -83,8 +82,10 @@ dependencies {
     // tools/build_executorch_aar.sh — готовый с ossci-android.s3.amazonaws.com падает SIGILL на ARMv8.0 (см. скрипт).
     // Файла нет в git: со старым (без tools/executorch-1.5.0.patch) сборка прошла бы молча, а чтец ждал бы книгу плеера.
     val et = file("libs/executorch-1.5.0-xnnpack.aar")
-    val etMd5 = BigInteger(1, MessageDigest.getInstance("MD5").digest(et.readBytes())).toString(16).padStart(32, '0')
-    check(etMd5 == "e55db2f1225ea8f7abcd345af73819a2") { "libs/${et.name}: не та сборка ($etMd5), см. tools/build_executorch_aar.sh" }
+    val etPatch = ZipFile(et).use { z -> z.getEntry("executorch-1.5.0.patch")?.let { z.getInputStream(it).readBytes() } }
+    check(etPatch != null && etPatch.contentEquals(rootProject.file("tools/executorch-1.5.0.patch").readBytes())) {
+        "libs/${et.name} собран без нынешнего tools/executorch-1.5.0.patch, см. tools/build_executorch_aar.sh"
+    }
     implementation(files(et))
     implementation("com.facebook.soloader:soloader:0.10.5")
     implementation("androidx.appcompat:appcompat:1.7.0")
