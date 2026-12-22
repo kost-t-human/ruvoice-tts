@@ -8,6 +8,7 @@ import android.util.Base64
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
@@ -164,9 +165,16 @@ class ReaderActivityTest : BookScreen() {
         assertTrue(action(R.id.forward, str(R.string.reader_next_chapter)))
         waitFor("глава 2") { now.offset == doc.chapters[1].start }
         assertFalse(now.playing)
+        // "Где я" живет 3 с, и на занятом телефоне проверка к ней опаздывала бы: строка ловится в момент появления
+        var where: String? = null
+        main { a.findViewById<ViewGroup>(android.R.id.content).setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View, child: View) { child.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.let { where = it.text.toString() } }
+            override fun onChildViewRemoved(parent: View, child: View) {}
+        }) }
         // клик Espresso прогоняет проверки доступности по всему окну
         onView(withId(R.id.pageNumber)).perform(click())
-        onView(withText(startsWith("Глава 2. "))).check(matches(isDisplayed()))
+        waitFor("\"Где я\" не показалась", 5000) { where != null }
+        assertTrue(where, where!!.startsWith("Глава 2. "))
     }
 
     /** Прыжок по оглавлению на паузе: звука нет, фокус чтеца - на абзаце, куда перешли; окно открыто на текущей главе. */
