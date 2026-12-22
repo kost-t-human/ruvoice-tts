@@ -702,6 +702,12 @@
     <string name="books_remove">Убрать из списка</string>
     <string name="books_remove_ask">Убрать \"%s\" из списка?</string>
     <string name="books_remove_text">Место чтения забудется. Сам файл книги останется на телефоне.</string>
+    <string name="books_paste">Вставить текст</string>
+    <string name="books_no_text">В буфере нет текста</string>
+    <string name="books_link_only">Пришла только ссылка, без текста. Выделите текст статьи и выберите \"Слушать в RuVoice\"</string>
+    <string name="books_remove_own">Место чтения забудется, а сам текст удалится с телефона.</string>
+    <string name="listen_here">Слушать в RuVoice</string>
+    <string name="own_text_title">Текст от %s</string>
     <string name="books_more">Действия с книгой \"%s\"</string>
     <string name="books_today">сегодня</string>
     <string name="books_yesterday">вчера</string>

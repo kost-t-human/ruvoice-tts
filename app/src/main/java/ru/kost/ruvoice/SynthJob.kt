@@ -346,7 +346,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             when (segVoice.base) { "aidar" -> stress.yaOnset(it); "kseniya", "eugene" -> stress.clusterOnset(it); else -> it }
                         }
                         val forModel = stress.forModel(spoken)
-                        toModel?.invoke(forModel)
+                        if (req.player && !screenReader) toModel?.invoke(forModel)   // чтец и другие программы в это время говорят свое
                         if (!screenReader && !req.player && rules.on("verbose_log")) note("в модель: «${visible(forModel)}»")
                         val seq = sym.sequence(forModel)
                         // Тип предложения один раз: у модели с types он уходит в type_ids (v5_5_ru умеет сама),

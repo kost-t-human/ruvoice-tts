@@ -189,6 +189,15 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <!-- Пункт в меню выделенного текста у других приложений -->
+        <activity-alias android:name=".Listen" android:targetActivity=".reader.ReaderActivity" android:exported="true"
+            android:label="@string/listen_here" android:icon="@mipmap/ic_books">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".reader.ImageActivity" android:exported="false" android:label="@string/book_illustration"
             android:taskAffinity="ru.kost.ruvoice.books" />
         <activity android:name=".reader.PlayerSettingsActivity" android:exported="false" android:label="@string/player_settings"

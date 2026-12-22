@@ -62,6 +62,7 @@ import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -513,7 +514,8 @@ class PlayerService : MediaSessionService() {
     private fun placeAt(offset: Int, now: Long = System.currentTimeMillis()): Place {
         val doc = book!!.doc
         val (c, p) = doc.paraAt(offset); val para = doc.chapters[c].paras[p]
-        return Place(offset, now, PlayerRules.words(para.text, offset - para.start))
+        // books.json уходит в облачную копию: слов своего текста там нет, окно берет их из файла
+        return Place(offset, now, if (OwnText.mine(book!!.uri.toString())) "" else PlayerRules.words(para.text, offset - para.start))
     }
 
     /** Человек прыгает на [to]: место, откуда началась серия прыжков, - точка возврата, и в недавние места. */
@@ -1084,6 +1086,23 @@ class PlayerService : MediaSessionService() {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
             io.execute { store.remove(uri.toString()); BookFiles.delete(app, uri) }
+        }
+
+        /** Положить текст в список книг под названием [title]: load() берет название из записи. [done] - на главном потоке:
+         * uri и откуда читать (null - с сохраненного места, дочитанный раньше - с начала). На том же потоке, что [remove]
+         * и уборка времянок. */
+        fun addText(ctx: Context, text: String, title: String, done: (Result<Pair<Uri, Int?>>) -> Unit) {
+            val app = ctx.applicationContext; val store = store(app)
+            io.execute {
+                val r = runCatching {
+                    val uri = BookFiles.addText(app, text); val now = System.currentTimeMillis()
+                    val old = store.get(uri.toString()); val again = old != null && BookRules.finished(old)
+                    if (old == null) store.put(BookEntry(uri.toString(), title, "", 0, now, emptyList(), null, false, emptyList(), content = BookFiles.content(app, uri)))
+                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1) else it.copy(openedAt = now) }
+                    uri to if (again) 0 else null
+                }
+                onMain { done(r) }
+            }
         }
 
         /** Касание экрана книги: человек не спит. */

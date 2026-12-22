@@ -453,7 +453,6 @@ class SynthJobDeviceTest {
                     return sent.joinToString(" ").replace("+", "")
                 }
                 val first = model(); val second = model()
-                android.util.Log.i("RuVoiceTest", "${pack.id}: $first / $second")
                 assertEquals("${pack.id}: первый абзац не как второй", second, first)
                 for (w in words) assertTrue("${pack.id}: нет «$w» в $first", w in first)
             }
