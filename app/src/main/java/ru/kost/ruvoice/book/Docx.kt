@@ -39,6 +39,13 @@ internal class Docx(private val file: File) : HtmlConverter {
         walk(part("styles"), Styles()).let { if (it == false) ok = false }; walk(part("numbering"), Numbering()).let { if (it == false) ok = false }
         for (type in listOf("footnotes", "endnotes")) part(type).let { if (walk(it, Body(rels(it))) == false) ok = false; out.closeAll() }
         if (walk(main, Body(rels)) != true) ok = false
+        val (title, author, lang) = about(top)
+        return out.finish(title, author, lang, zip.damaged || !ok)
+    }
+
+    fun names(): Pair<String, String> = about(rels("")).let { it.first to it.second }
+    /** Название, автор, язык. */
+    private fun about(top: Map<String, Rel>): Triple<String, String, String> {
         var title = ""; var author = ""; var lang = ""
         walk(top.values.firstOrNull { it.type == "core-properties" }?.path ?: "docProps/core.xml", object : XmlWalker() {
             val sb = StringBuilder()
@@ -46,7 +53,7 @@ internal class Docx(private val file: File) : HtmlConverter {
             override fun text(s: String) { if (sb.length < 1000) sb.append(s) }
             override fun close(uri: String, name: String) { when (name) { "title" -> title = "$sb"; "creator" -> author = "$sb"; "language" -> lang = "$sb" } }
         })
-        return out.finish(title, author, lang, zip.damaged || !ok)
+        return Triple(title, author, lang)
     }
 
     /** null - такой части нет, false - оборвана. */

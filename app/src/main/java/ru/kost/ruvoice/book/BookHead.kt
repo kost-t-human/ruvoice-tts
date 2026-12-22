@@ -3,6 +3,7 @@ package ru.kost.ruvoice.book
 import ru.kost.ruvoice.Book
 import java.io.BufferedInputStream
 import java.io.EOFException
+import java.io.File
 import java.io.InputStream
 import java.io.SequenceInputStream
 import java.util.zip.GZIPInputStream
@@ -43,6 +44,8 @@ object BookHead {
         if (!BookFormats.isZip(b)) return when (BookFormats.detect(b, name).format) {
             BookFormat.FB2 -> { while (!s.whole && k < FB2 && "</description>" !in String(b, Charsets.ISO_8859_1)) { k *= 4; b = s.fill(k) }; of(BookParser.fb2Names(Book.decode(b))) }
             BookFormat.GZ -> if (depth < 3) null else GZIPInputStream(SequenceInputStream(b.inputStream(), s.input)).use { head(Src(it), name.removeSuffix(".gz"), depth - 1) }
+            // нужна только нулевая запись, до начала первой
+            BookFormat.MOBI -> temp(s.fill(b.u32(86).coerceIn(STEP.toLong(), ZIP.toLong()).toInt())) { f -> Pdb(f).use { MobiPart(it, 0).names() } }
             else -> null
         }
         while (true) {
@@ -55,6 +58,9 @@ object BookHead {
                     val e = books.singleOrNull(); val x = e?.let { z.head(it, if (BookFormats.ext(it.name.lowercase()) == "fb2") FB2 else ZIP) }
                     if (x != null) head(Src(x.inputStream()), e.name, depth - 1)?.let { return if (s.whole || alone(s)) it else null }
                 }
+                BookFormat.FB3 -> if (s.whole || k >= ZIP) return temp(b) { f -> Fb3(f).use { it.names() } }
+                BookFormat.DOCX -> if (s.whole || k >= ZIP) return temp(b) { f -> Docx(f).use { it.names() } }
+                BookFormat.ODT -> if (s.whole || k >= ZIP) return temp(b) { f -> Odt(f).use { it.names() } }
                 else -> {}   // в начале архива бывают одни картинки
             } }
             if (s.whole || k >= ZIP) return null
@@ -62,7 +68,9 @@ object BookHead {
         }
     }
 
-    private fun of(names: Pair<String, String>): Head? = if (names.first.isBlank()) null else Head(names.first.take(1000), names.second.take(1000))
+    private fun of(names: Pair<String, String>): Head? = if (names.first.isBlank()) null else Head(names.first.trim().take(1000), names.second.trim().take(1000))
+    /** Эти разборщики читают файл: начало книги на время кладется в него. Обрезанный архив они читают подряд. */
+    private fun temp(b: ByteArray, names: (File) -> Pair<String, String>): Head? { val f = BookZip.toTemp(null) { it.write(b) }; return try { of(names(f)) } finally { f.delete() } }
 
     private val metaRe = Regex("</(\\w+:)?metadata\\s*>")
     private val books = setOf("fb2", "fbz", "epub", "fb3", "mobi", "azw", "azw3", "prc", "pdb", "docx", "doc", "odt", "rtf", "zip")
