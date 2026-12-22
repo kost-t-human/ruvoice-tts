@@ -934,6 +934,17 @@ class SpeechLoopDeviceTest {
         assertEquals(1, r.starts().count { it == last }); assertEquals(last, r.starts().last())
     }
 
+    /** Пауза на последней короткой фразе: после нее звука меньше буфера трека, а книга все равно договаривает и кончается. */
+    @Test fun shortTailAfterResumeEnds() {
+        val r = Rec(); val l = loop(doc(listOf("Да.")), r); tap(l, 3000)
+        val first = CountDownLatch(1); r.onWordHook = { first.countDown() }
+        l.play(0)
+        assertTrue("звучит сразу", first.await(30, TimeUnit.SECONDS))
+        l.pause(); l.resume()
+        r.await(30)
+        assertEquals(listOf(0, 0), r.starts()); assertEquals(1, r.ends)
+    }
+
     /** На темпе 3.0 звучит каждая короткая фраза, отдельным абзацем и подряд. */
     @Test fun shortPhrasesAtTripleTempo() {
         val d = doc(listOf("Да.", "Нет.", "Вы.", "Да. Нет. Вы."))
