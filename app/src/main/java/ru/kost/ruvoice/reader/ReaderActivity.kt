@@ -17,10 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.SpannableString
 import android.text.TextPaint
 import android.text.format.DateFormat
-import android.text.style.RelativeSizeSpan
 import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
@@ -34,7 +32,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ListView
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +39,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.os.bundleOf
@@ -914,18 +912,11 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()
 
-    /** Пункт меню в одну строку: крупнее 26 dp подпись не растет, иначе система обрежет ее конец. */
-    private fun fits(s: String): CharSequence {
-        val m = resources.displayMetrics
-        val k = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 26f, m) / TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, m)
-        return if (k >= 1) s else SpannableString(s).apply { setSpan(RelativeSizeSpan(k), 0, length, 0) }
-    }
-
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
-        fun item(title: Int, run: () -> Unit) = menu.add(fits(getString(title))).setOnMenuItemClickListener { run(); true }
+        fun item(title: Int, run: () -> Unit) = menu.add(title).setOnMenuItemClickListener { run(); true }
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
-            now.back?.let { to -> menu.add(fits(backLabel(to.offset))).setOnMenuItemClickListener { goBack(); true } }
+            now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
             // фраза та, что звучит при выборе пункта, а не когда открыли меню: чтецом до него идут долго
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
@@ -933,7 +924,7 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
         }
         val rec = recorder.state.value as? RecordState.Running
-        if (rec != null) menu.add(fits(getString(R.string.rec_menu_percent, rec.percent))).setOnMenuItemClickListener { showRecording(returning()); true }
+        if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         else if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record)
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes

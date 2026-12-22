@@ -832,7 +832,7 @@
     <string name="reader_zoom_out">Уменьшить</string>
     <string name="reader_image_failed">Эту иллюстрацию показать не получилось</string>
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
-    <string name="reader_back_page">Вернуться к стр. %1$d</string>
+    <string name="reader_back_page">Вернуться к стр.&#160;%1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
     <string name="reader_marked">Закладка. %1$s: %2$s</string>
     <string name="reader_tab_chapters">Главы</string>

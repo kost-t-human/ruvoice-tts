@@ -5,8 +5,10 @@ import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -18,10 +20,13 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.CompoundButton
 import android.widget.Switch
+import androidx.appcompat.widget.ActionMenuView
+import androidx.appcompat.widget.Toolbar
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.children
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.snackbar.Snackbar
@@ -174,5 +179,18 @@ class LiveProgress(private val dialog: AlertDialog) {
     fun show(pct: Int, text: CharSequence) {
         if (reader) { val s = pct / 10; if (s == step) return; step = s }
         dialog.setMessage(text)
+    }
+}
+
+/** Название в шапке целиком: рядом кнопка словом, и при крупном шрифте от него оставалось "RuVoice T…". Не влезает - становится
+ * мельче, насколько нужно. */
+fun Toolbar.wholeTitle() {
+    val name = children.first { it is TextView && it.text == title } as TextView
+    val full = name.textSize
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val room = (children.first { it is ActionMenuView }.left - name.left - titleMarginStart - titleMarginEnd).toFloat()
+        val need = TextPaint(name.paint).apply { textSize = full }.measureText(title.toString()) * 1.02f   // ширина букв растет со шрифтом не совсем ровно
+        val size = if (need > room) full * room / need else full
+        if (kotlin.math.abs(size - name.textSize) > 0.5f) post { name.setTextSize(TypedValue.COMPLEX_UNIT_PX, size) }
     }
 }

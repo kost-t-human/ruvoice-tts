@@ -1,0 +1,194 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ListView
+import android.widget.TextView
+import androidx.appcompat.widget.ActionMenuView
+import androidx.appcompat.widget.Toolbar
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.descendants
+import androidx.lifecycle.MutableLiveData
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.tabs.TabLayout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.player.BackPoint
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.RecordRequest
+import ru.kost.ruvoice.player.RecordSplit
+import ru.kost.ruvoice.player.RecordState
+import java.util.Locale
+
+/** Выпадающие меню при крупном шрифте: окно целиком на экране, подписи не обрезаны, до последнего пункта можно дойти. Шрифт,
+ * масштаб и язык меняются только у экранов приложения, настройки телефона не трогаем. */
+@RunWith(AndroidJUnit4::class)
+class MenuFitTest : BookScreen() {
+    /** [sw] - ширина экрана в dp, null - как есть: 320 - самый крупный масштаб, какой дает Android. */
+    private data class Look(val font: Float, val land: Boolean, val lang: String, val sw: Int? = null)
+    private val looks = listOf(false, true).flatMap { land -> listOf("ru", "en").flatMap { l -> listOf(Look(2f, land, l), Look(2f, land, l, 320)) } }
+    private lateinit var look: Look
+    private lateinit var a: Activity
+    private val bad = ArrayList<String>()
+
+    private val dress = ActivityLifecycleCallback { act, stage -> if (stage == Stage.PRE_ON_CREATE) {
+        val c = Configuration(act.resources.configuration)
+        val k = look.sw?.let { c.smallestScreenWidthDp / it.toFloat() } ?: 1f
+        c.fontScale = look.font; c.setLocale(Locale(look.lang))
+        c.densityDpi = (c.densityDpi * k).toInt(); c.smallestScreenWidthDp = (c.smallestScreenWidthDp / k).toInt()
+        c.screenWidthDp = (c.screenWidthDp / k).toInt(); c.screenHeightDp = (c.screenHeightDp / k).toInt()
+        @Suppress("DEPRECATION") act.resources.updateConfiguration(c, null)
+    } }
+    @Before fun wear() = main { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(dress) }
+    @After fun takeOff() { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(dress) }; ReaderActivity.recorder = Recorder() }
+
+    /** Экран [intent] во всех видах; [test] открывает на нем меню. Плохое собирается со всех видов сразу. */
+    private fun everyLook(intent: Intent, ready: () -> Boolean, test: () -> Unit) {
+        for (l in looks) {
+            look = l
+            ReadingPrefs(ctx).orientation = if (l.land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
+            ActivityScenario.launch<Activity>(intent).use { sc ->
+                val side = if (l.land) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                sc.onActivity { it.requestedOrientation = side }
+                val o = if (l.land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                fun shown() { waitFor("$l") { sc.onActivity { a = it }; main { a.resources.configuration.orientation == o && a.hasWindowFocus() } && ready() }; Thread.sleep(500) }
+                fun dressed() = main { a.resources.configuration.let { it.fontScale == l.font && it.locales[0].language == l.lang } }
+                shown()
+                // экран, который поворот переживает сам, получил от системы ее шрифт: построить заново, поворотов больше не будет
+                if (!dressed()) { main { a.recreate() }; Thread.sleep(500); shown() }
+                assertTrue("вид надет: $l", dressed())
+                test()
+            }
+        }
+        assertEquals("", bad.joinToString("\n"))
+    }
+
+    private fun inside(): Rect = main {
+        val d = a.window.decorView; val at = IntArray(2).also(d::getLocationOnScreen)
+        val i = ViewCompat.getRootWindowInsets(d)!!.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        Rect(at[0] + i.left, at[1] + i.top, at[0] + d.width - i.right, at[1] + d.height - i.bottom)
+    }
+    /** Подпись [v] видна не вся. */
+    private fun cut(v: TextView): Boolean {
+        val l = v.layout ?: return true
+        val room = v.width - v.totalPaddingLeft - v.totalPaddingRight
+        val last = l.lineCount - 1; val ink = Rect().also { v.paint.getTextBounds(v.text.toString(), l.getLineStart(last), v.text.length, it) }
+        return (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 || l.getLineMax(it) > room + 1 } || l.getLineEnd(last) < v.text.length ||
+            l.getLineBaseline(last) + ink.bottom > v.height - v.compoundPaddingTop - v.compoundPaddingBottom + 1
+    }
+
+    /** Меню открывает [open]: проверить его окно и все пункты. [long] - подпись, которой многоточие можно, [count] - сколько пунктов ждем. */
+    private fun check(name: String, count: Int, long: String? = null, open: () -> Unit) {
+        main(open)
+        lateinit var list: ListView
+        waitFor("меню $name") { runCatching { onView(isAssignableFrom(ListView::class.java)).inRoot(isPlatformPopup()).check { v, _ -> list = v as ListView } }.isSuccess }
+        Thread.sleep(500)
+        val at = "$name, $look"; val screen = inside()
+        val win = main { IntArray(2).also(list.rootView::getLocationOnScreen).let { (x, y) -> Rect(x, y, x + list.rootView.width, y + list.rootView.height) } }
+        if (!screen.contains(win)) bad += "$at: окно $win, экран $screen"
+        val dp = main { a.resources.displayMetrics.density }
+        if (list.adapter.count != count) bad += "$at: пунктов ${list.adapter.count}, а не $count"
+        for (i in 0 until list.adapter.count) {
+            main { list.setSelection(i) }; ins.waitForIdleSync(); Thread.sleep(50)
+            main {
+                val row = list.getChildAt(i - list.firstVisiblePosition) ?: return@main Unit.also { bad += "$at: пункт $i не виден" }
+                val t = row.descendantsAndSelf().filterIsInstance<TextView>().first { it.isShown && it.text.isNotEmpty() && it.id != View.NO_ID }
+                if (row.top < 0 || row.bottom > list.height) bad += "$at: '${t.text}' не помещается в окно"
+                if (row.height < 48 * dp - 1) bad += "$at: '${t.text}' ниже 48 dp"
+                if (cut(t) && t.text.toString() != long) bad += "$at: '${t.text}' обрезан"
+                if (t.textSize < 16 * look.font * dp - 1) bad += "$at: '${t.text}' мельче, чем просили: ${t.textSize / dp} dp"
+            }
+        }
+        // меню закрывает касание мимо него
+        ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitFor("меню закрыто") { main { a.hasWindowFocus() } }
+    }
+    /** Кнопка [v], что открывает меню, под палец: 48 dp в обе стороны. */
+    private fun finger(name: String, v: View) = main {
+        val min = 48 * a.resources.displayMetrics.density - 1
+        if (v.width < min || v.height < min) bad += "$name, $look: кнопка ${v.width}x${v.height} px, нужно ${min.toInt() + 1}"
+    }
+    private fun View.descendantsAndSelf() = sequenceOf(this) + ((this as? ViewGroup)?.descendants ?: emptySequence())
+
+    @Test fun bookMenus() {
+        val state = MutableLiveData<RecordState>(RecordState.Idle)
+        ReaderActivity.recorder = Recorder(state, { _, _ -> }, {})
+        val uri = file("m.fb2", fb2("Смотритель", listOf(paras(12), paras(12, seed = 3), paras(12, seed = 6))).replace("Глава 2", "Глава 2. О том, как старый смотритель запер ворота и вышел на крыльцо"))
+        everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
+            val r = a as ReaderActivity; val doc = PlayerService.doc!!
+            main {
+                state.value = RecordState.Idle
+                // чтец стоял на абзаце, а перед тем ушли из другой главы
+                r.pv.focusAt(r.pv.page!!.startOffset)
+                r.onState(now.copy(back = BackPoint(doc.chapters[1].start, false)))
+            }
+            val back = main { ReaderActivity::class.java.getDeclaredMethod("backLabel", Int::class.java).apply { isAccessible = true }.invoke(r, doc.chapters[1].start) as String }
+            finger("⋮ книги", a.findViewById(R.id.menu))
+            check("меню книги", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
+            main { state.value = RecordState.Running(RecordRequest("x", 0..0, RecordSplit.ONE, 1f, uri), 34, "", false) }
+            check("меню книги, запись", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
+            val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
+            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 2) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
+        }
+    }
+
+    @Test fun settingsMenus() = everyLook(Intent(ctx, SettingsActivity::class.java), { true }) {
+        val bar = a.findViewById<Toolbar>(R.id.toolbar)
+        main {
+            val menu = bar.children.first { it is ActionMenuView } as ActionMenuView
+            val title = bar.children.first { it is TextView } as TextView
+            for (v in listOf<View>(title) + menu.children) {
+                val r = Rect().also { v.getDrawingRect(it); bar.offsetDescendantRectToMyCoords(v, it) }
+                val t = (v as? TextView)?.takeIf { it.text.isNotEmpty() }
+                if (r.left < 0 || r.right > bar.width || r.top < 0 || r.bottom > bar.height || t != null && cut(t)) bad += "шапка $look: '${t?.text ?: "⋮"}' не помещается: $r из ${bar.width}x${bar.height}"
+            }
+            if (menu.childCount != 2) bad += "шапка $look: кнопок ${menu.childCount}"
+        }
+        finger("⋮ настроек", overflow())
+        check("меню настроек", 9) { bar.showOverflowMenu() }
+        main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }
+        waitFor("словарь") { main { shown(R.id.dictMenu) } != null }; Thread.sleep(500)
+        check("меню словаря", 6) { shown(R.id.dictMenu)!!.performClick() }
+        // лежа при самом крупном масштабе поиск ниже края экрана
+        if (main { scopes() } != null) check("где искать", ctx.resources.getStringArray(R.array.search_scopes).size) { scopes()!!.performClick() }
+    }
+    private fun overflow() = main { (a.findViewById<Toolbar>(R.id.toolbar).children.first { it is ActionMenuView } as ActionMenuView).children.last() }
+    /** Страниц в ViewPager несколько: та, что на экране. */
+    private fun shown(id: Int, ok: (View) -> Boolean = { true }) = (a.window.decorView as ViewGroup).descendants.firstOrNull { it.id == id && it.isShown && it.getGlobalVisibleRect(Rect()) && ok(it) }
+    private fun scopes() = shown(com.google.android.material.R.id.text_input_end_icon) { it.hasFilterParent() }
+    private fun View.hasFilterParent() = generateSequence(parent) { it.parent }.any { (it as? View)?.id == R.id.filterLayout }
+
+    @Test fun bookListMenu() {
+        PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(3)))), null, false)
+        waitFor("открыта") { store.all().isNotEmpty() }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        // файл пропал: в меню оба пункта
+        val b = store.all().single(); store.remove(b.uri); store.put(b.copy(uri = "content://gone/1"))
+        everyLook(Intent(ctx, BooksActivity::class.java), { main { shown(R.id.more) } != null }) {
+            Thread.sleep(500)   // пропажу узнают, прочитав файл
+            finger("⋮ списка", overflow()); finger("⋮ строки", main { shown(R.id.more)!! })
+            check("меню книги в списке", 2) { shown(R.id.more)!!.performClick() }
+        }
+    }
+}

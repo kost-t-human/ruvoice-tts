@@ -5,6 +5,12 @@
          баров и цвет их значков ставит enableEdgeToEdge() там же. -->
     <style name="Theme.RuVoice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RuVoice.Dialog</item>
+        <item name="actionOverflowButtonStyle">@style/RuVoice.Overflow</item>
+    </style>
+
+    <!-- ⋮ в шапках: у AppCompat она шириной 40dp, для пальца нужно 48. -->
+    <style name="RuVoice.Overflow" parent="Widget.AppCompat.ActionButton.Overflow">
+        <item name="android:minWidth">48dp</item>
     </style>
 
     <!-- Диалоги почти во всю ширину: у Material3 по 16dp от краёв экрана плюс 24dp внутри — на крупном шрифте

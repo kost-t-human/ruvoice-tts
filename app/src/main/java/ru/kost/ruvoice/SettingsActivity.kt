@@ -108,6 +108,7 @@ class SettingsActivity : AppCompatActivity() {
 
         if (!prefs.setupShown) { prefs.setupShown = true; root.post { showSetupHelp() } }
 
+        findViewById<MaterialToolbar>(R.id.toolbar).wholeTitle()
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.books -> { startActivity(BooksActivity.launcher(this)); true }
