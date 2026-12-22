@@ -505,7 +505,8 @@ class ReaderActivity : AppCompatActivity() {
         Trouble.SLOW -> R.string.reader_trouble_slow
         Trouble.FOCUS -> R.string.reader_trouble_focus
         Trouble.FAILED -> R.string.reader_trouble_failed
-    })
+        Trouble.OTHER_VOICE -> R.string.reader_trouble_no_voice
+    }, now.voice ?: "")
 
     /** Почему тихо и чем помочь; [error] - слова плеера о сбое. */
     private fun fault(s: LiveState, error: String?) {
@@ -515,7 +516,7 @@ class ReaderActivity : AppCompatActivity() {
         if (t != null && s.playing) tellAgain()
         val dead = kept.killed
         when (t) {
-            Trouble.VOICE -> trouble.show(words(t, s.playing), R.string.reader_pick_voice, again) { startActivity(Intent(this, SettingsActivity::class.java)) }
+            Trouble.VOICE, Trouble.OTHER_VOICE -> trouble.show(words(t, s.playing), R.string.reader_pick_voice, again) { startActivity(Intent(this, SettingsActivity::class.java)) }
             Trouble.SLOW -> trouble.show(words(t, s.playing), R.string.reader_tempo, again) { tempo.performClick() }
             Trouble.FOCUS -> trouble.show(words(t, s.playing), again = again, run = ::read)
             Trouble.FAILED -> trouble.show(error ?: words(t, s.playing), again = again, run = ::read)

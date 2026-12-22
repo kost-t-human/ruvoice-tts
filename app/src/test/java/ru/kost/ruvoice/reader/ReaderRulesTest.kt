@@ -42,7 +42,7 @@ class ReaderRulesTest {
         val silent = state(10, false); val starting = state(10, true); val sounds = starting.copy(wordEnd = 14)
         for (t in Trouble.entries) assertEquals(t, ReaderRules.trouble(silent.copy(trouble = t)))
         for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW) t else null, ReaderRules.trouble(starting.copy(trouble = t)))
-        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW || t == Trouble.VOICE) t else null, ReaderRules.trouble(sounds.copy(trouble = t)))
+        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW || t == Trouble.VOICE || t == Trouble.OTHER_VOICE) t else null, ReaderRules.trouble(sounds.copy(trouble = t)))
     }
 
     @Test fun numbers() {

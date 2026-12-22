@@ -21,7 +21,7 @@ object ReaderRules {
 
     /** Почему тихо или не так, как просили. Пока чтение идет, старая причина тишины не в счет: сервис держит ее до первого
      * звука. */
-    fun trouble(s: LiveState): Trouble? = s.trouble.takeIf { !s.playing || it == Trouble.SLOW || it == Trouble.VOICE && s.wordEnd > s.offset }
+    fun trouble(s: LiveState): Trouble? = s.trouble.takeIf { !s.playing || it == Trouble.SLOW || (it == Trouble.VOICE || it == Trouble.OTHER_VOICE) && s.wordEnd > s.offset }
 
     /** Страница [p] показывает читаемое. На паузе место отходит к началу предложения, и если оно началось на прошлой
      * странице, назад листать незачем: хватает любого куска этого предложения. */

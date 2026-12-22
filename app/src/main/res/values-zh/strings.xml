@@ -790,6 +790,7 @@
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
     <string name="reader_trouble_voice">书籍语音加载失败</string>
     <string name="reader_trouble_other_voice">书籍语音加载失败，正在用其他语音朗读</string>
+    <string name="reader_trouble_no_voice">为图书选择的语音已不存在，正在由 %s 朗读</string>
     <string name="reader_trouble_failed">无法朗读</string>
     <string name="reader_trouble_slow">手机来不及准备语音，放慢语速会有帮助</string>
     <string name="reader_pick_voice">选择语音</string>

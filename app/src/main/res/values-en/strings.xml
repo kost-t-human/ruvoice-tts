@@ -791,6 +791,7 @@
     <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
     <string name="reader_trouble_voice">The book voice did not load</string>
     <string name="reader_trouble_other_voice">The book voice did not load, another one is reading</string>
+    <string name="reader_trouble_no_voice">The voice chosen for books is gone, %s is reading</string>
     <string name="reader_trouble_failed">Could not read this</string>
     <string name="reader_trouble_slow">The phone cannot prepare speech fast enough. A slower tempo will help</string>
     <string name="reader_pick_voice">Choose a voice</string>

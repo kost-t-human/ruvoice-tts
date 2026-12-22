@@ -804,6 +804,7 @@
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
     <string name="reader_trouble_voice">Голос книги не загрузился</string>
     <string name="reader_trouble_other_voice">Голос книги не загрузился, читает другой</string>
+    <string name="reader_trouble_no_voice">Выбранного для книг голоса больше нет, читает %s</string>
     <string name="reader_trouble_failed">Не получилось прочитать</string>
     <string name="reader_trouble_slow">Телефон не успевает готовить речь. Поможет темп помедленнее</string>
     <string name="reader_pick_voice">Выбрать голос</string>
