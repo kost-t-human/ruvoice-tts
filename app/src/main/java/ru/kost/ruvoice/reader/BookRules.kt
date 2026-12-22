@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.player.BookEntry
 import java.util.Calendar
 import java.util.TimeZone
@@ -34,8 +35,8 @@ object BookRules {
      * на него прочлась бы с нашими правами. */
     fun inside(path: String, pkg: String, books: String): Boolean = path.startsWith("/data/") && "/$pkg/" in path && !path.startsWith("$books/")
 
-    /** Книгу не открыть: права на uri больше нет ([granted] - uri с постоянным правом) или пропала копия. Удаленный файл с
+    /** Книгу не открыть: права на uri или на папку, из которой он взят, больше нет ([granted] - uri с постоянным правом) или пропала копия. Удаленный файл с
      * действующим правом виден только при открытии. */
     fun lost(uri: String, granted: Set<String>, exists: (path: String) -> Boolean): Boolean =
-        if (uri.startsWith("file:")) !exists(java.net.URI(uri).path) else uri !in granted
+        if (uri.startsWith("file:")) !exists(java.net.URI(uri).path) else uri !in granted && LibRules.tree(uri).let { it == null || it !in granted }
 }

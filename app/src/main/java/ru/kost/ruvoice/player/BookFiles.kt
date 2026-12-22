@@ -14,6 +14,7 @@ import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookOpen
 import ru.kost.ruvoice.book.checkStop
+import ru.kost.ruvoice.library.LibRules
 import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
@@ -35,7 +36,7 @@ object BookFiles {
     /** Открыть книгу. Своя копия из filesDir/books (открытие из списка последних книг) читается на месте. Для чужого uri
      * берется persistable-право, а если его не дали (Telegram, почта, file://), книга копируется в
      * filesDir/books/<sha1(uri)>.<расш>, каждый раз: по тому же uri может лежать уже другая. Хеш, разбор и картинки -
-     * с одного снимка файла; копию он заменяет, только когда разобрался, битый файл прежнюю книгу не портит.
+     * с одного снимка файла (файл из папки библиотеки не копируется: его читают по праву на папку); копию он заменяет, только когда разобрался, битый файл прежнюю книгу не портит.
      * [title] - название из списка последних книг: у копии txt имя файла - хеш, а название txt берется из имени.
      * [pick] - какую книгу достать из архива [source] ([BookChoice], BookFormats.Item.path): она становится своей копией. */
     fun load(ctx: Context, source: Uri, title: String?, pick: String? = null): LoadedBook {
@@ -84,7 +85,7 @@ object BookFiles {
      * сразу же: дальше может быть исключение. */
     fun keep(ctx: Context, source: Uri, name: String, took: (String) -> Unit): PlayerRules.Picked {
         if (own(ctx, source) != null) return PlayerRules.Picked(source.toString(), name, content(ctx, source))
-        if (persist(ctx, source)) { took(source.toString()); return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
+        if (persist(ctx, source)) { if (!inFolder(ctx, source)) took(source.toString()); return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
         val snap = File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
             val content = hash(input(ctx, source), snap.outputStream()); val dst = File(dir(ctx), "$content.${extension(name)}")
@@ -121,11 +122,15 @@ object BookFiles {
     fun held(ctx: Context): Set<String> = ctx.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet() +
         dir(ctx).listFiles().orEmpty().map { Uri.fromFile(it).toString() }
 
-    /** Право читать uri и после перезапуска; false - не дали. */
-    private fun persist(ctx: Context, uri: Uri): Boolean = uri.scheme == "content" && try {
+    /** Документ из выбранной папки ([ru.kost.ruvoice.library.Library]), право на нее еще есть. */
+    private fun inFolder(ctx: Context, uri: Uri): Boolean = LibRules.tree(uri.toString())?.let { t -> ctx.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == t } } == true
+
+    /** Право читать uri и после перезапуска; false - не дали. На файл из папки своего права не дают, есть право на папку. */
+    private fun persist(ctx: Context, uri: Uri): Boolean = inFolder(ctx, uri) || uri.scheme == "content" && try {
         ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); true
     } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
     private fun release(ctx: Context, uri: Uri) {
+        if (inFolder(ctx, uri)) return   // право на папку отдает только Library.remove
         try { ctx.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 

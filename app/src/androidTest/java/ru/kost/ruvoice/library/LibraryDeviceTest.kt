@@ -9,6 +9,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.player.BookFiles
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -76,6 +78,29 @@ class LibraryDeviceTest {
         assertEquals("Books", add("mem:Books/Лем")); assertEquals(1, Library.index.folders.size)
         scan { Library.remove(ctx, Library.index.folders.single().tree) }
         assertEquals(emptyList<String>(), docs.rights); assertTrue(Library.index.books.isEmpty())
+    }
+
+    /** Книга из папки не копируется ни при открытии, ни в пачке; убрать ее из списка - не отдать право на папку. */
+    @Test fun openedInPlace() {
+        docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем")); docs.write("Books/bad.fb2", "PK\u0003\u0004мусор"); add("mem:Books")
+        val copies = File(ctx.filesDir, "books"); val had = copies.list().orEmpty().toSet()
+        fun of(name: String) = Library.uri(Library.index.books.single { it.name == name })
+        val uri = of("a.fb2")
+        try {
+            val first = BookFiles.load(ctx, uri, null); first.close(); assertEquals(uri, first.uri); assertEquals("Солярис", first.doc.title)
+            val again = BookFiles.load(ctx, uri, "Солярис"); again.close(); assertEquals(first.content, again.content)
+            val took = ArrayList<String>(); val kept = BookFiles.keep(ctx, uri, "a.fb2") { took += it }
+            assertEquals(uri.toString() to first.content, kept.uri to kept.content); assertEquals("своего не взято", emptyList<String>(), took)
+            assertThrows(Exception::class.java) { BookFiles.load(ctx, of("bad.fb2"), null) }
+            assertEquals("копий нет", had, copies.list().orEmpty().toSet())
+        } finally { BookFiles.delete(ctx, uri) }
+        assertEquals(listOf("mem:Books"), docs.rights)
+        ctx.contentResolver.openInputStream(uri)!!.close()
+        assertEquals(LibRules.file(Docs.AUTHORITY, "mem:Books/a.fb2"), Library.file("$uri")); assertNull(Library.file("file:///a"))
+        // папку убрали: читать нечем
+        scan { Library.remove(ctx, Library.index.folders.single().tree) }
+        assertThrows(Exception::class.java) { BookFiles.load(ctx, uri, "Солярис") }
+        assertEquals("копий нет", had, copies.list().orEmpty().toSet())
     }
 
     /** 4000 книг: время обхода и названий в журнал RuVoiceTest. На папку один запрос. */
