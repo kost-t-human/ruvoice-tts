@@ -1565,35 +1565,33 @@ class PlayerServiceDeviceTest {
     }
 
     /** Нажали "играть" ночью после таймера: место прежнее, а таймер снова на тот же срок. После паузы, утром и снятый - нет. */
-    @Test fun timerReturnsAfterStop() {
+    /** После остановки таймером play заводит его снова, только если включен переключатель "при каждом запуске". */
+    @Test fun timerFollowsSwitchAfterStop() {
         val hour = 60 * 60_000L
         timed(7)
         fun fall() { shift += now.timerLeftMs + 1000; tick(); waitFor("остановка по таймеру") { !now.playing } }
-        fall(); assertEquals(0L, now.timerLeftMs)
-        val at = now.offset
+        fall(); val at = now.offset
         playTo()
         assertEquals("в первую минуту - с места остановки", at, states.dropLastWhile { it.playing }.last().offset)
-        assertTrue("${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+        assertEquals("переключатель выключен", 0L, now.timerLeftMs)
 
-        fall(); shift += 3 * hour
-        playTo(); assertTrue("через 3 часа: ${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+        PlayerPrefs(ctx).timerEveryStart = true
+        send(PlayerService.TIMER, 7); fall(); shift += 9 * hour
+        playTo(); assertTrue("включен, утром: ${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+    }
 
-        // процесс умер: срок записан с книгой
-        fall(); waitFor("записано", 5000) { entry().timer == 7 }
-        val uri = now.uri!!
-        shutDown(); PlayerService.testNow = null; states.clear()
-        PlayerService.store(ctx).update(uri) { it.copy(pausedAt = System.currentTimeMillis() - 2 * hour) }
-        connect(); open(Uri.parse(uri)); playTo()
-        assertTrue("после смерти процесса: ${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
-
-        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }; send(PlayerService.TIMER, 7)
-        fall(); shift += 5 * hour + 1000
-        playTo(); assertEquals("утром", 0L, now.timerLeftMs)
-
-        send(PlayerService.TIMER, 7); fall(); send(PlayerService.TIMER, 0)
-        playTo(); assertEquals("сняли, пока стояла", 0L, now.timerLeftMs)
-        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
-        playTo(); assertEquals("после паузы рукой", 0L, now.timerLeftMs)
+    /** Темп книги умножается на темп из настроек RuVoice, и сразу, как только его там сменили. */
+    @Test fun engineRateMultipliesTempo() {
+        val engine = Prefs(ctx); val was = engine.rate
+        try {
+            engine.rate = 2f
+            open(file("a.fb2", "Туман", p("Раз и два."), ch2))
+            onMain { controller.setPlaybackSpeed(1.5f) }
+            waitFor("вместе ×3") { svc.loop!!.tempo == 3f }
+            assertEquals("на кнопке свой темп", 1.5f, now.tempo)
+            onMain { engine.rate = 6f }; waitFor("не дальше ×6") { svc.loop!!.tempo == 6f }
+            onMain { engine.rate = 1f }; waitFor("снова свой") { svc.loop!!.tempo == 1.5f }
+        } finally { engine.rate = was }
     }
 
     /** Касание пришло, когда вывод уже встал перед следующей главой, а сервис об этом еще не знает. */

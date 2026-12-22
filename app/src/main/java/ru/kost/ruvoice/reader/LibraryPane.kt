@@ -181,7 +181,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private fun fill() {
         if (!Library.loaded) return   // иначе сохраненное место ушло бы наверх пустой библиотеки
         val me = ++turn; val order = sort; val i = Library.index; val q = query; val old = rows; val shown = view; val done = progress; val at = place
-        val only = stage; val by = prefs.librarySort; val speed = prefs.charsPerMin
+        val only = stage; val by = prefs.librarySort; val speed = prefs.bookPerMin
         val read = { b: LibBook -> done[b.file]?.let { BookRules.state(it, speed) } ?: LibState() }
         io.execute {
             if (me != turn) return@execute

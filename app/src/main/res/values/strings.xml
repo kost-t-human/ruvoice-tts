@@ -843,6 +843,7 @@
     <string name="reader_chapter_n">Глава %1$d</string>
     <string name="reader_tempo">Темп</string>
     <string name="reader_tempo_desc">Темп %s</string>
+    <string name="reader_tempo_total">Вместе с темпом из настроек RuVoice (×%1$s) получается ×%2$s</string>
     <string name="reader_slower">Медленнее на 0,05</string>
     <string name="reader_faster">Быстрее на 0,05</string>
     <string name="reader_timer">Таймер сна</string>
@@ -1102,7 +1103,6 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
-    <string name="ps_timer_every_hint">После остановки таймером он заводится снова и без этого, если прошло меньше пяти часов</string>
     <string name="ps_from">Откуда продолжать после таймера</string>
     <string name="ps_from_touch">С последнего касания</string>
     <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>
@@ -1184,7 +1184,7 @@
     <string name="ps_top">Поле сверху</string>
     <string name="ps_bottom">Поле снизу</string>
     <string name="ps_bright_system">Яркость как в системе</string>
-    <string name="ps_bright">Яркость страницы</string>
+    <string name="ps_bright">Яркость</string>
     <string name="ps_bright_value">%1$d %%</string>
     <string name="ps_bright_dim">темнее минимума на %1$d %%</string>
     <string name="ps_para">Отступ между абзацами</string>

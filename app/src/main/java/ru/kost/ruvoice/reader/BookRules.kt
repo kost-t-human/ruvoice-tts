@@ -26,7 +26,7 @@ object BookRules {
     fun finished(e: BookEntry): Boolean = e.finishedAt > 0 || atEnd(e)
     fun stage(e: BookEntry): LibStage = if (finished(e)) LibStage.FINISHED else if (e.position > 0) LibStage.STARTED else LibStage.NEW
 
-    /** Сколько минут слушать до конца, до десяти: точнее не угадать. [perMin] - знаков в минуту на темпе 1 (PlayerPrefs.charsPerMin).
+    /** Сколько минут слушать до конца, до десяти: точнее не угадать. [perMin] - знаков в минуту на темпе 1 (PlayerPrefs.bookPerMin).
      * 0 - книгу не слушали, дослушали или длина неизвестна. */
     fun left(e: BookEntry, perMin: Int): Int = if (e.length <= 0 || e.tempo <= 0 || stage(e) != LibStage.STARTED) 0
         else ((e.length - e.position) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10

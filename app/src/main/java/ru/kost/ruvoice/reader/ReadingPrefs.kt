@@ -2,7 +2,14 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.LightingColorFilter
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Build
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import android.text.Layout
 import androidx.annotation.StringRes
 import ru.kost.ruvoice.R
@@ -114,12 +121,12 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var highlightColor: Int get() = sp.getInt("highlightColor", 0).coerceIn(0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
 
-    /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение поверх страницы при
-     *  минимуме яркости, как в AlReader. */
+    /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при
+     *  минимуме яркости, как в AlReader ([bright], [dim]). */
     var brightness: Float get() = sp.getFloat("brightness", -1f).let { if (it.isNaN()) -1f else if (it <= -1f) -1f else if (it < 0f) it.coerceAtLeast(-0.6f) else it.coerceIn(0.01f, 1f) }
         set(v) = putF("brightness", if (v <= -1f) -1f else if (v < 0f) v.coerceAtLeast(-0.6f) else v.coerceIn(0.01f, 1f))
 
-    /** Прозрачность черного слоя поверх страницы, 0 - слоя нет. Полной темноты нет: максимум 200 из 255. */
+    /** Непрозрачность черного поверх окна, 0 - затемнения нет. Полной темноты нет: максимум 200 из 255. */
     fun dimAlpha(): Int = brightness.let { if (it < 0f && it > -1f) (-it / 0.6f * 200f).toInt().coerceAtLeast(1) else 0 }
 
     var orientation: ScreenOrientation get() = enumOf("orientation", ScreenOrientation.SYSTEM)
@@ -179,3 +186,21 @@ private fun blend(a: Int, b: Int, t: Float): Int {
     fun m(sh: Int) = (((a shr sh) and 255) * (1 - t) + ((b shr sh) and 255) * t).toInt()
     return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
 }
+
+/** Яркость окна из [p]; темнее минимума - все окно вместе с шапкой и кнопками. */
+fun Window.bright(p: ReadingPrefs) {
+    val b = p.brightness
+    attributes = attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
+    decorView.dim(p)
+}
+
+/** Затемнение окна целиком. Цвета множатся, а не закрываются черным: у окон с прозрачными краями не видно темного прямоугольника. */
+fun View.dim(p: ReadingPrefs) {
+    val a = p.dimAlpha()
+    if (a == 0) { if (layerType != View.LAYER_TYPE_NONE) setLayerType(View.LAYER_TYPE_NONE, null); return }
+    val k = 255 - a
+    setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = LightingColorFilter(k shl 16 or (k shl 8) or k, 0) })
+}
+
+/** То же для только что открытого выпадающего меню: своего окна PopupMenu не отдает, до Android 10 оно остается ярким. */
+fun dimPopup(p: ReadingPrefs) { if (Build.VERSION.SDK_INT >= 29) WindowInspector.getGlobalWindowViews().lastOrNull()?.dim(p) }

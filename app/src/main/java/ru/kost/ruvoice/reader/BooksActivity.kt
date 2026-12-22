@@ -283,7 +283,7 @@ class BooksActivity : AppCompatActivity() {
     private fun meta(r: Row): String {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
-        val read = state(this, BookRules.state(e, PlayerPrefs(this).charsPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
+        val read = state(this, BookRules.state(e, PlayerPrefs(this).bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
         return listOfNotNull(read, day(this, e.openedAt)).joinToString(" · ")
     }
 

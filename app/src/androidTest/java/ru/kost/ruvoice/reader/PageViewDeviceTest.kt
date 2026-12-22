@@ -481,23 +481,6 @@ class PageViewDeviceTest {
         }
     }
 
-    @Test fun dimBelowMinimumDrawsOverlay() {
-        withView(book(ParaKind.TEXT to long)) { pv, _ ->
-            prefs.theme = ReaderTheme.WHITE
-            val plain = android.graphics.Color.red(draw(pv).getPixel(1, 1))
-            prefs.brightness = -0.3f
-            val dim = android.graphics.Color.red(draw(pv).getPixel(1, 1))
-            prefs.brightness = -0.6f
-            val dimmest = android.graphics.Color.red(draw(pv).getPixel(1, 1))
-            assertEquals(255, plain)
-            assertTrue("слой не нарисован: $dim", dim < plain - 40)
-            assertTrue("минимум не темнее: $dimmest vs $dim", dimmest < dim)
-            assertTrue("полная темнота: $dimmest", dimmest > 20)
-            prefs.brightness = 0.5f
-            assertEquals(255, android.graphics.Color.red(draw(pv).getPixel(1, 1)))
-        }
-    }
-
     @Test fun talkBackTextHasNoNbsp() {
         withView(book(ParaKind.TEXT to "Я и ты — вместе с ним.")) { pv, _ ->
             assertFalse(node(pv, 0).text.toString().contains('\u00A0'))

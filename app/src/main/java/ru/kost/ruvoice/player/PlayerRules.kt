@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import android.media.AudioManager
+import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.ParaKind
@@ -12,6 +13,9 @@ import kotlin.math.abs
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
+    /** Темп звука: ползунок плеера поверх ползунка RuVoice, вместе не дальше предела движка. */
+    fun pace(tempo: Float, engine: Float): Float = (tempo * engine).coerceIn(0.5f, SileroTtsService.SR_MAX_RATE)
+
     private const val MIN = 60_000L
 
     /** Сколько прошло с [pausedAt] (0 - паузы не было), по обычным часам: время переживает смерть процесса. */
@@ -56,10 +60,6 @@ object PlayerRules {
      * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
-
-    /** Книгу остановил таймер, и человек слушает дальше: таймер снова на тот же срок, иначе ночью она читала бы до утра. Через
-     * 5 часов это уже утро. */
-    fun timerReturns(pausedMs: Long): Boolean = pausedMs < 5 * 60 * MIN
 
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)

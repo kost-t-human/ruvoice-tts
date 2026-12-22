@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
@@ -118,6 +119,24 @@ class ReaderActivityTest : BookScreen() {
             }
             r.brightness = 0.5f; drag(0.5f, 0.7f, 0.5f, 0.6f); assertEquals(0.5f, r.brightness)
             assertEquals(first, page); assertFalse(now.playing)
+        }
+    }
+
+    /** Темнее минимума - не только страница: шапка, кнопки, листы и меню тоже. */
+    @Test fun dimsWholeWindowBelowMinimum() {
+        ReadingPrefs(ctx).apply { brightness = 0.1f; theme = ReaderTheme.WHITE }
+        reader {
+            fun white(): Int { InstrumentationRegistry.getInstrumentation().waitForIdleSync(); Thread.sleep(400)
+                val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(); val v = v<View>(R.id.menu); val at = IntArray(2); main { v.getLocationOnScreen(at) }
+                return android.graphics.Color.green(b.getPixel(at[0] + 3, at[1] + v.height / 2)) }
+            val was = white()
+            drag(0.04f, 0.2f, 0.04f, 0.8f)
+            assertTrue(ReadingPrefs(ctx).brightness < 0f)
+            assertTrue("шапка была $was, стала ${white()}", white() < was * 0.7f)
+            press(R.id.tempo); assertEquals("лист", View.LAYER_TYPE_HARDWARE, dv<TextView>(R.id.tempoValue).let { main { it.rootView.layerType } })
+            main { a.closeWindows() }
+            press(R.id.menu); Thread.sleep(500)
+            if (android.os.Build.VERSION.SDK_INT >= 29) assertEquals("меню", View.LAYER_TYPE_HARDWARE, main { android.view.inspector.WindowInspector.getGlobalWindowViews().last().layerType })
         }
     }
 

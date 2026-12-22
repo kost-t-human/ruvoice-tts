@@ -3,10 +3,12 @@ package ru.kost.ruvoice.player
 import android.content.Context
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibSort
+import ru.kost.ruvoice.Prefs
 
 /** Настройки плеера, prefs "player". Голос "" = голос из prefs "ruvoice". */
 class PlayerPrefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("player", Context.MODE_PRIVATE)
+    private val engine = Prefs(ctx)
 
     var voice: String
         get() = p.getString("voice", "") ?: ""
@@ -14,6 +16,8 @@ class PlayerPrefs(ctx: Context) {
     var tempo: Float
         get() = p.getFloat("tempo", 1f)
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
+    /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
+    val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
     var skipShort: Int
         get() = p.getInt("skipShort", 1)
         set(v) { p.edit().putInt("skipShort", v).apply() }
@@ -77,6 +81,8 @@ class PlayerPrefs(ctx: Context) {
     var charsPerMin: Int
         get() = p.getInt("charsPerMin", ReadSpeed.GUESS)
         set(v) { p.edit().putInt("charsPerMin", v.coerceIn(100, 5000)).apply() }
+    /** То же при нынешнем темпе RuVoice: на него множится темп книги ([pace]). */
+    val bookPerMin: Int get() = (charsPerMin * engine.rate).toInt()
     /** Как разложена библиотека и порядок книг в ней. */
     var libraryBy: LibBy
         get() = LibBy.entries.getOrElse(p.getInt("libraryBy", 0)) { LibBy.FOLDERS }
