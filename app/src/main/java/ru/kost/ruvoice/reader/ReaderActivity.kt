@@ -122,6 +122,8 @@ class ReaderActivity : AppCompatActivity() {
         var look: String? = null
         /** Число страниц, записанное в книге, и вид, для которого оно верно (BookEntry.pagesFor). */
         var known: Pair<Int, Int>? = null
+        /** Место книги в пачке файлов, если она оттуда. */
+        var part: PlayerRules.Part? = null
         var ready: () -> Unit = {}
         /** Страница идет за голосом. */
         var follow = true
@@ -230,7 +232,12 @@ class ReaderActivity : AppCompatActivity() {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
-        else if (uri != null) { again = false; kept.turn++; open(uri) }
+        else if (uri != null) {
+            again = false; val k = kept; val turn = ++k.turn
+            open(uri)
+            if (aloud == uri) Handler(Looper.getMainLooper()).postDelayed({ if (k.turn == turn) k.added(Result.success(uri to null), true) }, calmMs())
+            aloud = null
+        }
         else when (i.action) {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
@@ -445,7 +452,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (now.timerLeftMs > 0) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -587,7 +594,7 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
-            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
+            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null
             controls()
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
             if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
@@ -595,8 +602,8 @@ class ReaderActivity : AppCompatActivity() {
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
-            disk({ PlayerService.store(this).get(s.uri) }) { e ->
-                if (kept.doc === doc) { val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
+            disk({ PlayerService.store(this).all().let { all -> all.firstOrNull { it.uri == s.uri } to PlayerRules.part(all, s.uri) } }) { (e, part) ->
+                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
             }
         }
         if (pv.book == null) fit()
@@ -647,7 +654,7 @@ class ReaderActivity : AppCompatActivity() {
         val on = s.timerLeftMs.compareTo(0)
         if (timer.tag != on) {
             timer.tag = on; timer.clearActions()
-            if (on > 0) timer.action(getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+            if (on != 0) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -678,7 +685,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Когда пришло [now]. */
     private var nowAt = 0L
-    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, -1 - до конца главы. */
+    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, меньше нуля - главы. */
     private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
     private var timerSheet: Dialog? = null
 
@@ -687,9 +694,9 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             timer.removeCallbacks(this)
             val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left < 0) getString(R.string.reader_timer_ch) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
             if (timer.text.toString() != text) timer.text = text
-            timer.contentDescription = if (left < 0) getString(R.string.reader_timer_desc_chapter) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
+            timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
             timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
             if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
         }
@@ -1023,11 +1030,14 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.doc == null || now.uri == null) return null
         val away = pv.page?.takeIf { want == null && !ReaderRules.partly(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
         val at = ReaderRules.place(now); val doc = kept.doc!!
-        val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), R.string.reader_left_book to doc.length)
+        val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), (if (kept.part == null) R.string.reader_left_book else R.string.reader_left_file) to doc.length)
             .mapNotNull { (s, end) -> left(at, end).ifEmpty { null }?.let { getString(s, it) } }
+        val part = kept.part?.let { p ->
+            listOfNotNull(getString(R.string.reader_part, p.n, p.of), p.ahead.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.reader_part_ahead, it, it) }).joinToString(", ")
+        }
         val lost = now.skipped?.let { resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) }
         val wrong = ReaderRules.trouble(now)?.let { words(it, now.playing) }
-        return listOfNotNull((listOf(placeText(at)) + time).joinToString(", "), away, lost, wrong).joinToString("\n")
+        return listOfNotNull((listOf(placeText(at)) + time).joinToString(", "), part, away, lost, wrong).joinToString("\n")
     }
 
     private fun chapterNow() = ReaderRules.tocIndex(ReaderRules.toc(kept.doc!!), ReaderRules.place(now))
@@ -1061,6 +1071,8 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
+            // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую
+            if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1411,6 +1423,9 @@ class ReaderActivity : AppCompatActivity() {
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
+        /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает. */
+        fun aloud(ctx: Context, uri: Uri) { aloud = uri; open(ctx, uri) }
+        private var aloud: Uri? = null
 
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"

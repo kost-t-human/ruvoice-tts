@@ -236,6 +236,16 @@ class SpeakerTest {
         assertNull(Speaker.resolve("nobody", d, listOf(ruPack)))
     }
 
+    /** Последний голос: в lite - единственный пак с голосами; есть другой пак или встроенная модель - нет. */
+    @Test fun lastVoiceWarned() {
+        assertFalse(Speaker.lastVoice(pack.id, listOf(pack)))
+        lite {
+            assertTrue(Speaker.lastVoice(pack.id, listOf(pack)))
+            assertFalse(Speaker.lastVoice(pack.id, listOf(pack, ruPack)))
+            assertFalse(Speaker.lastVoice(pack.id, emptyList()))
+        }
+    }
+
     @Test fun hasVoices() {
         assertTrue(Speaker.hasVoices(emptyList()))
         lite {

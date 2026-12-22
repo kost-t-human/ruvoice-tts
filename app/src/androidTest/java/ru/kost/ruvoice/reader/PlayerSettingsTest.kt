@@ -134,7 +134,11 @@ class PlayerSettingsTest : BookScreen() {
             openBook()
             pick(R.string.ps_voice, 1); assertEquals(names[0], p.voice); assertEquals("", PlayerService.ownVoice); assertEquals(label(1), value(R.string.ps_voice))
 
-            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked())); tapOn(only, isDialog()); choice(2)
+            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked()))
+            fun first() = main { (a.dialog as AlertDialog).listView.run { adapter.getItem(0).toString() to checkedItemPosition } }
+            assertEquals(str(R.string.ps_voice_main, Speaker.label("xenia")) to 1, first())
+            tapOn(only, isDialog()); waitFor("галка меняет первую строку", 2000) { first() == str(R.string.ps_voice_pin, Speaker.label("xenia")) to 1 }
+            choice(2)
             assertEquals("голос книг прежний", names[0], p.voice); waitFor("записан книге") { own() == names[1] }
             assertEquals(str(R.string.ps_voice_own, label(2)), value(R.string.ps_voice))
 
@@ -199,6 +203,7 @@ class PlayerSettingsTest : BookScreen() {
         type("50 21; 1"); tapOn(withText(R.string.save), isDialog())
         assertEquals(listOf(1, 21, 50), p.timerTerms); assertEquals("ближайший к 30", 21, p.timerMinutes); assertEquals(minutes(21), value(R.string.ps_timer))
         pick(R.string.ps_timer, 3); assertEquals("до конца главы", -1, p.timerMinutes)
+        p.timerMinutes = -3; pick(R.string.ps_timer, 4); assertEquals("главы из листа не потеряны", -3, p.timerMinutes); assertEquals(ReaderSheets.term(a, -3), value(R.string.ps_timer))
 
         // лист из книги: те же сроки, правка списка оттуда же и сразу видна
         var set = 0
@@ -210,9 +215,23 @@ class PlayerSettingsTest : BookScreen() {
             tapOn(withText(R.string.ps_terms_default), isDialog()); assertEquals("записано до \"Сохранить\"", listOf(1, 21, 50), p.timerTerms)
             tapOn(withText(R.string.save), isDialog())
             assertEquals(PlayerRules.TIMER_TERMS, p.timerTerms); assertEquals(PlayerRules.TIMER_TERMS.map(::minutes), shown())
-            assertEquals("до конца главы осталось", -1, p.timerMinutes)
+            assertEquals("три главы остались", -3, p.timerMinutes)
             tapOn(withContentDescription(minutes(90)), isDialog()); assertEquals(90, set)
         } finally { main { sheet.dismiss() } }
+
+        // заведен по главам: оставшееся число отмечено, заголовок и "еще глава" о главах
+        var more = 0
+        val byChapters = main { ReaderSheets.timer(a, -2, p, { set = it }, { more++ }) }
+        try {
+            main {
+                assertEquals(ReaderSheets.chapters(a, -2), byChapters.findViewById<TextView>(R.id.timerTitle)!!.text.toString())
+                val all = all(byChapters.findViewById(R.id.chapters), Button::class.java) as List<com.google.android.material.button.MaterialButton>
+                assertEquals((2..5).map { ReaderSheets.term(a, -it) }, all.map { it.text.toString() }); assertEquals(listOf(true, false, false, false), all.map { it.isChecked })
+                assertEquals(a.getString(R.string.player_timer_chapter), byChapters.findViewById<Button>(R.id.timerMore)!!.text.toString())
+                all[2].performClick()
+            }
+            assertEquals(-4, set)
+        } finally { main { byChapters.dismiss() } }
     }
 
     /** Образец верстается заново при каждой правке. */
@@ -423,6 +442,8 @@ class PlayerSettingsTest : BookScreen() {
                 for (b in all) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}", b.width >= min && b.height >= min && b.lineCount == 1 &&
                     b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
+                for (b in all(sheet.findViewById(R.id.chapters), Button::class.java)) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}",
+                    b.height >= min && b.lineCount == 1 && b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
                 for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
                     assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }

@@ -267,6 +267,8 @@
     <string name="pack_delete_named">删除“%s”</string>
     <string name="pack_delete_title">删除语音包？</string>
     <string name="pack_delete_confirm">删除语音包“%1$s”？模型文件将被清除；如果当前选中的是它的语音，语音选择会被重置。</string>
+    <string name="pack_delete_last">这是 RuVoice 的最后一个语音。如果它正在朗读屏幕，手机将不再出声。</string>
+    <string name="pack_keep">保留</string>
     <string name="pack_deleted">语音包已删除</string>
     <string name="about_pack">\n\n语音包“%1$s”：%2$s，许可证 %3$s。</string>
 
@@ -709,17 +711,24 @@
         <item quantity="other">%1$d 处发音修正</item>
     </plurals>
     <string name="list_comma">、</string>
-    <string name="books_paste">粘贴文本</string>
+    <string name="books_paste">粘贴并朗读</string>
     <string name="books_no_text">剪贴板中没有文本</string>
     <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
     <string name="listen_here">用 RuVoice 朗读</string>
     <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>
+    <!-- Чем отличить книги с одним названием. -->
+    <string name="books_in_folder">文件夹 %1$s</string>
+    <string name="books_opened">打开于%1$s %2$s</string>
     <string name="books_today">今天</string>
     <string name="books_yesterday">昨天</string>
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
     <string name="books_percent_left">%1$d%%，剩余 %2$s</string>
+    <string name="books_sounds">正在朗读</string>
+    <string name="books_paused">已暂停</string>
+    <string name="books_aloud">朗读</string>
+    <string name="books_aloud_on">继续朗读</string>
     <string name="books_mark">标记为已读完</string>
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
@@ -831,11 +840,18 @@
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
-    <string name="reader_timer_resets">触摸页面后，倒计时会重新开始</string>
-    <string name="reader_timer_resets_move">触摸页面或摇动手机后，倒计时会重新开始</string>
+    <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
+    <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_ch">章</string>
     <string name="reader_timer_chapter">到本章结束</string>
+    <plurals name="reader_timer_desc_chapters">
+        <item quantity="other">睡眠定时器，剩余 %1$d 章</item>
+    </plurals>
+    <string name="reader_timer_chs">%1$d 章</string>
+    <plurals name="reader_timer_chapters">
+        <item quantity="other">%1$d 章</item>
+    </plurals>
     <string name="reader_timer_off">关闭定时器</string>
     <string name="reader_timer_every">每次开始朗读时启用</string>
     <string name="reader_asleep">从入睡处开始</string>
@@ -875,9 +891,10 @@
     <string name="reader_go_place">转到此处</string>
     <string name="reader_searching">正在搜索</string>
     <string name="reader_found">朗读位置之前找到：%1$d</string>
-    <string name="reader_found_near">朗读位置之前最近的结果：%1$d</string>
+    <string name="reader_found_near">朗读位置之前已显示：%1$d，还有更多</string>
     <string name="reader_found_none">朗读位置之前没有找到</string>
     <string name="reader_found_ahead">后文找到：%1$d</string>
+    <string name="reader_found_ahead_near">后文已显示：%1$d，还有更多</string>
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
@@ -913,6 +930,12 @@
     <string name="reader_show_first">显示第一句</string>
     <string name="reader_left_chapter">本章剩余 %s</string>
     <string name="reader_left_book">全书剩余 %s</string>
+    <string name="reader_left_file">本文件剩余 %s</string>
+    <string name="reader_part">第 %1$d 部分，共 %2$d 部分</string>
+    <plurals name="reader_part_ahead">
+        <item quantity="other">后面还有 %1$d 个文件</item>
+    </plurals>
+    <string name="reader_last_note">最近的脚注</string>
     <string name="reader_min">%1$d 分钟</string>
     <string name="reader_hours">%1$d 小时</string>
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
@@ -1042,6 +1065,7 @@
     <string name="ps_done">完成</string>
     <string name="ps_voice">图书语音</string>
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>
+    <string name="ps_voice_pin">固定当前语音：%s</string>
     <string name="ps_voice_own">%s，仅用于本书</string>
     <string name="ps_voice_only">仅用于本书</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>
@@ -1180,7 +1204,12 @@
         <item quantity="other">后退 %1$d 句</item>
     </plurals>
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_timer_chapter">睡眠定时器：再加一章</string>
+    <string name="player_timer_on">睡眠定时器：%1$s</string>
     <string name="player_sleep">%1$d 分钟后睡眠</string>
+    <plurals name="player_sleep_chapters">
+        <item quantity="other">%1$d 章后睡眠</item>
+    </plurals>
     <string name="player_sleep_chapter">本章结束时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>

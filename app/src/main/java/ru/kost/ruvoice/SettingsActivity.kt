@@ -459,7 +459,9 @@ class SettingsActivity : AppCompatActivity() {
             // TalkBack: у каждого пака своя «Удалить» — без имени их не различить
             row.findViewById<Button>(R.id.delete).contentDescription = getString(R.string.pack_delete_named, p.title)
             row.findViewById<Button>(R.id.delete).setOnClickListener {
-                MaterialAlertDialogBuilder(this).setTitle(R.string.pack_delete_title).setMessage(getString(R.string.pack_delete_confirm, p.title))
+                val last = Speaker.lastVoice(p.id, packs)
+                MaterialAlertDialogBuilder(this).setTitle(R.string.pack_delete_title)
+                    .setMessage((if (last) getString(R.string.pack_delete_last) + "\n\n" else "") + getString(R.string.pack_delete_confirm, p.title))
                     .setPositiveButton(R.string.pack_delete) { _, _ ->
                         Packs.delete(filesDir, p.id)
                         releaseModels(p.id)
@@ -470,7 +472,7 @@ class SettingsActivity : AppCompatActivity() {
                         if (prefs.quoteVoice.startsWith(p.id + "/")) prefs.quoteVoice = if (same) prefs.quoteVoice.substringAfter('/') else ""
                         refreshPages(getString(R.string.pack_deleted))
                     }
-                    .setNegativeButton(R.string.cancel, null).show()
+                    .setNegativeButton(if (last) R.string.pack_keep else R.string.cancel, null).show()
             }
             list.addView(row)
         }

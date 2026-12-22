@@ -266,6 +266,8 @@
     <string name="pack_delete_named">Delete “%s”</string>
     <string name="pack_delete_title">Delete pack?</string>
     <string name="pack_delete_confirm">Delete the pack “%1$s”? The model files will be erased. If one of its voices was selected, the default voice will be used instead.</string>
+    <string name="pack_delete_last">This is the last RuVoice voice. If it reads the screen, the phone will go silent.</string>
+    <string name="pack_keep">Keep</string>
     <string name="pack_deleted">Pack deleted</string>
     <string name="about_pack">\n\nPack “%1$s”: %2$s, license %3$s.</string>
 
@@ -711,17 +713,24 @@
         <item quantity="other">%1$d pronunciation edits</item>
     </plurals>
     <string name="list_comma">", "</string>
-    <string name="books_paste">Paste text</string>
+    <string name="books_paste">Paste and read aloud</string>
     <string name="books_no_text">There is no text in the clipboard</string>
     <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
     <string name="listen_here">Listen in RuVoice</string>
     <string name="own_text_title">Text from %s</string>
     <string name="books_more">Actions for \"%s\"</string>
+    <!-- Чем отличить книги с одним названием. -->
+    <string name="books_in_folder">folder %1$s</string>
+    <string name="books_opened">opened %1$s %2$s</string>
     <string name="books_today">today</string>
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
     <string name="books_percent">%1$d%%</string>
     <string name="books_percent_left">%1$d%%, %2$s left</string>
+    <string name="books_sounds">Playing now</string>
+    <string name="books_paused">Paused</string>
+    <string name="books_aloud">Read aloud</string>
+    <string name="books_aloud_on">Continue aloud</string>
     <string name="books_mark">Mark as finished</string>
     <string name="books_unmark">Remove the \"finished\" mark</string>
     <string name="books_restart">Start over</string>
@@ -834,11 +843,20 @@
     <string name="reader_timer_desc_off">Sleep timer is off</string>
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_left">Sleep timer, %1$s left</string>
-    <string name="reader_timer_resets">Touch the page and the countdown starts over</string>
-    <string name="reader_timer_resets_move">Touch the page or shake the phone and the countdown starts over</string>
+    <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
+    <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_ch">ch.</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
+    <plurals name="reader_timer_desc_chapters">
+        <item quantity="one">Sleep timer, %1$d chapter left</item>
+        <item quantity="other">Sleep timer, %1$d chapters left</item>
+    </plurals>
+    <string name="reader_timer_chs">%1$d ch.</string>
+    <plurals name="reader_timer_chapters">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
     <string name="reader_timer_off">Turn the timer off</string>
     <string name="reader_timer_every">Set it every time reading starts</string>
     <string name="reader_asleep">From where I fell asleep</string>
@@ -879,9 +897,10 @@
     <string name="reader_go_place">go to this place</string>
     <string name="reader_searching">Searching</string>
     <string name="reader_found">Found before the reading place: %1$d</string>
-    <string name="reader_found_near">Nearest matches before the reading place: %1$d</string>
+    <string name="reader_found_near">Shown before the reading place: %1$d, there are more</string>
     <string name="reader_found_none">Nothing found before the reading place</string>
     <string name="reader_found_ahead">Found further in the book: %1$d</string>
+    <string name="reader_found_ahead_near">Shown further in the book: %1$d, there are more</string>
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
@@ -918,6 +937,13 @@
     <string name="reader_show_first">Show the first one</string>
     <string name="reader_left_chapter">%s left in the chapter</string>
     <string name="reader_left_book">%s left in the book</string>
+    <string name="reader_left_file">%s left in the file</string>
+    <string name="reader_part">Part %1$d of %2$d</string>
+    <plurals name="reader_part_ahead">
+        <item quantity="one">%1$d file ahead</item>
+        <item quantity="other">%1$d files ahead</item>
+    </plurals>
+    <string name="reader_last_note">Last footnote</string>
     <string name="reader_min">%1$d min</string>
     <string name="reader_hours">%1$d h</string>
     <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
@@ -1052,6 +1078,7 @@
     <string name="ps_done">Done</string>
     <string name="ps_voice">Book voice</string>
     <string name="ps_voice_main">Same as RuVoice: %s</string>
+    <string name="ps_voice_pin">Keep the current one: %s</string>
     <string name="ps_voice_own">%s, only for this book</string>
     <string name="ps_voice_only">Only for this book</string>
     <string name="ps_voice_missing">The voice %1$s is not on this phone, the book is read by %2$s</string>
@@ -1194,7 +1221,13 @@
         <item quantity="other">Back %1$d sentences</item>
     </plurals>
     <string name="player_timer_more">Sleep timer: %1$d more minutes</string>
+    <string name="player_timer_chapter">Sleep timer: one more chapter</string>
+    <string name="player_timer_on">Sleep timer: %1$s</string>
     <string name="player_sleep">sleep in %1$d min</string>
+    <plurals name="player_sleep_chapters">
+        <item quantity="one">sleep in %1$d chapter</item>
+        <item quantity="other">sleep in %1$d chapters</item>
+    </plurals>
     <string name="player_sleep_chapter">sleep at the end of the chapter</string>
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>

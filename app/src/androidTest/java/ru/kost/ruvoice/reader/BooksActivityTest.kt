@@ -205,4 +205,28 @@ class BooksActivityTest : BookScreen() {
             onView(withId(R.id.nowToggle)).check { v, _ -> assertEquals(ctx.getString(R.string.player_play), (v as View).contentDescription) }
         }
     }
+
+    /** Открытая книга помечена в своей строке, и пометка меняется на ходу; "вслух" есть у остальных и запускает чтение. */
+    @Test fun openBookToldInRowAndOtherReadAloud() {
+        val b = opened("b.fb2", "Туман над рекой"); store.update(b.uri) { it.copy(position = 100, openedAt = 1000) }
+        PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(20)))), null, true)
+        waitFor("читает", 60_000) { now.playing && now.uri != null && now.uri != b.uri }
+        ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+            fun row(i: Int) = (resumed() as BooksActivity).let { a -> main { titles(a)[i].second } }
+            fun menu(name: String, item: Int): Boolean {
+                onView(withContentDescription(ctx.getString(R.string.books_more, name))).perform(click()); Thread.sleep(400)
+                return runCatching { onView(withText(item)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess
+            }
+            waitFor("звучит") { rows(sc).size == 2 && row(0).startsWith(ctx.getString(R.string.books_sounds)) }
+            assertFalse(row(1), row(1).startsWith(ctx.getString(R.string.books_sounds)))
+            assertFalse("звучащую включать незачем", menu("Старый мост", R.string.books_aloud_on) || menu("Старый мост", R.string.books_aloud))
+            androidx.test.espresso.Espresso.pressBack()
+            onView(withId(R.id.nowToggle)).perform(click())
+            waitFor("на паузе") { row(0).startsWith(ctx.getString(R.string.books_paused)) }
+            assertTrue(menu("Туман над рекой", R.string.books_aloud_on))
+            tapOn(withText(R.string.books_aloud_on), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup())
+            waitFor("читает другую", 60_000) { now.playing && now.uri == b.uri }
+            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { it.finish() } }
+        }
+    }
 }

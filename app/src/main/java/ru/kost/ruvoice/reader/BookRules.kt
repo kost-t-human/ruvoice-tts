@@ -41,6 +41,21 @@ object BookRules {
         return paths.indices.map { if (count[short[it]] == 1) short[it] else paths[it] }
     }
 
+    /** Чем отличить в списке книги с одним названием и автором, по uri; у остальных - ничего. [about] - формат, папка и когда
+     * открывали, "" - неизвестно. Берется самое короткое, что в группе у всех разное. */
+    fun twins(books: List<BookEntry>, about: (BookEntry) -> List<String>): Map<String, String> {
+        fun plain(s: String) = s.lowercase().replace('ё', 'е').filterNot { it.isWhitespace() }
+        return books.groupBy { plain(it.title) to plain(it.author) }.values.filter { it.size > 1 }.flatMap { same ->
+            val all = same.map(about)
+            val ways = listOf(listOf(0), listOf(1), listOf(0, 1), listOf(0, 1, 2)).map { way -> all.map { a -> way.map(a::get).filter { it.isNotEmpty() }.joinToString(", ") } }
+            same.map { it.uri }.zip(ways.firstOrNull { w -> w.all { it.isNotEmpty() } && w.distinct().size == w.size } ?: ways.last())
+        }.toMap()
+    }
+    /** Формат по имени файла: "FB2" у "Книга.fb2.zip"; "" - непонятно. */
+    fun format(name: String): String = name.lowercase().removeSuffix(".zip").removeSuffix(".gz").substringAfterLast('.', "").takeIf { e -> e.length in 1..5 && e.all { it.isLetterOrDigit() } }.orEmpty().uppercase()
+    /** Папка документа [id]: "Лем" у "primary:Books/Лем/a.fb2"; "" - файл в корне или номер без пути. */
+    fun folder(id: String): String = id.substringAfter(':').substringBeforeLast('/', "").substringAfterLast('/')
+
     fun day(at: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Day {
         fun days(t: Long) = Calendar.getInstance(zone).run { timeInMillis = t; get(Calendar.YEAR) to get(Calendar.DAY_OF_YEAR) }
         val yesterday = Calendar.getInstance(zone).run { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -1); timeInMillis }

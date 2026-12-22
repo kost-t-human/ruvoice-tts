@@ -34,6 +34,10 @@ object PlayerRules {
     fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
         pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
 
+    /** Громкость сменил человек клавишей: на одно деление. Программа и подключенные наушники ставят сразу нужную, и сразу после
+     * подключения не в счет и одно деление. У края шкалы клавиша ничего не меняет, и такого нажатия не видно. [connectedMs] - как у [buttonMayStart]. */
+    fun volumeKey(was: Int, now: Int, connectedMs: Long?): Boolean = abs(now - was) == 1 && (connectedMs == null || connectedMs > 10_000)
+
     /** Кнопка гарнитуры не включает книгу поверх чужой читалки: система отдает кнопку сессии того uid, чей звук начался
      * последним, а речь движка идет от нашего. Между кусками читалки бывают паузы, отсюда 3 с. [spokeAt] - SileroTtsService.otherSpokeAt. */
     fun buttonOverSpeech(spokeAt: Long, now: Long): Boolean = now - spokeAt < 3_000
@@ -71,7 +75,10 @@ object PlayerRules {
         return all.distinct().sorted().takeIf { it.size in 1..12 }
     }
 
-    /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. Выключенный (0) и до конца главы (-1) не меняются. */
+    /** До конца скольких глав заводится таймер, самое большее. */
+    const val MAX_CHAPTERS = 5
+
+    /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. Выключенный (0) и главы (меньше нуля) не меняются. */
     fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes <= 0) minutes else terms.minBy { abs(it - minutes) }
 
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
@@ -242,6 +249,14 @@ object PlayerRules {
         return all.filter { it.uri in uris && it.content !in contents }.fold(all.filter { it.uri !in uris && it.content !in contents } + new) { l, e -> shelve(l, e, now) }
     }
 
+    /** Какой по счету файл пачки [uri] и сколько непрочитанных после него; null - книга сама по себе. */
+    class Part(val n: Int, val of: Int, val ahead: Int)
+    fun part(all: List<BookEntry>, uri: String): Part? {
+        val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
+        val pack = all.filter { it.queue == e.queue }
+        return if (pack.size < 2) null else Part(pack.count { it.order <= e.order }, pack.size, pack.count { it.order > e.order && !BookRules.finished(it) })
+    }
+
     /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
     fun next(all: List<BookEntry>, uri: String): BookEntry? {
         val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
@@ -381,6 +396,8 @@ object Chapters {
     fun at(doc: BookDoc, offset: Int): Int = real(doc).run { lastOrNull { doc.chapters[it].start <= offset } ?: firstOrNull() ?: 0 }
     /** Начало главы через [step] от той, в которой [offset]; null - такой нет. */
     fun near(doc: BookDoc, offset: Int, step: Int): Int? = real(doc).run { getOrNull(indexOf(at(doc, offset)) + step) }?.let { doc.chapters[it].start }
+    /** На сколько глав [to] дальше [from]; оба - номера из [at]. */
+    fun between(doc: BookDoc, from: Int, to: Int): Int = real(doc).run { indexOf(to) - indexOf(from) }
     fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()
 }
 
