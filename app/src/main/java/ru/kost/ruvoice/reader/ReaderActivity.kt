@@ -293,7 +293,10 @@ class ReaderActivity : AppCompatActivity() {
         if (now.uri == null && !now.playing && !PlayerService.stuck && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
-            else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding != 0) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
+            else disk({ PlayerService.store(this).last()?.uri }) {
+                if (kept.asked != null || kept.adding != 0 || now.uri != null || now.playing) return@disk   // пока спрашивали, попросили другое
+                if (it != null) open(Uri.parse(it)) else toBooks()
+            }
         }
         again = false
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
