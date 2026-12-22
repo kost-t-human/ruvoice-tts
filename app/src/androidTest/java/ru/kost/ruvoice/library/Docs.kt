@@ -29,6 +29,8 @@ class Docs(private val ctx: Context) {
     fun many(dir: String, n: Int, text: String) { call("many", dir, Bundle().apply { putInt("n", n); putString("text", text) }) }
     fun delete(path: String) { call("delete", path) }
     fun card(there: Boolean) { call("down", null, Bundle().apply { putBoolean("on", !there) }) }
+    /** Списки папок пусты и помечены как неполные. */
+    fun loading(on: Boolean) { call("loading", null, Bundle().apply { putBoolean("on", on) }) }
     fun revoke(id: String) { call("revoke", id) }
     val queries get() = call("queries").getInt("n")
     /** Что вернуло бы системное окно, когда выбрали папку [id]. */

@@ -3,6 +3,7 @@ package ru.kost.ruvoice.library
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Handler
@@ -18,6 +19,7 @@ import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.book.checkStop
+import ru.kost.ruvoice.player.BookRecorder
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FilterInputStream
@@ -45,6 +47,8 @@ object Library {
     /** Папка на экране: названия ее книг читаются первыми. */
     @Volatile var near = LibPlace("")
 
+    /** Право на папку и ее место в [index] меняются вместе: [giveBack] зовут с чужого потока. */
+    private val rights = Any()
     private val io = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "library") }
     private val main = Handler(Looper.getMainLooper())
     private val watchers = LinkedHashSet<Watcher>()
@@ -79,8 +83,9 @@ object Library {
                 val id = DocumentsContract.getTreeDocumentId(tree); val old = index.holder("$tree", id)
                 // право на внешнюю могли отозвать: тогда эта нужна сама по себе
                 if (old != null && old.id != id && app.contentResolver.persistedUriPermissions.any { it.isReadPermission && "${it.uri}" == old.tree }) return@runCatching old.name
-                app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                index = index.add(old?.takeIf { it.id == id } ?: LibFolder("$tree", id, name(app.contentResolver, tree, id))); save(app)
+                val f = old?.takeIf { it.id == id } ?: LibFolder("$tree", id, name(app.contentResolver, tree, id))
+                synchronized(rights) { app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); index = index.add(f) }
+                save(app)
                 null
             }
             main.post { done(r); refresh(app, byUser = r.isSuccess) }
@@ -107,13 +112,13 @@ object Library {
     }
 
     /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. */
-    fun giveBack(app: Context, tree: Uri) {
+    fun giveBack(app: Context, tree: Uri) = synchronized(rights) {
         val i = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
         if (i?.folders.orEmpty().none { it.tree == "$tree" }) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 
-    /** Папки, на которые есть постоянное право. isTreeUri только с Android 7. */
-    private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.map { it.uri }.filter { it.pathSegments.run { size == 2 && get(0) == "tree" } }
+    /** Папки, которые есть постоянное право читать. isTreeUri только с Android 7. */
+    private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.filter { it.pathSegments.run { size == 2 && get(0) == "tree" } }
 
     fun uri(b: LibBook): Uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(b.tree), b.id)
 
@@ -143,6 +148,9 @@ object Library {
 
     private val COLS = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
 
+    /** Список папки пришел весь: облако отдает сначала то, что уже знает. */
+    fun whole(c: Cursor): Boolean = c.extras?.run { getBoolean(DocumentsContract.EXTRA_LOADING) || getString(DocumentsContract.EXTRA_ERROR) != null } != true
+
     /** Книги папки [f] и всех вложенных, не больше [left]. На папку один запрос: DocumentFile делал бы их на каждый файл. */
     @VisibleForTesting internal fun scan(r: ContentResolver, f: LibFolder, left: Int, s: CancellationSignal): LibFound {
         class Dir(val id: String, val path: String, val depth: Int)
@@ -153,7 +161,7 @@ object Library {
             checkStop()
             val whole = try {
                 r.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, d.id), COLS, null, null, null, s)?.use { c ->
-                    if (c.extras?.run { getBoolean(DocumentsContract.EXTRA_LOADING) || getString(DocumentsContract.EXTRA_ERROR) != null } == true) return@use false   // список еще не весь
+                    if (!whole(c)) return@use false
                     val (id, name, type, size, time) = COLS.map(c::getColumnIndex)
                     while (c.moveToNext()) {
                         val i = c.getString(id) ?: continue; val n = c.getString(name) ?: continue
@@ -212,15 +220,15 @@ object Library {
     /** noBackupFilesDir: названия книг и папок человека в облачную копию не идут. */
     private fun disk(app: Context) = fileForTest ?: File(app.noBackupFilesDir, "library.txt")
 
-    private fun read(app: Context) {
+    private fun read(app: Context) { synchronized(rights) {
         if (loaded) return
         val f = disk(app)
-        // файл пропал или испорчен: папки остались в правах, книги найдет обход. Где есть и право писать, туда идет запись книги
-        val recorded = app.contentResolver.persistedUriPermissions.filter { it.isWritePermission }.map { it.uri }
+        // файл пропал или испорчен: папки остались в правах, книги найдет обход. Право, взятое на время записи книги, не в счет;
+        // о нем записано раньше, чем оно взято, поэтому сначала права, потом запись
         index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null }
-            ?: (granted(app) - recorded.toSet()).fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
+            ?: granted(app).let { all -> all - setOfNotNull(BookRecorder.borrowed(app)) }.fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
         loaded = true
-    }
+    } }
 
     private fun save(app: Context) {
         val f = disk(app); val tmp = File(f.path + ".tmp")

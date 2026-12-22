@@ -249,6 +249,12 @@ class BookRecorderDeviceTest {
         work.mkdirs(); File(work, "job").writeText("$blind\n\n\n${DocumentsContract.buildDocumentUriUsingTree(blind, "mem:blind/Мост")}")
         BookRecorder.cleanStale(ctx); clean()
         docs.pickToWrite("mem:blind", tree = true); assertEquals(setOf("чужое.txt"), list(blind, "mem:blind/Мост").keys)
+        // облако отдало еще не весь список
+        docs.loading(true)
+        ctx.contentResolver.takePersistableUriPermission(blind, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        work.mkdirs(); File(work, "job").writeText("$blind\n\n\n${DocumentsContract.buildDocumentUriUsingTree(blind, "mem:blind/Мост")}")
+        BookRecorder.cleanStale(ctx); docs.loading(false); clean()
+        assertEquals(setOf("чужое.txt"), list(blind, "mem:blind/Мост").keys)
     }
 
     /** Право читать папку на время записи: в библиотеку она из-за него не попадает, а взятое не нами остается. */
@@ -267,8 +273,12 @@ class BookRecorderDeviceTest {
         var added = false
         assertTrue(recorder(r) { if (it.chapter == "Вечер" && !added) { added = true; onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { library() == listOf("mem:out") } } }.run() is RecordState.Done)
         assertTrue("право библиотеки отдано", right())
-        // право было до записи
-        assertTrue(recorder(r).run() is RecordState.Done); assertTrue(right())
+        // право было до записи: это папка библиотеки, она остается ею и без индекса
+        looked = false
+        assertTrue(recorder(r) { if (it.chapter == "Вечер" && !looked) {
+            looked = true; docs.loseIndex(); onMain { Library.load(ctx) }; waitFor("с диска") { Library.loaded }; assertEquals(listOf("mem:out"), library())
+        } }.run() is RecordState.Done)
+        assertTrue(looked); assertTrue(right())
     }
 
     /** Журнал уборки потерян посреди записи: убирается и так. */
@@ -327,14 +337,26 @@ class BookRecorderDeviceTest {
     @Test fun otherPackWaitsForReading() {
         val other = pack(good = true); val models = SileroModels.player(ctx)
         // книга недолгая: досчитается раньше, чем дозвучит, и монитор тройки будет свободен
-        inPlayer("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман.") { controller, live ->
+        inPlayer("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман. Собака лаяла у сарая.") { controller, live ->
             firstWord(live) { controller.play() }
             val mine = models.loadedPack; assertNotEquals(packDir.name, mine)
+            fun untouched(ms: Long) { val t = SystemClock.elapsedRealtime(); while (SystemClock.elapsedRealtime() - t < ms) { assertEquals("тройка книги выгружена", mine, models.loadedPack); Thread.sleep(20) } }
+            // отмена посреди чтения: поток синтеза, ждавший его конца, тоже ничего не грузит. Кто из двух потоков записи проснется
+            // раньше - случай: отмена приходит в разные места их 200 мс
+            for (i in 0..9) {
+                states.clear(); var end: RecordState? = null; val r = request(newFile(), RecordSplit.ONE)
+                val rec = recorder(r, voice = other); val th = kotlin.concurrent.thread { end = rec.run() }
+                waitFor("ждет") { states.lastOrNull()?.waiting == true }; Thread.sleep(20L * i)
+                val t = SystemClock.elapsedRealtime(); if (i == 0) rec.expire(RecordError.TIME) else rec.cancel()
+                th.join(10_000); val ms = SystemClock.elapsedRealtime() - t; assertTrue("$ms мс", ms < 1000)
+                assertEquals(if (i == 0) RecordState.Failed(r, RecordError.TIME, 0) else RecordState.Idle, end)
+                untouched(1000)
+            }
+            states.clear()
             val rec = recorder(request(newFile(), RecordSplit.ONE), voice = other); val th = kotlin.concurrent.thread { rec.run() }
             try {
                 waitFor("ждет") { states.lastOrNull()?.waiting == true }
-                val t = SystemClock.elapsedRealtime()
-                while (SystemClock.elapsedRealtime() - t < 15_000) { assertEquals("тройка книги выгружена", mine, models.loadedPack); Thread.sleep(20) }
+                untouched(8000)
                 assertTrue("книга дочитана раньше", PlayerService.reading)
                 onMain { controller.pause() }
                 waitFor("пак записи") { models.loadedPack == packDir.name }

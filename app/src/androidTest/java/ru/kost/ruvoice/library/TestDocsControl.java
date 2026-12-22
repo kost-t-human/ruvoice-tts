@@ -19,12 +19,13 @@ public class TestDocsControl extends ContentProvider {
         File f = arg == null ? null : new File(TestDocs.base(getContext()), arg); Bundle out = new Bundle();
         try {
             switch (method) {
-                case "clear": delete(TestDocs.base(getContext())); TestDocs.down = false; TestDocs.base(getContext()).mkdirs(); break;
+                case "clear": delete(TestDocs.base(getContext())); TestDocs.down = false; TestDocs.loading = false; TestDocs.base(getContext()).mkdirs(); break;
                 case "write": write(f, x.getByteArray("bytes")); break;
                 // много одинаковых книг: папки по сотне
                 case "many": for (int i = 0; i < x.getInt("n"); i++) write(new File(f, "Полка " + i / 100 + "/Книга " + i + ".fb2"), x.getString("text").replace("NN", "" + i).getBytes("UTF-8")); break;
                 case "delete": delete(f); break;
                 case "down": TestDocs.down = x.getBoolean("on"); break;
+                case "loading": TestDocs.loading = x.getBoolean("on"); break;
                 case "grant": getContext().grantUriPermission(APP, tree(arg), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION); break;
                 // как окно выбора папки или нового файла: и на запись
                 case "grantWrite": getContext().grantUriPermission(APP, x.<Uri>getParcelable("uri"), (x.getBoolean("read") ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0) | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (x.getBoolean("tree") ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0)); break;

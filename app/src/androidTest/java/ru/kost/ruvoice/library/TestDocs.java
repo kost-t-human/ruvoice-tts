@@ -16,6 +16,8 @@ public class TestDocs extends DocumentsProvider {
     static final String AUTHORITY = "ru.kost.ruvoice.test.docs";
     /** Карта вынута. */
     static volatile boolean down;
+    /** Список папки еще не пришел. */
+    static volatile boolean loading;
     static volatile int queries;
 
     static File base(Context c) { return new File(c.getCacheDir(), "docs"); }
@@ -38,6 +40,7 @@ public class TestDocs extends DocumentsProvider {
     @Override public Cursor queryChildDocuments(String id, String[] p, String sort) throws FileNotFoundException {
         queries++;
         MatrixCursor c = new MatrixCursor(COLS); File[] all = file(id).listFiles();
+        if (loading) { android.os.Bundle x = new android.os.Bundle(); x.putBoolean(android.provider.DocumentsContract.EXTRA_LOADING, true); c.setExtras(x); return c; }
         if (all != null) for (File f : all) row(c, id.endsWith(":") ? id + f.getName() : id + "/" + f.getName(), f);
         return c;
     }

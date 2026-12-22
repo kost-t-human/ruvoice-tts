@@ -118,8 +118,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     private fun record(book: BookSynth, doc: BookDoc, sr: Int, p: BookRecording.Span, f: File, before: Long, total: Long): Boolean {
         // запаса не копить: записи он ни к чему
         val queue = AudioQueue(1, sr)
-        // синтез уступает книге перед загрузкой голоса и перед каждым предложением, дальше его не пускает и очередь
-        val synth = book.Run(queue, p.from, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !stopped && !queue.closed) Thread.sleep(POLL_MS) })
+        // синтез уступает книге перед загрузкой голоса и перед каждым предложением, дальше его не пускает и очередь. Отмену он узнает
+        // по закрытой очереди, а не по stopped: задача к этому времени уже снята и голос не загрузит
+        val synth = book.Run(queue, p.from, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !queue.closed) Thread.sleep(POLL_MS) })
         var at = p.from
         fun report(waiting: Boolean) = tell(((before + at - p.from) * 100 / total).toInt().coerceAtMost(99),
             doc.toc.lastOrNull { it.paras.isNotEmpty() && it.start <= at }?.title?.replace(Regex("\\s+"), " ")?.trim().orEmpty(), waiting)
@@ -143,7 +144,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                 aac.finish()
                 return true
             }
-        } finally { queue.close(); synth.cancel() }
+        } finally { synth.cancel(); queue.close() }   // в этом порядке: закрытая очередь будит синтез
     }
 
     /** Куда идет готовое. Все, что в месте пользователя еще не готово, записано и в [JOB]: после смерти процесса уберет [cleanStale]. */
@@ -223,17 +224,18 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             dir(app).deleteRecursively()
         }
-        private fun cleanJob(app: Context) {
-            val job = File(dir(app), JOB)
-            clean(app, ((if (job.exists()) job.readLines() else emptyList()) + List(4) { "" }).map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) })
-        }
+        private fun job(app: Context): List<Uri?> = ((try { File(dir(app), JOB).readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
+            .map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
+        private fun cleanJob(app: Context) = clean(app, job(app))
+        /** Папка, право читать которую взято только на время записи, и сейчас, и после смерти процесса. */
+        fun borrowed(app: Context): Uri? = job(app)[1]
         private fun delete(app: Context, uri: Uri) {
             runCatching { if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, uri) }
                 .onFailure { SileroTtsService.note("запись: недописанный файл не удален: ${it.javaClass.simpleName}") }
         }
         /** Не узнать - не пустая: человек мог положить в нее свое. */
         private fun empty(app: Context, folder: Uri): Boolean = runCatching {
-            app.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder)), null, null, null, null)!!.use { it.count == 0 }
+            app.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder)), null, null, null, null)!!.use { Library.whole(it) && it.count == 0 }
         }.getOrDefault(false)
 
         /** То же после смерти процесса посреди записи. */
