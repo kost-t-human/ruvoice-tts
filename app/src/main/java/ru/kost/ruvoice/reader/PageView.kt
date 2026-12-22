@@ -318,15 +318,6 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** Середина строки с местом [offset] по высоте View; null - оно не на этой странице. */
-    fun lineY(offset: Int): Float? {
-        val c = chapterLayout ?: return null
-        return segs.firstNotNullOfOrNull { s -> c.cover(s, offset..offset)?.let { (a, _) ->
-            val line = c.layouts[s.para].getLineForOffset(a)
-            s.origin + (c.lineTop(s.para, line) + c.lineBottom(s.para, line)) / 2f
-        } }
-    }
-
     private fun sleptBar() {
         sleptRect = null
         val c = chapterLayout ?: return

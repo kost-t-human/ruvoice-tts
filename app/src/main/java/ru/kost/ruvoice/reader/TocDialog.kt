@@ -89,7 +89,8 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
             2 -> (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
                 e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
                 e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
-                e?.places.orEmpty().asReversed().distinctBy { it.offset }.filter { it.offset != e?.slept?.last }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) }
+                e?.places.orEmpty().asReversed().distinctBy { it.offset }
+                    .filter { p -> listOfNotNull(e?.sessionStart?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) }
             else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) }
         }
         list.adapter!!.notifyDataSetChanged()

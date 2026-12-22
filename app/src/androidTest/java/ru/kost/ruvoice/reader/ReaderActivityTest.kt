@@ -136,29 +136,13 @@ class ReaderActivityTest : BookScreen() {
         reader(Uri.parse(e.uri)) {
             assertFalse(now.playing)
             assertTrue("открылась не на проспанном: $page", mark in page!!.run { startOffset until endOffset })
-            assertTrue(shown(R.id.pill)); assertEquals(str(R.string.reader_asleep), text(R.id.pill))
-            press(R.id.pill)
+            assertTrue(shown(R.id.asleep)); assertFalse("закрывает текст", shown(R.id.pill)); assertFalse(shown(R.id.back)); assertTrue(shown(R.id.forward))
+            press(R.id.asleep)
             onView(withText(startsWith(str(R.string.reader_asleep_touch, "").trim()))).inRoot(isDialog()).check(matches(isDisplayed()))
             tapOn(withText(startsWith(str(R.string.reader_asleep_stop, "").trim())), isDialog())
             playing()
             assertTrue("не с места остановки: ${now.offset}", now.offset in stop - 200..stop + 200)
-            waitFor("кнопка убрана") { !shown(R.id.pill) }
-        }
-    }
-
-    /** Место внизу страницы: кнопка выбора после сна его не закрывает. */
-    @Test fun asleepPillLeavesPlaceVisible() {
-        var last = 0
-        reader { last = page!!.endOffset - 2 }
-        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
-        val e = store.all().single()
-        store.put(e.copy(position = e.length - 10, slept = last..e.length - 10, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
-        reader(Uri.parse(e.uri)) {
-            waitFor("кнопка") { shown(R.id.pill) }
-            ins.waitForIdleSync()
-            val y = main { pv.lineY(ReaderRules.place(now))!! }
-            val (top, bottom) = main { v<View>(R.id.over).run { top to this.bottom } }
-            assertTrue("кнопка $top..$bottom на строке $y", y < top || y > bottom)
+            waitFor("кнопка убрана") { !shown(R.id.asleep) && shown(R.id.back) }
         }
     }
 
@@ -411,6 +395,12 @@ class ReaderActivityTest : BookScreen() {
         press(R.id.contents); tapOn(withText(R.string.reader_tab_places), isDialog())
         onView(withText(startsWith(ReaderRules.firstWords(doc, from, 3).trimEnd('…')))).inRoot(isDialog()).check(matches(isDisplayed()))
         pressBack()
+        // отсюда же и начали слушать: строка "До последнего запуска" есть, второй такой же нет
+        store.update(now.uri!!) { it.copy(sessionStart = it.places.last { p -> p.offset == from }) }
+        press(R.id.contents); tapOn(withText(R.string.reader_tab_places), isDialog())
+        onView(withText(startsWith(str(R.string.reader_session_start, "").trim().trimEnd(',')))).inRoot(isDialog()).check(matches(isDisplayed()))
+        onView(withText(startsWith(ReaderRules.firstWords(doc, from, 3).trimEnd('…')))).inRoot(isDialog()).check(doesNotExist())
+        pressBack()
     }
 
     /** Закладка из меню, она же в окне оглавления: переход и удаление обычной кнопкой. */
@@ -435,17 +425,18 @@ class ReaderActivityTest : BookScreen() {
     @Test fun lastTouchAfterJumpAndBack() {
         PlayerService.open(ctx, threeChapters, null, false)
         waitFor("открыта") { now.uri != null }
+        val stop = doc.chapters[2].paras[2].start   // начало предложения: "Вернуться" ставит на него
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
-        val e = store.all().single(); val touch = e.length / 3; val stop = e.length * 2 / 3
+        val e = store.all().single(); val touch = e.length / 3
         store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
         reader(Uri.parse(e.uri)) {
             press(R.id.contents); tapOn(withText("Глава 1"), isDialog())
             waitFor("глава 1") { now.offset == 0 && now.back != null }
             waitFor("кнопка возврата") { shown(R.id.pill) }
             press(R.id.pill)
-            waitFor("у остановки") { now.offset == stop && text(R.id.pill) == str(R.string.reader_asleep) }
+            waitFor("у остановки") { now.offset == stop && shown(R.id.asleep) }
             assertTrue("на экране не то место, с которого начнет \"Читать\"", main { now.offset in pv.page!!.run { startOffset until endOffset } })
-            press(R.id.pill)
+            press(R.id.asleep)
             tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "").trim())), isDialog())
             playing()
             assertTrue("не с последнего касания: ${now.offset}, $touch..$stop", now.offset in touch - 500..touch + 200)
@@ -472,6 +463,9 @@ class ReaderActivityTest : BookScreen() {
             assertFalse("закрывает текст", shown(R.id.trouble))
             press(R.id.play)
             waitFor("снова") { shown(R.id.trouble) }
+            tap(0.95f); assertFalse(shown(R.id.trouble))
+            press(R.id.menu); tapOn(withText(R.string.reader_phrase), isPlatformPopup()); tapOn(withText(R.string.reader_retry), isDialog())
+            waitFor("и после \"Повторить\"") { shown(R.id.trouble) }
         } finally { PlayerService.testFocus = null }
         press(R.id.play); playing()
         assertFalse(shown(R.id.trouble))
@@ -586,9 +580,9 @@ class ReaderActivityTest : BookScreen() {
         val e = store.all().single()
         store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
         reader(Uri.parse(e.uri)) { sc ->
-            waitFor("кнопка") { shown(R.id.pill) }
+            waitFor("кнопка") { shown(R.id.asleep) }
             recreate(sc)
-            assertTrue("кнопка пропала", shown(R.id.pill))
+            assertTrue("кнопка пропала", shown(R.id.asleep))
             assertEquals("вход чтеца", 0, main { pv.entry })
         }
     }

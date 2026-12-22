@@ -86,4 +86,12 @@ class ReaderRulesTest {
         assertEquals("Раз, два", ReaderRules.text(doc, 6..13))
         assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
     }
+
+    /** Два места в одном предложении - одно место для списка недавних. */
+    @Test fun sameSentence() {
+        val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(a, Para(ParaKind.TEXT, "Ночь.", emptyList(), emptyList(), 133)))), emptyMap(), null)
+        assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
+        assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
+    }
 }

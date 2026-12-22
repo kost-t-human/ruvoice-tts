@@ -128,6 +128,7 @@ class ReaderActivity : AppCompatActivity() {
     private val timer: MaterialButton by lazy { findViewById(R.id.timer) }
     private val play: MaterialButton by lazy { findViewById(R.id.play) }
     private val toVoice: TextView by lazy { findViewById(R.id.toVoice) }
+    private val asleep: TextView by lazy { findViewById(R.id.asleep) }
     private val fromPage: TextView by lazy { findViewById(R.id.fromPage) }
     private val back: TextView by lazy { findViewById(R.id.back) }
     private val forward: TextView by lazy { findViewById(R.id.forward) }
@@ -252,7 +253,7 @@ class ReaderActivity : AppCompatActivity() {
         for (id in listOf(R.id.root, R.id.header, R.id.panel, R.id.state)) findViewById<View>(id).setBackgroundColor(t.bg)
         val ink = ColorStateList.valueOf(t.text)
         for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
-        for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, fromPage)) v.setTextColor(ink)
+        for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
         if (t.accent != 0) for (b in listOf(play, pill)) {
             b.backgroundTintList = ColorStateList.valueOf(t.accent); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
@@ -283,6 +284,7 @@ class ReaderActivity : AppCompatActivity() {
         step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
         play.setOnClickListener { if (now.playing) link.run { it.pause() } else read() }
         toVoice.setOnClickListener { toVoice() }
+        asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
         pageNumber.setOnClickListener {
             where()?.let { w -> whereBar = Snackbar.make(findViewById(R.id.root), w, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).setTextMaxLines(8).patient()
@@ -329,12 +331,14 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Перейти к месту [offset]; звук только с [play]. */
     private fun jump(offset: Int, play: Boolean = false) {
-        follow(land = !play); if (SystemClock.uptimeMillis() < backUntil) offerBack()   // прыжок той же серии
+        follow(land = !play); sameSeries()
         command(PlayerService.SEEK, offset)
         if (play) sameBook { read() }
     }
 
-    private fun chapter(step: Int) { follow(); command(PlayerService.CHAPTER, step) }
+    private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
+    /** Еще один прыжок той же серии: точка возврата прежняя, кнопка держится дальше. */
+    private fun sameSeries() { if (SystemClock.uptimeMillis() < backUntil) offerBack() }
 
     /** С какого места читать видимую страницу: первое предложение, которое на ней началось. */
     private fun pageStart(): Int? = pv.page?.let { p -> PlayerService.sentenceFrom(p.startOffset).takeIf { it < p.endOffset } ?: p.startOffset }
@@ -620,29 +624,28 @@ class ReaderActivity : AppCompatActivity() {
     /** К месту голоса, без звука. */
     private fun toVoice() { follow(land = true); show(ReaderRules.place(now), byVoice = now.playing); land(); pill() }
 
-    /** Молчащую книгу листают глазами: по бокам панели вместо шагов по предложениям "К месту голоса" и "Читать с этой страницы". */
+    /** Молчащую книгу листают глазами: по бокам панели вместо шагов по предложениям "К месту голоса" и "Читать с этой страницы".
+     * После сна на месте шага назад выбор, откуда читать: первое же чтение вернет шаг. */
     private fun sides() {
-        val away = !now.playing && !kept.follow && now.uri != null && !hidden
-        if (away == (toVoice.visibility == View.VISIBLE)) return
-        val focused = listOf(back, forward, toVoice, fromPage).any { it.isAccessibilityFocused }
-        for ((v, on) in listOf(toVoice to away, fromPage to away, back to !away, forward to !away)) v.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        val silent = !now.playing && now.uri != null && !hidden
+        val away = silent && !kept.follow; val slept = silent && kept.follow && kept.doc != null && ReaderRules.asleep(now)
+        val had = asleep.visibility == View.VISIBLE
+        if (away == (toVoice.visibility == View.VISIBLE) && slept == had) return
+        val on = listOf(toVoice to away, asleep to slept, back to (!away && !slept), fromPage to away, forward to !away)
+        val focused = on.any { (v, stays) -> !stays && v.isAccessibilityFocused }
+        for ((v, show) in on) v.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        if (had) play.announceForAccessibility(getString(R.string.reader_asleep_gone))
         if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
-    /** Одна кнопка над панелью: выбор места после сна, возврат к чтению, когда страницу увели руками, или к месту, с
-     * которого только что прыгнули. Молчащую книгу читают глазами, "К чтению" ей текст не закрывает: см. [sides]. */
+    /** Одна кнопка над панелью: возврат к чтению, когда страницу увели руками, или к месту, с которого только что прыгнули.
+     * Молчащую книгу читают глазами, надолго ей текст ничего не закрывает: см. [sides]. */
     private fun pill() {
         sides()
         val back = now.back?.takeIf { SystemClock.uptimeMillis() < backUntil }
-        val label = if (hidden || now.uri == null || kept.doc == null) 0 else if (ReaderRules.asleep(now) && kept.follow) R.string.reader_asleep else if (!kept.follow && now.playing) R.string.reader_to_reading
+        val label = if (hidden || now.uri == null || kept.doc == null) 0 else if (!kept.follow && now.playing) R.string.reader_to_reading
             else if (back != null) R.string.reader_back_page else 0
         val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); else -> getString(label) }
-        // выбирают место после сна, глядя на него: внизу страницы кнопка закрыла бы ту самую фразу
-        val low = label == R.string.reader_asleep && (pv.lineY(ReaderRules.place(now)) ?: 0f) > pv.height / 2f
-        findViewById<View>(R.id.over).let { v ->
-            val lp = v.layoutParams as FrameLayout.LayoutParams; val g = if (low) Gravity.TOP else Gravity.BOTTOM
-            if (lp.gravity != g) { lp.gravity = g; v.layoutParams = lp }
-        }
         val had = pill.tag as? Int ?: 0
         if (label == had && (label == 0 || pill.text.toString() == text)) return
         pill.tag = label
@@ -650,7 +653,6 @@ class ReaderActivity : AppCompatActivity() {
             pill.text = text
             pill.setOnClickListener {
                 when (label) {
-                    R.string.reader_asleep -> askAsleep()
                     R.string.reader_back_page -> goBack()
                     else -> toVoice()
                 }
@@ -661,7 +663,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
-        if (had == R.string.reader_asleep || had == R.string.reader_to_reading && kept.follow) play.announceForAccessibility(getString(if (had == R.string.reader_asleep) R.string.reader_asleep_gone else R.string.reader_to_reading_gone))
+        if (had == R.string.reader_to_reading && kept.follow) play.announceForAccessibility(getString(R.string.reader_to_reading_gone))
         if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
@@ -750,7 +752,9 @@ class ReaderActivity : AppCompatActivity() {
         val focused = pv.returnNode
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text.ifEmpty { getString(R.string.book_illustration) })
             .setPositiveButton(R.string.reader_read_from_here) { _, _ -> jump(at, play = true) }
-            .apply { if (repeat) setNeutralButton(R.string.reader_retry) { _, _ -> follow(); command(PlayerService.REPEAT, at) } }
+            .apply { if (repeat) setNeutralButton(R.string.reader_retry) { _, _ ->
+                if (now.playing) { follow(); command(PlayerService.REPEAT, at) } else jump(at, play = true)   // не вышло и теперь - скажут почему
+            } }
             .setNegativeButton(R.string.close, null)
             .setOnDismissListener { refocus(focused) }
             .show().own().findViewById<TextView>(android.R.id.message)?.run {

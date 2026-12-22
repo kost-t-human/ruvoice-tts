@@ -39,7 +39,7 @@ class ChapterLayout(
     private val boxes: Array<ImageBox?>
     private val blocks: List<ParaBlock>
     private val descent: Float
-    private val justify = prefs.justify && Build.VERSION.SDK_INT >= 26
+    private val justify: Boolean
 
     init {
         val ctx = prefs.ctx
@@ -49,8 +49,10 @@ class ChapterLayout(
         }
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         val avail = width.coerceAtLeast(1)
+        // в короткой строке (крупный шрифт, узкое окно) два-три пробела: растянутые, они стали бы дырами
+        justify = prefs.justify && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
         layouts = ch.paras.map { para ->
-            val text = ParaStyles.spanned(ctx, para, prefs, avail)
+            val text = ParaStyles.spanned(ctx, para, prefs, avail, justify)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
             val flowing = flowing(para)
@@ -106,6 +108,12 @@ class ChapterLayout(
      *  getLineBottom: у последней строки страницы их нельзя обрезать. */
     fun inkBottom(para: Int, line: Int): Int =
         layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind)).toInt()
+
+    private companion object {
+        /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
+        const val MIN_JUSTIFIED = 28
+        const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
+    }
 
     private fun flowing(p: Para) = p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE
     private fun justified(para: Int) = justify && flowing(paras[para])
