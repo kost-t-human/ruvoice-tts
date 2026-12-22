@@ -14,7 +14,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /** Лицо плеера для media3: состояние берет у [service], команды отдает ему. Книга - один элемент, длительность
- * и место в нем ([PlayerService.bar]) только показывают: перемотки по ним нет, случайное касание ночью унесло бы место. Главный поток. */
+ * и место в нем ([PlayerService.bar]) только показывают: перемотки по ним нет, случайное касание ночью унесло бы место. Темп принимает, а сам показывает 1: время
+ * на полосе уже с ним, система умножила бы ход второй раз. Главный поток. */
 @OptIn(UnstableApi::class)
 class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBasePlayer(looper) {
     /** Состояние [service] сменилось. */
@@ -23,7 +24,6 @@ class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBas
     override fun getState(): State {
         val s = service
         val b = State.Builder().setAvailableCommands(COMMANDS)
-            .setPlaybackParameters(PlaybackParameters(s.prefs.tempo))
             .setAudioAttributes(SPEECH)
             .setPlayWhenReady(s.wantsPlay, if (s.focusPaused) PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS else PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(s.playbackState)
