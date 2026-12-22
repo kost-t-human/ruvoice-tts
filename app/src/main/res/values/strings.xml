@@ -770,8 +770,13 @@
     <string name="reader_forward">вперёд</string>
     <string name="reader_contents">Оглавление</string>
     <string name="reader_menu">Меню книги</string>
+    <string name="reader_panel_hide">Скрыть кнопки внизу</string>
+    <string name="reader_panel_show">Показать кнопки внизу</string>
+    <string name="reader_panel_gone">Кнопки внизу скрыты</string>
+    <string name="reader_panel_here">Кнопки внизу снова видны</string>
+    <string name="reader_panel_told">Кнопки скрыты. Чтобы вернуть, проведите по странице снизу вверх</string>
+    <string name="reader_panel_back">Вернуть</string>
     <string name="reader_books">Список книг</string>
-    <string name="reader_where">Где я</string>
     <string name="reader_on_screen">На экране: %s</string>
     <string name="reader_chapter_n">Глава %1$d</string>
     <string name="reader_tempo">Темп</string>
@@ -781,6 +786,9 @@
     <string name="reader_timer">Таймер сна</string>
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
+    <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
+    <string name="reader_timer_resets">Коснулись страницы - отсчёт начинается заново</string>
+    <string name="reader_timer_resets_move">Коснулись страницы или двинули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_ch">гл.</string>
     <string name="reader_timer_chapter">До конца главы</string>
@@ -810,7 +818,15 @@
     <string name="reader_prev_chapter">Предыдущая глава</string>
     <string name="reader_next_chapter">Следующая глава</string>
     <string name="reader_to_page">Перейти к странице</string>
-    <string name="reader_page_hint">Страница от 1 до %1$d</string>
+    <string name="reader_place_slider">Место в книге</string>
+    <string name="reader_percent">Процент</string>
+    <string name="reader_range">От %1$d до %2$d</string>
+    <plurals name="reader_percents">
+        <item quantity="one">%1$d процент</item>
+        <item quantity="few">%1$d процента</item>
+        <item quantity="many">%1$d процентов</item>
+        <item quantity="other">%1$d процента</item>
+    </plurals>
     <string name="reader_go">Перейти</string>
     <string name="reader_now_here">читается сейчас</string>
     <string name="reader_go_chapter">перейти к главе</string>
@@ -1051,6 +1067,8 @@
     <string name="ps_volume_hint">Когда книга молчит</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
+    <string name="ps_gestures">Жесты на странице</string>
+    <string name="ps_gestures_hint">Коснуться слева или справа - листать, посередине - пауза и чтение. Долгое нажатие на слово - исправить его или читать отсюда. Вести пальцем вверх и вниз у левого или правого края - яркость. Провести посередине сверху вниз - скрыть кнопки внизу, снизу вверх - вернуть, то же есть в меню книги.</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
@@ -1074,6 +1092,8 @@
         <item quantity="other">Назад на %1$d предложения</item>
     </plurals>
     <string name="player_timer_more">Таймер: ещё %1$d минут</string>
+    <string name="player_sleep">сон через %1$d мин</string>
+    <string name="player_sleep_chapter">сон в конце главы</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>

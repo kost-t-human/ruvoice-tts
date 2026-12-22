@@ -83,6 +83,16 @@ class BooksFileTest {
         assertEquals(Triple(700, "1", 2), s.all().single().let { Triple(it.position, it.queue, it.order) })
     }
 
+    /** Число страниц верно только для вида страницы на своем телефоне. */
+    @Test fun pagesStayHere() {
+        val there = book("a", 2000, 700).copy(pages = 900, pagesFor = 5)
+        assertFalse(""""pages":900""" in file(there)); assertEquals(0 to 0, books(there).single().let { it.pages to it.pagesFor })
+        val alien = JSONObject(file(there)).apply { getJSONArray("books").getJSONObject(0).put("pages", 900).put("pagesFor", 5) }
+        assertEquals(0 to 0, BooksFile.parse(alien.toString()).books.single().let { it.pages to it.pagesFor })
+        val s = store(); s.put(book("a", 1000).copy(pages = 1222, pagesFor = 3)); s.merge(books(there))
+        assertEquals(Triple(700, 1222, 3), s.all().single().let { Triple(it.position, it.pages, it.pagesFor) })
+    }
+
     @Test fun oneRecordPerBook() {
         val got = books(book("a", 1000, 10), book("b", 1), book("a", 1000, 900).copy(pausedAt = 5000), book("a", 2000, 20))
         assertEquals(listOf("a" to 900, "b" to 100), got.map { it.content to it.position })

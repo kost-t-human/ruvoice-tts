@@ -8,10 +8,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.Switch
+import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.onData
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
@@ -24,7 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
-import org.hamcrest.Matchers.anything
+import org.hamcrest.Matchers.sameInstance
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,10 +68,14 @@ class PlayerSettingsTest : BookScreen() {
     private fun pick(title: Int, i: Int) {
         main { row(title).performClick() }; choice(i, str(title))
     }
+    /** Нажать строку [i] списка в окне. Не onData: тот докручивает список плавно и до последней строки длинного мог не доехать никогда. */
     private fun choice(i: Int, what: String = "$i") {
-        var last: Throwable? = null
-        for (n in 0..20) { last = runCatching { onData(anything()).inRoot(isDialog()).atPosition(i).perform(click()) }.exceptionOrNull() ?: return; Thread.sleep(150) }
-        throw AssertionError(what, last)
+        lateinit var list: ListView
+        waitFor("окно со списком: $what") { runCatching { onView(isAssignableFrom(ListView::class.java)).inRoot(isDialog()).check { v, e -> if (e != null) throw e; list = v as ListView } }.isSuccess }
+        main { list.setSelection(i) }
+        var row: View? = null
+        waitFor("строка $i из ${list.count}: $what", 5000) { row = main { list.getChildAt(i - list.firstVisiblePosition) }; row != null }
+        tapOn(sameInstance(row!!), isDialog())
     }
 
     @Test fun voiceSettingsPersist() = settings(more = true) {
