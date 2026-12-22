@@ -682,6 +682,8 @@
     <string name="reader_theme_system">Как в системе</string>
     <string name="reader_theme_large">Крупно</string>
     <string name="reader_theme_contrast">Контраст</string>
+    <string name="reader_theme_white_on_black">Белое на чёрном</string>
+    <string name="reader_theme_yellow_on_black">Жёлтое на чёрном</string>
     <string name="reader_hl_theme">Как в теме</string>
     <string name="reader_hl_amber">Янтарный</string>
     <string name="reader_hl_green">Зелёный</string>
@@ -872,19 +874,17 @@
     <string name="reader_min">%1$d мин</string>
     <string name="reader_hours">%1$d ч</string>
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
+    <string name="reader_trouble_service">Телефон не дал начать чтение. Откройте RuVoice и нажмите «Читать»</string>
     <string name="reader_trouble_voice">Голос книги не загрузился</string>
     <string name="reader_trouble_other_voice">Голос книги не загрузился, читает другой</string>
-    <string name="reader_trouble_service">Телефон не дал начать чтение. Откройте RuVoice и нажмите «Читать»</string>
     <string name="reader_trouble_no_voice">Выбранного для книг голоса больше нет, читает %s</string>
     <string name="reader_trouble_failed">Не получилось прочитать</string>
     <string name="reader_trouble_slow">Телефон не успевает готовить речь. Поможет темп помедленнее</string>
     <string name="reader_pick_voice">Выбрать голос</string>
     <string name="reader_killed">Телефон остановил чтение в %s</string>
     <string name="reader_broken">Чтение прервалось в %s</string>
-    <string name="reader_battery">Настройки батареи</string>
-    <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="reader_no_memory">Телефону не хватило памяти, чтение прервалось в %s</string>
-    <string name="pron_menu">Исправить произношение</string>
+    <string name="reader_battery">Настройки батареи</string>
     <string name="reader_battery_title">Чтобы книга не замолчала</string>
     <string name="reader_battery_text">Телефон бережёт заряд и может остановить чтение или запись книги, когда экран погашен. Разрешите RuVoice работать без ограничений: в настройках приложения откройте «Батарея».</string>
     <string name="reader_battery_samsung">Samsung: «Батарея» → «Не ограничено».</string>
@@ -893,6 +893,8 @@
     <string name="reader_battery_vivo">vivo: в настройках телефона «Аккумулятор» → «Управление энергопотреблением в фоновом режиме» → RuVoice → «Разрешить».</string>
     <string name="reader_battery_oppo">OPPO, realme, OnePlus: «Использование батареи» → «Разрешить работу в фоновом режиме».</string>
     <string name="reader_battery_no">Не показывать</string>
+    <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="pron_menu">Исправить произношение</string>
     <string name="pron_word">Исправить \"%s\"</string>
     <string name="pron_pick">Какое слово исправить?</string>
     <string name="pron_title">Как читать</string>
@@ -1037,6 +1039,8 @@
     <string name="ps_synth">Настройки RuVoice</string>
     <string name="ps_synth_hint">Частота звука, паузы, словари, правила</string>
     <string name="ps_theme">Тема</string>
+    <string name="ps_large">Крупный шрифт</string>
+    <string name="ps_large_hint">Не мельче 28, строки реже, буквы жирнее</string>
     <string name="ps_size">Размер шрифта</string>
     <string name="ps_font">Шрифт</string>
     <string name="ps_font_serif">С засечками</string>
@@ -1050,6 +1054,7 @@
     <string name="ps_font_bad">Шрифт не добавлен: файл повреждён или это не ttf и не otf</string>
     <string name="ps_bold">Жирнее</string>
     <string name="ps_lines">Межстрочный интервал</string>
+    <string name="ps_letters">Расстояние между буквами</string>
     <string name="ps_sides">Поля по бокам</string>
     <string name="ps_top">Поле сверху</string>
     <string name="ps_bottom">Поле снизу</string>

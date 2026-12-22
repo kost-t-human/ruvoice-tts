@@ -140,7 +140,10 @@ class PageViewDeviceTest {
 
     /** Выключка по ширине раздвигает слова, а Layout отвечает местами без нее: подсветка и касание обязаны попадать в слово
      *  там, где оно нарисовано. */
-    @Test fun justifiedWordsMatchInk() {
+    @Test fun justifiedWordsMatchInk() = wordsMatchInk()
+    /** И когда буквы раздвинуты. Шрифт мельче: в короткой строке выключки нет. */
+    @Test fun spacedWordsMatchInk() { prefs.letterSpacingEm = 0.12f; prefs.fontSizeSp = 14f; wordsMatchInk() }
+    private fun wordsMatchInk() {
         prefs.hyphenation = Hyphenation.NONE
         val text = "$long. ".repeat(4).trim()
         withView(book(ParaKind.TEXT to text)) { pv, _ ->
