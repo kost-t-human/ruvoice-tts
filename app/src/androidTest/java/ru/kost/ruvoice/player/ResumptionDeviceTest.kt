@@ -63,14 +63,18 @@ class ResumptionDeviceTest : BookScreen() {
         assertFalse(main { b.playWhenReady })
     }
 
-    /** Каталог - только своим и шторке; назваться шторкой мало. */
+    /** Каталог - только своим и шторке; назваться шторкой мало, смотрим uid. */
     @Test fun strangersHaveNoLibrary() = browse { _ ->
-        fun commands(pkg: String, trusted: Boolean) = main { PlayerService.connectForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, 1, 0, trusted, Bundle.EMPTY)) }
+        val shade = "com.android.systemui"; val uid = ctx.packageManager.getApplicationInfo(shade, 0).uid
+        fun commands(pkg: String, uid: Int, trusted: Boolean = true) = main { PlayerService.connectForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, 1, 0, trusted, Bundle.EMPTY)) }
         val library = listOf(SessionCommand.COMMAND_CODE_LIBRARY_GET_LIBRARY_ROOT, SessionCommand.COMMAND_CODE_LIBRARY_GET_CHILDREN, SessionCommand.COMMAND_CODE_LIBRARY_SUBSCRIBE,
             SessionCommand.COMMAND_CODE_LIBRARY_GET_ITEM, SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
-        assertTrue(commands("com.android.systemui", true).run { library.all { availableSessionCommands.contains(it) } })
-        for (c in listOf(commands("com.android.bluetooth", true), commands("com.android.bluetooth", false), commands("com.android.systemui", false))) {
-            assertTrue(library.none { c.availableSessionCommands.contains(it) })
+        val chapter = SessionCommand(PlayerService.CHAPTER, Bundle.EMPTY)
+        for (c in listOf(commands(shade, uid), commands(shade, 10 * 100_000 + uid % 100_000)))   // и у второго пользователя телефона
+            assertTrue(library.all { c.availableSessionCommands.contains(it) } && c.availableSessionCommands.contains(chapter))
+        val app = android.os.Process.myUid()
+        for (c in listOf(commands("com.android.bluetooth", 1002), commands(shade, app + 1), commands(shade, 100_000 + app), commands(shade, 1), commands(shade, -1), commands("ru.kost.ruvoice", app + 1, false))) {
+            assertTrue(library.none { c.availableSessionCommands.contains(it) }); assertFalse(c.availableSessionCommands.contains(chapter))
             assertTrue("играть и пауза", c.isAccepted && c.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
             assertTrue("закладка", c.availableSessionCommands.contains(SessionCommand(PlayerService.MARK, Bundle.EMPTY)))
         }
@@ -83,7 +87,7 @@ class ResumptionDeviceTest : BookScreen() {
             .replace("<lang>", "<coverpage><image l:href=\"#c\"/></coverpage><lang>")
         fun opened(name: String, text: String, title: String) {
             PlayerService.open(ctx, file(name, text), null, false)
-            waitFor("открыта $title") { now.uri != null && PlayerService.doc?.title == title }
+            waitFor("открыта $title") { states.lastOrNull()?.uri != null && PlayerService.doc?.title == title }
             CountDownLatch(1).let { io -> PlayerService.ioForTest { io.countDown() }; assertTrue(io.await(10, TimeUnit.SECONDS)) }
             ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         }

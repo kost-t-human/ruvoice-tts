@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -854,11 +855,15 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
+    /** uid системного интерфейса без номера пользователя: у второго пользователя телефона тот же остаток. null - не найден. */
+    private val systemUi: Int? by lazy { try { packageManager.getApplicationInfo(SYSTEM_UI, 0).uid % PER_USER } catch (e: PackageManager.NameNotFoundException) { null } }
+
     private inner class Commands : MediaLibrarySession.Callback {
-        /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу (isTrusted: имя пакета
-         * media3-контроллер называет сам); играть, паузу и две кнопки ([showButtons]) может любой контроллер: часы, машина. */
+        /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу; играть, паузу и две
+         * кнопки ([showButtons]) может любой контроллер: часы, машина. Имя пакета и isTrusted не проверка: имя и pid контроллер
+         * media3 присылает о себе сам, от системы только uid. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val mine = controller.uid == Process.myUid() || controller.packageName == SYSTEM_UI && controller.isTrusted
+            val mine = controller.uid == Process.myUid() || controller.uid >= 0 && controller.uid % PER_USER == systemUi
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands((if (mine) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
@@ -974,7 +979,7 @@ class PlayerService : MediaLibraryService() {
                 val pic = ref?.let { b.images?.decode(it, ART_PX, ART_PX) } ?: b.doc.cover?.let { BookImages.decode(it, ART_PX, ART_PX) }
                 pic?.let(::jpeg)
             } catch (e: OutOfMemoryError) { null }
-            try { if (jpeg != null) file.writeBytes(jpeg) else file.delete() } catch (e: IOException) { }   // карточка будет без картинки
+            try { if (jpeg == null) file.delete() else File("$file.tmp").run { writeBytes(jpeg); renameTo(file) } } catch (e: IOException) { }   // карточка будет без картинки
             main.post { if (book === b && artKey == key) { art = jpeg; describe() } }
         }
     }
@@ -1103,6 +1108,8 @@ class PlayerService : MediaLibraryService() {
         private const val ART_PX = 512
 
         private const val SYSTEM_UI = "com.android.systemui"
+        /** Столько uid у каждого пользователя телефона (UserHandle.PER_USER_RANGE). */
+        private const val PER_USER = 100_000
         private const val CHANNEL = "player"
         private const val NOTIFICATION_ID = 2
         private const val FAILED_ID = 3

@@ -23,6 +23,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Шторка: плеер узнает ее по uid -->
+        <package android:name="com.android.systemui" />
     </queries>
     <application
         android:name=".App"
