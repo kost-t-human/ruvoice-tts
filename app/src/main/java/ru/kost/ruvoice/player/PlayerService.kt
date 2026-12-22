@@ -333,6 +333,8 @@ class PlayerService : MediaSessionService() {
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri
         edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
+        if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
+        speed.tempo = prefs.tempo   // и у книги без своего: темп для новых могли сменить мимо сервиса
         imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
         val l = newLoop(b.doc)
         loop = l
@@ -417,7 +419,8 @@ class PlayerService : MediaSessionService() {
         endShake()
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
-        write { it.copy(view = -1) }
+        val tempo = prefs.tempo
+        write { it.copy(view = -1, tempo = tempo) }
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -749,6 +752,7 @@ class PlayerService : MediaSessionService() {
     internal fun userStop() { awakeMark(); stop() }
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; speed.tempo = prefs.tempo
+        if (book != null) prefs.tempo.let { t -> write { it.copy(tempo = t) } }
         underruns = emptyList(); if (trouble == Trouble.SLOW) trouble = null
         changed()
     }
