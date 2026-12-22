@@ -25,8 +25,8 @@ data class Page(val chapter: Int, val span: PageSpan, val startOffset: Int, val 
 /** Картинка IMAGE-абзаца на странице: размер в px (ключ кэша Bitmap в BookPages). */
 data class ImageBox(val ref: ImageRef, val w: Int, val h: Int)
 
-/** Сноска внизу страницы: [layout] - видимые строки, [text] - вся и без номера, [at] - место ее первой метки на странице, [top] - верх от низа
- *  текста страницы (отрицательный). */
+/** Сноска внизу страницы: [layout] - видимые строки, [text] - вся и без номера, [at] - место ее первой метки на странице,
+ *  [top] - верх от нижнего поля (отрицательный). */
 class Foot(val ref: NoteRef, val at: Int, val text: String, val layout: StaticLayout, val top: Int)
 
 /** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет).
@@ -36,7 +36,7 @@ class Foot(val ref: NoteRef, val at: Int, val text: String, val layout: StaticLa
 class ChapterLayout(
     val chapter: Int, private val doc: BookDoc, width: Int, paint: TextPaint, private val prefs: ReadingPrefs,
     images: BookImageSource? = null, pageHeight: Int = Int.MAX_VALUE,
-    private val breakStrategy: Int = Layout.BREAK_STRATEGY_HIGH_QUALITY,
+    breakStrategy: Int = Layout.BREAK_STRATEGY_HIGH_QUALITY,
 ) {
     private val ch = doc.chapters[chapter]
     val paras get() = ch.paras
@@ -117,10 +117,11 @@ class ChapterLayout(
         }
     }
 
-    /** [lines] больше 0 - только первые строки, последняя с многоточием. */
+    /** [lines] больше 0 - только первые строки, последняя с многоточием. Строки без выключки, и простой разбивки им хватает:
+     *  с качественной глава с 200 сносками верстается заметно дольше. */
     private fun noteLayout(text: CharSequence, lines: Int = 0): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, notePaint, avail).setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false)
-            .setBreakStrategy(breakStrategy).setHyphenationFrequency(prefs.hyphenation.frequency)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(prefs.hyphenation.frequency)
             .apply { if (lines > 0) setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END) }.build()
 
     /** Сноски страницы сверху вниз, каждая один раз. [room] - место от низа текста до низа страницы: больше него они не займут,

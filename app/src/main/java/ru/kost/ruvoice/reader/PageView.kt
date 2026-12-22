@@ -213,8 +213,8 @@ class PageView(ctx: Context) : View(ctx) {
         ViewCompat.setAccessibilityDelegate(this, a11y)
     }
 
-    /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. [note]: голос читает сноску с меткой на этом месте. Текст страницы при этом не перерисовывается
-     *  (лежит готовой картинкой), меняются только пути подсветки. */
+    /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. [note]: голос читает сноску с меткой на этом
+     *  месте. Текст страницы при этом не перерисовывается (лежит готовой картинкой), меняются только пути подсветки. */
     fun highlight(sentence: IntRange?, word: IntRange?, note: Int? = null) {
         val next = sentence != this.sentence
         if (next || note != this.note) { this.sentence = sentence; this.note = note; sentences() }
