@@ -2,6 +2,8 @@
 <!-- Автобэкап (Android 6-11): берём prefs и свои словари. Паки голосов (filesDir/packs, ~80 МБ) не берём, квота 25 МБ. Имя голоса остаётся в prefs, без пака сбросится на штатный. Кэши (cacheDir) и noBackupFilesDir система не бэкапит сама. -->
 <full-backup-content>
     <exclude domain="file" path="packs" />
+    <!-- Копии книг из чужих программ: больше 25 МБ отменили бы всю облачную копию вместе со словарями. Места и закладки (books.json) остаются. -->
+    <exclude domain="file" path="books" />
     <!-- Копия ассета для ExecuTorch, пересоздаётся сама -->
     <exclude domain="file" path="backbone.pte" />
     <!-- Встроенные списки (~11 МБ вместе с копиями .full): installSystem пересобирает их из assets при запуске,
