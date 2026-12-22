@@ -107,8 +107,9 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
             .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it) } }.setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { silence(); if (focused) abandonFocus(); work.shutdown(); if (!saving) goOn() }.showOnTop()
-        view.setOnScrollChangeListener { _, _, y, _, _ -> if (y == 0) view.getChildAt(0).minimumHeight = 0 }
+            .setOnDismissListener { silence(); if (focused) abandonFocus(); work.shutdown(); if (!saving) goOn() }
+            .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
+        dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
         val modes = mode.children.map { it as Button }.toList()
         mode.doOnLayout { if (modes.any { b -> b.paint.measureText(b.text.toString()) + b.paddingLeft + b.paddingRight > mode.width / modes.size }) mode.post { inColumn(modes) } }
@@ -119,12 +120,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         mode.addOnButtonCheckedListener { _, id, on -> if (on) {
             // поля больше нет, а клавиатура закрывала бы раздел
             if (id != R.id.modeReplace) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
-            hold(); picked()
+            picked()
         } }
         readAs.doAfterTextChanged { picked() }
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         scopes.setOnCheckedChangeListener { _, _ ->
-            unasked(); changed()
+            pin(); unasked(); changed()
             // на низком экране совет появился бы за краем
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
@@ -301,21 +302,23 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     /** Предложение, которое еще сверяется со списками, с прежним выбором уже не начнется. */
     private fun unasked() { if (preview == null) asks++ }
     /** Человек выбрал сам. */
-    private fun picked() { touched = true; unasked(); changed() }
+    private fun picked() { touched = true; pin(); unasked(); changed() }
 
-    /** Меняется раздел прокрученного окна: содержимого должно хватить на ту же прокрутку, и когда уйдет клавиатура, иначе раздел
-     * поменьше утащил бы переключатель из-под пальца. До верха докрутили или переключатель за краем - размер по содержимому:
-     * иначе короткий раздел остался бы пустым. */
-    private fun hold() {
-        val screen = ctx.window.decorView; val bars = ViewCompat.getRootWindowInsets(screen)?.getInsets(WindowInsetsCompat.Type.systemBars())
-        val full = screen.height - (bars?.run { top + bottom } ?: 0) - (dialog.window!!.decorView.height - view.height)
-        view.getChildAt(0).minimumHeight = if (view.scrollY in 1 until mode.bottom) view.scrollY + maxOf(full, view.height) else 0
+    /** Окном занялись: верх остается там, где оно встало по центру, а совет, предупреждение и новые слова двигают только низ.
+     * Не влезает или открыта клавиатура - выше его поднимает система, потом возвращает. */
+    private fun pin() {
+        val w = dialog.window!!; val a = w.attributes
+        if (a.gravity == Gravity.TOP || ViewCompat.getRootWindowInsets(w.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
+        val free = Rect().also(w.decorView::getWindowVisibleDisplayFrame)
+        a.gravity = Gravity.TOP; a.y = (free.height() - w.decorView.height) / 2
+        w.attributes = a
     }
 
     private fun changed() {
         val s = say(); val at = ++turn
-        view.findViewById<View>(R.id.stressBox).visibility = if (mode.checkedButtonId == R.id.modeStress) View.VISIBLE else View.GONE
-        view.findViewById<View>(R.id.readAsBox).visibility = if (mode.checkedButtonId == R.id.modeReplace) View.VISIBLE else View.GONE
+        // место занято и под скрытые: высота окна от раздела не зависит
+        for ((box, m) in listOf(R.id.stressBox to R.id.modeStress, R.id.readAsBox to R.id.modeReplace, R.id.skipBox to R.id.modeSkip))
+            view.findViewById<View>(box).visibility = if (mode.checkedButtonId == m) View.VISIBLE else View.INVISIBLE
         view.findViewById<View>(R.id.inDict).run { visibility = if (tag == p.word) View.VISIBLE else View.GONE }
         view.findViewById<View>(R.id.twoWays).visibility = if (scope() == Pronounce.Scope.ALL && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE
         buttons()
@@ -426,14 +429,5 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     companion object {
         /** Проверка ветки Android 6-7: фокус просится по-старому и по-настоящему, звук при этом выключен. */
         @VisibleForTesting internal var testOldFocus = false
-    }
-}
-
-/** Показать окно у верха экрана: что бы в нем ни менялось, верх стоит на месте, растет и сжимается только низ. */
-internal fun MaterialAlertDialogBuilder.showOnTop(): AlertDialog {
-    val gap = (16 * context.resources.displayMetrics.density).toInt()
-    return setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).create().apply {
-        window!!.run { setGravity(Gravity.TOP); setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
-        show()
     }
 }

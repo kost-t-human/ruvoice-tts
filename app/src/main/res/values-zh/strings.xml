@@ -860,6 +860,7 @@
     <string name="pron_in_dict">词典中：%s</string>
     <string name="pron_read_as">读作</string>
     <string name="pron_skip">不朗读</string>
+    <string name="pron_skip_hint">朗读时会跳过这里</string>
     <string name="pron_where">适用范围</string>
     <string name="pron_para">仅此处</string>
     <string name="pron_all">所有书籍</string>

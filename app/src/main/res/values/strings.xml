@@ -877,6 +877,7 @@
     <string name="pron_in_dict">В словаре: %s</string>
     <string name="pron_read_as">Читать как</string>
     <string name="pron_skip">Не читать</string>
+    <string name="pron_skip_hint">Голос пропустит это место</string>
     <string name="pron_where">Где действует</string>
     <string name="pron_para">Только здесь</string>
     <string name="pron_all">Во всех книгах</string>
