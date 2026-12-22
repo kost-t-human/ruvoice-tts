@@ -317,24 +317,26 @@ class ReadSpeed(tempo: Float, private val guess: Int = GUESS) {
     internal companion object { const val GUESS = 800 }
 }
 
-/** Полоса шторки: книга как запись в темпе 1, ход умножает на темп сама система. Доля всегда равна доле прочитанного, сколько
- * бы ни обещала оценка скорости. Между поправками место ведут часы: система рисует ход так же, и лишних обновлений ей не надо. */
+/** Полоса шторки, в минутах слушателя: на темпе 2 книга вдвое короче, ход для системы всегда 1. Доля всегда равна доле
+ * прочитанного, сколько бы ни обещала оценка скорости. Между поправками место ведут часы: система рисует ход так же, и лишних
+ * обновлений ей не надо. */
 class ShadeBar {
     var durationMs = 0L; private set
     private var pace = 0f
     private var at = 0L
     private var since = 0L
-    private var rate = 0f
+    private var tempo = 0f
+    private var moving = false
 
-    /** Место на полосе сейчас, мс. [perMin] - знаков в минуту на темпе 1, [rate] - темп, 0 - стоит. */
-    fun place(offset: Int, length: Int, perMin: Float, rate: Float, now: Long): Long {
-        val repaced = abs(perMin - pace) > pace * PACE_SLIP
-        if (repaced) pace = perMin
+    /** Место на полосе сейчас, мс. [perMin] - знаков в минуту на темпе [tempo], [moving] - чтение идет. */
+    fun place(offset: Int, length: Int, perMin: Int, tempo: Float, moving: Boolean, now: Long): Long {
+        val repaced = tempo != this.tempo || abs(perMin - pace) > pace * PACE_SLIP
+        if (repaced) { pace = perMin.toFloat(); this.tempo = tempo }
         durationMs = (length * 60_000.0 / pace).toLong()
         val exact = (offset * 60_000.0 / pace).toLong()
-        val run = minOf(durationMs, at + ((now - since) * rate).toLong())
-        at = if (repaced || rate == 0f || rate != this.rate || abs(exact - run) > SLIP_MS) exact else run
-        since = now; this.rate = rate
+        val run = minOf(durationMs, at + now - since)
+        at = if (repaced || !moving || !this.moving || abs(exact - run) > SLIP_MS) exact else run
+        since = now; this.moving = moving
         return at
     }
 

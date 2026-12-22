@@ -209,7 +209,6 @@ class PlayerServiceDeviceTest {
         onMain { controller.setPlaybackSpeed(2f) }
         waitFor("темп") { now.tempo == 2f }
         assertEquals(2f, PlayerPrefs(ctx).tempo)
-        assertEquals(2f, onMain { controller.playbackParameters.speed })
         playTo()
         onMain { controller.setPlaybackSpeed(1.5f) }
         waitFor("темп на ходу") { now.tempo == 1.5f }
@@ -231,7 +230,6 @@ class PlayerServiceDeviceTest {
         opened("Туман", a)
         assertEquals(1.5f, now.tempo); assertEquals(1.5f, svc.loop!!.tempo)
         assertEquals((guess * 1.5f).toInt(), now.charsPerMin)
-        waitFor("PlaybackParameters", 3000) { onMain { controller.playbackParameters.speed } == 1.5f }
         opened("Сад", c); assertEquals(1.5f, now.tempo)
         playTo(); waitFor("темп новой записан с первым play") { saved("Сад") == 1.5f }
         // темп выбрали, пока книга открывается: кнопкой плеера и с экрана настроек
@@ -312,6 +310,8 @@ class PlayerServiceDeviceTest {
         send(PlayerService.CHAPTER, 1)
         waitFor("доля места", 3000) { kotlin.math.abs(share() - chapter(1).toDouble() / doc.length) < 0.005 }
         assertEquals(onMain { controller.duration }, duration())
+        val long = duration(); onMain { controller.setPlaybackSpeed(2f) }
+        waitFor("на темпе 2 вдвое короче", 3000) { kotlin.math.abs(duration() - long / 2) < long / 100 && kotlin.math.abs(share() - chapter(1).toDouble() / doc.length) < 0.005 }
         val seek = android.media.session.PlaybackState.ACTION_SEEK_TO
         assertEquals("ползунок двигается", 0L, p.playbackState!!.actions and seek)
         assertFalse(onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) })

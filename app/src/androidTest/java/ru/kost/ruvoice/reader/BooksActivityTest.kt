@@ -95,6 +95,24 @@ class BooksActivityTest : BookScreen() {
     }
     private fun resumed(): Activity? { var a: Activity? = null; ins.runOnMainSync { a = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }; return a }
 
+    /** "Книги" в настройках движка: открытые из настроек книги лежат в ее же окне, оттуда - к списку книг, из своего окна - как значок. */
+    @Test fun booksButtonFromEngineSettings() {
+        fun engine(from: Class<out Activity>, test: (SettingsActivity) -> Unit) {
+            ActivityScenario.launch(from).use { sc ->
+                if (from != SettingsActivity::class.java) sc.onActivity { it.startActivity(Intent(it, SettingsActivity::class.java)) }
+                waitFor("настройки движка") { resumed() is SettingsActivity }
+                test(resumed() as SettingsActivity)
+            }
+        }
+        engine(PlayerSettingsActivity::class.java) { a ->
+            main { a.findViewById<MaterialToolbar>(R.id.toolbar).menu.performIdentifierAction(R.id.books, 0) }
+            waitFor("список книг", 5000) { resumed() is BooksActivity }
+            waitFor("настройки закрыты", 5000) { a.isDestroyed }
+            resumed()!!.let { b -> main { b.finish() } }
+        }
+        engine(SettingsActivity::class.java) { a -> assertEquals("ru.kost.ruvoice.Books", main { BooksActivity.fromSettings(a).component!!.className }) }
+    }
+
     /** Права на файл больше нет: запись цела, строка предлагает выбрать файл снова, у той же книги место остается. */
     @Test fun lostFilePickedAgainKeepsPlace() {
         val b = opened("a.fb2", "Старый мост")

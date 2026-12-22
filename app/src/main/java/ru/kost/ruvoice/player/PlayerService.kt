@@ -1024,10 +1024,10 @@ class PlayerService : MediaLibraryService() {
 
     private fun offer() = offered?.let { getString(R.string.player_next_series, it.label, LibRules.number(it.number!!, uiLocale)) }
 
-    /** Книга для системы: длительность и место, мс чтения в темпе 1; null - не открыта. */
+    /** Книга для системы: длительность и место, мс в нынешнем темпе; null - не открыта. */
     internal fun bar(): Pair<Long, Long>? = book?.doc?.let { doc ->
-        val at = bar.place(if (ended) doc.length else position, doc.length, speed.perMin / speed.tempo,
-            if (wantsPlay && playbackState == Player.STATE_READY) prefs.tempo else 0f, SystemClock.elapsedRealtime())
+        val at = bar.place(if (ended) doc.length else position, doc.length, speed.perMin, speed.tempo,
+            wantsPlay && playbackState == Player.STATE_READY, SystemClock.elapsedRealtime())
         bar.durationMs to at
     }
 
