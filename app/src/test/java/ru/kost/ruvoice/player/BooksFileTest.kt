@@ -87,6 +87,28 @@ class BooksFileTest {
         assertEquals(900, n.all().single().position)
     }
 
+    /** Здесь 12 % в понедельник, там 68 % во вторник, а в среду здесь книгу только открыли: место вторника. Отмотали в среду - место среды. */
+    @Test fun openingIsNotReading() {
+        val mon = book("a", 1000, 600).copy(pausedAt = 1500, readAt = 1500); val tue = book("a", 2000, 3400).copy(pausedAt = 2500, readAt = 2500)
+        fun merged(here: BookEntry) = store().run { put(here); merge(books(tue)); all().single() }
+        val e = merged(mon.copy(openedAt = 3000))
+        assertEquals(3400, e.position); assertEquals("в списке не проваливается", 3000L, e.openedAt); assertEquals(2500L, e.readAt)
+        assertEquals("переход на паузе", 400, merged(mon.copy(openedAt = 3000, position = 400, readAt = 3100)).position)
+        assertEquals("листали глазами", 900, merged(PlayerRules.viewed(mon.copy(openedAt = 3000), 900, 3100)).view)
+        assertEquals("страница та же - не чтение", 3400, merged(PlayerRules.viewed(mon.copy(openedAt = 3000), mon.view, 3100)).position)
+        assertEquals("старая запись без времени места", 3400, merged(mon.copy(openedAt = 3000, readAt = 0)).position)
+    }
+
+    /** Предел закладок один: сколько можно поставить, столько и дойдет до другого телефона. Тысяча первая не ставится и первую не вытесняет. */
+    @Test fun bookmarkLimit() {
+        var e = book("a", 1000).copy(bookmarks = emptyList())
+        for (i in 1..1000) e = PlayerRules.marked(e, Place(i, i.toLong(), "м"))!!
+        assertNull(PlayerRules.marked(e, Place(1001, 1, "м"))); assertEquals("на том же месте - можно", 1000, PlayerRules.marked(e, Place(5, 7, "м"))!!.bookmarks.size)
+        assertEquals(e.bookmarks, books(e).single().bookmarks)
+        val s = store(); s.put(e); s.merge(books(book("a", 900).copy(bookmarks = listOf(Place(5000, 1, "м")))))
+        assertEquals("и слияние здешних не вытесняет", e.bookmarks, s.all().single().bookmarks)
+    }
+
     /** Пачка - выбор файлов на своем телефоне: в файл не идет, из чужого не берется, здешнюю не портит. */
     @Test fun queueStaysHere() {
         val there = book("a", 2000, 700).copy(queue = "9", order = 5)

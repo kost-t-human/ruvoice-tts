@@ -164,8 +164,8 @@ object PlayerRules {
     }
 
     /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
-     * книги). [now] в pausedAt: иначе слияние с другим телефоном сочло бы книгу неначатой и вернуло старое место. */
-    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, finishedAt = 0, marks = emptyList(), slept = null,
+     * книги). [now] в readAt: иначе слияние с другим телефоном вернуло бы старое место. */
+    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = now, finishedAt = 0, marks = emptyList(), slept = null,
         stoppedByTimer = false, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
 
     // --- несколько файлов подряд ---

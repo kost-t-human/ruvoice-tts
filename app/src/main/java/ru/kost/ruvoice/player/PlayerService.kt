@@ -378,7 +378,7 @@ class PlayerService : MediaLibraryService() {
             val to = from.coerceIn(0, b.doc.length - 1)
             if (pausedAt > 0) jumping(to)   // книгу уже читали: место, где остановились, не теряется
             moveTo(to)
-            chosen = true; stoppedByTimer = false
+            chosen = true; stoppedByTimer = false; readAt = System.currentTimeMillis()
         }
         leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && SystemClock.elapsedRealtime() - leftAt < LEFT_TIMER_MS) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
@@ -517,7 +517,7 @@ class PlayerService : MediaLibraryService() {
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
         updateMotion()
-        pausedAt = System.currentTimeMillis()
+        pausedAt = System.currentTimeMillis(); readAt = pausedAt
         speed.jump(); speed.base?.let { prefs.charsPerMin = it }
         moveTo(at)
         hold(true)
@@ -552,7 +552,7 @@ class PlayerService : MediaLibraryService() {
         ended = false; stoppedByTimer = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         speed.jump()
-        moveTo(to)
+        moveTo(to); readAt = System.currentTimeMillis()
         write { it.copy(view = -1) }   // страница, которую читали глазами, осталась у прежнего места
         save()
     }
@@ -1155,8 +1155,9 @@ class PlayerService : MediaLibraryService() {
         val now = System.currentTimeMillis()
         val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val on = playing
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
-        val paused = if (on) now else pausedAt
-        val job = write { it.copy(position = at, pausedAt = paused, marks = marks, slept = slept, stoppedByTimer = byTimer, playing = on) }
+        val paused = if (on) now else pausedAt; val read = if (on) now else readAt
+        // более позднее время в записи - от страницы, которую листали глазами
+        val job = write { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, playing = on) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 
@@ -1177,9 +1178,9 @@ class PlayerService : MediaLibraryService() {
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
         const val MARK = "ru.kost.ruvoice.MARK"         // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
         const val ARG = "value"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE)
         private const val CHAPTER_END = -1
@@ -1244,7 +1245,6 @@ class PlayerService : MediaLibraryService() {
         /** Файл открытой книги обновился, место перенесено, и об этом еще не сказано: true один раз. Главный поток. */
         fun tellUpdated(): Boolean = self?.book?.run { updated.also { updated = false } } ?: false
 
-        fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
         /** Список книг не записывается: почему, строкой; [told] - уже сказано. */
         private class Unsaved(val text: Int) { var told = false }
         /** null - записывается. */
@@ -1259,6 +1259,7 @@ class PlayerService : MediaLibraryService() {
         /** Место и закладки не сохраняются, и об этом еще не сказано: почему. До первой удачной записи - один раз. Главный поток. */
         fun tellUnsaved(): Int? = unsaved?.takeIf { !it.told }?.run { told = true; text }
 
+        fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
 
         /** Убрать книгу из списка вместе с ее копией; открытая закрывается. */
         fun remove(ctx: Context, uri: Uri) = onMain {
@@ -1405,7 +1406,7 @@ class PlayerService : MediaLibraryService() {
         fun asleepFrom(): Int? = self?.run { val l = loop; val a = slept?.first; if (l == null || a == null) null else backFrom(l, a, prefs.asleepBack) }
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
-        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.write { it.copy(view = offset) } }
+        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = System.currentTimeMillis(); write { PlayerRules.viewed(it, offset, at) } } }
 
         fun watch(w: Watcher): () -> Unit {
             // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее

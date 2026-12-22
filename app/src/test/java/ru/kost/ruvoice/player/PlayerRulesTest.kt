@@ -225,9 +225,9 @@ class PlayerRulesTest {
     /** "Начать сначала": место в начале, прежнее осталось в недавних, закладки, правки и темп целы. */
     @Test fun restartForgetsPlaceOnly() {
         val mark = Place(9, 90, "Он встал")
-        val e = book("a", 700).copy(finishedAt = 5, view = 710, marks = listOf(AwakeMark(5, 1)), slept = 10..20, stoppedByTimer = true, sessionStart = mark, bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark))
+        val e = book("a", 700).copy(finishedAt = 5, readAt = 6, view = 710, marks = listOf(AwakeMark(5, 1)), slept = 10..20, stoppedByTimer = true, sessionStart = mark, bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark))
         val r = PlayerRules.restart(e, 1000)
-        assertEquals(book("a", 0).copy(bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark, Place(700, 1000, "")), pausedAt = 1000), r)
+        assertEquals(book("a", 0).copy(bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark, Place(700, 1000, "")), pausedAt = 1000, readAt = 1000), r)
         assertEquals("нового места в недавних не появилось", listOf(mark), PlayerRules.restart(e.copy(position = 0), 1000).places)
         assertEquals("позже чужого места", 1000L, PlayerRules.readAt(r))
     }
