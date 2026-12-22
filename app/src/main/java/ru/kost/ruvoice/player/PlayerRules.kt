@@ -95,13 +95,15 @@ object PlayerRules {
 
     /** Открыли файл [uri] с содержимым [content] (хеш) и разобрали в [doc]; [file] - имя файла, [untitled] - название безымянной.
      * Книга узнается по содержимому, под каким бы uri ни лежала. Незнакомое содержимое по знакомому uri - новая версия той же
-     * книги, если название и автор прежние; иначе другая книга, а прежняя ждет своего файла ([shelve]). */
+     * книги, если название и автор прежние, а у файла без своего названия - если в тексте нашлись слова хоть одного места
+     * (главу дописали в "1.txt"); иначе другая книга, а прежняя ждет своего файла ([shelve]). */
     fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long): Opening {
         val known = known(all, uri, content, now)
         val here = all.firstOrNull { it.uri == uri && it.content != content }
         // название из имени файла о книге не говорит: "1.txt" бывает у любой
         val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        val same = known == null && here != null && named && plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
+        val same = known == null && here != null && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
+            else anchors(here, doc).keys.any { p -> p.words.count { it.isLetter() } >= OWN_WORDS }
         val title = doc.title.ifBlank { untitled }
         val old = if (same) here else known
         val e = (if (old == null) rebase(BookEntry(uri, title, doc.author, 0, now, emptyList(), null, false, emptyList(), content = content), doc)
@@ -111,6 +113,8 @@ object PlayerRules {
         return Opening(if (here == null || same) rest else shelve(rest, here, now), e,
             all.filter { it.content == content && it.uri != uri }.map { it.uri }, same && !blank(here!!))
     }
+    /** Столько букв подряд в чужой книге не совпадут: "Глава первая" есть у многих. */
+    private const val OWN_WORDS = 20
     private fun plain(s: String) = s.lowercase().replace('ё', 'е').filterNot { it.isWhitespace() }
     /** Записи о книге с содержимым [content] одной; первой - та, что под [uri]. */
     private fun known(all: List<BookEntry>, uri: String, content: String, now: Long): BookEntry? =
@@ -253,27 +257,32 @@ object PlayerRules {
         return if (here.parser == there.parser || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 
-    /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Опора - место (недавнее, закладка,
-     * начало чтения), чьи слова поблизости стоят ровно один раз: короткая фраза из диалога увела бы не туда. Все прочее
+    /** Опоры записи в тексте [doc] и где они теперь: места (недавнее, закладка, начало чтения), чьи слова поблизости стоят ровно
+     * один раз. Короткая фраза из диалога увела бы не туда. */
+    private fun anchors(e: BookEntry, doc: BookDoc): Map<Place, Int> {
+        val paras = doc.chapters.flatMap { it.paras }
+        // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
+        val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
+        // ponytail: каждое место ищется по всей книге: мест десятки, а нужно это, только когда сменился файл или разбор
+        return (e.places + e.bookmarks + listOfNotNull(e.sessionStart)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
+            paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
+                .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
+        }.toMap()
+    }
+
+    /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Все, что не опора ([anchors]),
      * сдвигается вместе с ближайшей опорой; нет ни одной - остается как было. [other] - сменился и сам файл, это новая версия
      * книги: без опор место остается на той же доле, а отметка "дочитана" гаснет, если книгу дописали. */
     fun rebase(e: BookEntry, doc: BookDoc, other: Boolean = false): BookEntry {
         if (e.parser == BookParser.VERSION && !other) return e
-        val paras = doc.chapters.flatMap { it.paras }
-        // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
-        val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
-        // ponytail: каждое место ищется по всей книге: мест десятки, а разбор меняется только с обновлением
-        val found = (e.places + e.bookmarks + listOfNotNull(e.sessionStart)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
-            paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
-                .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
-        }.toMap()
+        val found = anchors(e, doc)
         val now = e.copy(parser = BookParser.VERSION, edits = e.edits.map { if (it.word.isEmpty()) it.copy(word = ParaEdit.UNKNOWN) else it })
             .let { if (other) it.copy(pages = 0, pagesFor = 0) else it }
         if (found.isEmpty() && (!other || e.length <= 0)) return now
         fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }?.let { it.value - it.key.offset } ?: ((o.toLong() * doc.length / e.length).toInt() - o)
         fun by(o: Int) = if (o <= 0) o else (o + shift(o)).coerceIn(0, maxOf(0, doc.length - 1))
         fun at(p: Place) = p.copy(offset = found[p] ?: by(p.offset))
-        val starts = paras.associateBy { it.start }
+        val starts = doc.chapters.flatMap { it.paras }.associateBy { it.start }
         // правка идет за своим абзацем, если ее слово стоит в нем на том же месте; иначе остается и молчит
         fun edit(x: ParaEdit) = found.entries.sortedBy { abs(it.key.offset - x.paraStart) }.map { x.paraStart + it.value - it.key.offset }.distinct()
             .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x

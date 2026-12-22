@@ -154,10 +154,26 @@ class PlayerRulesTest {
         val back = open(o.all, "u", d, "h1", 2000)
         assertEquals(a.copy(openedAt = 2000, playing = false, readAt = back.entry.readAt), back.entry); assertEquals("пустую Грозу хранить незачем", 1, back.all.size)
         assertEquals("и под другим именем", a.position, open(o.all, "u9", d, "h1").entry.position)
-        // название взято из имени файла: о книге оно не говорит
+        // название взято из имени файла: о книге оно не говорит, а слова у мест тут коротки
         val t = doc(story, title = "1", author = ""); val txt = read("u", t, "h1")
         assertFalse(open(listOf(txt), "u", t, "h2", file = "1.txt").updated); assertTrue(open(listOf(txt), "u", t, "h2", file = "book.epub").updated)
         assertEquals("без названия - тоже", 0, open(listOf(read("u", doc(story, title = ""), "h1")), "u", doc(story, title = ""), "h2").entry.position)
+    }
+
+    /** "1.txt" без автора: дописанный узнается по словам места, другая книга и общая короткая фраза ("Глава первая") - нет. */
+    @Test fun namelessKnownByText() {
+        fun txt(vararg p: List<String>) = doc(listOf("Глава первая"), *p, title = "1", author = "")
+        val d = txt(story); val short = read("u", d, "h1").copy(places = listOf(d.place("Глава первая"))); val a = short.copy(sessionStart = d.place("Хозяйка зажгла лампу на кухне."))
+        fun open(a: BookEntry, n: BookDoc) = open(listOf(a), "u", n, "h2", file = "1.txt")
+        val more = List(12) { "Глава новая, строка $it про дорогу и дождь." }
+        val o = open(a, txt(story, more))
+        assertTrue(o.updated); assertEquals(a.position to a.bookmarks, o.entry.run { position to bookmarks }); assertEquals(listOf("h2"), o.all.map { it.content })
+        val n = txt(more, story)
+        assertEquals("главу вставили раньше", n.at("Хозяйка"), open(a, n).entry.position)
+        for ((why, e, new) in listOf(Triple("другая книга", a, txt(more)), Triple("нашлась только короткая", short, txt(story, more)), Triple("опор нет", a.copy(sessionStart = null, places = emptyList(), bookmarks = emptyList()), txt(story, more)))) {
+            val x = open(e, new)
+            assertFalse(why, x.updated); assertEquals(why, 0, x.entry.position); assertEquals(why, setOf("u" to "h2", PlayerRules.LOST + "h1" to "h1"), x.all.map { it.uri to it.content }.toSet())
+        }
     }
 
     /** Книгу Б читали под своим адресом, и ее копия легла на место А: Б приходит со своим местом, А ждет. Двух записей одной книги нет. */
