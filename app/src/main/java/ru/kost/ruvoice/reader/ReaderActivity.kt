@@ -171,6 +171,7 @@ class ReaderActivity : AppCompatActivity() {
     private val fromPage: TextView by lazy { findViewById(R.id.fromPage) }
     private val back: TextView by lazy { findViewById(R.id.back) }
     private val forward: TextView by lazy { findViewById(R.id.forward) }
+    private val panel: View by lazy { findViewById(R.id.panel) }
     private val pill: MaterialButton by lazy { findViewById(R.id.pill) }
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
 
@@ -440,6 +441,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onLongPress = ::pressed
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onEdgeSwipe = ::brighten
+        pv.onMiddleSwipe = ::hidePanel
+        bottom()
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         bright()
         requestedOrientation = when (prefs.orientation) {
@@ -556,7 +559,7 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null
             controls()
-            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { setAnchorView(R.id.panel).setTextMaxLines(8).patient() }
+            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { low().setTextMaxLines(8).patient() }
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
@@ -574,7 +577,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
         land(); pill()
-        if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }
+        if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
@@ -749,7 +752,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Вместо страницы заставка: книга открывается или не открылась. */
     private var hidden = false
     /** Смену состояния кнопки под фокусом чтец говорит сам, с другого места скажет объявление. */
-    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) play.announceForAccessibility(getString(R.string.reader_preparing)) }
+    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) tell(getString(R.string.reader_preparing)) }
 
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = controls()
@@ -854,6 +857,35 @@ class ReaderActivity : AppCompatActivity() {
     /** К месту голоса, без звука. */
     private fun toVoice() { follow(land = true); show(ReaderRules.place(now), byVoice = now.playing); land(); pill() }
 
+    /** Спрятанные кнопки после сна возвращаются, пока есть выбор, откуда читать; [declined] - здесь их спрятали снова. */
+    private fun bottom() {
+        val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
+        if (show == (panel.visibility == View.VISIBLE)) return
+        val focused = listOf(play, back, toVoice, asleep, forward, fromPage).any { it.isAccessibilityFocused }
+        panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
+        if (!show && focused) focusPlay()
+    }
+    private var declined: IntRange? = null
+
+    /** Спрятать или вернуть кнопки внизу: жест по странице, пункт меню. */
+    private fun hidePanel(hide: Boolean) {
+        if (hide == prefs.panelHidden && hide == (panel.visibility == View.GONE)) return
+        prefs.panelHidden = hide; declined = if (hide) now.slept else null
+        bottom()
+        panelBar?.dismiss(); panelBar = null
+        if (!hide || prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
+        prefs.panelTold = true
+        panelBar = snack(findViewById(R.id.root), getString(R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
+    }
+    private var panelBar: Snackbar? = null
+
+    /** Плашка над кнопками, а без них - у низа страницы, над тем, что лежит поверх нее. */
+    private fun Snackbar.low() = setAnchorView(if (panel.visibility == View.VISIBLE) panel else findViewById(R.id.over))
+    /** Фокус чтеца - на "Читать"; кнопок нет - на меню, откуда их возвращают. */
+    private fun focusPlay() { (if (panel.visibility == View.VISIBLE) play else findViewById(R.id.menu)).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+    /** Сказать чтецу. Не от кнопки внизу: спрятанную он может не услышать. */
+    private fun tell(text: String) = findViewById<View>(R.id.root).announceForAccessibility(text)
+
     /** Молчащую книгу листают глазами: вместо шагов по предложениям "К месту голоса", а с этой страницы читает сама "Играть".
      * Листают во время чтения: "Читать с этой страницы" вместо шага вперед.
      * После сна на месте шага назад выбор, откуда читать: первое же чтение вернет шаг. */
@@ -862,13 +894,14 @@ class ReaderActivity : AppCompatActivity() {
         val away = silent && !kept.follow; val slept = silent && kept.follow && kept.doc != null && ReaderRules.asleep(now)
         val ahead = now.playing && !hidden && !kept.follow && pv.page?.let { !ReaderRules.onPage(it, now) } == true
         val had = asleep.visibility == View.VISIBLE
+        bottom()
         playLabel()
         val on = listOf(toVoice to away, asleep to slept, back to (!away && !slept), fromPage to ahead, forward to (!away && !ahead))
         if (on.all { (v, show) -> show == (v.visibility == View.VISIBLE) }) return
         val focused = on.any { (v, stays) -> !stays && v.isAccessibilityFocused }
         for ((v, show) in on) v.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        if (had && !slept) play.announceForAccessibility(getString(R.string.reader_asleep_gone))
-        if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        if (had && !slept) tell(getString(R.string.reader_asleep_gone))
+        if (focused) focusPlay()
     }
 
     /** Одна кнопка над панелью: возврат к чтению, когда страницу увели руками, или к месту, с которого только что прыгнули.
@@ -896,8 +929,8 @@ class ReaderActivity : AppCompatActivity() {
         }
         val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
-        if (had == R.string.reader_to_reading && kept.follow) play.announceForAccessibility(getString(R.string.reader_to_reading_gone))
-        if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        if (had == R.string.reader_to_reading && kept.follow) tell(getString(R.string.reader_to_reading_gone))
+        if (focused) focusPlay()
     }
 
     /** После сна два честных места: где человек еще трогал телефон и где чтение встало. Совпали - спрашивать не о чем. */
@@ -975,6 +1008,9 @@ class ReaderActivity : AppCompatActivity() {
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         else if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record)
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
+        val gone = panel.visibility == View.GONE
+        if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
+        item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
@@ -1049,7 +1085,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }, done = w::goOn) { undo ->
                 val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
-                bar = snack(findViewById(R.id.root), text) { setAnchorView(R.id.panel).patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
+                bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }
         w.dialog.own(); pronouncing = w
@@ -1143,7 +1179,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
         recordBar = snack(findViewById(R.id.root), text) {
-            setAnchorView(R.id.panel).setTextMaxLines(8).patient()
+            low().setTextMaxLines(8).patient()
             addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
         }
     }

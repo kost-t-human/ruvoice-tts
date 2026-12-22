@@ -770,6 +770,12 @@
     <string name="reader_forward">вперёд</string>
     <string name="reader_contents">Оглавление</string>
     <string name="reader_menu">Меню книги</string>
+    <string name="reader_panel_hide">Скрыть кнопки внизу</string>
+    <string name="reader_panel_show">Показать кнопки внизу</string>
+    <string name="reader_panel_gone">Кнопки внизу скрыты</string>
+    <string name="reader_panel_here">Кнопки внизу снова видны</string>
+    <string name="reader_panel_told">Кнопки скрыты. Чтобы вернуть, проведите по странице снизу вверх</string>
+    <string name="reader_panel_back">Вернуть</string>
     <string name="reader_books">Список книг</string>
     <string name="reader_on_screen">На экране: %s</string>
     <string name="reader_chapter_n">Глава %1$d</string>
@@ -1060,6 +1066,8 @@
     <string name="ps_volume_hint">Когда книга молчит</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
+    <string name="ps_gestures">Жесты на странице</string>
+    <string name="ps_gestures_hint">Коснуться слева или справа - листать, посередине - пауза и чтение. Долгое нажатие на слово - исправить его или читать отсюда. Вести пальцем вверх и вниз у левого или правого края - яркость. Провести посередине сверху вниз - скрыть кнопки внизу, снизу вверх - вернуть, то же есть в меню книги.</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->

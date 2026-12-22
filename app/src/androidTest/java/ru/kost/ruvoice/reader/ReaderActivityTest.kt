@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
@@ -12,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -116,6 +118,72 @@ class ReaderActivityTest : BookScreen() {
             r.brightness = 0.5f; drag(0.5f, 0.7f, 0.5f, 0.6f); assertEquals(0.5f, r.brightness)
             assertEquals(first, page); assertFalse(now.playing)
         }
+    }
+
+    private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
+    private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
+
+    /** Кнопки внизу: вниз по середине страницы скрывает, вверх возвращает, место прежнее; наискось - листание, края - яркость. */
+    @Test fun panelHidesAndComesBack() = reader { sc ->
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        seek(doc.chapters[1].start + 700); waitFor("место") { now.offset in page!!.run { startOffset until endOffset } }
+        val at = now.offset; val tall = main { pv.height }
+        fun gone() = !shown(R.id.panel)
+        fun there() = waitFor("место ушло: $page, $at") { at in page!!.run { startOffset until endOffset } && main { pv.book!!.pageAt(at) } == page }
+        val was = page!!
+        drag(0.75f, 0.4f, 0.3f, 0.5f); waitFor("листнули") { page != was }; assertFalse(gone())
+        drag(0.3f, 0.5f, 0.75f, 0.4f); waitFor("вернулись") { page == was }
+        drag(0.04f, 0.3f, 0.04f, 0.6f); assertFalse("скрыл край", gone())
+        // первый раз - с подсказкой и кнопкой
+        swipeDown(); assertTrue(gone()); assertFalse("пауза от жеста", now.playing)
+        waitFor("страница выросла") { main { pv.height } > tall }; there()
+        assertTrue(main { val r = Rect(); pv.getGlobalVisibleRect(r); r.bottom <= a.window.decorView.height - ViewCompat.getRootWindowInsets(pv)!!.getInsets(WindowInsetsCompat.Type.systemBars()).bottom })
+        tapOn(withText(R.string.reader_panel_back), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+        assertFalse(gone()); waitFor("страница прежняя") { main { pv.height } == tall }; there()
+        swipeDown(); assertTrue(gone()); there(); swipeDown(); assertTrue(gone())
+        Thread.sleep(600); onView(withText(R.string.reader_panel_told)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+        // пересозданный экран помнит; середина читает и без кнопок
+        sc.recreate(); sc.onActivity { a = it }; waitFor("страница") { page != null }
+        assertTrue(gone()); there()
+        tap(0.5f); waitFor("читает") { now.playing }; tap(0.5f); waitFor("пауза") { !now.playing }
+        swipeUp(); assertFalse(gone())
+        press(R.id.menu); tapOn(withText(R.string.reader_panel_hide), isPlatformPopup()); waitFor("скрыто из меню") { gone() }
+        waitFor("страница") { main { pv.height } > tall && now.offset in page!!.run { startOffset until endOffset } }
+        // читают глазами: к месту голоса - из меню
+        val voice = page; tap(0.95f); waitFor("листнули") { page != voice }
+        press(R.id.menu); tapOn(withText(R.string.reader_to_voice), isPlatformPopup()); waitFor("у голоса") { page == voice }
+        press(R.id.menu); tapOn(withText(R.string.reader_panel_show), isPlatformPopup()); waitFor("показано из меню") { !gone() }
+    }
+
+    /** После сна спрятанные кнопки видны, пока есть выбор, откуда читать. */
+    @Test fun hiddenPanelBackAfterSleep() {
+        PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val stop = e.length * 2 / 3
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        ReadingPrefs(ctx).run { panelHidden = true; panelTold = true }
+        reader(Uri.parse(e.uri)) {
+            waitFor("кнопка") { shown(R.id.asleep) }
+            swipeDown(); assertFalse("спрятать и здесь можно", shown(R.id.asleep))
+            swipeUp(); assertTrue(shown(R.id.asleep)); swipeDown(); assertFalse(shown(R.id.panel))
+            swipeUp(); ReadingPrefs(ctx).panelHidden = true
+            tap(0.5f); waitFor("читает, выбирать больше не из чего") { now.playing && !shown(R.id.panel) }
+        }
+    }
+
+    /** Число страниц, пока книга верстается, одно и то же, потом точное; второй раз верно сразу, хотя еще не сверстано. */
+    @Test fun pageTotalHoldsAndIsRemembered() {
+        val short = List(60) { "Он кивнул." }; val long = paras(12, 40)
+        val uri = file("t.fb2", fb2("Разная", List(16) { if (it % 3 == 0) long else short }))
+        val totals = java.util.Collections.synchronizedList(ArrayList<Pair<Int, Boolean>>())
+        fun look() { main { a.pv.book?.let { b -> b.number(0)?.let { totals += it.second to b.estimated() } } } }
+        reader(uri) { while (main { pv.book!!.estimated() }) { look(); Thread.sleep(5) }; look(); waitFor("записано") { store.all().single().pages > 0 } }
+        val exact = totals.last().first
+        assertTrue("оценка прыгала: $totals", totals.filter { it.second }.map { it.first }.distinct().size <= 1)
+        assertEquals(exact, store.all().single().pages)
+        totals.clear()
+        reader(uri) { look(); waitFor("сверстано") { look(); !main { pv.book!!.estimated() } } }
+        assertTrue("$totals", totals.any { it.second }); assertEquals(setOf(exact), totals.map { it.first }.toSet())
     }
 
     @Test fun edgeTapTurnsPageNotReading() = reader {
