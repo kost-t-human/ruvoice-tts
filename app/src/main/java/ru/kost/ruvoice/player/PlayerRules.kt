@@ -129,3 +129,13 @@ class ReadSpeed(tempo: Float) {
     val perMin: Int get() = (if (ms < 60_000) (GUESS * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
     private companion object { const val GUESS = 800 }
 }
+
+/** Вывод встал: голова трека не движется дольше [limitMs]. Отсчет от первого вопроса, пока движется - заново. */
+class Stall(private val limitMs: Long) {
+    private var head = -1L
+    private var at = 0L
+    fun stuck(head: Long, now: Long): Boolean {
+        if (head != this.head) { this.head = head; at = now }
+        return now - at > limitMs
+    }
+}
