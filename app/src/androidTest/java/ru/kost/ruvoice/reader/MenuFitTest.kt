@@ -36,6 +36,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BackPoint
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordRequest
@@ -250,8 +252,8 @@ class MenuFitTest : BookScreen() {
         PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(3)))), null, false)
         waitFor("открыта") { store.all().isNotEmpty() }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
-        // файл пропал: в меню оба пункта
-        val b = store.all().single(); store.remove(b.uri); store.put(b.copy(uri = "content://gone/1"))
+        // файл пропал, книга отмечена: в меню все пункты
+        val b = store.all().single(); store.remove(b.uri); store.put(b.copy(uri = "content://gone/1", position = 1, finishedAt = 1))
         everyLook(Intent(ctx, BooksActivity::class.java), { main { shown(R.id.more) } != null }) {
             Thread.sleep(500)   // пропажу узнают, прочитав файл
             main {
@@ -264,7 +266,25 @@ class MenuFitTest : BookScreen() {
                 if (list < 48) bad += "$look: списку осталось ${list.toInt()} dp"
             }
             finger("⋮ списка", overflow()); finger("⋮ строки", main { shown(R.id.more)!! })
-            check("меню книги в списке", 2) { shown(R.id.more)!!.performClick() }
+            check("меню книги в списке", 4) { shown(R.id.more)!!.performClick() }
         }
+    }
+
+    /** Кнопки над библиотекой: стоя видны все, лежа при самом крупном шрифте до них прокручивают шапку. */
+    @Test fun libraryMenus() {
+        val docs = Docs(ctx); docs.start(); var seen = 0
+        try {
+            docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем"))
+            main { Library.add(ctx, docs.pick("mem:Books")) {} }; waitFor("книга") { main { Library.index.books.isNotEmpty() } }
+            everyLook(Intent(ctx, BooksActivity::class.java), { main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(1)) }; a.findViewById<View>(R.id.libraryStage).isShown } }) {
+                for ((id, names) in listOf(R.id.libraryStage to R.array.library_stages, R.id.libraryBy to R.array.library_bys, R.id.librarySort to R.array.library_sorts)) {
+                    val b = main { shown(id) } as? TextView
+                    if (b == null) { if (!look.land) bad += "$look: кнопки '${a.findViewById<TextView>(id).text}' не видно"; continue }
+                    seen++; finger("${b.text}", b); main { if (cut(b)) bad += "$look: кнопка '${b.text}' обрезана" }
+                    check("меню '${b.text}'", ctx.resources.getStringArray(names).size) { b.performClick() }
+                }
+            }
+            assertTrue("$seen", seen >= 12)
+        } finally { docs.finish() }
     }
 }

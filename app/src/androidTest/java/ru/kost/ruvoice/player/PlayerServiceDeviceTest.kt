@@ -397,7 +397,7 @@ class PlayerServiceDeviceTest {
         assertEquals("правки и проспанное были от другой книги", emptyList<ParaEdit>() to null, entry().run { edits to slept })
         open(Uri.parse(now.uri), from = chapter(1))
         assertEquals("из списка с местом", chapter(1), now.offset)
-        assertEquals(2, PlayerService.store(ctx).all().size)
+        assertEquals("А ждет своего файла", listOf("Книга Б", "Другая", "Книга А"), PlayerService.store(ctx).all().map { it.title })
 
         // uri открытой книги тот же, а файл под ним сменился (так бывает у content-uri с постоянным правом)
         PlayerService.store(ctx).update(uri) { it.copy(edits = listOf(edit)) }
@@ -407,6 +407,28 @@ class PlayerServiceDeviceTest {
         waitFor("другая книга вместо открытой", 10_000) { PlayerService.doc?.title == "Книга В" && now.uri != null }
         assertEquals(0, now.offset)
         assertEquals(emptyList<ParaEdit>() to null, entry().run { edits to slept })
+        assertFalse(onMain { PlayerService.tellUpdated() })
+
+        open(file("a.fb2", "Книга А"))
+        assertEquals("прежний файл вернули, и все вернулось", chapter(1), now.offset); assertEquals(listOf(edit), entry().edits)
+    }
+
+    /** Файл открытой книги заменили новой версией, с главой в начале: место, закладка и темп остались, сказано один раз. */
+    @Test fun updatedFileKeepsPlace() {
+        open(file("a.fb2")); val uri = now.uri!!; val s = starts(3)[1]
+        onMain { controller.setPlaybackSpeed(1.5f) }
+        send(PlayerService.SEEK, s); send(PlayerService.MARK, null); playTo(s)   // начало чтения - опора места
+        onMain { controller.pause() }
+        waitFor("записано", 5000) { entry().run { !playing && sessionStart != null && bookmarks.size == 1 } }
+        val was = entry()
+        file("a.fb2", chapters = arrayOf(p("Предисловие к новому изданию.", "Автор благодарит читателей за письма."), ch1, ch2))
+        File(books, "a.fb2").copyTo(File(Uri.parse(uri).path!!), overwrite = true)
+        PlayerService.open(ctx, Uri.parse(uri), null, false)
+        waitFor("новая версия", 10_000) { now.uri != null && PlayerService.doc?.toc?.size == 3 }
+        val moved = doc.length - was.length
+        assertEquals(was.position + moved, now.offset); assertEquals(1.5f, now.tempo)
+        assertEquals(was.bookmarks.map { it.offset + moved }, entry().bookmarks.map { it.offset }); assertEquals(1, PlayerService.store(ctx).all().size)
+        assertEquals("один раз", listOf(true, false), List(2) { onMain { PlayerService.tellUpdated() } })
     }
 
     @Test fun brokenBookReportsError() {
@@ -516,6 +538,47 @@ class PlayerServiceDeviceTest {
         assertEquals("поздняя +10 таймер не заводит", 0L, now.timerLeftMs)
         open()
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
+    }
+
+    /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
+    @Test fun markWaitsForDisk() {
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        val busy = CountDownLatch(1); PlayerService.ioForTest { busy.await(30, TimeUnit.SECONDS) }
+        val mark = try {
+            ask(PlayerService.MARK, null).also { send(PlayerService.SEEK, chapter(1)); Thread.sleep(300); assertFalse("ответ раньше записи", it.isDone) }
+        } finally { busy.countDown() }
+        assertEquals(0 to s, mark.get(10, TimeUnit.SECONDS).run { resultCode to extras.getInt(PlayerService.ARG) })
+        assertEquals(listOf(s), entry().bookmarks.map { it.offset })
+    }
+
+    /** Список не записывается с самого открытия: закладке отказ с ее местом, о месте в книге сказано один раз. Диск ожил: повтор ставит
+     * туда же и заводит запись, а новый сбой - снова новость. */
+    @Test fun markRefusedThenRepeated() {
+        books.mkdirs(); val wall = File(File(books, "wall").apply { writeText("") }, "books.json")
+        PlayerService.storeFileForTest = wall
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        val no = ask(PlayerService.MARK, null).get(10, TimeUnit.SECONDS)
+        assertEquals(SessionResult.RESULT_ERROR_IO to s, no.resultCode to no.extras.getInt(PlayerService.ARG))
+        assertEquals(listOf(R.string.player_unsaved, null), List(2) { onMain { PlayerService.tellUnsaved() } })
+        PlayerService.storeFileForTest = storeFile
+        send(PlayerService.SEEK, chapter(1))
+        assertEquals(0, send(PlayerService.MARK, s))
+        assertEquals(listOf(s), entry().bookmarks.map { it.offset }); waitFor("место", 5000) { entry().position == chapter(1) }
+        PlayerService.storeFileForTest = wall; send(PlayerService.SEEK, s)
+        waitFor("снова не пишется", 5000) { onMain { PlayerService.tellUnsaved() } == R.string.player_unsaved }
+        PlayerService.storeFileForTest = storeFile
+    }
+
+    /** Открыть книгу не значит читать: время места меняют переход и чтение. */
+    @Test fun openingKeepsReadAt() {
+        open(); val uri = now.uri!!; send(PlayerService.SEEK, starts(2)[1])
+        waitFor("переход", 5000) { entry().readAt > 0 }
+        val at = entry().readAt
+        open(file("b.fb2", "Другая")); open(Uri.parse(uri)); open(file("b.fb2", "Другая"))
+        fun a() = PlayerService.store(ctx).get(uri)!!
+        assertEquals(at, a().readAt); assertTrue(a().openedAt > at)
+        open(Uri.parse(uri)); playTo()
+        waitFor("чтение", 5000) { a().readAt > at }
     }
 
     /** Место последнего запуска: до отмотки, и не переписывается возвратом фокуса и паузой короче минуты. */
@@ -665,9 +728,11 @@ class PlayerServiceDeviceTest {
         playTo()
         waitFor("конец книги") { !now.playing }
         assertEquals(Player.STATE_ENDED, onMain { controller.playbackState })
+        assertTrue("отмечена дочитанной", PlayerService.store(ctx).all().single().finishedAt > 0)
         val n = states.size
         onMain { controller.play() }
         waitFor("снова") { states.size > n && now.wordEnd > now.offset }
+        assertEquals("читают заново", 0L, PlayerService.store(ctx).all().single().finishedAt)
         assertEquals("с начала", 0, states.drop(n).first { it.wordEnd > it.offset }.chapter)
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
     }

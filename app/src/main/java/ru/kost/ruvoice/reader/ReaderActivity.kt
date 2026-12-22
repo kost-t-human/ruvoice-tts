@@ -55,6 +55,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -512,15 +513,22 @@ class ReaderActivity : AppCompatActivity() {
     private fun playsPage() = !kept.waits && ReaderRules.playsPage(pv.page, now, kept.follow)
 
     /** Закладка: пока книгу читают глазами - на видимой странице, иначе у голоса. Место называет ответ плеера. */
-    private fun mark() {
-        val at = if (now.playing || pv.page?.let { ReaderRules.partly(it, now.copy(asleep = false)) } != false) null else pageStart()
+    private fun mark() = mark(if (now.playing || pv.page?.let { ReaderRules.partly(it, now.copy(asleep = false)) } != false) null else pageStart())
+    private fun mark(at: Int?) {
         sameBook { c ->
             val done = c.sendCustomCommand(SessionCommand(PlayerService.MARK, Bundle.EMPTY), Bundle().apply { at?.let { putInt(PlayerService.ARG, it) } })
             val doc = kept.doc
             done.addListener({
-                val to = runCatching { done.get() }.getOrNull()?.extras?.takeIf { it.containsKey(PlayerService.ARG) }?.getInt(PlayerService.ARG)
-                if (to != null && doc != null && doc === kept.doc && !isDestroyed)
-                    Toast.makeText(this, getString(R.string.reader_marked, placeText(to), ReaderRules.firstWords(doc, to)), Toast.LENGTH_LONG).show()
+                val r = runCatching { done.get() }.getOrNull()
+                val to = r?.extras?.takeIf { it.containsKey(PlayerService.ARG) }?.getInt(PlayerService.ARG)
+                if (to == null || doc == null || doc !== kept.doc || isDestroyed) return@addListener
+                when (r.resultCode) {
+                    SessionResult.RESULT_SUCCESS -> Toast.makeText(this, getString(R.string.reader_marked, placeText(to), ReaderRules.firstWords(doc, to)), Toast.LENGTH_LONG).show()
+                    SessionResult.RESULT_ERROR_BAD_VALUE -> bar = snack(findViewById(R.id.root), getString(R.string.reader_mark_many)) { low().setTextMaxLines(8).patient() }
+                    else -> bar = snack(findViewById(R.id.root), getString(if (r.extras.getBoolean(PlayerService.FULL)) R.string.reader_mark_full else R.string.reader_mark_failed)) {
+                        low().setTextMaxLines(8).patient().setAction(R.string.reader_retry) { mark(to) }
+                    }
+                }
             }, ContextCompat.getMainExecutor(this))
         }
     }
@@ -577,8 +585,10 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
             controls()
-            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { low().setTextMaxLines(8).patient() }
+            val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
+            if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
         }
+        PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
             disk({ PlayerService.store(this).get(s.uri) }) { e ->
@@ -1097,6 +1107,7 @@ class ReaderActivity : AppCompatActivity() {
                 disk(work, { sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
             write({
                 val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
+                if (edit.isNotEmpty() && store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия: правке некуда лечь
                 val line = if (edit.isEmpty()) p.line(say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
                 var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка

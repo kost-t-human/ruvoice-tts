@@ -25,9 +25,9 @@ import java.security.MessageDigest
 
 /** Открытая книга: [uri] - постоянный (его и хранить), [content] - хеш файла (по нему видно, что по тому же uri уже
  * другая книга), [images] - картинки, null у книги без них. [damaged] - файл испорчен, прочлось не все; про книгу из кэша
- * уже говорили. */
+ * уже говорили. [name] - имя файла. [updated] - файл сменился на новую версию той же книги, и об этом еще не сказано. */
 class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images: BookImageSource?, private val tmp: File?,
-                 var damaged: Boolean = false) : Closeable {
+                 var damaged: Boolean = false, val name: String = "", var updated: Boolean = false) : Closeable {
     override fun close() { images?.close(); tmp?.delete() }
 }
 
@@ -48,7 +48,7 @@ object BookFiles {
         if (own == null && stays && title != null) {
             val content = content(ctx, source)
             BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))?.takeIf { it.images.isEmpty() }
-                ?.let { return LoadedBook(source, content, it, null, null) }
+                ?.let { return LoadedBook(source, content, it, null, null, name = name) }
         }
         val snap = own ?: File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
@@ -68,7 +68,7 @@ object BookFiles {
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn))
+            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name)
         } catch (e: Throwable) {
             if (own == null) snap.delete()
             // отменили - ее же могут открыть снова, а отданное право второй раз не берется

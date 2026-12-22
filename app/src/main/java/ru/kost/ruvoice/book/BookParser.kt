@@ -270,8 +270,19 @@ object BookParser {
         return pages(htmls, tocs(files, items, dirOf(opfName), navs), title, author, dc(opf, "language").substringBefore('-'), pics, isWord)
     }
     private fun dc(opf: String, n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
-    /** Название и автор из opf, пусто - нет. */
-    internal fun epubNames(opf: String): Pair<String, String> = dc(opf, "title") to dc(opf, "creator")
+    /** Название, автор и серия из opf, пусто - нет. */
+    internal fun epubNames(opf: String): BookHead.Head {
+        val metas = opfMetaRe.findAll(opf).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        fun named(n: String) = metas.firstOrNull { Book.attr(it.first, "name") == n }?.let { Book.attr(it.first, "content") }
+        fun head(series: String, number: String?) = BookHead.Head(dc(opf, "title"), dc(opf, "creator"), series, seriesNumber(number))
+        seriesName(named("calibre:series")).let { if (it.isNotEmpty()) return head(it, named("calibre:series_index")) }
+        // epub 3: набор ("Все романы") книга называет так же, как серию, их различает collection-type
+        fun about(m: Pair<String, String>, p: String) = Book.attr(m.first, "id")?.let { id -> metas.firstOrNull { Book.attr(it.first, "refines") == "#$id" && Book.attr(it.first, "property") == p }?.second?.trim() }
+        val all = metas.filter { Book.attr(it.first, "property") == "belongs-to-collection" && it.second.isNotBlank() }
+        val c = all.firstOrNull { about(it, "collection-type") == "series" } ?: all.firstOrNull() ?: return head("", null)
+        return head(seriesName(c.second), about(c, "group-position"))
+    }
+    private val opfMetaRe = Regex("<(?:\\w+:)?meta\\b([^<>]*)>([^<]*)")
 
     /** Книга чужого формата ([HtmlConverter]), [image] - байты картинки по ключу. */
     internal fun html(b: HtmlBook, image: (String, Int) -> ByteArray?, isWord: (String) -> Boolean): BookDoc {
@@ -647,8 +658,18 @@ object BookParser {
     private fun noPrefix(xml: String) = prefixRe.find(xml.take(2000))?.groupValues?.get(1)?.let { p -> xml.replace("<$p:", "<").replace("</$p:", "</") } ?: xml
     private fun infoNames(info: String) = (tag(info, "book-title")?.let(::plain) ?: "") to
         (tag(info, "author")?.let { a -> listOf("first-name", "middle-name", "last-name").mapNotNull { tag(a, it)?.let(::plain) }.filter { it.isNotEmpty() }.joinToString(" ") } ?: "")
-    /** Название и автор fb2, хватает его начала до конца description. */
-    internal fun fb2Names(xml: String): Pair<String, String> = infoNames(tag(noPrefix(xml), "title-info") ?: "")
+    /** Название, автор и серия fb2, хватает его начала до конца description. */
+    internal fun fb2Names(xml: String): BookHead.Head {
+        val info = tag(noPrefix(xml), "title-info") ?: ""; val (title, author) = infoNames(info)
+        // серий бывает несколько: берется первая. Издательская лежит в publish-info
+        val seq = seqRe.findAll(info).map { it.value }.firstOrNull { seriesName(Book.attr(it, "name")).isNotEmpty() }
+        return BookHead.Head(title, author, seriesName(seq?.let { Book.attr(it, "name") }), seriesNumber(seq?.let { Book.attr(it, "number") }))
+    }
+    private val seqRe = Regex("<sequence\\b[^<>]*>")
+    private fun seriesName(s: String?) = s?.let(::plain)?.replace(spacesRe, " ").orEmpty()
+    private val seriesNumberRe = Regex("[0-9]{1,9}([.,][0-9]{1,9})?")
+    /** "12", "2.0", "2,5"; не число - null. */
+    private fun seriesNumber(s: String?): Double? = s?.trim()?.takeIf(seriesNumberRe::matches)?.replace(',', '.')?.toDouble()
     private fun binKey(href: String) = "#" + entities(href).removePrefix("#")
 
     private val b64 = IntArray(128) { -1 }.also { t -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".forEachIndexed { i, c -> t[c.code] = i } }

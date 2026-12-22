@@ -695,11 +695,22 @@
     <string name="books_pick_again">Pick the file again</string>
     <string name="books_remove">Remove from the list</string>
     <string name="books_remove_ask">Remove \"%s\" from the list?</string>
-    <string name="books_remove_text">The reading place will be forgotten. The book file itself stays on the phone.</string>
+    <string name="books_remove_text">The book file stays on the phone.</string>
+    <string name="books_lose">This will be lost: %1$s.</string>
+    <string name="books_lose_place">your reading place</string>
+    <string name="books_lose_text">the text itself</string>
+    <plurals name="books_lose_marks">
+        <item quantity="one">%1$d bookmark</item>
+        <item quantity="other">%1$d bookmarks</item>
+    </plurals>
+    <plurals name="books_lose_edits">
+        <item quantity="one">%1$d pronunciation edit</item>
+        <item quantity="other">%1$d pronunciation edits</item>
+    </plurals>
+    <string name="list_comma">", "</string>
     <string name="books_paste">Paste text</string>
     <string name="books_no_text">There is no text in the clipboard</string>
     <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
-    <string name="books_remove_own">The reading place will be forgotten and the text itself will be deleted from the phone.</string>
     <string name="listen_here">Listen in RuVoice</string>
     <string name="own_text_title">Text from %s</string>
     <string name="books_more">Actions for \"%s\"</string>
@@ -707,6 +718,13 @@
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_percent_left">%1$d%%, %2$s left</string>
+    <string name="books_mark">Mark as finished</string>
+    <string name="books_unmark">Remove the \"finished\" mark</string>
+    <string name="books_restart">Start over</string>
+    <string name="books_marked">Marked as finished</string>
+    <string name="books_unmarked">Mark removed</string>
+    <string name="books_restarted">The book will start from the beginning. The old place is in the recent ones</string>
     <string name="books_save">Save places and bookmarks to a file</string>
     <string name="books_save_ask">The file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves are not in it.</string>
     <string name="books_saved">Places and bookmarks saved</string>
@@ -750,6 +768,33 @@
     <string name="library_up">Back, leave the folder \"%s\"</string>
     <string name="library_folder">Folder</string>
     <string name="library_open_folder">open the folder</string>
+    <string name="library_series">Series</string>
+    <string name="library_author">Author</string>
+    <string name="library_up_stack">Back, leave \"%s\"</string>
+    <string name="library_open_stack">show the books</string>
+    <string name="library_in_series">%1$s, book %2$s</string>
+    <!-- Кнопки над библиотекой: отбор, вид и порядок. Чтец слышит, что выбирают и что выбрано сейчас -->
+    <string name="library_show">Show: %s</string>
+    <string name="library_by">Group: %s</string>
+    <string name="library_sort">Order: %s</string>
+    <string name="library_choose">choose</string>
+    <string name="library_shown">%1$s: %2$s</string>
+    <string-array name="library_stages">
+        <item>All</item>
+        <item>New</item>
+        <item>Started</item>
+        <item>Finished</item>
+    </string-array>
+    <string-array name="library_bys">
+        <item>Folders</item>
+        <item>Series</item>
+        <item>Authors</item>
+    </string-array>
+    <string-array name="library_sorts">
+        <item>By title</item>
+        <item>By author</item>
+        <item>Recently added</item>
+    </string-array>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
     <string name="now_open">open the book</string>
@@ -839,6 +884,11 @@
     <string name="reader_back_page">Back to p. %1$d</string>
     <string name="reader_back_place">Back to: %s</string>
     <string name="reader_marked">Bookmark. %1$s: %2$s</string>
+    <string name="reader_mark_failed">Bookmark not saved</string>
+    <string name="reader_mark_full">Bookmark not saved: the phone storage is full</string>
+    <string name="reader_mark_many">Too many bookmarks, the new one was not added</string>
+    <string name="player_unsaved">Your place in the book is not being saved</string>
+    <string name="player_unsaved_full">The phone storage is full, your place in the book is not being saved</string>
     <string name="reader_tab_chapters">Chapters</string>
     <string name="reader_tab_marks">Bookmarks</string>
     <string name="reader_tab_places">Recent</string>
@@ -1131,5 +1181,6 @@
     <string name="book_err_many">Several books in the archive</string>
     <string name="book_skipped">Cannot be read: %1$d</string>
     <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
+    <string name="book_updated">The book file was updated. Your place and bookmarks are kept</string>
     <string name="record_channel">Book recording</string>
 </resources>

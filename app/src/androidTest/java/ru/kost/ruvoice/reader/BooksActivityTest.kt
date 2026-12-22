@@ -46,7 +46,7 @@ class BooksActivityTest : BookScreen() {
 
     @Test fun listShowsRecentAndRemoves() {
         val a = opened("a.fb2", "Старый мост"); val b = opened("b.fb2", "Туман над рекой")
-        store.update(a.uri) { it.copy(position = it.length / 2, openedAt = 1000) }
+        store.update(a.uri) { it.copy(position = it.length / 2, openedAt = 1000, bookmarks = List(8) { i -> Place(i, 1, "м") }) }
         ActivityScenario.launch(BooksActivity::class.java).use { sc ->
             waitFor("две строки") { rows(sc).size == 2 }
             assertEquals(listOf("Туман над рекой", "Старый мост"), rows(sc).map { it.first })
@@ -54,10 +54,28 @@ class BooksActivityTest : BookScreen() {
             // обычный путь к действиям строки, не жест: кнопка "⋮"
             onView(withContentDescription(ctx.getString(R.string.books_more, "Старый мост"))).perform(click())
             onView(withText(R.string.books_remove)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).perform(click())
+            val lost = listOf(ctx.getString(R.string.books_lose_place), ctx.resources.getQuantityString(R.plurals.books_lose_marks, 8, 8)).joinToString(ctx.getString(R.string.list_comma))
+            onView(withText("${ctx.getString(R.string.books_lose, lost)} ${ctx.getString(R.string.books_remove_text)}")).inRoot(isDialog()).check(matches(isDisplayed()))   // правок нет - о них ни слова
             onView(withText(R.string.books_remove)).inRoot(isDialog()).perform(click())
             waitFor("убрана") { store.all().map { it.title } == listOf("Туман над рекой") && rows(sc).size == 1 }
             assertFalse("копия удалена", File(Uri.parse(a.uri).path!!).exists())
             assertTrue(File(Uri.parse(b.uri).path!!).exists())
+        }
+    }
+
+    /** Книга открыта в плеере: отметка его не трогает, "Начать сначала" закрывает, и старое место он поверх не запишет. */
+    @Test fun openBookMarkedAndRestarted() {
+        val b = opened("a.fb2", "Старый мост"); PlayerService.open(ctx, Uri.parse(b.uri), 200, false)
+        waitFor("место записано") { now.uri == b.uri && store.get(b.uri)!!.position > 0 }
+        val at = store.get(b.uri)!!.position
+        ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+            waitFor("строка") { rows(sc).size == 1 }
+            fun choose(item: Int) { onView(withContentDescription(ctx.getString(R.string.books_more, "Старый мост"))).perform(click()); tapOn(withText(item), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()) }
+            choose(R.string.books_mark); waitFor("дочитана") { rows(sc)[0].second.startsWith(ctx.getString(R.string.books_finished)) }
+            assertEquals("книга не закрыта", b.uri, now.uri); assertEquals(at, store.get(b.uri)!!.position)
+            choose(R.string.books_restart); waitFor("сначала") { store.get(b.uri)!!.position == 0 && now.uri == null }
+            Thread.sleep(500)
+            store.get(b.uri)!!.run { assertEquals(0, position); assertEquals(0L, finishedAt); assertTrue(places.any { it.offset == at }) }
         }
     }
 

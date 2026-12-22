@@ -74,6 +74,21 @@ class BookStoreTest {
         assertEquals("запись без поля", 0L, s.get("content://a")!!.pausedAt)
     }
 
+    @Test fun finishedAtKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(finishedAt = 777L))
+        assertEquals(777L, s.get("content://a")!!.finishedAt)
+        f.writeText(f.readText().replace(Regex(",?\"finishedAt\":777"), ""))
+        assertEquals("запись без поля", 0L, s.get("content://a")!!.finishedAt)
+    }
+
+    /** Книгу отметили дочитанной, не открывая: продолжать ее кнопка гарнитуры не должна. */
+    @Test fun markedNotLast() {
+        val s = BookStore(tmp.newFile("books.json"))
+        s.put(entry("content://a", 0).copy(position = 0, finishedAt = 9)); assertNull(s.last())
+        s.put(entry("content://b", 5)); assertEquals("content://b", s.last()!!.uri)
+    }
+
     @Test fun viewKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         s.put(entry("content://a", 1).copy(view = 500))
@@ -141,5 +156,24 @@ class BookStoreTest {
         assertEquals(50, s.get("content://a")!!.edits.size)
         s.update("content://нет") { it.copy(position = 5) }
         assertEquals("убранная из списка книга не возвращается", 1, s.all().size)
+    }
+
+    /** Файл не переименовался: ошибка наружу, а повтор ставит закладку туда же. */
+    @Test fun bookmarkAfterFailedWrite() {
+        val f = File(tmp.root, "books.json"); val s = BookStore(f); val e = entry("content://a", 1); val p = Place(40, 9, "Дождь")
+        assertTrue(File(f, "x").mkdirs())
+        try { s.update(e) { PlayerRules.marked(it, p)!! }; fail() } catch (x: java.io.IOException) { }
+        assertEquals("времянок не осталось", 0, tmp.root.listFiles()!!.count { it.name.endsWith(".tmp") })
+        f.deleteRecursively()
+        s.update(e) { PlayerRules.marked(it, p)!! }
+        assertEquals("записи о книге не было - появилась", listOf(e.copy(bookmarks = e.bookmarks + p)), s.all())
+    }
+
+    @Test fun readAtKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        val e = entry("content://a", 1).copy(readAt = 77, content = "h"); s.put(e)
+        assertEquals(e, s.get("content://a"))
+        val o = org.json.JSONArray(f.readText()).getJSONObject(0); assertNotNull(o.remove("readAt")); f.writeText("[$o]")
+        assertEquals(e.copy(readAt = 0), s.get("content://a"))
     }
 }

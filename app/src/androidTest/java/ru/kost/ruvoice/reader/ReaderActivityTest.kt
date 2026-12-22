@@ -811,6 +811,22 @@ class ReaderActivityTest : BookScreen() {
         assertEquals("место голоса сдвинулось", 0, now.offset)
     }
 
+    /** Закладка не записалась: сказано, и "Повторить" ставит ее туда же, хотя страницу уже перелистнули. */
+    @Test fun failedMarkOffersRepeat() = reader {
+        repeat(2) { tap(0.95f) }
+        val p = page!!; val good = PlayerService.storeFileForTest
+        PlayerService.storeFileForTest = java.io.File(java.io.File(ctx.cacheDir, "test-books/a.fb2"), "books.json")   // папка тут - файл
+        try {
+            press(R.id.menu); tapOn(withText(R.string.player_mark), isPlatformPopup())
+            fun told() = runCatching { onView(withText(R.string.reader_mark_failed)).check(matches(isDisplayed())) }.isSuccess
+            waitFor("сказано", 5000) { told() }
+        } finally { PlayerService.storeFileForTest = good }
+        tap(0.95f)
+        onView(withId(com.google.android.material.R.id.snackbar_action)).perform(androidx.test.espresso.action.ViewActions.click())
+        waitFor("закладка") { store.all().single().bookmarks.isNotEmpty() }
+        assertTrue(store.all().single().bookmarks.single().offset in p.startOffset until p.endOffset)
+    }
+
     /** Звук не дали: причина видна, листание ее убирает, новая попытка показывает снова. */
     @Test fun refusalShownUntilPageTurned() = reader {
         PlayerService.testFocus = { false }

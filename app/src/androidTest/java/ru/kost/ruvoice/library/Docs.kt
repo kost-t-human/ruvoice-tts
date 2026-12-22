@@ -40,8 +40,11 @@ class Docs(private val ctx: Context) {
         .also { call("grantWrite", null, Bundle().apply { putParcelable("uri", it); putBoolean("tree", tree); putBoolean("read", read) }) }
 
     companion object {
+        /** Библиотека, какая есть у одного человека: книг столько же, серии по семь книг. */
+        const val BIG = 4466
+        fun big(text: String = "Поздним вечером смотритель запер ворота.") = fb2("Книга NN", "Автор PP", text, "<sequence name=\"Серия PP\" number=\"NN\"/>")
         const val AUTHORITY = "ru.kost.ruvoice.test.docs"
-        fun fb2(title: String, author: String = "Петров", text: String = "Поздним вечером смотритель запер ворота.") = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info>" +
-            "<author><last-name>$author</last-name></author><book-title>$title</book-title><lang>ru</lang></title-info></description><body><section><p>$text</p></section></body></FictionBook>"
+        fun fb2(title: String, author: String = "Петров", text: String = "Поздним вечером смотритель запер ворота.", series: String = "") = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info>" +
+            "<author><last-name>$author</last-name></author><book-title>$title</book-title><lang>ru</lang>$series</title-info></description><body><section><p>$text</p></section></body></FictionBook>"
     }
 }

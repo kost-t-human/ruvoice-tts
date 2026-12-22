@@ -134,16 +134,16 @@ class LibraryDeviceTest {
         assertEquals("копий нет", had, copies.list().orEmpty().toSet())
     }
 
-    /** 4000 книг: время обхода и названий в журнал RuVoiceTest. На папку один запрос. */
+    /** 4466 книг: время обхода и названий в журнал RuVoiceTest. На папку один запрос. */
     @Test fun thousands() {
-        docs.many("Books", 4000, Docs.fb2("Книга NN", text = "Поздним вечером смотритель запер ворота. ".repeat(500))); docs.queries
+        docs.many("Books", Docs.BIG, Docs.big("Поздним вечером смотритель запер ворота. ".repeat(500))); docs.queries
         val t = SystemClock.elapsedRealtime(); add("mem:Books"); val t1 = SystemClock.elapsedRealtime()
-        assertEquals(4000, Library.index.books.size); assertEquals(41, docs.queries)
+        assertEquals(Docs.BIG, Library.index.books.size); assertEquals(46, docs.queries)
         waitFor("названия", 300_000) { Library.index.books.all { it.read } }; val t2 = SystemClock.elapsedRealtime()
         assertTrue(Library.index.books.all { it.title.startsWith("Книга ") })
         refresh(); val t3 = SystemClock.elapsedRealtime()
         docs.restart(); ins.runOnMainSync { Library.load(ctx) }; waitFor("с диска") { Library.loaded }
-        Log.i("RuVoiceTest", "библиотека 4000: обход ${t1 - t} мс, названия ${t2 - t1} мс, повторный обход ${t3 - t2} мс, индекс с диска ${SystemClock.elapsedRealtime() - t3} мс")
+        Log.i("RuVoiceTest", "библиотека ${Docs.BIG}: обход ${t1 - t} мс, названия ${t2 - t1} мс, повторный обход ${t3 - t2} мс, индекс с диска ${SystemClock.elapsedRealtime() - t3} мс")
     }
 
     @Test fun stopKeepsWhatWasRead() {

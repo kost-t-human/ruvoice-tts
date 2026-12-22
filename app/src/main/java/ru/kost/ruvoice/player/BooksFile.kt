@@ -42,7 +42,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun limit(e: BookEntry): BookEntry {
             fun places(l: List<Place>, n: Int) = l.takeLast(n).map { it.copy(words = it.words.take(MAX_TEXT)) }
             return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
-                places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] },
+                places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] },
                 edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST),
                 skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST))
         }
@@ -105,12 +105,12 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "voice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-1, 24 * 60), "timerEveryStart" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10),
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to int(0, 2),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "panelHidden" to bool, "panelTold" to bool, "tapZonesMirrored" to bool)
+            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
     }
 }

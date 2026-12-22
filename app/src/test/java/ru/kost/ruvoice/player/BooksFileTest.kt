@@ -37,6 +37,20 @@ class BooksFileTest {
         assertEquals("c", s.last()!!.content)
     }
 
+    /** Отметка "дочитана" приходит с другого телефона, если здесь книгу после нее не читали и не начинали сначала. */
+    @Test fun finishedFromOtherPhone() {
+        fun merged(here: BookEntry, there: BookEntry) = store().run { put(here); merge(books(there)); all().single() }
+        val here = book("a", 1000); val done = book("a", 500, 4900).copy(finishedAt = 3000)
+        merged(here, done).let { assertEquals("место здешнее, отметка оттуда", 100 to 3000L, it.position to it.finishedAt) }
+        assertEquals("здесь читали позже", 0L, merged(book("a", 4000), done).finishedAt)
+        assertEquals("здесь начали сначала", 0L, merged(PlayerRules.restart(done, 5000), done).finishedAt)
+        assertEquals("здешняя отметка цела", 3000L, merged(done, here).finishedAt)
+        // отмечена там, не открывалась: у нас записи не было
+        val s = store(); s.merge(books(book("a", 0, 0).copy(pausedAt = 0, view = -1, finishedAt = 3000)))
+        assertEquals(3000L, s.all().single().finishedAt); assertNull(s.last())
+        val t = store(); t.put(here); assertEquals("открытая книга от этого не закроется", emptySet<String>(), t.touched(books(done)))
+    }
+
     @Test fun laterPlaceAndAllBookmarks() {
         val here = book("a", 1000, 100, "content://here").copy(title = "Свое имя", bookmarks = listOf(Place(9, 90, "мое"), Place(30, 300, "позже")),
             edits = listOf(ParaEdit(40, 1, 4, "мое"), ParaEdit(40, 8, 9, "и это")))
@@ -51,7 +65,7 @@ class BooksFileTest {
         assertEquals(listOf("мое", "и это", "их"), e.edits.map { it.replacement })
         assertEquals(0, s.merge(books(there)))
 
-        val t = store(); t.put(here.copy(openedAt = 3000, playing = true))
+        val t = store(); t.put(here.copy(openedAt = 3000, pausedAt = 3000, playing = true))
         t.merge(books(there))
         val mine = t.all().single()
         assertEquals("здесь читали позже", 100, mine.position); assertEquals(1.5f, mine.tempo); assertEquals("xenia", mine.voice); assertTrue(mine.playing)
@@ -71,6 +85,28 @@ class BooksFileTest {
         // файл на новом телефоне выбрали раньше, чем загрузили места: здесь ее еще не начинали
         val n = store(); n.put(book("a", 9000, 0).copy(pausedAt = 0, view = -1, places = emptyList())); n.merge(books(wed))
         assertEquals(900, n.all().single().position)
+    }
+
+    /** Здесь 12 % в понедельник, там 68 % во вторник, а в среду здесь книгу только открыли: место вторника. Отмотали в среду - место среды. */
+    @Test fun openingIsNotReading() {
+        val mon = book("a", 1000, 600).copy(pausedAt = 1500, readAt = 1500); val tue = book("a", 2000, 3400).copy(pausedAt = 2500, readAt = 2500)
+        fun merged(here: BookEntry) = store().run { put(here); merge(books(tue)); all().single() }
+        val e = merged(mon.copy(openedAt = 3000))
+        assertEquals(3400, e.position); assertEquals("в списке не проваливается", 3000L, e.openedAt); assertEquals(2500L, e.readAt)
+        assertEquals("переход на паузе", 400, merged(mon.copy(openedAt = 3000, position = 400, readAt = 3100)).position)
+        assertEquals("листали глазами", 900, merged(PlayerRules.viewed(mon.copy(openedAt = 3000), 900, 3100)).view)
+        assertEquals("страница та же - не чтение", 3400, merged(PlayerRules.viewed(mon.copy(openedAt = 3000), mon.view, 3100)).position)
+        assertEquals("старая запись без времени места", 3400, merged(mon.copy(openedAt = 3000, readAt = 0)).position)
+    }
+
+    /** Предел закладок один: сколько можно поставить, столько и дойдет до другого телефона. Тысяча первая не ставится и первую не вытесняет. */
+    @Test fun bookmarkLimit() {
+        var e = book("a", 1000).copy(bookmarks = emptyList())
+        for (i in 1..1000) e = PlayerRules.marked(e, Place(i, i.toLong(), "м"))!!
+        assertNull(PlayerRules.marked(e, Place(1001, 1, "м"))); assertEquals("на том же месте - можно", 1000, PlayerRules.marked(e, Place(5, 7, "м"))!!.bookmarks.size)
+        assertEquals(e.bookmarks, books(e).single().bookmarks)
+        val s = store(); s.put(e); s.merge(books(book("a", 900).copy(bookmarks = listOf(Place(5000, 1, "м")))))
+        assertEquals("и слияние здешних не вытесняет", e.bookmarks, s.all().single().bookmarks)
     }
 
     /** Пачка - выбор файлов на своем телефоне: в файл не идет, из чужого не берется, здешнюю не портит. */
@@ -250,7 +286,8 @@ class BooksFileTest {
         fun keys(src: String) = Regex("(?:edit\\(\\)\\.put\\w+|putF|putI|putB|enumOf)\\(\"(\\w+)\"")
             .findAll(File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/$src").readText()).map { it.groupValues[1] }.toSet()
         assertEquals(keys("player/PlayerPrefs.kt"), BooksFile.PLAYER.keys)
-        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme"), BooksFile.READING.keys)
+        // panelTold: на другом телефоне, как вернуть кнопки, еще не говорили
+        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - "panelTold", BooksFile.READING.keys)
     }
 
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */

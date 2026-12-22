@@ -191,7 +191,7 @@ object Library {
                 val at = near
                 val todo = index.books.filter { !it.read && it.file !in broken }.sortedByDescending { it.tree == at.tree && it.dir == at.dir }
                 if (todo.isEmpty()) return
-                val heads = HashMap<String, Pair<String, String>?>(); val until = SystemClock.elapsedRealtime() + 1500
+                val heads = HashMap<String, BookHead.Head?>(); val until = SystemClock.elapsedRealtime() + 1500
                 try {
                     for (b in todo) {
                         if (SystemClock.elapsedRealtime() > until) break
@@ -204,7 +204,7 @@ object Library {
                                 override fun skip(n: Long) = file { `in`.skip(n) }
                             } }, b.name)
                         checkStop()   // прерванный ответ не запоминать
-                        if (shut) broken += b.file else heads[b.file] = h?.let { it.title to it.author }   // не прочелся (вынули карту) - в другой раз
+                        if (shut) broken += b.file else heads[b.file] = h   // не прочелся (вынули карту) - в другой раз
                     }
                 } finally { if (heads.isNotEmpty()) { index = index.titled(heads); dirty = true; tell() } }
                 if (SystemClock.elapsedRealtime() - saved > 15_000) { save(app); saved = SystemClock.elapsedRealtime(); dirty = false }

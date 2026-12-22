@@ -706,11 +706,26 @@
     <string name="books_pick_again">Выбрать файл снова</string>
     <string name="books_remove">Убрать из списка</string>
     <string name="books_remove_ask">Убрать \"%s\" из списка?</string>
-    <string name="books_remove_text">Место чтения забудется. Сам файл книги останется на телефоне.</string>
+    <string name="books_remove_text">Файл книги останется на телефоне.</string>
+    <string name="books_lose">Пропадёт: %1$s.</string>
+    <string name="books_lose_place">место чтения</string>
+    <string name="books_lose_text">сам текст</string>
+    <plurals name="books_lose_marks">
+        <item quantity="one">%1$d закладка</item>
+        <item quantity="few">%1$d закладки</item>
+        <item quantity="many">%1$d закладок</item>
+        <item quantity="other">%1$d закладки</item>
+    </plurals>
+    <plurals name="books_lose_edits">
+        <item quantity="one">%1$d правка произношения</item>
+        <item quantity="few">%1$d правки произношения</item>
+        <item quantity="many">%1$d правок произношения</item>
+        <item quantity="other">%1$d правки произношения</item>
+    </plurals>
+    <string name="list_comma">", "</string>
     <string name="books_paste">Вставить текст</string>
     <string name="books_no_text">В буфере нет текста</string>
     <string name="books_link_only">Пришла только ссылка, без текста. Выделите текст статьи и выберите \"Слушать в RuVoice\"</string>
-    <string name="books_remove_own">Место чтения забудется, а сам текст удалится с телефона.</string>
     <string name="listen_here">Слушать в RuVoice</string>
     <string name="own_text_title">Текст от %s</string>
     <string name="books_more">Действия с книгой \"%s\"</string>
@@ -718,6 +733,13 @@
     <string name="books_yesterday">вчера</string>
     <string name="books_finished">дочитана</string>
     <string name="books_percent">%1$d %%</string>
+    <string name="books_percent_left">%1$d %%, осталось %2$s</string>
+    <string name="books_mark">Отметить дочитанной</string>
+    <string name="books_unmark">Снять отметку \"дочитана\"</string>
+    <string name="books_restart">Начать сначала</string>
+    <string name="books_marked">Отмечена дочитанной</string>
+    <string name="books_unmarked">Отметка снята</string>
+    <string name="books_restarted">Книга начнётся с начала. Прежнее место осталось в недавних</string>
     <string name="books_save">Сохранить места и закладки в файл</string>
     <string name="books_save_ask">В файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг в нем нет.</string>
     <string name="books_saved">Места и закладки сохранены</string>
@@ -763,6 +785,33 @@
     <string name="library_up">Назад, выйти из папки \"%s\"</string>
     <string name="library_folder">Папка</string>
     <string name="library_open_folder">открыть папку</string>
+    <string name="library_series">Серия</string>
+    <string name="library_author">Автор</string>
+    <string name="library_up_stack">Назад, выйти из \"%s\"</string>
+    <string name="library_open_stack">показать книги</string>
+    <string name="library_in_series">%1$s, книга %2$s</string>
+    <!-- Кнопки над библиотекой: отбор, вид и порядок. Чтец слышит, что выбирают и что выбрано сейчас -->
+    <string name="library_show">Показать: %s</string>
+    <string name="library_by">Разложить: %s</string>
+    <string name="library_sort">Порядок: %s</string>
+    <string name="library_choose">выбрать</string>
+    <string name="library_shown">%1$s: %2$s</string>
+    <string-array name="library_stages">
+        <item>Все</item>
+        <item>Новые</item>
+        <item>Начатые</item>
+        <item>Дочитанные</item>
+    </string-array>
+    <string-array name="library_bys">
+        <item>Папки</item>
+        <item>Серии</item>
+        <item>Авторы</item>
+    </string-array>
+    <string-array name="library_sorts">
+        <item>По названию</item>
+        <item>По автору</item>
+        <item>Недавно добавленные</item>
+    </string-array>
     <string name="now_reading">Сейчас читается: %s</string>
     <string name="now_paused">На паузе: %s</string>
     <string name="now_open">открыть книгу</string>
@@ -854,6 +903,11 @@
     <string name="reader_back_page">Вернуться к стр.&#160;%1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
     <string name="reader_marked">Закладка. %1$s: %2$s</string>
+    <string name="reader_mark_failed">Закладка не сохранена</string>
+    <string name="reader_mark_full">Закладка не сохранена: память телефона заполнена</string>
+    <string name="reader_mark_many">Закладок слишком много, новая не поставлена</string>
+    <string name="player_unsaved">Место в книге не сохраняется</string>
+    <string name="player_unsaved_full">Память телефона заполнена, место в книге не сохраняется</string>
     <string name="reader_tab_chapters">Главы</string>
     <string name="reader_tab_marks">Закладки</string>
     <string name="reader_tab_places">Недавние</string>
@@ -1167,6 +1221,7 @@
     <string name="book_err_many">В архиве несколько книг</string>
     <string name="book_skipped">Не читаются: %1$d</string>
     <string name="book_damaged">Файл повреждён, часть книги могла не прочитаться</string>
+    <string name="book_updated">Файл книги обновился, место и закладки сохранены</string>
     <!-- Запись книги в аудиофайл: канал уведомлений, уведомление и причины сбоя -->
     <string name="record_channel">Запись книг</string>
 </resources>

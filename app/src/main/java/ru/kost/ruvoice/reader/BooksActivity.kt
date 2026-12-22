@@ -38,10 +38,15 @@ import ru.kost.ruvoice.action
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.library.LibBook
+import ru.kost.ruvoice.library.LibStage
+import ru.kost.ruvoice.library.LibState
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.stackIfTight
@@ -66,7 +71,7 @@ class BooksActivity : AppCompatActivity() {
 
     /** Только память телефона и карта: в облачной папке каждое название пришлось бы скачивать. */
     private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder(local = true)) { if (it != null) library.added(it) }
-    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }) { count(1, R.string.library_tab, it) } }
+    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }, { b, e -> acts(e, b) }) { count(1, R.string.library_tab, it) } }
     private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
@@ -138,10 +143,10 @@ class BooksActivity : AppCompatActivity() {
         val app = applicationContext
         io.execute {
             val granted = granted(app)
-            val list = PlayerService.store(app).all().map { Row(it, lost(it.uri, granted)) }
-            val read = list.mapNotNull { r -> val e = r.book
-                val n = if (BookRules.finished(e)) 100 else BookRules.percent(e)?.takeIf { it > 0 }
-                n?.let { Library.file(e.uri) }?.let { it to n } }.toMap()
+            val all = PlayerService.store(app).all()
+            // отмеченная дочитанной без открытия видна только в библиотеке
+            val list = all.filter { it.openedAt > 0 }.map { Row(it, lost(it.uri, granted)) }
+            val read = all.asReversed().mapNotNull { e -> Library.file(e.uri)?.let { it to e } }.toMap()   // у одного файла две записи - верх за последней
             runOnUiThread { show(list); library.progress = read }
         }
     }
@@ -209,7 +214,7 @@ class BooksActivity : AppCompatActivity() {
     private fun askRemove(r: Row) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.books_remove_ask, title(r.book)))
-            .setMessage(if (OwnText.mine(r.book.uri)) R.string.books_remove_own else R.string.books_remove_text)
+            .setMessage(loses(r.book))
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
                 show(rows.filter { it.book.uri != r.book.uri })
@@ -217,12 +222,40 @@ class BooksActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null).show()
     }
 
+    /** Что пропадет вместе с записью [e] и что останется; чего нет, того не называет. */
+    private fun loses(e: BookEntry): String {
+        fun count(id: Int, n: Int) = if (n == 0) null else resources.getQuantityString(id, n, n)
+        val own = OwnText.mine(e.uri)
+        val list = listOfNotNull(if (e.position > 0 || e.view > 0) getString(R.string.books_lose_place) else null,
+            count(R.plurals.books_lose_marks, e.bookmarks.size), count(R.plurals.books_lose_edits, e.edits.size), if (own) getString(R.string.books_lose_text) else null)
+        return listOfNotNull(if (list.isEmpty()) null else getString(R.string.books_lose, list.joinToString(getString(R.string.list_comma))),
+            if (own) null else getString(R.string.books_remove_text)).joinToString(" ")
+    }
+
+    /** Что можно сделать с книгой, кроме как открыть и убрать: [e] - ее запись, [b] - файл в библиотеке. Дошедшую до конца отмечать не нужно. */
+    private fun acts(e: BookEntry?, b: LibBook? = null): List<Pair<Int, () -> Unit>> {
+        val app = applicationContext; val store = PlayerService.store(app)
+        val uri = e?.uri ?: Library.uri(b ?: return emptyList()).toString()
+        fun change(said: Int, work: () -> Unit) = said to { disk(work) { load(); snack(getString(if (said == R.string.books_mark) R.string.books_marked else R.string.books_unmarked)) } }
+        return listOfNotNull(
+            if (e == null || !BookRules.finished(e)) change(R.string.books_mark) {
+                val now = System.currentTimeMillis()
+                if (store.get(uri) != null) store.update(uri) { it.copy(finishedAt = now) }
+                else if (b != null) store.put(BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)), finishedAt = now))
+            } else if (!BookRules.atEnd(e)) change(R.string.books_unmark) {
+                store.edit { l -> l.mapNotNull { if (it.uri != uri) it else if (it.openedAt == 0L) null else it.copy(finishedAt = 0) } }
+            } else null,
+            if (e != null && e.position > 0) R.string.books_restart to {
+                PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }
+            } else null)
+    }
+
     private fun title(e: BookEntry) = e.title.ifBlank { getString(R.string.player_no_title) }
 
     private fun meta(r: Row): String {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
-        val read = if (BookRules.finished(e)) getString(R.string.books_finished) else BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
+        val read = state(this, BookRules.state(e, PlayerPrefs(this).charsPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
         return listOfNotNull(read, day(this, e.openedAt)).joinToString(" · ")
     }
 
@@ -247,6 +280,7 @@ class BooksActivity : AppCompatActivity() {
             h.book.clickLabel(getString(if (r.lost) R.string.books_pick_again else R.string.books_open_this))
             h.book.setOnLongClickListener { menu(h.more, r); true }
             h.book.clearActions()
+            for ((name, run) in acts(r.book)) h.book.action(getString(name), run)
             h.book.action(getString(R.string.books_remove)) { askRemove(r) }
             h.more.contentDescription = getString(R.string.books_more, name)
             h.more.setOnClickListener { menu(h.more, r) }
@@ -255,6 +289,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun menu(anchor: View, r: Row) = PopupMenu(this, anchor).run {
         if (r.lost) menu.add(R.string.books_pick_again).setOnMenuItemClickListener { pick(); true }
+        for ((name, run) in acts(r.book)) menu.add(name).setOnMenuItemClickListener { run(); true }
         menu.add(R.string.books_remove).setOnMenuItemClickListener { askRemove(r); true }
         show()
     }
@@ -271,6 +306,10 @@ class BooksActivity : AppCompatActivity() {
             BookRules.Day.YESTERDAY -> ctx.getString(R.string.books_yesterday)
             BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
         }
+
+        /** "дочитана", "43 %, осталось 5 ч 20 мин"; null - не начата или сказать нечего. */
+        fun state(ctx: Context, s: LibState): String? = if (s.stage == LibStage.FINISHED) ctx.getString(R.string.books_finished)
+            else s.percent?.let { if (s.left > 0) ctx.getString(R.string.books_percent_left, it, ctx.hours(s.left)) else ctx.getString(R.string.books_percent, it) }
 
         /** Кнопка "Книги" в настройках движка. Их открывают и из настроек книги, тогда они сами лежат в задаче книг: значок показал
          * бы то, что уже на экране, поэтому там - список книг вместо всего, что под ним. */

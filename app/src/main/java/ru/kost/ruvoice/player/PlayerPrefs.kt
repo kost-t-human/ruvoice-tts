@@ -1,6 +1,8 @@
 package ru.kost.ruvoice.player
 
 import android.content.Context
+import ru.kost.ruvoice.library.LibBy
+import ru.kost.ruvoice.library.LibSort
 
 /** Настройки плеера, prefs "player". Голос "" = голос из prefs "ruvoice". */
 class PlayerPrefs(ctx: Context) {
@@ -71,6 +73,17 @@ class PlayerPrefs(ctx: Context) {
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }
+    /** С какой скоростью звучала последняя книга, знаков в минуту на темпе 1 ([ReadSpeed.base]): остаток времени в списке книг. */
+    var charsPerMin: Int
+        get() = p.getInt("charsPerMin", ReadSpeed.GUESS)
+        set(v) { p.edit().putInt("charsPerMin", v.coerceIn(100, 5000)).apply() }
+    /** Как разложена библиотека и порядок книг в ней. */
+    var libraryBy: LibBy
+        get() = LibBy.entries.getOrElse(p.getInt("libraryBy", 0)) { LibBy.FOLDERS }
+        set(v) { p.edit().putInt("libraryBy", v.ordinal).apply() }
+    var librarySort: LibSort
+        get() = LibSort.entries.getOrElse(p.getInt("librarySort", 0)) { LibSort.NAME }
+        set(v) { p.edit().putInt("librarySort", v.ordinal).apply() }
 
     companion object { const val STIR = 0.4f }
 }

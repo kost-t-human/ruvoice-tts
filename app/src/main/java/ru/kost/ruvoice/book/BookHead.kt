@@ -10,11 +10,12 @@ import java.io.SequenceInputStream
 import java.util.zip.GZIPInputStream
 
 /**
- * Название и автор по началу файла, для списка библиотеки. Правила те же, что у [BookOpen]: поля достают его разборщики,
+ * Название, автор и серия (fb2, epub) по началу файла, для списка библиотеки. Правила те же, что у [BookOpen]: поля достают его разборщики,
  * здесь только решается, сколько читать. Поток читается вперед, лишнее пропускается через skip: у файла на диске это не чтение.
  */
 object BookHead {
-    class Head(val title: String, val author: String)
+    /** [series] "" - серии нет, [number] null - книга в ней без номера. */
+    data class Head(val title: String, val author: String, val series: String = "", val number: Double? = null)
 
     /** Сначала читается столько, потом вчетверо больше. */
     private const val STEP = 16 shl 10
@@ -81,9 +82,9 @@ object BookHead {
         }
     }
 
-    private fun of(names: Pair<String, String>): Head? = if (names.first.isBlank()) null else Head(names.first.trim().take(1000), names.second.trim().take(1000))
+    private fun of(h: Head): Head? = if (h.title.isBlank()) null else h.copy(title = h.title.trim().take(1000), author = h.author.trim().take(1000), series = h.series.take(1000))
     /** Эти разборщики читают файл: начало книги на время кладется в него. Обрезанный архив они читают подряд. */
-    private fun temp(b: ByteArray, names: (File) -> Pair<String, String>): Head? { val f = BookZip.toTemp(null) { it.write(b) }; return try { of(names(f)) } finally { f.delete() } }
+    private fun temp(b: ByteArray, names: (File) -> Pair<String, String>): Head? { val f = BookZip.toTemp(null) { it.write(b) }; return try { names(f).let { of(Head(it.first, it.second)) } } finally { f.delete() } }
 
     private val metaRe = Regex("</(\\w+:)?metadata\\s*>")
     private val books = setOf("fb2", "fbz", "epub", "fb3", "mobi", "azw", "azw3", "prc", "pdb", "docx", "doc", "odt", "rtf", "zip")

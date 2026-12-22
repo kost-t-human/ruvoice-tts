@@ -695,11 +695,20 @@
     <string name="books_pick_again">重新选择文件</string>
     <string name="books_remove">从列表中移除</string>
     <string name="books_remove_ask">从列表中移除“%s”？</string>
-    <string name="books_remove_text">阅读位置将被删除。图书文件仍保留在手机上。</string>
+    <string name="books_remove_text">图书文件仍保留在手机上。</string>
+    <string name="books_lose">将会删除：%1$s。</string>
+    <string name="books_lose_place">阅读位置</string>
+    <string name="books_lose_text">文本本身</string>
+    <plurals name="books_lose_marks">
+        <item quantity="other">%1$d 个书签</item>
+    </plurals>
+    <plurals name="books_lose_edits">
+        <item quantity="other">%1$d 处发音修正</item>
+    </plurals>
+    <string name="list_comma">、</string>
     <string name="books_paste">粘贴文本</string>
     <string name="books_no_text">剪贴板中没有文本</string>
     <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
-    <string name="books_remove_own">阅读位置将被删除，文本本身也会从手机上删除。</string>
     <string name="listen_here">用 RuVoice 朗读</string>
     <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>
@@ -707,6 +716,13 @@
     <string name="books_yesterday">昨天</string>
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_percent_left">%1$d%%，剩余 %2$s</string>
+    <string name="books_mark">标记为已读完</string>
+    <string name="books_unmark">取消“已读完”标记</string>
+    <string name="books_restart">从头开始</string>
+    <string name="books_marked">已标记为读完</string>
+    <string name="books_unmarked">已取消标记</string>
+    <string name="books_restarted">本书将从头开始。原来的位置保留在最近位置中</string>
     <string name="books_save">将阅读位置和书签保存到文件</string>
     <string name="books_save_ask">文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身。</string>
     <string name="books_saved">阅读位置和书签已保存</string>
@@ -749,6 +765,33 @@
     <string name="library_up">返回，离开文件夹“%s”</string>
     <string name="library_folder">文件夹</string>
     <string name="library_open_folder">打开文件夹</string>
+    <string name="library_series">系列</string>
+    <string name="library_author">作者</string>
+    <string name="library_up_stack">返回，离开“%s”</string>
+    <string name="library_open_stack">显示书籍</string>
+    <string name="library_in_series">%1$s，第 %2$s 本</string>
+    <!-- Кнопки над библиотекой: отбор, вид и порядок. Чтец слышит, что выбирают и что выбрано сейчас -->
+    <string name="library_show">显示：%s</string>
+    <string name="library_by">分组：%s</string>
+    <string name="library_sort">排序：%s</string>
+    <string name="library_choose">选择</string>
+    <string name="library_shown">%1$s：%2$s</string>
+    <string-array name="library_stages">
+        <item>全部</item>
+        <item>未读</item>
+        <item>在读</item>
+        <item>已读完</item>
+    </string-array>
+    <string-array name="library_bys">
+        <item>文件夹</item>
+        <item>系列</item>
+        <item>作者</item>
+    </string-array>
+    <string-array name="library_sorts">
+        <item>按书名</item>
+        <item>按作者</item>
+        <item>最近添加</item>
+    </string-array>
     <string name="now_reading">正在朗读：%s</string>
     <string name="now_paused">已暂停：%s</string>
     <string name="now_open">打开图书</string>
@@ -837,6 +880,11 @@
     <string name="reader_back_page">返回第 %1$d 页</string>
     <string name="reader_back_place">返回：%s</string>
     <string name="reader_marked">书签。%1$s：%2$s</string>
+    <string name="reader_mark_failed">书签未保存</string>
+    <string name="reader_mark_full">书签未保存：手机存储空间已满</string>
+    <string name="reader_mark_many">书签过多，未添加新书签</string>
+    <string name="player_unsaved">阅读位置无法保存</string>
+    <string name="player_unsaved_full">手机存储空间已满，阅读位置无法保存</string>
     <string name="reader_tab_chapters">章节</string>
     <string name="reader_tab_marks">书签</string>
     <string name="reader_tab_places">最近</string>
@@ -1119,5 +1167,6 @@
     <string name="book_err_many">压缩包中有多本书</string>
     <string name="book_skipped">无法读取：%1$d</string>
     <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
+    <string name="book_updated">图书文件已更新，阅读位置和书签均已保留</string>
     <string name="record_channel">图书录制</string>
 </resources>
