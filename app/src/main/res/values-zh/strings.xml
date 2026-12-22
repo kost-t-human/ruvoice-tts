@@ -790,8 +790,13 @@
     <string name="reader_forward">前进</string>
     <string name="reader_contents">目录</string>
     <string name="reader_menu">图书菜单</string>
+    <string name="reader_panel_hide">隐藏底部按钮</string>
+    <string name="reader_panel_show">显示底部按钮</string>
+    <string name="reader_panel_gone">底部按钮已隐藏</string>
+    <string name="reader_panel_here">底部按钮已显示</string>
+    <string name="reader_panel_told">按钮已隐藏。在页面上向上滑动即可恢复</string>
+    <string name="reader_panel_back">恢复</string>
     <string name="reader_books">图书列表</string>
-    <string name="reader_where">我在哪里</string>
     <string name="reader_on_screen">屏幕上：%s</string>
     <string name="reader_chapter_n">第%1$d章</string>
     <string name="reader_tempo">语速</string>
@@ -801,6 +806,9 @@
     <string name="reader_timer">睡眠定时器</string>
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
+    <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
+    <string name="reader_timer_resets">触摸页面后，倒计时会重新开始</string>
+    <string name="reader_timer_resets_move">触摸页面或移动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_ch">章</string>
     <string name="reader_timer_chapter">到本章结束</string>
@@ -830,7 +838,12 @@
     <string name="reader_prev_chapter">上一章</string>
     <string name="reader_next_chapter">下一章</string>
     <string name="reader_to_page">转到页面</string>
-    <string name="reader_page_hint">页码 1 到 %1$d</string>
+    <string name="reader_place_slider">书中位置</string>
+    <string name="reader_percent">百分比</string>
+    <string name="reader_range">%1$d 到 %2$d</string>
+    <plurals name="reader_percents">
+        <item quantity="other">%1$d%%</item>
+    </plurals>
     <string name="reader_go">转到</string>
     <string name="reader_now_here">正在朗读</string>
     <string name="reader_go_chapter">转到此章</string>
@@ -1058,6 +1071,8 @@
     <string name="ps_volume_hint">图书未朗读时</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
+    <string name="ps_gestures">页面手势</string>
+    <string name="ps_gestures_hint">点按左侧或右侧翻页，点按中间暂停或朗读。长按词语可修正读音或从这里朗读。沿左侧或右侧边缘上下滑动调节亮度。在中间向下滑动隐藏底部按钮，向上滑动恢复，图书菜单中也可操作。</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
@@ -1074,6 +1089,8 @@
         <item quantity="other">后退 %1$d 句</item>
     </plurals>
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_sleep">%1$d 分钟后睡眠</string>
+    <string name="player_sleep_chapter">本章结束时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>

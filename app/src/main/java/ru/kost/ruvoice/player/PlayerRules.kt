@@ -178,7 +178,7 @@ object PlayerRules {
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
-            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice })
+            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
         val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)
@@ -261,6 +261,34 @@ class ReadSpeed(tempo: Float, private val guess: Int = GUESS) {
     val base: Int? get() = if (ms < 60_000) null else (perMin / tempo).toInt()
     /** Знаков в минуту на темпе 1. */
     internal companion object { const val GUESS = 800 }
+}
+
+/** Полоса шторки: книга как запись в темпе 1, ход умножает на темп сама система. Доля всегда равна доле прочитанного, сколько
+ * бы ни обещала оценка скорости. Между поправками место ведут часы: система рисует ход так же, и лишних обновлений ей не надо. */
+class ShadeBar {
+    var durationMs = 0L; private set
+    private var pace = 0f
+    private var at = 0L
+    private var since = 0L
+    private var rate = 0f
+
+    /** Место на полосе сейчас, мс. [perMin] - знаков в минуту на темпе 1, [rate] - темп, 0 - стоит. */
+    fun place(offset: Int, length: Int, perMin: Float, rate: Float, now: Long): Long {
+        val repaced = abs(perMin - pace) > pace * PACE_SLIP
+        if (repaced) pace = perMin
+        durationMs = (length * 60_000.0 / pace).toLong()
+        val exact = (offset * 60_000.0 / pace).toLong()
+        val run = minOf(durationMs, at + ((now - since) * rate).toLong())
+        at = if (repaced || rate == 0f || rate != this.rate || abs(exact - run) > SLIP_MS) exact else run
+        since = now; this.rate = rate
+        return at
+    }
+
+    private companion object {
+        /** Оценка скорости гуляет: длительность меняется, только когда ошиблись заметно. */
+        const val PACE_SLIP = 0.05f
+        const val SLIP_MS = 5_000L
+    }
 }
 
 /** Вывод встал: голова трека не движется дольше [limitMs]. Отсчет от первого вопроса, пока движется - заново. */

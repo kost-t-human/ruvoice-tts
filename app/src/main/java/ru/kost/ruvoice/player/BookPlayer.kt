@@ -13,8 +13,8 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
-/** Лицо плеера для media3: состояние берет у [service], команды отдает ему. Книга - один элемент без длительности.
- * Главный поток. */
+/** Лицо плеера для media3: состояние берет у [service], команды отдает ему. Книга - один элемент, длительность
+ * и место в нем ([PlayerService.bar]) только показывают: перемотки по ним нет, случайное касание ночью унесло бы место. Главный поток. */
 @OptIn(UnstableApi::class)
 class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBasePlayer(looper) {
     /** Состояние [service] сменилось. */
@@ -31,8 +31,9 @@ class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBas
         s.bookUri?.let { uri ->
             val item = MediaItem.Builder().setMediaId(uri.toString()).setMediaMetadata(s.metadata).build()
             // dynamic: без него уведомление на Android до 13 показывает бегущее время
-            b.setPlaylist(listOf(MediaItemData.Builder(uri).setMediaItem(item).setMediaMetadata(s.metadata).setIsDynamic(true).build()))
-                .setContentPositionMs(PositionSupplier.ZERO)
+            val bar = s.bar()
+            b.setPlaylist(listOf(MediaItemData.Builder(uri).setMediaItem(item).setMediaMetadata(s.metadata).setIsDynamic(true)
+                .setDurationUs(bar?.let { it.first * 1000 } ?: C.TIME_UNSET).build())).setContentPositionMs(bar?.second ?: 0)
         }
         return b.build()
     }

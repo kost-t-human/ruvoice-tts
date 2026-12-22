@@ -290,6 +290,27 @@ class PlayerRulesTest {
         assertEquals(610L * 60 / 121, s.perMin.toLong())
     }
 
+    /** Полоса шторки: доля всегда равна доле прочитанного, какой бы ни была оценка скорости; идет сама, а поправляется, только
+     * когда заметно разошлась. */
+    @Test fun shadeBarKeepsShare() {
+        val b = ShadeBar(); val n = 800_000
+        fun share(at: Long) = at.toDouble() / b.durationMs
+        assertEquals("середина", 0.5, share(b.place(n / 2, n, 800f, 0f, 0)), 1e-6)
+        assertEquals("800 знаков в минуту", 1000 * 60_000L, b.durationMs)
+        assertEquals("скорость уточнили, доля та же", 0.5, share(b.place(n / 2, n, 1000f, 0f, 1000)), 1e-6)
+        assertEquals(800 * 60_000L, b.durationMs)
+        b.place(n / 2, n, 1020f, 0f, 2000); assertEquals("мелочь длительность не дергает", 800 * 60_000L, b.durationMs)
+        // темп 2: полоса идет вдвое быстрее часов
+        val from = b.place(n / 2, n, 1000f, 2f, 10_000)
+        assertEquals(from + 20_000, b.place(n / 2 + 340, n, 1000f, 2f, 20_000))   // слова чуть впереди - не трогать
+        val exact = (n / 2 + 1000) * 60L
+        assertEquals("разошлась больше 5 с", exact, b.place(n / 2 + 1000, n, 1000f, 2f, 30_000))
+        assertEquals("пауза - точно", (n / 2 + 1010) * 60L, b.place(n / 2 + 1010, n, 1000f, 0f, 31_000))
+        assertEquals("стоит", (n / 2 + 1010) * 60L, b.place(n / 2 + 1010, n, 1000f, 0f, 91_000))
+        assertEquals("конец", b.durationMs, b.place(n, n, 1000f, 0f, 92_000))
+        b.place(n - 5, n, 1000f, 1f, 93_000); assertEquals("за край не уходит", b.durationMs, b.place(n - 1, n, 1000f, 1f, 95_000))
+    }
+
     @Test fun buttonWaitsForOtherReader() {
         assertTrue("говорит", PlayerRules.buttonOverSpeech(Long.MAX_VALUE, 50_000))
         assertTrue("только замолчала", PlayerRules.buttonOverSpeech(50_000, 52_999))

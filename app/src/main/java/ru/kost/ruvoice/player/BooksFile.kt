@@ -41,7 +41,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 
         private fun limit(e: BookEntry): BookEntry {
             fun places(l: List<Place>, n: Int) = l.takeLast(n).map { it.copy(words = it.words.take(MAX_TEXT)) }
-            return e.copy(queue = "", order = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
+            return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
                 places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] },
                 edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST))
         }
@@ -51,7 +51,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
          * своим выбором, и узнанные по хешу места в нее попадут. */
         fun build(books: List<BookEntry>, player: Map<String, *>, reading: Map<String, *>): String = JSONObject()
             .put("app", APP).put("version", VERSION).put("parser", BookParser.VERSION)
-            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it.copy(uri = "", queue = "", order = 0)) }))
+            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it.copy(uri = "", queue = "", order = 0, pages = 0, pagesFor = 0)) }))
             .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get))).toString()
 
         fun build(ctx: Context): ByteArray = bytes(build(PlayerService.store(ctx).all(),
@@ -110,6 +110,6 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "tapZonesMirrored" to bool)
+            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "panelHidden" to bool, "panelTold" to bool, "tapZonesMirrored" to bool)
     }
 }

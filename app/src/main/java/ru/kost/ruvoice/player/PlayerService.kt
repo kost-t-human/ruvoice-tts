@@ -68,6 +68,7 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.ReaderActivity
+import ru.kost.ruvoice.reader.ReaderRules
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -157,6 +158,7 @@ class PlayerService : MediaLibraryService() {
     private var jumpedAt: Long? = null
     private var killed: Killed? = null
     private val speed by lazy { ReadSpeed(prefs.tempo, prefs.charsPerMin) }
+    private var bar = ShadeBar()
 
     // --- чтение ---
     private var skipped: Skipped? = null
@@ -236,6 +238,7 @@ class PlayerService : MediaLibraryService() {
         setMediaNotificationProvider(Notifications())
         player = BookPlayer(main.looper, this)
         val b = MediaLibrarySession.Builder(this, BookControls(player, prefs), Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
+            .setPeriodicPositionUpdateEnabled(false)   // ход полосы система рисует сама, раз в три секунды напоминать незачем
         b.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, ReaderActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session = b.build()
         showButtons()
@@ -402,7 +405,7 @@ class PlayerService : MediaLibraryService() {
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; ownVoice = ""
         back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
-        imageStarts = IntArray(0); image = null; art = null; artKey = null
+        imageStarts = IntArray(0); image = null; art = null; artKey = null; bar = ShadeBar()
         hold(false); keepLoading()
     }
 
@@ -576,6 +579,7 @@ class PlayerService : MediaLibraryService() {
         override fun run() {
             timer.tick()
             if (playing) save()
+            if (screenOn) retell()
             push()
             if (playing || focusPaused) main.postDelayed(this, TICK_MS)
         }
@@ -659,11 +663,12 @@ class PlayerService : MediaLibraryService() {
         val (c, p) = doc.paraAt(offset)
         val start = doc.chapters[c].paras[p].start
         if (start == para) return
+        val told = para >= 0; val was = chapter
         para = start
         chapter = Chapters.at(doc, start)
         image = PlayerRules.lastImage(imageStarts, start)?.let { doc.images[it] }
         loadArt()
-        describe()
+        if (!told || chapter != was) describe()   // остальное скажут [changed] и тик
     }
 
     // --- таймер сна, метки бодрствования, движение ---
@@ -901,7 +906,8 @@ class PlayerService : MediaLibraryService() {
             val app = applicationContext
             return Futures.submit(Callable {
                 val e = store(app).last() ?: throw NoSuchElementException()
-                val about = MediaMetadata.Builder().setTitle(e.title).setArtist(e.author.ifBlank { app.getString(R.string.books_app) })
+                val about = MediaMetadata.Builder().setTitle(e.title)
+                    .setArtist(listOfNotNull(BookRules.percent(e)?.let { app.getString(R.string.books_percent, it) }, e.author.ifBlank { null }).joinToString(" · ").ifEmpty { app.getString(R.string.books_app) })
                     .setArtworkData(runCatching { BookFiles.art(app, Uri.parse(e.uri)).readBytes() }.getOrNull(), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).setIsBrowsable(false).setIsPlayable(true).build()
                 MediaSession.MediaItemsWithStartPosition(listOf(MediaItem.Builder().setMediaId(e.uri).setMediaMetadata(about).build()), 0, 0)
@@ -983,12 +989,41 @@ class PlayerService : MediaLibraryService() {
 
     // --- уведомление и экран ---
 
+    /** Остаток таймера; на паузе стоит. */
+    private fun leftMs() = if (playing || focusPaused) timer.remainingMs else timerLeft
+    /** Минут до сна в строке шторки, 0 - таймера в минутах нет. */
+    private fun sleepMin() = if (timerSet > 0) ReaderRules.minutes(leftMs()).coerceAtLeast(1) else 0
+
+    /** Вторая строка шторки: "сон через 24 мин · 43 % · Автор · Глава". */
+    private fun line(): String {
+        val doc = book!!.doc
+        val sleep = if (timerSet == CHAPTER_END) getString(R.string.player_sleep_chapter) else sleepMin().takeIf { it > 0 }?.let { getString(R.string.player_sleep, it) }
+        return listOfNotNull(sleep, getString(R.string.books_percent, ReaderRules.percent(if (ended) doc.length else position, doc.length)), doc.author, doc.chapters[chapter].title)
+            .filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    /** Книга для системы: длительность и место, мс чтения в темпе 1; null - не открыта. */
+    internal fun bar(): Pair<Long, Long>? = book?.doc?.let { doc ->
+        val at = bar.place(if (ended) doc.length else position, doc.length, speed.perMin / speed.tempo,
+            if (wantsPlay && playbackState == Player.STATE_READY) prefs.tempo else 0f, SystemClock.elapsedRealtime())
+        bar.durationMs to at
+    }
+
+    private var toldMin = 0
+    private var toldAt = 0L
+    /** Чтение идет само: строка меняется вместе с минутой таймера, а без него не чаще раза в минуту - с нею в систему уходит и
+     * картинка. Место на полосе поправляется, если разошлось ([ShadeBar]). */
+    private fun retell() {
+        if (book != null && (sleepMin() != toldMin || clock() - toldAt >= 60_000 && line() != metadata.artist)) describe() else player.refresh()
+    }
+
     private fun describe() {
         val doc = book!!.doc
+        toldMin = sleepMin(); toldAt = clock()
         val title = doc.title.ifBlank { getString(R.string.player_no_title) }
         val ch = doc.chapters[chapter].title
         metadata = MediaMetadata.Builder().setTitle(title).setAlbumTitle(ch.ifBlank { title })
-            .setArtist(listOf(doc.author, ch).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { title })   // вторая строка шторки
+            .setArtist(line())
             .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
         player.refresh()
     }
@@ -1020,7 +1055,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */
-    private fun changed() { player.refresh(); push(); keepLoading() }
+    private fun changed() { if (book != null && line() != metadata.artist) describe() else player.refresh(); push(); keepLoading() }
 
     /** Книгу открывают, чтобы играть: до начала чтения процессор не спит. */
     private fun keepLoading() {
@@ -1031,7 +1066,7 @@ class PlayerService : MediaLibraryService() {
     private fun push() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
-                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image,
+                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else leftMs(), slept, image,
                 back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin,
                 asleep = !playing && fromAsleep && slept != null, voice = loop?.otherVoice)
         state = s
@@ -1046,7 +1081,7 @@ class PlayerService : MediaLibraryService() {
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF -> {
                     screenOn = intent.action == Intent.ACTION_SCREEN_ON
                     loop?.screenOn = screenOn
-                    if (screenOn) push()
+                    if (screenOn) changed()   // без экрана строка шторки стояла
                 }
                 // наушники выдернули или сели: и во время звонка продолжать в динамик незачем
                 AudioManager.ACTION_AUDIO_BECOMING_NOISY -> if (firing) timerStopped(shake = false) else if (shakeFrom != null) shakeExpired.run() else pause()
