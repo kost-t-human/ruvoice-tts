@@ -20,6 +20,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.VisibleForTesting
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -74,8 +76,29 @@ class PageView(ctx: Context) : View(ctx) {
         contentDescription = p?.let { b?.number(it) }?.let { (n, t) ->
             context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
         } ?: context.getString(R.string.reader_page)
-        refresh(moveFocus = !byVoice && (p != old || chapterLayout !== oldLayout))
+        val asked = scrolling
+        if (p != old) scrolling = null
+        val scrolled = asked != null && !byVoice && p != null && p != old
+        refresh(moveFocus = !byVoice && (p != old || chapterLayout !== oldLayout), last = scrolled && asked == Zone.PREV)
+        if (scrolled) tellScrolled()
     }
+
+    /** Куда просил листать чтец, пока новая страница не пришла: глава бывает еще не сверстана. */
+    private var scrolling: Zone? = null
+    /** Когда листал чтец (uptimeMillis), 0 - еще ни разу. */
+    var scrolledAt = 0L; private set
+
+    /** Чтец листает сам и ждет этого события с новой страницей до секунды: без него "читать далее" встает. Номер страницы - только точный. */
+    private fun tellScrolled() {
+        scrolledAt = SystemClock.uptimeMillis()
+        if (!context.getSystemService(AccessibilityManager::class.java).isEnabled) return
+        @Suppress("DEPRECATION") val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        book?.takeIf { !it.estimated() }?.number(page!!)?.let { (n, all) -> e.fromIndex = n - 1; e.toIndex = n - 1; e.itemCount = all }
+        sendAccessibilityEventUnchecked(e)
+    }
+
+    /** "Читать далее" и смахивание листают только то, что названо списком или ScrollView. */
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.ScrollView"
 
     /**
      * Заранее записать текст страницы [p] (обычно соседней) в кэш картинок, чтобы перелистывание на нее не ждало
@@ -252,7 +275,8 @@ class PageView(ctx: Context) : View(ctx) {
     /** id узлов страницы по порядку обхода. */
     @VisibleForTesting internal val nodeIds: List<Int> get() = nodes.map { it.id }
 
-    private fun refresh(moveFocus: Boolean = true) {
+    /** [last]: чтец листает назад, с первого абзаца он идет на последний абзац прошлой страницы. */
+    private fun refresh(moveFocus: Boolean = true, last: Boolean = false) {
         val c = chapterLayout
         val p = page
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
@@ -262,7 +286,7 @@ class PageView(ctx: Context) : View(ctx) {
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
         if (focused != null && node(focused) == null) {  // узла больше нет
-            val to = if (moveFocus) paraNode(focused / 2) ?: nodes.firstOrNull() else null
+            val to = if (moveFocus) paraNode(focused / 2) ?: (if (last) nodes.lastOrNull { it.note == null } else nodes.firstOrNull()) else null
             if (to != null) a11y.focus(to.id) else a11y.clear(focused)
         }
         invalidate()
@@ -540,7 +564,8 @@ class PageView(ctx: Context) : View(ctx) {
         fun clear(id: Int) { nodesOf?.performAction(id, AccessibilityNodeInfoCompat.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null) }
 
         private val provider = object : AccessibilityNodeProviderCompat() {
-            override fun createAccessibilityNodeInfo(id: Int) = nodesOf?.createAccessibilityNodeInfo(id)
+            // абзаца прошлой страницы больше нет: приняв пустышку помощника за живой узел, TalkBack листает второй раз подряд
+            override fun createAccessibilityNodeInfo(id: Int) = if (id != HOST_VIEW_ID && node(id) == null) null else nodesOf?.createAccessibilityNodeInfo(id)
             override fun findFocus(focus: Int) = nodesOf?.findFocus(focus)
             override fun performAction(id: Int, action: Int, args: Bundle?): Boolean {
                 if (action != AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS || node(id) == null) return nodesOf?.performAction(id, action, args) == true
@@ -568,7 +593,12 @@ class PageView(ctx: Context) : View(ctx) {
             if (canTurn(Zone.PREV)) node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD)
         }
 
-        private fun scroll(z: Zone): Boolean { if (!canTurn(z)) return false; onZone?.invoke(z); return true }
+        private fun scroll(z: Zone): Boolean {
+            if (!canTurn(z)) return false
+            scrolling = z; scrolledAt = SystemClock.uptimeMillis()
+            onZone?.invoke(z)
+            return true
+        }
 
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
             AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD -> scroll(Zone.NEXT)
