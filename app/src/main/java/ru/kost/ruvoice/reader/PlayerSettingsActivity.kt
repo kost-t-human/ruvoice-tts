@@ -294,7 +294,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
             }
         }
-        toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
+        toggle(R.string.ps_timer_every, R.string.ps_timer_every_hint, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
         val stirs = { sensor && p.stirThreshold > 0 }

@@ -979,6 +979,7 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_timer_every_hint">После остановки таймером он заводится снова и без этого, если прошло меньше пяти часов</string>
     <string name="ps_from">Откуда продолжать после таймера</string>
     <string name="ps_from_touch">С последнего касания</string>
     <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>

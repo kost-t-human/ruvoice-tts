@@ -54,6 +54,10 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Книгу остановил таймер, и человек слушает дальше: таймер снова на тот же срок, иначе ночью она читала бы до утра. Через
+     * 5 часов это уже утро. */
+    fun timerReturns(pausedMs: Long): Boolean = pausedMs < 5 * 60 * MIN
+
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
     private val TERM_GAP = Regex("[,;\\s，；、]+")

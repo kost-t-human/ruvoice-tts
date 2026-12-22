@@ -161,7 +161,7 @@ class ReaderActivityTest : BookScreen() {
         PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val stop = e.length * 2 / 3
-        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         ReadingPrefs(ctx).run { panelHidden = true; panelTold = true }
         reader(Uri.parse(e.uri)) {
             waitFor("кнопка") { shown(R.id.asleep) }
@@ -237,7 +237,7 @@ class ReaderActivityTest : BookScreen() {
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val len = e.length
         val stop = len * 2 / 3; val mark = len / 3
-        store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             assertFalse(now.playing)
             assertTrue("открылась не на проспанном: $page", mark in page!!.run { startOffset until endOffset })
@@ -258,7 +258,7 @@ class ReaderActivityTest : BookScreen() {
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val len = e.length; val at = System.currentTimeMillis()
         val touch = len / 5; val quiet = len / 2; val stop = len * 4 / 5
-        fun put() = store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 60_000), AwakeMark(quiet, at - 30_000, stir = true)), slept = quiet..stop, stoppedByTimer = true, pausedAt = at))
+        fun put() = store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 60_000), AwakeMark(quiet, at - 30_000, stir = true)), slept = quiet..stop, stoppedByTimer = true, pausedAt = at - 120_000))
         for ((i, place) in listOf(quiet, touch, stop).withIndex()) {
             put()
             reader(Uri.parse(e.uri)) {
@@ -740,7 +740,7 @@ class ReaderActivityTest : BookScreen() {
         val stop = doc.chapters[2].paras[2].start   // начало предложения: "Вернуться" ставит на него
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val touch = e.length / 3
-        store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             press(R.id.contents); tapOn(withText("Глава 1"), isDialog())
             waitFor("глава 1") { now.offset == 0 && now.back != null }
@@ -948,7 +948,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single()
-        store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) { sc ->
             waitFor("кнопка") { shown(R.id.asleep) }
             recreate(sc)
@@ -1086,7 +1086,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("открыта") { now.uri != null }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val stop = e.length * 2 / 3
-        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             assertTrue(shown(R.id.asleep)); assertEquals(str(R.string.player_play), said(R.id.play))
             val was = page

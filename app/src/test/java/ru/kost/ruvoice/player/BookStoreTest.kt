@@ -107,11 +107,12 @@ class BookStoreTest {
     }
 
     @Test fun pagesKeptAndOldFilesRead() {
-        val f = tmp.newFile("books.json"); val s = BookStore(f); val e = entry("content://a", 1).copy(pages = 1222, pagesFor = -7)
+        val f = tmp.newFile("books.json"); val s = BookStore(f); val e = entry("content://a", 1).copy(pages = 1222, pagesFor = -7, timer = -1)
         s.put(e); assertEquals(e, s.get("content://a"))
         val o = org.json.JSONArray(f.readText()).getJSONObject(0)
-        assertEquals(1222, o.remove("pages")); assertEquals(-7, o.remove("pagesFor")); f.writeText("[$o]")
+        assertEquals(1222, o.remove("pages")); assertEquals(-7, o.remove("pagesFor")); assertEquals(-1, o.remove("timer")); f.writeText("[$o]")
         assertEquals("запись без полей", entry("content://a", 1), s.get("content://a"))
+        f.writeText("[${o.put("timer", 99_999)}]"); assertEquals("негодный срок", 0, s.get("content://a")!!.timer)
     }
 
     /** Закладки, недавние места, последний запуск и "играло" переживают запись; запись прежней версии читается без них. */

@@ -49,6 +49,8 @@ data class BookEntry(
      * Только для этого телефона. */
     val pages: Int = 0,
     val pagesFor: Int = 0,
+    /** На сколько был заведен таймер сна, который остановил чтение: минуты, -1 до конца главы, 0 - остановил не он или таймер уже сняли. */
+    val timer: Int = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -114,7 +116,7 @@ class BookStore(private val file: File) {
             .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement).put(it.word) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice)
-            .put("pages", e.pages).put("pagesFor", e.pagesFor)
+            .put("pages", e.pages).put("pagesFor", e.pagesFor).put("timer", e.timer)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -136,6 +138,7 @@ class BookStore(private val file: File) {
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"),
+            timer = o.optInt("timer").takeIf { it in -1..24 * 60 } ?: 0,
         )
     }
 }

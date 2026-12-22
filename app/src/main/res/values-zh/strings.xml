@@ -953,6 +953,7 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_timer_every_hint">即使关闭此项，定时器停止朗读后，若未满五小时，继续朗读时也会重新启动定时</string>
     <string name="ps_from">定时停止后从哪里继续</string>
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
