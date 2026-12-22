@@ -342,6 +342,8 @@
     <string name="rule_emoji_hint">«Привет 😀» is read as «Привет, широко улыбается» (grinning face), «👍» as «большой палец вверх» (thumbs up), «🐱» as «морда кошки» (cat face). The names come from Unicode CLDR, as in Android. Skin tone is not read, and the same emoji repeated in a row is read once. Text emoticons too: «:)» and «спасибо))» as «улыбается» (smiling), «:D» as «смеётся» (laughing), «жаль((» as «грустит» (sad), «:blush:» as «краснеет» (blushing). When off, emoji are skipped and emoticons are read as punctuation.</string>
     <string name="rule_emoji_hint_be">«Прывітанне 😀» is read as «прывітанне, шырока ўсміхаецца», «👍» as «вялікі палец уверх». Names come from Unicode CLDR; skin tone is not read, a repeat in a row is read once. Smileys too: «:)» and «дзякуй))» give «усміхаецца», «:D» gives «смяецца», «шкада((» gives «сумуе». When off, emoji are skipped and smileys are read as symbols.</string>
     <string name="rule_emoji_hint_uk">«Привіт 😀» is read as «привіт, широко всміхнене обличчя», «👍» as «великі пальці вгору». Names come from Unicode CLDR; skin tone is not read, a repeat in a row is read once. Smileys too: «:)» and «дякую))» give «усміхається», «:D» gives «сміється», «шкода((» gives «сумує». When off, emoji are skipped and smileys are read as symbols.</string>
+    <string name="rule_emoji_off">Do not read emoji and emoticons</string>
+    <string name="rule_emoji_off_hint">Both emoji and text emoticons stay silent: «Привет 😀», «спасибо :)», «ладно)))», «:blush:» are read without them. The rule «Emoji and emoticons as words» has no effect then.</string>
     <string name="rule_letter_echo_all">Typing and deletion echo everywhere</string>
     <string name="rule_letter_echo_all_hint">A phrase made of one letter plus words like “deletion” or “capital”, which keyboards and screen readers send as you type or delete («Удаление заглавная Р», «р удалено»), is read with the letter name: «удаление, эр, заглавная», not a growled «ррр». For the screen reader this always works, this switch turns it on for books and other apps too. It applies only if the phrase has no other words. If “Single letter or symbol by name” is off, this does not happen anywhere.</string>
     <string name="rule_letter_name">Single letter or symbol by name</string>
@@ -865,6 +867,37 @@
     <string name="reader_killed">The phone stopped reading at %s</string>
     <string name="reader_broken">Reading was interrupted at %s</string>
     <string name="reader_battery">Battery settings</string>
+    <!-- What not to read, a word and bookmarks to other apps -->
+    <string name="reader_skip">Do not read this</string>
+    <plurals name="reader_skip_line">
+        <item quantity="one">This line everywhere, %1$d time in the book</item>
+        <item quantity="other">This line everywhere, %1$d times in the book</item>
+    </plurals>
+    <plurals name="reader_skip_round">
+        <item quantity="one">Everything in round brackets, %1$d place</item>
+        <item quantity="other">Everything in round brackets, %1$d places</item>
+    </plurals>
+    <plurals name="reader_skip_square">
+        <item quantity="one">Everything in square brackets, %1$d place</item>
+        <item quantity="other">Everything in square brackets, %1$d places</item>
+    </plurals>
+    <string name="reader_skip_done">This is no longer read. You can bring it back in the book menu</string>
+    <plurals name="reader_skips">
+        <item quantity="one">Not read: %1$d rule</item>
+        <item quantity="other">Not read: %1$d rules</item>
+    </plurals>
+    <string name="reader_skips_title">Do not read aloud</string>
+    <string name="reader_skips_ok">Done</string>
+    <string name="reader_skipped_line">Line: %s</string>
+    <string name="reader_skipped_round">Everything in round brackets</string>
+    <string name="reader_skipped_square">Everything in square brackets</string>
+    <string name="reader_muted">not read</string>
+    <string name="reader_lookup">Look up or translate</string>
+    <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
+    <string name="reader_copy">Copy phrase</string>
+    <string name="reader_copied">Phrase copied</string>
+    <string name="reader_marks_send">Send as text</string>
+    <string name="reader_marks_cut">Not all bookmarks fit: %1$d of %2$d</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="pron_menu">Fix pronunciation</string>
     <string name="pron_word">Fix \"%s\"</string>
@@ -1086,6 +1119,9 @@
     <string name="book_err_drm">The book is copy-protected and cannot be opened</string>
     <string name="book_err_password">The file is password-protected</string>
     <string name="book_err_format">%s format is not supported</string>
+    <string name="book_err_pdf">This phone cannot open %s: it needs Android 15 or a system update</string>
+    <string name="book_err_pictures">This PDF has only images, no text</string>
+    <string name="book_err_fonts">The text in this PDF cannot be read: it has no letter table</string>
     <string name="book_err_unknown">Not a book, or the format is not supported</string>
     <string name="book_err_damaged">The file is damaged</string>
     <string name="book_err_empty">There is no text in the book</string>

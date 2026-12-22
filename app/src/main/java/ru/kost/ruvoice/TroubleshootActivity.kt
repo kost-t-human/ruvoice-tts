@@ -37,7 +37,8 @@ class TroubleshootActivity : AppCompatActivity() {
             .append("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ")
             .append(Build.SUPPORTED_ABIS.joinToString(","))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val exits = getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 5)
+            val exits = getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 0)
+                .filter { it.processName == packageName }.take(5)   // без процессов PDF (book/PdfService): система гасит их после каждой книги
             if (exits.isEmpty()) sb.append("\n(нет записей о завершениях)")
             for (e in exits) {
                 sb.append("\n\n").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(e.timestamp)))

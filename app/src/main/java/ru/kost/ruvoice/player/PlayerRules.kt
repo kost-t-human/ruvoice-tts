@@ -82,6 +82,11 @@ object PlayerRules {
         else -> 1
     }
 
+    /** Пауза после абзаца, 0 - нет: [read] - из него что то прозвучало, [muted] - его кусок молчит по просьбе человека. Весь
+     * молчащий абзац своей паузы не дает: между соседями одна обычная. */
+    fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean): Int =
+        pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter).let { if (read || it > 1) it else 0 }
+
     /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
         if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(PLACES)
@@ -194,7 +199,7 @@ object PlayerRules {
         val got = place.copy(bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
             // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
-            edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })
+            edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) }, skips = (here.skips + there.skips).distinct())
         return if (here.parser == there.parser || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 

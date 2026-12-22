@@ -5,7 +5,7 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /** Что мы читаем. ZIP - архив с книгами ([BookFormats.list]), GZ - одна сжатая книга ([BookZip.gunzip]), OTHER - не читаем. */
-enum class BookFormat { FB2, EPUB, TXT, MD, HTML, DOCX, ODT, RTF, DOC, MOBI, PDB, FB3, ZIP, GZ, OTHER }
+enum class BookFormat { FB2, EPUB, TXT, MD, HTML, DOCX, ODT, RTF, DOC, MOBI, PDB, FB3, PDF, ZIP, GZ, OTHER }
 
 /**
  * Формат файла по содержимому. Имя - только подсказка там, где байты молчат: Telegram отдает fb2 как .txt, под .doc лежит
@@ -22,6 +22,9 @@ object BookFormats {
 
     /** [skipped] - что в архиве есть, но не прочесть: пароль, чужой формат, порча. */
     class Books(val items: List<Item>, val skipped: List<BookError>)
+
+    /** Умеет ли этот телефон PDF ([PdfService.supported]). Нет - это чужой формат: в библиотеку и в список архива он не попадает. */
+    @Volatile internal var pdf = PdfService.supported
 
     private const val HEAD = 1 shl 16
     private const val KFX_DRM = "KFX DRM"
@@ -58,7 +61,9 @@ object BookFormats {
     fun list(zip: BookZip): Books {
         val w = Walk(); walk(zip, "", 2, w)
         val real = w.items.any { it.format !in plain }
-        val books = if (real) w.items.filter { it.format !in plain || it.size !in 0..8192 } else w.items
+        val all = if (real) w.items.filter { it.format !in plain || it.size !in 0..8192 } else w.items
+        // PDF рядом с единственной книгой - почти всегда она же, и текст там хуже; к тому же по этому архиву уже может стоять место
+        val books = all.filter { it.format != BookFormat.PDF }.takeIf { it.size == 1 } ?: all
         if (books.isNotEmpty()) return Books(books, w.skipped)
         throw w.skipped.firstOrNull { it.reason == BookError.Reason.PASSWORD } ?: w.skipped.firstOrNull() ?: BookError(if (zip.damaged) BookError.Reason.DAMAGED else BookError.Reason.NO_BOOK_IN_ARCHIVE)
     }
@@ -167,7 +172,7 @@ object BookFormats {
         if (type == "TEXtREAd" || type == "zTXTGPlm") return Detected(BookFormat.PDB)
         palm[type]?.let { return other(it) }
         signs.firstOrNull { raw.startsWith(it.first) }?.let { return other(it.second) }
-        if (raw.indexOf("%PDF-").let { it in 0..1024 }) return other("PDF")
+        if (raw.indexOf("%PDF-").let { it in 0..1024 }) return if (pdf) Detected(BookFormat.PDF) else other("PDF")
         if (raw.startsWith("\u001F\u008B\u0008")) return Detected(BookFormat.GZ)
         if (raw.startsWith("\u00D0\u00CF\u0011\u00E0")) return word(ole(), x)
         if (raw.length > 262 && raw.startsWith("ustar", 257)) return other("tar")

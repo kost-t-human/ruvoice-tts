@@ -28,10 +28,10 @@ import java.util.Date
 /** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки по ходу
  * книги, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
- * обновляется), [remove] - удалить закладку. */
+ * обновляется), [remove] - удалить закладку, [send] - отправить закладки текстом. */
 class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
-                private val remove: (Place) -> Unit, onClose: () -> Unit) {
+                private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, onClose: () -> Unit) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
     private class Line(val text: String, val offset: Int?, val mark: Place? = null)
 
@@ -51,6 +51,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     var entry: BookEntry? = null
         set(v) {
             field = v
+            offerSend()
             if (tabs.selectedTabPosition != 0) fill()
             if (removed < 0) return
             view.announceForAccessibility(ctx.getString(R.string.reader_mark_removed))
@@ -65,18 +66,22 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         view.findViewById<View>(R.id.toPage).setOnClickListener { toPage() }
         if (low) where.visibility = View.GONE   // то же говорит номер страницы в шапке
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(t: TabLayout.Tab) { fill(); list.scrollToPosition(if (t.position == 0) top() else 0) }
+            override fun onTabSelected(t: TabLayout.Tab) { fill(); offerSend(); list.scrollToPosition(if (t.position == 0) top() else 0) }
             override fun onTabUnselected(t: TabLayout.Tab) {}
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
         fill()
         val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
+            .setNeutralButton(R.string.reader_marks_send) { _, _ -> send(entry?.bookmarks.orEmpty()) }
             .setOnDismissListener { stay(); onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
+        offerSend()
         dialog.window?.setGravity(Gravity.TOP)   // списки разной длины: верх и вкладки на месте, меняется только низ
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
+
+    private fun offerSend() { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (tabs.selectedTabPosition == 1 && !entry?.bookmarks.isNullOrEmpty()) View.VISIBLE else View.GONE }
 
     private fun top() = (current - if (low) 0 else 2).coerceAtLeast(0)
 

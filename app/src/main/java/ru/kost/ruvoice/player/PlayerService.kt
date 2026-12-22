@@ -337,9 +337,9 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
-    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). */
+    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). Процессы PDF (book/PdfService) не в счет: они кончаются после каждой книги. */
     private fun exitReason(ctx: Context): Int = if (Build.VERSION.SDK_INT < 30) 0 else
-        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull()?.reason ?: 0 } catch (e: RuntimeException) { 0 }
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).firstOrNull { it.processName == ctx.packageName }?.reason ?: 0 } catch (e: RuntimeException) { 0 }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
@@ -361,7 +361,7 @@ class PlayerService : MediaLibraryService() {
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri
-        edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
+        edits = e.edits; mute = e.skips; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
         val asked = askedTempo; askedTempo = null
         if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
         else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
@@ -393,7 +393,7 @@ class PlayerService : MediaLibraryService() {
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate
         val ears = Ears().also { this.ears = it }
-        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
+        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, skips = { mute }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
     }
 
     private fun closeBook(wait: Boolean = false) {
@@ -406,7 +406,7 @@ class PlayerService : MediaLibraryService() {
         loadId++; loading?.cancel(true); loading = null; reopening = null
         bookUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
-        edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
+        edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
         back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null; bar = ShadeBar()
         hold(false); keepLoading()
@@ -554,8 +554,8 @@ class PlayerService : MediaLibraryService() {
         val l = loop ?: return
         reopening = null
         val doc = book!!.doc
-        // смена сцены молчит: место - предложение после нее
-        val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE) l.skipFrom(at, 1) else at }
+        // смена сцены и то, что просили не читать, молчат: место - предложение после нее
+        val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE || l.muted(at)) l.skipFrom(at, 1) else at }
         if (playing) { sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to) } else if (l.active) l.seekTo(to)
         ended = false; stoppedByTimer = false; passEnd = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
@@ -888,12 +888,13 @@ class PlayerService : MediaLibraryService() {
         awakeMark()
         val store = store(this)
         io.execute {
-            val e = store.get(b.uri.toString())?.edits
+            val e = store.get(b.uri.toString())
             main.post { if (e != null && book === b) reread(e); done() }
         }
     }
-    private fun reread(new: List<ParaEdit>) {
-        edits = new
+    private fun reread(e: BookEntry) {
+        edits = e.edits
+        if (mute != e.skips) { mute = e.skips; push() }   // страница показывает, что молчит
         val l = loop!!
         if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
         val at = here()
@@ -1365,6 +1366,10 @@ class PlayerService : MediaLibraryService() {
 
         /** Свой голос открытой книги; "" - нет его или книги. */
         @Volatile var ownVoice = ""; private set
+        /** Что в открытой книге не читается. */
+        @Volatile var mute = emptyList<SkipRule>(); private set
+        /** Предложения книги с [from] до [to]; пусто, если книга не открыта. С любого потока. */
+        fun phrases(from: Int, to: Int = from + 1): List<IntRange> = self?.loop?.run { generateSequence(sentenceAt(from)) { r -> (r.last + 1).takeIf { it < to && it > r.first }?.let(::sentenceAt) }.toList() }.orEmpty()
         /** Каким голосом звучит открытая книга; null - голосом из общих настроек. С любого потока. */
         fun bookVoice(ctx: Context): String? = PlayerRules.voice(ownVoice, PlayerPrefs(ctx).voice) { Voices.known(ctx, it) }
         /** Дать открытой книге (и всей ее пачке) свой голос, "" - снять. Звучащее сменит [refresh]. */

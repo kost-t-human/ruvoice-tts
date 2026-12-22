@@ -343,6 +343,8 @@
     <string name="rule_emoji_hint">«Привет 😀» 读作 «Привет, широко улыбается»，«👍» 读作 «большой палец вверх»，«🐱» 读作 «морда кошки»。名称来自 Unicode CLDR，与 Android 相同；肤色不读，连续重复只读一次。颜文字也一样：«:)» 和 «спасибо))» 读作 «улыбается»，«:D» 读作 «смеётся»，«жаль((» 读作 «грустит»，«:blush:» 读作 «краснеет»。关闭时，表情符号被跳过，颜文字按符号读出。</string>
     <string name="rule_emoji_hint_be">«Прывітанне 😀» 读作 «прывітанне, шырока ўсміхаецца»，«👍» 读作 «вялікі палец уверх»。名称来自 Unicode CLDR；不读肤色，连续重复只读一次。表情符号也一样：«:)» 和 «дзякуй))» 读作 «усміхаецца»，«:D» 读作 «смяецца»，«шкада((» 读作 «сумуе»。关闭时跳过 emoji，表情按符号朗读。</string>
     <string name="rule_emoji_hint_uk">«Привіт 😀» 读作 «привіт, широко всміхнене обличчя»，«👍» 读作 «великі пальці вгору»。名称来自 Unicode CLDR；不读肤色，连续重复只读一次。表情符号也一样：«:)» 和 «дякую))» 读作 «усміхається»，«:D» 读作 «сміється»，«шкода((» 读作 «сумує»。关闭时跳过 emoji，表情按符号朗读。</string>
+    <string name="rule_emoji_off">不读表情符号和颜文字</string>
+    <string name="rule_emoji_off_hint">表情符号和颜文字都不发声：«Привет 😀»、«спасибо :)»、«ладно)))»、«:blush:» 朗读时跳过它们。此时“用文字读出表情符号和颜文字”规则不起作用。</string>
     <string name="rule_letter_echo_all">所有应用中的输入和删除回显</string>
     <string name="rule_letter_echo_all_hint">键盘和读屏软件发出的、由一个字母加上“删除”“大写”等字样组成的语句（«Удаление заглавная Р»、«р удалено»）会读出字母名称：«удаление, эр, заглавная»，而不是 «ррр»。对读屏软件始终有效；此开关让书籍和其他应用也同样处理。仅当语句中没有其他单词时生效。关闭“按名称读单个字母或符号”后，任何地方都不会这样处理。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
@@ -862,6 +864,33 @@
     <string name="reader_killed">手机在 %s 停止了朗读</string>
     <string name="reader_broken">朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
+    <!-- 不朗读的内容，把单词和书签发送到其他应用 -->
+    <string name="reader_skip">不读这类内容</string>
+    <plurals name="reader_skip_line">
+        <item quantity="other">全书都不读这一行，共 %1$d 处</item>
+    </plurals>
+    <plurals name="reader_skip_round">
+        <item quantity="other">不读圆括号里的内容，共 %1$d 处</item>
+    </plurals>
+    <plurals name="reader_skip_square">
+        <item quantity="other">不读方括号里的内容，共 %1$d 处</item>
+    </plurals>
+    <string name="reader_skip_done">此内容不再朗读。可在书籍菜单中恢复</string>
+    <plurals name="reader_skips">
+        <item quantity="other">不朗读：%1$d 条规则</item>
+    </plurals>
+    <string name="reader_skips_title">不朗读</string>
+    <string name="reader_skips_ok">完成</string>
+    <string name="reader_skipped_line">行：%s</string>
+    <string name="reader_skipped_round">圆括号里的所有内容</string>
+    <string name="reader_skipped_square">方括号里的所有内容</string>
+    <string name="reader_muted">不朗读</string>
+    <string name="reader_lookup">查词或翻译</string>
+    <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
+    <string name="reader_copy">复制句子</string>
+    <string name="reader_copied">句子已复制</string>
+    <string name="reader_marks_send">以文本发送</string>
+    <string name="reader_marks_cut">书签未全部包含：%1$d / %2$d</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="pron_menu">修正发音</string>
     <string name="pron_word">修正\"%s\"</string>
@@ -1078,6 +1107,9 @@
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>
     <string name="book_err_format">不支持 %s 格式</string>
+    <string name="book_err_pdf">此手机无法打开 %s：需要 Android 15 或系统更新</string>
+    <string name="book_err_pictures">此 PDF 只有图片，没有文字</string>
+    <string name="book_err_fonts">无法读取此 PDF 中的文字：缺少字符对照表</string>
     <string name="book_err_unknown">不是图书，或格式不受支持</string>
     <string name="book_err_damaged">文件已损坏</string>
     <string name="book_err_empty">书中没有文字</string>

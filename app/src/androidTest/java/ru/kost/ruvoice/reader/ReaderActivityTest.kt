@@ -1016,7 +1016,7 @@ class ReaderActivityTest : BookScreen() {
     }
 
     private fun archive() = ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z ->
-        for ((n, b) in listOf("Том/Мост.fb2" to fb2("Старый мост", listOf(paras(3))), "Туман.fb2" to fb2("Туман", listOf(paras(4))), "x.pdf" to "%PDF-1.4 ")) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b.toByteArray()); z.closeEntry() }
+        for ((n, b) in listOf("Том/Мост.fb2" to fb2("Старый мост", listOf(paras(3))), "Туман.fb2" to fb2("Туман", listOf(paras(4))), "x.djvu" to "AT&TFORM")) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b.toByteArray()); z.closeEntry() }
     } }.toByteArray()
 
     /** Архив с несколькими книгами: список переживает поворот, строка читается целиком, выбранная открывается, второй раз - та же запись. */

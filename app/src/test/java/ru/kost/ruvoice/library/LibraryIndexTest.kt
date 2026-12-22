@@ -2,6 +2,7 @@ package ru.kost.ruvoice.library
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.book.BookFormats
 
 class LibraryIndexTest {
     private val auth = "com.android.externalstorage.documents"
@@ -101,6 +102,9 @@ class LibraryIndexTest {
     @Test fun whatIsBook() {
         for (n in listOf("a.fb2", "a.FB2.ZIP", "a.zip", "a.txt.gz", "a.AZW3", "Книга. Том 1.epub")) assertTrue(n, LibRules.isBook(n, 5))
         for (n in listOf("a.pdf", "a.mp3", ".nomedia", ".a.txt", "a.tar.gz", "log.gz", "epub", ".txt")) assertFalse(n, LibRules.isBook(n, 5))
+        // PDF виден только там, где он откроется
+        BookFormats.pdf = true
+        try { assertTrue(LibRules.isBook("Дом.PDF", 5)) } finally { BookFormats.pdf = false }
         assertFalse("пустой", LibRules.isBook("a.txt", 0)); assertTrue("размер неизвестен", LibRules.isBook("a.txt", -1))
     }
 

@@ -21,10 +21,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
- * [footnotes], [edits] и [voice] читаются на каждый абзац. */
+ * [footnotes], [edits], [skips] и [voice] читаются на каждый абзац. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
-                private val stats: LoopStats, private val pool: ExecutorService = playerPool) {
+                private val stats: LoopStats, private val pool: ExecutorService = playerPool,
+                private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -85,7 +86,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             try {
                 while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
-                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote)
+                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips())
                     val tts = build(off, afterNote && p.start + off == from)
                     if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
@@ -116,8 +117,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                         }
                     }
                     val next = paras.getOrNull(i + 1)
-                    val pause = PlayerRules.pauseFactor(p.kind, next != null && next.start in chapterStarts)
-                    if ((tts.text.isNotBlank() || pause > 1) &&
+                    val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts)
+                    if (pause > 0 &&
                         !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start))) return
                     i++; off = 0
                 }

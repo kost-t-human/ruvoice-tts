@@ -27,6 +27,11 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Словари и переводчики: слово из книги (ReaderActivity.lookup) -->
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
         <!-- Шторка: плеер узнает ее по uid -->
         <package android:name="com.android.systemui" />
     </queries>
@@ -92,6 +97,8 @@
         </service>
         <!-- Запись книги в аудиофайл -->
         <service android:name=".player.RecordService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- Текст из PDF: чужой файл разбирает нативный код системы, в процессе без прав и без наших данных -->
+        <service android:name=".book.PdfService" android:exported="false" android:process=":pdf" android:isolatedProcess="true" />
         <!-- Кнопка гарнитуры, когда сервиса плеера нет -->
         <receiver android:name=".player.PlayerButtonReceiver" android:exported="true">
             <intent-filter>
@@ -140,6 +147,7 @@
                 <data android:mimeType="text/xml" />
                 <data android:mimeType="application/xml" />
                 <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/x-fictionbook" />
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/fictionbook2" />
@@ -178,6 +186,7 @@
                 <data android:mimeType="text/xml" />
                 <data android:mimeType="application/xml" />
                 <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/x-fictionbook" />
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/fictionbook2" />

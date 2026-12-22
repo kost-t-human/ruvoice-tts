@@ -17,7 +17,7 @@ class BookErrorTextTest {
     private val names = R.string::class.java.fields.associate { it.getInt(null) to it.name }
 
     @Test fun everyReasonHasItsOwnWords() {
-        val errors = Reason.values().map { BookError(it) } + BookError(Reason.UNSUPPORTED, "PDF")
+        val errors = Reason.values().map { BookError(it) } + BookError(Reason.UNSUPPORTED, "DjVu") + BookError(Reason.UNSUPPORTED, "PDF")
         for (loc in listOf("values", "values-en", "values-zh")) {
             val s = strings(loc)
             val said = errors.map { e -> s.getValue(names.getValue(e.text)).also { assertEquals("$loc $e", e.format.isNotEmpty(), "%s" in it) } }

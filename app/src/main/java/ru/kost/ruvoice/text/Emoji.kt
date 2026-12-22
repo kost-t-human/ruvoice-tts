@@ -34,6 +34,13 @@ class Emoji(lines: Sequence<String>) {
         return null
     }
 
+    /** Каждое эмодзи из таблицы заменить на [mark]. */
+    fun mark(text: String, mark: String): String = buildString {
+        val s = text.replace(VS16, "")
+        var i = 0
+        while (i < s.length) { val hit = match(s, i); if (hit == null) append(s[i++]) else { append(mark); i += hit.first } }
+    }
+
     fun apply(text: String): String {
         val s = text.replace(VS16, "")
         if (s.none { it.code >= 0x2300 || it == KEYCAP }) return text

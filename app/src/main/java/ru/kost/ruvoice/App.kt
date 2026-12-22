@@ -2,6 +2,8 @@ package ru.kost.ruvoice
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
+import android.os.Process
 import androidx.appcompat.app.AppCompatDelegate
 
 /** Тема из диалога «Язык и тема»: AppCompat режим ночи не запоминает, ставим при старте процесса.
@@ -9,6 +11,7 @@ import androidx.appcompat.app.AppCompatDelegate
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= 28 && Process.isIsolated()) return   // разбор PDF (book/PdfService): настройки ему недоступны, чтение роняет процесс
         AppCompatDelegate.setDefaultNightMode(nightMode(this))
     }
 

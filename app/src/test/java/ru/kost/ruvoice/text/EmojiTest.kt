@@ -49,6 +49,27 @@ class EmojiTest {
         } finally { Emoji.shared = null }
     }
 
+    /** Правило "не читать": молчат эмодзи и смайлы из знаков, скобки книги и нумерация читаются как были. */
+    @Test fun offRule() {
+        val allowed = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ .,!?-–:;+«»()"
+        val off = Rules().with("emoji_off", true)
+        assertTrue("по умолчанию выключено", !Rules().on("emoji_off"))
+        Emoji.shared = emoji
+        try {
+            fun prep(t: String, r: Rules = Rules()) = Normalizer.prepare(t, allowed, r)
+            for (t in listOf("Привет 😀 как дела", "Привет :) как дела", "Привет))) как дела", "Привет :blush: как дела", "Привет :thank_you: как дела", "Привет 😀😂 :) :-( как дела")) {
+                assertEquals(t, "привет как дела", prep(t, off))
+                assertEquals(t, "привет как дела", prep(t, off.with("emoji", false)))
+            }
+            assertEquals(prep("Привет, как дела"), prep("Привет :), как дела", off))
+            assertEquals(prep("Привет. Да!"), prep("Привет 😀. Да 👍!", off))
+            assertEquals("", prep(":)", off)); assertEquals("", prep("😀 😂", off))
+            for (t in listOf("В книге (том 2) так", "1) раз, а) два", "Он ушёл. (Она осталась)", "в 3:)")) assertEquals(t, prep(t), prep(t, off))
+            assertEquals("дзякуй", BelNormalizer.prepare("дзякуй :)", allowed + "іў", off).trim())
+            assertEquals("дякую", UkNormalizer.prepare("дякую :)", allowed + "іїєґ", off).trim())
+        } finally { Emoji.shared = null }
+    }
+
     /** Таблица языка слоя ([Emoji.be], [Emoji.uk], CLDR-знаки be/uk): без контекста — только поставленное руками; с
      * контекстом — читается один раз при первом обращении; поставленное руками (и null) больше не перечитывается. */
     @Test fun assetTableLazy() {
