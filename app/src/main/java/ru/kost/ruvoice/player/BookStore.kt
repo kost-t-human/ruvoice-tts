@@ -5,7 +5,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-data class AwakeMark(val offset: Int, val at: Long)
+/** Отметка бодрствования: где звучало чтение, когда трогали плеер. [stir] - телефон только шевельнулся: человек ворочался. */
+data class AwakeMark(val offset: Int, val at: Long, val stir: Boolean = false)
 /** Правка "в этом абзаце": символы [from, to) абзаца, начинающегося с paraStart, читаются как replacement. [word] - что в книге
  * стояло на этом месте, "" - не записано. */
 data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacement: String, val word: String = "") {
@@ -48,6 +49,8 @@ data class BookEntry(
      * Только для этого телефона. */
     val pages: Int = 0,
     val pagesFor: Int = 0,
+    /** На сколько был заведен таймер сна, который остановил чтение: минуты, -1 до конца главы, 0 - остановил не он или таймер уже сняли. */
+    val timer: Int = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -108,12 +111,12 @@ class BookStore(private val file: File) {
         fun toJson(e: BookEntry): JSONObject = JSONObject()
             .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
             .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view).put("tempo", e.tempo.toDouble())
-            .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
+            .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at).put(it.stir) }))
             .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
             .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement).put(it.word) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice)
-            .put("pages", e.pages).put("pagesFor", e.pagesFor)
+            .put("pages", e.pages).put("pagesFor", e.pagesFor).put("timer", e.timer)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -122,7 +125,7 @@ class BookStore(private val file: File) {
          * такая запись навсегда осталась бы последней. */
         fun fromJson(o: JSONObject, now: Long = System.currentTimeMillis()) = BookEntry(
             o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position").coerceAtLeast(0), o.getLong("openedAt").coerceAtMost(now),
-            o.getJSONArray("marks").let { a -> List(a.length()) { AwakeMark(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getLong(1).coerceAtMost(now)) } }.filter { it.offset >= 0 },
+            o.getJSONArray("marks").let { a -> List(a.length()) { a.getJSONArray(it).let { m -> AwakeMark(m.getInt(0), m.getLong(1).coerceAtMost(now), m.optBoolean(2)) } } }.filter { it.offset >= 0 },
             o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) }?.takeIf { it.first in 0..it.last },
             o.getBoolean("stoppedByTimer"),
             o.getJSONArray("edits").let { a ->
@@ -135,6 +138,7 @@ class BookStore(private val file: File) {
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"),
+            timer = o.optInt("timer").takeIf { it in -1..24 * 60 } ?: 0,
         )
     }
 }

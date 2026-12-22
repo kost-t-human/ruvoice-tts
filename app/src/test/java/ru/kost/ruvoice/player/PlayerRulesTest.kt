@@ -147,6 +147,10 @@ class PlayerRulesTest {
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
     }
 
+    @Test fun timerReturnsBeforeMorning() {
+        assertTrue(PlayerRules.timerReturns(0)); assertTrue(PlayerRules.timerReturns(300 * min - 1)); assertFalse(PlayerRules.timerReturns(300 * min))
+    }
+
     /** Недавние места: не чаще одного в минуту, последние десять. */
     @Test fun placesOncePerMinuteLastTen() {
         fun p(i: Int, at: Long) = Place(i, at, "")

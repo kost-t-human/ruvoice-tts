@@ -112,6 +112,11 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
         assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
         pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
+        // замечать ворочание: место другое, и слова про него другие; встряхивание для этого не нужно
+        assertFalse(shown(R.string.ps_stir_power)); flip(R.string.ps_stir); assertEquals(PlayerPrefs.STIR, p.stirThreshold)
+        assertEquals(str(R.string.ps_from_quiet), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_quiet_hint, "") in spoken())
+        pick(R.string.ps_stir_power, 2); assertEquals(0.75f, p.stirThreshold); assertEquals(str(R.string.ps_stir_plain), value(R.string.ps_stir_power))
+        flip(R.string.ps_stir); assertEquals(0f, p.stirThreshold)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
     }
 
@@ -220,16 +225,27 @@ class PlayerSettingsTest : BookScreen() {
     /** Датчик подменен: тестовые значения идут в тот же слушатель. */
     private fun shake(force: Float) = main { a.probe!!.run { stop(); feed(floatArrayOf(0f, 0f, 9.8f)); feed(floatArrayOf(force, 0f, 9.8f)); feed(floatArrayOf(force + 0.5f, 0f, 9.8f)) } }
 
-    @Test fun calibrationSavesMax() {
-        p.motion = true
+    /** Два шага: ворочание меряют оба датчика, встряхивание - один; пороги пишутся только из готового итога. */
+    @Test fun calibrationSavesBoth() {
+        p.motion = true; p.stirThreshold = PlayerPrefs.STIR
         settings(more = true) {
             main { row(R.string.ps_tune).performClick() }
-            waitFor("датчик") { a.probe != null }
+            fun save() = main { (a.dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
+            assertFalse("сохранять нечего", save())
+            waitFor("шаг 1") { a.weak != null }
+            val first = a.probe
+            Thread.sleep(500)   // датчики включаются после вибрации
+            main { a.weak!!.run { stop(); feed(floatArrayOf(0f, 0f, 9.8f), 1000); feed(floatArrayOf(0.9f, 0f, 9.8f), 1200) } }
             shake(1.3f)
+            waitFor("шаг 2", 15_000) { a.probe !== first && a.probe != null }
+            assertFalse(save()); assertNull(a.weak)
+            Thread.sleep(500)
+            shake(3.1f)
+            waitFor("итог", 15_000) { save() }
+            assertNull("датчик не отпущен", a.probe)
             tapOn(withText(R.string.save), isDialog())
-            assertEquals(1.3f, p.motionThreshold)
-            waitFor("датчик отпущен") { main { a.probe } == null }
-            assertEquals(str(R.string.ps_power_own, ReaderRules.tempo(1.3f, a.resources.configuration.locales[0])), value(R.string.ps_power))
+            assertEquals(0.3f, p.stirThreshold, 1e-3f); assertEquals(2.2f, p.motionThreshold, 1e-3f)
+            assertEquals(str(R.string.ps_power_own, ReaderRules.tempo(p.motionThreshold, a.resources.configuration.locales[0])), value(R.string.ps_power))
         }
     }
 
@@ -335,7 +351,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        p.motion = true; r.brightness = 0.5f; openBook()
+        p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {
             for (s in listOf("1.0", "2.0")) {

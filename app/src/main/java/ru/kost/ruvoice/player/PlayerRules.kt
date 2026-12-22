@@ -54,6 +54,10 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Книгу остановил таймер, и человек слушает дальше: таймер снова на тот же срок, иначе ночью она читала бы до утра. Через
+     * 5 часов это уже утро. */
+    fun timerReturns(pausedMs: Long): Boolean = pausedMs < 5 * 60 * MIN
+
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
     private val TERM_GAP = Regex("[,;\\s，；、]+")
@@ -165,6 +169,15 @@ object PlayerRules {
         val here = local.mapTo(HashSet()) { it.content }
         return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
     }
+    /** Пороги по самым сильным движениям точной настройки: ворочание [stir], оно же на частоте встряхивания [toss], встряхивание
+     * [shake]. (ворочание, встряхивание); null - встряхнули не сильнее, чем ворочались. */
+    fun tuned(stir: Float, toss: Float, shake: Float): Pair<Float, Float>? {
+        val low = maxOf(stir / 3, NOISE); val high = (toss + shake) / 2
+        return if (shake > toss && high > low) low to high else null
+    }
+    /** Слабее - шум датчика: он есть и у лежащего телефона. */
+    private const val NOISE = 0.2f
+
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 

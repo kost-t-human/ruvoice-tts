@@ -47,8 +47,13 @@ class PlayerPrefs(ctx: Context) {
         get() = p.getBoolean("motion", true)
         set(v) { p.edit().putBoolean("motion", v).apply() }
     var motionThreshold: Float
-        get() = p.getFloat("motionThreshold", 0.75f)
+        get() = p.getFloat("motionThreshold", 2.5f)
         set(v) { p.edit().putFloat("motionThreshold", v).apply() }
+    /** Слабое движение: человек ворочается. Таймер не продлевает, но место запоминается; 0 - не замечать. Действует не больше
+     * [motionThreshold]. */
+    var stirThreshold: Float
+        get() = p.getFloat("stirThreshold", STIR)
+        set(v) { p.edit().putFloat("stirThreshold", v).apply() }
     /** 0 = одно событие выше порога (как AlReaderX), 1 = окно 500 мс (как Voice, датчик после предупреждения). */
     var motionMode: Int
         get() = p.getInt("motionMode", 0)
@@ -66,4 +71,6 @@ class PlayerPrefs(ctx: Context) {
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }
+
+    companion object { const val STIR = 0.4f }
 }
