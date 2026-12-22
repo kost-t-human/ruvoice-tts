@@ -204,10 +204,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Читать с начала предложения, в котором [fromOffset] ("читать отсюда"): всегда запускает звук. */
     fun play(fromOffset: Int) = begin(fromOffset, false)
 
-    /** Звучит сноска, вставленная после своей метки: место метки, иначе null. У слов вставки начало и конец - сама метка. */
+    /** Звучит сноска, вставленная после своей метки: место метки, иначе null. Слова вставки начинаются на метке, а за нее
+     * заходит только знак книги, приклеенный к последнему. */
     val inNote: Int? get() {
         val at = heardOffset
-        if (at < 0 || heardEnd != at) return null
+        if (at < 0 || !bare(at, heardEnd)) return null
         val p = paras[paraIndex(at)]
         return at.takeIf { p.notes.any { n -> p.start + n.at == at && reads(n) } }
     }
@@ -626,8 +627,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     need = NONE
                 }
                 val playing = started && head(t) < frames
-                // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
                 if (edge && queue.bufferedMs >= START_MS) edge = false
+                // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
                 val q = synchronized(lock) { if (interrupted()) null else queue.take() }
                 if (q == null) {
                     tick(t)

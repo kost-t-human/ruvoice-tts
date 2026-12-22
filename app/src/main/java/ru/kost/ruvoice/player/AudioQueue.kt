@@ -109,17 +109,17 @@ object Tape {
         return null
     }
 
-    /** Первое, что звучит после сноски с меткой [note] (у ее слов начало и конец - сама метка). */
+    /** Первое, что звучит после сноски с меткой [note]. Слова сноски начинаются на метке и книги не захватывают, кроме знака
+     * сразу за меткой ("[1]."): он приклеен к последнему. То, что начинается на метке, а кончается в слове книги, - склейка с
+     * ним или число сноски, границы не видно. */
     fun afterNote(items: List<Chunk>, note: Int, bare: (Int, Int) -> Boolean): Spot? {
-        fun mine(w: Triple<Int, Int, Int>) = w.second == note && w.third == note
+        fun mine(w: Triple<Int, Int, Int>) = w.second == note && bare(note, w.third)
+        fun beyond(at: Int) = at > note && bare(note, at)
         val i = items.indexOfLast { it.ranges.any(::mine) }
         if (i < 0) return null
-        items[i].ranges.let { it.getOrNull(it.indexOfLast(::mine) + 1) }?.let { w -> return Spot(i, w.first).takeIf { bare(note, w.second) } }
+        items[i].ranges.let { it.getOrNull(it.indexOfLast(::mine) + 1) }?.let { w -> return Spot(i, w.first).takeIf { beyond(w.second) } }
         val k = (i + 1 until items.size).firstOrNull { items[it].sourceStart >= 0 } ?: return null
-        val c = items[k]
-        // место на самой метке без слов - число из сноски, она еще не кончилась
-        val at = if (c.sourceStart > note) c.sourceStart else c.ranges.firstOrNull()?.second ?: return null
-        return Spot(k).takeIf { !c.skip && bare(note, at) }
+        return Spot(k).takeIf { !items[k].skip && beyond(items[k].sourceStart) }
     }
 
     /** Кусок речи надвое по сэмплу [at]; стык сведен к нулю с обеих сторон. */

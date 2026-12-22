@@ -1359,6 +1359,33 @@ class SpeechLoopDeviceTest {
         "медленно обошел весь двор, запер тяжелые ворота, проверил замок и еще долго стоял у калитки, глядя на темную дорогу."
     private fun out(line: String) { Log.i(TAG, line); InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
 
+    /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */
+    @Test fun moveAfterNoteBeforeSign() {
+        PlayerPrefs(ctx).footnotes = true
+        val note = Para(ParaKind.TEXT, "Имя старого сторожа.", emptyList(), emptyList(), 0)
+        for (text in listOf("Собака[1]. Потом ушла.", "Собака[1], потом ушла.", "«Собака[1]» потом ушла.", "Собака[1]... Потом ушла.", "(Собака[1]) потом ушла.")) {
+            val at = text.indexOf("]") + 1
+            val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), listOf(NoteRef(at, "n1", "[1]")), 0)))), mapOf("n1" to listOf(note)), null)
+            val rest = listOf(text.lowercase().indexOf("потом"), text.indexOf("ушла"))
+            for (tail in listOf(false, true)) readyTape(d) { l, r ->
+                val n: Int
+                if (tail) {
+                    // слово с концом за меткой - последнее в сноске
+                    val inside = java.util.concurrent.atomic.AtomicInteger(-1)
+                    r.onWordHook = { if (it == at) { r.onWordHook = null; inside.set(l.inNote ?: -2); l.playAfterNote(at) } }
+                    waitFor("конец сноски") { inside.get() != -1 }
+                    assertEquals("$text: еще в сноске", at, inside.get())
+                    n = r.starts().indexOf(at) + 1
+                } else {
+                    waitFor("сноска звучит") { l.inNote == at }
+                    n = fromTape(text, l, r) { l.playAfterNote(at) }
+                }
+                r.await()
+                assertEquals("$text, с последнего слова $tail", rest, r.starts().drop(n)); assertTrue(l.stats.fromTape)
+            }
+        }
+    }
+
     /** Замер переходов: команда -> первый звук, на 1 назад и вперед и далеко за край ленты, короткие и длинные предложения.
      * Идет и со сборкой без ленты (сравнение "до"), как и [benchmarkTape]. -e bench 1 */
     @Test fun benchmarkMoves() {

@@ -177,6 +177,21 @@ class TapeTest {
         assertNull("дальше еще число сноски", at(note, c(m)))
         assertNull("сноски на ленте нет", at(c(0, 0 to 2, 3 to 8), rest))
     }
+
+    /** Знак книги за меткой приклеен к последнему слову сноски: ее конец все равно за ним. Приклеено слово - границы не видно. */
+    @Test fun signGluedToNoteEnd() {
+        for (sign in listOf(".", ",", "»", "...", ")", "»,")) {
+            val text = "Он встал$sign Потом ушел."
+            val m = 8; val next = text.indexOf("Потом")
+            fun at(vararg items: Chunk) = spot(Tape.afterNote(items.toList(), m, bare(text)))
+            val end = m to m + sign.length
+            assertEquals("«$sign» своим куском", 1 to 0, at(c(m, m to m, end), c(next, next to next + 5)))
+            assertEquals("«$sign» тем же куском", 0 to 200, at(c(m, m to m, end, next to next + 5)))
+        }
+        val text = "Он встал-таки. Потом ушел."; val m = 8; val next = text.indexOf("Потом")
+        assertNull(Tape.afterNote(listOf(c(m, m to m, m to 13, next to next + 5)), m, bare(text)))
+        assertNull(Tape.afterNote(listOf(c(m, m to m), c(m, m to 13)), m, bare(text)))
+    }
 }
 
 class PlayerSinkTest {
