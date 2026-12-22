@@ -140,6 +140,17 @@ object Normalizer {
     private val multiExclQuestRe = Regex("[!?]{2,}")
     private val ellipsisRe = Regex("""\.(?: ?\.){2,}""")
     private val spacedDashRe = Regex("""(?<=^|[ ])[-−](?=[ ])""")
+    // «Вычислите 5 − 2», «1 200 − 350», «10 − 3 − 5», «3 + 2 − 7» — вычитание: минус U+2212 остаётся знаком, а не тире. Тем же знаком
+    // пишут и диапазоны, поэтому числа по убыванию (или рядом знак действия), а «1713 − 1714», «1914 − 18», «22:00 − 06:00»,
+    // «28.09 − 03.10», «500 − 300 гг. до н. э.», «90 − 80-х», номер телефона — тире, как было. То же у украинского (UkNumbers.arith).
+    private const val SUB_NUM = """(?:\d{1,3}(?: \d{3})+|\d+)(?:,\d+|\.\d)?"""
+    private val subtractionRe = Regex("""(?:(?<=[\d)] ?)[+×*÷=] ?|(?<![\d.,:/−–—-])(?<!\) ?))$SUB_NUM(?: − $SUB_NUM)+(?![\d:/]|[.,]\d|-?\p{L}| ?(?:гг|вв|год|лет|час|до н))(?: ?[+×*÷])?""")
+    private fun isSubtraction(e: String): Boolean {
+        if (e.any { it in "+×*÷=" }) return true
+        val parts = e.split(" − "); val n = parts.map { it.replace(" ", "").replace(',', '.').toDoubleOrNull() ?: return false }
+        val shortYear = n.size == 2 && parts[0].length == 4 && parts[1].length == 2 && n[1] > n[0] % 100
+        return !shortYear && n[0] >= n.drop(1).sum() && e.replace('−', '–').let { phones(it) == it }
+    }
     private val spacedHyphenRe = Regex("""(?<=^|[ ])-(?=[ ])""")
     private val multiDashRe = Regex("[–—]{2,}")
     // Интерфейсные знаки, которые TalkBack шлёт из подписей: «замок · Системный» — пауза как
@@ -207,7 +218,8 @@ object Normalizer {
                 before.trimEnd().lastOrNull()?.let { it in ".!?…,;:" } == true
             if (edge) " " else " – "
         }
-        s = (if (mathMinus) spacedHyphenRe else spacedDashRe).replace(s, "–")
+        val minuses = if (mathMinus || '−' !in s) emptyList() else subtractionRe.findAll(s).filter { isSubtraction(it.value) }.map { it.range }.toList()
+        s = (if (mathMinus) spacedHyphenRe else spacedDashRe).replace(s) { m -> if (minuses.any { m.range.first in it }) m.value else "–" }
         s = multiDashRe.replace(s, "–")
         // с symbol_names знаки называются по имени в symbols(), паузой их не подменяем
         if (!rules.on("symbol_names")) s = symbolPauses(s)

@@ -1,8 +1,11 @@
 package ru.kost.ruvoice.text
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.kost.ruvoice.TestData
+import java.io.File
 
 /** Правила, добавленные по корпусу ru-normalizr (см. RuNormalizrCorpusTest). Ядро без latin(). */
 class CorpusRulesTest {
@@ -221,5 +224,31 @@ class CorpusRulesTest {
             n("при 5 %, при 21 %, шёл 1у минуту, 21-у тысячу"))
         assertEquals("В трёхсотом – двухсотом годах, двести-триста граммов муки, весом двести-триста граммов.",
             n("В 300-200 г., 200-300 г муки, весом 200-300 г."))
+    }
+
+    /** Как в книге: предложения режет Splitter, каждое читает слой целиком, с таблицей морфологии. */
+    private fun full(s: String, r: Rules = Rules(), layer: TextLayer = RuLayer): String {
+        val allowed = if (layer === RuLayer) allowed else TestData.cisAllowed
+        Normalizer.morph = morph
+        return try { Splitter.sentences(s, r, layer = layer).joinToString(" | ") { layer.prepare(it, allowed, r) } } finally { Normalizer.morph = null }
+    }
+    private val allowed by lazy { TestData.data().allowed }
+    private val morph by lazy { Morph.open(File(TestData.root(), "app/src/main/assets/morph.bin")) }
+
+    @Test fun spacedMinusBetweenNumbers() {
+        assertEquals("Вычислите пять минус два.", n("Вычислите 5 − 2."))
+        assertEquals("вычислите пять минус два.", full("Вычислите 5 − 2."))
+        assertEquals("разница мячей триста семьдесят пять минус двести семьдесят три.", full("Разница мячей 375 − 273."))
+        assertEquals("один миллион двести тысяч минус триста пятьдесят.", full("1 200 000 − 350."))
+        assertEquals("десять минус три минус пять.", full("10 − 3 − 5."))
+        assertEquals("три целых пять десятых минус одна целая две десятых.", full("3,5 − 1,2."))
+        assertEquals("три плюс два минус семь.", full("3 + 2 − 7."))
+        // диапазоны, даты, время, телефоны, реплики и тире - как с коротким тире
+        for (t in listOf("в 1713 − 1714 годах", "в 5 − 7 домах", "с 22:00 − 06:00", "с 28.09 − 03.10", "в 500 − 300 гг. до н. э.", "в 90 − 80-х годах",
+            "8 (831) 275 − 55 − 61", "8 831 275 − 55 − 61", "1914 − 18", "31 − 12 − 2020", "− Пять, − сказал он.", "− 5 рублей, − сказал он.", "Глава 5 − конец"))
+            assertEquals(full(t.replace('−', '–')), full(t))
+        assertEquals("минус пять градусов цельсия.", full("−5 °C."))
+        assertEquals("пять – два.", full("5 – 2."))
+        assertEquals("пяць мінус два.", full("5 − 2.", layer = BeLayer))
     }
 }
