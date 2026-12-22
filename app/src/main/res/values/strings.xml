@@ -790,7 +790,7 @@
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
     <string name="reader_timer_resets">Коснулись страницы - отсчёт начинается заново</string>
-    <string name="reader_timer_resets_move">Коснулись страницы или двинули телефон - отсчёт начинается заново</string>
+    <string name="reader_timer_resets_move">Коснулись страницы или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_ch">гл.</string>
     <string name="reader_timer_chapter">До конца главы</string>
@@ -798,6 +798,7 @@
     <string name="reader_timer_every">Заводить каждый раз при запуске</string>
     <string name="reader_asleep">С места, где уснул</string>
     <string name="reader_asleep_title">Откуда читать?</string>
+    <string name="reader_asleep_quiet">Когда затихли: %s</string>
     <string name="reader_asleep_touch">После последнего касания: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
@@ -990,9 +991,12 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_timer_every_hint">После остановки таймером он заводится снова и без этого, если прошло меньше пяти часов</string>
     <string name="ps_from">Откуда продолжать после таймера</string>
     <string name="ps_from_touch">С последнего касания</string>
     <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>
+    <string name="ps_from_quiet">С места, где вы затихли</string>
+    <string name="ps_from_quiet_hint">Книга вернётся туда, где вы в последний раз трогали плеер или хотя бы слегка двигали телефон%s. Движения после 10 минут покоя не в счёт: люди ворочаются и во сне. Если ни разу - туда, где началось чтение. Громкость не считается.</string>
     <string name="ps_from_stop">С места остановки</string>
     <string name="ps_from_touch_hint">Книга вернётся туда, где вы в последний раз трогали плеер или гарнитуру%s. Если не трогали - туда, где началось чтение. Громкость не считается.</string>
     <string name="ps_from_back_hint">, и начнёт на %s раньше</string>
@@ -1000,7 +1004,7 @@
     <string name="ps_from_stop_hint">Книга продолжит там, где замолчала. Если прошло больше минуты - на одно-три предложения раньше.</string>
     <string name="ps_from_other_hint">Другое место: кнопка \"%s\" в книге.</string>
     <string name="ps_shake">Встряхивание</string>
-    <string name="ps_shake_hint">Движение телефона заводит таймер сна заново, а минуту после остановки продолжает чтение</string>
+    <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а минуту после остановки продолжает чтение</string>
     <string name="ps_power">Сила встряхивания</string>
     <string name="ps_power_light">Слегка</string>
     <string name="ps_power_normal">Обычно</string>
@@ -1008,6 +1012,13 @@
     <string name="ps_power_own">Своя, порог %s</string>
     <string name="ps_power_try">Встряхните телефон. Если силы хватит, он ответит вибрацией.</string>
     <string name="ps_power_hit">Сработало</string>
+    <string name="ps_stir">Замечать, как ворочаюсь</string>
+    <string name="ps_stir_hint">Слабое движение телефона таймер не продлевает, но место запоминается, и после сна книга начнёт с него</string>
+    <string name="ps_stir_power">Сила ворочания</string>
+    <string name="ps_stir_faint">Едва заметно</string>
+    <string name="ps_stir_light">Слабо</string>
+    <string name="ps_stir_plain">Заметно</string>
+    <string name="ps_stir_try">Подвигайте телефон, как в кровати. Если он это заметит, то ответит вибрацией.</string>
     <string name="ps_skip_short">Короткая перемотка</string>
     <string name="ps_skip_long">Длинная перемотка, долгим нажатием</string>
     <plurals name="ps_sentences">
@@ -1029,11 +1040,14 @@
     <string name="ps_vibrate">Вибрация в ответ на встряхивание</string>
     <string name="ps_tune">Точная настройка силы</string>
     <string name="ps_tune_value">Порог %s</string>
-    <string name="ps_tune_text">Десять секунд двигайте телефон так, как он двигается в кровати, когда вы ворочаетесь. Встряхиванием будет считаться только то, что сильнее.</string>
+    <string name="ps_tune_values">Ворочание %1$s, встряхивание %2$s</string>
+    <string name="ps_tune_toss">Шаг 1 из 2. Положите телефон туда, где он лежит ночью. Через пять секунд он завибрирует: ворочайтесь, пока не завибрирует снова.</string>
+    <string name="ps_tune_shake">Шаг 2 из 2. Встряхните телефон так, как будете продлевать таймер.</string>
     <string name="ps_tune_now">Сейчас %1$s, самое сильное %2$s</string>
-    <string name="ps_tune_end">Готово. Самое сильное движение %s</string>
+    <string name="ps_tune_end">Готово. Порог ворочания %1$s, встряхивания %2$s</string>
+    <string name="ps_tune_wrong">Встряхнули не сильнее, чем ворочались. Повторите и встряхните резче.</string>
     <string name="ps_tune_again">Ещё раз</string>
-    <string name="ps_asleep_back">Отступить назад от последнего касания</string>
+    <string name="ps_asleep_back">Отступить назад от места, где уснули</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_synth">Настройки RuVoice</string>

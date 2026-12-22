@@ -19,7 +19,8 @@ class ReaderRulesTest {
         assertTrue(ReaderRules.onPage(p, state(100, true)))
         assertFalse("конец страницы не включается", ReaderRules.onPage(p, state(200, true)))
         assertFalse("читается начало предложения с прошлой страницы", ReaderRules.onPage(p, state(90, true, 90..130)))
-        assertTrue("на паузе назад не листаем", ReaderRules.onPage(p, state(90, false, 90..130)))
+        assertFalse("и на паузе листаем к началу", ReaderRules.onPage(p, state(90, false, 90..130)))
+        assertTrue("но кусок предложения виден", ReaderRules.partly(p, state(90, false, 90..130)))
         assertFalse(ReaderRules.onPage(p, state(90, false, 60..99)))
         assertFalse(ReaderRules.onPage(p, state(200, false, 200..230)))
     }

@@ -26,16 +26,14 @@ object ReaderRules {
      * звука. */
     fun trouble(s: LiveState): Trouble? = s.trouble.takeIf { !s.playing || it == Trouble.SLOW || (it == Trouble.VOICE || it == Trouble.OTHER_VOICE) && s.wordEnd > s.offset }
 
-    /** Страница [p] показывает читаемое. На паузе место отходит к началу предложения, и если оно началось на прошлой
-     * странице, назад листать незачем: хватает любого куска этого предложения. */
-    fun onPage(p: Page, s: LiveState): Boolean {
-        if (place(s) in p.startOffset until p.endOffset) return true
-        val r = s.sentence
-        return !s.playing && !s.asleep && r != null && r.first < p.endOffset && r.last >= p.startOffset
-    }
+    /** Страница [p] показывает место голоса. На паузе и после шага это начало предложения: началось на прошлой странице - листаем к нему. */
+    fun onPage(p: Page, s: LiveState): Boolean = place(s) in p.startOffset until p.endOffset
+
+    /** На странице [p] хотя бы кусок предложения, на котором пауза: пролистнули от его начала к концу - "Играть" и закладка все еще про него. */
+    fun partly(p: Page, s: LiveState): Boolean = onPage(p, s) || s.sentence.let { r -> !s.playing && !s.asleep && r != null && r.first < p.endOffset && r.last >= p.startOffset }
 
     /** "Играть" начнет с видимой страницы [p]: на паузе ее листали ([follow] false), и места голоса на ней нет. */
-    fun playsPage(p: Page?, s: LiveState, follow: Boolean): Boolean = !s.playing && !follow && s.uri != null && p != null && !onPage(p, s)
+    fun playsPage(p: Page?, s: LiveState, follow: Boolean): Boolean = !s.playing && !follow && s.uri != null && p != null && !partly(p, s)
 
     /** Просить ли разрешение на уведомления: Android 13+, один раз; [muted] - идет тест. */
     fun asksNotify(sdk: Int, granted: Boolean, asked: Boolean, muted: Boolean): Boolean = sdk >= 33 && !granted && !asked && !muted

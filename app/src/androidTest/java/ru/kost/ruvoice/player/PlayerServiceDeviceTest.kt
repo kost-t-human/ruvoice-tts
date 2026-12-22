@@ -67,7 +67,7 @@ class PlayerServiceDeviceTest {
         before = files()
         player.edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false) }
-        PlayerPrefs(ctx).apply { timerMinutes = 1; motion = false }
+        PlayerPrefs(ctx).apply { timerMinutes = 1; motion = false; stirThreshold = 0f }
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
         connect()
@@ -1207,6 +1207,7 @@ class PlayerServiceDeviceTest {
         assertEquals("движение выключено: стоп сразу", Player.STATE_IDLE, state)
         // не раньше последней метки, минус два предложения; касание экрана уже после остановки метку не сдвигает
         PlayerService.awake()
+        shift += 90_000   // в первую минуту "играть" продолжило бы с остановки
         val n = states.size
         onMain { controller.play() }
         waitFor("читает") { states.drop(n).any { it.playing && it.wordEnd > it.offset } }
@@ -1224,6 +1225,7 @@ class PlayerServiceDeviceTest {
         waitFor("читает после перемотки") { states.drop(k0).any { it.playing && it.wordEnd > it.offset } }
         expireAndStop()
         val asleep = now.slept!!.first
+        shift += 90_000
         val k1 = states.size
         playTo()
         assertEquals("снова от метки", l[maxOf(0, l.indexOfLast { it <= asleep } - 2)], states.drop(k1).first { it.playing && it.wordEnd > it.offset }.offset)
@@ -1295,6 +1297,37 @@ class PlayerServiceDeviceTest {
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
     }
 
+    /** Слабое движение только запоминает место: и до последней минуты, и с погашенным экраном, и пока дочитывается предложение. После
+     * остановки оно не значит ничего, а читать дальше книга начинает с него. */
+    @Test fun stirOnlyMarksPlace() {
+        PlayerPrefs(ctx).apply { motion = true; motionMode = 1; stirThreshold = 0.4f; asleepBack = 0 }
+        timed(30)
+        val touch = now.offset; waitFor("дальше касания") { now.offset > touch }
+        onMain { PlayerService.screenForTest(ctx, false) }
+        shift += 60_000
+        val left = now.timerLeftMs - 60_000
+        assertFalse("встряхивания ждут только в последнюю минуту", onMain { PlayerService.motionForTest() })
+        assertTrue("слабый датчик выключен", onMain { PlayerService.stirForTest() })
+        val mark = onMain { PlayerService.marksForTest }.last()
+        assertTrue("$mark", mark.stir)
+        tick()
+        assertTrue("таймер продлен: ${now.timerLeftMs}, было $left", now.timerLeftMs in 1..left)
+        shift += now.timerLeftMs + 1000; tick()
+        assertTrue(onMain { PlayerService.stirForTest() })   // поворот во сне: через полчаса покоя
+        waitFor("остановку не отменяет") { !now.playing }
+        waitFor("записано", 5000) { entry().stoppedByTimer }
+        assertEquals(mark.offset, now.slept!!.first)
+        assertTrue("касание было раньше: ${now.touch}, $mark", now.touch!! < mark.offset)
+        assertEquals(listOf(true, true), entry().marks.takeLast(2).map { it.stir })
+        assertFalse("после остановки", onMain { PlayerService.stirForTest() }); assertFalse(now.playing)
+        onMain { PlayerService.screenForTest(ctx, true) }   // без экрана слова не рассылаются
+        shift += 90_000
+        val n = states.size
+        playTo()
+        val from = states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset
+        assertTrue("не с места ворочания: $from, $mark", from in mark.offset - 200..mark.offset)
+    }
+
     /** Осталось 20 с из 30 мин. "+10" всегда к остатку как есть: сам по себе и после движения, сбросившего таймер. */
     @Test fun plusTenAddsToRemainder() {
         PlayerPrefs(ctx).motion = true
@@ -1342,6 +1375,7 @@ class PlayerServiceDeviceTest {
         val mark = now.slept!!.first
         repeat(2) { onMain { controller.pause() } }
         assertEquals(mark, now.slept!!.first)
+        shift += 90_000
         val n = states.size
         playTo()
         val l = doc.chapters.flatMap { it.paras }.flatMap { p -> Sentences.starts(p.text, Prefs(ctx).rules(), ru.kost.ruvoice.text.Layers.RU).map { it + p.start } }.distinct()
@@ -1413,6 +1447,62 @@ class PlayerServiceDeviceTest {
         playTo(chapter(1))
         assertEquals("заголовок главы не пропал", chapter(1), states.dropLastWhile { !it.playing }.takeLastWhile { it.playing }.first { it.wordEnd > it.offset }.offset)
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
+    }
+
+    /** "До конца главы" при каждом запуске: встала на конце главы, "играть" читает следующую, и таймер стоит до ее конца. */
+    @Test fun playAfterChapterEndReadsNext() {
+        PlayerPrefs(ctx).apply { timerEveryStart = true; timerMinutes = -1 }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        val uri = file("a.fb2", "Туман", p("Раз и два."), p("Три и четыре."), ch2)
+        open(uri); playTo()
+        waitFor("конец первой") { !now.playing }
+        assertEquals(chapter(1), now.offset); assertFalse("сейчас \"играть\" ведет не к отметке", now.asleep)
+        var n = states.size
+        playTo(chapter(1))
+        assertTrue("вернулась в прочитанную", states.drop(n).none { it.playing && it.offset < chapter(1) })
+        assertEquals(-1L, now.timerLeftMs); assertNull(now.slept)
+        waitFor("конец второй") { !now.playing }
+        assertEquals(chapter(2), now.offset)
+
+        // не с отметки и позже минуты: отступ назад не уводит в прочитанную главу
+        PlayerPrefs(ctx).resumeFromAsleep = false
+        shift += 5 * 60_000
+        n = states.size
+        playTo(chapter(2))
+        assertTrue("отступила в прочитанную", states.drop(n).none { it.playing && it.offset < chapter(2) })
+        assertEquals(-1L, now.timerLeftMs)
+    }
+
+    /** Нажали "играть" ночью после таймера: место прежнее, а таймер снова на тот же срок. После паузы, утром и снятый - нет. */
+    @Test fun timerReturnsAfterStop() {
+        val hour = 60 * 60_000L
+        timed(7)
+        fun fall() { shift += now.timerLeftMs + 1000; tick(); waitFor("остановка по таймеру") { !now.playing } }
+        fall(); assertEquals(0L, now.timerLeftMs)
+        val at = now.offset
+        playTo()
+        assertEquals("в первую минуту - с места остановки", at, states.dropLastWhile { it.playing }.last().offset)
+        assertTrue("${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+
+        fall(); shift += 3 * hour
+        playTo(); assertTrue("через 3 часа: ${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+
+        // процесс умер: срок записан с книгой
+        fall(); waitFor("записано", 5000) { entry().timer == 7 }
+        val uri = now.uri!!
+        shutDown(); PlayerService.testNow = null; states.clear()
+        PlayerService.store(ctx).update(uri) { it.copy(pausedAt = System.currentTimeMillis() - 2 * hour) }
+        connect(); open(Uri.parse(uri)); playTo()
+        assertTrue("после смерти процесса: ${now.timerLeftMs}", now.timerLeftMs in 6 * 60_000L..7 * 60_000L)
+
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }; send(PlayerService.TIMER, 7)
+        fall(); shift += 5 * hour + 1000
+        playTo(); assertEquals("утром", 0L, now.timerLeftMs)
+
+        send(PlayerService.TIMER, 7); fall(); send(PlayerService.TIMER, 0)
+        playTo(); assertEquals("сняли, пока стояла", 0L, now.timerLeftMs)
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        playTo(); assertEquals("после паузы рукой", 0L, now.timerLeftMs)
     }
 
     /** Касание пришло, когда вывод уже встал перед следующей главой, а сервис об этом еще не знает. */
@@ -1603,6 +1693,7 @@ class PlayerServiceDeviceTest {
         assertEquals(a.uri, now.uri); assertFalse(now.playing); assertEquals("книга не кончилась", Player.STATE_READY, state)
         onMain { controller.play() }
         waitFor("играть - к следующему") { reading && now.uri == b.uri }
+        assertEquals("и таймер до конца главы стоит", -1L, now.timerLeftMs)
         assertEquals("начало чтения этого файла", 0, PlayerService.store(ctx).get(b.uri)!!.sessionStart?.offset)
     }
 

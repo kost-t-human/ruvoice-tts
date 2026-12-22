@@ -776,7 +776,7 @@
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
     <string name="reader_timer_resets">触摸页面后，倒计时会重新开始</string>
-    <string name="reader_timer_resets_move">触摸页面或移动手机后，倒计时会重新开始</string>
+    <string name="reader_timer_resets_move">触摸页面或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_ch">章</string>
     <string name="reader_timer_chapter">到本章结束</string>
@@ -784,6 +784,7 @@
     <string name="reader_timer_every">每次开始朗读时启用</string>
     <string name="reader_asleep">从入睡处开始</string>
     <string name="reader_asleep_title">从哪里开始朗读？</string>
+    <string name="reader_asleep_quiet">安静下来时：%s</string>
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
@@ -964,9 +965,12 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_timer_every_hint">即使关闭此项，定时器停止朗读后，若未满五小时，继续朗读时也会重新启动定时</string>
     <string name="ps_from">定时停止后从哪里继续</string>
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
+    <string name="ps_from_quiet">从您安静下来的位置</string>
+    <string name="ps_from_quiet_hint">从您最后一次触摸播放器或轻微移动手机的位置继续%s。静止 10 分钟之后的移动不算，因为人睡着时也会翻身。如果都没有，则从开始朗读的位置继续。音量键不算。</string>
     <string name="ps_from_stop">从停止处</string>
     <string name="ps_from_touch_hint">从您最后一次触摸播放器或耳机的位置继续%s。如果没有触摸过，则从开始朗读的位置继续。音量键不算。</string>
     <string name="ps_from_back_hint">，并提前 %s</string>
@@ -974,7 +978,7 @@
     <string name="ps_from_stop_hint">从停止朗读的位置继续。如果已过去一分钟以上，会提前一到三句。</string>
     <string name="ps_from_other_hint">其他位置：书中的“%s”按钮。</string>
     <string name="ps_shake">摇动</string>
-    <string name="ps_shake_hint">移动手机会重新开始睡眠定时，停止后一分钟内则继续朗读</string>
+    <string name="ps_shake_hint">用力移动手机会重新开始睡眠定时，停止后一分钟内则继续朗读</string>
     <string name="ps_power">摇动力度</string>
     <string name="ps_power_light">轻</string>
     <string name="ps_power_normal">普通</string>
@@ -982,6 +986,13 @@
     <string name="ps_power_own">自定义，阈值 %s</string>
     <string name="ps_power_try">请摇动手机。力度足够时手机会振动。</string>
     <string name="ps_power_hit">已触发</string>
+    <string name="ps_stir">留意我翻身</string>
+    <string name="ps_stir_hint">手机轻微移动不会延长定时，但会记住位置，睡醒后从那里继续</string>
+    <string name="ps_stir_power">翻身力度</string>
+    <string name="ps_stir_faint">几乎察觉不到</string>
+    <string name="ps_stir_light">轻微</string>
+    <string name="ps_stir_plain">明显</string>
+    <string name="ps_stir_try">请像在床上那样移动手机。如果手机察觉到，就会振动。</string>
     <string name="ps_skip_short">短跳转</string>
     <string name="ps_skip_long">长跳转（长按）</string>
     <plurals name="ps_sentences">
@@ -1000,11 +1011,14 @@
     <string name="ps_vibrate">摇动后振动回应</string>
     <string name="ps_tune">精确调整力度</string>
     <string name="ps_tune_value">阈值 %s</string>
-    <string name="ps_tune_text">请在十秒内像在床上翻身时那样移动手机。只有更强的移动才算作摇动。</string>
+    <string name="ps_tune_values">翻身 %1$s，摇动 %2$s</string>
+    <string name="ps_tune_toss">第 1 步，共 2 步。把手机放在夜里平时放的位置。五秒后手机会振动，请翻身，直到它再次振动。</string>
+    <string name="ps_tune_shake">第 2 步，共 2 步。请像要延长定时那样摇动手机。</string>
     <string name="ps_tune_now">当前 %1$s，最强 %2$s</string>
-    <string name="ps_tune_end">完成。最强的移动 %s</string>
+    <string name="ps_tune_end">完成。翻身阈值 %1$s，摇动阈值 %2$s</string>
+    <string name="ps_tune_wrong">摇动的力度没有超过翻身。请重试，并更用力地摇动。</string>
     <string name="ps_tune_again">再试一次</string>
-    <string name="ps_asleep_back">从最后一次触摸处后退</string>
+    <string name="ps_asleep_back">从入睡处往回退</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_synth">RuVoice 设置</string>

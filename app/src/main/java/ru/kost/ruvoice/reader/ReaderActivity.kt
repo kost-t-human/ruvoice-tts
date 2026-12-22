@@ -504,7 +504,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Закладка: пока книгу читают глазами - на видимой странице, иначе у голоса. Место называет ответ плеера. */
     private fun mark() {
-        val at = if (now.playing || pv.page?.let { ReaderRules.onPage(it, now.copy(asleep = false)) } != false) null else pageStart()
+        val at = if (now.playing || pv.page?.let { ReaderRules.partly(it, now.copy(asleep = false)) } != false) null else pageStart()
         sameBook { c ->
             val done = c.sendCustomCommand(SessionCommand(PlayerService.MARK, Bundle.EMPTY), Bundle().apply { at?.let { putInt(PlayerService.ARG, it) } })
             val doc = kept.doc
@@ -962,15 +962,17 @@ class ReaderActivity : AppCompatActivity() {
         if (focused) focusPlay()
     }
 
-    /** После сна два честных места: где человек еще трогал телефон и где чтение встало. Совпали - спрашивать не о чем. */
+    /** После сна честных мест до трех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали и где
+     * чтение встало. Слова - откуда и правда пойдет чтение, от отметки это чуть раньше. Везде одно предложение - спрашивать не о чем. */
     private fun askAsleep() {
         val doc = kept.doc ?: return; val s = now; val r = s.slept ?: return
-        val touch = { jump(PlayerService.asleepFrom() ?: r.first, play = true) }
-        if (s.sentence?.contains(r.first) == true) { touch(); return }
+        val touch = s.touch?.let { R.string.reader_asleep_touch to PlayerService.readFrom(it, asleep = true) }
+        val quiet = if (s.touch == r.first) null else R.string.reader_asleep_quiet to PlayerService.readFrom(r.first, asleep = true)
+        val places = listOfNotNull(quiet, touch, R.string.reader_asleep_stop to PlayerService.readFrom(s.offset, asleep = false)).distinctBy { it.second }
+        fun read(i: Int) = jump(places[i].second, play = true)
+        if (places.size == 1) { read(0); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title)
-            .setItems(arrayOf(getString(R.string.reader_asleep_touch, ReaderRules.firstWords(doc, r.first)), getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, s.offset)))) { _, i ->
-                if (i == 0) touch() else jump(s.offset, play = true)
-            }.setNegativeButton(R.string.cancel, null).show().own()
+            .setItems(places.map { (name, at) -> getString(name, ReaderRules.firstWords(doc, at)) }.toTypedArray()) { _, i -> read(i) }.setNegativeButton(R.string.cancel, null).show().own()
     }
 
     // --- где я, окна и меню ---
@@ -992,7 +994,7 @@ class ReaderActivity : AppCompatActivity() {
     /** "Где я": глава, страница и время до конца; если экран от чтения ушел, то и что на экране; сколько пропущено. */
     private fun where(): String? {
         if (kept.doc == null || now.uri == null) return null
-        val away = pv.page?.takeIf { want == null && !ReaderRules.onPage(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
+        val away = pv.page?.takeIf { want == null && !ReaderRules.partly(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
         val at = ReaderRules.place(now); val doc = kept.doc!!
         val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), R.string.reader_left_book to doc.length)
             .mapNotNull { (s, end) -> left(at, end).ifEmpty { null }?.let { getString(s, it) } }
