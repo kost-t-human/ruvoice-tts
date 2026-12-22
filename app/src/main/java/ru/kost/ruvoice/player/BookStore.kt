@@ -27,6 +27,8 @@ data class BookEntry(
     val playing: Boolean = false,
     /** Страница, до которой молчащую книгу дочитали глазами: место ее начала; -1 - там же, где голос. Запуск голоса стирает. */
     val view: Int = -1,
+    /** Темп, на котором слушали эту книгу; 0 - еще не слушали или запись старой версии. */
+    val tempo: Float = 0f,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -38,11 +40,19 @@ class BookStore(private val file: File) {
     private val lock = locks.getOrPut(file.canonicalPath) { Any() }
 
     fun all(): List<BookEntry> = synchronized(lock) { (load() ?: emptyList()).sortedByDescending { it.openedAt } }
+    /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет. */
+    fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != e.uri } + e) }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
     fun update(uri: String, change: (BookEntry) -> BookEntry) = synchronized(lock) { get(uri)?.let { put(change(it)) }; Unit }
     fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
+    /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. */
+    fun merge(list: List<BookEntry>): Int = synchronized(lock) {
+        val old = load() ?: emptyList()
+        val new = PlayerRules.merge(old, list)
+        (new - old.toSet()).size.also { if (it > 0) save(new) }
+    }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun load(): List<BookEntry>? {
@@ -62,31 +72,34 @@ class BookStore(private val file: File) {
         } catch (e: Exception) { tmp.delete(); throw e }
     }
 
-    private fun toJson(e: BookEntry) = JSONObject()
-        .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
-        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view)
-        .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
-        .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
-        .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
-        .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
-        .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
-    private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
-    private fun place(a: JSONArray) = Place(a.getInt(0), a.getLong(1), a.getString(2))
-    private fun places(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { place(a.getJSONArray(it)) }
+    internal companion object {
+        private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-    private fun fromJson(o: JSONObject) = BookEntry(
-        o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position"), o.getLong("openedAt"),
-        o.getJSONArray("marks").let { a -> List(a.length()) { AwakeMark(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getLong(1)) } },
-        o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) },
-        o.getBoolean("stoppedByTimer"),
-        o.getJSONArray("edits").let { a ->
-            List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
-        },
-        o.optLong("pausedAt", 0), o.optString("content"),
-        places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
-        length = o.optInt("length", 0),
-        sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"), view = o.optInt("view", -1),
-    )
+        fun toJson(e: BookEntry): JSONObject = JSONObject()
+            .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
+            .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view).put("tempo", e.tempo.toDouble())
+            .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
+            .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
+            .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
+            .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
+            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
+        private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
+        private fun place(a: JSONArray) = Place(a.getInt(0), a.getLong(1), a.getString(2))
+        private fun places(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { place(a.getJSONArray(it)) }
 
-    private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }
+        fun fromJson(o: JSONObject) = BookEntry(
+            o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position"), o.getLong("openedAt"),
+            o.getJSONArray("marks").let { a -> List(a.length()) { AwakeMark(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getLong(1)) } },
+            o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) },
+            o.getBoolean("stoppedByTimer"),
+            o.getJSONArray("edits").let { a ->
+                List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
+            },
+            o.optLong("pausedAt", 0), o.optString("content"),
+            places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
+            length = o.optInt("length", 0),
+            sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"), view = o.optInt("view", -1),
+            tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
+        )
+    }
 }

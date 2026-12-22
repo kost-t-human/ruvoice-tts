@@ -442,22 +442,21 @@ class SynthJobDeviceTest {
         org.junit.Assume.assumeTrue("нет паков cis_uk и cis_be", cases.isNotEmpty())
         val pool = Executors.newSingleThreadExecutor()
         try {
-            Prefs(ctx).setRule("verbose_log", true)
             for ((pack, text, words) in cases) {
                 Prefs(ctx).voice = "${pack.id}/${pack.defaultVoice ?: pack.speakers.keys.first()}"
                 SileroModels.shared(ctx).releasePack(pack.id)
                 fun model(): String {
-                    val from = SileroTtsService.journalSeq(); val sink = MemSink()
+                    val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); val sink = MemSink()
+                    SynthJob.toModel = { sent += it }
                     SynthJob(ctx, null, pool, AudioClock()).run(bookRequest(text), sink)
                     assertEquals(0, sink.errors); assertEquals(1, sink.done)
-                    return SileroTtsService.journalSince(from).filter { "в модель: " in it }.joinToString(" ") { it.substringAfter("в модель: ") }.replace("+", "")
+                    return sent.joinToString(" ").replace("+", "")
                 }
                 val first = model(); val second = model()
-                android.util.Log.i("RuVoiceTest", "${pack.id}: $first / $second")
                 assertEquals("${pack.id}: первый абзац не как второй", second, first)
                 for (w in words) assertTrue("${pack.id}: нет «$w» в $first", w in first)
             }
-        } finally { pool.shutdownNow(); SileroModels.player(ctx).release(); SileroModels.shared(ctx).release() }
+        } finally { SynthJob.toModel = null; pool.shutdownNow(); SileroModels.player(ctx).release(); SileroModels.shared(ctx).release() }
     }
 
     private fun srNotDelayed(bookText: String, label: String, limit: Boolean = true) {

@@ -4,6 +4,8 @@
     <exclude domain="file" path="packs" />
     <!-- Копии книг из чужих программ: больше 25 МБ отменили бы всю облачную копию вместе со словарями. Места и закладки (books.json) остаются. -->
     <exclude domain="file" path="books" />
+    <!-- Фразы вокруг имен из всего, что озвучено: в облако не уходят. -->
+    <exclude domain="file" path="audit_names.txt" />
     <!-- Копия ассета для ExecuTorch, пересоздаётся сама -->
     <exclude domain="file" path="backbone.pte" />
     <!-- Встроенные списки (~11 МБ вместе с копиями .full): installSystem пересобирает их из assets при запуске,

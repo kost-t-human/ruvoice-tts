@@ -73,12 +73,33 @@ object PlayerRules {
     fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
         else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content)
+
+    /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
+     * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
+     * по content файл, который выберет человек. */
+    fun merge(local: List<BookEntry>, file: List<BookEntry>): List<BookEntry> = file.fold(local) { all, f -> when {
+        f.content.isEmpty() -> all
+        all.none { it.content == f.content } -> all + f.copy(uri = LOST + f.content, playing = false)
+        else -> all.map { if (it.content == f.content) merge(it, f) else it }
+    } }
+    /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
+    const val LOST = "content://lost/"
+
+    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже; закладки и правки обоих, на
+     * одном и том же месте здешняя. */
+    private fun merge(here: BookEntry, there: BookEntry): BookEntry {
+        val place = if (there.openedAt <= here.openedAt) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false,
+            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
+        val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
+        return place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+            edits = (here.edits + there.edits).distinctBy { Triple(it.paraStart, it.from, it.to) })
+    }
 }
 
-/** Главы, как их видит человек: переходы, "до конца главы", номер, пауза перед главой. Все правила в [real]: когда
- * появится Chapter.part, добавить туда && !part (или звать BookDoc.chapterStart/nextChapterStart). */
+/** Главы, как их видит человек: переходы, "до конца главы", номер, пауза перед главой. Продолжение длинной
+ * главы (Chapter.part) и глава без текста - не главы. */
 object Chapters {
-    private fun real(doc: BookDoc) = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
+    private fun real(doc: BookDoc) = doc.chapters.indices.filter { i -> doc.chapters[i].let { it.paras.isNotEmpty() && !it.part } }
     /** Номер главы в doc.chapters, в которой [offset]. */
     fun at(doc: BookDoc, offset: Int): Int = real(doc).run { lastOrNull { doc.chapters[it].start <= offset } ?: firstOrNull() ?: 0 }
     /** Начало главы через [step] от той, в которой [offset]; null - такой нет. */

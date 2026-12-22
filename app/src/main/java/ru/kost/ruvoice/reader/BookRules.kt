@@ -18,6 +18,12 @@ object BookRules {
     /** Место в последних строках: у дочитанной книги это начало последнего предложения. */
     fun finished(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= 300
 
+    /** Как назвать книги архива с путями [paths]: имя файла, а если такое же у другой - путь целиком. */
+    fun names(paths: List<String>): List<String> {
+        val short = paths.map { it.substringAfterLast('/') }; val count = short.groupingBy { it }.eachCount()
+        return paths.indices.map { if (count[short[it]] == 1) short[it] else paths[it] }
+    }
+
     fun day(at: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Day {
         fun days(t: Long) = Calendar.getInstance(zone).run { timeInMillis = t; get(Calendar.YEAR) to get(Calendar.DAY_OF_YEAR) }
         val yesterday = Calendar.getInstance(zone).run { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -1); timeInMillis }

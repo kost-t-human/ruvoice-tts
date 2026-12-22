@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.text.format.DateFormat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
@@ -18,14 +20,20 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.uiLocale
 import java.io.File
@@ -44,6 +52,9 @@ class BooksActivity : AppCompatActivity() {
     /** Файл потерянной книги выбирают тем же путем: место к новому uri переносит плеер, узнав книгу по содержимому. */
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) ReaderActivity.open(this, it) }
 
+    private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
+    private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
@@ -56,11 +67,19 @@ class BooksActivity : AppCompatActivity() {
         }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
         findViewById<View>(R.id.open).setOnClickListener { pick() }
+        findViewById<MaterialToolbar>(R.id.toolbar).menu.run {
+            add(R.string.books_save).setOnMenuItemClickListener { askSave(); true }
+            add(R.string.books_load).setOnMenuItemClickListener { choose { loader.launch(arrayOf("application/json", "text/*", "*/*")) }; true }
+        }
+        findViewById<View>(R.id.paste).setOnClickListener { paste() }
         if (savedInstanceState == null) onIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); onIntent(intent) }
-    private fun onIntent(i: Intent) { if (i.getBooleanExtra(PICK, false)) { i.removeExtra(PICK); pick() } }
+    private fun onIntent(i: Intent) {
+        if (i.getBooleanExtra(PICK, false)) { i.removeExtra(PICK); pick() }
+        if (i.getBooleanExtra(LINK, false)) { i.removeExtra(LINK); linkOnly() }
+    }
 
     override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load() }
     override fun onStop() { now.stop(); super.onStop() }
@@ -80,15 +99,63 @@ class BooksActivity : AppCompatActivity() {
         findViewById<View>(R.id.empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun pick() {
-        try { picker.launch(arrayOf("*/*")) }
-        catch (e: ActivityNotFoundException) { Snackbar.make(findViewById(R.id.root), R.string.books_no_picker, Snackbar.LENGTH_LONG).show() }
+    private fun pick() = choose { picker.launch(arrayOf("*/*")) }
+    private fun choose(start: () -> Unit) { try { start() } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) } }
+    private fun snack(text: String) = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+
+    // --- файл мест и закладок для другого телефона ---
+
+    private fun askSave() {
+        MaterialAlertDialogBuilder(this).setMessage(R.string.books_save_ask)
+            .setPositiveButton(R.string.save) { _, _ -> choose { saver.launch("ruvoice-books.json") } }
+            .setNegativeButton(R.string.cancel, null).show()
     }
+
+    /** Работа с файлом не на главном потоке; [then] - на главном, если экран еще открыт. */
+    private fun <T> disk(work: () -> T, then: (T) -> Unit) = io.execute {
+        val r = runCatching(work)
+        runOnUiThread { if (!isDestroyed) r.fold(then) { snack(errorText(it)) } }
+    }
+
+    private fun savePlaces(uri: Uri) = disk({
+        val text = BooksFile.build(applicationContext)
+        contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: throw UserError("файл не открылся", R.string.err_write_file)
+    }) { snack(getString(R.string.books_saved)) }
+
+    private fun readPlaces(uri: Uri) = disk({
+        contentResolver.openInputStream(uri)?.use { BooksFile.read(it) } ?: throw UserError("файл не открылся", R.string.err_open_file)
+    }, ::askLoad)
+
+    private fun askLoad(f: BooksFile) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val prefs = MaterialCheckBox(this).apply { setText(R.string.books_load_prefs); isChecked = true }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.books_load).setMessage(getString(R.string.books_load_ask, f.books.size))
+            .apply { if (f.hasPrefs) setView(FrameLayout(context).apply { setPadding(pad, 0, pad, 0); addView(prefs) }) }
+            .setPositiveButton(R.string.books_load_yes) { _, _ ->
+                PlayerService.merge(this, f, f.hasPrefs && prefs.isChecked) { r ->
+                    if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_loaded, it) }, { errorText(it) })) }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    /** Буфер читается только по нажатию: система показывает человеку, кто в него заглянул. */
+    private fun paste() {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clip?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).text }.joinToString("\n") }.orEmpty()
+        when (OwnText.prepare(text)) {
+            null -> linkOnly()
+            "" -> Snackbar.make(findViewById(R.id.root), R.string.books_no_text, Snackbar.LENGTH_LONG).show()
+            else -> ReaderActivity.paste(this, text)
+        }
+    }
+
+    private fun linkOnly() { MaterialAlertDialogBuilder(this).setMessage(R.string.books_link_only).setPositiveButton(R.string.close, null).show() }
 
     private fun askRemove(r: Row) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.books_remove_ask, title(r.book)))
-            .setMessage(R.string.books_remove_text)
+            .setMessage(if (OwnText.mine(r.book.uri)) R.string.books_remove_own else R.string.books_remove_text)
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
                 show(rows.filter { it.book.uri != r.book.uri })
@@ -140,6 +207,7 @@ class BooksActivity : AppCompatActivity() {
 
     companion object {
         private const val PICK = "pick"
+        private const val LINK = "link"
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
 
         /** День словами: сегодня, вчера или дата. */
@@ -149,8 +217,8 @@ class BooksActivity : AppCompatActivity() {
             BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
         }
 
-        /** Список книг; [pick] - сразу выбрать файл. */
-        fun open(ctx: Context, pick: Boolean = false) =
-            ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        /** Список книг; [pick] - сразу выбрать файл, [link] - сказать, что вместо текста пришла ссылка. */
+        fun open(ctx: Context, pick: Boolean = false, link: Boolean = false) =
+            ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).putExtra(LINK, link).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 }

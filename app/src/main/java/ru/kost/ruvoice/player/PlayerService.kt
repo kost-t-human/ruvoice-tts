@@ -55,11 +55,14 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -118,10 +121,14 @@ class PlayerService : MediaSessionService() {
     /** Книга открыта или открывается. */
     internal var bookUri: Uri? = null; private set
     private var loadId = 0
+    /** Книга открывается; закрыли - разбор прерывается. */
+    private var loading: Future<*>? = null
     /** Открытую книгу открывают снова, ее файл сверяется; любая команда за это время отменяет запрос. */
     private var reopening: Request? = null
     /** Просили играть, пока книга открывается. */
     private var playWhenLoaded = false
+    /** Темп, который выбрали, пока книга открывается: он ей и достанется, а не тот, что в ее записи. */
+    private var askedTempo: Float? = null
     internal var metadata: MediaMetadata = MediaMetadata.EMPTY; private set
     internal var error: PlaybackException? = null; private set
 
@@ -263,8 +270,8 @@ class PlayerService : MediaSessionService() {
 
     // --- открытие книги ---
 
-    /** [same]: содержимое файла уже сверено с открытой книгой. */
-    private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false)
+    /** [same]: содержимое файла уже сверено с открытой книгой. [pick]: какую книгу открыть из архива [uri]. */
+    private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false, val pick: String? = null)
 
     private fun openBook(r: Request) {
         val open = book
@@ -274,14 +281,19 @@ class PlayerService : MediaSessionService() {
             if (r.play) userPlay() else changed()
             return
         }
+        // уже открывается (экран погасили и включили): не начинать сначала
+        if (open == null && error == null && r.uri == bookUri && r.from == null && r.pick == null) {
+            if (r.play) playWhenLoaded = true
+            stopped = false; changed(); return
+        }
         closeBook()
         bookUri = r.uri; playWhenLoaded = r.play
         metadata = MediaMetadata.Builder().setTitle(getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
-        io.execute {
+        loading = io.submit {
             val loaded = runCatching {
-                val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title)
+                val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 val uri = b.uri.toString()
                 // тот же файл под другим uri (выбрали снова, скачали еще раз): запись переезжает со своим местом
                 val moved = if (store.get(uri) != null) null else store.all().firstOrNull { it.content == b.content }
@@ -323,6 +335,10 @@ class PlayerService : MediaSessionService() {
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri
         edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
+        val asked = askedTempo; askedTempo = null
+        if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
+        else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
+        speed.tempo = prefs.tempo   // и у книги без своего: темп для новых могли сменить мимо сервиса
         imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
         val l = newLoop(b.doc)
         loop = l
@@ -351,8 +367,8 @@ class PlayerService : MediaSessionService() {
         loop?.stop(); loop = null
         book?.let { b -> io.execute { b.close() } }   // ждет, если картинку как раз читают
         book = null
-        loadId++; reopening = null
-        bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
+        loadId++; loading?.cancel(true); loading = null; reopening = null
+        bookUri = null; playWhenLoaded = false; askedTempo = null; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
         back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
@@ -362,8 +378,10 @@ class PlayerService : MediaSessionService() {
 
     /** Книга не открылась или, [reading], оборвалось чтение. В сообщении исключения бывает текст книги: в журнал оно не идет. */
     private fun fail(e: Throwable, reading: Boolean = false) {
-        Log.e(SileroModels.TAG, SynthJob.playerFailure(if (reading) "чтение" else "открытие", e, "", emptyList(), null))
-        SileroTtsService.note("плеер: ${e.javaClass.simpleName}")
+        if (e !is BookChoice) {   // выбор книги из архива не сбой
+            Log.e(SileroModels.TAG, SynthJob.playerFailure(if (reading) "чтение" else "открытие", e, "", emptyList(), null))
+            SileroTtsService.note("плеер: ${e.javaClass.simpleName}")
+        }
         val waited = wantsPlay
         if (playing) halt()
         playWhenLoaded = false; hold(false)
@@ -405,7 +423,8 @@ class PlayerService : MediaSessionService() {
         endShake()
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
-        write { it.copy(view = -1) }
+        val tempo = prefs.tempo
+        write { it.copy(view = -1, tempo = tempo) }
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -444,7 +463,7 @@ class PlayerService : MediaSessionService() {
     /** Книга не открыта: дождаться ее, а если и не открывается - взять последнюю из списка. */
     private fun playLater() {
         if (bookUri != null && error == null) { playWhenLoaded = true; stopped = false; changed(); return }
-        val last = store(this).all().firstOrNull()
+        val last = store(this).last()
         if (last != null) openBook(Request(Uri.parse(last.uri), null, true)) else changed()
     }
 
@@ -484,7 +503,9 @@ class PlayerService : MediaSessionService() {
     private fun moveByUser(offset: Int, afterNote: Boolean = false) {
         val l = loop ?: return
         reopening = null
-        val to = l.sentenceStart(offset.coerceIn(0, book!!.doc.length - 1))
+        val doc = book!!.doc
+        // смена сцены молчит: место - предложение после нее
+        val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE) l.skipFrom(at, 1) else at }
         if (playing) { sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to) } else if (l.active) l.seekTo(to)
         ended = false; stoppedByTimer = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
@@ -500,7 +521,8 @@ class PlayerService : MediaSessionService() {
     private fun placeAt(offset: Int, now: Long = System.currentTimeMillis()): Place {
         val doc = book!!.doc
         val (c, p) = doc.paraAt(offset); val para = doc.chapters[c].paras[p]
-        return Place(offset, now, PlayerRules.words(para.text, offset - para.start))
+        // books.json уходит в облачную копию: слов своего текста там нет, окно берет их из файла
+        return Place(offset, now, if (OwnText.mine(book!!.uri.toString())) "" else PlayerRules.words(para.text, offset - para.start))
     }
 
     /** Человек прыгает на [to]: место, откуда началась серия прыжков, - точка возврата, и в недавние места. */
@@ -734,6 +756,8 @@ class PlayerService : MediaSessionService() {
     internal fun userStop() { awakeMark(); stop() }
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; speed.tempo = prefs.tempo
+        val t = prefs.tempo
+        if (book != null) write { it.copy(tempo = t) } else if (bookUri != null) askedTempo = t
         underruns = emptyList(); if (trouble == Trouble.SLOW) trouble = null
         changed()
     }
@@ -831,7 +855,7 @@ class PlayerService : MediaSessionService() {
             if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
             if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
                 controllerInfo.packageName == packageName) return false
-            val at = if (book != null) pausedAt else store(this@PlayerService).all().firstOrNull()?.pausedAt ?: 0
+            val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
             return true
@@ -1048,9 +1072,9 @@ class PlayerService : MediaSessionService() {
         private var state = LiveState(null, 0, 0, null, 0, false, 1f)
 
         /** Открыть книгу: [fromOffset] null - с сохраненного места; [play] false - только открыть. Ошибка придет
-         * контроллеру как Player.playerError. */
-        fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean) {
-            pending = Request(uri, fromOffset, play)
+         * контроллеру как Player.playerError, она же - [failure]. [pick] - какую книгу открыть из архива [uri] ([BookChoice]). */
+        fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean, pick: String? = null) {
+            pending = Request(uri, fromOffset, play, pick = pick)
             try { ctx.startService(Intent(ctx, PlayerService::class.java)) }
             catch (e: IllegalStateException) { pending = null; SileroTtsService.note("плеер: сервис из фона не поднять") }
         }
@@ -1059,6 +1083,10 @@ class PlayerService : MediaSessionService() {
         val doc: BookDoc? get() = self?.book?.doc
         /** Картинки открытой книги; закрываются вместе с ней. */
         val images: BookImageSource? get() = self?.book?.images
+        /** Почему не открылась книга [uri]: контроллеру media3 исключение приходит без полей. Главный поток. */
+        fun failure(uri: Uri?): Throwable? = self?.takeIf { uri != null && it.bookUri == uri }?.error?.cause
+        /** Файл открытой книги испорчен, и об этом еще не сказано: true один раз. Главный поток. */
+        fun tellDamaged(): Boolean = self?.book?.run { damaged.also { damaged = false } } ?: false
 
         fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
 
@@ -1068,6 +1096,49 @@ class PlayerService : MediaSessionService() {
             val app = ctx.applicationContext; val store = store(app)
             io.execute { store.remove(uri.toString()); BookFiles.delete(app, uri) }
         }
+
+        /** Влить места и закладки из файла [f], с [settings] - и настройки из него. Открытая книга сперва записывает свое место;
+         * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. [done] на главном потоке: сколько
+         * записей добавилось и сменилось. */
+        fun merge(ctx: Context, f: BooksFile, settings: Boolean, done: (Result<Int>) -> Unit) = onMain {
+            val app = ctx.applicationContext; val store = store(app)
+            self?.run {
+                save(wait = true)
+                val open = book?.let { store.get(it.uri.toString()) }
+                // книга, которая еще открывается, могла прочесть прежнюю запись
+                if (book == null && bookUri != null || open != null && PlayerRules.merge(listOf(open), f.books)[0] != open) { closeBook(); changed() }
+            }
+            if (settings) {
+                f.applyPrefs(app, tempo = self?.book == null)
+                if (self?.book != null) { refresh(); prefsChanged() }
+            }
+            io.execute {
+                val r = runCatching { store.merge(f.books) }
+                onMain { done(r) }
+            }
+        }
+
+        /** Положить текст в список книг под названием [title]: load() берет название из записи. [done] - на главном потоке:
+         * uri и откуда читать (null - с сохраненного места, дочитанный раньше - с начала). На том же потоке, что [remove]
+         * и уборка времянок; книга, которую еще открывают, уступает: ее разбор держал бы текст в очереди. Главный поток. */
+        fun addText(ctx: Context, text: String, title: String, done: (Result<Pair<Uri, Int?>>) -> Unit) {
+            pending = null
+            self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } }
+            val app = ctx.applicationContext; val store = store(app)
+            io.execute {
+                val r = runCatching {
+                    val uri = BookFiles.addText(app, text); val now = System.currentTimeMillis()
+                    val old = store.get(uri.toString()); val again = old != null && BookRules.finished(old)
+                    if (old == null) store.put(BookEntry(uri.toString(), title, "", 0, now, emptyList(), null, false, emptyList(), content = BookFiles.content(app, uri)))
+                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1) else it.copy(openedAt = now) }
+                    uri to if (again) 0 else null
+                }
+                onMain { done(r) }
+            }
+        }
+
+        /** Темп с экрана настроек: книге, которая открыта или открывается, а без нее - новым. */
+        fun tempo(ctx: Context, v: Float) = onMain { self?.userTempo(v) ?: run { PlayerPrefs(ctx).tempo = v } }
 
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }
@@ -1148,7 +1219,7 @@ class PlayerService : MediaSessionService() {
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (PlayerService.store(context).all().isEmpty()) return
+        if (PlayerService.store(context).last() == null) return
         // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,

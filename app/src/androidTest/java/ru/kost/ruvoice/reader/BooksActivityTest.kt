@@ -16,11 +16,14 @@ import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.appbar.MaterialToolbar
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -87,6 +90,42 @@ class BooksActivityTest : BookScreen() {
                 main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { it.finish() } }
             }
         } finally { ins.removeMonitor(m) }
+    }
+
+    /** Новый телефон: места сохранены в файл, загружены в пустой список, тот же файл книги открывается с того же места. */
+    @Test fun placesMoveToNewPhone() {
+        val b = opened("a.fb2", "Старый мост")
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        store.update(b.uri) { it.copy(position = 300, tempo = 1.5f, bookmarks = listOf(Place(300, 5, "Туман"))) }
+        PlayerPrefs(ctx).tempo = 2f; ReadingPrefs(ctx).fontSizeSp = 30f
+        val json = file("places.json", "")
+        val m = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(i: Intent) = if (i.action == Intent.ACTION_CREATE_DOCUMENT || i.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(json)) else null
+        }
+        fun choose(sc: ActivityScenario<BooksActivity>, item: Int) {
+            sc.onActivity { it.findViewById<MaterialToolbar>(R.id.toolbar).showOverflowMenu() }
+            tapOn(withText(item), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup())
+        }
+        ins.addMonitor(m)
+        try {
+            ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+                waitFor("строка") { rows(sc).size == 1 }
+                choose(sc, R.string.books_save)
+                tapOn(withText(R.string.save), isDialog())
+                waitFor("файл") { ctx.contentResolver.openInputStream(json)!!.use { it.readBytes() }.size > 100 }
+                store.remove(b.uri)
+                PlayerPrefs(ctx).tempo = 1f; ReadingPrefs(ctx).fontSizeSp = 20f
+                choose(sc, R.string.books_load)
+                tapOn(withText(R.string.books_load_yes), isDialog())
+                waitFor("книга в списке без файла") { rows(sc) == listOf("Старый мост" to ctx.getString(R.string.books_reopen)) }
+                assertEquals(2f, PlayerPrefs(ctx).tempo); assertEquals(30f, ReadingPrefs(ctx).fontSizeSp)
+            }
+        } finally { ins.removeMonitor(m) }
+        PlayerService.open(ctx, uriOf("a.fb2"), null, false)
+        waitFor("открыта") { now.uri != null }
+        assertEquals(300, now.offset); assertEquals(1.5f, now.tempo)
+        val e = store.all().single()
+        assertEquals(now.uri, e.uri); assertEquals(listOf(300), e.bookmarks.map { it.offset })
     }
 
     /** Идет чтение: наверху строка с паузой; после паузы строка остается, чтобы фокус чтеца не пропал. */

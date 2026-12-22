@@ -102,6 +102,19 @@ class PlayerRulesTest {
         return BookDoc("", "", "ru", paras.map { c -> Chapter("", c.map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }) }, emptyMap(), null)
     }
 
+    /** Продолжение длинной главы не глава: номер, переход, остановка таймером, пауза и строка в оглавлении только у первого куска. */
+    @Test fun chaptersSkipParts() {
+        val all = chapters(listOf("аб"), listOf("вг"), listOf("де"), listOf("жз"), listOf("ик"))   // начала: 0, 3, 6, 9, 12
+        val d = all.copy(chapters = all.chapters.mapIndexed { i, c -> c.copy(title = "$i", part = i in listOf(1, 2, 4)) })
+        assertEquals(listOf(0, 0, 0, 3, 3), listOf(0, 4, 8, 9, 13).map { Chapters.at(d, it) })
+        assertEquals("из любого куска - к следующей главе", listOf<Int?>(9, 9, 9, null), listOf(0, 3, 7, 12).map { Chapters.near(d, it, 1) })
+        assertEquals(listOf<Int?>(null, 0), listOf(7, 12).map { Chapters.near(d, it, -1) })
+        assertEquals(setOf(0, 9), Chapters.starts(d))
+        val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)
+        assertEquals("оглавление с теми же главами", Chapters.starts(d), toc.map { it.start }.toSet())
+        for (at in 0 until d.length) assertEquals(d.chapters[Chapters.at(d, at)], toc[ru.kost.ruvoice.reader.ReaderRules.tocIndex(toc, at)])
+    }
+
     /** Глава без текста не глава: ни номера, ни перехода, ни остановки перед ней. */
     @Test fun chaptersSkipEmpty() {
         val d = chapters(emptyList(), listOf("аб"), emptyList(), listOf("вг", "де"))   // начала: 1 - 0, 3 - 3

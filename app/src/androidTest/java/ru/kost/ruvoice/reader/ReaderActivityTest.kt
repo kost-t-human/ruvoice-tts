@@ -615,6 +615,64 @@ class ReaderActivityTest : BookScreen() {
         main { a.intent = Intent(a.intent).setData(threeChapters) }
     }
 
+    private fun archive() = ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z ->
+        for ((n, b) in listOf("Том/Мост.fb2" to fb2("Старый мост", listOf(paras(3))), "Туман.fb2" to fb2("Туман", listOf(paras(4))), "x.pdf" to "%PDF-1.4 ")) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b.toByteArray()); z.closeEntry() }
+    } }.toByteArray()
+
+    /** Архив с несколькими книгами: список переживает поворот, строка читается целиком, выбранная открывается, второй раз - та же запись. */
+    @Test fun archiveAsksWhichBook() {
+        val uri = file("two.zip", archive())
+        repeat(2) {
+            ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
+                val row = withContentDescription(startsWith("Туман.fb2, FB2, "))
+                fun seen() = runCatching { onView(row).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess
+                sc.onActivity { a = it }
+                waitFor("список") { seen() }
+                sc.recreate(); sc.onActivity { a = it }
+                waitFor("список после поворота") { seen() }
+                onView(withText(str(R.string.book_skipped, 1))).inRoot(isDialog()).check(matches(isDisplayed()))
+                assertFalse("ошибка под списком", shown(R.id.pickAgain))
+                tapOn(row, isDialog())
+                waitFor("страница") { page != null }
+                assertEquals("Туман", doc.title)
+            }
+        }
+        assertEquals(listOf("Туман"), store.all().map { it.title })
+    }
+
+    /** Список закрыли без выбора: экран уходит, книг в списке не прибавилось. */
+    @Test fun archiveListClosedGoesBack() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("two.zip", archive()))).use { sc ->
+            sc.onActivity { a = it }
+            waitFor("список") { runCatching { onView(withText(R.string.book_err_many)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+            pressBack()
+            waitFor("экран закрыт") { main { a.isFinishing } }
+            assertTrue(store.all().isEmpty())
+        }
+    }
+
+    /** Файл обрезан: книга открыта, о порче сказано один раз. */
+    @Test fun damagedToldOnce() {
+        val uri = file("cut.fb2", fb2("Обрыв", listOf(paras(3))).substringBefore("</body>"))
+        fun told() = runCatching { onView(withText(R.string.book_damaged)).check(matches(isDisplayed())) }.isSuccess
+        reader(uri) { waitFor("сказано", 5000) { told() } }
+        reader(uri) { Thread.sleep(1000); assertFalse("второй раз", told()) }
+    }
+
+    /** Пока книга разбирается, открыли другую: разбор прерван, на экране другая, ни ошибки, ни следов первой. */
+    @Test fun openingOtherCancelsFirst() {
+        val big = file("big.fb2", fb2("Большая", List(60) { paras(200, seed = it) }))
+        PlayerService.open(ctx, big, null, false)
+        waitFor("открывается") { main { PlayerService.selfForTest?.bookUri == big } }
+        Thread.sleep(150)
+        assertNull("уже открыта, тест ничего не проверил", main { PlayerService.doc })
+        val t = SystemClock.elapsedRealtime()
+        reader { assertEquals("Старый мост", doc.title); assertFalse(shown(R.id.state)) }
+        android.util.Log.i("ReaderActivityTest", "другая книга через ${SystemClock.elapsedRealtime() - t} мс")
+        assertEquals(listOf("Старый мост"), store.all().map { it.title })
+        assertFalse("копия прерванной", java.io.File(ctx.filesDir, "books").list().orEmpty().any { it.endsWith(".tmp") })
+    }
+
     /** Молчащую книгу читают глазами: поверх текста ничего нет, вернулись на экран и после смерти плеера - та же страница. */
     @Test fun silentBookKeepsEyesPage() {
         lateinit var far: Page

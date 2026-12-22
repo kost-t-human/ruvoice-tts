@@ -485,6 +485,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         // --- вывод ---
         private var frames = 0L          // записано в AudioTrack с последнего flush
+        private var fillFrom = 0L        // кадр, с которого трек копит полный буфер, прежде чем зазвучать: после flush 0, после недобора - его место
         private var started = false
         private val words = ArrayDeque<Word>()
         private val pending = ArrayDeque<Played>()   // к повтору после паузы, раньше очереди
@@ -532,7 +533,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     if (q == null) {
                         tick(t)
                         // звук кончился, а очереди нет: недобор, ждать запаса
-                        if (started && head(t) >= frames && !drained) { drained = true; stats.underruns++; need = UNDERRUN
+                        if (started && head(t) >= frames && !drained) { drained = true; fillFrom = frames; stats.underruns++; need = UNDERRUN
                             Log.i(SileroModels.TAG, "плеер: недобор, жду запаса")
                             synchronized(lock) { if (alive) listener.onUnderrun() } }
                         else if (playing) nap(t)
@@ -688,9 +689,18 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
         }
 
-        /** Доиграть записанное; true: прервано паузой. */
+        /** Доиграть записанное; true: прервано паузой. Голова встала совсем - не дольше оставшегося звука, буфера и секунды. */
         private fun drain(t: AudioTrack): Boolean {
-            while (alive && started && head(t) < frames) { if (interrupted()) return true; tick(t); nap(t) }
+            // после play, flush или простоя без данных трек молчит, пока не наберет полный буфер: короткий хвост ("Да." после
+            // паузы или недобора) не зазвучал бы никогда, добить тишиной
+            val buf = t.bufferSizeInFrames
+            if (started && head(t) < frames && frames < fillFrom + buf) frames(t, ShortArray((fillFrom + buf - frames).toInt()))
+            val until = SystemClock.elapsedRealtime() + (frames - head(t) + buf) * 1000 / sr + 1000
+            while (alive && started && head(t) < frames) {
+                if (interrupted()) return true
+                if (SystemClock.elapsedRealtime() > until) { Log.w(SileroModels.TAG, "плеер: вывод встал, конец без доигрывания"); break }
+                tick(t); nap(t)
+            }
             tick(t)
             return interrupted()
         }
@@ -713,7 +723,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** На паузе: буфер AudioTrack выбросить, к повтору - сыгранное от начала прерванного предложения. */
         private fun pauseWait(t: AudioTrack) {
             t.pause(); t.flush()
-            frames = 0; started = false; words.clear()
+            frames = 0; fillFrom = 0; started = false; words.clear()
             // границы Sentences и синтеза разошлись (правка убрала точку): куска с началом предложения нет -
             // повтор с последнего куска не позже него, нет и такого - все сыгранное; остаток не теряется
             val k = synchronized(lock) {

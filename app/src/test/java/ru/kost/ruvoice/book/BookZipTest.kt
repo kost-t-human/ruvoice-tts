@@ -163,6 +163,21 @@ class BookZipTest {
         val out = ByteArrayOutputStream(); assertFalse(BookZip.gunzip(b.inputStream(), out)); assertEquals(long, out.toString())
         val cut = ByteArrayOutputStream(); assertTrue(BookZip.gunzip(b.copyOf(b.size * 7 / 10).inputStream(), cut)); assertTrue(cut.size() > long.length / 2)
         assertEquals(BookError.Reason.TOO_BIG, reason { BookZip.gunzip(b.inputStream(), ByteArrayOutputStream(), 1000) })
+        // разжиматель держит память вне кучи, поэтому поток закрывается при любом исходе
+        for ((n, x) in listOf("целый" to b, "оборван" to b.copyOf(b.size / 2), "большой" to b)) {
+            var closed = false; val i = object : java.io.ByteArrayInputStream(x) { override fun close() { closed = true } }
+            try { BookZip.gunzip(i, ByteArrayOutputStream(), if (n == "большой") 1000 else BookZip.LIMIT) } catch (e: BookError) { assertEquals("большой", n) }
+            assertTrue(n, closed)
+        }
+    }
+
+    /** Сбой при закрытии файла не оставляет времянку и не мешает закрыть остальное. */
+    @Test fun closeFailureStillCleans() {
+        val f = File.createTempFile("zip", ".tmp"); f.writeBytes(RawZip().add("a.txt", long).build())
+        val raf = object : java.io.RandomAccessFile(f, "r") { override fun close() { super.close(); throw java.io.IOException("close") } }
+        val more = File.createTempFile("zip", ".tmp")
+        BookPlace(BookFormat.TXT, f, "a.txt", BookZip(raf, null, BookZip.LIMIT, null, f)).also { it.temps += more }.close()
+        assertFalse(f.exists()); assertFalse(more.exists())
     }
 
     /** Вложенный архив живет во временном файле со своим именем и уходит вместе с ним. */

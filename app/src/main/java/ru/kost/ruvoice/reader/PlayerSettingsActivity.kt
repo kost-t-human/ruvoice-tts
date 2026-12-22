@@ -77,6 +77,7 @@ internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from 
 class PlayerSettingsActivity : AppCompatActivity() {
     private val player by lazy { PlayerPrefs(this) }
     private val look by lazy { ReadingPrefs(this) }
+    /** Держит плеер, пока экран открыт: после остановки таймером он выгрузился бы, и новый темп прошел бы мимо книги. */
     private val link by lazy { PlayerLink(applicationContext) }
     private val rows: LinearLayout by lazy { findViewById(R.id.rows) }
     private val main = Handler(Looper.getMainLooper())
@@ -128,7 +129,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     override fun onStop() {
         if (probe != null) dialog?.dismiss()
         if (untold) { main.removeCallbacks(tell); tell.run() }
-        main.postDelayed(link::release, 1000)   // не сразу: только что отданная команда у отключенного контроллера пропадет
+        link.release()
         super.onStop()
     }
 
@@ -294,9 +295,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun sendTempo() {
         if (!unsent) return
         unsent = false
-        val v = tempo!!; val c = link.controller
-        if (c != null && PlayerService.doc != null) c.setPlaybackSpeed(v)
-        else { player.tempo = v; if (PlayerService.doc != null) link.run { it.setPlaybackSpeed(v) } }
+        PlayerService.tempo(this, tempo!!)
     }
 
     // пак могли поставить, пока экран стоял в фоне
