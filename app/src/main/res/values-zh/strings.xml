@@ -684,6 +684,7 @@
     <string name="books_title">图书</string>
     <string name="books_empty">图书将显示在这里。打开图书后，按屏幕底部的大按钮“播放”</string>
     <string name="books_open">打开图书</string>
+    <string name="books_continue">继续听书</string>
     <string name="books_open_this">打开图书</string>
     <string name="books_no_picker">手机上没有选择文件的应用</string>
     <string name="books_reopen">无法访问文件。请重新打开，阅读位置已保留</string>

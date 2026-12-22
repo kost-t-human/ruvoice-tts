@@ -695,6 +695,7 @@
     <string name="books_title">Книги</string>
     <string name="books_empty">Здесь появятся книги. Откройте книгу и нажмите \"Читать\", большую кнопку внизу экрана</string>
     <string name="books_open">Открыть книгу</string>
+    <string name="books_continue">Продолжить книгу</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>

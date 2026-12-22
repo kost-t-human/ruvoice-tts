@@ -684,6 +684,7 @@
     <string name="books_title">Books</string>
     <string name="books_empty">Your books will appear here. Open a book and press Play, the large button at the bottom</string>
     <string name="books_open">Open a book</string>
+    <string name="books_continue">Continue the book</string>
     <string name="books_open_this">open the book</string>
     <string name="books_no_picker">There is no app to pick files on this phone</string>
     <string name="books_reopen">No access to the file. Open it again, your place is kept</string>
