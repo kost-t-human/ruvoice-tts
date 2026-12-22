@@ -265,4 +265,16 @@ class CorpusRulesTest {
         for (t in listOf("Люблю <3", "2 <3", "1->5", "2 -> 5", "Bells≥ и песня", "в <18>70-х годах", "1877–<18>78 гг.", "27 окт<ября 18>79 г.", "5<b>7</b>", "10>>12"))
             assertFalse(t, full(t).let { "больше" in it || "меньше" in it })
     }
+
+    @Test fun permille() {
+        for (r in listOf(Rules(), Rules().with("symbol_names", true), Rules().screenReader())) {
+            assertEquals("уклон пять промилле.", full("Уклон 5‰.", r))
+            assertEquals("ноль целых пять десятых промилле.", full("0,5 ‰.", r))
+            assertEquals("двенадцать целых пять сотых промилле.", full("12.05‰.", r))
+            assertEquals("одно промилле, двадцать одно промилле, два промилле.", full("1‰, 21 ‰, 2‰.", r))
+            assertEquals("до пяти промилле, от одного до трёх промилле.", full("До 5‰, от 1 до 3‰.", r))
+        }
+        assertEquals("пяць праміле.", full("5‰.", layer = BeLayer))
+        assertEquals("пъять проміле.", full("5‰.", layer = UkLayer))
+    }
 }

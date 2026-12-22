@@ -668,7 +668,7 @@ object BelNormalizer {
         // разделительный апостроф — «ъ», как в русском «подъезд»: без него «аб'ём» звучало «абём»; [LangStress] ищет слово без «ъ»
         s = SEPARATING_APOS_RE.replace(s, if ('ъ' in allowed) "ъ" else "").replace(APOSTROPHE, "")
         step("abbrev") { WORD_ABBR.fold(it) { t, (re, rep) -> re.replace(t, rep) } }   // до «г.» — «горад» и до года
-        s = TILDE_RE.replace(s, "прыблізна ")
+        s = TILDE_RE.replace(s, "прыблізна ").replace("‰", " праміле")   // слово — из CLDR
         // телефоны — разбор русского слоя ([Normalizer.phones]: +375, скобки, слитный номер), группы — нашими числами
         step("phones") { Normalizer.phones(it, ::group) }
         // знаки между числами — до «+5», «-5»: «x = -5» иначе теряло «роўна»

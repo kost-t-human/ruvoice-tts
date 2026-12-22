@@ -1119,7 +1119,7 @@ object Normalizer {
     private const val SCALE_AHEAD = """(?:(?:тыс|млн|млрд|трлн|тысячи|тысяч|миллиона|миллионов|миллиарда|миллиардов|""" +
         """триллиона|триллионов)(?![\p{L}]))"""
     private val scaleAheadRe = Regex("""^\s*$SCALE_AHEAD""", RegexOption.IGNORE_CASE)
-    private val percentAheadRe = Regex("""^\s*%""")
+    private val percentAheadRe = Regex("""^\s*(?:%|промилле)""")
     // «в 7.12» перед временем: dates() его не берёт, читает timeDots()
     private val timeBehindRe = Regex("""(?<![\p{L}])(?:в|во)\s$""", RegexOption.IGNORE_CASE)
     // Дата с годом без предлога («15 марта 2021 года») — родительный: так читается обстоятельство времени.
@@ -3388,6 +3388,8 @@ object Normalizer {
         return sb.toString()
     }
     private val minusBetweenRe = Regex("""(?<=\d)\s*−\s*(?=\d)""")
+    // «5‰», «0,5 ‰» — словом до падежей и рода: «до пяти промилле», «одно промилле»
+    private val permilleRe = Regex("""(?<=\d) ?‰""")
     private val tildeRe = Regex("""(?<![\p{L}\d])~\s*(?=\d)""")
     // «20k», «20к», «4.5к», «10К» — тысячи. Латинская заглавная «K» — нет: «4K» — разрешение.
     private val kThousandRe = Regex("""(?<=\d)[kкК](?![\p{L}\d])""")
@@ -3658,7 +3660,7 @@ object Normalizer {
         // склеятся) — сразу после нормализуем всё оставшееся в обычный пробел: JVM \s без
         // UNICODE_CHARACTER_CLASS не матчит NBSP, а regex ниже (degreeRe, cityAbbrevRe и т.д.)
         // на него полагаются (review round 1 п.2, общий фикс вместо точечного на каждый regex).
-        s = wsClass.replace(s, " ")
+        s = permilleRe.replace(wsClass.replace(s, " "), " промилле")
         s = step("thousands", ::glueThousandsSpace)(s)
         s = step("thousands") { t -> dotThousandsRe.replace(t) { m -> m.value.replace(".", "") } }(s)
         s = step("footnotes", ::removeFootnotes)(s)
