@@ -826,7 +826,7 @@ class ReaderActivity : AppCompatActivity() {
         })
     }
     private var savedBar: Snackbar? = null
-    private var pronouncing: PronounceDialog? = null
+    @VisibleForTesting internal var pronouncing: PronounceDialog? = null
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return

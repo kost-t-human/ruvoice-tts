@@ -189,6 +189,19 @@ class PronounceDialogTest : BookScreen() {
         waitFor("чип") { store.all().single().edits.singleOrNull()?.replacement == "з+амок" }
     }
 
+    /** Нажали "Прослушать" и сразу ушли с экрана, пока сверялись списки: в фоне не зазвучит, кнопка вернется. */
+    @Test fun leavingCancelsPendingPreview() {
+        replace.writeText("замок = крепость\n")
+        reader {
+            fix("замок", 0); tapVowel(3)
+            tapOn(withId(R.id.scopeAll), isDialog()); warned(str(R.string.pron_blocked, "замок"))   // списки прочитаны
+            val w = a.pronouncing!!; val listen = w.dialog.findViewById<Button>(R.id.listen)!!
+            main { listen.performClick(); assertNull(w.preview); w.stop() }   // stop зовет onStop
+            Thread.sleep(1500)
+            main { assertNull(w.preview); assertTrue(listen.isEnabled); assertEquals(str(R.string.preview), listen.text.toString()) }
+        }
+    }
+
     /** Список пропал, пока открывали окно: подсказки нет, а выбрать и записать можно. */
     @Test fun lostListLeavesManualInput() = reader {
         File(root, "dicts/stress/Чужой.txt").mkdirs()   // каталог вместо файла: чтение бросит IOException
