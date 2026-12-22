@@ -629,7 +629,7 @@ class ReaderActivityTest : BookScreen() {
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("two.zip", archive()))).use { sc ->
             sc.onActivity { a = it }
             waitFor("список") { runCatching { onView(withText(R.string.book_err_many)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
-            pressBack()
+            androidx.test.espresso.Espresso.pressBackUnconditionally()   // экран последний, за ним выход
             waitFor("экран закрыт") { main { a.isFinishing } }
             assertTrue(store.all().isEmpty())
         }

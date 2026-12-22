@@ -164,14 +164,14 @@ class BookFilesDeviceTest {
     /** Архив с двумя книгами: вопрос, выбранная становится своей копией под своим именем, выбор второй раз ведет к ней же. */
     @Test fun pickFromArchive() {
         src.parentFile!!.mkdirs()
-        src.writeBytes(zip("Том/Первая.txt" to asset("kniga.txt"), "Вторая.fb2" to book("Книга Б", "Вторая.").toByteArray(), "pics.pdf" to "%PDF-1.4 ".toByteArray()))
+        val txt = "Старый дом стоял на самом краю деревни.\n".repeat(300).toByteArray()   // короткий txt рядом с книгой сошел бы за readme
+        src.writeBytes(zip("Том/Первая.txt" to txt,"Вторая.fb2" to book("Книга Б", "Вторая.").toByteArray(), "pics.pdf" to "%PDF-1.4 ".toByteArray()))
         val e = failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookChoice
         assertEquals(listOf("Том/Первая.txt", "Вторая.fb2"), e.books.items.map { it.path }); assertEquals(1, e.books.skipped.size)
         assertEquals("после вопроса ничего не осталось", before, files())
         val a = BookFiles.load(ctx, uri(), null, "Том/Первая.txt"); val b = BookFiles.load(ctx, uri(), null, "Вторая.fb2")
         assertEquals("Книга Б", b.doc.title); assertNotEquals(a.uri, b.uri)
-        assertArrayEquals(asset("kniga.txt"), File(a.uri.path!!).readBytes())
-        assertTrue(a.doc.title, a.doc.title.isNotEmpty() && a.doc.title != File(a.uri.path!!).nameWithoutExtension)
+        assertArrayEquals(txt, File(a.uri.path!!).readBytes()); assertEquals("название из пути", "Первая", a.doc.title)
         val again = BookFiles.load(ctx, uri(), null, "Том/Первая.txt")
         assertEquals(a.uri, again.uri); assertEquals(a.content, again.content); assertEquals(a.doc, again.doc)
         src.delete()
@@ -185,7 +185,7 @@ class BookFilesDeviceTest {
         val a = BookFiles.load(ctx, uri(), null); assertTrue(a.damaged); a.close()
         assertFalse("из кэша", BookFiles.load(ctx, a.uri, a.doc.title).also { it.close() }.damaged)
         for ((bytes, res) in listOf("%PDF-1.4 ".toByteArray() to ctx.getString(ru.kost.ruvoice.R.string.book_err_format, "PDF"),
-            asset("kniga.docx").copyOf(3000) to ctx.getString(ru.kost.ruvoice.R.string.book_err_damaged))) {
+            "PK\u0003\u0004мусор".toByteArray() to ctx.getString(ru.kost.ruvoice.R.string.book_err_damaged))) {
             src.writeBytes(bytes)
             assertEquals(res, ctx.errorText(failed { BookFiles.load(ctx, uri(), null) }))
         }
