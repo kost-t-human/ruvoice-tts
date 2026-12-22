@@ -224,7 +224,8 @@ object LibRules {
     /** Номер в серии, как его пишут: "12", "2,5". */
     fun number(n: Double, locale: Locale): String = NumberFormat.getInstance(locale).apply { isGroupingUsed = false }.format(n)
 
-    fun plain(s: String) = s.lowercase().replace('ё', 'е').replace(SPACES, " ")
+    /** Регулярное выражение - только где есть что сжимать: зовется на каждую книгу при каждом показе серий и авторов. */
+    fun plain(s: String) = s.lowercase().replace('ё', 'е').let { if ("  " in it || it.any { c -> c != ' ' && c.isWhitespace() }) it.replace(SPACES, " ") else it }
     private val SPACES = Regex("\\s+")
 
     /** Новый порядок строк [want] так, чтобы те, что уже на экране ([shown]), не менялись местами: названия дочитываются, пока
