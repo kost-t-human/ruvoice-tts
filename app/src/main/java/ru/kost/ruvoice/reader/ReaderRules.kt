@@ -34,8 +34,8 @@ object ReaderRules {
     private val END = Regex("[.!?…][»”\")]*\\s")
     /** Места [a] и [b] в одном предложении. ponytail: точка в сокращении тоже конец, тогда место просто повторится в списке. */
     fun sameSentence(doc: BookDoc, a: Int, b: Int): Boolean {
-        val p = para(doc, minOf(a, b)); val to = maxOf(a, b) - p.start
-        return to <= p.text.length && !END.containsMatchIn(p.text.substring(minOf(a, b) - p.start, to))
+        val p = para(doc, minOf(a, b)); val from = minOf(a, b) - p.start; val to = maxOf(a, b) - p.start
+        return from >= 0 && to <= p.text.length && !END.containsMatchIn(p.text.substring(from, to))
     }
 
     /** Главы для оглавления, номера глав и "Где я" - только отсюда. */

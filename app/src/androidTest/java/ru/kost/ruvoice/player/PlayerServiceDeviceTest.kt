@@ -257,8 +257,20 @@ class PlayerServiceDeviceTest {
         }
         assertEquals(0, merge(entry().copy(openedAt = 1, position = 0)))
         assertTrue("читает дальше", now.playing); assertEquals("темп открытой книги", 1f, PlayerPrefs(ctx).tempo)
-        val to = starts(3)[0]
-        assertEquals(1, merge(entry().copy(openedAt = entry().openedAt + 1000, position = to, tempo = 1.5f)))
+        // список книг не записывается: чтение и настройки прежние
+        var failed = false; val other = entry().copy(content = "нет такой")
+        PlayerService.storeFileForTest = File(File(ctx.cacheDir, "test-not-dir").apply { writeText("") }, "books.json")
+        try {
+            PlayerService.merge(ctx, BooksFile.parse(BooksFile.build(listOf(other),mapOf("skipLong" to 7), emptyMap<String, Any>())), true) { failed = it.isFailure }
+            waitFor("ошибка") { failed }
+        } finally { PlayerService.storeFileForTest = storeFile; File(ctx.cacheDir, "test-not-dir").delete() }
+        assertNotEquals(7, PlayerPrefs(ctx).skipLong)
+        // читали здесь последними - место здешнее; встал, а там читали позже - место оттуда, здешнее в недавних
+        assertEquals(0, merge(entry().copy(position = 0)))
+        onMain { controller.pause() }; waitFor("пауза записана") { !entry().playing }
+        val to = starts(3)[0]; val left = entry().position
+        assertEquals(1, merge(entry().copy(pausedAt = entry().pausedAt + 1, position = to, tempo = 1.5f)))
+        assertTrue(left == 0 || left == to || entry().places.any { it.offset == left })
         assertNull("закрыта", now.uri); assertFalse(now.playing)
         assertEquals("место не затерто", to, entry().position); assertFalse(entry().playing)
         assertEquals("книги нет: темп для новых из файла", 2f, PlayerPrefs(ctx).tempo)

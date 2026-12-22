@@ -58,6 +58,61 @@ class BooksFileTest {
         assertEquals(3, mine.bookmarks.size)
     }
 
+    /** Открыл в понедельник, слушал до среды; на другом телефоне открыл во вторник. Место среды, с какой стороны ни влей. */
+    @Test fun placeByLastReading() {
+        val wed = book("a", 1000, 900).copy(pausedAt = 3000); val tue = book("a", 2000, 200).copy(pausedAt = 2100)
+        val s = store(); s.put(wed); s.merge(books(tue))
+        assertEquals(900, s.all().single().position)
+        val t = store(); t.put(tue); t.merge(books(wed))
+        val e = t.all().single()
+        assertEquals(900, e.position); assertEquals(3000, e.pausedAt); assertEquals("в списке книг не проваливается", 2000, e.openedAt)
+        assertEquals(Place(200, 2100, ""), e.places.last())
+        assertEquals(0, t.merge(books(wed)))
+    }
+
+    /** Файл читали позже, но слушали и здесь: здешнее место остается в недавних, их списки складываются. */
+    @Test fun hereGoesToPlaces() {
+        val s = store()
+        s.put(book("a", 1000, 100).copy(places = (1..9).map { Place(it * 10, it * 100L, "мое $it") }))
+        val there = books(book("a", 2000, 700).copy(places = listOf(Place(10, 850, "их"), Place(20, 1, "их"), Place(300, 550, "их"))))
+        assertEquals(1, s.merge(there))
+        val e = s.all().single()
+        assertEquals(700, e.position)
+        assertEquals("по времени, не больше десяти, на одном месте позднее", listOf(30, 40, 50, 300, 60, 70, 80, 10, 90, 100), e.places.map { it.offset })
+        assertEquals(Place(100, 1005, ""), e.places.last()); assertEquals("их", e.places.single { it.offset == 10 }.words)
+        assertEquals("повторная загрузка", 0, s.merge(there))
+    }
+
+    /** Чужой файл из тысяч записей с местами до начала книги и временем из будущего: разбирается и вливается быстро. */
+    @Test fun hugeAndNegative() {
+        val now = System.currentTimeMillis(); val bad = Place(-5, 1, "до начала")
+        val e = book("x", now + 1_000_000, -7).copy(title = "Т".repeat(5000), marks = listOf(AwakeMark(-1, 1)), slept = -9..-3, sessionStart = bad, view = -50,
+            edits = listOf(ParaEdit(-1, 0, 1, "а"), ParaEdit(1, -2, 1, "а"), ParaEdit(1, 5, 2, "а"), ParaEdit(1, 0, 2, "а".repeat(5000)), ParaEdit(1, 0, 2, "да")),
+            places = List(50) { Place(it, it.toLong(), "м") } + bad, bookmarks = List(3000) { Place(it, it.toLong(), "м") } + bad)
+        val got = books(e).single()
+        assertEquals(0, got.position); assertTrue(got.openedAt in now..System.currentTimeMillis()); assertTrue(got.pausedAt <= System.currentTimeMillis())
+        assertTrue(got.marks.isEmpty()); assertNull(got.slept); assertNull(got.sessionStart); assertEquals(-1, got.view)
+        assertEquals(listOf("да"), got.edits.map { it.replacement }); assertEquals(500, got.title.length)
+        assertEquals((40..49).toList(), got.places.map { it.offset }); assertEquals(1000, got.bookmarks.size); assertTrue(got.bookmarks.all { it.offset >= 0 })
+
+        val many = BooksFile.parse(file(*Array(6000) { book("k$it", 1000L + it) })).books
+        assertEquals(5000, many.size)
+        val t = System.nanoTime()
+        assertEquals(5000, PlayerRules.merge(many.reversed(), many).size)
+        assertTrue("слияние по таблице", System.nanoTime() - t < 1_000_000_000)
+    }
+
+    /** Список книг не записался: ошибка наружу, прежний список цел. Настройки плеер меняет только после записи. */
+    @Test fun writeFails() {
+        val dir = tmp.newFolder(); val s = BookStore(File(dir, "books.json")); s.put(book("a", 1000)); val before = s.all()
+        assertTrue(dir.setWritable(false))
+        try { s.merge(books(book("b", 2000))); fail() } catch (e: java.io.IOException) { } finally { dir.setWritable(true) }
+        assertEquals(before, s.all())
+    }
+
+    /** В uri папки и имена файлов человека: в файл они не идут. */
+    @Test fun noPathsInFile() = assertFalse("Моя папка" in file(book("a", 1, uri = "content://docs/Моя папка/57")))
+
     /** Запись без темпа и длины (старая версия на том телефоне) не стирает здешние. */
     @Test fun oldVersionKeepsLocalTempo() {
         val s = store(); s.put(book("a", 1000))
