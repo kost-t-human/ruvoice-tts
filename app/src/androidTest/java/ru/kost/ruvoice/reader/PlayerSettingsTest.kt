@@ -135,7 +135,7 @@ class PlayerSettingsTest : BookScreen() {
             pick(R.string.ps_voice, 1); assertEquals(names[0], p.voice); assertEquals("", PlayerService.ownVoice); assertEquals(label(1), value(R.string.ps_voice))
 
             voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked()))
-            fun first() = main { (a.dialog as AlertDialog).listView.run { (getChildAt(0) as TextView).text.toString() to checkedItemPosition } }
+            fun first() = main { (a.dialog as AlertDialog).listView.run { adapter.getItem(0).toString() to checkedItemPosition } }
             assertEquals(str(R.string.ps_voice_main, Speaker.label("xenia")) to 1, first())
             tapOn(only, isDialog()); waitFor("галка меняет первую строку", 2000) { first() == str(R.string.ps_voice_pin, Speaker.label("xenia")) to 1 }
             choice(2)
@@ -202,7 +202,7 @@ class PlayerSettingsTest : BookScreen() {
         type("50 21; 1"); tapOn(withText(R.string.save), isDialog())
         assertEquals(listOf(1, 21, 50), p.timerTerms); assertEquals("ближайший к 30", 21, p.timerMinutes); assertEquals(minutes(21), value(R.string.ps_timer))
         pick(R.string.ps_timer, 3); assertEquals("до конца главы", -1, p.timerMinutes)
-        pick(R.string.ps_timer, 5); assertEquals("три главы", -3, p.timerMinutes); assertEquals(ReaderSheets.term(a, -3), value(R.string.ps_timer))
+        p.timerMinutes = -3; pick(R.string.ps_timer, 4); assertEquals("главы из листа не потеряны", -3, p.timerMinutes); assertEquals(ReaderSheets.term(a, -3), value(R.string.ps_timer))
 
         // лист из книги: те же сроки, правка списка оттуда же и сразу видна
         var set = 0

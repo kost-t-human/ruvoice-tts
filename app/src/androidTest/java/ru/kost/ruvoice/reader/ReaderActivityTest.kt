@@ -1023,7 +1023,7 @@ class ReaderActivityTest : BookScreen() {
         val ps = listOf("Начало главы. Короткий текст со сноской<a l:href=\"#n1\" type=\"note\">[1]</a> в начале. Дальше без них.") + paras(6)
         reader(file("n.fb2", fb2("Сноски", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение слова.</p></section></body>"))) {
             val note = withText(R.string.reader_last_note)
-            fun none(why: String) { press(R.id.menu); onView(withText(R.string.reader_search)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); onView(note).inRoot(isPlatformPopup()).check { v, _ -> assertNull(why, v) }; pressBack() }
+            fun none(why: String) { press(R.id.menu); waitFor("меню") { runCatching { onView(withText(R.string.reader_search)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }; onView(note).inRoot(isPlatformPopup()).check { v, _ -> assertNull(why, v) }; pressBack() }
             none("до сноски")
             seek(doc.chapters[0].paras.first { it.notes.isNotEmpty() }.run { start + text.indexOf("Дальше") })
             press(R.id.menu); tapOn(note, isPlatformPopup())

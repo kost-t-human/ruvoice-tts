@@ -212,7 +212,7 @@ class BooksActivityTest : BookScreen() {
         PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(20)))), null, true)
         waitFor("читает", 60_000) { now.playing && now.uri != null && now.uri != b.uri }
         ActivityScenario.launch(BooksActivity::class.java).use { sc ->
-            fun row(i: Int) = main { titles(resumed() as BooksActivity)[i].second }
+            fun row(i: Int) = (resumed() as BooksActivity).let { a -> main { titles(a)[i].second } }
             fun menu(name: String, item: Int): Boolean {
                 onView(withContentDescription(ctx.getString(R.string.books_more, name))).perform(click()); Thread.sleep(400)
                 return runCatching { onView(withText(item)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess

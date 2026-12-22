@@ -505,11 +505,11 @@ class PlayerServiceDeviceTest {
         send(PlayerService.SEEK, a[1]); send(PlayerService.SEEK, a[2]); val before = now.back
         repeat(2) { onMain { controller.seekForward() }; shift += 5_000 }
         waitFor("одно место", 5000) { places().lastOrNull() == a[2] }
-        assertEquals("точка возврата прежняя", before, now.back); assertEquals(starts(3)[0], now.offset)
+        waitFor("второй шаг", 5000) { now.offset == starts(3)[0] }; assertEquals("точка возврата прежняя", before, now.back)
         shift += 11_000
         onMain { controller.seekBack() }
         waitFor("новая серия, хоть и в ту же минуту", 5000) { places().takeLast(2) == listOf(a[2], starts(3)[0]) }
-        assertEquals(b[1], now.offset)
+        waitFor("назад", 5000) { now.offset == b[1] }
         shift += 11_000; onMain { controller.seekToNext() }
         waitFor("шаг записан", 5000) { entry().position == b[2] }
         assertEquals("короткий шаг не в счет", starts(3)[0], places().last())
@@ -1861,7 +1861,7 @@ class PlayerServiceDeviceTest {
         assertEquals(a.uri, now.uri); assertFalse(now.playing); assertEquals("книга не кончилась", Player.STATE_READY, state)
         onMain { controller.play() }
         waitFor("играть - к следующему") { reading && now.uri == b.uri }
-        assertEquals("и таймер до конца главы стоит", -1L, now.timerLeftMs)
+        assertEquals("без переключателя таймер сам не возвращается", 0L, now.timerLeftMs)
         assertEquals("начало чтения этого файла", 0, PlayerService.store(ctx).get(b.uri)!!.sessionStart?.offset)
     }
 
