@@ -68,7 +68,7 @@ class PlayerServiceDeviceTest {
         liveSaved = HashMap(live.all); playerSaved = HashMap(player.all)
         before = files()
         player.edit().clear().commit()
-        Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false) }
+        Prefs(ctx).apply { voice = "xenia"; rate = 1f; setRule("en_proxy_books", false) }
         PlayerPrefs(ctx).apply { timerMinutes = 1; motion = false; stirThreshold = 0f }
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
