@@ -14,6 +14,8 @@ object BookCache {
 
     /** Файл кэша книги [uri] с содержимым [content] (хеш файла книги: размер и время у другой книги бывают те же). */
     fun file(dir: File, uri: String, content: String) = File(dir, "${prefix(uri)}$content.bin")
+    /** Картинка книги [uri]; [put] ее не трогает, [delete] удаляет. */
+    fun art(dir: File, uri: String) = File(dir, "${prefix(uri)}art.jpg")
     private fun prefix(uri: String) = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("", postfix = "-") { "%02x".format(it) }
 
     /** [write] в файл от [file]; кэши прежнего содержимого этой же книги удаляются. */

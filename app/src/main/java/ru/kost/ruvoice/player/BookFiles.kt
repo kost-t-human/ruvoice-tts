@@ -116,6 +116,9 @@ object BookFiles {
         release(ctx, uri)
     }
 
+    /** Картинка книги для карточки в шторке, когда книга закрыта; уходит вместе с кэшем книги. */
+    fun art(ctx: Context, uri: Uri) = BookCache.art(cacheDir(ctx), uri.toString())
+
     private fun dir(ctx: Context) = File(ctx.filesDir, "books")
     private fun cacheDir(ctx: Context) = File(ctx.cacheDir, "books")
 
