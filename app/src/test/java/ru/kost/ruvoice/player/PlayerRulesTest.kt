@@ -113,6 +113,35 @@ class PlayerRulesTest {
         assertEquals("c", PlayerRules.next(all, "a")!!.uri)
     }
 
+    /** Отметка "дочитана" у файла библиотеки, который здесь не открывали. */
+    @Test fun markedTakesKnownBook() {
+        val mark = Place(9, 90, "Он встал"); val other = book("z", 5)
+        val fresh = book("lib", content = "h").copy(length = 0)
+        fun marked(vararg all: BookEntry, open: String? = null, fresh: BookEntry? = book("lib", content = "h").copy(length = 0)) = PlayerRules.marked(all.toList(), "lib", fresh, 77, open)
+        assertEquals("новая", listOf(other, fresh.copy(finishedAt = 77)), marked(other))
+        val lost = book(PlayerRules.LOST + "h", 400, content = "h").copy(bookmarks = listOf(mark), edits = listOf(ParaEdit(1, 0, 2, "замок")))
+        assertEquals("с другого телефона - со всем, что в ней есть", listOf(other, lost.copy(uri = "lib", finishedAt = 77)), marked(lost, other))
+        val copy = book("file:///h.fb2", 400, content = "h").copy(bookmarks = listOf(mark))
+        assertEquals("открывали другим путем", listOf(copy.copy(uri = "lib", finishedAt = 77)), marked(copy))
+        assertEquals("ее держит плеер", listOf(copy, fresh.copy(finishedAt = 77)), marked(copy, open = copy.uri))
+        assertEquals("в списке", listOf(book("lib", 5).copy(finishedAt = 77)), marked(book("lib", 5), fresh = null))
+        assertEquals("из списка убрали", listOf(other), marked(other, fresh = null))
+        assertEquals("без хеша не узнать", 2, marked(book("x", 5, content = ""), fresh = fresh.copy(content = "")).size)
+    }
+
+    /** Отметка и открытие одной книги сразу: что бы ни записалось первым, целы и закладки, и отметка. */
+    @Test fun markWhileOpening() {
+        val lost = book(PlayerRules.LOST + "h", 400, content = "h").copy(bookmarks = listOf(Place(9, 90, "Он встал"))); val fresh = book("lib", content = "h")
+        val opening = lost.copy(uri = "lib", openedAt = 50)   // ее плеер собрал из прочитанного раньше
+        val want = listOf(opening.copy(finishedAt = 77))
+        assertEquals("отметка после открытия", want, PlayerRules.marked(PlayerRules.opened(listOf(lost), opening, lost.uri), "lib", fresh, 77, null))
+        assertEquals("открытие после отметки", want, PlayerRules.opened(PlayerRules.marked(listOf(lost), "lib", fresh, 77, null), opening, lost.uri))
+        assertEquals("отметку сняли, пока открывалась", listOf(opening), PlayerRules.opened(listOf(opening), opening.copy(finishedAt = 77), null))
+        assertEquals("сняли с неоткрытой: записи не стало", listOf(fresh), PlayerRules.opened(emptyList(), fresh.copy(finishedAt = 77), null))
+        assertEquals("файл заменили - это другая книга", listOf(fresh), PlayerRules.opened(listOf(book("lib", content = "old").copy(finishedAt = 5)), fresh, null))
+        assertEquals("прочие целы", setOf("z", "lib"), PlayerRules.opened(listOf(book("z"), lost), opening, lost.uri).mapTo(HashSet()) { it.uri })
+    }
+
     /** "Начать сначала": место в начале, прежнее осталось в недавних, закладки, правки и темп целы. */
     @Test fun restartForgetsPlaceOnly() {
         val mark = Place(9, 90, "Он встал")

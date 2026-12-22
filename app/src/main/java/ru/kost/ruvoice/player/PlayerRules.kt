@@ -95,6 +95,23 @@ object PlayerRules {
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
         else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content, queue = old?.queue.orEmpty(), order = old?.order ?: 0)
 
+    /** Список после открытия: запись [e], сделанная из прочитанной заранее, вместо прежней и той ([moved]), с которой книга переехала.
+     * Отметку "дочитана" могли поставить или снять, пока книга разбиралась. */
+    fun opened(all: List<BookEntry>, e: BookEntry, moved: String?): List<BookEntry> {
+        val (old, rest) = all.partition { it.uri == e.uri || it.uri == moved }
+        val now = old.filter { it.content == e.content }.let { l -> l.firstOrNull { it.uri == e.uri } ?: l.firstOrNull() }
+        return rest + e.copy(finishedAt = now?.finishedAt ?: 0)   // записи уже нет - отметку сняли, другой у нее ничего не было
+    }
+
+    /** Список после отметки "дочитана" у файла [uri]. Записи нет - книга с тем же содержимым, загруженная с другого телефона или
+     * открытая другим путем, переезжает сюда со всем, что в ней есть, а если нет и такой - добавляется [fresh] (null - нечего).
+     * [open]: эту книгу держит плеер, и пишет он по ее uri - ее запись остается на месте. */
+    fun marked(all: List<BookEntry>, uri: String, fresh: BookEntry?, now: Long, open: String?): List<BookEntry> {
+        val old = all.firstOrNull { it.uri == uri } ?: all.firstOrNull { it.content.isNotEmpty() && it.content == fresh?.content && it.uri != open }
+        val e = old ?: fresh ?: return all
+        return all.filter { it !== old } + e.copy(uri = uri, finishedAt = now)
+    }
+
     /** Кто читает книгу: [own] - ее свой голос, за ним [books] - голос книг из настроек плеера; null - общий голос приложения.
      * Голос, которого больше нет (удалили пак), уступает следующему. */
     fun voice(own: String, books: String, known: (String) -> Boolean): String? =

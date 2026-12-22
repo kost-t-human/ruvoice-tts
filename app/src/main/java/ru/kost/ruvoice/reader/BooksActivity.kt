@@ -44,6 +44,7 @@ import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.stackIfTight
@@ -212,9 +213,11 @@ class BooksActivity : AppCompatActivity() {
         fun change(said: Int, work: () -> Unit) = said to { disk(work) { load(); snack(getString(if (said == R.string.books_mark) R.string.books_marked else R.string.books_unmarked)) } }
         return listOfNotNull(
             if (e == null || !BookRules.finished(e)) change(R.string.books_mark) {
-                val now = System.currentTimeMillis()
-                if (store.get(uri) != null) store.update(uri) { it.copy(finishedAt = now) }
-                else if (b != null) store.put(BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)), finishedAt = now))
+                // файл читается до замка списка: пока он читается, книгу могли и открыть
+                val fresh = if (b == null || store.get(uri) != null) null else BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)))
+                var gone = emptyList<String>()
+                store.edit { l -> PlayerRules.marked(l, uri, fresh, System.currentTimeMillis(), PlayerService.openUri).also { n -> gone = l.map { it.uri } - n.mapTo(HashSet()) { it.uri } } }
+                gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
             } else if (!BookRules.atEnd(e)) change(R.string.books_unmark) {
                 store.edit { l -> l.mapNotNull { if (it.uri != uri) it else if (it.openedAt == 0L) null else it.copy(finishedAt = 0) } }
             } else null,

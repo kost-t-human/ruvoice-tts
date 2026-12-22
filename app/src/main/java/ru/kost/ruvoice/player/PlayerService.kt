@@ -322,7 +322,7 @@ class PlayerService : MediaLibraryService() {
                     val e = PlayerRules.rebase(PlayerRules.entry(moved ?: store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content), b.doc)
                         .copy(uri = uri, length = b.doc.length)
                     // читать можно и без записи: место кончилось
-                    try { store.edit { l -> l.filter { it.uri != uri && it.uri != moved?.uri } + e.copy(playing = false) }; if (moved != null) BookFiles.delete(app, Uri.parse(moved.uri)) }
+                    try { store.edit { l -> PlayerRules.opened(l, e.copy(playing = false), moved?.uri) }; if (moved != null && moved.uri != uri) BookFiles.delete(app, Uri.parse(moved.uri)) }
                     catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
                     Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
                 } catch (x: Throwable) { b.close(); throw x }
@@ -1207,6 +1207,8 @@ class PlayerService : MediaLibraryService() {
         /** Для записи в файл ([BookRecorder]), с любого потока: книгу читают или вот-вот начнут; книга открыта. */
         val reading: Boolean get() = state.playing
         val opened: Boolean get() = state.uri != null
+        /** Какая открыта, с любого потока. */
+        val openUri: String? get() = state.uri
         /** Книга [uri], если открыта она. Главный поток. */
         fun doc(uri: String): BookDoc? = self?.book?.takeIf { it.uri.toString() == uri }?.doc
 
