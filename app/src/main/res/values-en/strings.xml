@@ -676,9 +676,9 @@
     <string name="reader_hl_green">Green</string>
     <string name="reader_hl_blue">Blue</string>
     <string name="reader_hl_red">Red</string>
-    <string name="reader_hyph_none">No hyphenation</string>
-    <string name="reader_hyph_normal">Hyphenation</string>
-    <string name="reader_hyph_full">More hyphenation</string>
+    <string name="reader_hyph_none">Off</string>
+    <string name="reader_hyph_normal">Normal</string>
+    <string name="reader_hyph_full">More often</string>
     <!-- Плеер книг: список книг (reader/BooksActivity) -->
     <string name="books_app">RuVoice Books</string>
     <string name="books_title">Books</string>
@@ -876,7 +876,7 @@
     <string name="ps_tune_end">Done. Strongest movement %s</string>
     <string name="ps_tune_again">Again</string>
     <string name="ps_asleep">After the timer, continue from where you fell asleep</string>
-    <string name="ps_asleep_back">Start before that place by</string>
+    <string name="ps_asleep_back">Step back from that place</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_synth">RuVoice settings</string>

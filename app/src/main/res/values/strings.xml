@@ -687,9 +687,9 @@
     <string name="reader_hl_green">Зелёный</string>
     <string name="reader_hl_blue">Синий</string>
     <string name="reader_hl_red">Красный</string>
-    <string name="reader_hyph_none">Без переносов</string>
-    <string name="reader_hyph_normal">Переносы</string>
-    <string name="reader_hyph_full">Больше переносов</string>
+    <string name="reader_hyph_none">Не расставлять</string>
+    <string name="reader_hyph_normal">Расставлять</string>
+    <string name="reader_hyph_full">Расставлять чаще</string>
     <!-- Плеер книг: список книг (reader/BooksActivity) -->
     <string name="books_app">RuVoice Книги</string>
     <string name="books_title">Книги</string>
@@ -891,7 +891,7 @@
     <string name="ps_tune_end">Готово. Самое сильное движение %s</string>
     <string name="ps_tune_again">Ещё раз</string>
     <string name="ps_asleep">После таймера продолжать с места, где уснул</string>
-    <string name="ps_asleep_back">Начать раньше этого места на</string>
+    <string name="ps_asleep_back">Отступить назад от этого места</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_synth">Настройки RuVoice</string>

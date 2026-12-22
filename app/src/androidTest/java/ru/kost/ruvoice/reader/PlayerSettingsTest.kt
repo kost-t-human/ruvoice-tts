@@ -264,6 +264,7 @@ class PlayerSettingsTest : BookScreen() {
                     onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
                     ins.waitForIdleSync()
                     main { check("шрифт $s, лежа $land, вкладка $t") }
+                    if (t == 0) { main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog()) }   // обрезанную кнопку Espresso не нажмет
                 }
             }
         } finally { if (scale == "null" || scale.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $scale") }
@@ -280,6 +281,7 @@ class PlayerSettingsTest : BookScreen() {
         }
         for (v in all(rows, TextView::class.java)) if (v.isShown && v !is EditText && v.layout != null)
             if (v.layout.getLineTop(v.lineCount) > v.height - v.compoundPaddingTop - v.compoundPaddingBottom + 1) bad += "обрезано: ${v.text}"
+            else if ((1 until v.lineCount).map { v.layout.getLineStart(it) }.any { v.text[it - 1].isLetter() && v.text[it].isLetter() }) bad += "слово разорвано: ${v.text}"
         for (s in all(rows, Slider::class.java)) if (s.isShown) {
             if (s.contentDescription.isNullOrEmpty()) bad += "ползунок без названия"
             val head = (s.parent.parent as ViewGroup).getChildAt(0)
