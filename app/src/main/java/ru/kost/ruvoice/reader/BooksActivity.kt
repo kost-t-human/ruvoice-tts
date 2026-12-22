@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
@@ -30,6 +31,7 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.clearActions
@@ -255,8 +257,17 @@ class BooksActivity : AppCompatActivity() {
             BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
         }
 
+        /** Кнопка "Книги" в настройках движка. Их открывают и из настроек книги, тогда они сами лежат в задаче книг: значок показал
+         * бы то, что уже на экране, поэтому там - список книг вместо всего, что под ним. */
+        fun fromSettings(a: SettingsActivity): Intent {
+            val base = a.getSystemService(ActivityManager::class.java).appTasks.firstNotNullOfOrNull { t ->
+                runCatching { t.taskInfo }.getOrNull()?.takeIf { @Suppress("DEPRECATION") it.id == a.taskId }?.baseIntent?.component?.className }
+            return if (base == null || base == SettingsActivity::class.java.name) launcher(a)
+                else Intent(a, BooksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+
         /** То же, что значок "RuVoice Книги": плеер в своей задаче, открытая книга остается на экране. */
-        fun launcher(ctx: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        private fun launcher(ctx: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(ctx, "ru.kost.ruvoice.Books").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
         /** Список книг; [pick] - сразу выбрать файл, [link] - сказать, что вместо текста пришла ссылка. */

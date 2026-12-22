@@ -564,7 +564,7 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
-            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null
+            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
             controls()
             if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { low().setTextMaxLines(8).patient() }
         }
@@ -866,6 +866,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Спрятанные кнопки после сна возвращаются, пока есть выбор, откуда читать; [declined] - здесь их спрятали снова. */
     private fun bottom() {
+        if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
         val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
         if (show == (panel.visibility == View.VISIBLE)) return
         val focused = listOf(play, back, toVoice, asleep, forward, fromPage).any { it.isAccessibilityFocused }
