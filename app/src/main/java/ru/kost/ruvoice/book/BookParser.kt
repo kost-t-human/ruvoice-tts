@@ -266,9 +266,12 @@ object BookParser {
         val beside = pictures(zip)
         val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
             { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))
-        fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
-        return pages(htmls, tocs(files, items, dirOf(opfName), navs), dc("title"), dc("creator"), dc("language").substringBefore('-'), pics, isWord)
+        val (title, author) = epubNames(opf)
+        return pages(htmls, tocs(files, items, dirOf(opfName), navs), title, author, dc(opf, "language").substringBefore('-'), pics, isWord)
     }
+    private fun dc(opf: String, n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
+    /** Название и автор из opf, пусто - нет. */
+    internal fun epubNames(opf: String): Pair<String, String> = dc(opf, "title") to dc(opf, "creator")
 
     /** Книга чужого формата ([HtmlConverter]), [image] - байты картинки по ключу. */
     internal fun html(b: HtmlBook, image: (String, Int) -> ByteArray?, isWord: (String) -> Boolean): BookDoc {
@@ -596,8 +599,18 @@ object BookParser {
     private val picRe = Regex("\\.(jpe?g|png|gif|webp|bmp|svg)$", RegexOption.IGNORE_CASE)
     private val spanRe = Regex("<(\\w+:)?tspan\\b.*\\s(x|y|dy)\\s*=")   // новая строка надписи
     private val spacesRe = Regex("\\s+")
-    internal fun plain(s: String) = unent(s.replace(tagStripRe, "")).trim()
-    private fun tag(s: String, name: String) = Regex("<$name\\b[^>]*>([\\s\\S]*?)</$name>").find(s)?.groupValues?.get(1)
+    // после последнего ">" тегов нет, а искать их там долго
+    internal fun plain(s: String) = (s.lastIndexOf('>') + 1).let { unent(s.substring(0, it).replace(tagStripRe, "") + s.substring(it)) }.trim()
+    /** Содержимое первого элемента [name]. */
+    private fun tag(s: String, name: String): String? {
+        var i = -1
+        while (true) {
+            i = s.indexOf("<$name", i + 1); if (i < 0) return null
+            val c = s.getOrNull(i + 1 + name.length) ?: return null; if (c.isLetterOrDigit() || c == '_') continue   // имя длиннее
+            val a = s.indexOf('>', i) + 1; val e = if (a > 0) s.indexOf("</$name>", a) else -1
+            return if (e < 0) null else s.substring(a, e)
+        }
+    }
 
     /** Тела fb2: атрибуты и содержимое. Последнее без закрывающего тега читается до конца: файл недокачан. */
     private fun bodies(s: String): List<Pair<String, String>> {
@@ -613,9 +626,7 @@ object BookParser {
     private val prefixRe = Regex("<(\\w+):FictionBook\\b")
 
     private fun fb2(xml: String, isWord: (String) -> Boolean, pics: (String?) -> Pics): BookDoc {
-        val s = prefixRe.find(xml.take(2000))?.groupValues?.get(1)?.let { p -> xml.replace("<$p:", "<").replace("</$p:", "</") } ?: xml
-        val info = tag(s, "title-info") ?: ""
-        val author = tag(info, "author")?.let { a -> listOf("first-name", "middle-name", "last-name").mapNotNull { tag(a, it)?.let(::plain) }.filter { it.isNotEmpty() }.joinToString(" ") } ?: ""
+        val s = noPrefix(xml); val info = tag(s, "title-info") ?: ""; val (title, author) = infoNames(info)
         val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
         val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.let(::binKey) }
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
@@ -631,8 +642,13 @@ object BookParser {
         fun live(r: NoteRef) = r.id in notes || r.id in marked || noteLabelRe.matches(r.label)
         for ((i, c) in chapters.withIndex()) if (c.paras.any { p -> !p.notes.all(::live) })
             chapters[i] = c.copy(paras = c.paras.map { p -> if (p.notes.all(::live)) p else p.copy(notes = p.notes.filter(::live)) })
-        return assemble(tag(info, "book-title")?.let(::plain) ?: "", author, lang, chapters, notes, refs, pics(coverId), isWord)
+        return assemble(title, author, lang, chapters, notes, refs, pics(coverId), isWord)
     }
+    private fun noPrefix(xml: String) = prefixRe.find(xml.take(2000))?.groupValues?.get(1)?.let { p -> xml.replace("<$p:", "<").replace("</$p:", "</") } ?: xml
+    private fun infoNames(info: String) = (tag(info, "book-title")?.let(::plain) ?: "") to
+        (tag(info, "author")?.let { a -> listOf("first-name", "middle-name", "last-name").mapNotNull { tag(a, it)?.let(::plain) }.filter { it.isNotEmpty() }.joinToString(" ") } ?: "")
+    /** Название и автор fb2, хватает его начала до конца description. */
+    internal fun fb2Names(xml: String): Pair<String, String> = infoNames(tag(noPrefix(xml), "title-info") ?: "")
     private fun binKey(href: String) = "#" + entities(href).removePrefix("#")
 
     private val b64 = IntArray(128) { -1 }.also { t -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".forEachIndexed { i, c -> t[c.code] = i } }

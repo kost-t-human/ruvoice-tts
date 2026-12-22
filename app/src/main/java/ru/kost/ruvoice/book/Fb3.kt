@@ -22,12 +22,14 @@ internal class Fb3(private val file: File) : HtmlConverter {
         val root = rels(""); val desc = root.firstOrNull { it.type == "book" }?.to?.takeIf(zip::has)
         // Связи потеряны, а текст на обычном месте: читается он.
         val body = desc?.let(::rels)?.firstOrNull { it.type == "body" }?.to?.takeIf(zip::has) ?: "fb3/body.xml".takeIf(zip::has) ?: throw BookError(BookError.Reason.DAMAGED, "fb3")
-        val (title, author, lang) = about(desc ?: "fb3/description.xml")
+        val (title, author, lang) = about(desc ?: DESC)
         val x = xml(body, PDB_TEXT_MAX) ?: throw BookError(BookError.Reason.DAMAGED, "fb3"); val w = Walker(x, body)
         val toc = w.run()
         if (w.out.chars == 0 && w.out.images == 0) throw BookError(if (damaged || zip.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "fb3")
         HtmlBook(w.html, title, author, lang, cover(root, body), damaged || zip.damaged, toc)
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) }
+
+    fun names(): Pair<String, String> = zip.brief { about(rels("").firstOrNull { it.type == "book" }?.to?.takeIf(zip::has) ?: DESC) }
 
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
     private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::srcKey)
@@ -206,6 +208,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
 
     private companion object {
         val encRe = Regex("encoding\\s*=\\s*[\"']([\\w.:-]+)")
+        const val DESC = "fb3/description.xml"
         const val MANY = 200_000   // ссылок и пунктов
         val wanted = setOf("title/main", "lang") + listOf("title/main", "first-name", "middle-name", "last-name").map { "fb3-relations/subject/$it" }
         val blocks = setOf("section", "notes", "notebody")   // этого в заголовке не бывает

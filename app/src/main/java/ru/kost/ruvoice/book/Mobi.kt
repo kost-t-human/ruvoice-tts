@@ -179,10 +179,18 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         val r = if (version >= 8) kf8(t) else mobi6(t)
         if (t.damaged || r.cut) lostText = true
         if (r.empty) throw BookError(if (lostText) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
-        fun ex(n: Int) = exth[n]?.map { HtmlOut.label(String(it, cs)) }?.filter { it.isNotEmpty() } ?: emptyList()
-        val title = ex(503).firstOrNull() ?: h.idx(84).let { at -> val n = h.idx(88); if (at in 0..h.size && n in 0..h.size - at) String(h, at, n, cs) else "" }.trim()
-        return HtmlBook(r.html, title.ifEmpty { String(pdb.name, cs).trim() }, ex(100).joinToString(", "), ex(524).firstOrNull()?.substringBefore('-')?.lowercase() ?: langs[field(92) and 255] ?: "",
+        val (title, author) = fields()
+        return HtmlBook(r.html, title, author, ex(524).firstOrNull()?.substringBefore('-')?.lowercase() ?: langs[field(92) and 255] ?: "",
             cover(), lostText || lostPictures, r.toc)
+    }
+
+    private fun ex(n: Int) = exth[n]?.map { HtmlOut.label(String(it, cs)) }?.filter { it.isNotEmpty() } ?: emptyList()
+    private fun fullName(): ByteArray { val at = h.idx(84); val n = h.idx(88); return if (at in 0..h.size && n in 0..h.size - at) h.copyOfRange(at, at + n) else ByteArray(0) }
+    private fun fields() = (ex(503).firstOrNull() ?: String(fullName(), cs).trim()).ifEmpty { String(pdb.name, cs).trim() } to ex(100).joinToString(", ")
+    /** Название и автор без текста книги: кодировка по ним же. */
+    fun names(): Pair<String, String> {
+        val b = (exth[503].orEmpty() + exth[100].orEmpty() + fullName() + pdb.name).fold(ByteArray(0)) { a, x -> a + x + 32 }
+        cs = charset(field(28), PdbText(b, b.size, false)); return fields()
     }
 
     /** Пункты NCX. Тысячи пунктов могут вести на одну длинную строку, поэтому у названий общий предел. */
