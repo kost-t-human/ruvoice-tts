@@ -81,10 +81,11 @@ class LoopStats {
  * Очередь - лента с местом чтения: пауза и переход к тому, что на ней есть, только переставляют его, синтез идет дальше.
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
- * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). */
+ * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет. */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
-                 private val capacityMs: Int = 45000) {
+                 private val capacityMs: Int = 45000,
+                 private val ownVoice: () -> String = { "" }) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
     /** Своя тройка книги; ударения считает общая с сервисом (SileroModels.player). */
@@ -348,16 +349,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
     }, "player-preload").start()
 
-    /** Выбранного голоса книги больше нет (удалили пак): имя общего, который читает вместо него; иначе null. Сама настройка
+    /** Выбранного голоса книги больше нет (удалили пак): имя того, который читает вместо него; иначе null. Сама настройка
      * остается, вернется пак - вернется и голос. */
     @Volatile var otherVoice: String? = null; private set
 
     /** Голос плеера, null - из общих настроек. */
     private fun voice(): String? {
-        val v = prefs.voice.ifEmpty { null }
-        val known = v?.takeIf { Voices.known(app, it) }
-        otherVoice = if (v != null && known == null) Voices.currentName(app) else null
-        return known
+        val own = ownVoice(); val books = prefs.voice; val wanted = own.ifEmpty { books }
+        val v = PlayerRules.voice(own, books) { Voices.known(app, it) }
+        otherVoice = if (wanted.isEmpty() || v == wanted) null else v ?: Voices.currentName(app)
+        return v
     }
 
     /** Пауза трека посреди слова без щелчка: громкость в ноль и [FADE_MS], чтобы вывод успел ее свести. Вернет ее следующий

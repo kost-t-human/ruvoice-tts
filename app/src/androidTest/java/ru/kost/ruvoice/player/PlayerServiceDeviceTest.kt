@@ -874,6 +874,49 @@ class PlayerServiceDeviceTest {
         waitFor("голос выбран заново") { now.trouble == null && now.voice == null && now.wordEnd > now.offset }
     }
 
+    private fun own(v: String) { onMain { PlayerService.setOwnVoice(v); PlayerService.refresh() }; waitFor("записан", 5000) { PlayerService.store(ctx).get(now.uri!!)!!.voice == v } }
+
+    /** Два тома подряд двумя голосами: каждый звучит своим и после возврата, книга без своего - голосом книг. */
+    @Test fun ownVoicePerBook() {
+        val text = p("Поздним вечером старый смотритель запер ворота, а над рекой поднимался туман.")
+        val (a, b, c) = listOf("Туман", "Мост", "Сад").map { it to file("$it.fb2", it, text) }
+        fun open(b: Pair<String, Uri>, play: Boolean = false) { open(b.second, 0, play); waitFor(b.first) { onMain { PlayerService.doc?.title } == b.first } }
+        /** Сколько мс звука во всей книге: голоса говорят с разной скоростью. */
+        fun read(b: Pair<String, Uri>): Long {
+            open(b, true)
+            waitFor("дочитана") { onMain { controller.playbackState } == Player.STATE_ENDED }
+            return svc.loop!!.stats.audioMs
+        }
+        PlayerPrefs(ctx).voice = "aidar"
+        open(a); assertEquals("aidar", PlayerService.bookVoice(ctx)); own("eugene"); assertEquals("eugene", PlayerService.bookVoice(ctx))
+        open(b); assertEquals("чужой голос к книге не пристал", "aidar", PlayerService.bookVoice(ctx)); own("baya")
+        val (ma, mb, mc) = listOf(a, b, c).map(::read)
+        assertEquals("$ma $mb $mc", 3, setOf(ma, mb, mc).size)
+        assertEquals("голос сам не записался", mapOf("Туман" to "eugene", "Мост" to "baya", "Сад" to ""), PlayerService.store(ctx).all().associate { it.title to it.voice })
+        PlayerPrefs(ctx).voice = "eugene"
+        assertEquals("книга без своего - голосом книг", ma, read(c)); assertEquals("свой важнее", mb, read(b))
+        own(""); assertEquals("свой снят", ma, read(b))
+    }
+
+    /** Пак своего голоса удалили: читает голос книг, сказано, настройка цела. */
+    @Test fun missingOwnVoiceFallsToBooksVoice() {
+        PlayerPrefs(ctx).voice = "aidar"
+        open(); own("net_paka/golos"); playTo()
+        waitFor("сказано", 3000) { now.trouble == Trouble.OTHER_VOICE }
+        assertEquals("aidar", now.voice); assertEquals("aidar", PlayerService.bookVoice(ctx)); assertTrue(now.playing)
+        PlayerPrefs(ctx).voice = "net_paka/drugoj"; send(PlayerService.REFRESH)
+        waitFor("за ним общий") { now.voice == "xenia" }
+        assertNull(PlayerService.bookVoice(ctx)); assertEquals("net_paka/golos", entry().voice)
+        own("baya"); waitFor("голос выбран заново") { now.trouble == null && now.voice == null && now.wordEnd > now.offset }
+    }
+
+    @Test fun ownVoiceForWholeQueue() {
+        val (a, b) = two()
+        own("baya"); assertEquals(listOf("baya", "baya"), listOf(a, b).map { PlayerService.store(ctx).get(it.uri)!!.voice })
+        playTo(); waitFor("второй файл") { reading && now.uri == b.uri }
+        assertEquals("baya", PlayerService.bookVoice(ctx))
+    }
+
     /** Сервис остановлен: чужой английский движок отпущен сразу, простоя не ждет (он бывает выключен). */
     @Test fun serviceStopReleasesEnglish() {
         val en = EnglishProxy.suggest(ctx, ""); assumeTrue("нет английского движка", en != null)

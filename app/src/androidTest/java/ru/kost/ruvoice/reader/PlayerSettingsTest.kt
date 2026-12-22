@@ -9,12 +9,14 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onData
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.*
@@ -31,6 +33,8 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.Speaker
+import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
@@ -62,10 +66,12 @@ class PlayerSettingsTest : BookScreen() {
     private fun step(title: Int, button: Int) = main { row(title).findViewById<View>(button).performClick() }
     private fun value(title: Int) = main { row(title).findViewById<TextView>(R.id.hint).text.toString() }
     private fun pick(title: Int, i: Int) {
-        main { row(title).performClick() }
+        main { row(title).performClick() }; choice(i, str(title))
+    }
+    private fun choice(i: Int, what: String = "$i") {
         var last: Throwable? = null
         for (n in 0..20) { last = runCatching { onData(anything()).inRoot(isDialog()).atPosition(i).perform(click()) }.exceptionOrNull() ?: return; Thread.sleep(150) }
-        throw AssertionError(str(title), last)
+        throw AssertionError(what, last)
     }
 
     @Test fun voiceSettingsPersist() = settings(more = true) {
@@ -105,6 +111,40 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
     }
 
+    private val only get() = withText(R.string.ps_voice_only)
+    private fun voiceWindow() = main { row(R.string.ps_voice).performClick() }
+    private fun openBook() { PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(2)))), null, false); waitFor("книга открыта", 90_000) { now.uri != null } }
+
+    /** Галка "Только для этой книги": с ней голос пишется книге, без нее - всем, а свой стирается. */
+    @Test fun voiceForThisBookOnly() {
+        val names = Voices.voiceNames(ctx); val label = { i: Int -> Speaker.label(names[i - 1]) }
+        fun own() = PlayerService.store(ctx).all().single().voice
+        settings {
+            voiceWindow(); onView(withText(R.string.cancel)).inRoot(isDialog()).check(matches(isDisplayed()))
+            onView(only).inRoot(isDialog()).check(doesNotExist()); tapOn(withText(R.string.cancel), isDialog())
+            openBook()
+            pick(R.string.ps_voice, 1); assertEquals(names[0], p.voice); assertEquals("", PlayerService.ownVoice); assertEquals(label(1), value(R.string.ps_voice))
+
+            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked())); tapOn(only, isDialog()); choice(2)
+            assertEquals("голос книг прежний", names[0], p.voice); waitFor("записан книге") { own() == names[1] }
+            assertEquals(str(R.string.ps_voice_own, label(2)), value(R.string.ps_voice))
+
+            // "Из общих настроек" для одной книги - имя нынешнего общего
+            pick(R.string.ps_voice, 0); waitFor("записан общий") { own() == "xenia" }; assertEquals(names[0], p.voice)
+
+            fun marked() = main { (a.dialog as AlertDialog).listView.checkedItemPosition }
+            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isChecked()))
+            assertEquals(names.indexOf("xenia") + 1, marked()); tapOn(only, isDialog()); assertEquals("отмечен голос книг", 1, marked())
+            choice(3); assertEquals(names[2], p.voice); waitFor("свой стерт") { own() == "" }; assertEquals(label(3), value(R.string.ps_voice))
+
+            main { PlayerService.setOwnVoice("net_paka/golos") }
+            voiceWindow(); assertEquals("отмечать нечего", -1, marked()); tapOn(only, isDialog()); assertEquals(3, marked()); tapOn(only, isDialog()); assertEquals(-1, marked())
+            choice(3); assertEquals(names[2], PlayerService.ownVoice)
+        }
+        main { PlayerService.setOwnVoice("net_paka/golos") }
+        settings { assertEquals(str(R.string.ps_voice_missing, Speaker.label("net_paka/golos"), label(3)), value(R.string.ps_voice)) }
+    }
+
     @Test fun lookSettingsPersist() = settings(1, more = true) {
         slide(R.string.ps_size, 31f); assertEquals(31f, r.fontSizeSp)
         pick(R.string.ps_font, 2); assertEquals("mono", r.typeface)
@@ -113,8 +153,8 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_sides, 30f); assertEquals(30, r.marginDp)
         slide(R.string.ps_top, 2f); assertEquals(2, r.marginTopDp); slide(R.string.ps_bottom, 4f); assertEquals(4, r.marginBottomDp)
         assertFalse(shown(R.string.ps_bright)); flip(R.string.ps_bright_system); assertTrue(shown(R.string.ps_bright))
+        slide(R.string.ps_bright, -30f); assertEquals(-0.3f, r.brightness, 1e-4f)   // первым: ползунок начинает с яркости телефона, и 40 у него могло стоять уже
         slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness }, 1e-4f)
-        slide(R.string.ps_bright, -30f); assertEquals(-0.3f, r.brightness, 1e-4f)
         flip(R.string.ps_bright_system); assertEquals(-1f, r.brightness)
         slide(R.string.ps_para, 0.7f); assertEquals(0.7f, r.paraSpacingEm, 1e-4f); slide(R.string.ps_red, 0f); assertEquals(0f, r.redLineEm)
         flip(R.string.ps_justify); assertFalse(r.justify)
@@ -291,7 +331,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        p.motion = true; r.brightness = 0.5f
+        p.motion = true; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {
             for (s in listOf("1.0", "2.0")) {
@@ -309,6 +349,9 @@ class PlayerSettingsTest : BookScreen() {
                     main { check("шрифт $s, лежа $land, вкладка $t") }
                     if (t == 0) {
                         main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog())   // обрезанную кнопку Espresso не нажмет
+                        voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isCompletelyDisplayed()))
+                        main { (a.dialog as AlertDialog).listView.let { l -> assertTrue("шрифт $s, лежа $land: список ${l.height}", l.height >= 96 * a.resources.displayMetrics.density) } }
+                        choice(Voices.voiceNames(ctx).size)
                         main { row(R.string.ps_timer).performClick() }
                         onView(withText(R.string.ps_terms_edit)).inRoot(isDialog()).check(matches(isCompletelyDisplayed())); tapOn(withText(R.string.cancel), isDialog())
                         timerSheet("шрифт $s, лежа $land")

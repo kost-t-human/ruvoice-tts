@@ -117,6 +117,26 @@ class PlayerRulesTest {
         assertEquals(listOf(0, 1, 2, 3), got.drop(1).map { it.order }); assertEquals(1, got.drop(1).map { it.queue }.toSet().size)
         assertEquals("первый файл сверху списка", "u1", got.maxBy { it.openedAt }.uri)
         assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
+        assertEquals("голоса не было и не появился", setOf(""), got.map { it.voice }.toSet())
+        val more = PlayerRules.addQueue(got.map { if (it.uri == "u2") it.copy(voice = "xenia") else it }, listOf(f("u1", "h1"), f("u2", "h2"), f("u9", "h9")), 2000)
+        assertEquals("новая часть тем же голосом, чужие книги не тронуты", listOf("", "", "", "xenia", "xenia", "xenia"), more.map { it.voice })
+    }
+
+    /** Свой голос книги, голос книг, общий (null); удаленный пак - следующий по порядку. */
+    @Test fun voiceOrder() {
+        fun voice(own: String, books: String) = PlayerRules.voice(own, books) { it in setOf("xenia", "aidar") }
+        assertEquals("xenia", voice("xenia", "aidar")); assertEquals("aidar", voice("", "aidar")); assertNull(voice("", ""))
+        assertEquals("aidar", voice("net/paka", "aidar")); assertNull(voice("net/paka", "")); assertNull(voice("net/paka", "net/togo")); assertEquals("xenia", voice("xenia", "net/togo"))
+    }
+
+    @Test fun voiceForWholeQueue() {
+        val all = listOf(book("a", queue = "q"), book("b", queue = "q", order = 1), book("c", queue = "r"), book("one"), book("two"))
+        fun voices(l: List<BookEntry>) = l.map { it.voice }
+        val q = PlayerRules.voiced(all, "b", "xenia")
+        assertEquals(listOf("xenia", "xenia", "", "", ""), voices(q)); assertEquals(all, q.map { it.copy(voice = "") })
+        assertEquals("книги без пачки друг с другом не связаны", listOf("xenia", "xenia", "", "aidar", ""), voices(PlayerRules.voiced(q, "one", "aidar")))
+        assertEquals(all, PlayerRules.voiced(q, "a", "")); assertEquals(all, PlayerRules.voiced(all, "нет", "xenia"))
+        assertSame("нечего писать на диск", q, PlayerRules.voiced(q, "a", "xenia"))
     }
 
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */

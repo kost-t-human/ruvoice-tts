@@ -901,6 +901,8 @@
     <string name="ps_done">Готово</string>
     <string name="ps_voice">Голос книги</string>
     <string name="ps_voice_main">Как в RuVoice: %s</string>
+    <string name="ps_voice_own">%s, только у этой книги</string>
+    <string name="ps_voice_only">Только для этой книги</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>
     <string name="ps_voice_tip">Для книги лучше другой голос, чем у экранного чтеца, но из того же пака: так вы их не спутаете, а телефону не придётся держать в памяти две модели.</string>
     <string name="ps_highlight">Подсветка</string>

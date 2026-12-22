@@ -91,6 +91,14 @@ class BookStoreTest {
         assertEquals("запись без поля", 0f, s.get("content://a")!!.tempo)
     }
 
+    @Test fun voiceKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(voice = "pak/golos")); assertEquals("pak/golos", s.get("content://a")!!.voice)
+        val o = org.json.JSONArray(f.readText()).getJSONObject(0)
+        assertEquals("pak/golos", o.remove("voice")); f.writeText("[$o]")
+        assertEquals("запись без поля", entry("content://a", 1), s.get("content://a"))
+    }
+
     /** Закладки, недавние места, последний запуск и "играло" переживают запись; запись прежней версии читается без них. */
     @Test fun placesKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)

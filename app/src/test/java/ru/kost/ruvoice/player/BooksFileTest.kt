@@ -17,7 +17,7 @@ class BooksFileTest {
     private fun book(content: String, at: Long, position: Int = 100, uri: String = "content://old/$content") = BookEntry(
         uri, "Туман $content", "Петров", position, at, listOf(AwakeMark(5, 100)), 10..20, true, listOf(ParaEdit(40, 1, 4, "ударение")),
         pausedAt = at + 5, content = content, length = 5000, places = listOf(Place(7, 70, "Над рекой")),
-        bookmarks = listOf(Place(9, 90, "Он \"встал\"")), sessionStart = Place(3, 30, "Да."), view = 50, tempo = 1.5f)
+        bookmarks = listOf(Place(9, 90, "Он \"встал\"")), sessionStart = Place(3, 30, "Да."), view = 50, tempo = 1.5f, voice = "xenia")
     private fun store() = BookStore(File(tmp.newFolder(), "books.json"))
     private fun file(vararg b: BookEntry, player: Map<String, *> = emptyMap<String, Any>()) = BooksFile.build(b.toList(), player, emptyMap<String, Any>())
     private fun books(vararg b: BookEntry) = BooksFile.parse(file(*b)).books
@@ -40,13 +40,13 @@ class BooksFileTest {
     @Test fun laterPlaceAndAllBookmarks() {
         val here = book("a", 1000, 100, "content://here").copy(title = "Свое имя", bookmarks = listOf(Place(9, 90, "мое"), Place(30, 300, "позже")),
             edits = listOf(ParaEdit(40, 1, 4, "мое"), ParaEdit(40, 8, 9, "и это")))
-        val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(9, 95, "мое"), Place(20, 200, "их")), tempo = 2f, playing = true,
+        val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(9, 95, "мое"), Place(20, 200, "их")), tempo = 2f, voice = "pak/golos", playing = true,
             edits = listOf(ParaEdit(40, 1, 4, "их"), ParaEdit(41, 1, 4, "их")))
         val s = store(); s.put(here)
         assertEquals(1, s.merge(books(there)))
         val e = s.all().single()
         assertEquals("content://here", e.uri); assertEquals("Свое имя", e.title)
-        assertEquals(700, e.position); assertEquals(2000, e.openedAt); assertEquals(2f, e.tempo); assertFalse(e.playing)
+        assertEquals(700, e.position); assertEquals(2000, e.openedAt); assertEquals(2f, e.tempo); assertEquals("pak/golos", e.voice); assertFalse(e.playing)
         assertEquals("в порядке, как ставили; на одном месте - здешняя", listOf(90L to "мое", 200L to "их", 300L to "позже"), e.bookmarks.map { it.at to it.words })
         assertEquals(listOf("мое", "и это", "их"), e.edits.map { it.replacement })
         assertEquals(0, s.merge(books(there)))
@@ -54,7 +54,7 @@ class BooksFileTest {
         val t = store(); t.put(here.copy(openedAt = 3000, playing = true))
         t.merge(books(there))
         val mine = t.all().single()
-        assertEquals("здесь читали позже", 100, mine.position); assertEquals(1.5f, mine.tempo); assertTrue(mine.playing)
+        assertEquals("здесь читали позже", 100, mine.position); assertEquals(1.5f, mine.tempo); assertEquals("xenia", mine.voice); assertTrue(mine.playing)
         assertEquals(3, mine.bookmarks.size)
     }
 
@@ -183,11 +183,11 @@ class BooksFileTest {
     /** В uri папки и имена файлов человека: в файл они не идут. */
     @Test fun noPathsInFile() = assertFalse("Моя папка" in file(book("a", 1, uri = "content://docs/Моя папка/57")))
 
-    /** Запись без темпа и длины (старая версия на том телефоне) не стирает здешние. */
+    /** Запись без темпа, голоса и длины (старая версия на том телефоне) не стирает здешние. */
     @Test fun oldVersionKeepsLocalTempo() {
         val s = store(); s.put(book("a", 1000))
-        s.merge(books(book("a", 2000).copy(tempo = 0f, length = 0)))
-        assertEquals(1.5f, s.all().single().tempo); assertEquals(5000, s.all().single().length)
+        s.merge(books(book("a", 2000).copy(tempo = 0f, voice = "", length = 0)))
+        assertEquals(1.5f, s.all().single().tempo); assertEquals("xenia", s.all().single().voice); assertEquals(5000, s.all().single().length)
     }
 
     /** На другом телефоне под таким же uri лежит другая книга: ее запись не затирается. */
