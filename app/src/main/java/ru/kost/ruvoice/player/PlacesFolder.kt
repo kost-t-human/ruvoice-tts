@@ -122,11 +122,12 @@ object PlacesFolder {
             val bytes = BooksFile.bytes(BooksFile.build(PlayerService.store(app).all(), emptyMap<String, Any>(), emptyMap<String, Any>()))
             val sum = BookFiles.hash(bytes); val cr = app.contentResolver; val tree = Uri.parse(s.tree)
             val all = list(cr, tree); val own = all.docs.firstOrNull { it.name == file(s) }
-            if (own != null && own.size != 0L && sum == s.sent) { unwritten = null; return }
+            // временный остался: прошлый раз сорвался на замене, основной может быть обрезан или удален, а целая копия только во временном
+            val stale = all.docs.filter { it.name == file(s) + TMP }
+            if (own != null && own.size != 0L && stale.isEmpty() && sum == s.sent) { unwritten = null; return }
             if (all.partial) return   // облако еще не все показало: своего файла может быть просто не видно
-            // своего файла нет, а временный лежит: прошлый раз сорвался на замене, и целая копия только в нем
-            val stale = all.docs.filter { it.name == file(s) + TMP }; val drop = { for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
-            if (own == null && stale.isNotEmpty()) { fresh(cr, tree, file(s), bytes); drop() } else { drop(); write(cr, tree, own, file(s), bytes) }
+            if (stale.isEmpty()) write(cr, tree, own, file(s), bytes)
+            else { if (own != null) put(cr, uri(tree, own.id), bytes) else fresh(cr, tree, file(s), bytes); for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
             save(app, Setup(s.id, s.tree, s.name, sum))
             sentAt = SystemClock.elapsedRealtime(); unwritten = null
         } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }

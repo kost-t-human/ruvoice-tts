@@ -21,7 +21,7 @@ public class TestDocs extends DocumentsProvider {
     static volatile int queries;
     /** Провайдер не умеет переименовывать. */
     static volatile boolean plain;
-    /** Временный файл записать дают, а заменить им прежний нет. */
+    /** Временный файл записать дают, а заменить им прежний нет: тот обрезан. */
     static volatile boolean stuck;
     /** Сколько мс провайдер думает над новым файлом. */
     static volatile long slow;
@@ -56,6 +56,7 @@ public class TestDocs extends DocumentsProvider {
         return id.startsWith(parent.endsWith(":") ? parent : parent + "/");
     }
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal s) throws FileNotFoundException {
+        if (stuck && mode.contains("w") && !id.endsWith(".tmp")) { try { new java.io.FileOutputStream(file(id)).close(); } catch (java.io.IOException e) { } throw new FileNotFoundException(id); }
         return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode));
     }
     /** Занятое имя получает " (1)", как в памяти телефона. */

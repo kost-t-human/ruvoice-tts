@@ -63,12 +63,15 @@ class PlacesFolderTest : BookScreen() {
         store.update("content://x/a") { it.copy(position = 420) }; PlacesFolder.push(ctx); waitFor("последнее не потерялось", 8000) { written()?.get("a") == 420 }
         docs.slow(0); waitFor("дописано", 5000) { docs.files("Sync").size == 3 }
 
-        docs.plain(false); docs.stuck(true)   // прежний файл удален, а новый не встал, и так дважды: целая копия во временном
-        for (at in listOf(430, 440)) {
-            store.update("content://x/a") { it.copy(position = at) }; PlacesFolder.push(ctx); Thread.sleep(500)
-            assertEquals("временный цел", 430, BooksFile.parse(docs.read("Sync/$name.tmp")).books.single { it.content == "a" }.position)
+        // прежний файл обрезан (без переименования) или удален, а новый не встал, и так дважды: целая копия во временном
+        for ((plain, from) in listOf(true to 430, false to 450)) {
+            docs.plain(plain); docs.stuck(true)
+            for (at in listOf(from, from + 10)) {
+                store.update("content://x/a") { it.copy(position = at) }; PlacesFolder.push(ctx); Thread.sleep(500)
+                assertEquals("временный цел", from, BooksFile.parse(docs.read("Sync/$name.tmp")).books.single { it.content == "a" }.position)
+            }
+            docs.stuck(false); PlacesFolder.push(ctx); waitFor("записано после сбоя", 5000) { docs.files("Sync").size == 3 && written()?.get("a") == from + 10 }; assertEquals(name, ours())
         }
-        docs.stuck(false); PlacesFolder.push(ctx); waitFor("записано после сбоя", 5000) { docs.files("Sync").size == 3 && written()?.get("a") == 440 }; assertEquals(name, ours())
 
         theirs(entry("b", 3000, 900)); assertTrue(pull()); assertEquals(900, store.all().single { it.content == "b" }.position); assertFalse("второй раз нового нет", pull())
         docs.card(there = false); pull(); assertEquals(R.string.places_folder_lost, PlacesFolder.trouble)

@@ -34,7 +34,7 @@ class Docs(private val ctx: Context) {
     fun loading(on: Boolean) { call("loading", null, Bundle().apply { putBoolean("on", on) }) }
     /** Провайдер без переименования. */
     fun plain(on: Boolean) { call("plain", null, Bundle().apply { putBoolean("on", on) }) }
-    /** Временный файл записать дают, а заменить им прежний нет. */
+    /** Временный файл записать дают, а заменить им прежний нет: тот обрезан. */
     fun stuck(on: Boolean) { call("stuck", null, Bundle().apply { putBoolean("on", on) }) }
     fun slow(ms: Long) { call("slow", null, Bundle().apply { putLong("ms", ms) }) }
     fun files(dir: String): List<String> = call("files", dir).getStringArray("names").orEmpty().sorted()
