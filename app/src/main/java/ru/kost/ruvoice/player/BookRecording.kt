@@ -8,6 +8,8 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
 import kotlin.concurrent.thread
@@ -78,6 +80,13 @@ object BookRecording {
         // у открытой - из памяти: на диск выбранный голос пишется в фоне
         val own = if (PlayerService.doc(uri) != null) PlayerService.ownVoice else PlayerService.store(app).get(uri)?.voice.orEmpty()
         return PlayerRules.voice(own, PlayerPrefs(app).voice) { Voices.known(app, it) } ?: Voices.currentName(app)
+    }
+
+    /** Можно ли делиться записью, решает лицензия голоса [voice]; "" - неизвестна. */
+    fun license(ctx: Context, voice: String?): String {
+        val pack = Voices.packOf(ctx, voice.orEmpty())
+        if (pack == null || pack.id == Speaker.RU_PACK) return ctx.getString(R.string.rec_license_silero)
+        return if (pack.license.isBlank()) "" else ctx.getString(R.string.rec_license, pack.license)
     }
 
     /** Имя файла с ".m4a": глава [chapter] (индекс doc.toc) с номером впереди, null - вся книга. */

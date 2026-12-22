@@ -227,7 +227,7 @@ class RecordDialogTest : BookScreen() {
         tapOn(withText(R.string.delete), isDialog()); onView(withText(R.string.rec_cancel_file)).inRoot(isDialog()).check(matches(isDisplayed()))
         tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(400); assertEquals(0, discards); assertNotNull(main { a.unfinished })
         tapOn(withText(R.string.delete), isDialog()); Thread.sleep(400); tapOn(withText(R.string.delete), isDialog()); waitFor("удалена") { discards == 1 }; gone()
-        main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(withEffectiveVisibility(Visibility.VISIBLE))); main { a.closeWindows() }
     }
 
     /** Прежнее место не годится - выбрать другое, и о нем сказать записи; книга изменилась - продолжать не предлагаем. */

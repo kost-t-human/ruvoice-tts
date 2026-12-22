@@ -9,14 +9,17 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.AdtsFile
+import ru.kost.ruvoice.audio.Mp4Tags
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookError
+import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.Library
 import java.io.ByteArrayInputStream
@@ -106,6 +109,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         for ((i, p) in parts.withIndex()) if (i >= m.part && !(i == m.part && m.whole)) room(p, if (i == m.part) m.place else p.from)
         place.folder(BookRecording.folderName(title, doc.author), rest?.head, files)
         val log = RecordLog.start(dir(app), now.copy(folder = place.folder?.toString(), blank = place.blank), rest?.upTo(m) ?: listOf(m)).also(begun)
+        cover(doc)
         val footnotes = PlayerPrefs(app).footnotes; val edits = old?.edits.orEmpty()
         val book = BookSynth(app, doc, engine, now.rate, { footnotes }, { edits }, { voice }, stats, pool)
         val total = parts.sumOf { (it.until - it.from).toLong() }; var before = 0L
@@ -141,6 +145,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         if (!m.whole) {
             if (free() < stream.length()) throw NoSpace()
             AdtsFile.toM4a(stream, log.head.rate, part, ::check)
+            tag(log, part)
             RandomAccessFile(part, "rw").use { it.fd.sync() }   // потока за ним больше не будет
             log.add(m.copy(whole = true))
             stream.delete()   // копии нужно место, а продолжать теперь можно и с готового файла
@@ -148,6 +153,22 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         if (m.whole && place.ready) { files++; next(); place.done() }   // прошлый раз умерли сразу после копирования
         else place.put(part, m.name, ::check) { files++; next() }
         part.delete()
+    }
+
+    /** Обложка - файлом рядом: сохраняют как есть уже без книги. */
+    private fun cover(doc: BookDoc) {
+        try { doc.cover?.let { BookImages.decode(it, COVER_PX, COVER_PX) }?.let { File(dir(app), COVER).writeBytes(BookImages.jpeg(it)) } }
+        catch (e: OutOfMemoryError) { File(dir(app), COVER).delete() } catch (e: IOException) { File(dir(app), COVER).delete() }   // обойдется без нее
+    }
+
+    /** Название и главы в готовый файл. По главам альбом - книга, а название - глава. */
+    private fun tag(log: RecordLog, part: File) {
+        val h = log.head; val all = h.split == RecordSplit.CHAPTERS
+        val chapters = log.chapters().mapIndexed { i, (ms, name) -> ms to name.ifEmpty { app.getString(R.string.reader_chapter_n, log.last.part + i + 1) } }
+        val cover = try { File(dir(app), COVER).readBytes() } catch (e: FileNotFoundException) { null }
+        val name = if (all) chapters[0].second else if (h.first == h.last) log.last.chapter.ifEmpty { h.title } else h.title
+        if (!Mp4Tags.write(part, name, h.author, h.title, if (all) log.last.part + 1 to h.parts else null, BookRecording.license(app, h.voice), cover, chapters.takeIf { it.size > 1 }.orEmpty()))
+            SileroTtsService.note("запись: moov не в конце, файл без названия и глав")
     }
 
     private fun load(title: String?): LoadedBook {
@@ -331,6 +352,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private const val JOB = "job"
         private const val PART = "part.m4a"
         private const val STREAM = "stream.aac"
+        private const val COVER = "cover"
+        private const val COVER_PX = 1000
         /** Мимо облачной копии. */
         private fun dir(app: Context) = File(app.noBackupFilesDir, "record")
 

@@ -14,7 +14,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
-import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.book.BookDoc
@@ -62,7 +61,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         row.setOnClickListener { pick() }
         atTempo.visibility = if (tempo == 1f) View.GONE else View.VISIBLE
         atTempo.text = ctx.getString(R.string.rec_tempo, ReaderRules.tempo(tempo, ctx.uiLocale))
-        view.findViewById<TextView>(R.id.license).run { text = license(); if (text.isEmpty()) visibility = View.GONE }
+        view.findViewById<TextView>(R.id.license).run { text = BookRecording.license(ctx, PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx)); if (text.isEmpty()) visibility = View.GONE }
         update()
         what.setOnCheckedChangeListener { _, _ -> update() }
         files.setOnCheckedChangeListener { _, _ -> update() }
@@ -98,14 +97,6 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
             // фокус чтеца вернется на строку, а не на начало окна
             .setOnDismissListener { row.postDelayed({ row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }.show()
     }
-
-    /** Можно ли делиться записью, решает лицензия голоса книги. */
-    private fun license(): String {
-        val pack = Voices.packOf(ctx, voice())
-        if (pack == null || pack.id == Speaker.RU_PACK) return ctx.getString(R.string.rec_license_silero)
-        return if (pack.license.isBlank()) "" else ctx.getString(R.string.rec_license, pack.license)
-    }
-    private fun voice() = PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty()
 
     companion object {
         /** Дольше - советуем по главам: Android 15 дает службе в фоне шесть часов, а в mp4 старых телефонов длительность в сэмплах
