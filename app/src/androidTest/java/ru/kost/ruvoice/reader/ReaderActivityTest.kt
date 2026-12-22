@@ -426,6 +426,25 @@ class ReaderActivityTest : BookScreen() {
         pressBack()
     }
 
+    /** Готовые темпы под ползунком: нажатие меняет темп, лист открыт; отмечен равный нынешнему, на промежуточном - ни один. */
+    @Test fun tempoPresets() = reader {
+        press(R.id.tempo)
+        val all = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f); val loc = main { a.resources.configuration.locales[0] }
+        fun button(v: Float) = withContentDescription(str(R.string.reader_tempo_desc, ReaderRules.tempo(v, loc)))
+        fun marked() = all.filter { v -> var on = false; inWindow(button(v)).check { b, _ -> on = (b as com.google.android.material.button.MaterialButton).isChecked }; on }
+        assertEquals(listOf(1f), marked())
+        tapOn(button(1.5f), isDialog())
+        waitFor("темп") { now.tempo == 1.5f }
+        assertEquals(listOf(1.5f), marked()); inWindow(withId(R.id.tempoValue)).check(matches(withText("×" + ReaderRules.tempo(1.5f, loc))))
+        tapOn(button(1.5f), isDialog()); assertEquals("второе нажатие отметку не снимает", listOf(1.5f), marked())
+        val s = dv<Slider>(R.id.tempoSlider)
+        main { s.value = 1.55f }; assertEquals(emptyList<Float>(), marked())
+        waitFor("промежуточный") { now.tempo == 1.55f }
+        onView(withId(R.id.slower)).inRoot(isDialog()).check { v, _ -> v.performClick() }; assertEquals(listOf(1.5f), marked())
+        waitFor("назад") { now.tempo == 1.5f }
+        pressBack()
+    }
+
     /** Сначала только прочитанное, ближнее первым; дальше по книге - кнопкой; выбор - обычный прыжок. */
     @Test fun searchLooksBackFirst() {
         val ch = listOf(listOf("Раньше был красный флаг.") + paras(4), listOf("Вторая глава начинается.") + paras(4, seed = 2), listOf("Потом красный флаг сняли.") + paras(3))

@@ -191,6 +191,29 @@ class MenuFitTest : BookScreen() {
         }
     }
 
+    /** Лист темпа: подписи кнопок целиком, до последней можно дойти. */
+    @Test fun tempoSheet() {
+        val uri = file("t.fb2", fb2("Смотритель", listOf(paras(12))))
+        everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
+            main { a.findViewById<View>(R.id.tempo).performClick() }
+            lateinit var rows: ViewGroup
+            waitFor("лист") { runCatching { onView(withId(R.id.tempos)).inRoot(isDialog()).check { v, _ -> rows = v as ViewGroup } }.isSuccess }
+            Thread.sleep(700)
+            main {
+                val all = rows.descendants.filterIsInstance<TextView>().toList()
+                if (all.size != 6) bad += "$look: кнопок ${all.size}"
+                for (b in all) if (cut(b)) bad += "$look: '${b.text}' обрезана"
+                if (a.resources.displayMetrics.density * 48 - 1 > all.minOf { minOf(it.width, it.height) }) bad += "$look: кнопка меньше 48 dp"
+                all.last().run { requestRectangleOnScreen(Rect(0, 0, width, height), true) }
+            }
+            Thread.sleep(200); val floor = inside().bottom
+            main { val last = rows.descendants.filterIsInstance<TextView>().last(); val r = Rect(); val at = IntArray(2).also(last::getLocationOnScreen)
+                if (!last.getGlobalVisibleRect(r) || r.height() < last.height - 1 || at[1] + last.height > floor) bad += "$look: до '${last.text}' не дойти" }
+            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitFor("лист закрыт") { main { a.hasWindowFocus() } }
+        }
+    }
+
     @Test fun settingsMenus() = everyLook(Intent(ctx, SettingsActivity::class.java), { true }) {
         val bar = a.findViewById<Toolbar>(R.id.toolbar)
         main {

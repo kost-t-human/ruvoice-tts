@@ -39,7 +39,14 @@ object ReaderSheets {
         value.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // то же говорит ползунок
         var sent = slider.value
         val apply = Runnable { if (slider.value != sent) { sent = slider.value; set(sent) } }
-        slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
+        val ready = ArrayList<MaterialButton>()
+        fun mark() = ready.forEachIndexed { i, b -> b.isChecked = ReaderRules.snapTempo(slider.value) == TEMPOS[i] }
+        rows(d, d.findViewById(R.id.tempos)!!, TEMPOS.map { "×${format(it)}" }, even = true) { b, i ->
+            ready += b; b.isCheckable = true; b.contentDescription = ctx.getString(R.string.reader_tempo_desc, format(TEMPOS[i]))
+            b.setOnClickListener { slider.value = TEMPOS[i]; mark() }   // лист открыт: послушать и подправить
+        }
+        mark()
+        slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; mark(); slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
         fun step(id: Int, by: Float) = d.findViewById<View>(id)!!.setOnClickListener {
             slider.value = ReaderRules.snapTempo(slider.value + by)
             it.announceForAccessibility(format(slider.value))
@@ -64,19 +71,7 @@ object ReaderSheets {
             b.setOnClickListener { set(minutes); d.dismiss() }
         }
         val grid = d.findViewById<ViewGroup>(R.id.minutes)!!
-        fun fill() {
-            grid.removeAllViews()
-            fun newRow() = LinearLayout(ctx).also(grid::addView)
-            var row = newRow()
-            val all = prefs.timerTerms.map { m ->
-                (d.layoutInflater.inflate(R.layout.item_minutes, row, false) as MaterialButton).also { it.text = "$m"; it.contentDescription = term(ctx, m); choice(it, m) }
-            }
-            // лист не шире 640 dp, поля по 16 dp; в ряду столько, сколько цифр помещается целиком и чтобы не промахнуться спросонья
-            val dp = ctx.resources.displayMetrics.density
-            val n = ((minOf(ctx.resources.configuration.screenWidthDp, 640) - 32) / maxOf(72f, all.maxOf { it.paint.measureText(it.text.toString()) } / dp + 24)).toInt().coerceIn(1, all.size)
-            all.forEachIndexed { i, b -> if (i > 0 && i % n == 0) row = newRow(); row.addView(b) }
-            repeat((n - all.size % n) % n) { row.addView(Space(ctx), LinearLayout.LayoutParams(all[0].layoutParams as LinearLayout.LayoutParams)) }   // короткий ряд той же сеткой
-        }
+        fun fill() = prefs.timerTerms.let { all -> rows(d, grid, all.map { "$it" }) { b, i -> b.contentDescription = term(ctx, all[i]); choice(b, all[i]) } }
         fill()
         var edit: Dialog? = null
         d.findViewById<View>(R.id.editTerms)!!.setOnClickListener { edit = terms(ctx, prefs, ::fill) }
@@ -93,6 +88,23 @@ object ReaderSheets {
         // на Samsung кнопки окна после show() однострочные, что бы ни стояло в разметке, и крупным шрифтом обрывались многоточием
         for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
         return d
+    }
+
+    private val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+    /** Кнопки с подписями [names] рядами в [grid] листа [d]; [set] - остальное у кнопки. [even]: ряды поровну, если получится. */
+    private fun rows(d: Dialog, grid: ViewGroup, names: List<String>, even: Boolean = false, set: (MaterialButton, Int) -> Unit) {
+        val ctx = grid.context
+        grid.removeAllViews()
+        fun newRow() = LinearLayout(ctx).also(grid::addView)
+        var row = newRow()
+        val all = names.mapIndexed { i, s -> (d.layoutInflater.inflate(R.layout.item_minutes, row, false) as MaterialButton).also { it.text = s; set(it, i) } }
+        // лист не шире 640 dp, поля по 16 dp; в ряду столько, сколько подписей помещается целиком и чтобы не промахнуться спросонья
+        val dp = ctx.resources.displayMetrics.density
+        val fits = ((minOf(ctx.resources.configuration.screenWidthDp, 640) - 32) / maxOf(72f, all.maxOf { it.paint.measureText(it.text.toString()) } / dp + 24)).toInt().coerceIn(1, all.size)
+        val n = if (even) (fits downTo 1).first { all.size % it == 0 } else fits
+        all.forEachIndexed { i, b -> if (i > 0 && i % n == 0) row = newRow(); row.addView(b) }
+        repeat((n - all.size % n) % n) { row.addView(Space(ctx), LinearLayout.LayoutParams(all[0].layoutParams as LinearLayout.LayoutParams)) }   // короткий ряд той же сеткой
     }
 
     /** Заголовок листа таймера с живым остатком; чтецу - минутами, чтобы не говорил каждую секунду. */
