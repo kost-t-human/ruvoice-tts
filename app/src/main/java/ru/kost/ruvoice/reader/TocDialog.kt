@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
 import android.text.format.DateFormat
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -77,8 +78,11 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
         fill()
+        val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
-            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }.showOnTop()
+            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }
+            .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
+        dialog.window?.setGravity(Gravity.TOP)   // списки разной длины: верх и вкладки на месте, меняется только низ
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
 

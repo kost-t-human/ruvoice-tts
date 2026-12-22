@@ -58,45 +58,54 @@
                 android:layout_weight="1"
                 android:layout_height="wrap_content" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
-        <LinearLayout
-            android:id="@+id/stressBox"
-            android:orientation="vertical"
+        <!-- разделы лежат друг на друге: высота по большему, при смене раздела окно не прыгает -->
+        <FrameLayout
             android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <TextView
-                style="@style/SectionHint"
-                android:layout_marginBottom="0dp"
-                android:text="@string/stress_vowel" />
             <LinearLayout
-                android:id="@+id/stresses"
+                android:id="@+id/stressBox"
                 android:orientation="vertical"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content">
+                <TextView
+                    style="@style/SectionHint"
+                    android:layout_marginBottom="0dp"
+                    android:text="@string/stress_vowel" />
+                <LinearLayout
+                    android:id="@+id/stresses"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/inDict"
+                    android:visibility="gone"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/readAsBox"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:hint="@string/pron_read_as"
+                app:helperText="@string/audit_replace_helper"
+                app:endIconMode="custom"
+                app:endIconDrawable="@drawable/ic_play"
+                app:endIconContentDescription="@string/preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/readAs"
+                    android:inputType="text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView
-                android:id="@+id/inDict"
-                android:visibility="gone"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/readAsBox"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:hint="@string/pron_read_as"
-            app:helperText="@string/audit_replace_helper"
-            app:endIconMode="custom"
-            app:endIconDrawable="@drawable/ic_play"
-            app:endIconContentDescription="@string/preview"
-            android:layout_marginTop="8dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/readAs"
-                android:inputType="text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
+                android:id="@+id/skipBox"
+                style="@style/SectionHint"
+                android:layout_marginBottom="0dp"
+                android:text="@string/pron_skip_hint" />
+        </FrameLayout>
         <com.google.android.material.button.MaterialButton
             android:id="@+id/listen"
             style="@style/Widget.Material3.Button.TextButton"

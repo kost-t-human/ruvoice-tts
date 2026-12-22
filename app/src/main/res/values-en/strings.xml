@@ -862,6 +862,7 @@
     <string name="pron_in_dict">In the dictionary: %s</string>
     <string name="pron_read_as">Read as</string>
     <string name="pron_skip">Do not read</string>
+    <string name="pron_skip_hint">The voice will skip this</string>
     <string name="pron_where">Where it applies</string>
     <string name="pron_para">Only here</string>
     <string name="pron_all">In all books</string>
