@@ -19,5 +19,8 @@ class App : Application() {
             ui(ctx).edit().putInt("night", mode).apply()
             AppCompatDelegate.setDefaultNightMode(mode)
         }
+        /** Уведомления уже просили: второй раз не спрашивать, что бы ни ответили. */
+        fun notifyAsked(ctx: Context) = ui(ctx).getBoolean("notify_asked", false)
+        fun setNotifyAsked(ctx: Context) = ui(ctx).edit().putBoolean("notify_asked", true).apply()
     }
 }

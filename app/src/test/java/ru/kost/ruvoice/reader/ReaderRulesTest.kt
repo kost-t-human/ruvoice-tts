@@ -22,6 +22,31 @@ class ReaderRulesTest {
         assertFalse(ReaderRules.onPage(p, state(200, false, 200..230)))
     }
 
+    /** "Играть" на паузе: листали и места голоса на странице нет - с нее, иначе со слова. */
+    @Test fun playReadsVisiblePage() {
+        val p = page(100, 200); val far = state(20, false, 20..60)
+        assertTrue(ReaderRules.playsPage(p, far, follow = false))
+        assertFalse("страница идет за голосом", ReaderRules.playsPage(p, far, follow = true))
+        assertFalse("идет чтение, кнопка - пауза", ReaderRules.playsPage(p, state(20, true, 20..60), follow = false))
+        assertFalse("место голоса на странице", ReaderRules.playsPage(p, state(150, false, 140..170), follow = false))
+        assertFalse("предложение началось на прошлой", ReaderRules.playsPage(p, state(90, false, 90..130), follow = false))
+        assertFalse("страницы на экране нет", ReaderRules.playsPage(null, far, follow = false))
+        assertFalse("книги в плеере нет", ReaderRules.playsPage(p, far.copy(uri = null), follow = false))
+        // уснул и листал: решает страница, но начало проспанного на ней - еще не "далеко"
+        val slept = state(900, false, 900..950, 300..900).copy(asleep = true)
+        assertTrue(ReaderRules.playsPage(p, slept, follow = false))
+        assertFalse(ReaderRules.playsPage(page(250, 350), slept, follow = false))
+    }
+
+    /** Уведомления: один раз, на Android 13+, пока не разрешены; в тестах окна нет. */
+    @Test fun notificationsAskedOnce() {
+        assertTrue(ReaderRules.asksNotify(33, granted = false, asked = false, muted = false))
+        assertFalse(ReaderRules.asksNotify(32, granted = false, asked = false, muted = false))
+        assertFalse(ReaderRules.asksNotify(35, granted = true, asked = false, muted = false))
+        assertFalse("отказали", ReaderRules.asksNotify(35, granted = false, asked = true, muted = false))
+        assertFalse(ReaderRules.asksNotify(35, granted = false, asked = false, muted = true))
+    }
+
     @Test fun afterTimerScreenGoesToSleptStart() {
         val s = state(900, false, 900..950, 300..900).copy(asleep = true)
         assertTrue(ReaderRules.asleep(s)); assertEquals(300, ReaderRules.place(s))

@@ -106,8 +106,14 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(first, page); assertFalse(shown(R.id.pill))
         // и панель перемотки возвращает к чтению
         tap(0.95f); assertTrue(shown(R.id.pill))
-        press(R.id.forward)
+        assertTrue(shown(R.id.fromPage) && shown(R.id.back)); assertFalse(shown(R.id.forward)); assertEquals(str(R.string.player_pause), said(R.id.play))
+        press(R.id.back)
         waitFor("страница с чтением") { !shown(R.id.pill) && now.offset in page!!.run { startOffset until endOffset } }
+        assertTrue(shown(R.id.forward)); assertFalse(shown(R.id.fromPage))
+        tap(0.95f); val third = page!!
+        press(R.id.fromPage)
+        waitFor("читает с видимой страницы") { now.playing && now.offset in third.startOffset until third.endOffset }
+        assertFalse(shown(R.id.fromPage))
     }
 
     @Test fun pageFollowsVoiceAndReturnShowsIt() = reader { sc ->
@@ -735,31 +741,79 @@ class ReaderActivityTest : BookScreen() {
         reader(Uri.parse(store.all().single().uri)) {
             waitFor("страница, где читали глазами: $page вместо $far") { page?.startOffset == far.startOffset }
             assertFalse(now.playing)
+            waitFor("подпись") { said(R.id.play) == str(R.string.reader_from_page) }
+            press(R.id.play); playing()
+            assertTrue("не с этой страницы: ${now.offset}, $far", now.offset in far.startOffset until far.endOffset)
         }
     }
 
-    /** Молчащая книга, страница не там, где голос: в панели два действия вместо шагов, высота страницы та же. */
-    @Test fun silentAwayOffersVoiceAndPage() = reader {
-        val first = page!!; val h = main { pv.height }
-        assertFalse(shown(R.id.toVoice)); assertTrue(shown(R.id.back))
+    /** Молчащая книга, страница не там, где голос: слева "К месту голоса", с этой страницы читает сама "Играть", высота страницы та же. */
+    @Test fun silentAwayPlaysVisiblePage() = reader {
+        val first = page!!; val h = main { pv.height }; val here = str(R.string.reader_from_page)
+        assertFalse(shown(R.id.toVoice)); assertTrue(shown(R.id.back)); assertEquals(str(R.string.player_play), said(R.id.play))
         tap(0.95f)
-        assertTrue(shown(R.id.toVoice) && shown(R.id.fromPage)); assertFalse(shown(R.id.back) || shown(R.id.forward))
+        assertTrue(shown(R.id.toVoice)); for (id in listOf(R.id.fromPage, R.id.back, R.id.forward)) assertFalse(shown(id))
+        assertEquals(here, said(R.id.play))
         assertEquals("страница переверстается", h, main { pv.height })
         val s = 48 * ctx.resources.displayMetrics.density - 1
-        for (id in listOf(R.id.toVoice, R.id.fromPage)) assertTrue(main { v<View>(id).run { width >= s && height >= s } })
+        assertTrue(main { v<View>(R.id.toVoice).run { width >= s && height >= s } })
         press(R.id.toVoice)
-        assertEquals(first, page); assertFalse(shown(R.id.toVoice)); assertFalse(now.playing)
+        assertEquals(first, page); assertFalse(shown(R.id.toVoice)); assertFalse(now.playing); assertEquals(str(R.string.player_play), said(R.id.play))
         tap(0.95f)
-        val second = page!!
-        press(R.id.fromPage); playing()
-        assertTrue("читает не с этой страницы: ${now.offset}, $second", now.offset in second.startOffset until second.endOffset)
-        assertEquals(second, page); assertFalse(shown(R.id.fromPage)); assertTrue(shown(R.id.back))
-        waitFor("место глазами стерто") { store.all().single().view == -1 }
-        // "Играть" после листания продолжает с места голоса, и страница идет к нему
-        press(R.id.play); waitFor("пауза") { !now.playing }
-        tap(0.95f); assertTrue(shown(R.id.toVoice))
+        val second = page!!; val from = main { PlayerService.sentenceFrom(second.startOffset) }
         press(R.id.play); playing()
-        waitFor("страница у голоса") { now.offset in page!!.run { startOffset until endOffset } }
+        assertEquals("не с первого предложения страницы", from, states.first { it.playing }.offset)
+        assertEquals(second, page); assertEquals(str(R.string.player_pause), said(R.id.play)); assertTrue(shown(R.id.back) && shown(R.id.forward))
+        waitFor("место глазами стерто") { store.all().single().view == -1 }
+        waitFor("прежнее место в недавних") { store.all().single().places.any { it.offset in first.startOffset until first.endOffset } }
+        press(R.id.play); waitFor("пауза") { !now.playing }
+        // место голоса на экране - со слова, хотя страницу листали туда и обратно
+        val stop = now.offset
+        tap(0.95f); tap(0.05f)
+        assertEquals(second, page); assertEquals(str(R.string.player_play), said(R.id.play))
+        press(R.id.play); playing()
+        assertTrue("прыгнуло к началу страницы: ${now.offset}, было $stop", now.offset >= stop)
+        press(R.id.play); waitFor("пауза") { !now.playing }
+        main { assertNotNull(now.back) }
+        press(R.id.menu); tapOn(withText(startsWith(str(R.string.reader_back_page, 0).substringBefore("0").trim())), isPlatformPopup())
+        waitFor("вернулись к прежнему месту") { now.offset in first.startOffset until first.endOffset }
+    }
+
+    /** Уснул и листал: решает страница на экране. Выбор места после сна - на странице проспанного, как и был. */
+    @Test fun asleepAndTurnedPlaysPage() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val stop = e.length * 2 / 3
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        reader(Uri.parse(e.uri)) {
+            assertTrue(shown(R.id.asleep)); assertEquals(str(R.string.player_play), said(R.id.play))
+            tap(0.95f)
+            val p = page!!
+            assertEquals(str(R.string.reader_from_page), said(R.id.play)); assertFalse(shown(R.id.asleep))
+            press(R.id.toVoice); assertTrue(shown(R.id.asleep))
+            tap(0.95f); tap(0.5f); playing()
+            assertTrue("не с этой страницы: ${now.offset}, $p", now.offset in p.startOffset until p.endOffset)
+        }
+    }
+
+    /** Кнопка гарнитуры и шторки на экран не смотрит: место голоса, хотя листали дальше. */
+    @Test fun headsetPlaysFromVoice() = reader {
+        val first = page!!
+        repeat(2) { tap(0.95f) }
+        val link = main { PlayerLink(ctx).also { l -> l.run { it.play() } } }
+        try { playing(); assertTrue("${now.offset}", now.offset in first.startOffset until first.endOffset) } finally { main { link.release() } }
+    }
+
+    /** Звук не давали, полистали и попросили снова: пока читать не начали, прежняя причина новой не считается. */
+    @Test fun oldTroubleNotRepeatedByPlayFromPage() = reader {
+        PlayerService.testFocus = { false }
+        try { press(R.id.play); waitFor("причина") { shown(R.id.trouble) } } finally { PlayerService.testFocus = null }
+        tap(0.95f)
+        var again = false
+        main { v<View>(R.id.trouble).run { addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (isShown) again = true } } }
+        press(R.id.play); playing()
+        assertFalse("сказали о прежнем отказе", again)
     }
 
     /** Темп вернули к исходному и сразу закрыли лист: применяется последнее выбранное, а не промежуточное. */

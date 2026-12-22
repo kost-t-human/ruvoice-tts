@@ -31,6 +31,12 @@ object ReaderRules {
         return !s.playing && !s.asleep && r != null && r.first < p.endOffset && r.last >= p.startOffset
     }
 
+    /** "Играть" начнет с видимой страницы [p]: на паузе ее листали ([follow] false), и места голоса на ней нет. */
+    fun playsPage(p: Page?, s: LiveState, follow: Boolean): Boolean = !s.playing && !follow && s.uri != null && p != null && !onPage(p, s)
+
+    /** Просить ли разрешение на уведомления: Android 13+, один раз; [muted] - идет тест. */
+    fun asksNotify(sdk: Int, granted: Boolean, asked: Boolean, muted: Boolean): Boolean = sdk >= 33 && !granted && !asked && !muted
+
     private val END = Regex("[.!?…][»”\")]*\\s")
     /** Места [a] и [b] в одном предложении. ponytail: точка в сокращении тоже конец, тогда место просто повторится в списке. */
     fun sameSentence(doc: BookDoc, a: Int, b: Int): Boolean {

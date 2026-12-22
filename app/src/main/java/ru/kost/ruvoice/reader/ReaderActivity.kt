@@ -1,13 +1,16 @@
 package ru.kost.ruvoice.reader
 
+import android.Manifest
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +37,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -54,6 +58,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -380,7 +385,10 @@ class ReaderActivity : AppCompatActivity() {
         step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
         play.setOnClickListener {
             if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
-            else { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
+            else {
+                kept.turn++
+                if (now.playing) link.run { it.pause() } else if (playsPage()) jump(pageStart()!!, play = true) else read()
+            }
         }
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
@@ -421,10 +429,19 @@ class ReaderActivity : AppCompatActivity() {
     private fun sameBook(f: (MediaController) -> Unit) { val doc = kept.doc; link.run { if (PlayerService.doc === doc) f(it) } }
 
     /** Читать вслух. Причину, почему прошлый раз не вышло, показать и сказать снова, если не выйдет и теперь. */
-    private fun read() { tried = true; link.run { it.play() } }
+    private fun read() { tried = true; link.run { it.play() }; askNotify() }
 
-    private fun command(name: String, value: Int) =
-        sameBook { it.sendCustomCommand(SessionCommand(name, Bundle.EMPTY), Bundle().apply { putInt(PlayerService.ARG, value) }) }
+    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}   // читать это не мешает
+    private fun askNotify() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!ReaderRules.asksNotify(Build.VERSION.SDK_INT, granted, App.notifyAsked(this), PlayerService.testMute)) return
+        App.setNotifyAsked(this)
+        notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun MediaController.send(name: String, value: Int) = sendCustomCommand(SessionCommand(name, Bundle.EMPTY), Bundle().apply { putInt(PlayerService.ARG, value) })
+    private fun command(name: String, value: Int) = sameBook { it.send(name, value) }
 
     /** Явный переход: страница снова идет за чтением; с [land] на паузе и фокус чтеца встанет на новое место. */
     private fun follow(land: Boolean = false) { keepFocus(); kept.follow = true; landing = land && !now.playing }
@@ -432,8 +449,9 @@ class ReaderActivity : AppCompatActivity() {
     /** Перейти к месту [offset]; звук только с [play]. */
     private fun jump(offset: Int, play: Boolean = false) {
         follow(land = !play); sameSeries()
-        command(PlayerService.SEEK, offset)
-        if (play) sameBook { read() }
+        if (!play) command(PlayerService.SEEK, offset)
+        // читать - когда место уже сменилось: на перемотку плеер отвечает прежней причиной тишины, и она сошла бы за новый отказ
+        else sameBook { it.send(PlayerService.SEEK, offset).addListener({ if (!isDestroyed) sameBook { read() } }, ContextCompat.getMainExecutor(this)) }
     }
 
     private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
@@ -442,6 +460,9 @@ class ReaderActivity : AppCompatActivity() {
 
     /** С какого места читать видимую страницу: первое предложение, которое на ней началось. */
     private fun pageStart(): Int? = pv.page?.let { p -> PlayerService.sentenceFrom(p.startOffset).takeIf { it < p.endOffset } ?: p.startOffset }
+
+    /** "Играть" сейчас начнет с видимой страницы. Пока добавляется присланный текст, кнопка про него. */
+    private fun playsPage() = !kept.waits && ReaderRules.playsPage(pv.page, now, kept.follow)
 
     /** Закладка: пока книгу читают глазами - на видимой странице, иначе у голоса. Место называет ответ плеера. */
     private fun mark() {
@@ -536,6 +557,12 @@ class ReaderActivity : AppCompatActivity() {
     /** На кнопке "Пауза": читает или начнет, как только добавится то, что просили. */
     private fun on() = now.playing || kept.waits && kept.aloud
 
+    /** Чтец слышит, что будет: пауза, чтение с видимой страницы или с места голоса. */
+    private fun playLabel() {
+        val s = getString(if (on()) R.string.player_pause else if (playsPage()) R.string.reader_from_page else R.string.player_play)
+        if (play.contentDescription?.toString() != s) play.contentDescription = s
+    }
+
     /** Кнопки, шапка и плашка о сбое по [now] и состоянию контроллера. */
     private fun controls() {
         val s = now; val c = link.controller
@@ -546,7 +573,7 @@ class ReaderActivity : AppCompatActivity() {
         drawn = key
 
         play.setIconResource(if (on()) R.drawable.ic_pause else R.drawable.ic_play)
-        play.contentDescription = getString(if (on()) R.string.player_pause else R.string.player_play)
+        playLabel()
         val waits = s.playing && c?.playbackState == Player.STATE_BUFFERING
         findViewById<View>(R.id.preparing).visibility = if (waits) View.VISIBLE else View.INVISIBLE
         if (!waits) play.say(null)
@@ -762,17 +789,20 @@ class ReaderActivity : AppCompatActivity() {
     /** К месту голоса, без звука. */
     private fun toVoice() { follow(land = true); show(ReaderRules.place(now), byVoice = now.playing); land(); pill() }
 
-    /** Молчащую книгу листают глазами: по бокам панели вместо шагов по предложениям "К месту голоса" и "Читать с этой страницы".
+    /** Молчащую книгу листают глазами: вместо шагов по предложениям "К месту голоса", а с этой страницы читает сама "Играть".
+     * Листают во время чтения: "Читать с этой страницы" вместо шага вперед.
      * После сна на месте шага назад выбор, откуда читать: первое же чтение вернет шаг. */
     private fun sides() {
         val silent = !now.playing && now.uri != null && !hidden
         val away = silent && !kept.follow; val slept = silent && kept.follow && kept.doc != null && ReaderRules.asleep(now)
+        val ahead = now.playing && !hidden && !kept.follow && pv.page?.let { !ReaderRules.onPage(it, now) } == true
         val had = asleep.visibility == View.VISIBLE
-        if (away == (toVoice.visibility == View.VISIBLE) && slept == had) return
-        val on = listOf(toVoice to away, asleep to slept, back to (!away && !slept), fromPage to away, forward to !away)
+        playLabel()
+        val on = listOf(toVoice to away, asleep to slept, back to (!away && !slept), fromPage to ahead, forward to (!away && !ahead))
+        if (on.all { (v, show) -> show == (v.visibility == View.VISIBLE) }) return
         val focused = on.any { (v, stays) -> !stays && v.isAccessibilityFocused }
         for ((v, show) in on) v.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        if (had) play.announceForAccessibility(getString(R.string.reader_asleep_gone))
+        if (had && !slept) play.announceForAccessibility(getString(R.string.reader_asleep_gone))
         if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
