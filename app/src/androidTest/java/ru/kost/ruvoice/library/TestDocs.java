@@ -41,7 +41,11 @@ public class TestDocs extends DocumentsProvider {
         if (all != null) for (File f : all) row(c, id.endsWith(":") ? id + f.getName() : id + "/" + f.getName(), f);
         return c;
     }
-    @Override public boolean isChildDocument(String parent, String id) { return id.startsWith(parent.endsWith(":") ? parent : parent + "/"); }
+    /** Как у памяти телефона: файла нет - исключение, а не false. */
+    @Override public boolean isChildDocument(String parent, String id) {
+        try { file(id); } catch (FileNotFoundException e) { throw new IllegalArgumentException("Failed to determine if " + id + " is child of " + parent + ": " + e); }
+        return id.startsWith(parent.endsWith(":") ? parent : parent + "/");
+    }
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal s) throws FileNotFoundException {
         return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.MODE_READ_ONLY);
     }

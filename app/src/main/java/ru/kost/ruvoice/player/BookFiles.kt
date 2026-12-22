@@ -154,7 +154,9 @@ object BookFiles {
     private fun own(ctx: Context, uri: Uri): File? =
         uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.canonicalFile.parentFile == dir(ctx).canonicalFile }
 
-    private fun input(ctx: Context, uri: Uri): InputStream = ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri")
+    private fun input(ctx: Context, uri: Uri): InputStream = try { ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri") }
+        // файла в папке больше нет: система не смогла проверить, что он в ней лежит
+        catch (e: IllegalArgumentException) { throw if (LibRules.tree(uri.toString()) == null) e else FileNotFoundException() }
     /** Имя файла, как его показывает телефон. */
     fun name(ctx: Context, uri: Uri): String = column(ctx, uri, OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment ?: ""
     private fun column(ctx: Context, uri: Uri, name: String): String? = if (uri.scheme != "content") null else try {

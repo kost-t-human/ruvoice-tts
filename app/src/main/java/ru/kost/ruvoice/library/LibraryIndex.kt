@@ -48,7 +48,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
     /** Выбранная раньше папка, в которой лежит папка [id] того же провайдера, или она сама. */
     fun holder(tree: String, id: String): LibFolder? = folders.firstOrNull { LibRules.authority(it.tree) == LibRules.authority(tree) && LibRules.inside(id, it.id) }
 
-    /** Новая папка; выбранные раньше, которые лежат внутри нее, она забирает вместе с книгами. */
+    /** Новая папка или она же снова; выбранные раньше, которые лежат внутри нее, она забирает вместе с книгами. */
     fun add(f: LibFolder): LibIndex {
         val inner = folders.filter { LibRules.authority(it.tree) == LibRules.authority(f.tree) && LibRules.inside(it.id, f.id) }.associateBy { it.tree }
         return LibIndex(folders - inner.values.toSet() + f, books.map { b ->
@@ -123,7 +123,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         private const val HEAD = "ruvoice-library"
         private const val VERSION = 1
         /** Какие форматы умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
-        const val HEADS = 1
+        const val HEADS = 2
 
         /** Не наш или более новый файл - null, битые строки пропускаются. */
         fun parse(lines: Sequence<String>): LibIndex? {
@@ -164,7 +164,9 @@ object LibRules {
     fun authority(uri: String) = uri.substringAfter("://").substringBefore('/')
     fun file(authority: String, id: String) = "$authority\n$id"
 
-    /** Лежит ли [id] в папке [parent] или это она сама. Номер документа у файлов - путь: "primary:Books/Лем", корень "1A2B-3C4D:". */
+    /** Лежит ли [id] в папке [parent] или это она сама. Номер документа у файлов - путь: "primary:Books/Лем", корень "1A2B-3C4D:".
+     * ponytail: у "Загрузок" номера бывают без пути ("msd:123"), вложенная папка оттуда добавится второй раз; узнать ее можно
+     * только запросом DocumentsContract.findDocumentPath (Android 8+). */
     fun inside(id: String, parent: String) = id == parent || id.startsWith(if (parent.endsWith(":") || parent.endsWith("/")) parent else "$parent/")
     fun under(dir: String, parent: String) = parent.isEmpty() || inside(dir, parent)
 

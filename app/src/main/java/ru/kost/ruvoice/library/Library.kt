@@ -8,6 +8,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.OperationCanceledException
+import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
@@ -19,6 +20,7 @@ import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.book.checkStop
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FilterInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -75,10 +77,10 @@ object Library {
             val r = runCatching {
                 read(app)
                 val id = DocumentsContract.getTreeDocumentId(tree); val old = index.holder("$tree", id)
-                if (old != null && old.id != id) return@runCatching old.name
-                // и у выбранной второй раз: право на нее могли отозвать
+                // право на внешнюю могли отозвать: тогда эта нужна сама по себе
+                if (old != null && old.id != id && app.contentResolver.persistedUriPermissions.any { it.isReadPermission && "${it.uri}" == old.tree }) return@runCatching old.name
                 app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (old == null) { index = index.add(LibFolder("$tree", id, name(app.contentResolver, tree, id))); save(app) }
+                index = index.add(old?.takeIf { it.id == id } ?: LibFolder("$tree", id, name(app.contentResolver, tree, id))); save(app)
                 null
             }
             main.post { done(r); refresh(app, byUser = r.isSuccess) }
@@ -95,11 +97,14 @@ object Library {
             val f = index.folders.firstOrNull { it.tree == tree } ?: return@execute
             index = index.remove(tree); save(app)
             // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги
-            for (p in app.contentResolver.persistedUriPermissions) if (p.uri.authority == LibRules.authority(tree) && DocumentsContract.isTreeUri(p.uri) &&
-                LibRules.inside(DocumentsContract.getTreeDocumentId(p.uri), f.id)) try { app.contentResolver.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+            for (t in granted(app)) if (t.authority == LibRules.authority(tree) && LibRules.inside(DocumentsContract.getTreeDocumentId(t), f.id))
+                try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
             tell(); main.post { refresh(app) }
         }
     }
+
+    /** Папки, на которые есть постоянное право. isTreeUri только с Android 7. */
+    private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.map { it.uri }.filter { it.pathSegments.run { size == 2 && get(0) == "tree" } }
 
     fun uri(b: LibBook): Uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(b.tree), b.id)
 
@@ -139,6 +144,7 @@ object Library {
             checkStop()
             val whole = try {
                 r.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, d.id), COLS, null, null, null, s)?.use { c ->
+                    if (c.extras?.run { getBoolean(DocumentsContract.EXTRA_LOADING) || getString(DocumentsContract.EXTRA_ERROR) != null } == true) return@use false   // список еще не весь
                     val (id, name, type, size, time) = COLS.map(c::getColumnIndex)
                     while (c.moveToNext()) {
                         val i = c.getString(id) ?: continue; val n = c.getString(name) ?: continue
@@ -173,9 +179,15 @@ object Library {
                     for (b in todo) {
                         if (SystemClock.elapsedRealtime() > until) break
                         var shut = false
-                        val h = BookHead.read({ try { app.contentResolver.openInputStream(uri(b)) ?: throw FileNotFoundException() } catch (e: Exception) { shut = true; throw e } }, b.name)
+                        fun <T> file(f: () -> T): T = try { f() } catch (e: Exception) { shut = true; throw e }
+                        val h = BookHead.read({ val i = file { AutoCloseInputStream(app.contentResolver.openFileDescriptor(uri(b), "r") ?: throw FileNotFoundException()) }   // у него skip - переход по файлу
+                            object : FilterInputStream(i) {
+                                override fun read() = file { `in`.read() }
+                                override fun read(b: ByteArray, off: Int, len: Int) = file { `in`.read(b, off, len) }
+                                override fun skip(n: Long) = file { `in`.skip(n) }
+                            } }, b.name)
                         checkStop()   // прерванный ответ не запоминать
-                        if (shut) broken += b.file else heads[b.file] = h?.let { it.title to it.author }   // не открылся - в другой раз
+                        if (shut) broken += b.file else heads[b.file] = h?.let { it.title to it.author }   // не прочелся (вынули карту) - в другой раз
                     }
                 } finally { if (heads.isNotEmpty()) { index = index.titled(heads); dirty = true; tell() } }
                 if (SystemClock.elapsedRealtime() - saved > 15_000) { save(app); saved = SystemClock.elapsedRealtime(); dirty = false }
@@ -194,13 +206,15 @@ object Library {
     private fun read(app: Context) {
         if (loaded) return
         val f = disk(app)
-        index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null } ?: LibIndex()
+        // файл пропал или испорчен: папки остались в правах, книги найдет обход
+        index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null }
+            ?: granted(app).fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
         loaded = true
     }
 
     private fun save(app: Context) {
         val f = disk(app); val tmp = File(f.path + ".tmp")
-        try { tmp.writeText(index.text()); if (!tmp.renameTo(f)) throw IOException("rename") }
+        try { tmp.outputStream().use { it.write(index.text().toByteArray()); it.fd.sync() }; if (!tmp.renameTo(f)) throw IOException("rename") }
         catch (e: IOException) { tmp.delete(); Log.e(SileroModels.TAG, "библиотека: индекс не записан: ${e.javaClass.simpleName}") }   // в тексте ошибки бывает путь
     }
 

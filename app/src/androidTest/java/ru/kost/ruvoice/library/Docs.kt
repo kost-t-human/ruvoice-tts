@@ -14,7 +14,8 @@ class Docs(private val ctx: Context) {
     private val granted get() = ctx.contentResolver.persistedUriPermissions.map { it.uri }.filter { it.authority == AUTHORITY }
     val rights get() = granted.map { DocumentsContract.getTreeDocumentId(it) }.sorted()
 
-    fun start() { call("clear"); index.delete(); Library.resetForTest(index) }
+    /** Файл индекса есть, но пустой: без него папки собрались бы из прав, а среди них настоящие. */
+    fun start() { call("clear"); index.writeText(LibIndex().text()); Library.resetForTest(index) }
     fun finish() {
         Library.resetForTest(null)
         granted.forEach { ctx.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -22,6 +23,7 @@ class Docs(private val ctx: Context) {
     }
     /** Процесс умер и поднялся: индекс с диска. */
     fun restart() = Library.resetForTest(index)
+    fun loseIndex() { index.delete(); restart() }
 
     fun write(path: String, text: String) { call("write", path, Bundle().apply { putByteArray("bytes", text.toByteArray()) }) }
     fun many(dir: String, n: Int, text: String) { call("many", dir, Bundle().apply { putInt("n", n); putString("text", text) }) }

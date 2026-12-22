@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.player.BookFiles
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -67,6 +68,26 @@ class LibraryDeviceTest {
         assertEquals(1, Library.index.books.size); assertTrue(Library.index.folders.single().lost)
         assertNull("выбрали снова", add("mem:Books"))
         assertEquals(1, Library.index.folders.size); assertFalse(Library.index.folders.single().lost)
+    }
+
+    /** Право на внешнюю папку отозвали: вложенная добавляется сама. Внешнюю вернули - снова одна. */
+    @Test fun nestedInRevokedIsAdded() {
+        docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); add("mem:Books"); titled(); docs.revoke("mem:Books")
+        assertNull(add("mem:Books/Лем")); assertEquals(2, Library.index.folders.size)
+        assertNull(add("mem:Books")); assertEquals(listOf("mem:Books"), Library.index.folders.map { it.id }); assertEquals(listOf("Лем|a.fb2|Солярис"), books)
+    }
+
+    /** Файл индекса пропал: папки остаются по правам. Без обхода: среди прав есть и настоящие папки телефона. */
+    @Test fun lostIndexKeepsFolders() {
+        docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); add("mem:Books/Лем"); add("mem:Books")
+        ins.runOnMainSync { Library.stop() }; docs.loseIndex(); ins.runOnMainSync { Library.load(ctx) }; waitFor("с диска") { Library.loaded }
+        assertEquals(listOf("mem:Books" to "Books"), Library.index.folders.filter { it.tree.startsWith("content://${Docs.AUTHORITY}/") }.map { it.id to it.name })
+    }
+
+    /** Файл удалили, пока экран открыт: это "файла нет", а не исключение системы с путем внутри. */
+    @Test fun deletedFileIsNotFound() {
+        docs.write("Books/a.fb2", Docs.fb2("Солярис")); add("mem:Books"); val uri = Library.uri(Library.index.books.single()); docs.delete("Books/a.fb2")
+        for (title in listOf(null, "Солярис")) { val e = assertThrows(FileNotFoundException::class.java) { BookFiles.load(ctx, uri, title) }; assertNull(e.message) }
     }
 
     @Test fun nestedFolderAndRights() {
