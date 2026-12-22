@@ -261,7 +261,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             val sink = PlayerSink(q, { -1 })
             try {
                 SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(timerPhrase, null, null,
-                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f), sink, who = voice() to null)
+                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
             } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: фраза таймера", e); return@Thread }
             val chunks = generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
                 Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
@@ -368,7 +368,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
                         val st = j.run(SynthRequest(tts.text, null, null, 100, 100, Process.myUid(), null,
-                            player = true, fastStart = first, rateOverride = 1f), sink, who = voice to null)
+                            player = true, fastStart = first, rateOverride = 1f, sampleRate = sr), sink, who = voice to null)
                         first = false
                         if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                         if (sink.failed) { fail(IllegalStateException("синтез абзаца ${p.start}: ошибка ${sink.errorCode}")); return }

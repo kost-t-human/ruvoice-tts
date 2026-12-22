@@ -16,6 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
@@ -703,12 +704,14 @@ class SpeechLoopDeviceTest {
         assertFalse(m.loaded)
     }
 
-    /** Ошибка синтеза (частота задачи не та, что у очереди) приходит как onError, не как onEnd; модели отпущены. */
+    /** Ошибка синтеза приходит как onError, не как onEnd; модели отпущены. */
     @Test fun synthErrorReportedNotEnd() {
         val r = Rec(); val l = loop(three, r)
-        Prefs(ctx).sampleRate = if (Prefs(ctx).sampleRate == 48000) 24000 else 48000
-        l.play(0)
-        assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+        SynthJob.beforePrepare = { throw IllegalStateException("test") }
+        try {
+            l.play(0)
+            assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+        } finally { SynthJob.beforePrepare = null }
         Thread.sleep(500)
         assertEquals("onEnd не было", 0, r.ends)
         assertTrue(r.starts().isEmpty())

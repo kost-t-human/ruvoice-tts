@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.media.AudioAttributes
@@ -35,7 +36,9 @@ import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -148,6 +151,8 @@ class PlayerService : MediaSessionService() {
     /** Что вернуть встряхиванию: на сколько был заведен таймер. */
     private var shakeTimer = 0
     private val shakeLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:shake").apply { setReferenceCounted(false) } }
+    /** Пока книга открывается, чтобы играть: процессор передний план не держит. */
+    @VisibleForTesting internal val loadLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:load").apply { setReferenceCounted(false) } }
     /** Когда подключили аудиоустройство, null - при нас не подключали. */
     private var connectedAt: Long? = null
 
@@ -175,7 +180,7 @@ class PlayerService : MediaSessionService() {
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.player_channel), NotificationManager.IMPORTANCE_LOW))
         setMediaNotificationProvider(Notifications())
         player = BookPlayer(main.looper, this)
-        val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands())
+        val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
         packageManager.getLaunchIntentForPackage(packageName)?.let { b.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)) }
         session = b.build()
         addSession(session)
@@ -252,7 +257,7 @@ class PlayerService : MediaSessionService() {
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
     private fun recheck(b: LoadedBook, r: Request) {
-        reopening = r
+        reopening = r; keepLoading()
         val app = applicationContext
         io.execute {
             val same = try { BookFiles.content(app, r.uri) == b.content } catch (e: Exception) { true }
@@ -276,6 +281,7 @@ class PlayerService : MediaSessionService() {
         l.preload()
         moveTo((from ?: e.position).coerceIn(0, b.doc.length - 1))
         if (from != null) { chosen = true; stoppedByTimer = false }
+        stopAfterChapter()   // таймер до конца главы - теперь этой книги
         if (playWhenLoaded) userPlay() else changed()
     }
 
@@ -290,14 +296,14 @@ class PlayerService : MediaSessionService() {
         if (playing || focusPaused) halt()
         save(wait)
         loop?.stop(); loop = null
-        book?.close(); book = null
+        book?.let { b -> io.execute { b.close() } }   // ждет, если картинку как раз читают
+        book = null
         loadId++; reopening = null
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
         imageStarts = IntArray(0); image = null; art = null; artKey = null
-        setTimer(0)
-        hold(false)
+        hold(false); keepLoading()
     }
 
     private fun fail(e: Throwable) {
@@ -317,7 +323,9 @@ class PlayerService : MediaSessionService() {
         if (b == null) { playLater(); return }
         playWhenLoaded = false; reopening = null
         if (playing) return
-        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); idleCheck.run(); return }
+        // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
+        if (!isPlaybackOngoing) showTemporary()
+        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); onUpdateNotification(session, false); return }
         if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
         val l = loop!!
         val asleep = slept?.first
@@ -386,7 +394,8 @@ class PlayerService : MediaSessionService() {
         reopening = null
         val to = l.sentenceStart(offset.coerceIn(0, book!!.doc.length - 1))
         if (playing) { sounding = false; l.play(to) } else if (l.active) l.seekTo(to)
-        ended = false; chosen = true; stoppedByTimer = false
+        ended = false; stoppedByTimer = false
+        chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         moveTo(to)
         save()
     }
@@ -453,8 +462,8 @@ class PlayerService : MediaSessionService() {
     private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
 
     private fun setTimer(minutes: Int) {
-        keepReading(); clearWarning()
-        timerSet = minutes; stopAfterChapter(); timerLeft = minutes * 60_000L
+        timerSet = minutes
+        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = minutes * 60_000L
         if (minutes > 0) timer.start(minutes) else timer.cancel()
         val more = if (minutes <= 0) emptyList() else listOf(CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_timer_more)
             .setDisplayName(getString(R.string.player_timer_more, MORE_MIN))
@@ -509,6 +518,7 @@ class PlayerService : MediaSessionService() {
     /** Человек не спит, а предложение уже дочитывается последним: читать дальше. */
     private fun keepReading() {
         if (!playing) return
+        if (timerSet == CHAPTER_END && !firing && loop!!.waiting) return   // глава дочитана, onEnd уже в пути
         firing = false
         loop!!.cancelStop(); loop!!.resume()   // resume: вывод мог уже встать, а onEnd еще не дошел
     }
@@ -564,7 +574,7 @@ class PlayerService : MediaSessionService() {
             endShake()
             chosen = true   // с места остановки, не с метки
             play(user = false)
-            if (!playing) { chosen = false; return }
+            if (!playing) { chosen = false; if (!prefs.timerPause) stop(); return }   // фокус не дали, а минута уже снята
             slept = null
             setTimer(set); awakeMark()
             if (prefs.motionVibrate) Haptics.tick(this)
@@ -610,8 +620,13 @@ class PlayerService : MediaSessionService() {
                 if (book !== b) return@post
                 edits = e
                 val l = loop!!
-                if (l.active) l.refresh()
-                if (playing) l.resume()
+                if (loopRate != Prefs(this).sampleRate) {
+                    val at = if (playing) l.sentenceStart(l.heardOffset.coerceAtLeast(0)) else position
+                    l.stop(); loop = newLoop(b.doc)
+                    stopAfterChapter()
+                    if (playing) { sounding = false; loop!!.play(at); player.refresh() }   // на паузе начнет play
+                } else if (l.active) l.refresh()
+                if (firing) { firing = false; fire() }   // новое чтение просьбу дочитать не помнит
             }
         }
     }
@@ -665,7 +680,7 @@ class PlayerService : MediaSessionService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun requestFocus(): Boolean = !testDenyFocus && (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
+    private fun requestFocus(): Boolean = testFocus?.invoke() ?: (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
         if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
         else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN))
 
@@ -688,7 +703,7 @@ class PlayerService : MediaSessionService() {
         }
     }
 
-    private fun volume() = if (testMute) 0f else duck * faded
+    private fun volume() = duck * faded * if (testMute) TEST_GAIN else 1f
 
     // --- уведомление и экран ---
 
@@ -724,7 +739,13 @@ class PlayerService : MediaSessionService() {
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */
-    private fun changed() { player.refresh(); push() }
+    private fun changed() { player.refresh(); push(); keepLoading() }
+
+    /** Книгу открывают, чтобы играть: до начала чтения процессор не спит. */
+    private fun keepLoading() {
+        val want = book == null && playWhenLoaded || reopening?.play == true
+        if (want != loadLock.isHeld) { if (want) loadLock.acquire(LOAD_MS) else loadLock.release() }
+    }
 
     private fun push() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
@@ -752,7 +773,8 @@ class PlayerService : MediaSessionService() {
     private fun hold(on: Boolean) {
         holdForeground = on
         main.removeCallbacks(release)
-        if (on) main.postDelayed(release, HOLD_MS)
+        // звонок бывает длиннее: без сервиса возврат фокуса слушать некому
+        if (on && !focusPaused) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
     private val release = Runnable { holdForeground = false; onUpdateNotification(session, false) }
 
@@ -765,6 +787,15 @@ class PlayerService : MediaSessionService() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         } catch (e: RuntimeException) { SileroTtsService.note("плеер: startForeground не дали: ${e.javaClass.simpleName}") }
+    }
+
+    /** Картинка сразу, а не в фоне: дождавшись ее, media3 обновляет уведомление мимо [onUpdateNotification] и снимает на
+     * паузе передний план. Она не больше 512 px, это миллисекунды и один раз на картинку. */
+    private object ArtLoader : BitmapLoader {
+        override fun supportsMimeType(mimeType: String) = true
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
+            BitmapFactory.decodeByteArray(data, 0, data.size)?.let { Futures.immediateFuture(it) } ?: Futures.immediateFailedFuture(IllegalArgumentException("не картинка"))
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = Futures.immediateFailedFuture(UnsupportedOperationException())
     }
 
     /** Уведомление media3 (на Android до 13; дальше кнопки рисует система) с подписями для экранного чтеца. */
@@ -817,6 +848,7 @@ class PlayerService : MediaSessionService() {
         private const val NOTIFICATION_ID = 2
         private const val TICK_MS = 10_000L
         private const val HOLD_MS = 10 * 60_000L
+        private const val LOAD_MS = 5 * 60_000L
         private const val IDLE_CHECK_MS = 2_000L
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
@@ -830,7 +862,8 @@ class PlayerService : MediaSessionService() {
          * контроллеру как Player.playerError. */
         fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean) {
             pending = Request(uri, fromOffset, play)
-            ctx.startService(Intent(ctx, PlayerService::class.java))
+            try { ctx.startService(Intent(ctx, PlayerService::class.java)) }
+            catch (e: IllegalStateException) { pending = null; SileroTtsService.note("плеер: сервис из фона не поднять") }
         }
 
         /** Открытая книга, одна на процесс. Главный поток. */
@@ -865,7 +898,10 @@ class PlayerService : MediaSessionService() {
         @VisibleForTesting @Volatile var storeFileForTest: File? = null
         /** Без звука и без запроса фокуса. */
         @VisibleForTesting @Volatile var testMute = false
-        @VisibleForTesting @Volatile var testDenyFocus = false
+        /** Ответ на запрос фокуса вместо системы. */
+        @VisibleForTesting @Volatile var testFocus: (() -> Boolean)? = null
+        @VisibleForTesting @Volatile var testHoldMs: Long? = null
+        private const val TEST_GAIN = 1e-4f   // не слышно, но смену громкости видно
         @VisibleForTesting internal val selfForTest get() = self
         /** Занять поток файлов. */
         @VisibleForTesting fun ioForTest(f: () -> Unit) { io.execute(f) }
@@ -873,8 +909,8 @@ class PlayerService : MediaSessionService() {
         @VisibleForTesting @Volatile var testNow: (() -> Long)? = null
         @VisibleForTesting val runningForTest get() = self != null
         @VisibleForTesting fun focusForTest(change: Int) { self!!.onFocus(change) }
-        /** Громкость без учета testMute. */
-        @VisibleForTesting val volumeForTest get() = self!!.run { duck * faded }
+        /** Громкость вывода без учета testMute. */
+        @VisibleForTesting val volumeForTest get() = self!!.loop!!.volume / TEST_GAIN
         @VisibleForTesting fun tickForTest() = self!!.tick.run { self!!.main.removeCallbacks(this); run() }
         /** Защищенный broadcast приложение послать не может. */
         @VisibleForTesting fun noisyForTest(ctx: Context) = self!!.system.onReceive(ctx, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))

@@ -50,7 +50,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** явное fast_start для задачи (главнее выключения по player); null: как раньше */
                    val fastStart: Boolean? = null,
                    /** если не null, темп = он, без prefs.rate/srRate и speechRate (плеер шлет 1f) */
-                   val rateOverride: Float? = null)
+                   val rateOverride: Float? = null,
+                   /** частота звука; null: из настроек (у плеера вывод уже открыт на своей, настройку могут сменить посреди книги) */
+                   val sampleRate: Int? = null)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -130,7 +132,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         }
         val caller = if (who != null) who.second else ScreenReaders.caller(context, req.callerUid)
         // профиль по голосу читалки включает сервис до run: он нужен до чтения настроек ниже
-        val sr = prefs.sampleRate
+        val sr = req.sampleRate ?: prefs.sampleRate
         // Экранный чтец (TalkBack и др.) — свои правила, темп и высота поверх общих (секция «Чтение с экрана»); у плеера нет
         val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
         // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward.

@@ -1,7 +1,9 @@
 package ru.kost.ruvoice.player
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -77,7 +79,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            PlayerService.testMute = false; PlayerService.testDenyFocus = false; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -96,6 +98,12 @@ class PlayerServiceDeviceTest {
     private fun send(cmd: String, value: Int = 0): Int = onMain {
         controller.sendCustomCommand(SessionCommand(cmd, Bundle.EMPTY), Bundle().apply { putInt(PlayerService.ARG, value) })
     }.get(10, TimeUnit.SECONDS).resultCode
+
+    private val svc get() = PlayerService.selfForTest!!
+    /** Сервис на переднем плане по мнению системы. Не foregroundServiceType: тот остается и после снятия. */
+    @Suppress("DEPRECATION")   // свои сервисы отдает и сейчас
+    private val foreground: Boolean get() = ctx.getSystemService(ActivityManager::class.java).getRunningServices(100)
+        .any { it.service.className == PlayerService::class.java.name && it.foreground }
 
     private fun p(vararg t: String) = t.joinToString("") { "<p>$it</p>" }
     private val ch1 = p("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман. Собака лаяла у сарая.",
@@ -193,6 +201,10 @@ class PlayerServiceDeviceTest {
         waitFor("темп") { now.tempo == 2f }
         assertEquals(2f, PlayerPrefs(ctx).tempo)
         assertEquals(2f, onMain { controller.playbackParameters.speed })
+        playTo()
+        onMain { controller.setPlaybackSpeed(1.5f) }
+        waitFor("темп на ходу") { now.tempo == 1.5f }
+        assertEquals("дошел до чтения", 1.5f, svc.loop!!.tempo)
     }
 
     // --- книга ---
@@ -275,11 +287,11 @@ class PlayerServiceDeviceTest {
 
     /** Книгу открыли с чтением, а фокус не дали: ничего не ждет, следующий play работает. */
     @Test fun focusDeniedOnOpen() {
-        PlayerService.testDenyFocus = true
+        PlayerService.testFocus = { false }
         open(play = true)
         waitFor("открыта", 5000) { onMain { controller.playbackState } == Player.STATE_READY }
         assertFalse(now.playing); assertFalse("играть не собирается", onMain { controller.playWhenReady })
-        PlayerService.testDenyFocus = false
+        PlayerService.testFocus = null
         playTo()
     }
 
@@ -348,9 +360,9 @@ class PlayerServiceDeviceTest {
     @Test fun focusDuckPauseResume() {
         open(); playTo()
         focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
-        assertTrue("приглушение не пауза", now.playing); assertEquals(0.2f, PlayerService.volumeForTest)
+        assertTrue("приглушение не пауза", now.playing); assertEquals(0.2f, PlayerService.volumeForTest, 0.001f)
         focus(AudioManager.AUDIOFOCUS_GAIN)
-        assertEquals(1f, PlayerService.volumeForTest)
+        assertEquals(1f, PlayerService.volumeForTest, 0.001f)
         focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertFalse(now.playing)
         focus(AudioManager.AUDIOFOCUS_GAIN)
@@ -377,6 +389,121 @@ class PlayerServiceDeviceTest {
         waitFor("снова") { states.size > n && now.wordEnd > now.offset }
         assertEquals("с начала", 0, states.drop(n).first { it.wordEnd > it.offset }.chapter)
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
+    }
+
+    // --- передний план и процессор ---
+
+    /** Android 15 дает фокус только сервису на переднем плане. */
+    @Test fun foregroundBeforeFocus() {
+        open()
+        assertFalse(foreground)
+        val seen = CopyOnWriteArrayList<Boolean>()
+        PlayerService.testFocus = { seen += foreground; false }
+        onMain { controller.play() }
+        waitFor("фокус спросили", 5000) { seen.isNotEmpty() }
+        assertEquals("сначала передний план", listOf(true), seen)
+        waitFor("отказали - передний план снят", 3000) { !foreground }
+        PlayerService.testFocus = null
+        playTo(); assertTrue(foreground)
+    }
+
+    /** Пауза держит передний план свой срок, звонок - сколько длится. */
+    @Test fun longCallKeepsService() {
+        PlayerService.testHoldMs = 700
+        open(); playTo()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        Thread.sleep(2000)
+        assertTrue("звонок длиннее срока паузы", foreground)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("после звонка дальше", now.playing)
+        onMain { controller.pause() }
+        Thread.sleep(300); assertTrue("пауза: гарнитура еще работает", foreground)
+        waitFor("срок паузы вышел", 5000) { !foreground }
+    }
+
+    @Test fun cpuAwakeWhileLoadingToPlay() {
+        fun loading(play: Boolean, uri: Uri, f: () -> Unit) {
+            val slow = CountDownLatch(1)
+            PlayerService.ioForTest { slow.await(10, TimeUnit.SECONDS) }
+            PlayerService.open(ctx, uri, null, play)
+            waitFor("открывается", 5000) { onMain { controller.playbackState } == Player.STATE_BUFFERING }
+            try { f() } finally { slow.countDown() }
+            waitFor("открыта") { now.uri != null }
+        }
+        loading(false, file("a.fb2")) { assertFalse("играть не просили", svc.loadLock.isHeld) }
+        loading(true, file("b.fb2", "Б")) { assertTrue("просили играть", svc.loadLock.isHeld) }
+        waitFor("читает") { now.wordEnd > now.offset }
+        assertFalse("дальше держит само чтение", svc.loadLock.isHeld)
+        loading(true, file("c.fb2", "В")) { onMain { controller.pause() }; waitFor("пауза отпустила", 3000) { !svc.loadLock.isHeld } }
+    }
+
+    /** Кнопка гарнитуры при мертвом сервисе: без книг не поднимает, с книгой продолжает ее. */
+    @Test fun buttonReceiverStartsLastBook() {
+        val press = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+        shutDown()
+        onMain { PlayerButtonReceiver().onReceive(ctx, press) }
+        Thread.sleep(500); assertFalse("книг нет", PlayerService.runningForTest)
+        connect(); open()
+        val at = starts(2)[0]
+        send(PlayerService.SEEK, at); waitFor("место", 5000) { entry().position == at }
+        shutDown()
+        states.clear()
+        onMain { PlayerButtonReceiver().onReceive(ctx, press) }
+        waitFor("читает") { states.any { it.playing && it.wordEnd > it.offset } }
+        assertEquals("с того же места", at, states.first { it.playing && it.wordEnd > it.offset }.offset)
+        assertTrue(foreground)
+        connect()
+    }
+
+    /** Система не дала поднять сервис: книга не откроется сама при следующем запуске. */
+    @Test fun failedStartForgetsRequest() {
+        val bad = object : ContextWrapper(ctx) { override fun startService(i: Intent) = throw IllegalStateException("из фона нельзя") }
+        PlayerService.open(bad, file("a.fb2"), null, true)
+        ctx.startService(Intent(ctx, PlayerService::class.java))
+        Thread.sleep(700)
+        assertNull(now.uri); assertFalse(now.playing); assertTrue(PlayerService.store(ctx).all().isEmpty())
+    }
+
+    /** Частоту сменили посреди книги (настройки, профиль): чтение идет дальше, REFRESH переводит его на новую. */
+    @Test fun sampleRateChangeKeepsReading() {
+        PlayerPrefs(ctx).tempo = 3f
+        val p = Prefs(ctx); p.sampleRate = 48000
+        open(); playTo()
+        val old = svc.loop
+        p.sampleRate = 24000
+        waitFor("дочитала до второй главы", 90_000) { now.offset > chapter(1) || !now.playing }
+        assertTrue("не оборвалось: ${onMain { controller.playerError }}", now.playing)
+        val at = now.sentence!!.first
+        val n = states.size
+        send(PlayerService.REFRESH)
+        waitFor("цикл на новой частоте", 5000) { svc.loop !== old }
+        waitFor("читает") { states.drop(n).any { it.playing && it.wordEnd > it.offset } && now.wordEnd > now.offset }
+        assertTrue("с того же места", now.offset >= at)
+        assertNull(onMain { controller.playerError })
+    }
+
+    /** Фокус отказали при встряхивании: стоп, как после истекшей минуты. */
+    @Test fun shakeWithFocusDeniedStops() {
+        PlayerPrefs(ctx).motion = true
+        timed(); expireAndStop()
+        PlayerService.testFocus = { false }
+        assertTrue(onMain { PlayerService.motionForTest() })
+        assertFalse(now.playing)
+        assertEquals(Player.STATE_IDLE, state)
+    }
+
+    /** Закрытие книги не ждет, пока фоновый поток разбирает ее картинки. */
+    @Test fun closingBookDoesNotWaitForImages() {
+        openPictures()
+        val images = PlayerService.images!!
+        val started = CountDownLatch(1); val done = CountDownLatch(1)
+        PlayerService.ioForTest { synchronized(images) { started.countDown(); done.await(5, TimeUnit.SECONDS) } }
+        started.await(5, TimeUnit.SECONDS)
+        val t = SystemClock.elapsedRealtime()
+        onMain { PlayerService.remove(ctx, Uri.parse(now.uri)) }
+        val ms = SystemClock.elapsedRealtime() - t
+        done.countDown()
+        assertTrue("главный поток стоял $ms мс", ms < 1000)
     }
 
     // --- таймер ---
@@ -419,6 +546,18 @@ class PlayerServiceDeviceTest {
         assertEquals("метка минус 2 предложения", l[maxOf(0, l.indexOfLast { it <= mark } - 2)], from)
         waitFor("отметка снята", 5000) { !entry().stoppedByTimer }
 
+        // перемотка на ходу метку не отменяет: она была до сна
+        PlayerPrefs(ctx).timerPause = true
+        send(PlayerService.TIMER, 1)
+        onMain { controller.seekToNext() }
+        val k0 = states.size
+        waitFor("читает после перемотки") { states.drop(k0).any { it.playing && it.wordEnd > it.offset } }
+        expireAndStop()
+        val asleep = now.slept!!.first
+        val k1 = states.size
+        playTo()
+        assertEquals("снова от метки", l[maxOf(0, l.indexOfLast { it <= asleep } - 2)], states.drop(k1).first { it.playing && it.wordEnd > it.offset }.offset)
+
         // место выбрал человек: метка больше не при чем, и после короткой паузы тоже
         send(PlayerService.TIMER, 1); expireAndStop()
         val to = starts(4)[0]
@@ -442,6 +581,7 @@ class PlayerServiceDeviceTest {
 
     /** Главное про ночь: таймер сработал, фокус вернулся - книга молчит. Во всех трех порядках. */
     @Test fun focusNeverResumesAfterTimer() {
+        PlayerPrefs(ctx).motion = true
         timed(); expire()
         focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertFalse(now.playing)
@@ -550,6 +690,34 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** Касание пришло, когда вывод уже встал перед следующей главой, а сервис об этом еще не знает. */
+    @Test fun touchAtChapterEndDoesNotStartNext() {
+        open(file("a.fb2", "Туман", p("Раз и два."), ch2))
+        PlayerPrefs(ctx).timerPause = true
+        playTo(); send(PlayerService.TIMER, -1)
+        val n = states.size
+        onMain { val t = SystemClock.elapsedRealtime(); while (!svc.loop!!.waiting && SystemClock.elapsedRealtime() - t < 20_000) Thread.sleep(5); PlayerService.awake() }
+        waitFor("остановка", 5000) { !now.playing }
+        assertEquals(chapter(1), now.offset)
+        assertTrue("из следующей главы ни слова", states.drop(n).none { it.playing && it.offset >= chapter(1) })
+    }
+
+    /** Таймер переживает смену книги: минуты идут, "до конца главы" - уже про главу новой. */
+    @Test fun timerSurvivesBookChange() {
+        timed(10)
+        shift += 180_000
+        open(file("b.fb2", "Другая", p("Раз и два."), ch2))
+        assertTrue("осталось ${now.timerLeftMs}", now.timerLeftMs in 360_000..420_000)
+        playTo()
+        assertTrue("play - команда, срок заново: ${now.timerLeftMs}", now.timerLeftMs > 540_000)
+        send(PlayerService.TIMER, -1)
+        PlayerPrefs(ctx).timerPause = true
+        open(file("c.fb2", "Третья", p("Три и четыре."), ch2), play = true)
+        assertEquals(-1L, now.timerLeftMs)
+        waitFor("конец главы новой книги") { now.uri != null && !now.playing && now.slept != null }
+        assertEquals(chapter(1), now.offset)
+    }
+
     @Test fun timerEveryStartAndFade() {
         PlayerPrefs(ctx).apply { timerEveryStart = true; timerMinutes = 1; timerWarning = 2; timerPause = true }
         PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
@@ -558,7 +726,7 @@ class PlayerServiceDeviceTest {
         shift += 30_000; tick()
         waitFor("затихает", 3000) { PlayerService.volumeForTest in 0.4f..0.6f }
         send(PlayerService.TIMER, 1)
-        assertEquals("сброс вернул громкость", 1f, PlayerService.volumeForTest)
+        assertEquals("сброс вернул громкость", 1f, PlayerService.volumeForTest, 0.001f)
         expireAndStop(); assertEquals(0L, now.timerLeftMs)
         playTo(); assertTrue("и на следующий play", now.timerLeftMs > 0)
     }
@@ -575,7 +743,8 @@ class PlayerServiceDeviceTest {
         assertFalse("наушники выдернули во время звонка", now.playing)
     }
 
-    @Test fun mediaButtonAfterLongPause() {
+    /** Сервис жив и видел подключение. Поднятый самой кнопкой его не видел и играет всегда. */
+    @Test fun autoPlayAfterConnectIgnoredWhileServiceAlive() {
         fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, repeat: Int = 0) = onMain {
             val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
@@ -621,9 +790,10 @@ class PlayerServiceDeviceTest {
         b.getPixel(b.width / 2, b.height / 2)
     }
 
-    @Test fun artworkFollowsIllustrations() {
-        fun red(c: Int?) = c != null && Color.red(c) > 200 && Color.blue(c) < 60
-        fun blue(c: Int?) = c != null && Color.blue(c) > 200 && Color.red(c) < 60
+    private fun red(c: Int?) = c != null && Color.red(c) > 200 && Color.blue(c) < 60
+    private fun blue(c: Int?) = c != null && Color.blue(c) > 200 && Color.red(c) < 60
+    /** Книга с красной обложкой и синей иллюстрацией посередине. */
+    private fun openPictures() {
         books.mkdirs()
         val f = File(books, "pic.fb2")
         f.writeText("<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><book-title>Т</book-title><coverpage><image l:href=\"#c\"/></coverpage><lang>ru</lang></title-info></description>" +
@@ -632,6 +802,26 @@ class PlayerServiceDeviceTest {
         val uri = FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", f)
         open(uri)
         waitFor("обложка", 5000) { red(art()) }
+    }
+
+    /** Картинка сменилась на паузе: сервис остается на переднем плане, гарнитура работает. */
+    @Test fun artworkOnPauseKeepsForeground() {
+        openPictures()
+        playTo(); onMain { controller.pause() }
+        waitFor("пауза") { !now.playing }
+        send(PlayerService.SEEK, doc.length - 2)
+        waitFor("иллюстрация", 5000) { blue(art()) }
+        Thread.sleep(700)
+        assertTrue(foreground)
+        // готовая сразу картинка и есть защита: дождавшись ее, media3 снял бы передний план; маленькая успевает и так
+        val noise = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { val r = java.util.Random(1); setPixels(IntArray(512 * 512) { r.nextInt() }, 0, 512, 0, 0, 512, 512) }
+        val jpeg = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.JPEG, 100, it) }.toByteArray()
+        val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)
+        assertTrue("картинка для уведомления не готова сразу", onMain { svc.onGetSession(c).bitmapLoader.decodeBitmap(jpeg).isDone })
+    }
+
+    @Test fun artworkFollowsIllustrations() {
+        openPictures()
         assertNull(now.image)
         val img = doc.images.keys.max()
         send(PlayerService.SEEK, doc.length - 2)
