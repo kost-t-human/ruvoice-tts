@@ -1047,6 +1047,9 @@
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>
     <string name="book_err_format">不支持 %s 格式</string>
+    <string name="book_err_pdf">此手机无法打开 %s：需要 Android 15 或系统更新</string>
+    <string name="book_err_pictures">此 PDF 只有图片，没有文字</string>
+    <string name="book_err_fonts">无法读取此 PDF 中的文字：缺少字符对照表</string>
     <string name="book_err_unknown">不是图书，或格式不受支持</string>
     <string name="book_err_damaged">文件已损坏</string>
     <string name="book_err_empty">书中没有文字</string>

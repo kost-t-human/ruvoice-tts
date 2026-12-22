@@ -1080,6 +1080,9 @@
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>
     <string name="book_err_format">Формат %s не поддерживается</string>
+    <string name="book_err_pdf">%s на этом телефоне не открыть: нужен Android 15 или обновление системы</string>
+    <string name="book_err_pictures">В этом PDF только картинки, текста нет</string>
+    <string name="book_err_fonts">Текст в этом PDF не читается: в нём нет таблицы букв</string>
     <string name="book_err_unknown">Это не книга или формат не поддерживается</string>
     <string name="book_err_damaged">Файл повреждён</string>
     <string name="book_err_empty">В книге нет текста</string>
