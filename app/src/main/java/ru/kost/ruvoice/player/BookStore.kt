@@ -15,6 +15,8 @@ data class BookEntry(
     val pausedAt: Long = 0,
     /** Хеш файла книги, к которой относятся место, метки и правки. */
     val content: String = "",
+    /** Длина книги (BookDoc.length) для процента в списке, 0 - запись старой версии. */
+    val length: Int = 0,
 )
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
@@ -50,7 +52,7 @@ class BookStore(private val file: File) {
 
     private fun toJson(e: BookEntry) = JSONObject()
         .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
-        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content)
+        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length)
         .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
         .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
         .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
@@ -63,7 +65,7 @@ class BookStore(private val file: File) {
         o.getJSONArray("edits").let { a ->
             List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
         },
-        o.optLong("pausedAt", 0), o.optString("content"),
+        o.optLong("pausedAt", 0), o.optString("content"), o.optInt("length", 0),
     )
 
     private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }

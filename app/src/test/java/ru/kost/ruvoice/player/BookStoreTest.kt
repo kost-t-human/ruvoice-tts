@@ -11,7 +11,7 @@ class BookStoreTest {
 
     private fun entry(uri: String, opened: Long) = BookEntry(
         uri, "Название $uri", "Автор", 123, opened, listOf(AwakeMark(5, 100L), AwakeMark(9, 200L)), 10..20, true,
-        listOf(ParaEdit(40, 1, 4, "ударение")))
+        listOf(ParaEdit(40, 1, 4, "ударение")), length = 5000)
 
     @Test fun roundTrip() {
         val f = tmp.newFile("books.json")

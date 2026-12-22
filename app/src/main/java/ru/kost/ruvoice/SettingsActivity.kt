@@ -37,6 +37,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import java.util.Locale
+import ru.kost.ruvoice.reader.NowReading
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Stress
@@ -142,8 +143,12 @@ class SettingsActivity : AppCompatActivity() {
         intent.removeExtra(EXTRA_TAB)
     }
 
+    /** "Сейчас читается: книга" под вкладками. */
+    private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
+    override fun onStart() { super.onStart(); now.start() }
     override fun onResume() { super.onResume(); profileWatch.resume() }
     override fun onPause() { profileWatch.pause(); super.onPause() }
+    override fun onStop() { now.stop(); super.onStop() }
 
     /** После смены профиля: prefs другие целиком — окно заново, как после импорта, на той же вкладке. */
     fun restartForProfile(message: String) {

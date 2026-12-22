@@ -54,6 +54,7 @@ import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -176,7 +177,7 @@ class PlayerService : MediaSessionService() {
         setMediaNotificationProvider(Notifications())
         player = BookPlayer(main.looper, this)
         val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands())
-        packageManager.getLaunchIntentForPackage(packageName)?.let { b.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)) }
+        b.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, ReaderActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session = b.build()
         addSession(session)
         screenOn = getSystemService(PowerManager::class.java).isInteractive
@@ -238,8 +239,12 @@ class PlayerService : MediaSessionService() {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title)
                 val uri = b.uri.toString()
-                val e = PlayerRules.entry(store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
+                // тот же файл под другим uri (выбрали снова, скачали еще раз): запись переезжает со своим местом
+                val moved = if (store.get(uri) != null) null else store.all().firstOrNull { it.content == b.content }
+                val e = PlayerRules.entry(moved ?: store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
+                    .copy(uri = uri, length = b.doc.length)
                 store.put(e)
+                if (moved != null) { store.remove(moved.uri); BookFiles.delete(app, Uri.parse(moved.uri)) }
                 b to e
             }
             main.post {
@@ -851,7 +856,8 @@ class PlayerService : MediaSessionService() {
         fun awake() = onMain { self?.touched() }
 
         fun watch(w: Watcher): () -> Unit {
-            onMain { watchers += w; w.onState(state) }
+            // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее
+            onMain { watchers += w; self?.push() ?: w.onState(state) }
             return { onMain { watchers -= w } }
         }
 
