@@ -219,6 +219,13 @@ class OfficeTest {
                 "<text:list text:style-name=\"L\">${li("П")}${li("Р")}</text:list><text:p>Перерыв</text:p><text:list text:style-name=\"L\" text:continue-numbering=\"true\">${li("С")}${li("Т", "text:start-value=\"7\"")}</text:list>", auto, styles))
     }
 
+    /** LibreOffice сохраняет html в odt без уровней: заголовок узнается только по имени стиля. */
+    @Test fun odtHeadingByStyleName() {
+        fun st(n: String, x: String) = "<style:style style:name=\"$n\" style:family=\"paragraph\" $x/>"
+        assertEquals("<h1>Раз</h1>\n<h2>Два</h2>\n<p>Текст</p>", odt("<text:p text:style-name=\"Heading_20_1\">Раз</text:p><text:p text:style-name=\"P1\">Два</text:p><text:p>Текст</text:p>",
+            st("P1", "style:parent-style-name=\"Heading_20_2\""), st("Heading_20_1", "") + st("Heading_20_2", "")))
+    }
+
     @Test fun odtSkipsAndBoxes() {
         val auto = "<style:style style:name=\"H\" style:family=\"text\"><style:text-properties text:display=\"none\"/></style:style>"
         assertEquals("<p>Текст с хвостом.</p>\n<p><img src=\"PNG\" alt=\"Вид\"/>Рис. 1. Подпись</p>\n<p>Глава 1 5</p>\n<p><img src=\"\"/></p>", odt(

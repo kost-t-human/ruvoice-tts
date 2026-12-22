@@ -66,7 +66,9 @@ internal class Odt(file: File) : HtmlConverter {
             when (name) {
                 "p", "h" -> if (uri.endsWith(":text:1.0")) {
                     val s = a.v("style-name"); out.startPara()
-                    paras += Pa(s, if (name == "h") a.v("outline-level")?.toIntOrNull() ?: 1 else find("paragraph", s) { n, x -> x.outline ?: if (n == "Title") 1 else null } ?: 0,
+                    // у документа, сохраненного из html, уровня в стиле нет, есть только имя
+                    fun named(n: String) = if (n == "Title") 1 else headRe.matchEntire(n)?.groupValues?.get(1)?.toInt()
+                    paras += Pa(s, if (name == "h") a.v("outline-level")?.toIntOrNull() ?: 1 else find("paragraph", s) { n, x -> x.outline ?: named(n) } ?: 0,
                         a.v("is-list-header") == "true", a.v("restart-numbering") == "true", a.v("start-value")?.toIntOrNull())
                 }
                 "hidden-paragraph" -> if (a.v("is-hidden") == "true") paras.lastOrNull()?.hidden = true
@@ -182,6 +184,7 @@ internal class Odt(file: File) : HtmlConverter {
     }
     private companion object {
         const val OUTLINE = "\u0000outline"
+        val headRe = Regex("Heading_20_([1-6])")
         val RASTER = Regex("\\.(png|jpe?g|gif|bmp|webp)$", RegexOption.IGNORE_CASE)
     }
 }
