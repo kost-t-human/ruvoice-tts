@@ -314,9 +314,10 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Прочитать или записать файл не на главном потоке; [then] - на главном, если экран еще открыт. */
-    private fun <T> disk(work: () -> T, then: (T) -> Unit) = io.execute {
+    /** [last] - после [then], вышло или нет. */
+    private fun <T> disk(work: () -> T, last: () -> Unit = {}, then: (T) -> Unit) = io.execute {
         val r = try { Result.success(work()) } catch (e: IOException) { Result.failure(e) }   // память кончилась
-        runOnUiThread { if (!isFinishing && !isDestroyed) r.fold(then) { Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show() } }
+        runOnUiThread { if (!isFinishing && !isDestroyed) r.fold(then) { Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show() }; last() }
     }
 
     /** Экран уже скрывали: просьба открыть книгу, поданная до этого, могла пропасть вместе с плеером. */
@@ -326,8 +327,9 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
-        dropFocus(); pronouncing?.stop()
+        dropFocus();
         if (!isChangingConfigurations) {
+            pronouncing?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
             val uri = now.uri
             if (uri != null && kept.doc != null) {
@@ -886,9 +888,9 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, show) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
-        disk({ store.get(uri) }, show)
+        disk({ store.get(uri) }, then = show)
     }
 
     private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()
@@ -951,20 +953,23 @@ class ReaderActivity : AppCompatActivity() {
         val refocus = returning()
         val all = words.map { Pronounce(p, it.first - p.start..it.last - p.start) }
         if (all.size == 1) { pronounce(all[0]); return }
-        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { w -> if (all.count { it.word == w.word } > 1) w.pair ?: w.word else w.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { w -> if (all.count { it.word == w.word } > 1) (w.next(true)?.let { w + it } ?: w.next(false)?.let { w + it } ?: w).word else w.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
             .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
-    /** Окно "как читать слово". После записи плеер считает остаток книги заново: правка слышна сразу. */
-    private fun pronounce(p: Pronounce) {
+    /** Окно "Как читать". После записи плеер считает остаток книги заново: правка слышна сразу. */
+    private fun pronounce(word: Pronounce) {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
-        val store = PlayerService.store(this); val refocus = returning()
-        val w = PronounceDialog(this, doc, p, { store.get(uri)?.edits.orEmpty() }, { if (now.playing) link.run { it.pause() } }) { scope, say ->
+        val store = PlayerService.store(this); val refocus = returning(); val turn = kept.turn
+        lateinit var w: PronounceDialog
+        w = PronounceDialog(this, doc, word, { store.get(uri)?.edits.orEmpty() },
+            pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
+            resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке
-            fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
+            fun write(work: () -> (() -> Unit), last: () -> Unit = {}, then: (() -> Unit) -> Unit) = disk(work, last) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
             write({
                 val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
-                val line = if (edit.isEmpty()) p.line(scope, say) else null
+                val line = if (edit.isEmpty()) p.line(say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
                 var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка
                 store.update(uri) { old = p.here(it.edits); it.copy(edits = it.edits - old.toSet() + edit) };
@@ -972,8 +977,8 @@ class ReaderActivity : AppCompatActivity() {
                     line?.let { (kind, l) -> Dicts.removeLine(filesDir, kind, Dicts.MAIN, l) }
                     store.update(uri) { if (p.here(it.edits) == edit) it.copy(edits = it.edits - edit.toSet() + old) else it }
                 }
-            }) { undo ->
-                val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, DictLines.accentDisplay(say))
+            }, last = w::goOn) { undo ->
+                val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
                 savedBar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).patient()
                     .setAction(R.string.undo) { write({ undo(); {} }) {} }.also { it.show() }
             }
