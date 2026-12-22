@@ -4,7 +4,7 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 10
+    const val VERSION = 11
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -270,8 +270,8 @@ object BookParser {
 
     private val htmlExt = setOf("xhtml", "html", "htm")
     private val junkRe = Regex("<(head|style|script)\\b[\\s\\S]*?</\\1>|<!--[\\s\\S]*?-->", RegexOption.IGNORE_CASE)
-    private val noteTypeRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnote|endnote|rearnote)", RegexOption.IGNORE_CASE)
-    private val wrapRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnotes|endnotes|rearnotes)", RegexOption.IGNORE_CASE)
+    internal val noteTypeRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnote|endnote|rearnote)", RegexOption.IGNORE_CASE)
+    internal val wrapRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnotes|endnotes|rearnotes)", RegexOption.IGNORE_CASE)
     internal val norefRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*noteref", RegexOption.IGNORE_CASE)
     private val itemTagRe = Regex("<(?:\\w+:)?item\\b[^>]*>")
     private val pageRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*pagebreak", RegexOption.IGNORE_CASE)
@@ -344,7 +344,7 @@ object BookParser {
         for ((name, html) in htmls) for (m in aOpenRe.findAll(html))
             if (norefRe.containsMatchIn(m.value)) hrefRe.find(m.value)?.groupValues?.get(1)?.let { noteKey(name, it) }?.let(targets::add)
         val tocs = tocs(files, items, dirOf(opfName), navs)
-        val tocIds = tocs.flatten().mapNotNull { p -> p.id?.let { "${p.file}#$it" } }.toSet()
+        val tocIds = tocs.flatten().map { p -> p.id?.let { "${p.file}#$it" } ?: p.file }.toSet()
         val marks = EpubNotes.find(htmls, targets, tocIds)
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
@@ -407,7 +407,7 @@ object BookParser {
     }
 
     /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги, tokens - весь файл, marks - его сноски без
-     *  epub:type, tocIds - "файл#id" мест, где начинаются главы. */
+     *  epub:type, tocIds - места из оглавления, "файл#id" или "файл". */
     private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: List<String>,
                              private val marks: NoteMarks?, private val tocIds: Set<String>) {
         val paras = ArrayList<Para>(); val refs = ArrayList<ImageRef>()
@@ -459,7 +459,7 @@ object BookParser {
             val open = b.open.toList(); val k = kind; val l = lvl
             for (o in open.asReversed()) b.close(o.tag)
             flush(); anchor(t, "img"); show(r)
-            start(k, l).open += open.map { Open(it.tag, it.style, it.href) }
+            start(k, l).open += open.map { Open(it.tag, it.style, it.href, it.local) }
         }
 
         /** Перед токеном [i] или после [end] стоит <br>. */
@@ -589,7 +589,7 @@ object BookParser {
                         val b = pb ?: if (closing) null else textStart()
                         if (b != null) {
                             if (closing) b.close(name)
-                            else if (!selfClosing) b.open += Open(name, null, marks?.refs?.get(i) ?: hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) }?.let { noteKey(file, it) })
+                            else if (!selfClosing) b.open += Open(name, null, marks?.refs?.get(i) ?: hrefRe.find(t)?.groupValues?.get(1)?.takeIf { norefRe.containsMatchIn(t) }?.let { noteKey(file, it) }, hrefRe.find(t)?.value?.contains('#') == true)
                         }
                     }
                 }
@@ -618,7 +618,7 @@ object BookParser {
     private val noteLabelRe = Regex("[\\[({].{1,5}[\\])}]|[*∗†‡§]+")
     private val nameAttrRe = Regex("\\bname\\s*=")
     private fun altOf(t: String) = unent(Book.attr(t, "alt")?.takeIf { it.isNotBlank() } ?: Book.attr(t, "title") ?: "").trim()
-    private fun inLink(b: ParaBuilder?) = b != null && b.open.any { it.tag == "a" }
+    private fun inLink(b: ParaBuilder?) = b != null && b.open.any { it.local }
     /** Картинка внутри сноски словами: на странице и вслух. */
     private fun noteAlt(r: ImageRef) = r.spokenAlt().ifEmpty { "Иллюстрация" }
     /** Байты картинки "data:...;base64,...": не больше [limit] знаков base64. */
@@ -672,7 +672,8 @@ object BookParser {
         return if (n == 0) null else out.copyOf(n)
     }
 
-    private class Open(val tag: String, val style: Style?, val href: String?) { var start = -1 }
+    /** [local] - ссылка внутрь книги: картинка в ней - стрелка возврата. */
+    private class Open(val tag: String, val style: Style?, val href: String?, val local: Boolean = false) { var start = -1 }
 
     private val supNoteRe = Regex("[0-9]+|[*∗†‡§]+")   // не \d: на Android он ловит и арабские цифры
     private val supMinusRe = Regex("[\\-−–]\\s?[0-9]+")
@@ -834,7 +835,7 @@ object BookParser {
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name in setOf("strong", "b")) Style.BOLD else Style.ITALIC, null)
                     }
                     "a" -> pb?.let { b ->
-                        if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { it.startsWith("#") }?.drop(1)?.also { if (noteLinkRe.containsMatchIn(t)) marked += it })
+                        if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, null, hrefRe.find(t)?.groupValues?.get(1)?.takeIf { it.startsWith("#") }?.drop(1)?.also { if (noteLinkRe.containsMatchIn(t)) marked += it }, hrefRe.find(t)?.value?.contains('#') == true)
                     }
                     "image" -> if (!closing) {
                         val r = ImageRef(hrefRe.find(t)?.groupValues?.get(1)?.let(::binKey) ?: "", altOf(t))

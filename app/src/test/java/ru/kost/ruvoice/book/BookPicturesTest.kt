@@ -202,6 +202,9 @@ class BookPicturesTest {
         // стрелка возврата картинкой молчит
         val g = epub("""<p id="r">А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб. <a href="#r"><img src="../i/s.png"/></a></p></aside>""")
         assertEquals(listOf("Герб."), g.notes.values.single().map { it.text })
+        // ссылка на большую картинку - не стрелка
+        val h = epub("""<p>А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб. <a href="../i/big.png"><img src="../i/s.png"/></a></p></aside>""")
+        assertEquals(listOf("Герб. Иллюстрация"), h.notes.values.single().map { it.text })
         val f = fb2("""<section><p>А<a type="note" l:href="#n">1</a></p></section></body><body name="notes"><section id="n"><title><p>1</p></title><image l:href="#a"/></section><section id="m"><p>Вот <image l:href="#a"/> герб</p></section>""")
         assertEquals(mapOf("n" to listOf("Иллюстрация"), "m" to listOf("Вот Иллюстрация герб")), f.notes.mapValues { (_, v) -> v.map { it.text } })
     }
