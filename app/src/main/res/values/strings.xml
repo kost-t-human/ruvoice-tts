@@ -859,11 +859,24 @@
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
-    <string name="reader_timer_resets">Коснулись страницы - отсчёт начинается заново</string>
-    <string name="reader_timer_resets_move">Коснулись страницы или встряхнули телефон - отсчёт начинается заново</string>
+    <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
+    <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_ch">гл.</string>
     <string name="reader_timer_chapter">До конца главы</string>
+    <plurals name="reader_timer_desc_chapters">
+        <item quantity="one">Таймер сна, осталась %1$d глава</item>
+        <item quantity="few">Таймер сна, осталось %1$d главы</item>
+        <item quantity="many">Таймер сна, осталось %1$d глав</item>
+        <item quantity="other">Таймер сна, осталось %1$d главы</item>
+    </plurals>
+    <string name="reader_timer_chs">%1$d гл.</string>
+    <plurals name="reader_timer_chapters">
+        <item quantity="one">%1$d глава</item>
+        <item quantity="few">%1$d главы</item>
+        <item quantity="many">%1$d глав</item>
+        <item quantity="other">%1$d главы</item>
+    </plurals>
     <string name="reader_timer_off">Выключить таймер</string>
     <string name="reader_timer_every">Заводить каждый раз при запуске</string>
     <string name="reader_asleep">С места, где уснул</string>
@@ -1241,7 +1254,15 @@
         <item quantity="other">Назад на %1$d предложения</item>
     </plurals>
     <string name="player_timer_more">Таймер: ещё %1$d минут</string>
+    <string name="player_timer_chapter">Таймер: ещё глава</string>
+    <string name="player_timer_on">Таймер сна: %1$s</string>
     <string name="player_sleep">сон через %1$d мин</string>
+    <plurals name="player_sleep_chapters">
+        <item quantity="one">сон через %1$d главу</item>
+        <item quantity="few">сон через %1$d главы</item>
+        <item quantity="many">сон через %1$d глав</item>
+        <item quantity="other">сон через %1$d главы</item>
+    </plurals>
     <string name="player_sleep_chapter">сон в конце главы</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>

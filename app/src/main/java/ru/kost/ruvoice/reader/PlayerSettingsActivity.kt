@@ -292,7 +292,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             { if (!look.highlight) 0 else if (p.highlightWord) 2 else 1 }) { look.highlight = it > 0; p.highlightWord = it == 2 }
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.notesChanged() }
         pick(R.string.ps_timer, { ReaderSheets.term(this, p.timerMinutes) }) {
-            val terms = p.timerTerms + -1
+            val terms = p.timerTerms + (-1 downTo -PlayerRules.MAX_CHAPTERS)
             choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) }, terms.indexOf(p.timerMinutes), { p.timerMinutes = terms[it] }) {
                 setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
             }

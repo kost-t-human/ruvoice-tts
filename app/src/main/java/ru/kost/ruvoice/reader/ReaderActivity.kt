@@ -450,7 +450,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (now.timerLeftMs > 0) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -652,7 +652,7 @@ class ReaderActivity : AppCompatActivity() {
         val on = s.timerLeftMs.compareTo(0)
         if (timer.tag != on) {
             timer.tag = on; timer.clearActions()
-            if (on > 0) timer.action(getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+            if (on != 0) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -683,7 +683,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Когда пришло [now]. */
     private var nowAt = 0L
-    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, -1 - до конца главы. */
+    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, меньше нуля - главы. */
     private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
     private var timerSheet: Dialog? = null
 
@@ -692,9 +692,9 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             timer.removeCallbacks(this)
             val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left < 0) getString(R.string.reader_timer_ch) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
             if (timer.text.toString() != text) timer.text = text
-            timer.contentDescription = if (left < 0) getString(R.string.reader_timer_desc_chapter) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
+            timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
             timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
             if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
         }

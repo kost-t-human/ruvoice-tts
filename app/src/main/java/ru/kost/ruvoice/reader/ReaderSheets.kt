@@ -69,16 +69,16 @@ object ReaderSheets {
         return if (engine == 1f) "" else ctx.getString(R.string.reader_tempo_total, f(engine), f(PlayerRules.pace(tempo, engine)))
     }
 
-    /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или -1. */
+    /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или главы со знаком минус. */
     fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer)
         timerTitle(d, left)
         d.findViewById<TextView>(R.id.timerResets)!!.run {
-            visibility = if (left > 0) View.VISIBLE else View.GONE
+            visibility = if (left > 0 || left < -1) View.VISIBLE else View.GONE
             setText(if (prefs.motion && prefs.motionMode == 0) R.string.reader_timer_resets_move else R.string.reader_timer_resets)   // в режиме 1 движение считается только в последнюю минуту
         }
         fun choice(b: MaterialButton, minutes: Int) {
-            b.isCheckable = true; b.isChecked = minutes == if (left < 0) -1 else if (left == 0L) 0 else prefs.timerMinutes
+            b.isCheckable = true; b.isChecked = minutes == if (left <= 0) left.toInt() else prefs.timerMinutes
             b.setOnClickListener { set(minutes); d.dismiss() }
         }
         val grid = d.findViewById<ViewGroup>(R.id.minutes)!!
@@ -88,9 +88,10 @@ object ReaderSheets {
         d.findViewById<View>(R.id.editTerms)!!.setOnClickListener { edit = terms(ctx, prefs, ::fill) }
         d.setOnDismissListener { edit?.dismiss() }
         choice(d.findViewById(R.id.toChapterEnd)!!, -1)
+        rows(d, d.findViewById(R.id.chapters)!!, (2..PlayerRules.MAX_CHAPTERS).map { term(ctx, -it) }, even = true) { b, i -> choice(b, -(i + 2)) }
         d.findViewById<MaterialButton>(R.id.timerMore)!!.apply {
-            text = ctx.getString(R.string.player_timer_more, 10)
-            visibility = if (left > 0) View.VISIBLE else View.GONE
+            text = if (left < 0) ctx.getString(R.string.player_timer_chapter) else ctx.getString(R.string.player_timer_more, 10)
+            visibility = if (left != 0L) View.VISIBLE else View.GONE
             setOnClickListener { more(); d.dismiss() }
         }
         d.findViewById<View>(R.id.timerOff)!!.apply { visibility = if (left != 0L) View.VISIBLE else View.GONE; setOnClickListener { set(0); d.dismiss() } }
@@ -121,14 +122,19 @@ object ReaderSheets {
     /** Заголовок листа таймера с живым остатком; чтецу - минутами, чтобы не говорил каждую секунду. */
     fun timerTitle(d: Dialog, left: Long) = d.findViewById<TextView>(R.id.timerTitle)!!.run {
         val min = ReaderRules.minutes(left)
-        val words = context.getString(when { left < 0 -> R.string.reader_timer_desc_chapter; min > 0 -> R.string.reader_timer_desc_left; else -> R.string.reader_timer }, min)
+        val words = if (left < 0) chapters(context, left) else context.getString(if (min > 0) R.string.reader_timer_desc_left else R.string.reader_timer, min)
         text = if (left > 0) context.getString(R.string.reader_timer_left, ReaderRules.clock(left)) else words
         contentDescription = words
     }
 
+    /** Заведенный по главам таймер словами; [left] - из LiveState, меньше нуля. */
+    fun chapters(ctx: Context, left: Long): String =
+        if (left == -1L) ctx.getString(R.string.reader_timer_desc_chapter) else ctx.resources.getQuantityString(R.plurals.reader_timer_desc_chapters, -left.toInt(), -left.toInt())
+
     /** Срок таймера словами. */
     fun term(ctx: Context, minutes: Int): String =
-        if (minutes <= 0) ctx.getString(if (minutes < 0) R.string.reader_timer_chapter else R.string.reader_timer_desc_off) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
+        if (minutes < -1) ctx.resources.getQuantityString(R.plurals.reader_timer_chapters, -minutes, -minutes)
+        else if (minutes <= 0) ctx.getString(if (minutes < 0) R.string.reader_timer_chapter else R.string.reader_timer_desc_off) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
 
     /** Свой список сроков, один на лист и настройки; [done] - сохранили. Ошибка у поля, окно с набранным остается. */
     fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog {

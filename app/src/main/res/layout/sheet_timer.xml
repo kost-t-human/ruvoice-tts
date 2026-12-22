@@ -37,6 +37,12 @@
             android:text="@string/reader_timer_chapter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
+        <!-- 2-5 глав, рядами, как минуты. -->
+        <LinearLayout
+            android:id="@+id/chapters"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/timerMore"
             style="@style/ReaderChoice"

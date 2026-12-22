@@ -842,11 +842,20 @@
     <string name="reader_timer_desc_off">Sleep timer is off</string>
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_left">Sleep timer, %1$s left</string>
-    <string name="reader_timer_resets">Touch the page and the countdown starts over</string>
-    <string name="reader_timer_resets_move">Touch the page or shake the phone and the countdown starts over</string>
+    <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
+    <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_ch">ch.</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
+    <plurals name="reader_timer_desc_chapters">
+        <item quantity="one">Sleep timer, %1$d chapter left</item>
+        <item quantity="other">Sleep timer, %1$d chapters left</item>
+    </plurals>
+    <string name="reader_timer_chs">%1$d ch.</string>
+    <plurals name="reader_timer_chapters">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
     <string name="reader_timer_off">Turn the timer off</string>
     <string name="reader_timer_every">Set it every time reading starts</string>
     <string name="reader_asleep">From where I fell asleep</string>
@@ -1201,7 +1210,13 @@
         <item quantity="other">Back %1$d sentences</item>
     </plurals>
     <string name="player_timer_more">Sleep timer: %1$d more minutes</string>
+    <string name="player_timer_chapter">Sleep timer: one more chapter</string>
+    <string name="player_timer_on">Sleep timer: %1$s</string>
     <string name="player_sleep">sleep in %1$d min</string>
+    <plurals name="player_sleep_chapters">
+        <item quantity="one">sleep in %1$d chapter</item>
+        <item quantity="other">sleep in %1$d chapters</item>
+    </plurals>
     <string name="player_sleep_chapter">sleep at the end of the chapter</string>
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>

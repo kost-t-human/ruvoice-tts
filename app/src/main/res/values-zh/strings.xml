@@ -839,11 +839,18 @@
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
-    <string name="reader_timer_resets">触摸页面后，倒计时会重新开始</string>
-    <string name="reader_timer_resets_move">触摸页面或摇动手机后，倒计时会重新开始</string>
+    <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
+    <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_ch">章</string>
     <string name="reader_timer_chapter">到本章结束</string>
+    <plurals name="reader_timer_desc_chapters">
+        <item quantity="other">睡眠定时器，剩余 %1$d 章</item>
+    </plurals>
+    <string name="reader_timer_chs">%1$d 章</string>
+    <plurals name="reader_timer_chapters">
+        <item quantity="other">%1$d 章</item>
+    </plurals>
     <string name="reader_timer_off">关闭定时器</string>
     <string name="reader_timer_every">每次开始朗读时启用</string>
     <string name="reader_asleep">从入睡处开始</string>
@@ -1187,7 +1194,12 @@
         <item quantity="other">后退 %1$d 句</item>
     </plurals>
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_timer_chapter">睡眠定时器：再加一章</string>
+    <string name="player_timer_on">睡眠定时器：%1$s</string>
     <string name="player_sleep">%1$d 分钟后睡眠</string>
+    <plurals name="player_sleep_chapters">
+        <item quantity="other">%1$d 章后睡眠</item>
+    </plurals>
     <string name="player_sleep_chapter">本章结束时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>

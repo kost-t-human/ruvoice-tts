@@ -69,7 +69,7 @@ class PlayerRulesTest {
     @Test fun termStaysNearest() {
         val terms = listOf(10, 20, 60)
         assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(1, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })
-        assertEquals("до конца главы и выключен", listOf(-1, 0), listOf(-1, 0).map { PlayerRules.nearestTerm(it, terms) })
+        assertEquals("главы и выключен", listOf(-1, -3, 0), listOf(-1, -3, 0).map { PlayerRules.nearestTerm(it, terms) })
     }
 
     @Test fun pausedForUnknownIsZero() {
@@ -429,6 +429,7 @@ class PlayerRulesTest {
         assertEquals("из любого куска - к следующей главе", listOf<Int?>(9, 9, 9, null), listOf(0, 3, 7, 12).map { Chapters.near(d, it, 1) })
         assertEquals(listOf<Int?>(null, 0), listOf(7, 12).map { Chapters.near(d, it, -1) })
         assertEquals(setOf(0, 9), Chapters.starts(d))
+        assertEquals("куски не в счет", listOf(0, 1, -1), listOf(0 to 0, 0 to 3, 3 to 0).map { (a, b) -> Chapters.between(d, a, b) })
         val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)
         assertEquals("оглавление с теми же главами", Chapters.starts(d), toc.map { it.start }.toSet())
         for (at in 0 until d.length) assertEquals(d.chapters[Chapters.at(d, at)], toc[ru.kost.ruvoice.reader.ReaderRules.tocIndex(toc, at)])
@@ -441,6 +442,12 @@ class PlayerRulesTest {
         assertEquals(listOf<Int?>(3, null), listOf(0, 3).map { Chapters.near(d, it, 1) })
         assertEquals(listOf<Int?>(null, 0), listOf(2, 7).map { Chapters.near(d, it, -1) })
         assertEquals(0, Chapters.at(chapters(), 0))
+        assertEquals("пустая между ними не в счет", 1, Chapters.between(d, 1, 3))
+    }
+
+    @Test fun volumeKeyIsOneStep() {
+        assertEquals(listOf(true, true, false, false, false), listOf(6, 4, 5, 7, 0).map { PlayerRules.volumeKey(5, it, null) })
+        assertFalse("громкость наушников", PlayerRules.volumeKey(5, 6, 10_000)); assertTrue(PlayerRules.volumeKey(5, 6, 10_001))
     }
 
     /** Скорость чтения: до минуты звука - из темпа, дальше по сыгранному; прыжки и повторы не в счет. */

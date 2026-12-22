@@ -545,12 +545,13 @@ class PlayerServiceDeviceTest {
         assertEquals(s, now.sentence!!.first)
     }
 
+    private fun buttons() = onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } }
+
     @Test fun markAddsBookmarkOnce() {
         open()
-        val names = onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } }
-        assertEquals("закладка на месте и без таймера", listOf(PlayerService.MARK), names)
+        assertEquals("закладка на месте и без таймера", listOf(PlayerService.MARK, PlayerService.TIMER_ON), buttons())
         send(PlayerService.TIMER, 10)
-        waitFor("+10 второй", 2000) { onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } } == listOf(PlayerService.MARK, PlayerService.TIMER_MORE) }
+        waitFor("+10 второй", 2000) { buttons() == listOf(PlayerService.MARK, PlayerService.TIMER_MORE) }
         val s = starts(2)[1]
         send(PlayerService.SEEK, s)
         repeat(2) { send(PlayerService.MARK, null) }
@@ -1404,7 +1405,7 @@ class PlayerServiceDeviceTest {
         assertEquals("кнопка в уведомлении, рядом с закладкой", 2, onMain { controller.mediaButtonPreferences.size })
         send(PlayerService.TIMER, 0)
         assertEquals(0L, now.timerLeftMs)
-        waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.size } == 1 }
+        waitFor("кнопка заводит снова", 2000) { buttons().last() == PlayerService.TIMER_ON }
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
     }
 
@@ -1558,6 +1559,64 @@ class PlayerServiceDeviceTest {
         playTo(chapter(1))
         assertEquals("заголовок главы не пропал", chapter(1), states.dropLastWhile { !it.playing }.takeLastWhile { it.playing }.first { it.wordEnd > it.offset }.offset)
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
+    }
+
+    /** Две главы: первая граница не останавливает, на второй книга встает. "Еще глава" и касание считают от нынешнего места,
+     * кнопка шторки без таймера заводит прежний срок. */
+    @Test fun timerCountsChapters() {
+        open(file("a.fb2", "Туман", p("Раз и два."), p("Три и четыре. Пять и шесть."), p("Семь и восемь."), ch2))
+        PlayerPrefs(ctx).timerPause = true
+        fun name() = onMain { controller.mediaButtonPreferences.last().displayName.toString() }
+        playTo(); send(PlayerService.TIMER, -2)
+        assertEquals(-2L, now.timerLeftMs)
+        assertTrue(line, line.startsWith(ctx.resources.getQuantityString(R.plurals.player_sleep_chapters, 2, 2) + " · "))
+        waitFor("кнопка главы", 2000) { name() == ctx.getString(R.string.player_timer_chapter) }
+        waitFor("вторая глава") { now.offset > chapter(1) }
+        assertTrue(now.playing); assertEquals("одна осталась", -1L, now.timerLeftMs)
+        send(PlayerService.TIMER_MORE, 10); assertEquals("еще глава", -2L, now.timerLeftMs)
+        assertEquals("привычный срок прежний", -2, PlayerPrefs(ctx).timerMinutes)
+        waitFor("третья глава") { now.offset > chapter(2) }
+        val n = states.size
+        waitFor("остановка") { !now.playing }
+        assertEquals("три главы дочитаны", chapter(3), now.offset); assertTrue(states.drop(n).none { it.playing && it.offset >= chapter(3) })
+        assertEquals(0L, now.timerLeftMs)
+        waitFor("подпись срока", 2000) { name() == ctx.getString(R.string.player_timer_on, ctx.resources.getQuantityString(R.plurals.reader_timer_chapters, 2, 2)) }
+        send(PlayerService.TIMER_ON); assertEquals("на прежний срок", -2L, now.timerLeftMs); assertFalse("чтения не начинает", now.playing)
+        repeat(5) { send(PlayerService.TIMER_MORE, 10) }; assertEquals("больше пяти не бывает", -5L, now.timerLeftMs)
+        PlayerPrefs(ctx).timerMinutes = 45; send(PlayerService.TIMER_ON); assertEquals("идущий не меняет", -5L, now.timerLeftMs)
+        send(PlayerService.TIMER, 0); PlayerPrefs(ctx).timerMinutes = 45; onMain { PlayerService.prefsChanged() }
+        waitFor("подпись нового срока", 2000) { name().contains("45") }
+        send(PlayerService.TIMER_ON); assertTrue("${now.timerLeftMs}", now.timerLeftMs in 44 * 60_000L..45 * 60_000L)
+    }
+
+    /** Клавиша громкости - касание, и с погашенным экраном: срок снова полный, предупреждение снято. Программа ставит сразу нужную. */
+    @Test fun volumeKeyPostponesTimer() {
+        PlayerPrefs(ctx).timerWarning = 2
+        timed()
+        fun almost() { shift += now.timerLeftMs - 10_000; tick(); waitFor("затихает", 5000) { onMain { PlayerService.volumeForTest } < 0.9f } }
+        almost(); val left = now.timerLeftMs
+        onMain { PlayerService.volumeForTest(ctx, 5, 9); PlayerService.volumeForTest(ctx, 5, 6, AudioManager.STREAM_NOTIFICATION) }
+        assertTrue("не человек: ${now.timerLeftMs}", now.timerLeftMs <= left)
+        try {
+            onMain { PlayerService.screenForTest(ctx, false); PlayerService.volumeForTest(ctx, 5, 4) }
+            assertTrue("срок заново: ${now.timerLeftMs}", now.timerLeftMs > 50_000); assertEquals("громкость вернулась", 1f, onMain { PlayerService.volumeForTest }, 0.01f)
+        } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        val paused = now.timerLeftMs; onMain { PlayerService.volumeForTest(ctx, 5, 6) }
+        assertEquals("на паузе громкость ничего не меняет", paused, now.timerLeftMs)
+    }
+
+    /** "Стоп" на гарнитуре - пауза: карточка, таймер и передний план остаются. Тот же код от своей карточки (смахнули) закрывает. */
+    @Test fun stopKeyPauses() {
+        timed(10)
+        fun press(pkg: String) = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))) }
+        assertFalse("своя карточка - как прежде", press(ctx.packageName)); assertTrue(now.playing)
+        assertTrue(press("com.android.bluetooth")); assertFalse(now.playing)
+        assertEquals(Player.STATE_READY, state); assertTrue("таймер на месте: ${now.timerLeftMs}", now.timerLeftMs > 9 * 60_000L)
+        Thread.sleep(500); assertTrue("передний план держится", foreground)
+        playTo(); assertTrue(now.timerLeftMs > 9 * 60_000L)
     }
 
     /** "До конца главы" при каждом запуске: встала на конце главы, "играть" читает следующую, и таймер стоит до ее конца. */
@@ -1804,6 +1863,18 @@ class PlayerServiceDeviceTest {
         waitFor("играть - к следующему") { reading && now.uri == b.uri }
         assertEquals("и таймер до конца главы стоит", -1L, now.timerLeftMs)
         assertEquals("начало чтения этого файла", 0, PlayerService.store(ctx).get(b.uri)!!.sessionStart?.offset)
+    }
+
+    /** Таймер на две главы, а файл - одна: читается и второй, а перед третьим книга встает. */
+    @Test fun queueCountsChapters() {
+        PlayerPrefs(ctx).timerPause = true
+        val q = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."), txt("3.txt", "Пять и шесть."))
+        send(PlayerService.TIMER, -2); playTo()
+        waitFor("второй файл") { reading && now.uri == q[1].uri }
+        assertEquals("осталась одна", -1L, now.timerLeftMs)
+        waitFor("конец второго") { !now.playing && now.timerLeftMs == 0L }
+        Thread.sleep(1000)
+        assertEquals(q[1].uri, now.uri); assertFalse(now.playing)
     }
 
     /** Файл кончился, а следующий еще не найден: пауза и снятые наушники (фокус уже отдан, система о них не предупредит)
