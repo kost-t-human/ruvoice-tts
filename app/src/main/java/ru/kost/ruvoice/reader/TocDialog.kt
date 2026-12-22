@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -56,11 +57,11 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     var entry: BookEntry? = null
         set(v) {
             field = v
-            if (tabs.selectedTabPosition == 0) return
-            fill()
+            if (tabs.selectedTabPosition != 0) fill()
             if (removed < 0) return
             view.announceForAccessibility(ctx.getString(R.string.reader_mark_removed))
-            focus(removed.coerceAtMost(lines.size - 1)); removed = -1
+            if (tabs.selectedTabPosition == 1) focus(removed.coerceAtMost(lines.size - 1))   // иначе ушли в другой список
+            removed = -1
         }
 
     init {
@@ -76,13 +77,14 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         })
         fill()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
-            .setOnDismissListener { ask?.dismiss(); onClose() }.show()
+            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }.show()
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
 
     private fun top() = (current - if (low) 0 else 2).coerceAtLeast(0)
 
     private fun fill() {
+        stay()   // номер строки был из прежнего списка
         val e = entry
         lines = when (tabs.selectedTabPosition) {
             1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { line(it, it) }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
@@ -116,7 +118,15 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     }
 
     /** Фокус чтеца на строку [i], когда список встанет. */
-    private fun focus(i: Int) = list.postDelayed({ list.findViewHolderForAdapterPosition(i)?.itemView?.findViewById<View>(R.id.line)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+    private fun focus(i: Int) {
+        stay()
+        focusing = Runnable {
+            focusing = null
+            list.findViewHolderForAdapterPosition(i)?.itemView?.findViewById<View>(R.id.line)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }.also { list.postDelayed(it, 500) }
+    }
+    @VisibleForTesting internal var focusing: Runnable? = null; private set
+    private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
 
     private fun askPage() {
         val all = pages.number(0)?.second ?: return

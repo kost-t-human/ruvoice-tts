@@ -354,6 +354,21 @@ class ReaderActivityTest : BookScreen() {
         assertTrue("повтор: ${now.offset}, фразы $a1 $b $c", now.offset in b until c)
     }
 
+    /** Отложенный фокус на текущую главу не достается строке другого списка. */
+    @Test fun contentsFocusStaysInItsList() = reader {
+        val tabs = main { v<View>(R.id.contents).performClick(); a.toc!!.run { assertNotNull(focusing); dialog.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!! } }
+        main { tabs.selectTab(tabs.getTabAt(1)); assertNull(a.toc!!.focusing) }
+    }
+
+    /** Оглавление закрыли и открыли снова: о закрытии прежнего узнают позже, новое остается на связи. */
+    @Test fun closedContentsLeavesNewOne() = reader {
+        val (old, new) = main { v<View>(R.id.contents).performClick(); val t = a.toc!!; a.closeWindows(); v<View>(R.id.contents).performClick(); t to a.toc!! }
+        ins.waitForIdleSync()
+        assertNotSame(old, new); assertSame(new, main { a.toc })
+        waitFor("закладки") { main { new.entry } != null }
+        assertNull("ответ прежнему окну", main { old.entry })
+    }
+
     /** Окно открыли из меню: фокус чтеца вернулся на осмотренный абзац, а после ручного листания его никто не дергает. */
     @Test fun focusReturnsAfterMenuWindow() = reader {
         // без включенного чтеца фокус не ставится, но просьба о нем видна по focusTarget

@@ -286,6 +286,15 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Номера узлов идут от места в книге: на первом абзаце другой книги чтец еще не стоял. */
+    @Test fun otherBookForgetsExamined() = withView(book(ParaKind.TEXT to "Первый абзац.")) { pv, bp ->
+        main { provider(pv).performAction(pv.nodeIds.first(), AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        assertEquals(0, main { pv.examined })
+        val p = main { pv.page }
+        main { pv.page = null; pv.book = null; pv.book = bp; pv.page = p }
+        assertNull(main { pv.examined })
+    }
+
     @Test fun accessibilityChecksPass() {
         runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
         val note = "Абзац со сноской[1] посередине."

@@ -51,7 +51,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Книга, из которой берутся layout страниц, номер и картинки. Ставится до [page]. */
     var book: BookPages? = null
-        set(v) { field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
+        set(v) { if (v !== field) lastFocused = null; field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
 
     /**
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
