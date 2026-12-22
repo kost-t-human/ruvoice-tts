@@ -1329,7 +1329,10 @@ class PlayerServiceDeviceTest {
         val stops = CopyOnWriteArrayList<Boolean>(); val grounds = CopyOnWriteArrayList<Boolean>()
         val l = object : Player.Listener { override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) { stops += on } }
         onMain { controller.addListener(l) }
+        waitFor("первый кончился") { now.uri != a.uri }
+        val end = SystemClock.elapsedRealtime()
         waitFor("второй файл") { grounds += foreground; reading && now.uri == b.uri }
+        android.util.Log.i("RuVoiceTest", "тишина между файлами: ${SystemClock.elapsedRealtime() - end} мс")
         assertEquals("playWhenReady не падал", emptyList<Boolean>(), stops.toList()); assertTrue("передний план не снимался", grounds.all { it })
         assertTrue("таймер идет дальше: ${now.timerLeftMs}", now.timerLeftMs in 1..540_000)
         assertFalse(onMain { svc.loadLock.isHeld })
