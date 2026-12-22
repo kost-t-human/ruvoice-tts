@@ -34,6 +34,17 @@ if [ ! -d executorch ]; then   # CMake требует, чтобы каталог
         third-party/ao third-party/pocketfft third-party/json third-party/prelude shim && git apply "$APP/tools/executorch-1.5.0.patch")
 fi
 cd executorch
+# В дереве должен лежать ровно этот патч. Каталог мог остаться от оборванного клонирования или от прежней версии патча, и
+# сборка молча дала бы не ту библиотеку. Правки в самом дереве переносятся в файл выводом той же tree_diff.
+X=backends/xnnpack/third-party/XNNPACK
+tree_diff() {
+    git diff --no-ext-diff --ignore-submodules --src-prefix=a/ --dst-prefix=b/
+    git -C $X diff --no-ext-diff --src-prefix=a/$X/ --dst-prefix=b/$X/
+}
+if ! diff <(tree_diff | grep -v '^index ') <(grep -v '^index ' "$APP/tools/executorch-1.5.0.patch") >&2; then
+    echo "Исходники в $PWD не совпадают с tools/executorch-1.5.0.patch (выше: < дерево, > патч). Удалите этот каталог и запустите заново." >&2
+    exit 1
+fi
 # Как scripts/build_android_library.sh, но без LLM: EXTENSION_LLM/LLM_RUNNER/ASR_RUNNER/KERNELS_LLM/LLAMA_JNI = OFF.
 cmake . --preset android-arm64-v8a -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DPYTHON_EXECUTABLE="$PY" \
     -DCMAKE_INSTALL_PREFIX=cmake-out-android-arm64-v8a -DANDROID_PLATFORM=android-23 -DCMAKE_BUILD_TYPE=Release \

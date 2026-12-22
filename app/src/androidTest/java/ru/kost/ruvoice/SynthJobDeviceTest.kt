@@ -61,10 +61,13 @@ class SynthJobDeviceTest {
     /** Экранный чтец для запросов из своего uid (ScreenReaders.selfAs), как в GoldenSynthTest. */
     private val srCaller = ScreenReaders.Caller("ru.kost.synthjob.sr", "synthjob sr", true)
 
+    /** `-e all_cores 1`: считать на всех ядрах, как на телефоне с одним кластером (замер, правило fast_cores выключено). */
+    private val allCores = InstrumentationRegistry.getArguments().getString("all_cores") != null
+
     @Before fun save() {
         liveSaved = HashMap(live.all); storeSaved = HashMap(store.all)
         assertFalse("выключите экранный чтец на время теста", ScreenReaders.anyActive(ctx))
-        Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false); setRule("en_proxy_sr", false) }
+        Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false); setRule("en_proxy_sr", false); if (allCores) setRule("fast_cores", false) }
     }
 
     @After fun restore() { ScreenReaders.selfAs = null; restorePrefs(live, liveSaved); restorePrefs(store, storeSaved) }
@@ -153,13 +156,13 @@ class SynthJobDeviceTest {
     }
 
     /** Forward бэкбона чтеца поверх идущих подряд длинных forward книги (nice 9): сколько занял сам бэкбон чтеца и сколько
-     * в его начале оставалось до конца бэкбона книги; `-e nice 0` меняет приоритет книги. A32: без книги 160-184, с книгой
+     * в его начале оставалось до конца бэкбона книги; `-e nice 0` меняет приоритет книги (только замер, порог для nice 9). A32: без книги 160-184, с книгой
      * медиана 167-198, максимум 250-315. С AAR без tools/executorch-1.5.0.patch было 300-436 и до 1,6 с, тест на нем падает. */
     @Test fun srBackboneNotBlockedByBook() {
         val nice = InstrumentationRegistry.getArguments().getString("nice")?.toInt() ?: 9
         val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
         p.release(); s.release()
-        SileroModels.useThreads(ctx, SileroModels.fastCores)
+        SileroModels.useThreads(ctx, if (allCores) Runtime.getRuntime().availableProcessors() else SileroModels.fastCores)
         fun synth(m: SileroModels, text: String): LongRange = synchronized(m) {
             m.ensureLoaded()
             val v = Speaker.resolve("xenia", m.data, emptyList())!!
@@ -184,7 +187,7 @@ class SynthJobDeviceTest {
         val msg = "бэкбон чтеца, мс: без книги медиана ${alone[10]} макс ${alone.last()}; с книгой медиана ${with[20]} макс ${with.last()}; " +
             "бэкбон книги один ${bookAlone[1]}, под чтецом ${bookRuns.map { ms(it) }.sorted()}; начали внутри бэкбона книги ${inside.size} (чтец/оставалось книге/чтец после ее конца): $inside"
         msg.chunked(900).forEach { android.util.Log.i("RuVoiceTest", it) }
-        assertTrue(msg, with[20] < alone[10] * 3 / 2 && with.last() < bookAlone[1] / 2)
+        if (nice == 9 && !allCores) assertTrue(msg, with[20] < alone[10] * 3 / 2 && with.last() < bookAlone[1] / 2)
     }
 
     /** Голос книги из пака ru_voices, чтец штатной xenia вперемешку с ней: каждая тройка загружена ровно один раз. */
