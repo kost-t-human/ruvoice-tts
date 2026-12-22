@@ -89,7 +89,8 @@ object PlacesFolder {
         synchronized(this) {
             if (next?.isDone == false) return
             val wait = sentAt?.let { it + (everyForTest ?: EVERY_MS) - SystemClock.elapsedRealtime() } ?: 0
-            next = io.schedule({ send(app) }, maxOf(everyForTest ?: SOON_MS, wait), TimeUnit.MILLISECONDS)
+            // список читает сама запись: просьба, пришедшая посреди нее, - уже следующая
+            next = io.schedule({ synchronized(this) { next = null }; send(app) }, maxOf(everyForTest ?: SOON_MS, wait), TimeUnit.MILLISECONDS)
         }
     }
 
@@ -147,8 +148,8 @@ object PlacesFolder {
                 if (!there && DocumentsContract.renameDocument(cr, tmp, name) != null) return
             }
         } catch (e: Exception) { }
+        put(if (there) uri(tree, own!!.id) else create(name))   // не вышло и это - временный файл остается, прежнего уже может не быть
         runCatching { DocumentsContract.deleteDocument(cr, tmp) }
-        put(if (there) uri(tree, own!!.id) else create(name))
     }
 
     private class Doc(val id: String, val name: String, val time: Long, val size: Long)

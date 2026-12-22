@@ -82,6 +82,7 @@ import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
@@ -351,6 +352,7 @@ class ReaderActivity : AppCompatActivity() {
     private var again = false
 
     override fun onStop() {
+        PlacesFolder.push(this)
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false

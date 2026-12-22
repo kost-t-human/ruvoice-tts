@@ -21,6 +21,8 @@ public class TestDocs extends DocumentsProvider {
     static volatile int queries;
     /** Провайдер не умеет переименовывать. */
     static volatile boolean plain;
+    /** Сколько мс провайдер думает над новым файлом. */
+    static volatile long slow;
 
     static File base(Context c) { return new File(c.getCacheDir(), "docs"); }
     private File file(String id) throws FileNotFoundException {
@@ -60,6 +62,7 @@ public class TestDocs extends DocumentsProvider {
         for (int i = 1; f.exists(); i++) f = new File(dir, dot < 0 ? name + " (" + i + ")" : name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
         try { if (!(Document.MIME_TYPE_DIR.equals(mime) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException(name); }
         catch (java.io.IOException e) { throw new FileNotFoundException(e.toString()); }
+        android.os.SystemClock.sleep(slow);
         return parent.endsWith(":") ? parent + f.getName() : parent + "/" + f.getName();
     }
     @Override public String renameDocument(String id, String name) throws FileNotFoundException {

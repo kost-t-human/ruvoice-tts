@@ -755,7 +755,7 @@ object UkNumbers {
         }
         s = dimensions(s)
         s = TIMES_SIZE_RE.replace(s, " на ")
-        s = COMPARE_RE.replace(s) { m -> " " + COMPARE_WORDS.getValue(m.groupValues[1].ifEmpty { m.groupValues[2] }) + " " }
+        s = Normalizer.compareSigns(s, COMPARE_WORDS)
         s = SQRT_RE.replace(s) { m ->
             val n = m.groupValues[2].toLongOrNull() ?: return@replace m.value
             "корінь з " + (if (m.groupValues[1].isNotEmpty()) "мінус " else "") + cardinal(n, Case.GEN)
@@ -853,7 +853,7 @@ object UkNumbers {
     private val PROSE_AFTER_RE = Regex("""^\s+[а-яєіїґ]""", RegexOption.IGNORE_CASE)
     // коэффициент — только строчной буквой: «2x», «10a»; «4G», «3D», «4K» — не формула
     private const val TERM = """(?:\d+(?:[.,]\d+)?[a-z]?|[A-Za-z])[²³]?"""
-    // «<», «>» — только в пробелах, как [COMPARE_RE]; дефис в пробелах до слоя уже стал тире (Normalizer.punctuation): «x - 1 = 0»
+    // «<», «>» — только в пробелах, как у [Normalizer.compareSigns]; дефис в пробелах до слоя уже стал тире (Normalizer.punctuation): «x - 1 = 0»
     // приходит как «x – 1 = 0»; «−» украинский Splitter оставляет ([TextLayer.mathMinus]); дефис без пробелов — между термами
     private const val FORMULA_OP = """\s*([=+−×÷≥≤≠])\s*|\s+([<>—–])\s+|(?<=[\dA-Za-z²³])(-)(?=[-−]?[\dA-Za-z])"""
     private val DASHES = setOf("—", "–")
@@ -882,8 +882,6 @@ object UkNumbers {
     /** «5х10», «3x4x5» — размер; не «0x1F» и не латиница за числом («5800X3D»). */
     private val DIMENSION_RE = Regex("""(?<=\d)(?<!(?<![\d.,])0)\s*[xXхХ]\s*(?=\d++(?:[.,]\d++)?+(?![A-Za-z](?!\d)))""", RegexOption.IGNORE_CASE)
     private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
-    /** «<» и «>» — только в пробелах: «<3» — сердце, «->» — стрелка. */
-    private val COMPARE_RE = Regex("""\s*([≥≤≠])\s*(?=[-−]?\d)|(?<=[\p{L}\d)])\s+([<>])\s+(?=[-−]?\d)""")
     private val COMPARE_WORDS = mapOf("≥" to "більше або дорівнює", "≤" to "менше або дорівнює", "≠" to "не дорівнює", "<" to "менше за",
         ">" to "більше за")
     private val SQRT_RE = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")

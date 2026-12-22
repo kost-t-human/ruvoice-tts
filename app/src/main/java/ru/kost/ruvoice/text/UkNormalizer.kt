@@ -678,7 +678,7 @@ object UkNormalizer {
         fun apos(t: String) = SEPARATING_APOS_RE.replace(t, hard).replace(APOSTROPHE, "")
         s = apos(s)
         step("abbrev", ::soCalled)                    // «т. зв. нова хвиля» — «так звана»
-        s = TILDE_RE.replace(s, "приблизно ")
+        s = TILDE_RE.replace(s, "приблизно ").replace("‰", " проміле")   // слово — из CLDR
         // телефоны — разбор русского слоя ([Normalizer.phones]: +380, скобки), группы — нашими числами; слитный украинский —
         // сначала по группам
         step("phones") { Normalizer.phones(UA_PHONE_PLUS_RE.replace(UA_PHONE_RE.replace(it, "0$1 $2-$3-$4"), "+380 $1 $2 $3 $4"), UkNumbers::group) }

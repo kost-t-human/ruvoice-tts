@@ -117,6 +117,7 @@ class SkipRulesTest {
         val here = e.copy(skips = listOf(round, SkipRule.Line("Мое")))
         for (at in listOf(1L, 99L))
             assertEquals("с двух телефонов", listOf(round, SkipRule.Line("Мое"), rules[0], square), PlayerRules.merge(listOf(here), listOf(there.copy(openedAt = at)), 100).single().skips)
-        assertTrue("другое содержимое - без правил", PlayerRules.entry(e, "u", "Т", "А", 20, "x").skips.isEmpty())
+        fun opened(title: String) = PlayerRules.open(listOf(e), "u", "a.fb2", BookDoc(title, "А", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, "Кот уснул.", emptyList(), emptyList(), 0)))), emptyMap(), null), "", "x", 20).entry.skips
+        assertEquals("новая версия файла", rules, opened("Т")); assertTrue("другая книга - без правил", opened("Другая").isEmpty())
     }
 }

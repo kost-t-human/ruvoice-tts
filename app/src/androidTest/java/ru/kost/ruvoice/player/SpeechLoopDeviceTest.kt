@@ -1374,7 +1374,7 @@ class SpeechLoopDeviceTest {
                 val s = r.starts()
                 assertEquals("чтение не начинали заново", g, l.generation); assertTrue("дальше посчитано заново", mels > m)
                 assertEquals("слова подряд, без повторов: $s", s.sorted(), s)
-                assertEquals("сноска: $on", on, s.count { it == mark } > 0); assertEquals(1, s.count { it == 0 })
+                assertEquals("сноска: $on", on, mark in r.numbers); assertEquals(1, s.count { it == 0 })
                 assertEquals(text.indexOf("спала"), s.last())
             }
         }
