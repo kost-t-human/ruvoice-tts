@@ -694,7 +694,7 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             timer.removeCallbacks(this)
             val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
             if (timer.text.toString() != text) timer.text = text
             timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
             timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
