@@ -103,7 +103,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
             "voice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-1, 24 * 60), "timerEveryStart" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
-            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
+            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
             "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(

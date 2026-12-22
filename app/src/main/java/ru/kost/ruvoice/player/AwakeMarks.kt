@@ -1,7 +1,13 @@
 package ru.kost.ruvoice.player
 
 object AwakeMarks {
-    fun add(marks: List<AwakeMark>, m: AwakeMark, keep: Int = 20): List<AwakeMark> = (marks + m).takeLast(keep)
+    /** [keep] касаний и за ними не больше одного ворочания, последнего; ворочание раньше чем через 10 с после прошлой метки
+     * не в счет. */
+    fun add(marks: List<AwakeMark>, m: AwakeMark, keep: Int = 20): List<AwakeMark> {
+        if (m.stir && marks.lastOrNull()?.let { m.at - it.at in 0 until STIR_MS } == true) return marks
+        return marks.filter { !it.stir }.takeLast(if (m.stir) keep else keep - 1) + m
+    }
+    private const val STIR_MS = 10_000L
 
     /** От последней метки до остановки; нет меток или остановка не позже метки (перемотали назад): null. */
     fun slept(marks: List<AwakeMark>, stopOffset: Int): IntRange? =

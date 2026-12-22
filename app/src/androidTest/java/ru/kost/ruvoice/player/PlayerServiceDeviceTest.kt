@@ -65,7 +65,7 @@ class PlayerServiceDeviceTest {
         before = files()
         player.edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false) }
-        PlayerPrefs(ctx).apply { timerMinutes = 1; motion = false }
+        PlayerPrefs(ctx).apply { timerMinutes = 1; motion = false; stirThreshold = 0f }
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
         connect()
@@ -1271,6 +1271,36 @@ class PlayerServiceDeviceTest {
         assertEquals(0L, now.timerLeftMs)
         waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.size } == 1 }
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
+    }
+
+    /** Слабое движение только запоминает место: и до последней минуты, и с погашенным экраном, и пока дочитывается предложение. После
+     * остановки оно не значит ничего, а читать дальше книга начинает с него. */
+    @Test fun stirOnlyMarksPlace() {
+        PlayerPrefs(ctx).apply { motion = true; motionMode = 1; stirThreshold = 0.4f; asleepBack = 0 }
+        timed(30)
+        onMain { PlayerService.screenForTest(ctx, false) }
+        Thread.sleep(10_500)   // ближе 10 с к касанию ворочание не считается
+        shift += 60_000
+        val left = now.timerLeftMs - 60_000
+        assertFalse("встряхивания ждут только в последнюю минуту", onMain { PlayerService.motionForTest() })
+        assertTrue("слабый датчик выключен", onMain { PlayerService.stirForTest() })
+        val mark = onMain { PlayerService.marksForTest }.last()
+        assertTrue("$mark", mark.stir)
+        tick()
+        assertTrue("таймер продлен: ${now.timerLeftMs}, было $left", now.timerLeftMs in 1..left)
+        shift += now.timerLeftMs + 1000; tick()
+        assertTrue(onMain { PlayerService.stirForTest() })
+        waitFor("остановку не отменяет") { !now.playing }
+        waitFor("записано", 5000) { entry().stoppedByTimer }
+        assertEquals(mark.offset, now.slept!!.first)
+        assertTrue("касание было раньше: ${now.touch}, $mark", now.touch!! < mark.offset)
+        assertEquals(mark, entry().marks.last())
+        assertFalse("после остановки", onMain { PlayerService.stirForTest() }); assertFalse(now.playing)
+        onMain { PlayerService.screenForTest(ctx, true) }   // без экрана слова не рассылаются
+        val n = states.size
+        playTo()
+        val from = states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset
+        assertTrue("не с места ворочания: $from, $mark", from in mark.offset - 200..mark.offset)
     }
 
     /** Осталось 20 с из 30 мин. "+10" всегда к остатку как есть: сам по себе и после движения, сбросившего таймер. */

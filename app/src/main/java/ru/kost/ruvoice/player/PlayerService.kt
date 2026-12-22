@@ -87,12 +87,12 @@ import kotlin.concurrent.thread
  * читает вместо выбранного для книги, если того больше нет, иначе null.
  * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
  * время до места - [PlayerService.timeLeft]. [asleep]: таймер остановил чтение, и play продолжит не отсюда, а с начала
- * [slept]. */
+ * [slept]. [touch]: последнее касание перед сном; место раньше начала [slept] - после него еще ворочались. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
     val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
-    val asleep: Boolean = false, val voice: String? = null,
+    val asleep: Boolean = false, val voice: String? = null, val touch: Int? = null,
 )
 /** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
 data class BackPoint(val offset: Int, val playing: Boolean)
@@ -203,6 +203,7 @@ class PlayerService : MediaLibraryService() {
     private var slept: IntRange? = null
     private var stoppedByTimer = false
     private var motion: MotionListener? = null
+    private var stir: MotionListener? = null
     /** Когда чтение встало по таймеру: минуту после этого встряхивание его продолжает. */
     private var shakeFrom: Long? = null
     /** Что вернуть встряхиванию: на сколько был заведен таймер. */
@@ -781,9 +782,17 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
+    /** Слабое движение: только отметка места, таймер, предупреждение и остановка идут своим чередом. */
+    private fun onStir() { if (playing) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis(), stir = true)) }
+
     /** Датчик слушаем, пока движение на что-то влияет: таймер идет (в режиме 1 только после предупреждения, чтобы его
-     * не сбрасывал поворот во сне) или первую минуту после его остановки. */
+     * не сбрасывал поворот во сне) или первую минуту после его остановки. Слабое движение - все время, что идет таймер. */
     private fun updateMotion() {
+        val feel = prefs.stirThreshold > 0 && playing && timerSet != 0
+        if (feel != (stir != null)) {
+            stir?.stop()
+            stir = if (feel) MotionListener(this, minOf(prefs.stirThreshold, prefs.motionThreshold), ::onStir, gapMs = STIR_GAP_MS).also { it.start() } else null
+        }
         val want = prefs.motion && (shakeFrom != null || playing && timerSet != 0 && (prefs.motionMode == 0 || warned))
         if (want == (motion != null)) return
         motion?.stop()
@@ -1067,7 +1076,8 @@ class PlayerService : MediaLibraryService() {
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
                 if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else leftMs(), slept, image,
                 back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin,
-                asleep = !playing && fromAsleep && slept != null, voice = loop?.otherVoice)
+                asleep = !playing && fromAsleep && slept != null, voice = loop?.otherVoice,
+                touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first)
         state = s
         if (watchers.isNotEmpty()) killed = null
         watchers.toList().forEach { it.onState(s) }
@@ -1353,7 +1363,7 @@ class PlayerService : MediaLibraryService() {
 
         /** Сменились настройки плеера: датчик, картинка и подписи шторки - по новым сразу, а не со следующего запуска. */
         fun prefsChanged() = onMain { self?.run {
-            motion?.stop(); motion = null; updateMotion()
+            motion?.stop(); motion = null; stir?.stop(); stir = null; updateMotion()
             if (book != null) loadArt()
             changed()
         } }
@@ -1364,8 +1374,8 @@ class PlayerService : MediaLibraryService() {
         /** Начало первого предложения не раньше [offset]: "читать с этой страницы". Главный поток. */
         fun sentenceFrom(offset: Int): Int = self?.loop?.run { if (sentenceStart(offset) == offset) offset else skipFrom(offset, 1) } ?: offset
 
-        /** Откуда читать после сна: последняя отметка бодрствования и чуть раньше; null - не спали. Главный поток. */
-        fun asleepFrom(): Int? = self?.run { val l = loop; val a = slept?.first; if (l == null || a == null) null else backFrom(l, a, prefs.asleepBack) }
+        /** Откуда читать после сна: отметка бодрствования [at] и чуть раньше. Главный поток. */
+        fun asleepFrom(at: Int): Int = self?.run { loop?.let { backFrom(it, at, prefs.asleepBack) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.write { it.copy(view = offset) } }
@@ -1411,6 +1421,13 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting fun screenForTest(ctx: Context, on: Boolean) = self!!.system.onReceive(ctx, Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
         @VisibleForTesting fun buttonForTest(c: MediaSession.ControllerInfo, intent: Intent) = self!!.run { Commands().onMediaButtonEvent(session, c, intent) }
         @VisibleForTesting fun connectForTest(c: MediaSession.ControllerInfo) = self!!.run { Commands().onConnect(session, c) }
+        /** Слегка двинуть телефон; false - слабых движений не ждут. */
+        @VisibleForTesting fun stirForTest(): Boolean {
+            val m = self!!.stir ?: return false; val t = SystemClock.elapsedRealtime() + 10_000
+            for (i in 0..1) m.feed(floatArrayOf(i.toFloat(), 0f, 9.8f), t + i * 200)
+            return true
+        }
+        @VisibleForTesting val marksForTest get() = self!!.marks
         /** Встряхнуть телефон; false - датчик выключен. */
         @VisibleForTesting fun motionForTest(): Boolean {
             val m = self!!.motion ?: return false

@@ -165,6 +165,15 @@ object PlayerRules {
         val here = local.mapTo(HashSet()) { it.content }
         return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
     }
+    /** Пороги по самым сильным движениям точной настройки: ворочание [stir], оно же на частоте встряхивания [toss], встряхивание
+     * [shake]. (ворочание, встряхивание); null - встряхнули не сильнее, чем ворочались. */
+    fun tuned(stir: Float, toss: Float, shake: Float): Pair<Float, Float>? {
+        val low = maxOf(stir / 3, NOISE); val high = (toss + shake) / 2
+        return if (shake > toss && high > low) low to high else null
+    }
+    /** Слабее - шум датчика: он есть и у лежащего телефона. */
+    private const val NOISE = 0.2f
+
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 

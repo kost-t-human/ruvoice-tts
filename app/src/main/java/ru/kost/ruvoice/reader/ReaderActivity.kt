@@ -940,15 +940,18 @@ class ReaderActivity : AppCompatActivity() {
         if (focused) focusPlay()
     }
 
-    /** После сна два честных места: где человек еще трогал телефон и где чтение встало. Совпали - спрашивать не о чем. */
+    /** После сна честных мест до трех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали и где
+     * чтение встало. Все в одном предложении - спрашивать не о чем. */
     private fun askAsleep() {
         val doc = kept.doc ?: return; val s = now; val r = s.slept ?: return
-        val touch = { jump(PlayerService.asleepFrom() ?: r.first, play = true) }
-        if (s.sentence?.contains(r.first) == true) { touch(); return }
+        fun mark(name: Int, at: Int) = getString(name, ReaderRules.firstWords(doc, at)) to { jump(PlayerService.asleepFrom(at), play = true) }
+        val places = ArrayList<Pair<String, () -> Unit>>()
+        places += mark(if (s.touch == r.first) R.string.reader_asleep_touch else R.string.reader_asleep_quiet, r.first)
+        s.touch?.takeIf { !ReaderRules.sameSentence(doc, it, r.first) }?.let { places += mark(R.string.reader_asleep_touch, it) }
+        if (s.sentence?.contains(r.first) != true) places += getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, s.offset)) to { jump(s.offset, play = true) }
+        if (places.size == 1) { places[0].second(); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title)
-            .setItems(arrayOf(getString(R.string.reader_asleep_touch, ReaderRules.firstWords(doc, r.first)), getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, s.offset)))) { _, i ->
-                if (i == 0) touch() else jump(s.offset, play = true)
-            }.setNegativeButton(R.string.cancel, null).show().own()
+            .setItems(places.map { it.first }.toTypedArray()) { _, i -> places[i].second() }.setNegativeButton(R.string.cancel, null).show().own()
     }
 
     // --- где я, окна и меню ---

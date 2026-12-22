@@ -36,6 +36,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -247,6 +248,33 @@ class ReaderActivityTest : BookScreen() {
             playing()
             assertTrue("не с места остановки: ${now.offset}", now.offset in stop - 200..stop + 200)
             waitFor("кнопка убрана") { !shown(R.id.asleep) && shown(R.id.back) }
+        }
+    }
+
+    /** Уснул не сразу: ворочался уже после касания. Мест три, по порядку от последнего движения, и каждое ведет к себе. */
+    @Test fun asleepThreePlaces() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val len = e.length; val at = System.currentTimeMillis()
+        val touch = len / 5; val quiet = len / 2; val stop = len * 4 / 5
+        fun put() = store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 60_000), AwakeMark(quiet, at - 30_000, stir = true)), slept = quiet..stop, stoppedByTimer = true, pausedAt = at))
+        for ((i, place) in listOf(quiet, touch, stop).withIndex()) {
+            put()
+            reader(Uri.parse(e.uri)) {
+                waitFor("кнопка") { shown(R.id.asleep) }
+                press(R.id.asleep)
+                val names = listOf(R.string.reader_asleep_quiet, R.string.reader_asleep_touch, R.string.reader_asleep_stop)
+                lateinit var list: android.widget.ListView
+                onView(isAssignableFrom(android.widget.ListView::class.java)).inRoot(isDialog()).check { v, _ -> list = v as android.widget.ListView }
+                val said = main { List(list.count) { list.getItemAtPosition(it).toString() } }
+                assertEquals("$said", 3, said.size)
+                names.forEachIndexed { k, id -> assertTrue("$said", said[k].startsWith(str(id, "").trim())) }
+                tapOn(withText(said[i]), isDialog())
+                playing()
+                assertTrue("место $i: ${now.offset}, ждали $place", now.offset in place - 500..place + 200)
+            }
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         }
     }
 

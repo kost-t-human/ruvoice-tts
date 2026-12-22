@@ -63,6 +63,8 @@ import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.Haptics
 import ru.kost.ruvoice.player.MotionListener
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
+import ru.kost.ruvoice.player.STIR_GAP_MS
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
@@ -145,7 +147,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     override fun onRestart() { super.onRestart(); tempo = null; sync() }
 
     override fun onStop() {
-        if (probe != null) dialog?.dismiss()
+        if (probe != null || tuning) dialog?.dismiss()
         if (untold) { main.removeCallbacks(tell); tell.run() }
         link.release()
         super.onStop()
@@ -295,14 +297,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
-        val from = { listOf(getString(if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
+        val stirs = { sensor && p.stirThreshold > 0 }
+        val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
             val back = if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
-            (if (p.resumeFromAsleep) getString(if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
+            (if (p.resumeFromAsleep) getString(if (stirs()) R.string.ps_from_quiet_hint else if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
                 "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
-        pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }
+        pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, shakes) {
+            tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }
+        }
         rare {
             slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
             slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
@@ -310,7 +315,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
             toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
-            pick(R.string.ps_tune, { getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
+            toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, { sensor }) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
+            pick(R.string.ps_stir_power, { power(STIRS, p.stirThreshold) }, stirs) {
+                // сильнее встряхивания ворочание не бывает
+                tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, p::stirThreshold) { p.stirThreshold = it }
+            }
+            pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
             slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             pick(R.string.ps_synth, { getString(R.string.ps_synth_hint) }) { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -369,24 +379,27 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun focusRow(title: Int) =
         rows.findViewWithTag<View>(title).run { postDelayed({ performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500) }
 
-    /** Датчик для окна: [hit] - движение сильнее [threshold], [size] - сила каждого. Режим тот же, что при чтении: от него зависит
-     * частота датчика, а от нее и числа. */
-    private fun listen(threshold: Float, hit: () -> Unit, size: ((Float) -> Unit)? = null) {
-        probe?.stop()
-        probe = MotionListener(this, threshold, hit, size, window = player.motionMode == 1).also { it.start() }
-    }
+    /** Датчик для окна: [hit] - движение сильнее [threshold], [size] - сила каждого. Частота та же, что при чтении: от нее зависят
+     * числа. [window] - встряхивание полсекунды, [stir] - ворочание. */
+    private fun listener(threshold: Float, window: Boolean, stir: Boolean, size: ((Float) -> Unit)? = null, hit: () -> Unit = {}) =
+        MotionListener(this, threshold, hit, size, window, gapMs = if (stir) STIR_GAP_MS else 0)
 
-    /** Три силы словами; выбранную тут же можно попробовать. */
-    private fun tryPower() {
+    private fun power(names: List<Pair<Int, Float>>, v: Float) = names.firstOrNull { it.second == v }?.let { getString(it.first) } ?: getString(R.string.ps_power_own, number(v))
+
+    /** Сила [title] словами из [names]; выбранную тут же можно попробовать, как - [ask]. */
+    private fun tryPower(title: Int, names: List<Pair<Int, Float>>, ask: Int, window: Boolean, get: () -> Float, set: (Float) -> Unit) {
         val say = TextView(this, null, 0, R.style.SectionHint).apply {
-            setPadding(dp(24), dp(12), dp(24), 0); setText(R.string.ps_power_try)
+            setPadding(dp(24), dp(12), dp(24), 0); setText(ask)
             ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
         }
-        val back = Runnable { say.setText(R.string.ps_power_try) }
-        fun attempt() = listen(player.motionThreshold, { Haptics.tick(this); say.setText(R.string.ps_power_hit); say.removeCallbacks(back); say.postDelayed(back, 2000) })
-        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_power)
-            .setSingleChoiceItems(POWERS.map { getString(it.first) }.toTypedArray(), POWERS.indexOfFirst { it.second == player.motionThreshold }) { _, i ->
-                change { player.motionThreshold = POWERS[i].second }; attempt()
+        val back = Runnable { say.setText(ask) }
+        fun attempt() {
+            probe?.stop()
+            probe = listener(get(), window, stir = title == R.string.ps_stir_power) { Haptics.tick(this); say.setText(R.string.ps_power_hit); say.removeCallbacks(back); say.postDelayed(back, 2000) }.also { it.start() }
+        }
+        dialog = MaterialAlertDialogBuilder(this).setTitle(title)
+            .setSingleChoiceItems(names.map { getString(it.first) }.toTypedArray(), names.indexOfFirst { it.second == get() }) { _, i ->
+                change { set(names[i].second) }; attempt()
             }
             .setPositiveButton(R.string.ps_done, null)
             .setOnDismissListener { probe?.stop(); probe = null }.create()
@@ -395,29 +408,51 @@ class PlayerSettingsActivity : AppCompatActivity() {
         attempt()
     }
 
-    /** Порог числом: самое сильное движение за 10 секунд, когда ворочаются в кровати. */
+    /** Пороги числами: 10 секунд ворочаются, потом 10 секунд встряхивают. Начало и конец шага - вибрацией: телефон в это время лежит
+     * в кровати. */
     private fun measure() {
-        var max = 0f
-        val say = TextView(this, null, 0, R.style.SectionHint).apply { setPadding(dp(24), dp(12), dp(24), 0); setText(R.string.ps_tune_text) }
-        val end = Runnable {
-            probe?.stop()
-            ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)   // сами числа чтец не бубнит, только итог
-            say.text = getString(R.string.ps_tune_end, number(max))
+        val say = TextView(this, null, 0, R.style.SectionHint).apply { setPadding(dp(24), dp(12), dp(24), 0) }
+        var stir = 0f; var toss = 0f; var shake = 0f; var found: Pair<Float, Float>? = null
+        val steps = Any()
+        fun later(ms: Long, f: () -> Unit) = main.postAtTime(f, steps, SystemClock.uptimeMillis() + ms)
+        fun quiet() { main.removeCallbacksAndMessages(steps); probe?.stop(); probe = null; weak?.stop(); weak = null }
+        fun save() = (dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+        // сами числа чтец не бубнит, только задание и итог
+        fun live(on: Boolean) = ViewCompat.setAccessibilityLiveRegion(say, if (on) ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE else ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE)
+        fun meter(text: Int, size: (Float) -> Float) = listener(Float.MAX_VALUE, player.motionMode == 1, stir = false, { m -> val max = size(m); live(false)
+            say.text = getString(text) + "\n\n" + getString(R.string.ps_tune_now, number(m), number(max)) })
+        fun end() {
+            quiet(); Haptics.tick(this)
+            found = PlayerRules.tuned(stir, toss, shake)
+            live(true); say.text = found?.let { (low, high) -> getString(R.string.ps_tune_end, number(low), number(high)) } ?: getString(R.string.ps_tune_wrong)
+            save().isEnabled = found != null
+        }
+        fun shaking() {
+            quiet(); Haptics.tick(this)
+            live(true); say.setText(R.string.ps_tune_shake)
+            probe = meter(R.string.ps_tune_shake) { shake = maxOf(shake, it); shake }
+            later(BUZZ_MS) { probe?.start() }; later(BUZZ_MS + MEASURE_MS, ::end)
         }
         fun run() {
-            max = 0f
-            ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE)
-            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_now, number(m), number(max)) + "\n\n" + getString(R.string.ps_tune_text) }
-            main.removeCallbacks(end); main.postDelayed(end, MEASURE_MS)
+            quiet(); stir = 0f; toss = 0f; shake = 0f; found = null; save().isEnabled = false
+            live(true); say.setText(R.string.ps_tune_toss)
+            later(LAY_MS) {
+                Haptics.tick(this)
+                probe = meter(R.string.ps_tune_toss) { toss = maxOf(toss, it); toss }
+                weak = listener(Float.MAX_VALUE, false, stir = true, { stir = maxOf(stir, it) })
+                later(BUZZ_MS) { probe?.start(); weak?.start() }; later(BUZZ_MS + MEASURE_MS, ::shaking)
+            }
         }
         dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(ScrollView(this).apply { addView(say) })
-            // лежащий телефон тоже чуть шумит: порог на уровне шума заводил бы таймер сам
-            .setPositiveButton(R.string.save) { _, _ -> if (max > 0) change { player.motionThreshold = max.coerceAtLeast(MIN_POWER) } }
+            .setPositiveButton(R.string.save) { _, _ -> found?.let { (low, high) -> change { if (player.stirThreshold > 0) player.stirThreshold = low; player.motionThreshold = high } } }
             .setNeutralButton(R.string.ps_tune_again, null).setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { main.removeCallbacks(end); probe?.stop(); probe = null }.show()
+            .setOnDismissListener { quiet(); tuning = false }.show().also { tuning = true; it.keepButtons() }
             .also { it.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { run() } }
         run()
     }
+    /** Второй датчик точной настройки: ворочание меряется реже встряхивания. */
+    @VisibleForTesting internal var weak: MotionListener? = null
+    private var tuning = false
 
     // --- вид текста ---
 
@@ -551,8 +586,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
-        private const val MIN_POWER = 0.2f
+        private val STIRS = listOf(R.string.ps_stir_faint to 0.2f, R.string.ps_stir_light to PlayerPrefs.STIR, R.string.ps_stir_plain to 0.75f)
         private const val MEASURE_MS = 10_000L
+        /** Положить телефон в кровать. */
+        private const val LAY_MS = 5000L
+        /** Своя вибрация в счет не идет. */
+        private const val BUZZ_MS = 300L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
 
         /** Открыть с экрана книги [from]. Сменилось то, что он читает один раз при создании, - он строится заново; остальное

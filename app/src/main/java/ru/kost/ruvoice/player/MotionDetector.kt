@@ -40,20 +40,24 @@ object MotionDetector {
 }
 
 /** Логика без Android: события датчика -> сработало или нет. После срабатывания cooldownMs событий не берется
- * (вибрация подтверждения сама дает всплески акселерометра и иначе сбрасывала бы таймер по кругу). */
+ * (вибрация подтверждения сама дает всплески акселерометра и иначе сбрасывала бы таймер по кругу).
+ * [gapMs]: события чаще не берутся - частоту датчика может поднять другой слушатель, и плавный поворот раздробился бы на
+ * шаги слабее порога. */
 class MotionCore(
     private val threshold: Float, window: Boolean, private val cooldownMs: Long = 1500,
-    private val onMagnitude: ((Float) -> Unit)? = null,
+    private val onMagnitude: ((Float) -> Unit)? = null, private val gapMs: Long = 0,
 ) {
     private val win = if (window) MotionDetector.Window(threshold) else null
     private var prev: FloatArray? = null
+    private var prevAt = 0L
     private var mutedUntil = Long.MIN_VALUE
 
     fun reset() { prev = null; win?.clear(); mutedUntil = Long.MIN_VALUE }
 
     fun feed(values: FloatArray, nowMs: Long): Boolean {
         val p = prev
-        prev = values.copyOf()
+        if (p != null && nowMs - prevAt in 0 until gapMs) return false
+        prev = values.copyOf(); prevAt = nowMs
         if (p == null) return false
         val m = MotionDetector.magnitude(p, values)
         onMagnitude?.invoke(m)
@@ -65,6 +69,9 @@ class MotionCore(
     }
 }
 
+/** Шаг, с которым меряется слабое движение: у SENSOR_DELAY_NORMAL он около 200 мс. */
+const val STIR_GAP_MS = 150L
+
 /** Акселерометр. window = true: режим 1 (MotionDetector.Window, SENSOR_DELAY_GAME: на NORMAL ~5 Гц окно
  * 500 мс не набирает 4 события), иначе режим 0 (одно событие выше порога, как AlReaderX, NORMAL).
  * Слушатель сам не решает, когда слушать: хозяин (PlayerService) в режиме 0 зовет start() на все время чтения,
@@ -73,11 +80,11 @@ class MotionCore(
  * Нет датчика: start() ничего не делает. onMagnitude получает max |изменение оси| каждого события (калибровка). */
 class MotionListener(
     ctx: Context, threshold: Float, private val onMotion: () -> Unit,
-    onMagnitude: ((Float) -> Unit)? = null, private val window: Boolean = false,
+    onMagnitude: ((Float) -> Unit)? = null, private val window: Boolean = false, gapMs: Long = 0,
 ) : SensorEventListener {
     private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val sensor = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private val core = MotionCore(threshold, window, onMagnitude = onMagnitude)
+    private val core = MotionCore(threshold, window, onMagnitude = onMagnitude, gapMs = gapMs)
 
     fun start() {
         if (sm == null || sensor == null) return

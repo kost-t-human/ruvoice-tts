@@ -99,6 +99,13 @@ class BookStoreTest {
         assertEquals("запись без поля", entry("content://a", 1), s.get("content://a"))
     }
 
+    @Test fun stirKeptAndOldMarksRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f); val e = entry("content://a", 1).copy(marks = listOf(AwakeMark(5, 100), AwakeMark(9, 200, stir = true)))
+        s.put(e); assertEquals(e, s.get("content://a"))
+        val o = org.json.JSONArray(f.readText()).getJSONObject(0).put("marks", org.json.JSONArray("[[5,100],[9,200]]")); f.writeText("[$o]")
+        assertEquals("прежние метки - касания", listOf(AwakeMark(5, 100), AwakeMark(9, 200)), s.get("content://a")!!.marks)
+    }
+
     @Test fun pagesKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f); val e = entry("content://a", 1).copy(pages = 1222, pagesFor = -7)
         s.put(e); assertEquals(e, s.get("content://a"))
