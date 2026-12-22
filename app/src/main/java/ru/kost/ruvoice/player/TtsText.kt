@@ -1,7 +1,6 @@
 package ru.kost.ruvoice.player
 
 import ru.kost.ruvoice.book.BookDoc
-import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 
@@ -11,10 +10,8 @@ class TtsText(val text: String, private val map: IntArray) {
 }
 
 object TtsTexts {
-    // Метка сноски, а не слова ссылки: "[1]", "2", "*", "{IV}", "[а]", "note 5". "здесь" и "главе 5" читаются.
+    // Метка сноски, а не слова ссылки: "[1]", "2", "*", "{IV}", "[а]", "note 5". "здесь" и "главе 5" читаются. Ссылки на разделы ("1.2") разбор в NoteRef не кладет.
     private val markRe = Regex("[^\\p{L}]+|[^\\p{L}\\p{N}]+(?:[IVXLCivxlc]+|\\p{L})[^\\p{L}\\p{N}]*|(?:note|прим\\.?|примечание|сноска)\\s*[0-9]+", RegexOption.IGNORE_CASE)
-    /** Голое число без своей сноски - "глава 5" со ссылкой на главу: читается. */
-    private fun silentLabel(r: NoteRef, doc: BookDoc) = markRe.matches(r.label) && (r.id in doc.notes || !r.label.all { it.isDigit() })
 
     /** Текст абзаца с [from]: метки сносок пропускаются, сноски вставляются словами на их место, картинка читается как [image]
      *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
@@ -34,7 +31,7 @@ object TtsTexts {
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text
         val mine = edits.filter { it.paraStart == para.start }
-        val labels = para.notes.filter { it.label.isNotEmpty() && src.startsWith(it.label, it.at - it.label.length) && silentLabel(it, doc) }
+        val labels = para.notes.filter { it.label.isNotEmpty() && src.startsWith(it.label, it.at - it.label.length) && markRe.matches(it.label) }
         val refs = if (footnotes) para.notes.filter { doc.notes[it.id] != null } else emptyList()
         fun note(at: Int) {
             for (r in refs) if (r.at == at) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)

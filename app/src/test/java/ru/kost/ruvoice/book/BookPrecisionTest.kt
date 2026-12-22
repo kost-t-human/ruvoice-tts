@@ -318,8 +318,8 @@ class BookPrecisionTest {
     }
 
     @Test fun supAfterDatesAndSmallNumbers() {
-        assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30"),
-            texts("""<p>Иванов (1901-1945)<sup>15</sup> часто, украл в 25<sup>1</sup> лет</p><p>3<sup>10</sup> и 5<sup>20</sup>, но в 3<sup>10</sup> и к 9<sup>15</sup>, 7<sup>30</sup></p>"""))
+        assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30, до 10²⁰ эВ"),
+            texts("""<p>Иванов (1901-1945)<sup>15</sup> часто, украл в 25<sup>1</sup> лет</p><p>3<sup>10</sup> и 5<sup>20</sup>, но в 3<sup>10</sup> и к 9<sup>15</sup>, 7<sup>30</sup>, до 10<sup>20</sup> эВ</p>"""))
     }
 
     @Test fun supKeepsStyles() {

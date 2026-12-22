@@ -53,7 +53,14 @@ class TtsTextTest {
         assertEquals("Он, да", say("Он{IV}, да", "{IV}")); assertEquals("Он да", say("Он[а] да", "[а]")); assertEquals("Он да", say("Он note 12 да", "note 12"))
         assertEquals("Он", say("Он [5]", "[5]"))
         assertEquals("Смотри здесь.", say("Смотри здесь.", "здесь")); assertEquals("В главе 5.", say("В главе 5.", "главе 5"))
-        assertEquals("В главе 5.", say("В главе 5.", "5", "нет")); assertEquals("Он да", say("Он[5] да", "[5]", "нет"))
+        assertEquals("Он да", say("Он[5] да", "[5]", "нет"))
+    }
+
+    /** Номер со ссылкой не на сноску звучит, явная метка (type="note", скобки) молчит и без своей сноски. */
+    @Test fun linkToSectionIsText() {
+        val d = BookParser.parse("""<FictionBook xmlns:l="x"><body><section><p>Раздел <a l:href="#s2">1.2</a>, глава <a l:href="#s3">5</a>, тело<a l:href="#s4">[6]</a>, слово<a type="note" l:href="#нет">[7]</a>, дело<a l:href="#n1">2</a>.</p></section></body>
+            <body name="notes"><section id="n1"><p>Т.</p></section></body></FictionBook>""".toByteArray(), "a.fb2")
+        assertEquals("Раздел 1.2, глава 5, тело, слово, дело.", build(d.chapters[0].paras[0], d = d, footnotes = false).text)
     }
 
     @Test fun image() {

@@ -62,7 +62,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         fault?.invoke("bytes")
         when {
             closed || ref.key.isEmpty() -> null
-            ref.key.startsWith("data:") -> ref.key.substringAfter(";base64,", "").toByteArray().let { BookParser.base64(it, 0, it.size) }
+            ref.key.startsWith("data:") -> BookParser.dataBytes(ref.key, limit)
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             zipped -> epubBytes(ref.key, limit)
             else -> null

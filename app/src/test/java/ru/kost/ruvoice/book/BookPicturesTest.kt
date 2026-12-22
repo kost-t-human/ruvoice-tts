@@ -59,12 +59,26 @@ class BookPicturesTest {
         assertEquals(listOf("Раз.", "Два"), d.chapters[0].paras.flatMap { p -> p.styles.map { p.text.substring(it.start, it.end) } })
     }
 
+    /** <br> только с одной стороны: картинка начинает строку или кончает ее, до конца главы не уезжает. Заголовок не делится. */
+    @Test fun brOnOneSide() {
+        assertEquals(listOf("Абзац 1.", "[a.png|]", "Рис. 1. Кот Абзац 2."), epub("""<div>Абзац 1.<br/><img src="../i/a.png"/>Рис. 1. Кот<br/>Абзац 2.</div>""").flow())
+        assertEquals(listOf("Абзац 1.", "[a.png|]", "Абзац 2."), epub("""<div>Абзац 1.<img src="../i/a.png"/><br/>Абзац 2.</div>""").flow())
+        assertEquals(listOf("Глава 1 Имя", "[a.png|]"), epub("""<h1>Глава 1<br/><img src="../i/a.png"/>Имя</h1>""").flow())
+    }
+
+    /** Слова рисунка читаются, <embed>, незакрытый <object> и ссылка с "#" не теряются. */
+    @Test fun svgTextAndEmbed() {
+        assertEquals(listOf("[|]", "Глава 1", "А 10 б", "[|]", "В"), epub("""<svg><text x="1">Глава <tspan>1</tspan></text><rect/></svg><p>А <svg><text>10</text></svg> б</p>В""").flow())
+        assertEquals("подпись одна на рисунок, пустая не мешает", listOf("[a.png|Герб]", "[s.png|]"), epub("""<svg aria-label=" "><title/><title></title><desc>Герб</desc><image href="../i/a.png"/><image href="../i/s.png"/></svg>""").flow().map { it.replace("(s.png|)", "[s.png|]") })
+        assertEquals(listOf("[e.svg|]", "[v.svg|]", "[a.png|]", "Хвост"), epub("""<embed src="e.svg"/><object data="v.svg#x"></object><p><object data="../i/a.png">Хвост</p>""").flow())
+    }
+
     @Test fun svgAndObject() {
         val d = epub("""<svg viewBox="0 0 6 8"><title>Обложка книги</title><image width="6" xlink:href="../i/a.png"/></svg><p>А.</p>
             <p><svg:svg><svg:image href="../i/a.png"></svg:image></svg:svg></p><svg aria-label="Схема"><text>10</text><path d="M0"/></svg><svg width="16" height="16"><path/></svg>
             <object data="../i/a.png" type="image/png">Карта мира</object><object data="v.svg" type="image/svg+xml"><img src="../i/s.png" alt="Запас"/></object><object data="v.svg">Вектор</object>
             <object data="x.html" type="text/html"><p>Б.</p></object><picture><source srcset="q.webp"/><img src="../i/a.png"/></picture>""")
-        assertEquals(listOf("[a.png|Обложка книги]", "А.", "[a.png|]", "[|Схема]", "(|)", "[a.png|Карта мира]", "[s.png|Запас]", "[v.svg|Вектор]", "Б.", "[a.png|]"), d.flow())
+        assertEquals(listOf("[a.png|Обложка книги]", "А.", "[a.png|]", "[|Схема]", "10", "(|)", "[a.png|Карта мира]", "[s.png|Запас]", "[v.svg|Вектор]", "Б.", "[a.png|]"), d.flow())
     }
 
     @Test fun paths() {
@@ -118,6 +132,44 @@ class BookPicturesTest {
         assertArrayEquals(big, fb2("""<section><image l:href="#a"/><p>А.</p></section>""", cover = """<coverpage><image l:href="#нет"/></coverpage>""").cover)
     }
 
+    /** Обложка из текста - только из начала книги: не после стихов и не картинка под "Глава 1". */
+    @Test fun coverOnlyFromStart() {
+        assertNull(fb2("""<section><poem><stanza><v>Стих</v></stanza></poem><image l:href="#a"/></section>""").cover)
+        assertNull(epub("""<h1>Глава 1</h1><img src="../i/a.png"/><p>А.</p>""").cover)
+        // <meta name="cover"> ведет на страницу, а не на картинку
+        val d = epub("""<img src="../i/a.png"/><p>А.</p>""", meta = """<meta name="cover" content="c"/>""")
+        assertArrayEquals(big, d.cover)
+        val z = zip(mapOf("a.fb2" to fb2Text("<section><p>А.</p></section>", emptyMap(), """<coverpage><image l:href="#pic.png"/></coverpage>""").toByteArray(), "pic.png" to big))
+        assertArrayEquals(big, BookParser.parse(z, "a.fb2.zip").cover)
+        // то же без <coverpage>; у бинарника "ic.png" похожий id, но картинка чужая
+        val y = zip(mapOf("a.fb2" to fb2Text("""<section><image l:href="#pic.png"/><p>А.</p></section>""", mapOf("ic.png" to small), "").toByteArray(), "pic.png" to big))
+        assertArrayEquals(big, BookParser.parse(y, "a.fb2.zip").cover)
+    }
+
+    /** Огромная обложка книгу не роняет и память не занимает: книга без обложки. */
+    @Test fun hugeCoverSkipped() {
+        val huge = big + ByteArray(17 shl 20)
+        val d = epub("""<img src="../i/a.png"/><p>А.</p>""", mapOf("a.png" to huge))
+        assertNull(d.cover); assertEquals(listOf("[a.png|]", "А."), d.flow())
+        assertNull(fb2("""<section><image l:href="#a"/><p>А.</p></section>""", mapOf("a" to huge)).cover)
+        assertNull(BookParser.parse(zip(mapOf("a.fb2" to fb2Text("""<section><image l:href="#p.png"/><p>А.</p></section>""", emptyMap(), "").toByteArray(), "p.png" to huge)), "a.fb2.zip").cover)
+    }
+
+    /** Галерея в десятки тысяч картинок с одной подписью разбирается за линейное время. */
+    @Test(timeout = 20_000) fun bigGallery() {
+        val d = epub("<p>${"Слово. ".repeat(250)}</p>" + """<img src="../i/a.png" alt="Вид"/>""".repeat(40_000) + "<p>Вид</p>")
+        assertEquals(40_000, d.images.size); assertTrue(d.images.values.last().alt.isEmpty())
+    }
+
+    /** Кириллица в id бинарника в обеих кодировках, размер картинки прямо в тексте. */
+    @Test fun binaryIdAndDataSize() {
+        val s = fb2Text("""<section><p>А.</p><image l:href="#рис1.png"/></section>""", mapOf("рис1.png" to small), "")
+        assertEquals(listOf("А.", "(рис1.png|)"), BookParser.parse(s.toByteArray(), "a.fb2").flow())
+        assertEquals(listOf("А.", "(рис1.png|)"), BookParser.parse(s.replace("utf-8", "windows-1251").toByteArray(charset("windows-1251")), "a.fb2").flow())
+        val data = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(small)
+        assertTrue(epub("""<p>А.</p><img src="$data"/>""").images.values.single().decorative)
+    }
+
     /** Размер из заголовка файла: PNG, GIF, BMP, три вида WebP, JPEG с длинным EXIF впереди. */
     @Test fun sizeFromHeader() {
         fun b(vararg x: Int) = ByteArray(x.size) { x[it].toByte() }
@@ -139,5 +191,10 @@ class BookPicturesTest {
     @Test fun pictureInNote() {
         val d = epub("""<p>А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб <img src="../i/a.png" alt="Лев"/> рода.</p></aside>""")
         assertEquals(listOf("Герб Лев рода."), d.notes.values.single().map { it.text }); assertTrue(d.images.isEmpty())
+        // без подписи остается слово, в том числе когда в сноске только картинка
+        val e = epub("""<p>А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб: <img src="../i/a.png"/></p></aside>""")
+        assertEquals(listOf("Герб: Иллюстрация"), e.notes.values.single().map { it.text })
+        val f = fb2("""<section><p>А<a type="note" l:href="#n">1</a></p></section></body><body name="notes"><section id="n"><title><p>1</p></title><image l:href="#a"/></section><section id="m"><p>Вот <image l:href="#a"/> герб</p></section>""")
+        assertEquals(mapOf("n" to listOf("Иллюстрация"), "m" to listOf("Вот Иллюстрация герб")), f.notes.mapValues { (_, v) -> v.map { it.text } })
     }
 }
