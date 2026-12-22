@@ -1329,7 +1329,10 @@ class PlayerServiceDeviceTest {
         val stops = CopyOnWriteArrayList<Boolean>(); val grounds = CopyOnWriteArrayList<Boolean>()
         val l = object : Player.Listener { override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) { stops += on } }
         onMain { controller.addListener(l) }
+        waitFor("первый кончился") { now.uri != a.uri }
+        val end = SystemClock.elapsedRealtime()
         waitFor("второй файл") { grounds += foreground; reading && now.uri == b.uri }
+        android.util.Log.i("RuVoiceTest", "тишина между файлами: ${SystemClock.elapsedRealtime() - end} мс")
         assertEquals("playWhenReady не падал", emptyList<Boolean>(), stops.toList()); assertTrue("передний план не снимался", grounds.all { it })
         assertTrue("таймер идет дальше: ${now.timerLeftMs}", now.timerLeftMs in 1..540_000)
         assertFalse(onMain { svc.loadLock.isHeld })
@@ -1338,16 +1341,11 @@ class PlayerServiceDeviceTest {
         waitFor("первый дочитан и не играет", 5000) { PlayerService.store(ctx).all().none { it.playing } }
     }
 
-    /** "До конца главы", время вышло на последней фразе, пауза на ней же: второй файл не начинается. */
+    /** Время вышло на последней фразе, пауза на ней же, "до конца главы": второй файл не начинается, а "играть" ведет к нему. */
     @Test fun queueStopsWhenAsked() {
         PlayerPrefs(ctx).timerPause = true
         PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
-        val (a, _) = two()
-        playTo(); send(PlayerService.TIMER, -1)
-        waitFor("конец главы и файла") { onMain { controller.playbackState } == Player.STATE_ENDED }
-        Thread.sleep(1000)
-        assertEquals(a.uri, now.uri); assertFalse(now.playing)
-
+        val (a, b) = two()
         val last = starts(doc.chapters.flatMap { it.paras }.count { it.text.isNotEmpty() } - 1).last()
         send(PlayerService.TIMER, 1); playTo(last); send(PlayerService.TIMER, 1)
         waitFor("последняя фраза") { now.offset >= last }
@@ -1356,6 +1354,30 @@ class PlayerServiceDeviceTest {
 
         playTo(last); onMain { controller.pause() }; Thread.sleep(1500)
         assertEquals(a.uri, now.uri); assertFalse(now.playing)
+
+        send(PlayerService.TIMER, -1); onMain { controller.play() }
+        waitFor("конец главы и файла") { !now.playing && now.timerLeftMs == 0L }
+        Thread.sleep(1000)
+        assertEquals(a.uri, now.uri); assertFalse(now.playing); assertEquals("книга не кончилась", Player.STATE_READY, state)
+        onMain { controller.play() }
+        waitFor("играть - к следующему") { reading && now.uri == b.uri }
+        assertEquals("начало чтения этого файла", 0, PlayerService.store(ctx).get(b.uri)!!.sessionStart?.offset)
+    }
+
+    /** Файл кончился, а следующий еще не найден: пауза и снятые наушники (фокус уже отдан, система о них не предупредит)
+     * действуют, и "играть" потом ведет к следующему. */
+    @Test fun queueStopsBetweenFiles() {
+        val q = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."), txt("3.txt", "Пять и шесть."))
+        for ((i, stop) in listOf<() -> Unit>({ controller.pause() }, { PlayerService.devicesForTest(false) }).withIndex()) {
+            val slow = CountDownLatch(1)
+            PlayerService.ioForTest { slow.await(30, TimeUnit.SECONDS) }
+            if (i == 0) onMain { controller.play() }
+            waitFor("файл ${i + 1} кончился") { onMain { svc.loadLock.isHeld } }
+            onMain(stop); slow.countDown(); Thread.sleep(1000)
+            assertEquals(q[i].uri, now.uri); assertFalse(now.playing); assertFalse(onMain { controller.playWhenReady }); assertEquals(Player.STATE_READY, state)
+            onMain { controller.play() }
+            waitFor("файл ${i + 2}") { reading && now.uri == q[i + 1].uri }
+        }
     }
 
     /** Следующего файла больше нет: тишина с причиной и названием, третий не читается. */

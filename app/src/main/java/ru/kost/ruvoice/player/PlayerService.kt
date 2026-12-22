@@ -358,6 +358,7 @@ class PlayerService : MediaSessionService() {
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
             // не команда человека: таймер идет дальше, а не заново, и мог выйти за время загрузки
+            placeAt(position).let { p -> write { it.copy(sessionStart = p) } }
             play(user = false)
             if (playing) { marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis())); timer.tick() }   // проспал - вернуться к началу этого файла
             changed()
@@ -612,7 +613,7 @@ class PlayerService : MediaSessionService() {
      * читается, плеер по-прежнему хочет играть. */
     private fun finished() {
         halt()
-        playWhenLoaded = timerSet != CHAPTER_END; keepLoading()
+        playWhenLoaded = true; keepLoading()
         val b = book!!; val at = position; val store = store(this)
         io.execute {
             val next = PlayerRules.next(store.all(), b.uri.toString())
@@ -620,8 +621,10 @@ class PlayerService : MediaSessionService() {
                 if (self !== this || book !== b || playing) return@post
                 val go = playWhenLoaded; playWhenLoaded = false
                 if (position != at) changed()   // ушли назад кнопкой
-                else if (!go || next == null) { ended = !stopped; hold(false); changed() }
-                else if (timerSet > 0 && timer.remainingMs == 0L) timerStopped()   // время вышло на последней фразе, а тика еще не было
+                else if (next == null || stopped) { ended = !stopped; hold(false); changed() }
+                // дальше есть файл, и книга не кончилась: "играть" дочитает последнюю фразу и пойдет к нему
+                else if (timerSet == CHAPTER_END || timerSet > 0 && timer.remainingMs == 0L) timerStopped()   // время вышло на последней фразе, а тика еще не было
+                else if (!go) changed()
                 else openBook(Request(Uri.parse(next.uri), null, true, queued = next.title))
             }
         }
@@ -702,6 +705,7 @@ class PlayerService : MediaSessionService() {
             if (removed.none { it.isSink }) return
             unduck()
             if (shakeFrom != null) shakeExpired.run()
+            else if (playWhenLoaded || reopening?.play == true) pause()   // книга открывается или читается следующий файл пачки
         }
     }
 
@@ -1184,6 +1188,7 @@ class PlayerService : MediaSessionService() {
             self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } else save() }
             val app = ctx.applicationContext; val store = store(app)
             io.execute {
+                var gone = emptyList<String>()   // эти книги теперь под другим uri
                 val r = runCatching {
                     val files = uris.map { it to BookFiles.name(app, it) }.sortedWith(compareBy(PlayerRules.naturalOrder) { it.second })
                     val take = files.take(PlayerRules.MAX_QUEUE)
@@ -1192,12 +1197,16 @@ class PlayerService : MediaSessionService() {
                     if (kept.isNotEmpty()) {
                         val before = store.all().map { it.uri }
                         store.edit { PlayerRules.addQueue(it, kept, System.currentTimeMillis()) }
-                        (before - store.all().map { it.uri }.toSet()).forEach { BookFiles.delete(app, Uri.parse(it)) }   // эти книги теперь под другим uri
+                        gone = before - store.all().map { it.uri }.toSet()
+                        gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
                     }
                     // не прочитался ни один - почему, скажет открытие первого
                     Added(kept.firstOrNull()?.let { Uri.parse(it.uri) } ?: files.first().first, files.size - take.size, take.size - kept.size)
                 }
-                onMain { done(r) }
+                onMain {
+                    self?.run { if (bookUri?.toString() in gone) { closeBook(); changed() } }   // иначе место писалось бы по прежнему uri
+                    done(r)
+                }
             }
         }
 

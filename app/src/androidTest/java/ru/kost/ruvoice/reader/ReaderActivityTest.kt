@@ -522,6 +522,15 @@ class ReaderActivityTest : BookScreen() {
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse("file:///x%00"))).use { assertEquals(Lifecycle.State.DESTROYED, it.state) }
     }
 
+    /** В пачке от чужого приложения ссылки на наши внутренние файлы: ни один не открыт и в список не попал. */
+    @Test fun ownFilesInSharedPackRefused() {
+        val own = listOf("a.txt", "b.txt").mapTo(ArrayList()) { file(it, "Раз и два."); Uri.fromFile(java.io.File(ctx.cacheDir, "test-books/$it")) }
+        val i = Intent(ctx, ReaderActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, own)
+        ActivityScenario.launch<ReaderActivity>(i).use { assertEquals(Lifecycle.State.DESTROYED, it.state) }
+        Thread.sleep(1000)
+        assertTrue(store.all().isEmpty()); assertTrue(states.all { it.uri == null })
+    }
+
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
         press(R.id.pageNumber)
