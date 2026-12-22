@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -12,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerService
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -25,6 +27,7 @@ class PageA11yTest : BookScreen() {
     private class Seen(val type: Int, val cls: String, val text: String, val at: IntRange, val count: Int)
     private val seen = CopyOnWriteArrayList<Seen>()
     private fun turns() = seen.filter { it.type == AccessibilityEvent.TYPE_VIEW_SCROLLED }
+    private fun said() = seen.filter { it.type == AccessibilityEvent.TYPE_ANNOUNCEMENT }.map { it.text }
 
     private fun reader(uri: Uri, whole: Boolean = true, test: () -> Unit) {
         val ui = ins.uiAutomation; val flags = ui.serviceInfo.flags
@@ -123,5 +126,27 @@ class PageA11yTest : BookScreen() {
         next().let { main { a.pv.turn(it, byVoice = true) } }
         next().let { main { a.pv.page = it } }; quiet()
         assertEquals("листание голоса приняли за свое", 0, turns().size)
+    }
+
+    /** Объявление обрывает "читать далее": пока листает чтец, молчим. */
+    @Test fun quietWhileReaderTurns() {
+        PlayerService.open(ctx, file("q.fb2", fb2("Тихо", chapters)), null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val stop = e.length / 2
+        store.put(e.copy(position = stop, slept = e.length / 3..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        reader(Uri.parse(e.uri)) {
+            fun asleep() = main { a.findViewById<View>(R.id.asleep).isShown }
+            val gone = ctx.getString(R.string.reader_asleep_gone)
+            waitFor("плашка") { asleep() }; quiet(); seen.clear()
+            act(HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            assertFalse(asleep()); quiet()
+            assertEquals(emptyList<String>(), said())
+            Thread.sleep(2000)
+            main { a.findViewById<View>(R.id.toVoice).performClick() }; waitFor("плашка снова") { asleep() }
+            main { a.pv.onZone!!(Zone.NEXT) }
+            assertFalse(asleep()); quiet()
+            assertEquals(listOf(gone), said())
+        }
     }
 }

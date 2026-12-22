@@ -720,8 +720,10 @@ class ReaderActivity : AppCompatActivity() {
     private var preparing = false
     /** Вместо страницы заставка: книга открывается или не открылась. */
     private var hidden = false
+    /** Объявление обрывает у чтеца "читать далее": пока листает он сам, молчим. */
+    private fun View.tell(text: String) { if (SystemClock.uptimeMillis() - pv.scrolledAt >= 2000) announceForAccessibility(text) }
     /** Смену состояния кнопки под фокусом чтец говорит сам, с другого места скажет объявление. */
-    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) play.announceForAccessibility(getString(R.string.reader_preparing)) }
+    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) play.tell(getString(R.string.reader_preparing)) }
 
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = controls()
@@ -825,7 +827,7 @@ class ReaderActivity : AppCompatActivity() {
         if (on.all { (v, show) -> show == (v.visibility == View.VISIBLE) }) return
         val focused = on.any { (v, stays) -> !stays && v.isAccessibilityFocused }
         for ((v, show) in on) v.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        if (had && !slept) play.announceForAccessibility(getString(R.string.reader_asleep_gone))
+        if (had && !slept) play.tell(getString(R.string.reader_asleep_gone))
         if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
@@ -849,12 +851,12 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
             pill.visibility = View.VISIBLE
-            if (label == R.string.reader_back_page && label != had) pill.announceForAccessibility(text)
+            if (label == R.string.reader_back_page && label != had) pill.tell(text)
             return
         }
         val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
-        if (had == R.string.reader_to_reading && kept.follow) play.announceForAccessibility(getString(R.string.reader_to_reading_gone))
+        if (had == R.string.reader_to_reading && kept.follow) play.tell(getString(R.string.reader_to_reading_gone))
         if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
