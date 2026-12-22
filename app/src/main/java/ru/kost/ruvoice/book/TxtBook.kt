@@ -60,6 +60,7 @@ object TxtBook {
             return k >= 0
         }
         while (a < n || more()) {
+            if (out.size and 1023 == 0) checkStop()
             var len = 0; var dirty = false
             while (a + len < n || more()) { val c = b[a + len]; if (ends(c)) break; if (junk(c)) dirty = true; len++ }
             val end = if (a + len < n) b[a + len] else '\n'; val last = a + len >= n
@@ -339,6 +340,7 @@ object TxtBook {
 
         fun build(): List<TxtPara> {
             val join = BooleanArray(ls.size); val broken = BooleanArray(ls.size)   // broken: со стыком-переносом
+            checkStop()
             for (i in 1 until ls.size) if (joins(i)) {
                 join[i] = true
                 if (hyphenEnd(ls[i - 1].s) && ls[i].s[0].isLetterOrDigit()) { broken[i] = true; if (ls[i - 1].last != SHY) hyphens.ask(tailWord(ls[i - 1].s), headOf(ls[i].s)) }

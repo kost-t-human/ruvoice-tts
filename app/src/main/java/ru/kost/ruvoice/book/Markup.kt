@@ -38,8 +38,9 @@ internal class MarkupScan(val b: ByteArray, val n: Int, val dec: (Int, Int) -> S
     /** [text] получает границы в байтах и признак CDATA; [tag] возвращает, с какого байта идти дальше. */
     fun run(text: (Int, Int, Boolean) -> Unit, tag: (Int, Int, Tag) -> Int) = run(0, text, tag)
     fun run(from: Int, text: (Int, Int, Boolean) -> Unit, tag: (Int, Int, Tag) -> Int) {
-        var i = from
+        var i = from; var k = 0
         while (i < n) {
+            if (++k and 1023 == 0) checkStop()
             if (b[i] != LT || !opens(i)) {
                 var j = i + 1; while (j < n && !(b[j] == LT && opens(j)) && !(j - i > CHUNK && b[j - 1] in 0..0x3F)) j++   // мегабайты текста без тегов идут частями
                 text(i, j, false); i = j; continue
@@ -214,13 +215,13 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
     }
 
     /** key "" - картинка есть, показать нечего. alt как в книге: null - нет, "" - украшение. */
-    fun img(key: String, alt: String?) {
+    fun img(key: String, alt: String?, attrs: String = "") {
         val text = alt?.let { attr(it.trim().take(ALT)) }
         if (key.length + (text?.length ?: 0) > room()) throw HtmlLimit()
         place(); images++
         sb.append("<img src=\"").append(attr(key)).append('"')
         if (text != null) sb.append(" alt=\"").append(text).append('"')
-        sb.append("/>")
+        sb.append(attrs).append("/>")
     }
 
     /** Два переноса подряд разделяют абзацы, один остается переносом. */
@@ -403,7 +404,7 @@ internal class HtmlCleaner(
                 "div", "center", "section", "article", "header", "footer", "main", "figure", "nav", "dl" -> if (t.close) out.close("div") else if (!t.empty) out.open("div", hidden(t))
                 "aside" -> if (t.close) out.close("aside") else if (!t.empty) out.open("aside", type(t) + hidden(t), a in lost)
                 "blockquote", "ul", "ol", "li", "table", "tr", "td", "th" -> if (t.close) out.close(t.name) else if (!t.empty) out.open(t.name, type(t))
-                "br" -> if (!t.close) { if (brPara) out.endPara() else out.br() }   // <br></br> это один перенос
+                "br" -> if (!t.close) { if (brPara || newPara(e)) out.endPara() else out.br() }   // <br></br> это один перенос
                 "hr" -> if (!t.close) out.hr()
                 "mbp:pagebreak" -> out.page()
                 "body", "html" -> out.closeAll()
@@ -414,16 +415,23 @@ internal class HtmlCleaner(
                     val p = target(t); val to = if (p in 0 until n) "m$p" else t["href"]?.takeIf { it.startsWith("#") }?.substring(1)?.takeIf { it in local }
                     if (!to.isNullOrEmpty()) out.inline("a", type(t) + " href=\"#${HtmlOut.attr(to)}\"")
                 }
-                "img", "image" -> if (!t.close) image(t)?.let { out.img(it, t["alt"]) }
+                "img", "image" -> if (!t.close) image(t)?.let { out.img(it, t["alt"], type(t)) }
             }
             next
         }
         while (k < at.size) out.mark("m${at[k++]}")
     }
 
+    /** После переноса реплика или отступ из неразрывных пробелов: это новый абзац, хотя <br> один. */
+    private fun newPara(e: Int): Boolean {
+        val s = dec(e, minOf(n, e + 24)).replace("&nbsp;", "\u00A0").let { if ('&' in it) HtmlOut.plain(it) else it }
+        val i = s.indexOfFirst { !it.isWhitespace() }
+        return i >= 0 && (s[i] in "-–—" && s.getOrNull(i + 1)?.isWhitespace() == true || s.take(i).count { it == '\u00A0' } > 2)
+    }
+
     private fun style(out: HtmlOut, name: String, t: Tag) { if (t.close) out.endInline(name) else if (!t.empty) out.inline(name) }
     private fun hidden(t: Tag) = if (t["hidden"] != null) " hidden=\"hidden\"" else ""
-    private fun type(t: Tag) = listOf("epub:type", "role").joinToString("") { k -> t[k]?.let { " $k=\"${HtmlOut.attr(it.take(100))}\"" } ?: "" }
+    private fun type(t: Tag) = listOf("epub:type", "role", "aria-hidden").joinToString("") { k -> t[k]?.let { " $k=\"${HtmlOut.attr(it.take(100))}\"" } ?: "" }
 
     /** Обертка svg вокруг обычной картинки. Чистый рисунок показать нечем, остается подпись. */
     private fun svg(out: HtmlOut, from: Int, to: Int) {

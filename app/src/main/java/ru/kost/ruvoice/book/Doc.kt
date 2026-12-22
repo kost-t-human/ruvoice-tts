@@ -449,9 +449,9 @@ internal class Doc(private val file: File) : HtmlConverter {
         if (s?.hidden != true) out.img("doc/d$at", s?.alt)
     }
 
-    override fun image(key: String): ByteArray? {
+    override fun image(key: String, limit: Int): ByteArray? {
         val at = key.drop(5).toIntOrNull() ?: return null
-        if (key.startsWith("doc/w")) { val w = word ?: cfb?.stream("WordDocument") ?: return null; return blip(w, at.toLong(), Long.MAX_VALUE) }
+        if (key.startsWith("doc/w")) { val w = word ?: cfb?.stream("WordDocument") ?: return null; return blip(w, at.toLong(), Long.MAX_VALUE, limit) }
         if (!key.startsWith("doc/d")) return null
         val d = data ?: return null; val h = d.bytes(at.toLong(), 68); val size = le(h, 0, 4); var i = at.toLong() + le(h, 4, 2); val end = at.toLong() + size
         if (h.size < 68) return null
@@ -459,20 +459,20 @@ internal class Doc(private val file: File) : HtmlConverter {
         while (i + 8 <= end) {
             val r = d.bytes(i, 8); if (r.size < 8) return null
             val type = le(r, 2, 2); val n = le(r, 4, 4); if (n < 0) return null
-            if (type == 0xF007) { val name = le(d.bytes(i + 8 + 33, 1), 0, 1); return blip(d, i + 8 + 36 + name, end) }
-            if (type in 0xF018..0xF117) return blip(d, i, end)
+            if (type == 0xF007) { val name = le(d.bytes(i + 8 + 33, 1), 0, 1); return blip(d, i + 8 + 36 + name, end, limit) }
+            if (type in 0xF018..0xF117) return blip(d, i, end, limit)
             i += 8L + n
         }
         return null
     }
 
     /** Запись с картинкой: 8 байт заголовка, один или два отпечатка по 16 байт, байт метки, файл. */
-    private fun blip(s: Cfb.Stream, at: Long, limit: Long): ByteArray? {
+    private fun blip(s: Cfb.Stream, at: Long, end: Long, limit: Int): ByteArray? {
         val r = s.bytes(at, 8 + 40); if (r.size < 8) return null
-        val type = le(r, 2, 2); val n = le(r, 4, 4); if (n !in 17..OfficeZip.MAX_IMAGE || at + 8 + n > limit) return null
+        val type = le(r, 2, 2); val n = le(r, 4, 4); if (n !in 17..OfficeZip.MAX_IMAGE || at + 8 + n > end) return null
         val two = le(r, 0, 2) ushr 4 and 1 == 1 && type != 0xF01E || type == 0xF01E && le(r, 0, 2) ushr 4 == 0x6E1
         val skip = if (two) 33 else 17
-        val b = s.bytes(at + 8 + skip, (n - skip).toLong())
+        val b = s.bytes(at + 8 + skip, minOf(n - skip, limit).toLong())
         return if (type == 0xF01F) dibToBmp(b) else if (isImage(b, 0)) b else null
     }
 

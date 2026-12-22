@@ -16,11 +16,15 @@ internal class HtmlBook(
 )
 
 /** Разборщик одного файла, только для одного потока: вызовы [image] вызывающий ставит в очередь. [convert] зовется один раз.
- * [image] читает картинку по ключу из файла, не держа остальные в памяти, и работает без convert; null - нет или тип не поддержан. */
+ * [image] читает картинку по ключу из файла, не держа остальные в памяти, и работает без convert; null - нет или тип не поддержан.
+ * limit - хватит стольких первых байтов: ради размера картинки ее целиком не читаем. */
 internal interface HtmlConverter : java.io.Closeable {
     fun convert(): HtmlBook
-    fun image(key: String): ByteArray?
+    fun image(key: String, limit: Int = Int.MAX_VALUE): ByteArray?
 }
+
+/** Открытие книги отменяют через Thread.interrupt: проверяется в каждом длинном цикле разбора. */
+internal fun checkStop() { if (Thread.interrupted()) throw InterruptedException() }
 
 /** Почему книгу не открыть; текст для человека выбирает экран. */
 class BookError(val reason: Reason, val detail: String = "", cause: Throwable? = null) : Exception("$reason $detail".trim(), cause) {

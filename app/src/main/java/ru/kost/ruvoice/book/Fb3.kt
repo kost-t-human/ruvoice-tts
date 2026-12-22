@@ -33,7 +33,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
     private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::srcKey)
         ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)?.let(::srcKey)
 
-    override fun image(key: String): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, PICTURE_MAX) }?.takeIf { it.n < PICTURE_MAX }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: RuntimeException) { null }
+    override fun image(key: String, limit: Int): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, minOf(limit, PICTURE_MAX)) }?.takeIf { it.n < PICTURE_MAX }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: RuntimeException) { null }
     override fun close() { if (lazyZip.isInitialized()) lazyZip.value.close() }
 
     // ---------- части ----------

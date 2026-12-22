@@ -284,14 +284,14 @@ internal class Rtf(private val file: File) : HtmlConverter {
 
     // ---------- картинки ----------
 
-    override fun image(key: String): ByteArray? = try { key.removePrefix("pict/").toLongOrNull()?.let(::picture) } catch (e: OfficeLimit) { null }
+    override fun image(key: String, limit: Int): ByteArray? = try { key.removePrefix("pict/").toLongOrNull()?.let { picture(it, limit) } } catch (e: OfficeLimit) { null }
 
-    private fun picture(pos: Long): ByteArray? {
+    private fun picture(pos: Long, limit: Int): ByteArray? {
         return Src(file).use { s ->
             if (pos !in 0 until s.size) return null
             s.seek(pos); if (s.read() != '{'.code) return null
             val o = ImageBytes(); var depth = 1; var hi = -1; var dib = false
-            while (depth > 0) {
+            while (depth > 0 && o.size() < limit) {
                 val c = s.read()
                 when {
                     c < 0 -> break
@@ -301,7 +301,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
                         val d = s.read()
                         if (isLetter(d)) {
                             val w = s.word(d); if (w == "dibitmap") dib = true
-                            if (w == "bin") { val n = minOf((s.num ?: 0).toLong(), s.size - s.pos).coerceAtLeast(0); if (depth == 1) { for (i in 0 until n) o.write(s.read()) } else s.seek(s.pos + n) }
+                            if (w == "bin") { val n = minOf((s.num ?: 0).toLong(), s.size - s.pos).coerceAtLeast(0); if (depth == 1) { for (i in 0 until minOf(n, (limit - o.size()).toLong())) o.write(s.read()) } else s.seek(s.pos + n) }
                         }
                     }
                     depth == 1 -> { val d = Character.digit(c, 16); if (d >= 0) { if (hi < 0) hi = d else { o.write(hi * 16 + d); hi = -1 } } }

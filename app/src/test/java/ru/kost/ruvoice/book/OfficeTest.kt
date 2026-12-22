@@ -352,7 +352,7 @@ class OfficeTest {
         val make = listOf<() -> HtmlConverter>({ Docx(res("ru.docx")) }, { Odt(res("ru.odt")) }, { Rtf(res("ru.rtf")) }, { Doc(res("ru.doc")) })
         for (f in make) {
             val keys = f().use { c -> srcRe.findAll(c.convert().html).map { it.groupValues[1] }.toList().also { try { c.convert(); fail() } catch (e: IllegalStateException) {} } }
-            assertEquals(3, keys.toSet().size); f().use { c -> keys.forEach { assertNotNull(it, c.image(it)) } }
+            assertEquals(3, keys.toSet().size); f().use { c -> keys.forEach { k -> val b = c.image(k)!!; assertEquals(k, ImageHead.size(b), ImageHead.size(c.image(k, 1000)!!)); assertTrue(k, c.image(k, 1000)!!.size <= 1000) } }
         }
     }
 

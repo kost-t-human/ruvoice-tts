@@ -106,7 +106,7 @@ internal object EpubNotes {
         val order = files.withIndex().associate { (i, f) -> f.first to i * 10_000_000L }
         val refs = files.flatMap { (f, html) -> refs(f, html, order.getValue(f)) }.filter { it.key !in known }
         if (refs.isEmpty()) return emptyMap()
-        val out = HashMap<String, NoteMarks>(); val html = files.toMap(); val toks = HashMap<String, List<String>>()
+        val out = HashMap<String, NoteMarks>(); val html = files.toMap(); val toks = HashMap<String, BookParser.Tokens>()
         val byFile = refs.groupBy { it.key.substringBefore('#') }.filterKeys { it in html }
         val cands = byFile.flatMap { (file, r) -> cands(file, toks.getOrPut(file) { tokenize(html.getValue(file)) }, r.groupBy { it.key }, toc, order) }
         // Ссылки из одной цели на другую: в сносках редкость, в книге-игре почти в каждом разделе.
@@ -141,7 +141,7 @@ internal object EpubNotes {
 
     /** Сноски файла по порядку. Абзацы между сносками 1 и 2 - продолжение первой, если метка второй стоит раньше их обеих.
      *  Найденная по номеру, за которой идет обычный текст, без такого соседа не сноска. */
-    private fun continued(toks: List<String>, cs: List<Cand>): List<Cand> {
+    private fun continued(toks: BookParser.Tokens, cs: List<Cand>): List<Cand> {
         val out = ArrayList<Cand>()
         for ((i, c) in cs.withIndex()) {
             val next = cs.getOrNull(i + 1)
@@ -192,7 +192,7 @@ internal object EpubNotes {
     }
 
     /** Цели ссылок [wanted] в файле, похожие на сноски. */
-    private fun cands(file: String, toks: List<String>, wanted: Map<String, List<Ref>>, toc: Set<String>, order: Map<String, Long>): List<Cand> {
+    private fun cands(file: String, toks: BookParser.Tokens, wanted: Map<String, List<Ref>>, toc: Set<String>, order: Map<String, Long>): List<Cand> {
         val out = ArrayList<Cand>(); val at = LinkedHashMap<String, Int>(); val stops = HashSet<Int>()   // ключ -> токен с этим id; места, куда ведут ссылки и оглавление
         for ((i, t) in toks.withIndex()) if (t.startsWith("<") && !t.startsWith("</")) {
             val key = "$file#" + (idOf(t, nameOf(t) ?: continue) ?: continue)
@@ -225,7 +225,7 @@ internal object EpubNotes {
     }
 
     /** Блок, который открывает токен с id: сам тег, блок сразу за пустым якорем или абзац, где якорь стоит до текста; -1 - нет. */
-    private fun blockOf(toks: List<String>, i: Int): Int {
+    private fun blockOf(toks: BookParser.Tokens, i: Int): Int {
         if (nameOf(toks[i]) in blockTags) return i
         for (j in i + 1 until toks.size) {
             val t = toks[j]
@@ -242,7 +242,7 @@ internal object EpubNotes {
 
     /** Конец последнего из блоков с текстом, идущих подряд за [end] до [to]: до заголовка, конца обертки, места из [stops],
      *  текста без блока или [max] блоков. null - таких нет или их больше, чем бывает в сноске. */
-    private fun rest(toks: List<String>, end: Int, to: Int, stops: Set<Int> = emptySet(), max: Int = Int.MAX_VALUE): Int? {
+    private fun rest(toks: BookParser.Tokens, end: Int, to: Int, stops: Set<Int> = emptySet(), max: Int = Int.MAX_VALUE): Int? {
         var j = end + 1; var last: Int? = null; var size = 0; var n = 0
         while (j < to && n < max) {
             val t = toks[j]; val name = if (t.startsWith("<")) nameOf(t) else null
@@ -261,13 +261,13 @@ internal object EpubNotes {
     }
 
     /** Блок [end] последний в обертке или за ним следующее место из [stops]. */
-    private fun bounded(toks: List<String>, end: Int, stops: Set<Int>): Boolean {
+    private fun bounded(toks: BookParser.Tokens, end: Int, stops: Set<Int>): Boolean {
         for (j in end + 1 until toks.size) if (j in stops) return true else if (nameOf(toks[j]) in blockTags) return toks[j].startsWith("</") && nameOf(toks[j]) != "body"
         return false
     }
 
     /** За блоком идет обычный текст, а не следующая сноска, заголовок или конец файла: похоже на главу, а не на список сносок. */
-    private fun plainTextAfter(toks: List<String>, end: Int, idToks: Set<Int>): Boolean {
+    private fun plainTextAfter(toks: BookParser.Tokens, end: Int, idToks: Set<Int>): Boolean {
         for (j in end + 1 until toks.size) {
             val t = toks[j]
             if (!t.startsWith("<")) { if (t.isNotBlank()) return true }
@@ -279,7 +279,7 @@ internal object EpubNotes {
     /** Ссылка блока на абзац метки, не на весь его текст ("<a>1. Название</a>" - заголовок главы). Она стоит на том же номере
      *  или не на метке ("↩", "назад"); без номера в начале блока [byNumber] - только не на метке, иначе это сам абзац с
      *  меткой, на который ссылается сноска. [strict] - только на номере. */
-    private fun backLink(toks: List<String>, start: Int, end: Int, file: String, r: Ref, byNumber: Boolean, strict: Boolean): Boolean {
+    private fun backLink(toks: BookParser.Tokens, start: Int, end: Int, file: String, r: Ref, byNumber: Boolean, strict: Boolean): Boolean {
         for (j in start..end) {
             val t = toks[j]
             if (!t.startsWith("<a") || nameOf(t) != "a") continue
@@ -298,7 +298,7 @@ internal object EpubNotes {
         return if (mark[0].isDigit()) !next.isDigit() && (!next.isLetter() || next.isUpperCase()) else next != mark[0]
     }
 
-    private fun text(toks: List<String>, start: Int, end: Int): String {
+    private fun text(toks: BookParser.Tokens, start: Int, end: Int): String {
         val sb = StringBuilder()
         for (j in start..end) { if (!toks[j].startsWith("<")) sb.append(toks[j]) else if (nameOf(toks[j]) in blockTags) sb.append(' '); if (sb.length > 2 * MAX) break }
         return unent(sb.toString()).trim()

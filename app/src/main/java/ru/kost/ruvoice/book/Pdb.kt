@@ -97,7 +97,7 @@ private const val RECORD_MAX = 1 shl 20
 internal fun Pdb.text(from: Int, count: Int, step: Int, max: Int = PDB_TEXT_MAX, unpack: (ByteArray, Bytes) -> Boolean): PdbText {
     val out = Bytes(max); var damaged = false; var left = bytes
     for (i in from until from + count) {
-        if (out.full || left < 0) break
+        checkStop(); if (out.full || left < 0) break
         val start = out.n; val d = read(i, RECORD_MAX); left -= d.size
         if (d.isNotEmpty() && unpack(d, out)) continue
         damaged = true; left -= step
@@ -138,8 +138,8 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
         }
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) }
 
-    override fun image(key: String): ByteArray? = try {
-        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (pdb.len(i) < PICTURE_MAX && isImage(pdb.read(i, 16), 0)) pdb.read(i) else null }
+    override fun image(key: String, limit: Int): ByteArray? = try {
+        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (pdb.len(i) < PICTURE_MAX && isImage(pdb.read(i, 16), 0)) pdb.read(i, limit) else null }
     } catch (e: IOException) { null } catch (e: BookError) { null } catch (e: RuntimeException) { null }
     override fun close() { if (lazyPdb.isInitialized()) lazyPdb.value.close() }
 

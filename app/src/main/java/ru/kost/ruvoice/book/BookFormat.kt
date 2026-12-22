@@ -68,7 +68,7 @@ object BookFormats {
 
     private fun walk(zip: BookZip, prefix: String, depth: Int, w: Walk) {
         for (e in zip.entries) {
-            if (Thread.interrupted()) throw InterruptedException()   // человек закрыл книгу, а записей 60 тысяч
+            checkStop()   // человек закрыл книгу, а записей 60 тысяч
             val low = e.name.lowercase(); val x = ext(low); val path = prefix + e.name
             if (!visible(low) || x in imageExt || x in junkExt || x in partExt) continue
             zip.problem(e)?.let { w.skipped += it }

@@ -16,7 +16,7 @@ internal class Odt(file: File) : HtmlConverter {
     private val styles = HashMap<String, St>()              // "семейство имя": имена стилей текста и таблиц совпадают
     private val lists = HashMap<String, HashMap<Int, ListLevel>>()
 
-    override fun image(key: String): ByteArray? = zip.image(key)
+    override fun image(key: String, limit: Int): ByteArray? = zip.image(key, limit)
     override fun close() = zip.close()
 
     override fun convert(): HtmlBook {

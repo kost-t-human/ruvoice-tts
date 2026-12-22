@@ -25,7 +25,7 @@ internal class Docx(private val file: File) : HtmlConverter {
     private val abstracts = HashMap<String, Abstract>(); private val styleLinks = HashMap<String, String>()
     private val nums = HashMap<String, Num>(); private val counters = HashMap<String, ListCounter>()
 
-    override fun image(key: String): ByteArray? = zip.image(key)
+    override fun image(key: String, limit: Int): ByteArray? = zip.image(key, limit)
     override fun close() = zip.close()
 
     override fun convert(): HtmlBook {

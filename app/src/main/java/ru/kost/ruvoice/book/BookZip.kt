@@ -45,15 +45,17 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
             var left = limit; val b = ByteArray(1 shl 16)
             val z = try { GZIPInputStream(input) } catch (e: IOException) { return true }
             while (true) {
-                val n = try { z.read(b) } catch (e: IOException) { return true }
+                checkStop(); val n = try { z.read(b) } catch (e: IOException) { return true }
                 if (n < 0) return false
                 left -= n; if (left < 0) throw tooBig(limit)
                 to.write(b, 0, n)
             }
         }
 
-        internal fun toTemp(dir: File?, f: (OutputStream) -> Unit): File =
-            (try { File.createTempFile("book", ".fb2", dir) } catch (e: IOException) { throw BookError(BookError.Reason.NO_SPACE, "temp", e) }).also { toFile(it, f) }
+        /** Начало имени времянок этого процесса: BookImageSource.cleanupStale убирает только чужие. */
+        internal val MINE = "book" + java.lang.Long.toString(System.nanoTime(), 36) + "_"
+        internal fun toTemp(dir: File?, f: (OutputStream) -> Unit): File = temp(MINE, ".fb2", dir).also { toFile(it, f) }
+        internal fun temp(prefix: String, suffix: String, dir: File?): File = try { File.createTempFile(prefix, suffix, dir) } catch (e: IOException) { throw BookError(BookError.Reason.NO_SPACE, "temp", e) }
 
         /** Пишет файл, при любой ошибке удаляет его. Кончилось место на диске - NO_SPACE. */
         internal fun toFile(to: File, f: (OutputStream) -> Unit) = try { to.outputStream().use(f) } catch (e: Throwable) {
@@ -166,7 +168,7 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         if (ok) ok = if (e.method == 8) inflate(from, e.packed, max) { b, k -> to.write(b, 0, k); crc.update(b, 0, k); n += k }.let { it.whole || n >= max }
         else {
             val b = ByteArray(1 shl 16); val want = minOf(e.packed, max)
-            while (n < want) { val k = at(from + n, b, 0, minOf(b.size.toLong(), want - n).toInt()); if (k <= 0) break; to.write(b, 0, k); crc.update(b, 0, k); n += k }
+            while (n < want) { checkStop(); val k = at(from + n, b, 0, minOf(b.size.toLong(), want - n).toInt()); if (k <= 0) break; to.write(b, 0, k); crc.update(b, 0, k); n += k }
             n == want
         }
         if (mark && n < max && (!ok || e.crc >= 0 && crc.value != e.crc)) damaged = true
@@ -181,6 +183,7 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         val z = Inflater(true); val src = ByteArray(1 shl 15); val out = ByteArray(1 shl 16); var p = from; val end = from + packed; var n = 0L; var last = false; var bad = false
         try {
             while (!bad && !z.finished() && n < max) {
+                checkStop()
                 if (z.needsInput()) {
                     val k = if (p < end) at(p, src, 0, minOf(src.size.toLong(), end - p).toInt()) else 0
                     if (k > 0) { z.setInput(src, 0, k); p += k }

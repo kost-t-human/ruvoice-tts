@@ -177,7 +177,19 @@ object BookParser {
     /** Имя страницы у форматов без файлов внутри: ссылки "#id" в тексте и в оглавлении ведут в нее. */
     private const val PAGE = "book.html"
     private val htmlExt = setOf("xhtml", "html", "htm")
-    internal val junkRe = Regex("<(head|style|script)\\b[\\s\\S]*?</\\1>|<!--[\\s\\S]*?-->", RegexOption.IGNORE_CASE)
+    /** Без head, style, script и комментариев; незакрытое остается. Чего нет до конца файла, второй раз не ищется, иначе файл из
+     *  одних "<!--" разбирался бы часами. */
+    internal fun noJunk(s: String): String {
+        val sb = StringBuilder(s.length); val missing = HashSet<String>(); var from = 0; var i = s.indexOf('<')
+        while (i >= 0) {
+            val end = if (s.startsWith("<!--", i)) "-->" else junk.firstOrNull { s.startsWith(it, i + 1, true) && s.getOrNull(i + 1 + it.length).let { c -> c == null || !c.isLetterOrDigit() && c != '_' } }?.let { "</$it>" }
+            val e = if (end == null || end in missing) -1 else s.indexOf(end, i + 4, true).also { if (it < 0) missing += end }
+            if (e >= 0) { sb.append(s, from, i); from = e + end!!.length }
+            i = s.indexOf('<', maxOf(from, i + 1))
+        }
+        return if (from == 0) s else sb.append(s, from, s.length).toString()
+    }
+    private val junk = listOf("head", "style", "script")
     private val noteTypeRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnote|endnote|rearnote)", RegexOption.IGNORE_CASE)
     private val wrapRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*(footnotes|endnotes|rearnotes)", RegexOption.IGNORE_CASE)
     internal val norefRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*noteref", RegexOption.IGNORE_CASE)
@@ -188,7 +200,7 @@ object BookParser {
     private fun isHidden(t: String) = "hidden" in t && hiddenRe.containsMatchIn(t.replace(quotedRe, "\"\""))
     private val metaCoverRe = Regex("<(?:\\w+:)?meta\\b[^>]*>")
     private val idRe = Regex("\\bid\\s*=\\s*[\"']([^\"']*)")
-    private val aOpenRe = Regex("<a\\b[^>]*>", RegexOption.IGNORE_CASE)
+    private val aOpenRe = Regex("<a\\b[^<>]*>", RegexOption.IGNORE_CASE)
     private val noteBlocks = setOf("div", "p", "li", "aside", "section")
     internal val blockTags = noteBlocks + setOf("h1", "h2", "h3", "h4", "h5", "h6", "dl", "dt", "dd", "ul", "ol", "table", "tr", "td", "th",
         "blockquote", "body", "article", "header", "footer", "main", "nav", "figure", "figcaption", "pre", "hr", "v", "title", "subtitle", "text-author")
@@ -210,18 +222,21 @@ object BookParser {
     internal fun idOf(t: String, name: String): String? =
         (anyIdRe.find(t) ?: if (name == "a") aNameRe.find(t) else null)?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }
 
-    /** Номер токена, который закрывает тег [i]: сам [i] у тега без содержимого, -1 - пары нет. */
-    internal fun elemEnd(toks: List<String>, i: Int): Int {
-        val name = nameOf(toks[i]) ?: return -1
-        if (toks[i].endsWith("/>") || name in voidTags) return i
-        var depth = 0
-        for (j in i + 1 until toks.size) {
-            val t = toks[j]
-            if (!t.startsWith("<") || t.endsWith("/>") || nameOf(t) != name) continue
-            if (!t.startsWith("</")) depth++ else if (depth-- == 0) return j
+    /** Теги и текст по порядку, парный закрывающий тег каждого: все пары находятся одним проходом. */
+    internal class Tokens : ArrayList<String>() {
+        val ends: IntArray by lazy(LazyThreadSafetyMode.NONE) {
+            val out = IntArray(size) { -1 }; val open = HashMap<String, ArrayList<Int>>()
+            for ((i, t) in withIndex()) {
+                val name = if (t.startsWith("<")) nameOf(t) ?: continue else continue
+                if (t.startsWith("</")) open[name]?.let { if (it.isNotEmpty()) out[it.removeAt(it.size - 1)] = i }
+                else if (t.endsWith("/>") || name in voidTags) out[i] = i
+                else open.getOrPut(name) { ArrayList() } += i
+            }
+            out
         }
-        return -1
     }
+    /** Номер токена, который закрывает тег [i]: сам [i] у тега без содержимого, -1 - пары нет. */
+    internal fun elemEnd(toks: Tokens, i: Int): Int = toks.ends[i]
 
     /** Первые знаки текста сразу за токеном [i], без разметки и не дальше блока. */
     private fun peek(toks: List<String>, i: Int): String {
@@ -247,7 +262,7 @@ object BookParser {
             .mapNotNull { Book.attr(it, "href") }.map { Book.normalize(dirOf(opfName) + urlDecode(it.substringBefore('#'))) }.toSet()
         val htmls = (Book.spine(files) ?: files.keys.toList()).distinct()
             .filter { it.lowercase().substringAfterLast('.') in htmlExt && Book.normalize(it) !in navs }
-            .mapNotNull { n -> files[n]?.let { n to junkRe.replace(Book.decode(it), "") } }
+            .mapNotNull { n -> files[n]?.let { n to noJunk(Book.decode(it)) } }
         val beside = pictures(zip)
         val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) }, { zipBytes(zip, it) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))
         fun dc(n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
@@ -255,9 +270,12 @@ object BookParser {
     }
 
     /** Книга чужого формата ([HtmlConverter]), [image] - байты картинки по ключу. */
-    internal fun html(b: HtmlBook, image: (String) -> ByteArray?, isWord: (String) -> Boolean): BookDoc =
-        pages(listOf(PAGE to b.html), if (b.toc.isEmpty()) emptyList() else listOf(EpubToc.nav(PAGE, b.toc)), b.title, b.author, b.lang,
-            Pics(emptyList(), { image(it)?.let(ImageHead::size) }, { k -> image(k)?.takeIf { it.size <= MAX_COVER } }, b.coverKey), isWord)
+    internal fun html(b: HtmlBook, image: (String, Int) -> ByteArray?, isWord: (String) -> Boolean): BookDoc {
+        // Картинка, которую не прочесть, стоит только своего размера, а не книги.
+        fun get(k: String, limit: Int) = try { image(k, limit) } catch (e: OutOfMemoryError) { null } catch (e: java.io.IOException) { null } catch (e: RuntimeException) { null } catch (e: BookError) { null }
+        return pages(listOf(PAGE to b.html), if (b.toc.isEmpty()) emptyList() else listOf(EpubToc.nav(PAGE, b.toc)), b.title, b.author, b.lang,
+            Pics(emptyList(), { checkStop(); get(it, ImageHead.LIMIT)?.let(ImageHead::size) }, { k -> get(k, MAX_COVER + 1)?.takeIf { it.size <= MAX_COVER } }, b.coverKey), isWord)
+    }
 
     /** [htmls] - страницы книги по порядку, имя и html; [tocs] - оглавления по порядку доверия. */
     private fun pages(htmls: List<Pair<String, String>>, tocs: List<List<TocPoint>>, title: String, author: String, lang: String, pics: Pics, isWord: (String) -> Boolean): BookDoc {
@@ -270,7 +288,7 @@ object BookParser {
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
-            val toks = tokenize(html)
+            checkStop(); val toks = tokenize(html)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds)
             w.run()
             // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
@@ -289,7 +307,7 @@ object BookParser {
 
     /** Оглавления книги по порядку доверия: nav.xhtml, потом toc.ncx. */
     private fun tocs(files: Map<String, ByteArray>, items: List<String>, dir: String, navs: Set<String>): List<List<TocPoint>> {
-        fun read(path: String) = files.entries.firstOrNull { Book.normalize(it.key) == path }?.let { junkRe.replace(Book.decode(it.value), "") }
+        fun read(path: String) = files.entries.firstOrNull { Book.normalize(it.key) == path }?.let { noJunk(Book.decode(it.value)) }
         val ncx = items.firstOrNull { "dtbncx" in it }?.let { Book.attr(it, "href") }?.let { Book.normalize(dir + urlDecode(it)) }
             ?: files.keys.firstOrNull { it.lowercase().endsWith(".ncx") }?.let(Book::normalize)
         return navs.mapNotNull { f -> read(f)?.let { EpubToc.nav(f, it) } } + listOfNotNull(ncx?.let { f -> read(f)?.let { EpubToc.ncx(f, it) } })
@@ -325,7 +343,7 @@ object BookParser {
         for ((i, a) in from.withIndex()) {
             val ps = paras.subList(a, from.getOrElse(i + 1) { paras.size }); val points = at.getValue(a)
             // Часть и ее первая глава на одном абзаце: в названии оба имени.
-            val names = points.map { it.title }.distinct().let { l -> l.filter { t -> l.none { it != t && t in it } } }.take(3)
+            val names = points.asSequence().map { it.title }.distinct().take(20).toList().let { l -> l.filter { t -> l.none { it != t && t in it } } }.take(3)
             val title = names.withIndex().joinToString(". ") { (k, t) -> if (k < names.size - 1) t.trimEnd('.') else t }
                 .ifEmpty { ps.firstOrNull { it.kind == ParaKind.TITLE }?.text ?: "" }
             if (title.isEmpty() && bare in 1..3000) out[out.size - 1] = out.last().let { it.copy(paras = it.paras + ps) }
@@ -347,7 +365,7 @@ object BookParser {
 
     /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги, tokens - весь файл, marks - его сноски без
      *  epub:type, tocIds - "файл#id" мест, где начинаются главы. */
-    private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: List<String>,
+    private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: Tokens,
                              private val marks: NoteMarks?, private val tocIds: Set<String>) {
         val paras = ArrayList<Para>(); val refs = ArrayList<ImageRef>()
         /** Заголовки h1-h3: номер абзаца и вложенность с нуля. */
@@ -407,7 +425,7 @@ object BookParser {
         private fun byBreak(i: Int): Boolean {
             fun br(step: Int): Boolean {
                 var j = i + step
-                while (j in tokens.indices) { val t = tokens[j]; if (if (t.startsWith("<")) nameOf(t) == "br" else t.isNotBlank()) return t.startsWith("<"); if (nameOf(t) in blockTags) return false; j += step }
+                while (j in tokens.indices && Math.abs(j - i) < 50) { val t = tokens[j]; if (if (t.startsWith("<")) nameOf(t) == "br" else t.isNotBlank()) return t.startsWith("<"); if (nameOf(t) in blockTags) return false; j += step }
                 return false
             }
             return br(-1) || br(1)
@@ -464,6 +482,7 @@ object BookParser {
         private fun walk() {
             var i = tokens.indexOfFirst { it.startsWith("<body") }; tokens.getOrNull(i)?.let { anchor(it, "body") }; var hidden = -1   // hidden - последний токен спрятанного элемента
             while (++i < tokens.size) {
+                if (i and 1023 == 0) checkStop()
                 val t = tokens[i]
                 if (blockEnd in 0 until i) endBlock()
                 if (noteId == null) marks?.blocks?.get(i)?.let { flush(); noteId = it.key; blockEnd = it.end }
@@ -542,9 +561,10 @@ object BookParser {
     // ---------- fb2 ----------
 
     /** Теги и текст между ними. Regex "<[^>]+>|[^<]+" на Android (ICU) разбирает 500 КБ за 14 с, цикл по indexOf - мгновенно. */
-    internal fun tokenize(s: String, from: Int = 0): List<String> {
-        val out = ArrayList<String>(); var i = from
+    internal fun tokenize(s: String, from: Int = 0): Tokens {
+        val out = Tokens(); var i = from
         while (i < s.length) {
+            if (out.size and 1023 == 0) checkStop()
             if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) s.length else e + 3; continue }
             val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0) s.length else it + 1 } else s.indexOf('<', i).let { if (it < 0) s.length else it }
             out += s.substring(i, j); i = j
@@ -763,6 +783,7 @@ object BookParser {
 
         fun run() {
             for ((i, t) in tokens.withIndex()) {
+                if (i and 1023 == 0) checkStop()
                 if (!t.startsWith("<")) { pb?.text(unent(t)); continue }
                 val name = nameOf(t) ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")

@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class BookOpenDeviceTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val dir = File(ins.targetContext.cacheDir, "formats").apply { deleteRecursively(); mkdirs() }
+    private val words = BookOpen.words(ins.targetContext)
     private fun asset(name: String) = ins.context.assets.open("books/$name").use { it.readBytes() }
 
     @Test fun everyFormatOpens() {
@@ -22,7 +23,7 @@ class BookOpenDeviceTest {
         val bad = ArrayList<String>()
         for (n in names) try {
             val f = File(dir, n).apply { writeBytes(asset(n)) }; val temps = File(dir, "tmp").apply { mkdirs() }
-            val t0 = System.nanoTime(); val b = BookOpen.open(f, n, temps); val ms = (System.nanoTime() - t0) / 1_000_000
+            val t0 = System.nanoTime(); val b = BookOpen.open(f, n, words, temps); val ms = (System.nanoTime() - t0) / 1_000_000
             val d = b.doc; val text = d.chapters.flatMap { it.paras }.filter { it.kind == ParaKind.TEXT }.map { it.text }
             assertEquals("главы", 2, d.chapters.size); assertTrue("глава ${d.chapters[1].title}", d.chapters[1].title in listOf("Глава вторая", "Глава 2"))
             assertEquals("Старый дом стоял на самом краю деревни, и окна его смотрели на реку. Каждое утро Марья выходила на крыльцо и ждала лодку.", text[0])
@@ -38,13 +39,30 @@ class BookOpenDeviceTest {
         assertEquals(emptyList<String>(), bad)
     }
 
+    /** Переносы склеивает словарь аппки, даже если до книги его никто не загрузил: разбор ждет. */
+    @Test fun hyphensWaitForDictionary() {
+        ru.kost.ruvoice.text.Normalizer.morph.let { Log.i(TAG, "словарь до разбора: ${it != null}") }
+        val f = File(dir, "a.fb2").apply { writeText("<FictionBook><body><section><p>Длинная по- весть о како- м-то доме.</p></section></body></FictionBook>") }
+        assertEquals("Длинная повесть о како- м-то доме.", BookOpen.open(f, "a.fb2", words).doc.chapters.single().paras.single().text)
+    }
+
+    /** Экран закрыли посреди разбора: поток свободен сразу, времянок нет. */
+    @Test fun cancelIsFast() {
+        val temps = File(dir, "cancel").apply { mkdirs() }; val f = File(dir, "big.fb2")
+        f.bufferedWriter().use { w -> w.write("<FictionBook><body>"); repeat(60) { w.write("<section><title><p>Глава $it</p></title>"); repeat(600) { w.write("<p>Старый дом стоял на самом краю деревни, и окна его смотрели на реку.</p>") }; w.write("</section>") }; w.write("</body></FictionBook>") }
+        val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val task = io.submit { BookOpen.open(f, "a.fb2", words, temps) }; Thread.sleep(100); task.cancel(true)
+        val t0 = System.nanoTime(); io.submit {}.get(); val ms = (System.nanoTime() - t0) / 1_000_000; io.shutdown()
+        Log.i(TAG, "отмена $ms мс"); assertTrue("отмена $ms мс", task.isCancelled && ms < 1000); assertEquals(0, temps.list()!!.size)
+    }
+
     /** Замер: книги из files/bench приложения (кладутся через run-as), без них пропуск. По книге на прогон: пик памяти у процесса один. */
     @Test fun bench() {
         val f = File(ins.targetContext.filesDir, "bench").listFiles()?.singleOrNull(); assumeTrue("нет files/bench", f != null)
         val rt = Runtime.getRuntime(); System.gc(); Thread.sleep(200)
         val before = rt.totalMemory() - rt.freeMemory(); var top = 0L; val on = AtomicBoolean(true)
         val watch = Thread { while (on.get()) { top = maxOf(top, rt.totalMemory() - rt.freeMemory()); Thread.sleep(5) } }.apply { start() }
-        val t0 = System.nanoTime(); val r = try { BookOpen.open(f!!) } catch (e: BookError) { on.set(false); Log.i(TAG, "bench ${f!!.name} $e, heap ${top shr 20}"); return }
+        val t0 = System.nanoTime(); val r = try { BookOpen.open(f!!, f.name, words) } catch (e: BookError) { on.set(false); Log.i(TAG, "bench ${f!!.name} $e, heap ${top shr 20}"); return }
         val ms = (System.nanoTime() - t0) / 1_000_000; on.set(false); watch.join()
         System.gc(); Thread.sleep(200); val after = rt.totalMemory() - rt.freeMemory()
         val c = File(dir, "bench.bin"); val t1 = System.nanoTime(); BookCache.write(r.doc, c); val w = (System.nanoTime() - t1) / 1_000_000

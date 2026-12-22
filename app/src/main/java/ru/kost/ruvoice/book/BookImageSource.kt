@@ -15,14 +15,14 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         private const val MAX = 64 shl 20      // картинка больше не показывается
         private const val PREFIX = 64 * 1024   // для size(): заголовка хватает почти всегда, иначе читаем целиком
 
-        /** Удаляет book*.fb2, оставшиеся в tmpDir после смерти процесса. Звать при старте плеера, пока ни один источник не открыт. */
+        /** Удаляет book*.fb2, оставшиеся в tmpDir от умерших процессов. Времянки своего процесса не трогает, поэтому звать можно всегда. */
         fun cleanupStale(tmpDir: File? = null) {
-            (tmpDir ?: File(System.getProperty("java.io.tmpdir") ?: return)).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(".fb2") }?.forEach { it.delete() }
+            (tmpDir ?: File(System.getProperty("java.io.tmpdir") ?: return)).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(".fb2") && !f.name.startsWith(BookZip.MINE) }?.forEach { it.delete() }
         }
     }
     // Счетчики для тестов: проходов по fb2 и разжатий fb2.zip.
     internal var indexPasses = 0; internal var unzips = 0; internal var sizeComputes = 0
-    /** Крючок тестов, может бросить OutOfMemoryError: "bytes" - чтение байтов, "index" - проход по fb2, "size" - расчет размера. */
+    /** Крючок тестов, может бросить OutOfMemoryError: "bytes" - чтение байтов, "open" - книга открывается, "index" - проход по fb2, "size" - расчет размера. */
     @Volatile internal var fault: ((String) -> Unit)? = null
     private var closed = false
 
@@ -59,7 +59,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
             closed || ref.key.isEmpty() -> null
             ref.key.startsWith("data:") -> BookParser.dataBytes(ref.key, limit)
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
-            else -> { place(); other?.image(ref.key) ?: zip?.let { z -> z.find(ref.key)?.let { z.head(it, minOf(limit, MAX)) } } }
+            else -> { place(); other?.image(ref.key, limit) ?: zip?.let { z -> z.find(ref.key)?.let { z.head(it, minOf(limit, MAX)) } } }
         }
     } catch (e: Exception) { null }
 
@@ -81,11 +81,20 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         other?.close(); zip?.close(); raf?.close(); place?.close(); other = null; zip = null; raf = null; place = null; index = null
     }
 
-    /** Файл, в котором книгу не узнать, читается как просто архив. */
-    private fun place(): BookPlace = place ?: (try { BookOpen.place(file, file.name, tmpDir) } catch (e: Exception) { BookPlace(BookFormat.EPUB, file, file.name) }).also { p ->
-        place = p; if (p.temps.isNotEmpty()) unzips++
-        zip = if (p.format == BookFormat.EPUB) BookZip(p.file) else p.zip
-        other = BookOpen.converter(p)
+    /** Файл, в котором книгу не узнать, читается как просто архив. Нет места или потока - сбой временный, как нехватка памяти: снова
+     *  попробуем в следующей верстке. Поля заполняются, только когда открылось все. */
+    private fun place(): BookPlace = place ?: oncePerEpoch("book") {
+        val p = try { BookOpen.place(file, file.name, tmpDir) }
+            catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw OutOfMemoryError("прервано") }
+            catch (e: BookError) { if (e.reason == BookError.Reason.NO_SPACE) throw OutOfMemoryError("$e"); BookPlace(BookFormat.EPUB, file, file.name) }
+            catch (e: Exception) { BookPlace(BookFormat.EPUB, file, file.name) }
+        var z: BookZip? = null
+        try {
+            z = if (p.format == BookFormat.EPUB) BookZip(p.file) else p.zip
+            fault?.invoke("open"); other = BookOpen.converter(p)
+        } catch (e: Throwable) { z?.close(); p.close(); throw e }
+        zip = z; place = p; if (p.temps.isNotEmpty()) unzips++
+        p
     }
 
     private fun fb2Bytes(id: String, limit: Int): ByteArray? {

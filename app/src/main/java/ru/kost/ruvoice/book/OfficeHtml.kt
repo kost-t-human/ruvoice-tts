@@ -92,7 +92,7 @@ internal class HtmlWriter(private val budget: Budget) {
     // ---------- абзац ----------
 
     /** Абзац внутри открытого абзаца - это надпись: ее текст встанет после. */
-    fun startPara() { if (f.open) push(Kind.BOX); f.open = true }
+    fun startPara() { checkStop(); if (f.open) push(Kind.BOX); f.open = true }
 
     /** Мягкий перенос и невидимые знаки выбрасываются, неразрывный дефис становится обычным. */
     fun text(s: String, style: Int = 0) {
@@ -316,13 +316,13 @@ internal class ListCounter {
 
 /** Обход xml без DTD и внешних сущностей. [open] вернул false - элемент пропускается со всем содержимым, [close] не зовется. */
 internal abstract class XmlWalker : DefaultHandler2() {
-    private var skip = 0; private var depth = 0
+    private var skip = 0; private var depth = 0; private var seen = 0
     abstract fun open(uri: String, name: String, a: Attributes): Boolean
     open fun close(uri: String, name: String) {}
     open fun text(s: String) {}
 
     final override fun startElement(uri: String, localName: String, qName: String?, a: Attributes) {
-        if (++depth > 2000) throw OfficeLimit()
+        if (++depth > 2000) throw OfficeLimit(); if (++seen and 1023 == 0) checkStop()
         if (skip > 0) skip++ else if (!open(uri, localName, a)) skip = 1
     }
     final override fun endElement(uri: String, localName: String, qName: String?) { depth--; if (skip > 0) skip-- else close(uri, localName) }
@@ -427,9 +427,9 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
     private fun decode(s: String) = runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
 
     /** Картинка целиком или null, если Android такую не покажет (wmf, emf, tiff). */
-    fun image(key: String): ByteArray? {
+    fun image(key: String, limit: Int): ByteArray? {
         val s = open(key) ?: return null
-        return s.use { i -> readImage(i) }
+        return s.use { i -> readImage(i, limit) }
     }
 
     override fun close() { zip?.close() }
@@ -460,13 +460,13 @@ internal class ImageBytes : java.io.ByteArrayOutputStream() {
     private fun room(n: Int) { if (n > OfficeZip.MAX_IMAGE - count) throw OfficeLimit() }
 }
 
-/** Читает картинку, если по первым байтам это тип, который умеет BitmapFactory. */
-internal fun readImage(i: InputStream): ByteArray? {
+/** Читает картинку, не больше [limit] байт, если по первым байтам это тип, который умеет BitmapFactory. */
+internal fun readImage(i: InputStream, limit: Int = Int.MAX_VALUE): ByteArray? {
     val head = ByteArray(12); var n = 0
     while (n < head.size) { val k = i.read(head, n, head.size - n); if (k < 0) break; n += k }
     if (n < head.size || !isImage(head, 0)) return null
     val out = ImageBytes(); out.write(head, 0, n); val buf = ByteArray(1 shl 16)
-    try { while (true) { val k = i.read(buf); if (k < 0) break; out.write(buf, 0, k) } } catch (e: OfficeLimit) { return null }
+    try { while (out.size() < limit) { val k = i.read(buf, 0, minOf(buf.size, limit - out.size())); if (k < 0) break; out.write(buf, 0, k) } } catch (e: OfficeLimit) { return null }
     return out.toByteArray()
 }
 
