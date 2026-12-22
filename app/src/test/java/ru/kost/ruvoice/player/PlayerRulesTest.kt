@@ -77,7 +77,9 @@ class PlayerRulesTest {
         sorted("1.txt", "2.txt", "10.txt"); sorted("Глава 2.fb2", "глава 3.fb2", "Глава 10.fb2")
         sorted("Том 1 часть 2.fb2.zip", "Том 1 часть 10.epub", "Том 2 часть 1.fb2"); sorted("Книга.txt", "Книга 2.txt", "Книга 02 вторая.txt")
         sorted("Ёлка 1", "Елка 2", "Жук"); sorted("7", "99999999999999999999", "100000000000000000000")
-        assertEquals(listOf("Глава 2", "Том 1. Мост", "Т. 5", ".txt"), listOf("Глава 2.fb2.zip", "Том 1. Мост.txt", "Т. 5", ".txt").map(PlayerRules::stem))
+        sorted("Book.Part2.txt", "Book.Part10.txt"); sorted("Book.Part2.fb2.zip", "Book.Part10.fb2.zip"); sorted("Book.Part2", "Book.Part10")
+        assertEquals(listOf("Глава 2", "Том 1. Мост", "Т. 5", ".txt", "Harry.Potter", "Harry.Potter"),
+            listOf("Глава 2.fb2.zip", "Том 1. Мост.txt", "Т. 5", ".txt", "Harry.Potter.txt", "Harry.Potter.FB2.ZIP").map(PlayerRules::stem))
     }
 
     private fun book(uri: String, position: Int = 0, queue: String = "", order: Int = 0, content: String = uri) =

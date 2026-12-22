@@ -84,20 +84,21 @@ object PlayerRules {
     /** Файл пачки: [name] - как его показывает телефон. */
     data class Picked(val uri: String, val name: String, val content: String)
 
-    private val EXT = Regex("(?:\\.[A-Za-z]\\w{0,7}){1,2}$")
+    private val EXT = Regex("(?:\\.[a-z]\\w{0,7}(?=\\.(?:zip|gz)$))?\\.[a-z]\\w{0,7}$", RegexOption.IGNORE_CASE)
     private val PIECE = Regex("\\d+|\\D+")
     /** Имя файла без ".txt" и ".fb2.zip". */
     fun stem(name: String): String = name.replace(EXT, "").ifBlank { name }
 
     /** Имена файлов по порядку глав: числа по величине, регистр и "ё" не важны. */
     val naturalOrder: Comparator<String> = Comparator { a, b ->
-        fun pieces(s: String) = PIECE.findAll(stem(s).lowercase().replace('ё', 'е')).map { it.value }.toList()
+        fun pieces(s: String) = PIECE.findAll(s.lowercase().replace('ё', 'е')).map { it.value }.toList()
         fun part(x: String, y: String): Int = if (!x[0].isDigit() || !y[0].isDigit()) x.compareTo(y) else {
             val m = x.trimStart('0'); val n = y.trimStart('0')   // не toInt: в имени бывает и штрихкод
             if (m.length != n.length) m.length - n.length else m.compareTo(n)
         }
-        val p = pieces(a); val q = pieces(b)
-        p.zip(q, ::part).firstOrNull { it != 0 } ?: (p.size - q.size).takeIf { it != 0 } ?: a.compareTo(b)
+        fun names(x: String, y: String): Int { val p = pieces(x); val q = pieces(y); return p.zip(q, ::part).firstOrNull { it != 0 } ?: (p.size - q.size) }
+        // без расширений поровну - по полным именам: у "Книга.Part2" расширением сочтено "Part2"
+        names(stem(a), stem(b)).takeIf { it != 0 } ?: names(a, b).takeIf { it != 0 } ?: a.compareTo(b)
     }
 
     /** Список книг, когда выбрали файлы [files] (уже по порядку): одна пачка, первый файл сверху. Книга, которая в списке
