@@ -1135,7 +1135,7 @@ object UkNumbers {
         m.groupValues[1] + " " + ordinal(m.groupValues[2].toLong(), case, g)
     }
     private val CHAPTER_FORMS: Map<String, Pair<Gender, Case>> = buildMap {
-        fun add(g: Gender, vararg forms: String) = forms.forEachIndexed { i, f -> putIfAbsent(f, g to Case.values()[i]) }
+        fun add(g: Gender, vararg forms: String) = forms.forEachIndexed { i, f -> getOrPut(f) { g to Case.values()[i] } }
         add(Gender.F, "глава", "глави", "главі", "главу", "главою", "главі")
         add(Gender.F, "частина", "частини", "частині", "частину", "частиною", "частині")
         add(Gender.F, "книга", "книги", "книзі", "книгу", "книгою", "книзі")
