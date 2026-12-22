@@ -182,12 +182,12 @@ class PageView(ctx: Context) : View(ctx) {
     /** Часть абзаца на странице: [a, b) в смещениях layout. */
     private fun ChapterLayout.lineRange(s: Seg) = layouts[s.para].getLineStart(s.l0) to layouts[s.para].getLineEnd(s.l1 - 1)
 
-    /** Покрытие диапазона [r] частью абзаца на странице: [a, b) в смещениях layout. IMAGE (в модели пустой, в layout
-     *  "Иллюстрация") покрыт целиком, если в [r] его para.start. */
+    /** Покрытие диапазона [r] частью абзаца на странице: [a, b) в смещениях layout. IMAGE и SCENE (в модели пустые, в layout
+     *  "Иллюстрация" и "* * *") покрыт целиком, если в [r] его para.start. */
     private fun ChapterLayout.cover(s: Seg, r: IntRange): Pair<Int, Int>? {
         val (la, lb) = lineRange(s)
         val p = paras[s.para]
-        if (p.kind == ParaKind.IMAGE) return if (p.start in r) la to lb else null
+        if (p.kind.stub) return if (p.start in r) la to lb else null
         val a = max(r.first - p.start, la); val b = min(r.last + 1 - p.start, lb)
         return if (a < b) a to b else null
     }
@@ -232,6 +232,8 @@ class PageView(ctx: Context) : View(ctx) {
         val l = c.layouts[s.para]
         val (a, b) = c.lineRange(s)
         val para = c.paras[s.para]
+        if (para.kind == ParaKind.SCENE) return emptyList()  // "* * *" чтец прочел бы как "звездочка звездочка"
+        if (c.ref(s.para)?.decorative == true) return emptyList()   // украшение и на странице молчит
         val alt = c.ref(s.para)?.spokenAlt().orEmpty()
         val text = if (para.kind == ParaKind.IMAGE) (if (alt.isEmpty()) context.getString(R.string.book_illustration) else context.getString(R.string.reader_image_alt, alt))
             else l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ

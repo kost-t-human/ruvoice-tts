@@ -62,6 +62,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         fault?.invoke("bytes")
         when {
             closed || ref.key.isEmpty() -> null
+            ref.key.startsWith("data:") -> ref.key.substringAfter(";base64,", "").toByteArray().let { BookParser.base64(it, 0, it.size) }
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             zipped -> epubBytes(ref.key, limit)
             else -> null
@@ -96,7 +97,7 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
     private fun names(): Map<String, ZipEntry> = zipNames ?: openZip().entries().asSequence().associateBy { Book.normalize(it.name.trimEnd('\u0000')) }.also { zipNames = it }
 
     private fun epubBytes(path: String, limit: Int): ByteArray? = names()[path]?.let { e ->
-        openZip().getInputStream(e).use { i -> if (limit == Int.MAX_VALUE) i.readBytes() else ByteArray(limit).let { b -> var n = 0; while (n < limit) { val k = i.read(b, n, limit - n); if (k < 0) break; n += k }; b.copyOf(n) } }
+        openZip().getInputStream(e).use { i -> if (limit == Int.MAX_VALUE) i.readBytes() else i.head(limit) }
     }
 
     private fun fb2Bytes(id: String, limit: Int): ByteArray? {

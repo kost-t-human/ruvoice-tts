@@ -26,7 +26,8 @@ object Book {
         val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.ISO_8859_1)
         val enc = encRe.find(head)?.groupValues?.get(1)
         val s = try { if (enc != null) String(bytes, charset(enc)) else Dicts.decode(bytes) } catch (e: Exception) { Dicts.decode(bytes) }
-        return s.replace('\u0000', '\n').replace(controlRe, "")
+        // почти всегда чисто: проверка символов впятеро дешевле регулярки по всей книге
+        return if (s.none { it < ' ' && it != '\n' && it != '\r' && it != '\t' || it >= '\uFFFE' }) s else s.replace('\u0000', '\n').replace(controlRe, "")
     }
 
     /** epub — главы по spine из .opf: в архиве файлы часто лежат не по порядку чтения, и книга собиралась вперемешку
@@ -43,13 +44,14 @@ object Book {
         }
     }
 
-    /** Файлы архива с расширением xhtml/html/htm/fb2/opf в порядке архива. */
-    internal fun zipEntries(bytes: ByteArray): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
+    /** Файлы архива с расширением xhtml/html/htm/fb2/opf/ncx в порядке архива. [other] - имя и поток остальных. */
+    internal fun zipEntries(bytes: ByteArray, other: (String, java.io.InputStream) -> Unit = { _, _ -> }): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
         val files = LinkedHashMap<String, ByteArray>()
         generateSequence { zip.nextEntry }.forEach { e ->
             val name = e.name.trimEnd('\u0000')   // старые упаковщики пишут NUL в конце имени
             val ext = name.lowercase().substringAfterLast('.')
-            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf")) files[name] = zip.readBytes()
+            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf", "ncx")) files[name] = zip.readBytes()
+            else if (!e.isDirectory) other(name, zip)
         }
         files
     }
@@ -73,7 +75,13 @@ object Book {
         return order.takeIf { it.isNotEmpty() }
     }
 
-    internal fun attr(tag: String, name: String) = Regex("\\s$name\\s*=\\s*[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1)
+    private val attrRes = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    /** Значение до своей кавычки: в "Don't" апостроф его не обрывает. */
+    internal fun attr(tag: String, name: String): String? {
+        if (name !in tag) return null
+        val m = (attrRes[name] ?: Regex("\\s$name\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')").also { attrRes[name] = it }).find(tag) ?: return null
+        return (m.groups[1] ?: m.groups[2])!!.value
+    }
     /** «OEBPS/text/../ch1.xhtml» → «OEBPS/ch1.xhtml». */
     internal fun normalize(path: String): String {
         val out = ArrayList<String>()

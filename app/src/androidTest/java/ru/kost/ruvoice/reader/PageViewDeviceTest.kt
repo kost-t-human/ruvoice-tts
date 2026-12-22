@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
 import android.text.TextPaint
@@ -234,6 +235,21 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Смена сцены: на странице "* * *", для чтеца узла нет, касание дает ее место, соседние абзацы не сдвинуты. */
+    @Test fun sceneBreakShownAndSilent() {
+        val doc = book(ParaKind.TEXT to "Текст до.", ParaKind.SCENE to "", ParaKind.TEXT to "Текст после.")
+        val ps = doc.chapters[0].paras
+        withView(doc) { pv, _ ->
+            val cl = main { pv.chapterLayout }!!
+            assertEquals("* * *", cl.layouts[1].text.toString())
+            assertEquals(ps[1].start to 0, cl.modelOffset(1, 3) to cl.layoutOffset(1, ps[2].start))
+            assertEquals(listOf("Текст до.", "Текст после."), (0 until node(pv, AccessibilityNodeProvider.HOST_VIEW_ID).childCount).map { node(pv, it).text.toString() })
+            val before = bounds(pv, 0); val after = bounds(pv, 1)
+            assertEquals(ps[1].start, main { pv.offsetAt(before.exactCenterX(), (before.bottom + after.top) / 2f) })
+            assertEquals(ps[2].start, main { pv.offsetAt(pv.textLeft + 1f, after.top + 2f) })
+        }
+    }
+
     private val saga = List(3) { List(30) { long }.joinToString(" ") }
 
     private fun draw(pv: PageView): android.graphics.Bitmap = main {
@@ -392,6 +408,27 @@ class PageViewDeviceTest {
             prefs.dimImagesAtNight = false
             assertTrue(android.graphics.Color.red(center()) > 245)
         }
+    }
+
+    /** Книга из файла: картинка внутри фразы встает за целым абзацем, украшение видно без узла TalkBack, SVG - строка с подписью. */
+    @Test fun imageInsideParagraph() {
+        val enc = java.util.Base64.getEncoder()
+        fun png(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(RED) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+        val f = File.createTempFile("inpara", ".fb2", ctx.cacheDir)
+        try {
+            f.writeText("""<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description/><body><section><p>Герб <image l:href="#a" alt="Лев"/>рода и <image l:href="#s"/>девиз.</p><p><image l:href="#v" alt="Схема дома"/></p><p>Конец.</p></section></body>
+                <binary id="a">${enc.encodeToString(png(300, 200))}</binary><binary id="s">${enc.encodeToString(png(40, 40))}</binary><binary id="v">${enc.encodeToString("<svg/>".toByteArray())}</binary></FictionBook>""")
+            val doc = ru.kost.ruvoice.book.BookParser.parse(f.readBytes(), f.name)
+            BookImageSource(f).use { src -> withView(doc, images = src) { pv, _ ->
+                val cl = main { pv.chapterLayout }!!
+                assertEquals(listOf("Герб рода и девиз.", "Иллюстрация: Лев", "Иллюстрация", "Иллюстрация: Схема дома", "Конец.").map { it.replace("Иллюстрация", ctx.getString(R.string.book_illustration)) }, cl.layouts.map { it.text.toString() })
+                assertEquals(listOf(false, true, true, false, false), cl.paras.indices.map { cl.image(it) != null })
+                assertEquals(40 to 40, cl.image(2)!!.let { it.w to it.h })
+                assertTrue("картинка не под текстом", bounds(pv, 1).top >= bounds(pv, 0).bottom)
+                val texts = (0 until 4).map { node(pv, it).text.toString() }
+                assertEquals(listOf("Герб рода и девиз.", ctx.getString(R.string.reader_image_alt, "Лев"), ctx.getString(R.string.reader_image_alt, "Схема дома"), "Конец."), texts)
+            } }
+        } finally { f.delete() }
     }
 
     @Test fun imageNodeHasAlt() {
