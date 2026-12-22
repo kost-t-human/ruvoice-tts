@@ -769,6 +769,7 @@
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_failed">图书未能打开。%s</string>
     <string name="reader_no_file">分享的内容中没有图书文件</string>
+    <string name="reader_no_text">此文本中没有可朗读的文字</string>
     <string name="reader_zoom_in">放大</string>
     <string name="reader_zoom_out">缩小</string>
     <string name="reader_image_failed">无法显示此插图</string>

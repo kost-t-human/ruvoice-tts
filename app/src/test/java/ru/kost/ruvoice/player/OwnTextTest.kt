@@ -15,7 +15,7 @@ class OwnTextTest {
     }
 
     @Test fun linkAloneIsNotText() {
-        for (s in listOf(url, " $url\n", "\"$url\"", "WWW.site.ru", "$url\n$url")) assertNull(s, OwnText.prepare(s))
+        for (s in listOf(url, " $url\n", "\"$url\"", "WWW.site.ru", "$url\n$url", "***\n$url", "\"...\"\n$url")) assertNull(s, OwnText.prepare(s))
     }
 
     @Test fun trailingLinkIsCutWithBrowserQuotes() {
