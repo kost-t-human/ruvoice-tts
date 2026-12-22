@@ -233,6 +233,7 @@ class RecordDialogTest : BookScreen() {
         reader { Thread.sleep(1500); assertNull(bar())
             record(); set(running(1)); set(RecordState.Done(started[0].copy(split = RecordSplit.CHAPTERS), 5))
             waitFor("новая запись") { bar() == "Смотритель\n" + ctx.resources.getQuantityString(R.plurals.rec_done_files, 5, 5) }
+            set(running(1)); set(RecordState.Done(started[1], 1, skipped = 2)); waitFor("пропущенное") { bar() == done + "\n" + str(R.string.rec_skipped, 2) }
         }
     }
 

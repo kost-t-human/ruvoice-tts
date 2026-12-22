@@ -72,6 +72,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     private val onSegment: () -> Unit = {}, private val onJob: () -> Unit = {}) {
         @Volatile private var alive = true
         @Volatile private var job: SynthJob? = null
+        /** Сколько предложений пропущено после второго сбоя. */
+        @Volatile var skipped = 0; private set
         /** Очередь закрывает хозяин, и раньше: [run] может ждать в ней места. */
         fun cancel() { alive = false; job?.cancel() }
 
@@ -105,9 +107,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                                 continue
                             }
                             SileroTtsService.note("плеер: пропущено место $s")
+                            val end = if (known) sentenceEnd(s) - p.start else p.text.length
+                            skipped += startsOf(i).count { it >= s && it < p.start + end }
                             if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true))) return
                             if (++row == FAILS_MAX) { giveUp(IllegalStateException("не прочитано подряд: $row"), p.start, aloud = true); return }
-                            off = if (known) sentenceEnd(s) - p.start else p.text.length
+                            off = end
                             if (off < p.text.length) continue
                         }
                     }

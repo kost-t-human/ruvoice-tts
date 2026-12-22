@@ -908,6 +908,7 @@
     <plurals name="rec_done_files">
         <item quantity="other">已录制 %d 个文件</item>
     </plurals>
+    <string name="rec_skipped">未朗读的句子：%1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
     <string name="ps_tab_voice">朗读</string>

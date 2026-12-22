@@ -928,6 +928,7 @@
         <item quantity="many">Записано %d файлов</item>
         <item quantity="other">Записано %d файла</item>
     </plurals>
+    <string name="rec_skipped">Не прочитано предложений: %1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
     <string name="ps_tab_voice">Чтение вслух</string>

@@ -911,6 +911,7 @@
         <item quantity="one">%d file recorded</item>
         <item quantity="other">%d files recorded</item>
     </plurals>
+    <string name="rec_skipped">Sentences not read: %1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Settings</string>
     <string name="ps_tab_voice">Reading aloud</string>
