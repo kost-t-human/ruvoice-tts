@@ -25,6 +25,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Шторка: плеер узнает ее по uid -->
+        <package android:name="com.android.systemui" />
     </queries>
     <application
         android:name=".App"
@@ -80,7 +82,10 @@
         <service android:name=".player.PlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback"
             android:label="@string/player_channel">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- По этому действию шторка (Android 11+) узнает, что книгу можно продолжить и без плеера -->
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
         <!-- Кнопка гарнитуры, когда сервиса плеера нет -->

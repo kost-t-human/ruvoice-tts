@@ -22,6 +22,7 @@ class ContinueDeviceTest : BookScreen() {
     private inline fun <reified A> top(): A? = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<A>().firstOrNull() }
 
     @After fun close() {
+        ReaderActivity.calmForTest = null
         main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } }
         ins.waitForIdleSync()
     }
@@ -38,7 +39,7 @@ class ContinueDeviceTest : BookScreen() {
 
     private fun closed(name: String, title: String): Uri {
         PlayerService.open(ctx, file(name, fb2(title, listOf(paras(12), paras(12, seed = 3)))), null, false)
-        waitFor("открыта $title") { now.uri != null && PlayerService.doc?.title == title }
+        waitFor("открыта $title") { states.lastOrNull()?.uri != null && PlayerService.doc?.title == title }
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         return Uri.parse(store.all().first { it.title == title }.uri)
     }
@@ -66,6 +67,33 @@ class ContinueDeviceTest : BookScreen() {
         assertTrue(states.none { it.playing && it.uri != null })
         assertEquals("запись цела", 1, store.all().size)
     }
+
+    /** Поворот, пока ждем экранного чтеца: просьба не пропадает. */
+    @Test fun rotationKeepsRequest() {
+        val a = closed("a.fb2", "Старый мост")
+        ReaderActivity.calmForTest = 2500; states.clear(); press()
+        waitFor("экран") { top<ReaderActivity>() != null }
+        val old = top<ReaderActivity>()!!; main { old.recreate() }
+        waitFor("новое окно") { top<ReaderActivity>().let { it != null && it !== old } }
+        assertTrue("поворот опоздал", states.none { it.playing })
+        waitFor("читает", 90_000) { states.any { it.playing && it.wordEnd > it.offset } }
+        assertEquals(a.toString(), now.uri)
+    }
+
+    /** Список был пуст, но пока ждали, открыли книгу: ее экран не закрывается и сам не читает. */
+    @Test fun newerRequestWins() {
+        ctx.startActivity(view(file("a.fb2", fb2("Старый мост", listOf(paras(3))))))
+        waitFor("первая") { top<ReaderActivity>()?.pv?.page != null && now.uri != null }
+        store.remove(now.uri!!)
+        ReaderActivity.calmForTest = 1500
+        ctx.startActivity(Intent("ru.kost.ruvoice.CONTINUE").setClassName(ctx, "ru.kost.ruvoice.reader.ReaderActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(500)
+        ctx.startActivity(view(file("b.fb2", fb2("Туман", listOf(paras(3))))))
+        waitFor("вторая") { PlayerService.doc?.title == "Туман" }
+        Thread.sleep(2500)
+        assertNotNull("экран закрылся", top<ReaderActivity>()); assertFalse(now.playing)
+    }
+    private fun view(uri: Uri) = Intent(ctx, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     @Test fun emptyListInvites() {
         press()

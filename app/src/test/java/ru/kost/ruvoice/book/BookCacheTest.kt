@@ -96,6 +96,15 @@ class BookCacheTest {
         assertEquals(setOf(other), dir.listFiles()!!.toSet())
     }
 
+    /** Картинка карточки у каждой книги своя: новый кэш ее не вытесняет, с книгой она уходит. */
+    @Test fun artLivesWithBook() {
+        val dir = tmp.newFolder(); val a = BookCache.art(dir, "u"); val other = BookCache.art(dir, "v")
+        for (f in listOf(a, other)) f.writeText("jpeg")
+        BookCache.put(BookCache.file(dir, "u", "aa"), doc()); assertEquals(true, a.exists())
+        BookCache.delete(dir, "u")
+        assertEquals(setOf(other), dir.listFiles()!!.toSet())
+    }
+
     @Test fun imagesSurviveCache() {
         val f = tmp.newFile(); val d = doc().copy(images = mapOf(9 to ImageRef("#i1", "Рис", decorative = true), 20 to ImageRef("OEBPS/a.png", "Он сказал: \"да\"\nи ушел \uD83D\uDE00")))
         BookCache.write(d, f)

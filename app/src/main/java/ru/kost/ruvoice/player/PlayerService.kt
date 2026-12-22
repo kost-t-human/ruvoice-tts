@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -34,6 +35,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -42,8 +44,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
@@ -68,6 +70,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -106,13 +109,14 @@ data class Killed(val at: Long, val reason: Int)
 fun interface Watcher { fun onState(s: LiveState) }
 
 /** Воспроизведение книги: медиасессия, фокус, уведомление, место в книге, таймер сна. Чтением занят [SpeechLoop], media3 видит
- * [BookPlayer]. Все поля - главный поток, файлы - [io]. */
+ * [BookPlayer]. MediaLibraryService ради карточки в шторке, когда плеера нет: каталог из одной книги media3 отдает сама.
+ * Все поля - главный поток, файлы - [io]. */
 @OptIn(UnstableApi::class)
-class PlayerService : MediaSessionService() {
+class PlayerService : MediaLibraryService() {
     internal lateinit var prefs: PlayerPrefs; private set
     private val main = Handler(Looper.getMainLooper())
     private lateinit var player: BookPlayer
-    private lateinit var session: MediaSession
+    private lateinit var session: MediaLibrarySession
 
     // --- книга ---
     private var book: LoadedBook? = null
@@ -229,7 +233,7 @@ class PlayerService : MediaSessionService() {
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.player_channel), NotificationManager.IMPORTANCE_LOW))
         setMediaNotificationProvider(Notifications())
         player = BookPlayer(main.looper, this)
-        val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
+        val b = MediaLibrarySession.Builder(this, BookControls(player, prefs), Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
         b.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, ReaderActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session = b.build()
         showButtons()
@@ -238,6 +242,7 @@ class PlayerService : MediaSessionService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
+        SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
     }
 
@@ -262,6 +267,8 @@ class PlayerService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); super.onTaskRemoved(rootIntent) }
 
     override fun onDestroy() {
+        SileroTtsService.onOtherReads = null
+        if (left && timerSet != 0) leftTimer = Triple(bookUri, timerSet, timerLeft)
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
         val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
@@ -359,6 +366,7 @@ class PlayerService : MediaSessionService() {
             moveTo(to)
             chosen = true; stoppedByTimer = false
         }
+        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && System.currentTimeMillis() - pausedAt < LEFT_TIMER_MS) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
@@ -513,7 +521,7 @@ class PlayerService : MediaSessionService() {
         playWhenLoaded = false; reopening = null
         if (playing || focusPaused) halt()
         loop?.stop()
-        stopped = true; ended = false
+        stopped = true; ended = false; left = false
         hold(false)
         changed()
         stopSelf()   // пока подключен экран книги, сервис живет дальше
@@ -655,10 +663,10 @@ class PlayerService : MediaSessionService() {
 
     private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
 
-    private fun setTimer(minutes: Int) {
+    private fun setTimer(minutes: Int, leftMs: Long = minutes * 60_000L) {
         timerSet = minutes
-        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = minutes * 60_000L
-        if (minutes > 0) timer.start(minutes) else timer.cancel()
+        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = leftMs
+        if (minutes > 0) timer.start(minutes, leftMs) else timer.cancel()
         showButtons()
         updateMotion()
     }
@@ -860,14 +868,37 @@ class PlayerService : MediaSessionService() {
         }
     }
 
-    private inner class Commands : MediaSession.Callback {
-        /** Команды плеера - только своему приложению и системному интерфейсу; играть, паузу и две кнопки ([showButtons])
-         * может любой контроллер: часы, машина. */
+    /** uid системного интерфейса без номера пользователя: у второго пользователя телефона тот же остаток. null - не найден. */
+    private val systemUi: Int? by lazy { try { packageManager.getApplicationInfo(SYSTEM_UI, 0).uid % PER_USER } catch (e: PackageManager.NameNotFoundException) { null } }
+    private fun isShade(uid: Int) = uid >= 0 && uid % PER_USER == systemUi
+
+    /** Есть ли назвавшийся шторкой с чужим uid. */
+    @VisibleForTesting internal fun impostor(all: List<MediaSession.ControllerInfo>) = all.any { it.packageName == SYSTEM_UI && !isShade(it.uid) }
+
+    private inner class Commands : MediaLibrarySession.Callback {
+        /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу; играть, паузу и две
+         * кнопки ([showButtons]) может любой контроллер: часы, машина. Имя пакета и isTrusted не проверка: имя и pid контроллер
+         * media3 присылает о себе сам, от системы только uid. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val mine = controller.uid == Process.myUid() || controller.packageName == SYSTEM_UI
+            val mine = controller.uid == Process.myUid() || isShade(controller.uid)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .setAvailableSessionCommands((if (mine) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
+        }
+
+        /** Книга для карточки в шторке, когда плеер не поднят (после перезагрузки). Только запись из списка: саму книгу откроет
+         * play, см. [playLater]. Список пуст - отказ, карточки не будет. Отказ и пока подключен кто-то, назвавшийся шторкой: ему
+         * media3 1.5.1 дает каталог, не спрашивая [onConnect] (MediaSessionImpl.onConnectOnHandler), а кто спросил, не говорит. */
+        override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (impostor(session.connectedControllers)) return Futures.immediateFailedFuture(SecurityException())
+            val app = applicationContext
+            return Futures.submit(Callable {
+                val e = store(app).last() ?: throw NoSuchElementException()
+                val about = MediaMetadata.Builder().setTitle(e.title).setArtist(e.author.ifBlank { app.getString(R.string.books_app) })
+                    .setArtworkData(runCatching { BookFiles.art(app, Uri.parse(e.uri)).readBytes() }.getOrNull(), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).setIsBrowsable(false).setIsPlayable(true).build()
+                MediaSession.MediaItemsWithStartPosition(listOf(MediaItem.Builder().setMediaId(e.uri).setMediaMetadata(about).build()), 0, 0)
+            }, io)
         }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
@@ -896,6 +927,7 @@ class PlayerService : MediaSessionService() {
             if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
             if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
                 controllerInfo.packageName == packageName) return false
+            if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
@@ -961,11 +993,15 @@ class PlayerService : MediaSessionService() {
         val key = ref?.key ?: ""
         if (key == artKey) return
         artKey = key
+        val file = BookFiles.art(this, b.uri)
         io.execute {
             val jpeg = try {
                 val pic = ref?.let { b.images?.decode(it, ART_PX, ART_PX) } ?: b.doc.cover?.let { BookImages.decode(it, ART_PX, ART_PX) }
                 pic?.let(::jpeg)
             } catch (e: OutOfMemoryError) { null }
+            val tmp = File("$file.tmp")
+            if (jpeg == null || !runCatching { tmp.writeBytes(jpeg); tmp.renameTo(file) }.getOrDefault(false)) file.delete()   // не вышло - карточка без картинки
+            tmp.delete()
             main.post { if (book === b && artKey == key) { art = jpeg; describe() } }
         }
     }
@@ -1014,10 +1050,14 @@ class PlayerService : MediaSessionService() {
     private fun hold(on: Boolean) {
         holdForeground = on
         main.removeCallbacks(release)
-        // звонок бывает длиннее: без сервиса возврат фокуса слушать некому
-        if (on && !focusPaused) main.postDelayed(release, testHoldMs ?: HOLD_MS)
+        if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    private val release = Runnable { holdForeground = false; onUpdateNotification(session, false) }
+    /** Срок без чтения вышел или чужая читалка читает подряд ([SileroTtsService.onOtherReads]): сервиса не остается, и сессии
+     * тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
+     * Открытый экран сервис держит, и дочитанная книга на нем по-прежнему начнется сначала. */
+    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
+    /** Ушли сами, а не по команде: таймер сна вернется с этой книгой ([leftTimer]). */
+    private var left = false
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
@@ -1094,6 +1134,8 @@ class PlayerService : MediaSessionService() {
         private const val ART_PX = 512
 
         private const val SYSTEM_UI = "com.android.systemui"
+        /** Столько uid у каждого пользователя телефона (UserHandle.PER_USER_RANGE). */
+        private const val PER_USER = 100_000
         private const val CHANNEL = "player"
         private const val NOTIFICATION_ID = 2
         private const val FAILED_ID = 3
@@ -1102,11 +1144,15 @@ class PlayerService : MediaSessionService() {
         private const val SLOW_MS = 2 * 60_000L
         private const val TICK_MS = 10_000L
         private const val HOLD_MS = 10 * 60_000L
+        /** Вечерний таймер не должен остановить книгу утром. */
+        private const val LEFT_TIMER_MS = 60 * 60_000L
         private const val LOAD_MS = 5 * 60_000L
         private const val IDLE_CHECK_MS = 2_000L
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
         private var self: PlayerService? = null
+        /** Таймер ушедшего сервиса ([left]): книга, на сколько заведен, остаток. До открытия книги, на диск не идет. */
+        private var leftTimer: Triple<Uri?, Int, Long>? = null
         /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
         @Volatile private var pending: Request? = null
         private val watchers = ArrayList<Watcher>()
@@ -1301,6 +1347,7 @@ class PlayerService : MediaSessionService() {
         @VisibleForTesting val listenerForTest: SpeechListener get() = self!!.ears!!
         @VisibleForTesting fun screenForTest(ctx: Context, on: Boolean) = self!!.system.onReceive(ctx, Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
         @VisibleForTesting fun buttonForTest(c: MediaSession.ControllerInfo, intent: Intent) = self!!.run { Commands().onMediaButtonEvent(session, c, intent) }
+        @VisibleForTesting fun connectForTest(c: MediaSession.ControllerInfo) = self!!.run { Commands().onConnect(session, c) }
         /** Встряхнуть телефон; false - датчик выключен. */
         @VisibleForTesting fun motionForTest(): Boolean {
             val m = self!!.motion ?: return false
@@ -1315,11 +1362,16 @@ class PlayerService : MediaSessionService() {
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (PlayerService.store(context).last() == null) return
+        if (overSpeech() || PlayerService.store(context).last() == null) return
         // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,
             KeyEvent(key.downTime, key.eventTime, key.action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, key.repeatCount))
         androidx.media3.session.MediaButtonReceiver().onReceive(context, i)
+    }
+
+    internal companion object {
+        fun overSpeech() = PlayerRules.buttonOverSpeech(SileroTtsService.otherSpokeAt, SystemClock.elapsedRealtime())
+            .also { if (it) SileroTtsService.note("плеер: кнопка пропущена, говорит другая программа") }
     }
 }

@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.IInterface
 import android.os.Parcel
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.SynthesisCallback
 import android.speech.tts.SynthesisRequest
 import android.speech.tts.TextToSpeech
@@ -25,6 +26,7 @@ import android.speech.tts.Voice
 import android.text.TextUtils
 import android.util.Log
 import ru.kost.ruvoice.audio.Pcm
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.text.*
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -485,6 +487,11 @@ class SileroTtsService : TextToSpeechService() {
             // голос и вызывающий — один раз на запрос, их же получит SynthJob.run: обход каталога паков на каждый жест чтеца
             val asked = Voices.asked(this, request.voiceName)
             val caller = ScreenReaders.caller(this, request.callerUid)
+            if (request.callerUid != android.os.Process.myUid() && (caller == null || !ScreenReaders.isScreenReader(prefs, caller))) {
+                otherFrom = PlayerRules.speechFrom(otherFrom, otherSpokeAt, SystemClock.elapsedRealtime())
+                otherSpokeAt = Long.MAX_VALUE
+                tellOtherReads()
+            }
             // читалка сменила голос на привязанный к профилю — профиль включается до чтения настроек в SynthJob.run.
             // «Прослушать» в самом приложении не в счёт: голос там меняют на вкладке «Голос» (VoiceFragment).
             // Пакеты обычных читалок с Android 11 нам не видны (caller null) — тогда читалка по uid, иначе все они
@@ -510,9 +517,16 @@ class SileroTtsService : TextToSpeechService() {
             Log.e(SileroModels.TAG, "onSynthesizeText", e)
             callback.error()
         } finally {
+            if (otherSpokeAt == Long.MAX_VALUE) { otherSpokeAt = SystemClock.elapsedRealtime(); tellOtherReads() }
             scheduleUnload()
             keepCpu(this, CPU_TAIL_MS) // до следующего куска читалки; не пришёл — замок снимется сам
         }
+    }
+
+    /** С какого времени чужая программа говорит без перерыва. Поток синтеза. */
+    private var otherFrom = 0L
+    private fun tellOtherReads() {
+        if (onOtherReads != null && PlayerRules.readsOn(otherFrom, SystemClock.elapsedRealtime())) handler.post { onOtherReads?.invoke() }
     }
 
     /** Звук запроса читалке через SynthesisCallback фреймворка. */
@@ -548,6 +562,12 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     companion object {
+        /** Когда договорила чужая программа, не экранный чтец (elapsedRealtime): MAX_VALUE - говорит сейчас, 0 - не говорила. */
+        @Volatile internal var otherSpokeAt = 0L
+        /** Чужая читалка читает подряд (PlayerRules.readsOn); зовется на главном потоке. Ставит плеер, пока жив: его класс
+         * с media3 поток синтеза не грузит. */
+        @Volatile internal var onOtherReads: (() -> Unit)? = null
+
         /** Одно и то же в журнал — не чаще раза в минуту: TalkBack шлёт запрос на каждый жест. */
         private var lastOnce = ""; private var lastOnceAt = 0L
         internal fun noteOnce(line: String) {

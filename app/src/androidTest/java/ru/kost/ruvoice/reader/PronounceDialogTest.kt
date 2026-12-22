@@ -184,7 +184,9 @@ class PronounceDialogTest : BookScreen() {
         waitFor("поле") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
         waitFor("окно закрыто") { main { a.hasWindowFocus() } }
         fix("замок", 0); field("крепость")
-        tapVowel(1); field(""); save()
+        tapVowel(1); field("")
+        tapVowel(1); vowel(1).check(matches(isChecked()))   // касание отмеченной гласной выбор не снимает
+        save()
         waitFor("чип") { store.all().single().edits.singleOrNull()?.replacement == "з+амок" }
     }
 

@@ -122,9 +122,11 @@ class ReaderActivity : AppCompatActivity() {
         /** Последняя просьба - та, что добавляется. */
         val waits get() = adding != 0 && adding == turn
         var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
+        /** Продолжить книгу по ярлыку; true - продолжать нечего. */
+        var goOn: (Boolean) -> Unit = {}
         /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
         var toPause = false
-        override fun onCleared() { added = { _, _ -> }; pages?.close(); link?.release() }
+        override fun onCleared() { added = { _, _ -> }; goOn = {}; pages?.close(); link?.release() }
     }
 
     @VisibleForTesting internal val kept: Kept by lazy { ViewModelProvider(this)[Kept::class.java] }
@@ -185,7 +187,7 @@ class ReaderActivity : AppCompatActivity() {
         pv = PageView(this)
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
         paint(); wire()
-        kept.ready = ::pagesReady; kept.added = ::added
+        kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         if (savedInstanceState == null) take(intent)
     }
@@ -227,16 +229,23 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    /** Ярлык "Продолжить книгу": какую, решает плеер - открытую, а без нее последнюю. Пока спрашивали список, могли уйти с экрана. */
+    /** Ярлык "Продолжить книгу": какую, решает плеер - открытую, а без нее последнюю. Поворот просьбу не теряет, более новая
+     * просьба ее отменяет. */
     private fun goOn() {
-        val turn = ++kept.turn
-        disk({ PlayerService.store(this).last() == null }) { none ->
-            if (none) toBooks() else pv.postDelayed({ if (kept.turn == turn && unwatch != null) { kept.toPause = true; read() } }, calmMs())
+        val k = kept; val turn = ++k.turn; val store = PlayerService.store(this); val wait = calmMs()
+        io.execute {
+            val none = store.last() == null
+            Handler(Looper.getMainLooper()).postDelayed({ if (k.turn == turn) k.goOn(none) }, wait)
         }
     }
 
+    private fun goOn(none: Boolean) {
+        if (isFinishing || unwatch == null) return   // с экрана уже ушли
+        if (none) toBooks() else { kept.toPause = true; read() }
+    }
+
     /** Чтец называет открывшийся экран: первая фраза не должна лечь на его голос. */
-    private fun calmMs() = if (getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
+    private fun calmMs() = calmForTest ?: if (getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
 
     private fun takeText(raw: CharSequence?, play: Boolean) {
         val text = OwnText.prepare(raw?.toString().orEmpty())
@@ -289,7 +298,10 @@ class ReaderActivity : AppCompatActivity() {
         if (now.uri == null && !now.playing && !PlayerService.stuck && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
-            else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding != 0) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
+            else disk({ PlayerService.store(this).last()?.uri }) {
+                if (kept.asked != null || kept.adding != 0 || now.uri != null || now.playing) return@disk   // пока спрашивали, попросили другое
+                if (it != null) open(Uri.parse(it)) else toBooks()
+            }
         }
         again = false
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
@@ -1035,6 +1047,7 @@ class ReaderActivity : AppCompatActivity() {
 
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
+        @VisibleForTesting @Volatile var calmForTest: Long? = null
         private const val PASTE = "ru.kost.ruvoice.PASTE"
         private const val PICKED = "ru.kost.ruvoice.PICKED"
         /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */

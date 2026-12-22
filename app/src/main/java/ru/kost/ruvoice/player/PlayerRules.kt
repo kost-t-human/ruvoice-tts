@@ -27,6 +27,16 @@ object PlayerRules {
     fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
         pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
 
+    /** Кнопка гарнитуры не включает книгу поверх чужой читалки: система отдает кнопку сессии того uid, чей звук начался
+     * последним, а речь движка идет от нашего. Между кусками читалки бывают паузы, отсюда 3 с. [spokeAt] - SileroTtsService.otherSpokeAt. */
+    fun buttonOverSpeech(spokeAt: Long, now: Long): Boolean = now - spokeAt < 3_000
+
+    /** С какого времени чужая программа говорит без перерыва: она заговорила в [now], до этого договорила в [spokeAt]. */
+    fun speechFrom(from: Long, spokeAt: Long, now: Long): Long = if (buttonOverSpeech(spokeAt, now)) from else now
+
+    /** Это читалка, а не навигатор или уведомление с одной фразой: говорит подряд с [from]. */
+    fun readsOn(from: Long, now: Long): Boolean = now - from > 15_000
+
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
     /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса. */
@@ -133,15 +143,16 @@ object PlayerRules {
     const val LOST = "content://lost/"
 
     /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
-     * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
+     * недавние места, закладки и правки обоих, одна и та же - здешняя. */
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
-        val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
+        // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
+        val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)
         val lost = (if (later) here else there).position
-        val got = place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+        val got = place.copy(bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
             // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })

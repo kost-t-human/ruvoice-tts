@@ -40,14 +40,14 @@ class BooksFileTest {
     @Test fun laterPlaceAndAllBookmarks() {
         val here = book("a", 1000, 100, "content://here").copy(title = "Свое имя", bookmarks = listOf(Place(9, 90, "мое"), Place(30, 300, "позже")),
             edits = listOf(ParaEdit(40, 1, 4, "мое"), ParaEdit(40, 8, 9, "и это")))
-        val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(9, 95, "их"), Place(20, 200, "их")), tempo = 2f, playing = true,
+        val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(9, 95, "мое"), Place(20, 200, "их")), tempo = 2f, playing = true,
             edits = listOf(ParaEdit(40, 1, 4, "их"), ParaEdit(41, 1, 4, "их")))
         val s = store(); s.put(here)
         assertEquals(1, s.merge(books(there)))
         val e = s.all().single()
         assertEquals("content://here", e.uri); assertEquals("Свое имя", e.title)
         assertEquals(700, e.position); assertEquals(2000, e.openedAt); assertEquals(2f, e.tempo); assertFalse(e.playing)
-        assertEquals("в порядке, как ставили; на одном месте - здешняя", listOf("мое", "их", "позже"), e.bookmarks.map { it.words })
+        assertEquals("в порядке, как ставили; на одном месте - здешняя", listOf(90L to "мое", 200L to "их", 300L to "позже"), e.bookmarks.map { it.at to it.words })
         assertEquals(listOf("мое", "и это", "их"), e.edits.map { it.replacement })
         assertEquals(0, s.merge(books(there)))
 
@@ -120,6 +120,16 @@ class BooksFileTest {
         val once = v.all().single()
         assertEquals((2..10).map { it * 1000 } + 700, once.places.map { it.offset })
         assertEquals(0, v.merge(ten)); assertEquals(once, v.all().single())
+    }
+
+    /** После смены разбора две закладки могут встать на одно смещение: загрузка не теряет ни их, ни новую. */
+    @Test fun marksOnOneOffsetSurvive() {
+        val pair = listOf(Place(9, 90, "Он встал"), Place(9, 95, "Она села"))
+        val s = store(); s.put(book("a", 1000).copy(bookmarks = emptyList()))
+        assertEquals(1, s.merge(books(book("a", 1000).copy(bookmarks = pair)))); assertEquals(pair, s.all().single().bookmarks)
+        val third = Place(40, 99, "Дождь")
+        assertEquals(1, s.merge(books(book("a", 1000).copy(bookmarks = listOf(third))))); assertEquals(pair + third, s.all().single().bookmarks)
+        assertEquals("повторная загрузка", 0, s.merge(books(book("a", 1000).copy(bookmarks = pair + third))))
     }
 
     /** Версия разбора, по которой записаны места, едет с записью; у файла без нее в записях - общая. Места по разным версиям
