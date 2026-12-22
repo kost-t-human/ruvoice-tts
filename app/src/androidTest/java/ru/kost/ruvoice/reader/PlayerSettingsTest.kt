@@ -90,14 +90,17 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_shake); assertTrue(p.motion); assertTrue(shown(R.string.ps_power))
         pick(R.string.ps_mode, 1); assertEquals(1, p.motionMode)
         flip(R.string.ps_vibrate); assertFalse(p.motionVibrate)
-        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack)
-        // с датчиком в строке есть и встряхивание, без него - только касание
+        // с датчиком в строке есть и встряхивание, без него - только касание; на сколько раньше - живое число из ползунка
         fun spoken() = main { all(row(R.string.ps_from), TextView::class.java).joinToString("\n") { it.text } }
+        fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n), str(R.string.ps_more))
+        assertTrue(earlier(2) in spoken())
+        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(earlier(7) in spoken())
+        slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertFalse(earlier(0) in spoken())
         assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_shake_hint) in spoken())
         flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertFalse(str(R.string.ps_from_shake_hint) in spoken())
-        assertTrue(str(R.string.ps_from_touch_hint, str(R.string.reader_asleep)) in spoken())
+        assertTrue(str(R.string.ps_from_touch_hint) in spoken()); assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
         pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
-        assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint, str(R.string.reader_asleep)) in spoken())
+        assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
         pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
     }

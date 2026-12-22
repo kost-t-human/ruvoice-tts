@@ -64,8 +64,8 @@ object PlayerRules {
         return all.distinct().sorted().takeIf { it.size in 1..12 }
     }
 
-    /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. До конца главы (-1) есть всегда. */
-    fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes < 0) minutes else terms.minBy { abs(it - minutes) }
+    /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. Выключенный (0) и до конца главы (-1) не меняются. */
+    fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes <= 0) minutes else terms.minBy { abs(it - minutes) }
 
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }

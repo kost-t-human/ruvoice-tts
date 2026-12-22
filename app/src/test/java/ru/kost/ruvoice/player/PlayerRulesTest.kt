@@ -67,8 +67,8 @@ class PlayerRulesTest {
 
     @Test fun termStaysNearest() {
         val terms = listOf(10, 20, 60)
-        assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(0, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })
-        assertEquals("до конца главы есть всегда", -1, PlayerRules.nearestTerm(-1, terms))
+        assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(1, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })
+        assertEquals("до конца главы и выключен", listOf(-1, 0), listOf(-1, 0).map { PlayerRules.nearestTerm(it, terms) })
     }
 
     @Test fun pausedForUnknownIsZero() {

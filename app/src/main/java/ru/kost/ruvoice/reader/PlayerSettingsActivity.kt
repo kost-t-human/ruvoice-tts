@@ -237,7 +237,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             s.valueFrom = from(); s.value = at
             value.text = format(at)
         }
-        s.addOnChangeListener { _, x, _ -> if (!syncing) { set(x); value.text = format(x); apply() } }
+        s.addOnChangeListener { _, x, _ -> if (!syncing) { set(x); sync(); apply() } }
         for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -step), Triple(R.id.greater, R.string.ps_greater, step))) v.findViewById<View>(id).run {
             contentDescription = getString(name, getString(title))
             setOnClickListener { s.value = snap(s.value + by, s.valueFrom, to, step); announceForAccessibility(format(s.value)) }
@@ -295,8 +295,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val shakes = { sensor && p.motion }
         val from = { listOf(getString(if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
-            val hint = getString(if (p.resumeFromAsleep) R.string.ps_from_touch_hint else R.string.ps_from_stop_hint, getString(R.string.reader_asleep))
-            if (p.resumeFromAsleep && shakes()) "$hint ${getString(R.string.ps_from_shake_hint)}" else hint
+            listOfNotNull(
+                getString(if (p.resumeFromAsleep) R.string.ps_from_touch_hint else R.string.ps_from_stop_hint),
+                if (p.resumeFromAsleep && p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat()), getString(R.string.ps_more)) else null,
+                if (p.resumeFromAsleep && shakes()) getString(R.string.ps_from_shake_hint) else null,
+                getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))).joinToString("\n")
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }

@@ -92,7 +92,7 @@ object ReaderSheets {
 
     /** Срок таймера словами. */
     fun term(ctx: Context, minutes: Int): String =
-        if (minutes < 0) ctx.getString(R.string.reader_timer_chapter) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
+        if (minutes <= 0) ctx.getString(if (minutes < 0) R.string.reader_timer_chapter else R.string.reader_timer_desc_off) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
 
     /** Свой список сроков, один на лист и настройки; [done] - сохранили. Ошибка у поля, окно с набранным остается. */
     fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog {
