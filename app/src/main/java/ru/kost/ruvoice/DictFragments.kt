@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -176,6 +177,13 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             popup.setOnMenuItemClickListener { prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
             popup.show()
         }
+        // шапка выше страницы (телефон лежа, крупный шрифт): поиск наверх, иначе он под нижним краем. Набирают - не трогать
+        val head = v.findViewById<LinearLayout>(R.id.dictHead); val home = head.indexOfChild(filterLayout)
+        val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val at = if (head.height > v.height) 0 else home
+            if (head.indexOfChild(filterLayout) != at && !filterField.hasFocus()) head.post { if (!filterField.hasFocus()) { head.removeView(filterLayout); head.addView(filterLayout, at) } }
+        }
+        v.addOnLayoutChangeListener(fit); head.addOnLayoutChangeListener(fit)
         nameField = v.findViewById(R.id.dictName)
         nameField.opensFromKeyboard()
         nameField.setOnItemClickListener { _, _, pos, _ ->
@@ -290,6 +298,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val field = box.findViewById<TextInputEditText>(R.id.previewText).apply { setText(prefs.dictPreviewText) }
         // пустое поле — ничего: подставлять пример, как на «Голосе», здесь сбивает с толку
         fun text() = field.text.toString().also { prefs.dictPreviewText = it }.takeIf { it.isNotBlank() }
+        box.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         box.findViewById<Button>(R.id.preview).setOnClickListener { btn -> text()?.let { (activity as SettingsActivity).preview(btn, it) } }
         box.findViewById<Button>(R.id.analyze).setOnClickListener { text()?.let { (activity as SettingsActivity).analyze(it) } }
         MaterialAlertDialogBuilder(ctx).setTitle(R.string.check).setView(box).setPositiveButton(R.string.close, null).show()

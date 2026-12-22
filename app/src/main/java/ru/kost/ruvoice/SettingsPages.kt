@@ -148,6 +148,7 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
         val previewText = v.findViewById<EditText>(R.id.previewText)
         if (previewText.text.isEmpty()) previewText.setText(prefs.previewText.ifEmpty { getString(R.string.preview_text) })
 
+        v.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         v.findViewById<Button>(R.id.preview).setOnClickListener { btn ->
             if (voices.isEmpty()) return@setOnClickListener
             save(v)
