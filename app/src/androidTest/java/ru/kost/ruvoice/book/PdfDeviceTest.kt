@@ -20,7 +20,6 @@ import org.junit.Before
 import org.junit.Test
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BookFiles
-import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.BookScreen
 import ru.kost.ruvoice.reader.ReaderActivity
@@ -92,7 +91,7 @@ class PdfDeviceTest : BookScreen() {
         ActivityScenario.launch<ReaderActivity>(Intent(Intent.ACTION_SEND).setType("application/pdf").setClass(ctx, ReaderActivity::class.java).putExtra(Intent.EXTRA_STREAM, uri)).use { waitFor("книга") { now.uri != null } }
         val e = store.all().single(); assertEquals("Дом у реки", e.title)
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
-        val at = PlayerRules.entry(e, e.uri, e.title, "", 0, e.content).length / 2; store.update(e.uri) { it.copy(position = at) }; states.clear()
+        val at = e.length / 2; store.update(e.uri) { it.copy(position = at) }; states.clear()
         PlayerService.open(ctx, Uri.parse(e.uri), null, false)
         waitFor("снова") { states.lastOrNull()?.uri == e.uri }; assertTrue("${now.offset} вместо $at", now.offset in at - 300..at)
     }

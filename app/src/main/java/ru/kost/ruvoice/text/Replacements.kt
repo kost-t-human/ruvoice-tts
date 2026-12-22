@@ -98,7 +98,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             if (ok && !(rule.stressOnly && i > 0 && lower[i - 1] == '+')) {
                 val out = sb ?: StringBuilder(text.length).also { sb = it }
                 out.append(text, last, i)
-                if (rule.stressOnly) { var k = i; for (c in rule.value) if (c == '+') out.append('+') else out.append(text[k++]) } else out.append(rule.value)
+                if (rule.stressOnly) { var k = i; for (c in rule.value) if (c == '+') out.append('+') else out.append(text[k++]) }
+                else { val at = out.length; out.append(rule.value); keepStart(out, at, text[i]) }
                 last = end; i = hay.indexOf(key, end)
             } else i = hay.indexOf(key, i + 1)
         }
@@ -117,7 +118,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             if (to <= last) return
             m.region(maxOf(last, from), to)
             while (m.find()) {
-                (sb ?: StringBuilder(text.length).also { sb = it }).append(text, last, m.start()).append(keepCase(expand(rule.value, m), m.group()))
+                val out = (sb ?: StringBuilder(text.length).also { sb = it }).append(text, last, m.start()); val at = out.length
+                out.append(keepCase(expand(rule.value, m), m.group())); keepStart(out, at, text.getOrElse(m.start()) { ' ' })
                 last = m.end()
             }
         }
@@ -140,7 +142,15 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         // regex-правило может ссылаться на несуществующую группу ($2 при одной группе) или
         // содержать одинокий $ — это всплывает только при подстановке, а не при компиляции
         // regex; такое правило просто пропускаем, остальные не должны падать из-за него.
-        return try { rule.re!!.replace(text, rule.value) }
+        return try {
+            val m = rule.re!!.toPattern().matcher(text); if (!m.find()) return text
+            val out = StringBuffer(text.length); var last = 0   // StringBuilder здесь только с Android 14
+            do {
+                val at = out.length + m.start() - last; m.appendReplacement(out, rule.value); last = m.end()
+                keepStart(out, at, text.getOrElse(m.start()) { ' ' })
+            } while (m.find())
+            m.appendTail(out).toString()
+        }
             catch (e: IndexOutOfBoundsException) { null }
             catch (e: IllegalArgumentException) { null }
     }
@@ -176,6 +186,15 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             val out = StringBuilder(rep.length); var k = 0
             for (c in rep) if (c == '+') out.append(c) else { out.append(if (src[k].isUpperCase()) c.uppercaseChar() else c.lowercaseChar()); k++ }
             return out.toString()
+        }
+        /** Слово [src] стояло с заглавной сразу за точкой - и замена с места [at] с заглавной: по строчной [Splitter] решил бы,
+         * что точка фразу не кончает («отказывать. Небо!» → «н+ебо»). */
+        private fun <T> keepStart(out: T, at: Int, src: Char) where T : CharSequence, T : Appendable {
+            if (!src.isUpperCase()) return
+            var i = at - 1; while (i >= 0 && out[i].isWhitespace()) i--
+            if (i < 0 || i == at - 1 || out[i] != '.') return
+            val k = if (out.getOrNull(at) == '+') at + 1 else at; val c = out.getOrNull(k) ?: return
+            if (c.isLowerCase()) when (out) { is StringBuilder -> out.setCharAt(k, c.uppercaseChar()); is StringBuffer -> out.setCharAt(k, c.uppercaseChar()) }
         }
         private fun Char.yoE() = if (this == 'ё') 'е' else this
 
