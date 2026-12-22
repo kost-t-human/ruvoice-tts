@@ -83,6 +83,7 @@ class BookImagesTest {
         fun a(s: String) = ImageRef("#i", s).spokenAlt()
         assertEquals("", a("")); assertEquals("", a("image4.jpg")); assertEquals("", a("Cover.JPEG")); assertEquals("", a("img_12")); assertEquals("", a("fig3")); assertEquals("", a("cover"))
         assertEquals("Карта мира", a("Карта мира")); assertEquals("Схема", a("Схема")); assertEquals("рис 4.png подпись", a("рис 4.png подпись"))
+        assertEquals("", a("Рис1")); assertEquals("", a("Рисунок 3")); assertEquals("", a("Picture 2")); assertEquals("", a("C:\\Мои рисунки\\карта мира.png")); assertEquals("Рисунок 3. Лев", a("Рисунок 3. Лев"))
     }
 
     @Test fun closedReturnsNullAndOpensNothing() {

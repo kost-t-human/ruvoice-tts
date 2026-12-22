@@ -28,9 +28,12 @@ object ParaStyles {
     fun emPx(ctx: Context, prefs: ReadingPrefs) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.effFontSizeSp, ctx.resources.displayMetrics)
 
-    /** Текст абзаца в layout: у IMAGE это строка "Иллюстрация" (в модели текст пустой). */
-    fun layoutText(ctx: Context, p: Para): String =
-        if (p.kind == ParaKind.IMAGE) ctx.getString(R.string.book_illustration) else p.text
+    /** Текст абзаца в layout: у IMAGE это строка "Иллюстрация" или "Иллюстрация: [alt]", у SCENE "* * *" (в модели текст пустой). */
+    fun layoutText(ctx: Context, p: Para, alt: String = ""): String = when (p.kind) {
+        ParaKind.IMAGE -> if (alt.isEmpty()) ctx.getString(R.string.book_illustration) else ctx.getString(R.string.reader_image_alt, alt)
+        ParaKind.SCENE -> "* * *"
+        else -> p.text
+    }
 
     /** Размер шрифта абзаца относительно основного. */
     fun sizeScale(kind: ParaKind) = when (kind) { ParaKind.TITLE -> 1.3f; ParaKind.SUBTITLE -> 1.1f; else -> 1f }
@@ -50,19 +53,19 @@ object ParaStyles {
     }
 
     /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. [justify] - абзацы идут по ширине. */
-    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, justify: Boolean = prefs.justify): CharSequence {
+    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, alt: String = "", justify: Boolean = prefs.justify): CharSequence {
         val justified = justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
-        val s = SpannableStringBuilder(if (p.kind == ParaKind.IMAGE) layoutText(ctx, p) else nbsp(p.text, oneLetter = !justified))
+        val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(p.text, oneLetter = !justified))
         val n = s.length
         if (n == 0) return s
         val em = emPx(ctx, prefs)
         val w = if (width > 0) width else ctx.resources.displayMetrics.widthPixels
         val f = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        if (p.kind != ParaKind.IMAGE) for (st in p.styles) {
+        if (!p.kind.stub) for (st in p.styles) {
             val a = st.start.coerceIn(0, n); val b = st.end.coerceIn(a, n)
             if (b > a) s.setSpan(StyleSpan(if (st.style == Style.BOLD) Typeface.BOLD else Typeface.ITALIC), a, b, f)
         }
-        if (p.kind != ParaKind.IMAGE) for (nr in p.notes) {
+        if (!p.kind.stub) for (nr in p.notes) {
             val b = nr.at.coerceIn(0, n); val a = (nr.at - nr.label.length).coerceIn(0, b)
             if (b > a) { s.setSpan(SuperscriptSpan(), a, b, f); s.setSpan(RelativeSizeSpan(0.75f), a, b, f); s.setSpan(NoteColorSpan(), a, b, f) }
         }
@@ -78,6 +81,7 @@ object ParaStyles {
             ParaKind.POEM -> indent(3 * em, 2 * em)  // висячий: продолжение длинной строки стиха на 1 em правее
             ParaKind.CITE -> indent(1.5f * em)
             ParaKind.IMAGE -> { whole(StyleSpan(Typeface.ITALIC)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER)) }
+            ParaKind.SCENE -> whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER))
         }
         return s
     }

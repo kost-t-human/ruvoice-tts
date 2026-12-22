@@ -97,7 +97,8 @@ class BookParserTest {
     @Test fun longChapterSplit() {
         val p = "а".repeat(500)
         val doc = parse(fb2("<body><section><title><p>Глава</p></title>" + "<p>$p</p>".repeat(299) + "</section></body>"))
-        assertEquals(listOf("Глава", "Глава (2)", "Глава (3)"), doc.chapters.map { it.title })
+        assertEquals(listOf("Глава", "Глава", "Глава"), doc.chapters.map { it.title })
+        assertEquals(listOf(false, true, true), doc.chapters.map { it.part })
         assertTrue(doc.chapters.all { c -> c.paras.sumOf { it.text.length } <= 60_000 })
         assertEquals(300, doc.chapters.sumOf { it.paras.size })
         val all = doc.chapters.flatMap { it.paras }
@@ -211,7 +212,7 @@ class BookParserTest {
 
     @Test fun fb2Table() {
         val doc = parse(fb2("<body><section><p>До.</p><table><tr><th>Имя</th><th>Год</th></tr><tr><td>Петр</td><td>1700</td></tr></table><p>После.</p></section></body>"))
-        assertEquals(listOf("До.", "Имя", "Год", "Петр", "1700", "После."), doc.chapters.single().paras.map { it.text })
+        assertEquals(listOf("До.", "Имя, Год", "Петр, 1700", "После."), doc.chapters.single().paras.map { it.text })
     }
 
     @Test fun epubInDesignFootnotes() {
@@ -236,7 +237,7 @@ class BookParserTest {
     @Test fun epubInlineImg() {
         val c = xhtml("""<h1>Г</h1><p><em>Курсив <img src="s.png"/> дальше</em> конец.</p><div class="pic"><img src="p.png"/></div><p>После.</p>""")
         val ps = BookParser.parse(zip("c.xhtml" to c, "content.opf" to opf("c")), "b.epub").chapters.single().paras
-        assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT, ParaKind.IMAGE, ParaKind.TEXT), ps.map { it.kind })
+        assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT, ParaKind.IMAGE, ParaKind.IMAGE, ParaKind.TEXT), ps.map { it.kind })
         assertEquals("Курсив дальше конец.", ps[1].text)
         assertEquals(listOf(StyleSpan(0, 13, Style.ITALIC)), ps[1].styles)
     }
@@ -372,7 +373,6 @@ class BookParserTest {
         val c = xhtml("""<h1>Г</h1><p>А.</p><div><img src="../img/a%20b.png" alt="Рис"/></div><p><img src="x.jpg" title="Заг"/></p><p>Текст <img src="inline.png"/> дальше.</p>""")
         val doc = BookParser.parse(zip("t/c.xhtml" to c, "content.opf" to opf("t/c")), "b.epub")
         val im = doc.chapters.single().paras.filter { it.kind == ParaKind.IMAGE }
-        assertEquals(2, im.size)
-        assertEquals(mapOf(im[0].start to ImageRef("img/a b.png", "Рис"), im[1].start to ImageRef("t/x.jpg", "Заг")), doc.images)
+        assertEquals(mapOf(im[0].start to ImageRef("img/a b.png", "Рис"), im[1].start to ImageRef("t/x.jpg", "Заг"), im[2].start to ImageRef("t/inline.png", "")), doc.images)
     }
 }

@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.book.*
 
@@ -23,8 +24,8 @@ class TtsTextTest {
     @Test fun footnoteInserted() {
         val d = doc(mapOf("n1" to listOf(para("Текст сноски."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), d = d)
-        assertEquals("Слово[1] Сноска. Текст сноски. Конец сноски. дальше.", t.text)
-        assertEquals(8, t.toSource(10))
+        assertEquals("Слово Сноска. Текст сноски. Конец сноски. дальше.", t.text)
+        assertEquals(4, t.toSource(4)); assertEquals(8, t.toSource(5)); assertEquals(8, t.toSource(10))
         assertEquals(8, t.toSource(t.text.indexOf("Конец")))
         assertEquals(9, t.toSource(t.text.indexOf("дальше") ))
         assertEquals(16, t.toSource(t.text.length))
@@ -33,8 +34,33 @@ class TtsTextTest {
     @Test fun footnotesOff() {
         val d = doc(mapOf("n1" to listOf(para("Текст сноски."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), d = d, footnotes = false)
-        assertEquals("Слово[1] дальше.", t.text)
-        assertEquals(9, t.toSource(9))
+        assertEquals("Слово дальше.", t.text)
+        assertEquals(8, t.toSource(5)); assertEquals(9, t.toSource(6)); assertEquals(16, t.toSource(t.text.length))
+    }
+
+    /** Метка не звучит и без скобок, и с выключенными сносками. Слова ссылки и номер главы без сноски - текст. */
+    @Test fun labelSilent() {
+        val d = doc(mapOf("n" to listOf(para("Т."))))
+        fun say(text: String, label: String, id: String = "n"): String {
+            val at = text.indexOf(label) + label.length
+            val t = build(para(text, listOf(NoteRef(at, id, label))), d = d, footnotes = false)
+            for (i in 1..t.text.length) assertTrue("$text: карта не растет", t.toSource(i) >= t.toSource(i - 1))
+            assertEquals(text.length, t.toSource(t.text.length))
+            for (i in t.text.indices) assertEquals("$text: $i", t.text[i], text[t.toSource(i)])
+            return t.text
+        }
+        assertEquals("Он сказал. Да", say("Он сказал2. Да", "2")); assertEquals("Он. Да", say("Он [3]. Да", "[3]")); assertEquals("Он да", say("Он * да", "*"))
+        assertEquals("Он, да", say("Он{IV}, да", "{IV}")); assertEquals("Он да", say("Он[а] да", "[а]")); assertEquals("Он да", say("Он note 12 да", "note 12"))
+        assertEquals("Он", say("Он [5]", "[5]"))
+        assertEquals("Смотри здесь.", say("Смотри здесь.", "здесь")); assertEquals("В главе 5.", say("В главе 5.", "главе 5"))
+        assertEquals("Он да", say("Он[5] да", "[5]", "нет"))
+    }
+
+    /** Номер со ссылкой не на сноску звучит, явная метка (type="note", скобки) молчит и без своей сноски. */
+    @Test fun linkToSectionIsText() {
+        val d = BookParser.parse("""<FictionBook xmlns:l="x"><body><section><p>Раздел <a l:href="#s2">1.2</a>, глава <a l:href="#s3">5</a>, тело<a l:href="#s4">[6]</a>, слово<a type="note" l:href="#нет">[7]</a>, дело<a l:href="#n1">2</a>.</p></section></body>
+            <body name="notes"><section id="n1"><p>Т.</p></section></body></FictionBook>""".toByteArray(), "a.fb2")
+        assertEquals("Раздел 1.2, глава 5, тело, слово, дело.", build(d.chapters[0].paras[0], d = d, footnotes = false).text)
     }
 
     @Test fun image() {
@@ -53,6 +79,7 @@ class TtsTextTest {
         for (i in 0..t.text.length) assertEquals(0, t.toSource(i))
         assertEquals("Иллюстрация: Кто там?", of("Кто там?").text)
         assertEquals("Иллюстрация: Карта.", of("Карта. ").text)
+        assertEquals("", build(para("", kind = ParaKind.IMAGE), d = doc().copy(images = mapOf(100 to ImageRef("#i", "Узор", decorative = true)))).text)
         assertEquals("имя файла не читается", "Иллюстрация.", of("image4.jpg").text)
     }
 
@@ -80,9 +107,8 @@ class TtsTextTest {
     @Test fun fromInsideNoteLabel() {
         val d = doc(mapOf("n1" to listOf(para("Т."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), from = 6, d = d)
-        assertEquals("1] Сноска. Т. Конец сноски. дальше.", t.text)
-        assertEquals(6, t.toSource(0))
-        assertEquals(8, t.toSource(5))
+        assertEquals(" Сноска. Т. Конец сноски. дальше.", t.text)
+        assertEquals(8, t.toSource(0))
     }
 
     @Test fun fromAfterNote() {
@@ -102,14 +128,14 @@ class TtsTextTest {
 
     @Test fun missingNote() {
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "zz", "[1]"))))
-        assertEquals("Слово[1] дальше.", t.text)
+        assertEquals("Слово дальше.", t.text)
     }
 
     @Test fun twoNotes() {
         val d = doc(mapOf("a" to listOf(para("А.")), "b" to listOf(para("Б."))))
         val p = para("Раз[1] два[2]", listOf(NoteRef(6, "a", "[1]"), NoteRef(13, "b", "[2]")))
         val t = build(p, d = d)
-        assertEquals("Раз[1] Сноска. А. Конец сноски. два[2] Сноска. Б. Конец сноски.", t.text)
+        assertEquals("Раз Сноска. А. Конец сноски. два Сноска. Б. Конец сноски.", t.text)
         assertEquals(6, t.toSource(8))
         assertEquals(13, t.toSource(t.text.length - 3))
         assertEquals(13, t.toSource(t.text.length))
@@ -119,7 +145,7 @@ class TtsTextTest {
         val d = doc(mapOf("a" to listOf(para("А."))))
         val p = para("слово[1] дальше", listOf(NoteRef(8, "a", "[1]")))
         val t = build(p, d = d, edits = listOf(ParaEdit(100, 0, 5, "сл+ово")))
-        assertEquals("сл+ово[1] Сноска. А. Конец сноски. дальше", t.text)
+        assertEquals("сл+ово Сноска. А. Конец сноски. дальше", t.text)
         assertEquals(8, t.toSource(t.text.indexOf("Сноска")))
         assertEquals(9, t.toSource(t.text.indexOf("дальше") ))
     }
@@ -134,13 +160,13 @@ class TtsTextTest {
     @Test fun multiParaNote() {
         val d = doc(mapOf("a" to listOf(para("Раз."), para("Два."))))
         val t = build(para("Х[1]", listOf(NoteRef(4, "a", "[1]"))), d = d)
-        assertEquals("Х[1] Сноска. Раз. Два. Конец сноски.", t.text)
+        assertEquals("Х Сноска. Раз. Два. Конец сноски.", t.text)
     }
 
     @Test fun noteParaWithStylesIsPlain() {
         val n = Para(ParaKind.TEXT, "Курсив.", listOf(StyleSpan(0, 7, Style.ITALIC)), emptyList(), 0)
         val t = build(para("Х[1]", listOf(NoteRef(4, "a", "[1]"))), d = doc(mapOf("a" to listOf(n))))
-        assertEquals("Х[1] Сноска. Курсив. Конец сноски.", t.text)
+        assertEquals("Х Сноска. Курсив. Конец сноски.", t.text)
     }
 
     @Test fun toSourceClamps() {

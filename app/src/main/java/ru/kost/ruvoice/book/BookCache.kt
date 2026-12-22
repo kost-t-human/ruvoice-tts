@@ -10,7 +10,7 @@ import java.security.MessageDigest
 
 /** Разобранная книга на диске, в cacheDir/books; другая версия формата или битый файл дают null. */
 object BookCache {
-    private const val VERSION = 2
+    private const val VERSION = 4
 
     /** Файл кэша книги [uri] с содержимым [content] (хеш файла книги: размер и время у другой книги бывают те же). */
     fun file(dir: File, uri: String, content: String) = File(dir, "${prefix(uri)}$content.bin")
@@ -45,12 +45,12 @@ object BookCache {
             }
             o.writeInt(VERSION); o.writeInt(parserVersion); str(doc.title); str(doc.author); str(doc.lang)
             o.writeInt(doc.chapters.size)
-            for (c in doc.chapters) { str(c.title); o.writeInt(c.paras.size); for (p in c.paras) para(p) }
+            for (c in doc.chapters) { str(c.title); o.writeInt(c.level); o.writeBoolean(c.part); o.writeInt(c.paras.size); for (p in c.paras) para(p) }
             o.writeInt(doc.notes.size)
             for ((id, ps) in doc.notes) { str(id); o.writeInt(ps.size); for (p in ps) para(p) }
             val cv = doc.cover
             if (cv == null) o.writeInt(-1) else { o.writeInt(cv.size); o.write(cv) }
-            o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt) }
+            o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt); o.writeBoolean(r.decorative) }
         }
     }
 
@@ -69,13 +69,16 @@ object BookCache {
             }
             if (i.readInt() != VERSION || i.readInt() != parserVersion) return null
             val title = str(); val author = str(); val lang = str()
-            val chapters = List(cnt()) { Chapter(str(), List(cnt()) { para() }) }
+            val chapters = List(cnt()) {
+                val t = str(); val level = i.readInt(); val part = i.readBoolean()
+                Chapter(t, List(cnt()) { para() }, level, part)
+            }
             val notes = LinkedHashMap<String, List<Para>>()
             repeat(cnt()) { val id = str(); notes[id] = List(cnt()) { para() } }
             val cl = i.readInt()
             val cover = if (cl < 0) null else ByteArray(cl.also { if (it > limit) throw EOFException() }).also { i.readFully(it) }
             val images = LinkedHashMap<Int, ImageRef>()
-            repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str()) }
+            repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str(), i.readBoolean()) }
             BookDoc(title, author, lang, chapters, notes, cover, images)
         }
     } catch (e: Exception) { null }
