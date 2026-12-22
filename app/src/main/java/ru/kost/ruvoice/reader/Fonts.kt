@@ -24,11 +24,16 @@ object Fonts {
         if (bytes.size > MAX) throw UserError("шрифт больше 10 МБ", R.string.ps_font_big)
         val ext = kind(bytes) ?: throw bad()
         val base = name.substringAfterLast('/').substringBeforeLast('.').trim('.', ' ').take(60).ifEmpty { "font" }
+        return publish(dir, base, ext, bytes, ok)
+    }
+
+    /** По одному: два разных файла с одним именем сразу взяли бы одно место, и проверенный шрифт подменился бы другим. */
+    @Synchronized private fun publish(dir: File, base: String, ext: String, bytes: ByteArray, ok: (File) -> Boolean): File {
         dir.mkdirs()
         val to = generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) "$base.$ext" else "$base ($it).$ext") }
             .first { !it.exists() || it.length() == bytes.size.toLong() && it.readBytes().contentEquals(bytes) }
         if (to.exists()) return to
-        val tmp = File(dir, "$base.tmp")
+        val tmp = File.createTempFile("font", ".tmp", dir)
         try {
             tmp.writeBytes(bytes)
             if (!ok(tmp) || !tmp.renameTo(to)) throw bad()

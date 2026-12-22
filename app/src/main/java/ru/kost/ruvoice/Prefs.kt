@@ -74,10 +74,12 @@ class Prefs(private val context: Context) {
         .joinToString("|") { "${it.path}:${it.lastModified()}:${it.length()}" }
 
     /** От чего зависит звук книги в плеере (SynthJob при req.player). Не [stamp]: там и тексты проб, и открытые списки, и
-     * записанные впервые умолчания. Общий темп не здесь, у плеера он свой. */
+     * записанные впервые умолчания. Общего темпа и правил экранного чтеца нет: на книгу они не действуют. Паки есть: удалили
+     * голос книги - ей пора на запасной. */
     fun bookStamp(): List<Any> = listOf(voice, sampleRate, sentencePauseMs, paragraphPauseMs, commaPauseMs, dashPauseMs, pitch, volume,
-        rules().let { listOf(it.off, it.maxLen, it.focus) }, quoteVoice, quoteRate, quotePitch,
-        enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp())
+        rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) }, quoteVoice, quoteRate, quotePitch,
+        enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
+        Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
     /** Справка «Как включить» показана при первом запуске. */
     var setupShown: Boolean get() = p.getBoolean("setup_shown", false); set(v) = p.edit().putBoolean("setup_shown", v).apply()
