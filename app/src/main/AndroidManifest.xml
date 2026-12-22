@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Запись книги в аудиофайл (player/RecordService) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Процессор не засыпает посреди счёта при погасшем экране (SileroTtsService.keepCpu) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -90,8 +91,8 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
-        <!-- Запись книги в аудиофайл -->
-        <service android:name=".player.RecordService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- Запись книги в аудиофайл: mediaProcessing с Android 15, раньше dataSync -->
+        <service android:name=".player.RecordService" android:exported="false" android:foregroundServiceType="dataSync|mediaProcessing" />
         <!-- Кнопка гарнитуры, когда сервиса плеера нет -->
         <receiver android:name=".player.PlayerButtonReceiver" android:exported="true">
             <intent-filter>

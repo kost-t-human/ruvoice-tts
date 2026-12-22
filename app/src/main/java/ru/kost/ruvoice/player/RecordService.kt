@@ -35,7 +35,8 @@ class RecordService : Service() {
         job = j
         if (Build.VERSION.SDK_INT >= 26) notes.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.record_channel), NotificationManager.IMPORTANCE_LOW))
         val s = BookRecording.state.value as RecordState.Running
-        try { ServiceCompat.startForeground(this, ID, progress(s), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) }
+        // не ServiceCompat: он про mediaProcessing не знает и бит вырезает (core 1.13)
+        try { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, progress(s), type(Build.VERSION.SDK_INT)) else startForeground(ID, progress(s)) }
         catch (e: RuntimeException) {   // шесть часов за сутки уже вышли (Android 15) или мы уже в фоне
             SileroTtsService.note("запись: startForeground не дали: ${e.javaClass.simpleName}")
             j.expire(RecordError.OTHER)
@@ -85,6 +86,9 @@ class RecordService : Service() {
         private const val END_ID = 5
         /** Страховка: дольше система службу не держит, а до Android 15 запись долгой книги идет и дольше. */
         private const val WAKE_MS = 24 * 60 * 60_000L
+
+        /** Запись - обработка звука, а не обмен данными: свой тип для нее есть с Android 15. */
+        internal fun type(sdk: Int) = if (sdk >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 
         /** Уведомление об итоге больше не про что. */
         fun forget(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).cancel(END_ID)
