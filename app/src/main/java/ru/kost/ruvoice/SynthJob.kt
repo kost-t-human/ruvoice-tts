@@ -18,6 +18,7 @@ import ru.kost.ruvoice.SileroTtsService.Companion.sileroLevel
 import ru.kost.ruvoice.SileroTtsService.Companion.visible
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
+import ru.kost.ruvoice.player.NameStress
 import ru.kost.ruvoice.text.*
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
@@ -60,7 +61,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** начало абзаца до [text], если читаем не с начала: по нему видно, открыта ли реплика (Pipeline.replyOpen) */
                    val before: String? = null,
                    /** пак голоса не загрузился - исключение, а не штатный голос (запись книги) */
-                   val strictVoice: Boolean = false)
+                   val strictVoice: Boolean = false,
+                   /** ударения имен из самой книги ([NameStress]) */
+                   val names: Map<String, String> = emptyMap())
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -236,9 +239,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())
             // Текстовый слой — по языку пака голоса (не по сборке): ru — прежний русский путь, be — белорусский
             val layer = Layers.of(voice.lang)
-            val stress = Stress(d, models, if (noDict) emptyMap() else prefs.userDict(voice.lang), rules, layer = layer)
+            val dict = if (noDict) emptyMap() else prefs.userDict(voice.lang)
             // вкладка «Проверка»: имена — по исходному тексту сегмента
-            val audit = prefs.audit; val known = Audit.known(d, if (noDict) emptyMap() else prefs.userDict(voice.lang))
+            val audit = prefs.audit; val known = Audit.known(d, dict)
+            val names = if (voice.lang == "ru") req.names.filterKeys { !known(it) } else emptyMap()
+            val stress = Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), rules, layer = layer)
             val replacements = prefs.replacements(voice.lang)
             // Голос/темп/питч прямой речи — читаем один раз на запрос, как replacements.
             val quoteVoice = Speaker.resolve(prefs.quoteVoice, d, Voices.packs(context))?.takeIf { it.pack?.id == voice.pack?.id }

@@ -32,6 +32,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     private val rules by lazy { engine.rules() }
     private val starts = HashMap<Int, IntArray>()
     private val clock = AudioClock()
+    private val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
     /** Слова сносок и картинок по языку книги, не интерфейса. */
     val res: Resources = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(doc.lang)) }).resources
     private val noteStart = res.getString(R.string.tts_note_start)
@@ -134,7 +135,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                 if (!sink.failed) return null
                 when (sink.errorCode) {
