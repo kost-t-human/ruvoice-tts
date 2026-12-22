@@ -1039,7 +1039,7 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }

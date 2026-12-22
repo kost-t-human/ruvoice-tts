@@ -99,7 +99,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
                 val out = sb ?: StringBuilder(text.length).also { sb = it }
                 out.append(text, last, i)
                 if (rule.stressOnly) { var k = i; for (c in rule.value) if (c == '+') out.append('+') else out.append(text[k++]) }
-                else { val at = out.length; out.append(rule.value); keepStart(out, at, text[i]) }
+                else { val at = out.length; out.append(rule.value); keepStart(out, at, text, i, end) }
                 last = end; i = hay.indexOf(key, end)
             } else i = hay.indexOf(key, i + 1)
         }
@@ -119,7 +119,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             m.region(maxOf(last, from), to)
             while (m.find()) {
                 val out = (sb ?: StringBuilder(text.length).also { sb = it }).append(text, last, m.start()); val at = out.length
-                out.append(keepCase(expand(rule.value, m), m.group())); keepStart(out, at, text.getOrElse(m.start()) { ' ' })
+                out.append(keepCase(expand(rule.value, m), m.group())); keepStart(out, at, text, m.start(), m.end())
                 last = m.end()
             }
         }
@@ -147,7 +147,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             val out = StringBuffer(text.length); var last = 0   // StringBuilder здесь только с Android 14
             do {
                 val at = out.length + m.start() - last; m.appendReplacement(out, rule.value); last = m.end()
-                keepStart(out, at, text.getOrElse(m.start()) { ' ' })
+                keepStart(out, at, text, m.start(), m.end())
             } while (m.find())
             m.appendTail(out).toString()
         }
@@ -187,14 +187,16 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             for (c in rep) if (c == '+') out.append(c) else { out.append(if (src[k].isUpperCase()) c.uppercaseChar() else c.lowercaseChar()); k++ }
             return out.toString()
         }
-        /** Слово [src] стояло с заглавной сразу за точкой - и замена с места [at] с заглавной: по строчной [Splitter] решил бы,
-         * что точка фразу не кончает («отказывать. Небо!» → «н+ебо»). */
-        private fun <T> keepStart(out: T, at: Int, src: Char) where T : CharSequence, T : Appendable {
-            if (!src.isUpperCase()) return
-            var i = at - 1; while (i >= 0 && out[i].isWhitespace()) i--
-            if (i < 0 || i == at - 1 || out[i] != '.') return
-            val k = if (out.getOrNull(at) == '+') at + 1 else at; val c = out.getOrNull(k) ?: return
-            if (c.isLowerCase()) when (out) { is StringBuilder -> out.setCharAt(k, c.uppercaseChar()); is StringBuffer -> out.setCharAt(k, c.uppercaseChar()) }
+        /** Найденное [from]..[to] начиналось с заглавной сразу за точкой - и замена с места [at] с заглавной: по строчной
+         * [Splitter] решил бы, что точка фразу не кончает («отказывать. Небо!» → «н+ебо»). Точка может быть и в самом найденном.
+         * ponytail: смотрит первую букву; правило на два предложения сразу («пол. Небо») второе начало не вернет. */
+        private fun <T> keepStart(out: T, at: Int, text: String, from: Int, to: Int) where T : CharSequence, T : Appendable {
+            if (!text[(from until to).firstOrNull { text[it].isLetter() } ?: return].isUpperCase()) return
+            val k = (at until out.length).firstOrNull { out[it].isLetter() } ?: return; val c = out[k]; if (!c.isLowerCase()) return
+            val e = if (k > 0 && out[k - 1] == '+') k - 1 else k
+            var i = e - 1; while (i >= 0 && out[i].isWhitespace()) i--
+            if (i < 0 || i == e - 1 || out[i] != '.') return
+            when (out) { is StringBuilder -> out.setCharAt(k, c.uppercaseChar()); is StringBuffer -> out.setCharAt(k, c.uppercaseChar()) }
         }
         private fun Char.yoE() = if (this == 'ё') 'е' else this
 

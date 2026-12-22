@@ -21,6 +21,8 @@ public class TestDocs extends DocumentsProvider {
     static volatile int queries;
     /** Провайдер не умеет переименовывать. */
     static volatile boolean plain;
+    /** Временный файл записать дают, а заменить им прежний нет. */
+    static volatile boolean stuck;
     /** Сколько мс провайдер думает над новым файлом. */
     static volatile long slow;
 
@@ -58,6 +60,7 @@ public class TestDocs extends DocumentsProvider {
     }
     /** Занятое имя получает " (1)", как в памяти телефона. */
     @Override public String createDocument(String parent, String mime, String name) throws FileNotFoundException {
+        if (stuck && !name.endsWith(".tmp")) throw new FileNotFoundException(name);
         File dir = file(parent), f = new File(dir, name); int dot = Document.MIME_TYPE_DIR.equals(mime) ? -1 : name.lastIndexOf('.');
         for (int i = 1; f.exists(); i++) f = new File(dir, dot < 0 ? name + " (" + i + ")" : name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
         try { if (!(Document.MIME_TYPE_DIR.equals(mime) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException(name); }
@@ -66,6 +69,7 @@ public class TestDocs extends DocumentsProvider {
         return parent.endsWith(":") ? parent + f.getName() : parent + "/" + f.getName();
     }
     @Override public String renameDocument(String id, String name) throws FileNotFoundException {
+        if (stuck) throw new FileNotFoundException(name);
         if (plain) throw new UnsupportedOperationException();
         File f = file(id), to = new File(f.getParentFile(), name);
         if (to.exists() || !f.renameTo(to)) throw new FileNotFoundException(name);

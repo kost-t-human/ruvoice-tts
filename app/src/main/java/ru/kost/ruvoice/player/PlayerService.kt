@@ -1481,7 +1481,7 @@ class PlayerService : MediaLibraryService() {
         fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { backFrom(it, at, if (asleep) prefs.asleepBack else 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
-        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); write { PlayerRules.viewed(it, offset, at) } } }
+        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); write(share = true) { PlayerRules.viewed(it, offset, at) } } }
 
         fun watch(w: Watcher): () -> Unit {
             // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее

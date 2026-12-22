@@ -124,8 +124,9 @@ object PlacesFolder {
             val all = list(cr, tree); val own = all.docs.firstOrNull { it.name == file(s) }
             if (own != null && own.size != 0L && sum == s.sent) { unwritten = null; return }
             if (all.partial) return   // облако еще не все показало: своего файла может быть просто не видно
-            for (d in all.docs) if (d.name == file(s) + TMP) DocumentsContract.deleteDocument(cr, uri(tree, d.id))
-            write(cr, tree, own, file(s), bytes)
+            // своего файла нет, а временный лежит: прошлый раз сорвался на замене, и целая копия только в нем
+            val stale = all.docs.filter { it.name == file(s) + TMP }; val drop = { for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
+            if (own == null && stale.isNotEmpty()) { fresh(cr, tree, file(s), bytes); drop() } else { drop(); write(cr, tree, own, file(s), bytes) }
             save(app, Setup(s.id, s.tree, s.name, sum))
             sentAt = SystemClock.elapsedRealtime(); unwritten = null
         } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }
@@ -133,23 +134,27 @@ object PlacesFolder {
 
     /** Через временный файл: программа синхронизации половину не увезет. Не умеет провайдер переименовывать - запись целиком. */
     private fun write(cr: ContentResolver, tree: Uri, own: Doc?, name: String, bytes: ByteArray) {
-        fun put(to: Uri) = (cr.openOutputStream(to, "wt") ?: throw IOException("не открылся")).use { it.write(bytes) }
-        fun create(name: String): Uri {
-            val made = DocumentsContract.createDocument(cr, uri(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", name) ?: throw IOException("не создан")
-            if (row(cr, made)?.first == name) return made
-            DocumentsContract.deleteDocument(cr, made); throw IOException("имя другое")   // иначе каждый раз появлялся бы новый
-        }
         var there = own != null
-        val tmp = create(name + TMP)
-        try { put(tmp) } catch (e: Exception) { runCatching { DocumentsContract.deleteDocument(cr, tmp) }; throw e }   // нет места: прежний файл цел
+        val tmp = fresh(cr, tree, name + TMP, bytes)   // нет места: прежний файл цел
         try {
             if (row(cr, tmp)!!.second and Document.FLAG_SUPPORTS_RENAME != 0) {
                 if (there) there = !DocumentsContract.deleteDocument(cr, uri(tree, own!!.id))
                 if (!there && DocumentsContract.renameDocument(cr, tmp, name) != null) return
             }
         } catch (e: Exception) { }
-        put(if (there) uri(tree, own!!.id) else create(name))   // не вышло и это - временный файл остается, прежнего уже может не быть
+        if (there) put(cr, uri(tree, own!!.id), bytes) else fresh(cr, tree, name, bytes)   // не вышло и это - временный файл остается, прежнего уже может не быть
         runCatching { DocumentsContract.deleteDocument(cr, tmp) }
+    }
+
+    private fun put(cr: ContentResolver, to: Uri, bytes: ByteArray) = (cr.openOutputStream(to, "wt") ?: throw IOException("не открылся")).use { it.write(bytes) }
+    /** Новый файл целиком; не вышло - его нет. */
+    private fun fresh(cr: ContentResolver, tree: Uri, name: String, bytes: ByteArray): Uri {
+        val made = DocumentsContract.createDocument(cr, uri(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", name) ?: throw IOException("не создан")
+        try {
+            if (row(cr, made)?.first != name) throw IOException("имя другое")   // иначе каждый раз появлялся бы новый
+            put(cr, made, bytes)
+        } catch (e: Exception) { runCatching { DocumentsContract.deleteDocument(cr, made) }; throw e }
+        return made
     }
 
     private class Doc(val id: String, val name: String, val time: Long, val size: Long)
