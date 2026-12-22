@@ -1,0 +1,169 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.tabs.TabLayout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.LibIndex
+import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.player.PlayerService
+import java.io.File
+
+/** Вкладка "Библиотека". Папки дает TestDocs из тестового пакета, вместо системного окна - ответ теста. */
+@RunWith(AndroidJUnit4::class)
+class LibraryScreenTest : BookScreen() {
+    private val docs = Docs(ctx)
+    private var picks: Uri? = null
+    private val picker = object : Instrumentation.ActivityMonitor() {
+        override fun onStartActivity(i: Intent) = if (i.action == Intent.ACTION_OPEN_DOCUMENT_TREE) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(picks)) else null
+    }
+    @Before fun docs() { docs.start(); ins.addMonitor(picker) }
+    @After fun noDocs() { ins.removeMonitor(picker); docs.finish() }
+
+    private lateinit var a: BooksActivity
+    private fun screen(test: (ActivityScenario<BooksActivity>) -> Unit) = ActivityScenario.launch(BooksActivity::class.java).use { sc -> sc.onActivity { a = it }; tab(1); test(sc) }
+    private fun tab(i: Int) = main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(i)) } }
+    private fun <V : View> v(id: Int): V = a.findViewById(id)
+    /** Строки на экране: название и подпись. */
+    private fun rows() = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.map { r -> r.findViewById<TextView>(R.id.title).text.toString() to r.findViewById<TextView>(R.id.meta).run { if (visibility == View.VISIBLE) text.toString() else "" } } } }
+    private fun titles() = rows().map { it.first }
+    private fun tap(title: String) = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.single { it.findViewById<TextView>(R.id.title).text.toString() == title }.findViewById<View>(R.id.book).performClick() } }
+    private fun back() = main { a.onBackPressedDispatcher.onBackPressed() }
+    private fun books(n: Int) = ctx.resources.getQuantityString(R.plurals.library_books, n, n)
+    private fun pick(id: String) { picks = docs.pick(id); main { v<View>(R.id.libraryPick).performClick() } }
+
+    @Test fun pickedFolderFillsLibrary() {
+        docs.write("Books/Лем/Том 10.fb2", Docs.fb2("Непобедимый", "Лем")); docs.write("Books/Лем/Том 2.fb2", Docs.fb2("Солярис", "Лем")); docs.write("Books/мост.fb2", fb2("Старый мост", listOf(paras(4))))
+        val copies = File(ctx.filesDir, "books").list().orEmpty().toSet()
+        screen {
+            waitFor("приглашение") { main { v<View>(R.id.libraryEmpty).isShown && v<View>(R.id.libraryPick).isShown && !v<View>(R.id.librarySearch).isShown } }
+            pick("mem:Books")
+            waitFor("книги") { titles() == listOf("Лем", "Старый мост") }
+            assertTrue(rows()[0].second, books(2) in rows()[0].second)
+            assertEquals(ctx.getString(R.string.library_tab_count, ctx.getString(R.string.library_tab), books(3)), main { v<TabLayout>(R.id.tabs).getTabAt(1)!!.contentDescription.toString() })
+            tap("Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }
+            assertEquals("Лем", main { v<TextView>(R.id.libraryWhere).run { assertTrue(isShown); text.toString() } })
+            back(); waitFor("назад") { titles() == listOf("Лем", "Старый мост") }
+            main { v<EditText>(R.id.libraryQuery).setText("лем непоб") }; waitFor("поиск") { titles() == listOf("Непобедимый") }
+            assertEquals(ctx.getString(R.string.library_found, books(1)), main { v<TextView>(R.id.libraryStatus).text.toString() })
+            back(); waitFor("поиск убран") { titles().size == 2 }
+            tap("Старый мост"); waitFor("книга открыта", 60_000) { states.lastOrNull()?.uri != null }
+            val e = store.all().single()
+            assertEquals(main { Library.uri(Library.index.books.single { it.title == "Старый мост" }).toString() }, e.uri); assertEquals("копии нет", copies, File(ctx.filesDir, "books").list().orEmpty().toSet())
+            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<ReaderActivity>().forEach { it.finish() } }
+            store.update(e.uri) { it.copy(position = it.length / 2) }
+            tab(0); tab(1); main { a.recreate() }
+            waitFor("экран заново") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it !== a }?.also { a = it } != null }
+            waitFor("вкладка та же, процент виден") { rows().any { it.first == "Старый мост" && it.second == ctx.getString(R.string.books_percent, 50) } }
+        }
+    }
+
+    /** Карту вынули: список прежний, об этом сказано. Папку убрали: книг нет, в "Последних" книга ждет файла со своим местом. */
+    @Test fun lostAndRemovedFolder() {
+        docs.write("Books/мост.fb2", fb2("Старый мост", listOf(paras(4))))
+        screen {
+            pick("mem:Books"); waitFor("книга") { titles() == listOf("Старый мост") }
+            PlayerService.open(ctx, main { Library.uri(Library.index.books.single()) }, null, false); waitFor("открыта") { store.all().size == 1 }
+            docs.card(there = false); main { Library.refresh(ctx, byUser = true) }
+            waitFor("сказано") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_lost) } } }
+            assertEquals(listOf("Старый мост"), titles())
+            docs.card(there = true)
+            main { Library.remove(ctx, Library.index.folders.single().tree) }
+            waitFor("снова приглашение") { main { v<View>(R.id.libraryEmpty).isShown } }
+            tab(0); main { ins.callActivityOnStop(a); ins.callActivityOnStart(a) }
+            waitFor("ждет файла") { main { a.findViewById<RecyclerView>(R.id.books).getChildAt(0)?.findViewById<TextView>(R.id.meta)?.text.toString() == ctx.getString(R.string.books_reopen) } }
+        }
+    }
+
+    @Test fun nestedFolderIsTold() {
+        docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); docs.write("Audio/b.fb2", Docs.fb2("Туман"))
+        screen {
+            pick("mem:Books"); waitFor("книги") { titles() == listOf("Лем") }
+            pick("mem:Books/Лем"); waitFor("сказано") { runCatching { tapSeen(ctx.getString(R.string.library_inside, "Books")) }.isSuccess }
+            assertEquals(1, Library.index.folders.size)
+            pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }
+            main { a.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).showOverflowMenu() }
+            tapOn(withText(R.string.library_folders), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup())
+            tapOn(withText("Audio, ${books(1)}"), isDialog()); tapOn(withText(R.string.library_remove), isDialog())
+            waitFor("одна папка") { titles() == listOf("Лем") }
+        }
+    }
+    private fun tapSeen(text: String) { androidx.test.espresso.Espresso.onView(withText(text)).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed())) }
+
+    /** 4000 книг: первый показ готового индекса и самая долгая задержка главного потока, пока идут обход и названия. */
+    @Test fun thousandsOnScreen() {
+        docs.many("Books", 4000, Docs.fb2("Книга NN"))
+        screen {
+            pick("mem:Books"); waitFor("полки", 60_000) { titles().firstOrNull() == "Полка 0" }
+            tap("Полка 0"); waitFor("книги") { titles().firstOrNull()?.startsWith("Книга") == true }
+            var worst = 0L; val t = SystemClock.elapsedRealtime()
+            while (Library.index.books.any { !it.read } && SystemClock.elapsedRealtime() - t < 120_000) { val s = SystemClock.elapsedRealtime(); main {}; worst = maxOf(worst, SystemClock.elapsedRealtime() - s); Thread.sleep(15) }
+            Log.i("RuVoiceTest", "библиотека 4000: главный поток ждал не больше $worst мс, названия за ${SystemClock.elapsedRealtime() - t} мс")
+        }
+        docs.restart(); val t = SystemClock.elapsedRealtime()
+        screen { waitFor("первый показ") { titles().isNotEmpty() }; Log.i("RuVoiceTest", "библиотека 4000: первый показ ${SystemClock.elapsedRealtime() - t} мс") }
+    }
+
+    private fun sh(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).bufferedReader().use { it.readText().trim() }
+
+    /** Обычный и крупный шрифт: ничего не обрезано, картинки экрана в cache/ui-shots. Рисует само окно, без чужих уведомлений сверху. */
+    @Test fun looksAtBothFontSizes() {
+        docs.write("Книги/Станислав Лем/Солярис.fb2", Docs.fb2("Солярис", "Лем")); docs.write("Книги/Станислав Лем/Непобедимый.fb2", Docs.fb2("Непобедимый", "Лем"))
+        docs.write("Книги/Детективы/Собака.fb2", Docs.fb2("Собака Баскервилей", "Дойл")); docs.write("Книги/Аудиоспектакли, тексты/Пьеса.txt", "Пьеса.")
+        docs.write("Книги/Остров.fb2", fb2("Таинственный остров", listOf(paras(4)))); docs.write("Книги/Капитан.fb2", Docs.fb2("Пятнадцатилетний капитан", "Верн"))
+        docs.write("Книги/Записки о путешествии по северным рекам, часть 2.txt", "Записки.")
+        val dir = File(ctx.cacheDir, "ui-shots").apply { deleteRecursively(); mkdirs() }
+        fun shot(name: String) {
+            Thread.sleep(700)
+            val b = main { a.window.decorView.run { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) } } }
+            File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            main { for (v in texts(a.findViewById(R.id.library))) if (v.id != R.id.author) assertFalse("$name обрезано: ${v.text}", v.isShown && v.layout?.run { getEllipsisCount(lineCount - 1) > 0 || height > v.height } == true) }
+        }
+        val old = sh("settings get system font_scale")
+        try {
+            for ((n, scale) in listOf("обычный" to "1.0", "крупный" to "2.0")) {
+                docs.restart(); File(ctx.cacheDir, "test-library.txt").writeText(LibIndex().text())
+                sh("settings put system font_scale $scale"); waitFor("шрифт") { ctx.resources.configuration.fontScale == scale.toFloat() }
+                screen {
+                    waitFor("пусто") { main { v<View>(R.id.libraryEmpty).isShown } }; shot("$n-1-пусто")
+                    pick("mem:Книги"); waitFor("названия") { Library.index.books.run { isNotEmpty() && all { it.read } } }
+                    PlayerService.open(ctx, main { Library.uri(Library.index.books.single { it.title == "Таинственный остров" }) }, null, false); waitFor("открыта", 60_000) { store.all().isNotEmpty() }
+                    store.edit { l -> l.map { it.copy(position = it.length / 3) } }
+                    main { ins.callActivityOnStop(a); ins.callActivityOnStart(a) }
+                    waitFor("папки и книги") { titles().first() == "Аудиоспектакли, тексты" }; shot("$n-2-папки и книги")
+                    main { v<RecyclerView>(R.id.libraryRows).run { scrollToPosition(adapter!!.itemCount - 1) } }; shot("$n-3-книги")
+                    main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(0) }; waitFor("наверх") { ("Станислав Лем" in titles()).also { if (!it) main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(2) } } }
+                    tap("Станислав Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }; shot("$n-4-внутри папки")
+                    main { v<EditText>(R.id.libraryQuery).setText("лем") }; waitFor("найдено") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_found, books(2)) } } }; shot("$n-5-поиск")
+                }
+                ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+                store.edit { emptyList() }
+            }
+        } finally { if (old == "null" || old.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $old") }
+    }
+    private fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
+}

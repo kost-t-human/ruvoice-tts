@@ -109,7 +109,8 @@
         <!-- Плеер книг живёт в своей задаче: своя карточка в недавних, значки RuVoice и "RuVoice Книги" не мешают друг
              другу. -->
         <activity android:name=".reader.BooksActivity" android:exported="false" android:label="@string/books_app"
-            android:icon="@mipmap/ic_books" android:taskAffinity="ru.kost.ruvoice.books" android:launchMode="singleTop" />
+            android:icon="@mipmap/ic_books" android:taskAffinity="ru.kost.ruvoice.books" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
         <activity-alias android:name=".Books" android:targetActivity=".reader.BooksActivity" android:exported="true"
             android:label="@string/books_app" android:icon="@mipmap/ic_books">
             <intent-filter>
