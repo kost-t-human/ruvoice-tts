@@ -229,6 +229,41 @@ class PlayerServiceDeviceTest {
         waitFor("PlaybackParameters", 3000) { onMain { controller.playbackParameters.speed } == 1.5f }
         opened("Сад", c); assertEquals(1.5f, now.tempo)
         playTo(); waitFor("темп новой записан с первым play") { saved("Сад") == 1.5f }
+        // темп выбрали, пока книга открывается: кнопкой плеера и с экрана настроек
+        for ((v, set) in listOf<Pair<Float, () -> Unit>>(2f to { controller.setPlaybackSpeed(2f) }, 0.8f to { PlayerService.tempo(ctx, 0.8f) })) {
+            val slow = CountDownLatch(1)
+            try {
+                PlayerService.ioForTest { slow.await(20, TimeUnit.SECONDS) }
+                PlayerService.open(ctx, a, null, false)
+                waitFor("открывается") { onMain { PlayerService.doc == null && svc.bookUri == a } }
+                onMain(set); waitFor("темп $v") { onMain { svc.prefs.tempo } == v }
+            } finally { slow.countDown() }
+            waitFor("открыта") { now.uri != null && PlayerService.doc?.title == "Туман" }
+            assertEquals(v, now.tempo); assertEquals(v, svc.loop!!.tempo)
+            waitFor("записан") { saved("Туман") == v }
+            opened("Мост", b); assertEquals("к другой книге не перешел", 1f, now.tempo)
+        }
+    }
+
+    /** Файл мест при открытой книге: ничего нового - читает дальше; место с другого телефона позже - закрыта, и открывается с него. */
+    @Test fun mergeWithOpenBook() {
+        val a = file("a.fb2"); open(a); playTo()
+        waitFor("записана") { entry().playing }
+        fun merge(e: BookEntry): Int {
+            var n = -1
+            PlayerService.merge(ctx, BooksFile.parse(BooksFile.build(listOf(e), mapOf("tempo" to 2f), emptyMap<String, Any>())), true) { n = it.getOrThrow() }
+            waitFor("слито") { n >= 0 }
+            return n
+        }
+        assertEquals(0, merge(entry().copy(openedAt = 1, position = 0)))
+        assertTrue("читает дальше", now.playing); assertEquals("темп открытой книги", 1f, PlayerPrefs(ctx).tempo)
+        val to = starts(3)[0]
+        assertEquals(1, merge(entry().copy(openedAt = entry().openedAt + 1000, position = to, tempo = 1.5f)))
+        assertNull("закрыта", now.uri); assertFalse(now.playing)
+        assertEquals("место не затерто", to, entry().position); assertFalse(entry().playing)
+        assertEquals("книги нет: темп для новых из файла", 2f, PlayerPrefs(ctx).tempo)
+        open(a)
+        assertEquals(to, now.offset); assertEquals(1.5f, now.tempo)
     }
 
     // --- книга ---

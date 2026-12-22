@@ -702,6 +702,16 @@
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_save">Save places and bookmarks to a file</string>
+    <string name="books_save_ask">The file will contain the titles of your books and your bookmarks. The books themselves are not in it.</string>
+    <string name="books_saved">Places and bookmarks saved</string>
+    <string name="books_load">Load places and bookmarks</string>
+    <string name="books_load_ask">Books in the file: %1$d. They will be added to the list. Books already in it keep the bookmarks from both phones and the place where you read last.</string>
+    <string name="books_load_prefs">Also take the player settings from the file</string>
+    <string name="books_load_yes">Load</string>
+    <string name="books_loaded">Loaded. New and updated books: %1$d</string>
+    <string name="books_load_bad">This is not a RuVoice file with places and bookmarks, or it is damaged</string>
+    <string name="books_load_newer">This file was saved by a newer version of RuVoice. Update the app</string>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
     <string name="now_open">open the book</string>
