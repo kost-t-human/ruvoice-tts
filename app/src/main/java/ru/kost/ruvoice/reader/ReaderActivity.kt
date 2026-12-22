@@ -117,6 +117,10 @@ class ReaderActivity : AppCompatActivity() {
         var turn = 0
         /** Просьба, чей текст еще пишется в файл, 0 - никакая: ничего другого пока не открывать. Допишется и после поворота. */
         var adding = 0
+        /** Читать ли вслух то, что добавляется: "Играть" и "Пауза" до его открытия относятся к нему. */
+        var aloud = false
+        /** Последняя просьба - та, что добавляется. */
+        val waits get() = adding != 0 && adding == turn
         var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
         /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
         var toPause = false
@@ -198,8 +202,41 @@ class ReaderActivity : AppCompatActivity() {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
             PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
+            CONTINUE -> goOn()
+            PICKED -> picked?.let { picked = null; takeAll(it) }
+            Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>())   // прислать могут что угодно
         }
     }
+
+    /** Несколько файлов сразу: читаются подряд, открывается первый. */
+    private fun takeAll(uris: List<Uri>) {
+        val files = uris.distinct().filter { it.scheme != "file" || !foreign(it) && !OwnText.mine(it.toString()) }
+        if (files.isEmpty()) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
+        val k = kept; val turn = ++k.turn; val app = applicationContext
+        again = false
+        if (files.size == 1) { open(files[0]); return }
+        k.adding = turn; k.aloud = false; controls()
+        PlayerService.addAll(this, files) { r ->
+            if (k.adding == turn) k.adding = 0
+            if (r.exceptionOrNull() is InterruptedException) return@addAll   // попросили другую книгу
+            r.onSuccess { a ->
+                val left = listOfNotNull(if (a.over > 0) getString(R.string.books_over, files.size - a.over, a.over) else null, if (a.failed > 0) getString(R.string.books_unread, a.failed) else null)
+                if (left.isNotEmpty()) Toast.makeText(app, left.joinToString("\n"), Toast.LENGTH_LONG).show()
+            }
+            if (k.turn == turn) k.added(r.map { it.first to null }, k.aloud)   // как у текста: более новую просьбу не перебивать
+        }
+    }
+
+    /** Ярлык "Продолжить книгу": какую, решает плеер - открытую, а без нее последнюю. Пока спрашивали список, могли уйти с экрана. */
+    private fun goOn() {
+        val turn = ++kept.turn
+        disk({ PlayerService.store(this).last() == null }) { none ->
+            if (none) toBooks() else pv.postDelayed({ if (kept.turn == turn && unwatch != null) { kept.toPause = true; read() } }, calmMs())
+        }
+    }
+
+    /** Чтец называет открывшийся экран: первая фраза не должна лечь на его голос. */
+    private fun calmMs() = if (getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
 
     private fun takeText(raw: CharSequence?, play: Boolean) {
         val text = OwnText.prepare(raw?.toString().orEmpty())
@@ -207,12 +244,11 @@ class ReaderActivity : AppCompatActivity() {
         if (text.isEmpty()) { Toast.makeText(this, if (play || !raw.isNullOrBlank()) R.string.reader_no_text else R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
         val at = Date(); val k = kept; val turn = ++k.turn
         val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
-        again = false; k.adding = turn
-        // чтец называет открывшийся экран: первая фраза не должна лечь на его голос
-        val wait = if (play && getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
+        again = false; k.adding = turn; k.aloud = play; controls()
+        val wait = if (play) calmMs() else 0
         PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({
             if (k.adding == turn) k.adding = 0
-            if (k.turn == turn) k.added(it, play)   // иначе текст просто остается в списке
+            if (k.turn == turn) k.added(it, k.aloud)   // иначе текст просто остается в списке
         }, wait) }
     }
 
@@ -220,7 +256,7 @@ class ReaderActivity : AppCompatActivity() {
         if (isFinishing) return
         r.fold({ (uri, from) -> if (play) tried = true; open(uri, from, play) }) {
             Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show()
-            if (now.uri == null) toBooks()
+            if (now.uri == null) toBooks() else controls()   // "Играть" к нему уже не относится
         }
     }
 
@@ -248,8 +284,9 @@ class ReaderActivity : AppCompatActivity() {
         trouble.check()
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
-        // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз)
-        if (now.uri == null && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
+        // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз). Книги нет, а
+        // плеер играет или встал на следующем файле пачки: прежнюю не возвращать
+        if (now.uri == null && !now.playing && !PlayerService.stuck && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
             else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding != 0) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
@@ -329,7 +366,10 @@ class ReaderActivity : AppCompatActivity() {
         }
         step(back, R.plurals.player_back, { it.seekToPrevious() }, { it.seekBack() }, -1, R.string.reader_prev_chapter)
         step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
-        play.setOnClickListener { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
+        play.setOnClickListener {
+            if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
+            else { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
+        }
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
@@ -481,17 +521,20 @@ class ReaderActivity : AppCompatActivity() {
     /** По чему нарисованы шапка и панель: состояние приходит на каждое слово, а меняется в них что то редко. */
     private var drawn: Any? = null
 
+    /** На кнопке "Пауза": читает или начнет, как только добавится то, что просили. */
+    private fun on() = now.playing || kept.waits && kept.aloud
+
     /** Кнопки, шапка и плашка о сбое по [now] и состоянию контроллера. */
     private fun controls() {
         val s = now; val c = link.controller
         val left = ReaderRules.minutes(s.timerLeftMs)
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
         if (key == drawn && !refused) return
         drawn = key
 
-        play.setIconResource(if (s.playing) R.drawable.ic_pause else R.drawable.ic_play)
-        play.contentDescription = getString(if (s.playing) R.string.player_pause else R.string.player_play)
+        play.setIconResource(if (on()) R.drawable.ic_pause else R.drawable.ic_play)
+        play.contentDescription = getString(if (on()) R.string.player_pause else R.string.player_play)
         val waits = s.playing && c?.playbackState == Player.STATE_BUFFERING
         findViewById<View>(R.id.preparing).visibility = if (waits) View.VISIBLE else View.INVISIBLE
         if (!waits) play.say(null)
@@ -576,7 +619,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Почему книга не открылась. Причина приходит контроллеру по классу исключения. */
-    private fun why(e: PlaybackException) = when (e.cause) {
+    private fun why(e: PlaybackException) = if (PlayerService.stuck) e.message.orEmpty() else when (e.cause) {
         is FileNotFoundException -> getString(R.string.reader_lost)
         is SecurityException -> getString(R.string.reader_denied)
         // слова плеера - на языке системы, у экрана он может быть свой
@@ -878,7 +921,7 @@ class ReaderActivity : AppCompatActivity() {
             // запись и ее отмена; файлы - не на главном потоке
             fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
             write({
-                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say)) else emptyList()
+                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
                 val line = if (edit.isEmpty()) p.line(scope, say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
                 var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка
@@ -990,9 +1033,15 @@ class ReaderActivity : AppCompatActivity() {
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
 
+        /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
+        private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
         private const val PASTE = "ru.kost.ruvoice.PASTE"
-        /** Не в Intent: длинный текст через binder не пролезет. */
+        private const val PICKED = "ru.kost.ruvoice.PICKED"
+        /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */
         private var pasted: String? = null
+        private var picked: List<Uri>? = null
+        /** Открыть выбранные файлы: несколько читаются подряд. */
+        fun open(ctx: Context, uris: List<Uri>) { picked = uris; ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(PICKED)) }
         /** Читать вставленный текст. */
         fun paste(ctx: Context, text: String) { pasted = text; ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(PASTE)) }
     }

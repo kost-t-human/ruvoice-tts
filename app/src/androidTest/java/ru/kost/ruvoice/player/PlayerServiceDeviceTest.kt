@@ -1351,6 +1351,186 @@ class PlayerServiceDeviceTest {
         assertTrue("картинка для уведомления не готова сразу", onMain { svc.onGetSession(c).bitmapLoader.decodeBitmap(jpeg).isDone })
     }
 
+    // --- несколько файлов подряд ---
+
+    private fun txt(name: String, text: String): Uri { books.mkdirs(); return FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", File(books, name).apply { writeText(text) }) }
+    /** Пачка из файлов; первый открыт без звука. Прав на них не дают: в списке копии. */
+    private fun queue(vararg uris: Uri): List<BookEntry> {
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, uris.toList()) { r = it } }
+        waitFor("пачка в списке") { r != null }
+        assertEquals(0, r!!.getOrThrow().failed)
+        open(r!!.getOrThrow().first)
+        assertFalse("звук запускает человек", now.playing)
+        return PlayerService.store(ctx).all().sortedBy { it.order }
+    }
+    private fun two() = queue(txt("Глава 10.txt", "Семь и восемь. Девять и десять."), txt("Глава 2.txt", "Раз и два. Три и четыре."))
+    private val reading get() = now.uri != null && now.playing && now.wordEnd > now.offset
+
+    /** Кончился один файл - читается второй: плеер ни разу не передумал играть, передний план не снят, таймер не начат заново. */
+    @Test fun queuePlaysNext() {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        val (a, b) = two()
+        assertEquals("порядок по числу", listOf("Глава 2", "Глава 10"), listOf(a.title, b.title)); assertEquals(a.uri, now.uri)
+        playTo(); send(PlayerService.TIMER, 10); shift += 60_000
+        waitFor("на переднем плане", 5000) { foreground }
+        val stops = CopyOnWriteArrayList<Boolean>(); val grounds = CopyOnWriteArrayList<Boolean>()
+        val l = object : Player.Listener { override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) { stops += on } }
+        onMain { controller.addListener(l) }
+        waitFor("первый кончился") { now.uri != a.uri }
+        val end = SystemClock.elapsedRealtime()
+        waitFor("второй файл") { grounds += foreground; reading && now.uri == b.uri }
+        android.util.Log.i("RuVoiceTest", "тишина между файлами: ${SystemClock.elapsedRealtime() - end} мс")
+        assertEquals("playWhenReady не падал", emptyList<Boolean>(), stops.toList()); assertTrue("передний план не снимался", grounds.all { it })
+        assertTrue("таймер идет дальше: ${now.timerLeftMs}", now.timerLeftMs in 1..540_000)
+        assertFalse(onMain { svc.loadLock.isHeld })
+        waitFor("конец пачки") { onMain { controller.playbackState } == Player.STATE_ENDED }
+        assertFalse(now.playing); assertEquals(b.uri, now.uri)
+        waitFor("первый дочитан и не играет", 5000) { PlayerService.store(ctx).all().none { it.playing } }
+    }
+
+    /** Время вышло на последней фразе, пауза на ней же, "до конца главы": второй файл не начинается, а "играть" ведет к нему. */
+    @Test fun queueStopsWhenAsked() {
+        PlayerPrefs(ctx).timerPause = true
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        val (a, b) = two()
+        val last = starts(doc.chapters.flatMap { it.paras }.count { it.text.isNotEmpty() } - 1).last()
+        send(PlayerService.TIMER, 1); playTo(last); send(PlayerService.TIMER, 1)
+        waitFor("последняя фраза") { now.offset >= last }
+        expireAndStop(); Thread.sleep(1000)
+        assertEquals(a.uri, now.uri); assertFalse(now.playing)
+
+        playTo(last); onMain { controller.pause() }; Thread.sleep(1500)
+        assertEquals(a.uri, now.uri); assertFalse(now.playing)
+
+        send(PlayerService.TIMER, -1); onMain { controller.play() }
+        waitFor("конец главы и файла") { !now.playing && now.timerLeftMs == 0L }
+        Thread.sleep(1000)
+        assertEquals(a.uri, now.uri); assertFalse(now.playing); assertEquals("книга не кончилась", Player.STATE_READY, state)
+        onMain { controller.play() }
+        waitFor("играть - к следующему") { reading && now.uri == b.uri }
+        assertEquals("начало чтения этого файла", 0, PlayerService.store(ctx).get(b.uri)!!.sessionStart?.offset)
+    }
+
+    /** Файл кончился, а следующий еще не найден: пауза и снятые наушники (фокус уже отдан, система о них не предупредит)
+     * действуют, и "играть" потом ведет к следующему. */
+    @Test fun queueStopsBetweenFiles() {
+        val q = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."), txt("3.txt", "Пять и шесть."))
+        for ((i, stop) in listOf<() -> Unit>({ controller.pause() }, { PlayerService.devicesForTest(false) }).withIndex()) {
+            val slow = CountDownLatch(1)
+            PlayerService.ioForTest { slow.await(30, TimeUnit.SECONDS) }
+            if (i == 0) onMain { controller.play() }
+            waitFor("файл ${i + 1} кончился") { onMain { svc.loadLock.isHeld } }
+            onMain(stop); slow.countDown(); Thread.sleep(1000)
+            assertEquals(q[i].uri, now.uri); assertFalse(now.playing); assertFalse(onMain { controller.playWhenReady }); assertEquals(Player.STATE_READY, state)
+            onMain { controller.play() }
+            waitFor("файл ${i + 2}") { reading && now.uri == q[i + 1].uri }
+        }
+    }
+
+    /** Следующего файла больше нет: тишина с причиной и названием, третий не читается. */
+    @Test fun queueStopsOnMissingFile() {
+        val q = queue(txt("1.txt", "Раз и два."), txt("2 мост.txt", "Три и четыре."), txt("3.txt", "Пять и шесть."))
+        assertTrue(File(Uri.parse(q[1].uri).path!!).delete())
+        playTo()
+        waitFor("ошибка") { onMain { PlayerService.stuck } }
+        val why = onMain { controller.playerError }!!.message!!
+        assertEquals(ctx.getString(ru.kost.ruvoice.R.string.player_next_failed, "2 мост", ctx.getString(ru.kost.ruvoice.R.string.reader_lost)), why)
+        Thread.sleep(1000)
+        assertFalse(onMain { controller.playWhenReady }); assertNull(now.uri); assertFalse(now.playing)
+        assertEquals("место первого цело", q.map { it.uri }.toSet(), PlayerService.store(ctx).all().map { it.uri }.toSet())
+    }
+
+    /** Файлы без постоянного права скопированы и открываются после перезапуска плеера, когда исходных уже нет. */
+    @Test fun queueCopiesSurviveRestart() {
+        val q = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."), txt("3.txt", "Пять и шесть."))
+        assertTrue(q.all { it.uri.startsWith("file:") })
+        shutDown(); books.deleteRecursively(); connect()
+        for (e in q) { open(Uri.parse(e.uri)); assertEquals(e.uri, now.uri) }
+        assertEquals("пачка цела", q.map { it.queue to it.order }, PlayerService.store(ctx).all().sortedBy { it.order }.map { it.queue to it.order })
+    }
+
+    private fun copies() = (File(ctx.filesDir, "books").listFiles().orEmpty().toSet() - before).map { Uri.fromFile(it).toString() }.toSet()
+
+    /** Файл пачки не отдается (канал без писателя): место книги, которая звучит, пишется, другая открывается, а от пачки ничего не остается. */
+    @Test fun queueHangsAlone() {
+        open(); playTo()
+        val pipe = File(books, "2.txt"); android.system.Os.mkfifo(pipe.path, 384)
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("1.txt", "Раз и два."), Uri.fromFile(pipe))) { r = it } }
+        try {
+            waitFor("первый скопирован", 5000) { copies().size == 2 + 1 }   // копия открытой, копия первого и начатая второго
+            val at = entry().pausedAt
+            waitFor("место пишется", 20_000) { entry().pausedAt > at }
+            assertNull(r)
+            val t = SystemClock.elapsedRealtime()
+            open(file("b.fb2", "Другая"))
+            assertTrue("другая ждала пачку", SystemClock.elapsedRealtime() - t < 10_000)
+            assertTrue("$r", r!!.exceptionOrNull() is InterruptedException)
+        } finally { java.io.RandomAccessFile(pipe, "rw").close() }
+        waitFor("копии пачки убраны", 5000) { copies() == PlayerService.store(ctx).all().map { it.uri }.toSet() }
+        assertEquals(setOf("Туман", "Другая"), PlayerService.store(ctx).all().map { it.title }.toSet())
+    }
+
+    /** Пачка повисла, те же файлы выбрали снова. Первая просыпается, пока вторая еще копирует: общий файл цел, а взятое только первой убирает вторая. */
+    @Test fun queuePickedAgainWhileFirstHangs() {
+        val a = txt("1.txt", "Раз и два."); val x = txt("0.txt", "Только в первой.")
+        val pipes = listOf("2.txt", "3.txt").map { n -> File(books, n).also { android.system.Os.mkfifo(it.path, 384) } }
+        val got = CopyOnWriteArrayList<Result<PlayerService.Companion.Added>>()
+        onMain { PlayerService.addAll(ctx, listOf(x, a, Uri.fromFile(pipes[0]))) { got += it } }
+        try {
+            waitFor("первая висит", 5000) { copies().size == 3 }
+            onMain { PlayerService.addAll(ctx, listOf(a, Uri.fromFile(pipes[1]))) { got += it } }
+            assertTrue(got.single().exceptionOrNull() is InterruptedException)
+            waitFor("вторая висит", 5000) { copies().size == 4 }
+        } finally { java.io.RandomAccessFile(pipes[0], "rw").close() }
+        try {
+            waitFor("первая кончилась", 5000) { copies().count { it.endsWith(".tmp") } == 1 }
+            Thread.sleep(500)
+            assertEquals("копии первой не тронуты", 2, copies().count { it.endsWith(".txt") }); assertEquals(1, got.size)
+        } finally { java.io.RandomAccessFile(pipes[1], "rw").close() }
+        waitFor("вторая в списке", 5000) { got.size == 2 }
+        val all = PlayerService.store(ctx).all()
+        assertEquals(listOf("1", "3"), all.sortedBy { it.order }.map { it.title }); assertEquals(all.map { it.uri }.toSet(), copies())
+    }
+
+    /** Файл по прежнему uri сменился, а список не записался: запись смотрит на прежнюю копию, и та цела. */
+    @Test fun queueKeepsOldCopyWhenNotSaved() {
+        val old = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."))
+        val was = copies(); val wall = File(books, "wall").apply { writeText("") }
+        PlayerService.storeFileForTest = File(wall, "books.json")
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("1.txt", "Другое."), txt("2.txt", "Тоже другое."))) { r = it } }
+        waitFor("не записалось") { r != null }
+        assertTrue("$r", r!!.exceptionOrNull() is java.io.IOException)
+        PlayerService.storeFileForTest = storeFile
+        assertEquals(was, copies()); assertEquals("Раз и два.", File(Uri.parse(old[0].uri).path!!).readText())
+    }
+
+    /** Один файл выбрали дважды под разными именами, и он же открыт: запись одна, лишних копий нет, прежняя закрыта - ее место
+     * писалось бы в никуда. */
+    @Test fun queueSameFileOnce() {
+        open(txt("а.txt", "Раз и два. Три и четыре."))
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("0.txt", "Пять."), txt("1.txt", "Раз и два. Три и четыре."), txt("2.txt", "Раз и два. Три и четыре."))) { r = it } }
+        waitFor("пачка") { r != null }
+        val all = PlayerService.store(ctx).all()
+        assertEquals(2, all.size); assertEquals(all.map { it.uri }.toSet(), copies()); assertNull(now.uri)
+    }
+
+    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс. */
+    @Test fun fullDiskOpensAndRemoves() {
+        books.mkdirs(); val wall = File(books, "wall").apply { writeText("") }
+        PlayerService.storeFileForTest = File(wall, "books.json")
+        open(); playTo()
+        val uri = Uri.parse(now.uri)
+        assertEquals(setOf("$uri"), copies())
+        PlayerService.remove(ctx, uri)
+        waitFor("копии нет", 5000) { copies().isEmpty() }
+        val done = CountDownLatch(1); PlayerService.ioForTest { done.countDown() }
+        assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)); assertNull(now.uri)
+    }
+
     @Test fun artworkFollowsIllustrations() {
         openPictures()
         assertNull(now.image)

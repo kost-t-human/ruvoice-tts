@@ -6,8 +6,16 @@ import java.io.File
 import java.io.IOException
 
 data class AwakeMark(val offset: Int, val at: Long)
-/** Правка "в этом абзаце": символы [from, to) абзаца, начинающегося с paraStart, читаются как replacement. */
-data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacement: String)
+/** Правка "в этом абзаце": символы [from, to) абзаца, начинающегося с paraStart, читаются как replacement. [word] - что в книге
+ * стояло на этом месте, "" - не записано. */
+data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacement: String, val word: String = "") {
+    /** Другая версия разбора сдвинула текст - на месте [from] уже не то слово, и правка молчит. */
+    fun fits(paraText: String) = word.isEmpty() || paraText.startsWith(word, from)
+    companion object {
+        /** Вместо [word], когда разбор сменился, а слово не записано: сверить нечем, правка хранится и молчит. */
+        const val UNKNOWN = "\u0000"
+    }
+}
 data class BookEntry(
     val uri: String, val title: String, val author: String, val position: Int, val openedAt: Long,
     val marks: List<AwakeMark>, val slept: IntRange?, val stoppedByTimer: Boolean, val edits: List<ParaEdit>,
@@ -29,6 +37,11 @@ data class BookEntry(
     val view: Int = -1,
     /** Темп, на котором слушали эту книгу; 0 - еще не слушали или запись старой версии. */
     val tempo: Float = 0f,
+    /** Пачка файлов, выбранных вместе: у них одно имя, читаются подряд по [order]. "" - книга сама по себе. */
+    val queue: String = "",
+    val order: Int = 0,
+    /** BookParser.VERSION, по разбору которой записаны все места; 0 - неизвестно. Другая - [PlayerRules.rebase]. */
+    val parser: Int = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -43,18 +56,26 @@ class BookStore(private val file: File) {
     /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет. */
     fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
-    fun put(e: BookEntry) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != e.uri } + e) }
+    fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
-    fun update(uri: String, change: (BookEntry) -> BookEntry) = synchronized(lock) { get(uri)?.let { put(change(it)) }; Unit }
-    fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
-    /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. */
-    fun merge(list: List<BookEntry>): Int = synchronized(lock) {
-        val old = load() ?: emptyList()
-        val new = PlayerRules.merge(old, list)
-        (new - old.toSet()).size.also { if (it > 0) save(new) }
+    fun update(uri: String, change: (BookEntry) -> BookEntry) = edit { l -> l.firstOrNull { it.uri == uri }?.let { e -> l.filter { it.uri != uri } + change(e) } ?: l }
+    fun remove(uri: String) = edit { l -> l.filter { it.uri != uri } }
+    /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
+    fun edit(change: (List<BookEntry>) -> List<BookEntry>) = synchronized(lock) {
+        val read = load(); val old = read ?: emptyList(); val new = change(old)
+        if (new !== old) save(new, bad = read == null)
     }
-    /** Какие записи (uri) сменит [merge]. */
-    fun touched(list: List<BookEntry>): Set<String> { val old = all(); return (PlayerRules.merge(old, list) - old.toSet()).mapTo(HashSet()) { it.uri } }
+    /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. */
+    fun merge(list: List<BookEntry>): Int {
+        var n = 0
+        edit { old -> val new = PlayerRules.merge(old, list); n = (new - old.toSet()).size; if (n > 0) new else old }
+        return n
+    }
+    /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места и закладки он не держит. */
+    fun touched(list: List<BookEntry>): Set<String> {
+        val old = all()
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks) }.mapTo(HashSet()) { it.first.uri }
+    }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun load(): List<BookEntry>? {
@@ -64,9 +85,10 @@ class BookStore(private val file: File) {
         return if (a.length() > 0 && list.isEmpty()) null else list // записи есть, но ни одна не разобралась (формат новее)
     }
 
-    private fun save(list: List<BookEntry>) {
+    /** [bad]: прежний файл не разобрался. */
+    private fun save(list: List<BookEntry>, bad: Boolean) {
         file.parentFile?.mkdirs()
-        if (file.exists() && load() == null) file.copyTo(File(file.path + ".bak"), overwrite = true)
+        if (bad) file.copyTo(File(file.path + ".bak"), overwrite = true)
         val tmp = File.createTempFile(file.name, ".tmp", file.absoluteFile.parentFile)
         try {
             tmp.writeText(JSONArray(list.map(::toJson)).toString(), Charsets.UTF_8)
@@ -82,9 +104,9 @@ class BookStore(private val file: File) {
             .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view).put("tempo", e.tempo.toDouble())
             .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
             .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
-            .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
+            .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement).put(it.word) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
-            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
+            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -97,13 +119,14 @@ class BookStore(private val file: File) {
             o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) }?.takeIf { it.first in 0..it.last },
             o.getBoolean("stoppedByTimer"),
             o.getJSONArray("edits").let { a ->
-                List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
+                List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3), r.optString(4)) } }
             }.filter { it.paraStart >= 0 && it.from in 0..it.to },
             o.optLong("pausedAt", 0).coerceAtMost(now), o.optString("content"),
             places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), now),
             length = o.optInt("length", 0).coerceAtLeast(0),
             sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
+            queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0),
         )
     }
 }

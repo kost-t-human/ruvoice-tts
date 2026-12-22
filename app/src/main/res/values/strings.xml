@@ -695,6 +695,9 @@
     <string name="books_title">Книги</string>
     <string name="books_empty">Здесь появятся книги. Откройте книгу и нажмите \"Читать\", большую кнопку внизу экрана</string>
     <string name="books_open">Открыть книгу</string>
+    <string name="books_over">За раз добавляется не больше %1$d файлов. Не вошло: %2$d</string>
+    <string name="books_unread">Не удалось прочитать файлов: %1$d</string>
+    <string name="books_continue">Продолжить книгу</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>
@@ -716,6 +719,7 @@
     <string name="books_save">Сохранить места и закладки в файл</string>
     <string name="books_save_ask">В файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг в нем нет.</string>
     <string name="books_saved">Места и закладки сохранены</string>
+    <string name="books_save_big">Мест и закладок слишком много, файл не записан</string>
     <string name="books_load">Загрузить места и закладки</string>
     <string name="books_load_ask">Книг в файле: %1$d. Они добавятся к списку, а у книг, которые в нем уже есть, останутся закладки с обоих телефонов и место, где вы читали позже.</string>
     <string name="books_load_prefs">Взять из файла и настройки плеера</string>
@@ -976,6 +980,7 @@
     <string name="player_timer_more">Таймер: ещё %1$d минут</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
+    <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>
     <string name="player_no_title">Без названия</string>
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>

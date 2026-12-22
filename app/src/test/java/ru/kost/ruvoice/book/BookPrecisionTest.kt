@@ -225,6 +225,29 @@ class BookPrecisionTest {
         noNotes(noted("c" to """<p>$say<a href="#b3">[3]</a>.</p><aside id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say[3].", "Врезка.", "Текст.")
     }
 
+    /** MediaWiki (Викитека, Википедия): сноска начинается стрелкой или рядом ссылок на свои метки, номера в тексте нет. */
+    @Test fun wikiNotes() {
+        fun call(n: Int, ref: String) = """<p>$say<sup id="cite_ref-$ref"><a href="#cite_note-$n"><span><span>[</span>$n<span>]</span></span></a></sup>.</p>"""
+        fun back(ref: String, label: String) = """<a href="#cite_ref-$ref"><span class="mw-linkback-text">$label</span></a>"""
+        fun li(n: Int, back: String) = """<li id="cite_note-$n"><span class="mw-cite-backlink">$back</span> <span class="reference-text">Сноска $n.</span></li>"""
+        val calls = listOf("1", "2_0", "2_1", "3_0", "3_1", "4_0", "4_1", "4_2", "5").joinToString("") { call(it[0] - '0', it) }
+        val d = noted("c" to calls + "<h2>Примечания</h2><ol>" + li(1, back("1", "↑")) + li(2, "↑ <sup>${back("2_0", "2,0")}</sup> <sup>${back("2_1", "2,1")}</sup>") +
+            li(3, "^ <sup><b>${back("3_0", "a")}</b></sup> <sup><b>${back("3_1", "b")}</b></sup>") + li(4, back("4_0", "1 ") + back("4_1", "2 ") + back("4_2", "3 ")) + li(5, "<b>${back("5", "^")}</b>") + "</ol>")
+        assertEquals((1..5).associate { "cite_note-$it" to listOf("Сноска $it.") }, notesOf(d))
+        assertEquals(listOf(1, 2, 2, 3, 3, 4, 4, 4, 5).map { "$say[$it]." } + "Примечания", d.all()); assertEquals(9, d.chapters[0].paras.sumOf { it.notes.size })
+        val ru = noted("c" to call(1, "a") + call(1, "b") + "<ol>" + li(1, "↑ ${back("a", "а")} ${back("b", "б")}") + "</ol>")
+        assertEquals(mapOf("cite_note-1" to listOf("Сноска 1.")), notesOf(ru))
+    }
+
+    /** Стрелка ведет не к метке или сама не ссылка, ссылка в начале словами, глава со стрелкой к содержанию. */
+    @Test fun arrowWithoutBackLinkIsNotNote() {
+        val c = """<p id="top">$say<a id="r1" href="#n1">[1]</a>.</p><p>Текст.</p>"""
+        noNotes(noted("c" to """<p id="up">Верх.</p>$c<p id="n1"><a href="#up">↑</a> Абзац.</p>"""), "Верх.", "$say[1].", "Текст.", "↑ Абзац.")
+        noNotes(noted("c" to """$c<p id="n1">↑ Абзац.</p>"""), "$say[1].", "Текст.", "↑ Абзац.")
+        noNotes(noted("c" to """$c<p id="n1">↑ <a href="#r1">Выше</a> сказано.</p>"""), "$say[1].", "Текст.", "↑ Выше сказано.")
+        noNotes(noted("t" to """<p>Глава <a id="t1" href="c.xhtml#c1">[1]</a></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">↑</a> Название</p><p>Текст главы.</p>"""), "Глава [1]", "↑ Название", "Текст главы.")
+    }
+
     /** Ссылка не сноска: номера страниц, оглавление, "F1", "H2O". */
     @Test fun ordinaryLinksAreNotNotes() {
         val d = noted("t" to """<h1>Содержание</h1><p>Глава <a id="t1" href="c.xhtml#c1">1</a></p><p>Глава <a id="t2" href="c.xhtml#c2">2</a></p><p>Иванов, <a href="c.xhtml#p45">45</a></p>""",

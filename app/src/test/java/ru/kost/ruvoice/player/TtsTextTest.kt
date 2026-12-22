@@ -97,6 +97,14 @@ class TtsTextTest {
         assertEquals("слово", t.text)
     }
 
+    /** Разбор книги сменился, и на месте правки другое слово: чужие буквы она не заменяет. */
+    @Test fun editOfMovedWordSilent() {
+        val e = listOf(ParaEdit(100, 0, 5, "сл+ово", "слово"))
+        assertEquals("сл+ово дальше", build(para("слово дальше"), edits = e).text)
+        assertEquals("ну слово", build(para("ну слово"), edits = e).text)
+        assertEquals("окно прежней правки не найдет и не сотрет", 0, ru.kost.ruvoice.reader.Pronounce(para("ну слово"), 0..1).here(e).size)
+    }
+
     @Test fun fromInsideEdit() {
         val t = build(para("слово дальше"), from = 2, edits = listOf(ParaEdit(100, 0, 5, "сл+ово")))
         assertEquals("сл+ово дальше", t.text)

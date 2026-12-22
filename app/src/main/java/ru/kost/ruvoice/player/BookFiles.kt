@@ -53,7 +53,7 @@ object BookFiles {
         try {
             val torn = pick != null && extract(ctx, source, pick, snap)
             val content = if (own != null || pick != null) hash(snap.inputStream(), null) else hash(input(ctx, source), snap.outputStream())
-            val dst = if (stays) snap else File(dir(ctx), "${hex(sha1().digest((source.toString() + pick?.let { "!/$it" }.orEmpty()).toByteArray()))}.${extension(name)}")
+            val dst = if (stays) snap else copy(ctx, source.toString() + pick?.let { "!/$it" }.orEmpty(), name)
             val uri = if (stays) source else Uri.fromFile(dst)
             val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
             val cached = BookCache.read(cache)
@@ -77,6 +77,24 @@ object BookFiles {
         }
     }
 
+    private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")
+
+    /** Оставить файл [source] за собой, не разбирая: взять постоянное право, а не дали - скопировать. [name] - имя файла. Копия
+     * названа по содержимому: прежнюю, под тем же uri, она не заменяет, на ту смотрит запись в списке. [took] - что взято,
+     * сразу же: дальше может быть исключение. */
+    fun keep(ctx: Context, source: Uri, name: String, took: (String) -> Unit): PlayerRules.Picked {
+        if (own(ctx, source) != null) return PlayerRules.Picked(source.toString(), name, content(ctx, source))
+        if (persist(ctx, source)) { took(source.toString()); return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
+        val snap = File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
+        try {
+            val content = hash(input(ctx, source), snap.outputStream()); val dst = File(dir(ctx), "$content.${extension(name)}")
+            val uri = Uri.fromFile(dst).toString()
+            took(uri)
+            if (!dst.exists() && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            return PlayerRules.Picked(uri, name, content)
+        } finally { snap.delete() }
+    }
+
     /** Книга [path] из архива [source] в файл [to]; true - запись в архиве испорчена. */
     private fun extract(ctx: Context, source: Uri, path: String, to: File): Boolean {
         val zip = File.createTempFile("book", TMP, dir(ctx))
@@ -95,8 +113,13 @@ object BookFiles {
         return Uri.fromFile(f)
     }
 
-    /** Снимки, оставшиеся после смерти процесса. Пока книга не открыта. */
-    fun cleanup(ctx: Context) { dir(ctx).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(TMP) }?.forEach { it.delete() } }
+    /** Снимки, оставшиеся после смерти процесса. Нынешние не трогать: в это время может копироваться пачка. */
+    fun cleanup(ctx: Context) { dir(ctx).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(TMP) && f.lastModified() < born }?.forEach { it.delete() } }
+    private val born = System.currentTimeMillis() - 2000   // время файла бывает с точностью до секунд
+
+    /** Что уже за нами: uri с постоянным правом и свои копии. */
+    fun held(ctx: Context): Set<String> = ctx.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet() +
+        dir(ctx).listFiles().orEmpty().map { Uri.fromFile(it).toString() }
 
     /** Право читать uri и после перезапуска; false - не дали. */
     private fun persist(ctx: Context, uri: Uri): Boolean = uri.scheme == "content" && try {

@@ -125,7 +125,26 @@ class OwnTextDeviceTest : BookScreen() {
         Thread.sleep(1000)
         assertEquals("оба в списке", 2, store.all().size)
         assertEquals("Другой текст. Он молчит.", File(Uri.parse(now.uri).path!!).readText())
-        assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, main { top<ReaderActivity>()!!.kept.adding })
+        assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, top<ReaderActivity>()!!.kept.adding)
+    }
+
+    /** Передумали слушать, пока выделенный текст записывается: он открывается, но молчит. */
+    @Test fun pauseBeforeTextOpens() {
+        val gate = CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, TimeUnit.SECONDS) }
+        try {
+            ctx.startActivity(process(text))
+            waitFor("пишется") { top<ReaderActivity>()?.kept?.adding == 1 }
+            main {
+                val b = top<ReaderActivity>()!!.findViewById<View>(R.id.play)
+                assertEquals(ctx.getString(R.string.player_pause), b.contentDescription)
+                b.performClick()
+                assertEquals(ctx.getString(R.string.player_play), b.contentDescription)
+            }
+        } finally { gate.countDown() }
+        opened()
+        Thread.sleep(1500)
+        assertTrue("зазвучало", states.none { it.playing }); assertEquals(1, store.all().size)
     }
 
     @Test fun fileBeatsCaption() {

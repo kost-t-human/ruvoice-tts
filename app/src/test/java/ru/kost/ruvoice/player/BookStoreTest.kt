@@ -95,11 +95,12 @@ class BookStoreTest {
     @Test fun placesKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         val old = entry("content://a", 1)
-        val e = old.copy(places = listOf(Place(7, 70L, "Над рекой")), bookmarks = listOf(Place(9, 90L, "Он \"встал\"")), sessionStart = Place(3, 30L, "Да."), playing = true)
+        val e = old.copy(places = listOf(Place(7, 70L, "Над рекой")), bookmarks = listOf(Place(9, 90L, "Он \"встал\"")), sessionStart = Place(3, 30L, "Да."), playing = true, queue = "17", order = 4, parser = 15)
         s.put(e)
         assertEquals(e, s.get("content://a"))
         val o = org.json.JSONArray(f.readText()).getJSONObject(0)
-        for (k in listOf("places", "bookmarks", "sessionStart", "playing")) assertNotNull(k, o.remove(k))
+        for (k in listOf("places", "bookmarks", "sessionStart", "playing", "queue", "order", "parser")) assertNotNull(k, o.remove(k))
+        o.getJSONArray("edits").getJSONArray(0).remove(4)   // правка без исходного слова
         f.writeText("[$o]")
         assertEquals(old, s.get("content://a"))
     }

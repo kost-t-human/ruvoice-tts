@@ -684,6 +684,9 @@
     <string name="books_title">图书</string>
     <string name="books_empty">图书将显示在这里。打开图书后，按屏幕底部的大按钮“播放”</string>
     <string name="books_open">打开图书</string>
+    <string name="books_over">一次最多添加 %1$d 个文件。未添加：%2$d</string>
+    <string name="books_unread">无法读取的文件：%1$d</string>
+    <string name="books_continue">继续听书</string>
     <string name="books_open_this">打开图书</string>
     <string name="books_no_picker">手机上没有选择文件的应用</string>
     <string name="books_reopen">无法访问文件。请重新打开，阅读位置已保留</string>
@@ -705,6 +708,7 @@
     <string name="books_save">将阅读位置和书签保存到文件</string>
     <string name="books_save_ask">文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身。</string>
     <string name="books_saved">阅读位置和书签已保存</string>
+    <string name="books_save_big">阅读位置和书签过多，文件未保存</string>
     <string name="books_load">加载阅读位置和书签</string>
     <string name="books_load_ask">文件中的图书：%1$d 本。它们将添加到列表中；列表中已有的图书会保留两部手机上的书签，以及最近一次阅读的位置。</string>
     <string name="books_load_prefs">同时使用文件中的播放器设置</string>
@@ -952,6 +956,7 @@
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
+    <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>
     <string name="player_no_title">无标题</string>
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>

@@ -31,7 +31,7 @@ object TtsTexts {
         val sb = StringBuilder(); val map = ArrayList<Int>()
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text
-        val mine = edits.filter { it.paraStart == para.start }
+        val mine = edits.filter { it.paraStart == para.start && it.fits(src) }
         val labels = para.notes.filter { it.label.isNotEmpty() && src.startsWith(it.label, it.at - it.label.length) && markRe.matches(it.label) }
         val refs = if (footnotes) para.notes.filter { doc.notes[it.id] != null } else emptyList()
         fun note(at: Int) {

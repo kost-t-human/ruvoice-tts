@@ -69,6 +69,39 @@ class PlayerRulesTest {
         assertEquals("другое содержимое, даже с тем же названием", BookEntry("u", "Т", "А", 0, 20, emptyList(), null, false, emptyList(), 0, "h2"),
             PlayerRules.entry(old, "u", "Т", "А", 20, "h2"))
         assertEquals(0, PlayerRules.entry(null, "u", "Т", "А", 20, "h1").position)
+        assertEquals("файл пачки заменили - он в ней остался", "q" to 3, PlayerRules.entry(old.copy(queue = "q", order = 3), "u", "Т", "А", 20, "h2").let { it.queue to it.order })
+    }
+
+    @Test fun naturalOrder() {
+        fun sorted(vararg s: String) = assertEquals(s.toList(), s.toList().shuffled(java.util.Random(1)).sortedWith(PlayerRules.naturalOrder))
+        sorted("1.txt", "2.txt", "10.txt"); sorted("Глава 2.fb2", "глава 3.fb2", "Глава 10.fb2")
+        sorted("Том 1 часть 2.fb2.zip", "Том 1 часть 10.epub", "Том 2 часть 1.fb2"); sorted("Книга.txt", "Книга 2.txt", "Книга 02 вторая.txt")
+        sorted("Ёлка 1", "Елка 2", "Жук"); sorted("7", "99999999999999999999", "100000000000000000000")
+        sorted("Book.Part2.txt", "Book.Part10.txt"); sorted("Book.Part2.fb2.zip", "Book.Part10.fb2.zip"); sorted("Book.Part2", "Book.Part10")
+        assertEquals(listOf("Глава 2", "Том 1. Мост", "Т. 5", ".txt", "Harry.Potter", "Harry.Potter"),
+            listOf("Глава 2.fb2.zip", "Том 1. Мост.txt", "Т. 5", ".txt", "Harry.Potter.txt", "Harry.Potter.FB2.ZIP").map(PlayerRules::stem))
+    }
+
+    private fun book(uri: String, position: Int = 0, queue: String = "", order: Int = 0, content: String = uri) =
+        BookEntry(uri, uri, "", position, 5, emptyList(), null, false, emptyList(), content = content, length = 1000, queue = queue, order = order)
+
+    @Test fun nextInQueue() {
+        val all = listOf(book("d", 0, "q", 3), book("a", 990, "q", 0), book("b", 900, "q", 1), book("c", 400, "q", 2), book("x", 0, "r", 5), book("one"), book("two"))
+        assertEquals("b дочитана", "c", PlayerRules.next(all, "a")!!.uri); assertEquals("d", PlayerRules.next(all, "c")!!.uri)
+        assertNull("конец пачки", PlayerRules.next(all, "d")); assertNull("обычные книги друг за другом не идут", PlayerRules.next(all, "one"))
+        assertNull(PlayerRules.next(all, "нет")); assertEquals("убранный из списка выпал", "d", PlayerRules.next(all.filter { it.uri != "c" }, "a")!!.uri)
+    }
+
+    /** Знакомая книга входит в пачку со своим местом, под каким бы uri ни лежала; один и тот же файл - один раз. */
+    @Test fun addQueueKeepsPlaces() {
+        fun f(uri: String, content: String) = PlayerRules.Picked(uri, "$uri.txt", content)
+        val old = listOf(book("other", 7), book("content://lost/h2", 300, content = "h2"), book("u3", 200, "old", 9, "прежний"), book("same", 100, content = "h4"))
+        val got = PlayerRules.addQueue(old, listOf(f("u1", "h1"), f("u2", "h2"), f("u3", "h3"), f("same", "h4"), f("u5", "h1")), 1000)
+        assertEquals(listOf("other", "u1", "u2", "u3", "same"), got.map { it.uri })
+        assertEquals("другое содержимое - другая книга", listOf(0, 300, 0, 100), got.drop(1).map { it.position })
+        assertEquals(listOf(0, 1, 2, 3), got.drop(1).map { it.order }); assertEquals(1, got.drop(1).map { it.queue }.toSet().size)
+        assertEquals("первый файл сверху списка", "u1", got.maxBy { it.openedAt }.uri)
+        assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
     }
 
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
@@ -100,6 +133,49 @@ class PlayerRulesTest {
     private fun chapters(vararg paras: List<String>): BookDoc {
         var at = 0
         return BookDoc("", "", "ru", paras.map { c -> Chapter("", c.map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }) }, emptyMap(), null)
+    }
+
+    /** Обновление разбирает книгу иначе, перед текстом появилась строка: места идут за своими словами, остальное - за ними. */
+    @Test fun placesFollowWordsAfterParserChange() {
+        val text = listOf("Он встал.", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")   // начала: 0, 10, 27, 37
+        val lost = Place(5, 1, "Таких слов нет"); val mute = Place(12, 1, "")
+        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost, mute), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"),
+            marks = listOf(AwakeMark(0, 1), AwakeMark(37, 1)), slept = 27..37, parser = 14, length = 57)
+        val now = ru.kost.ruvoice.book.BookParser.VERSION
+        assertEquals("текст тот же", e.copy(parser = now), PlayerRules.rebase(e, chapters(text)))
+        val d = chapters(listOf("Ну.") + text)   // все на 4 дальше
+        val got = PlayerRules.rebase(e, d)
+        assertEquals(e.copy(position = 44, places = listOf(Place(14, 1, "Над рекой туман."), lost.copy(offset = 9), mute.copy(offset = 16)), bookmarks = listOf(Place(31, 1, "Он встал.")),
+            sessionStart = Place(41, 1, "Дальше пошел"), marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
+        assertEquals("второй раз не двигать", got, PlayerRules.rebase(got, chapters(listOf("Еще.") + text)))
+        val bare = book("a", 40).copy(places = listOf(lost), parser = 14)
+        assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))
+    }
+
+    /** Короткая фраза из диалога и такие же слова в другой главе - не опора: соседние места они бы увели. */
+    @Test fun ambiguousWordsMoveNothing() {
+        val filler = List(60) { "Строка $it про дорогу, реку и туман над ней." }   // больше двух тысяч знаков
+        val old = chapters(listOf("Да.", "Он ушел.", "Да.") + filler); val e = book("a", 5).copy(length = old.length, parser = 14)
+        val now = ru.kost.ruvoice.book.BookParser.VERSION
+        val twice = e.copy(bookmarks = listOf(Place(13, 1, "Да.")))
+        assertEquals("рядом две такие", twice.copy(parser = now), PlayerRules.rebase(twice, chapters(listOf("Ну.", "Да.", "Он ушел.", "Да.") + filler)))
+        val far = e.copy(bookmarks = listOf(Place(4, 1, "Он ушел.")))
+        assertEquals("нашлась в другой главе", far.copy(parser = now), PlayerRules.rebase(far, chapters(listOf("Да.", "Она ушла", "Да.") + filler, listOf("Он ушел."))))
+        val same = e.copy(bookmarks = listOf(Place(4, 1, "Он ушел."), Place(5, 2, "н ушел.")), places = listOf(Place(4, 1, "Он ушел."), Place(4, 2, "Он ушел.")))
+        val got = PlayerRules.rebase(same, chapters(listOf("Да.", "Он ушел.", "Да.") + filler))
+        assertEquals("закладки не склеились, у недавних поздняя", 2 to listOf(2L), got.bookmarks.size to got.places.map { it.at })
+    }
+
+    /** Разбор сменился, а слово у правки не записано (свой текст, старая запись): сверить нечем, правка молчит, но остается. */
+    @Test fun editWithoutWordSilentAfterParserChange() {
+        val e = book("a").copy(edits = listOf(ParaEdit(0, 0, 2, "", ""), ParaEdit(0, 3, 5, "х", "он")), parser = 14); val d = chapters(listOf("Да он ушел."))
+        val text = d.chapters[0].paras[0].text
+        assertEquals(listOf(true, true), e.edits.map { it.fits(text) })
+        val got = PlayerRules.rebase(e, d)
+        assertEquals(listOf(false, true), got.edits.map { it.fits(text) }); assertEquals(e.edits.map { it.replacement }, got.edits.map { it.replacement })
+        assertEquals("и после записи", got, BookStore.fromJson(BookStore.toJson(got)))
+        val fresh = e.copy(parser = ru.kost.ruvoice.book.BookParser.VERSION)
+        assertEquals(fresh, PlayerRules.rebase(fresh, d))
     }
 
     /** Продолжение длинной главы не глава: номер, переход, остановка таймером, пауза и строка в оглавлении только у первого куска. */

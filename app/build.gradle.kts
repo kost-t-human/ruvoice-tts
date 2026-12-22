@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -79,7 +80,13 @@ dependencies {
     implementation("org.pytorch:pytorch_android_lite:2.1.0")
     // ExecuTorch 1.5.0 + XNNPACK для бэкбона вокодера (backbone.pte): в Maven Central только 0.6.0. AAR собран
     // tools/build_executorch_aar.sh — готовый с ossci-android.s3.amazonaws.com падает SIGILL на ARMv8.0 (см. скрипт).
-    implementation(files("libs/executorch-1.5.0-xnnpack.aar"))
+    // Файла нет в git: со старым (без tools/executorch-1.5.0.patch) сборка прошла бы молча, а чтец ждал бы книгу плеера.
+    val et = file("libs/executorch-1.5.0-xnnpack.aar")
+    val etPatch = ZipFile(et).use { z -> z.getEntry("executorch-1.5.0.patch")?.let { z.getInputStream(it).readBytes() } }
+    check(etPatch != null && etPatch.contentEquals(rootProject.file("tools/executorch-1.5.0.patch").readBytes())) {
+        "libs/${et.name} собран без нынешнего tools/executorch-1.5.0.patch, см. tools/build_executorch_aar.sh"
+    }
+    implementation(files(et))
     implementation("com.facebook.soloader:soloader:0.10.5")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

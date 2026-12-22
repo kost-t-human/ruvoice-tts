@@ -522,6 +522,43 @@ class ReaderActivityTest : BookScreen() {
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse("file:///x%00"))).use { assertEquals(Lifecycle.State.DESTROYED, it.state) }
     }
 
+    /** В пачке от чужого приложения ссылки на наши внутренние файлы: ни один не открыт и в список не попал. */
+    @Test fun ownFilesInSharedPackRefused() {
+        val own = listOf("a.txt", "b.txt").mapTo(ArrayList()) { file(it, "Раз и два."); Uri.fromFile(java.io.File(ctx.cacheDir, "test-books/$it")) }
+        val i = Intent(ctx, ReaderActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, own)
+        ActivityScenario.launch<ReaderActivity>(i).use { assertEquals(Lifecycle.State.DESTROYED, it.state) }
+        Thread.sleep(1000)
+        assertTrue(store.all().isEmpty()); assertTrue(states.all { it.uri == null })
+    }
+
+    /** Пока выбранные файлы добавляются, кнопка относится к ним: "Играть" прочтет первый, "Пауза" остановит прежнюю книгу, и они
+     * откроются молча. */
+    @Test fun playPauseWhileFilesAdded() = reader { sc ->
+        fun add(vararg files: Uri, press: () -> Unit) {
+            val gate = java.util.concurrent.CountDownLatch(1)
+            PlayerService.ioForTest { gate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+            try {
+                sc.onActivity { it.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, files.toCollection(ArrayList()))) }
+                waitFor("добавляются") { main { a.kept.adding } != 0 }
+                press()
+            } finally { gate.countDown() }
+        }
+        fun opened(start: String) = now.uri != null && PlayerService.doc?.chapters?.first()?.paras?.first()?.text?.startsWith(start) == true
+        add(file("1.txt", "Раз и два. " + paras(1)[0]), file("2.txt", "Три и четыре.")) {
+            press(R.id.play)
+            assertEquals(str(R.string.player_pause), said(R.id.play))
+            Thread.sleep(500); assertFalse("заиграла прежняя", now.playing)
+        }
+        waitFor("читает первый") { opened("Раз и два.") && now.playing }
+        playing()
+        add(file("3.txt", "Пять и шесть."), file("4.txt", "Семь и восемь.")) {
+            press(R.id.play)
+            waitFor("прежняя замолчала") { !now.playing && said(R.id.play) == str(R.string.player_play) }
+        }
+        waitFor("открыт первый") { opened("Пять и шесть.") }
+        Thread.sleep(1000); assertFalse(now.playing); assertEquals(0, main { a.kept.adding })
+    }
+
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
         press(R.id.pageNumber)
