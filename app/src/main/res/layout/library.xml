@@ -1,66 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Вкладка "Библиотека": книги из выбранных папок (reader/LibraryPane). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Вкладка "Библиотека": книги из выбранных папок (reader/LibraryPane). Поиск и имя папки уезжают вместе со списком: при
+     крупном шрифте в лежащем телефоне они занимали бы весь экран. -->
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/library"
-    android:orientation="vertical"
     android:visibility="gone"
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1">
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/librarySearch"
-        android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="12dp"
-        android:hint="@string/library_search"
-        app:endIconMode="clear_text"
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/libraryHead"
+        android:background="@android:color/transparent"
+        app:elevation="0dp"
+        app:liftOnScroll="false"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/libraryQuery"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
-            android:maxLines="1"
+        <LinearLayout
+            android:orientation="vertical"
+            app:layout_scrollFlags="scroll|enterAlways"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-    </com.google.android.material.textfield.TextInputLayout>
-    <LinearLayout
-        android:id="@+id/libraryPath"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="8dp"
-        android:paddingEnd="20dp"
-        android:visibility="gone"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <ImageButton
-            android:id="@+id/libraryUp"
-            android:src="@drawable/ic_arrow_back"
-            app:tint="?attr/colorOnSurfaceVariant"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:layout_width="48dp"
-            android:layout_height="48dp" />
-        <TextView
-            android:id="@+id/libraryWhere"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:layout_marginStart="8dp"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content" />
-    </LinearLayout>
-    <TextView
-        android:id="@+id/libraryStatus"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="8dp"
-        android:visibility="gone"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/librarySearch"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="12dp"
+                android:hint="@string/library_search"
+                app:endIconMode="clear_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/libraryQuery"
+                    android:inputType="text"
+                    android:imeOptions="actionSearch"
+                    android:maxLines="1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <LinearLayout
+                android:id="@+id/libraryPath"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="8dp"
+                android:paddingEnd="20dp"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <ImageButton
+                    android:id="@+id/libraryUp"
+                    android:src="@drawable/ic_arrow_back"
+                    app:tint="?attr/colorOnSurfaceVariant"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp" />
+                <TextView
+                    android:id="@+id/libraryWhere"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:layout_marginStart="8dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/libraryStatus"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="8dp"
+                android:visibility="gone"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
     <FrameLayout
+        app:layout_behavior="@string/appbar_scrolling_view_behavior"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent">
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/libraryRows"
             android:layout_width="match_parent"
@@ -98,4 +112,4 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </FrameLayout>
-</LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

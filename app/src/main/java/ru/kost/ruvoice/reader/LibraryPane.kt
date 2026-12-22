@@ -10,6 +10,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -19,6 +21,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -54,6 +57,11 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private var unwatch: (() -> Unit)? = null
     /** Человек просил обновить и ждет ответа: без просьбы строка "идет поиск" только дергала бы список. */
     private var waiting = false
+    /** Вошли в другую папку: ее назвать и поставить фокус чтеца. Гаснет, только когда строки показаны: просьбу перебивает каждая
+     * новость от [Library]. */
+    private var enter = false
+    /** Строка папки, из которой вышли: список и фокус вернутся на нее. */
+    private var left: String? = null
     /** Папку только что выбрали: когда книги найдутся, фокус чтеца на первую строку, нажатой кнопки уже нет. */
     private var landing = false
     /** Строки можно переставить: на экран вернулись или попросили обновить. Иначе [LibRules.calm]. */
@@ -82,7 +90,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     fun restore(b: Bundle) { place = LibPlace(b.getString(TREE).orEmpty(), b.getString(DIR).orEmpty()) }
 
     fun start() { sort = true; unwatch = Library.watch(this); if (visible) Library.refresh(a) else Library.load(a) }
-    /** Экран закрывают: обход и названия подождут. Поворот их не прерывает. */
+    /** Экран закрывают: обход и названия подождут. После поворота их начнет заново [start] нового экрана. */
     fun stop() { unwatch?.invoke(); unwatch = null; root.removeCallbacks(type); if (!a.isChangingConfigurations) Library.stop() }
 
     fun show(on: Boolean) {
@@ -107,9 +115,11 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     override fun onScanned(news: Boolean) {
         waiting = false
         if (!visible) return
-        if (news && Library.index.folders.isNotEmpty()) root.announceForAccessibility(a.getString(R.string.library_done, books(Library.index.books.size)))
-        val land = landing && news; if (land) landing = false
-        fill(enter = land)
+        val lost = Library.index.folders.filter { it.lost }
+        if (news && Library.index.folders.isNotEmpty()) root.announceForAccessibility(listOfNotNull(a.getString(R.string.library_done, books(Library.index.books.size)),
+            if (lost.isEmpty()) null else a.getString(R.string.library_done_lost, lost.joinToString(", ") { it.name })).joinToString(". "))
+        if (landing && news) { landing = false; enter = true }
+        fill()
     }
 
     private fun up() {
@@ -118,10 +128,9 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         go(to, if (from.dir.isEmpty()) from.tree else from.dir.substringAfterLast('/') + "/")
     }
 
-    /** Перейти в папку; [left] - строка папки, из которой вышли: на нее вернется и фокус чтеца. */
-    private fun go(p: LibPlace, left: String? = null) { place = p; hideKeys(); fill(enter = true, left = left) }
+    private fun go(p: LibPlace, from: String? = null) { place = p; enter = true; left = from; hideKeys(); fill() }
 
-    private fun fill(enter: Boolean = false, left: String? = null) {
+    private fun fill() {
         if (!Library.loaded) return   // иначе сохраненное место ушло бы наверх пустой библиотеки
         val me = ++turn; val order = sort; val i = Library.index; val q = query; val old = rows; val shown = view; val done = progress; val at = place
         val read = { b: LibBook -> done[b.file] }
@@ -130,13 +139,17 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             val p = i.settle(at); val want = if (q.isEmpty()) i.rows(p, read) else i.search(q, read)
             val same = shown == p to q
             val new = if (same && !order) LibRules.calm(old, want) { it.key } else want
-            val diff = if (same) DiffUtil.calculateDiff(Diff(old, new), false) else null
+            // DiffUtil квадратичен по числу перемен: тысячи строк, которые переставились или появились разом, рисуются заново
+            val diff = if (same && new.size + old.size < 1000 || same && few(old, new)) DiffUtil.calculateDiff(Diff(old, new), false) else null
             root.post {
                 if (me != turn || a.isDestroyed) return@post
                 rows = new; view = p to q; place = p; sort = false; Library.near = p
-                if (diff != null) diff.dispatchUpdatesTo(adapter) else { adapter.notifyDataSetChanged(); if (shown != null) list.scrollToPosition(rows.indexOfFirst { it.key == left }.coerceAtLeast(0)) }
+                if (diff != null) diff.dispatchUpdatesTo(adapter) else adapter.notifyDataSetChanged()
+                val key = left; val to = rows.indexOfFirst { it.key == key }.coerceAtLeast(0)
+                if (enter || !same && shown != null) { list.scrollToPosition(to); root.findViewById<AppBarLayout>(R.id.libraryHead).setExpanded(true, false) }
                 around(p, q, enter)
-                if (enter) focus(rows.indexOfFirst { it.key == left }.coerceAtLeast(0))
+                if (enter) focus(rows.getOrNull(to)?.key)
+                enter = false; left = null
             }
         }
     }
@@ -168,7 +181,13 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         root.findViewById<MaterialButton>(R.id.libraryPick).setText(if (none) R.string.library_pick else R.string.library_add)
     }
 
-    private fun focus(i: Int) = list.postDelayed({ list.findViewHolderForAdapterPosition(i)?.itemView?.findViewById<View>(R.id.book)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+    /** Одни и те же строки или почти: перестановок нет, новых и пропавших немного. */
+    private fun few(old: List<LibRow>, new: List<LibRow>): Boolean {
+        val had = old.mapTo(HashSet()) { it.key }; val has = new.mapTo(HashSet()) { it.key }
+        return had.count { it !in has } + has.count { it !in had } < 200 && old.filter { it.key in has }.map { it.key } == new.filter { it.key in had }.map { it.key }
+    }
+
+    private fun focus(key: String?) = list.postDelayed({ list.findViewHolderForAdapterPosition(rows.indexOfFirst { it.key == key })?.itemView?.findViewById<View>(R.id.book)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
     private fun hideKeys() { field.clearFocus(); a.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0) }
     private fun books(n: Int) = a.resources.getQuantityString(R.plurals.library_books, n, n)
 
@@ -180,9 +199,14 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         val i = Library.index; val n = i.books.groupingBy { it.tree }.eachCount()
         val d = MaterialAlertDialogBuilder(a).setTitle(R.string.library_folders)
             .setPositiveButton(R.string.library_add) { _, _ -> pick() }.setNegativeButton(R.string.close, null)
-        // путь отличит одноименные папки; его начало "primary:" человеку ни к чему
-        if (i.folders.isEmpty()) d.setMessage(R.string.library_empty)
-        else d.setItems(i.folders.map { f -> listOfNotNull(f.name, f.id.substringAfter(':').takeIf { it != f.name && '/' in it }, books(n[f.tree] ?: 0), if (f.lost) a.getString(R.string.library_lost_row) else null).joinToString(", ") }.toTypedArray()) { _, k -> askRemove(i.folders[k]) }
+        if (i.folders.isEmpty()) d.setMessage(R.string.library_empty) else d.setView(ScrollView(a).apply { addView(LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            for (f in i.folders) addView(LayoutInflater.from(a).inflate(R.layout.item_library_folder, this, false).apply {
+                // путь отличит одноименные папки; его начало "primary:" человеку ни к чему
+                findViewById<TextView>(R.id.title).text = listOfNotNull(f.name, f.id.substringAfter(':').takeIf { it != f.name && '/' in it }, books(n[f.tree] ?: 0), if (f.lost) a.getString(R.string.library_lost_row) else null).joinToString(", ")
+                findViewById<View>(R.id.action).run { contentDescription = a.getString(R.string.library_remove_name, f.name); setOnClickListener { dialog?.dismiss(); askRemove(f) } }
+            })
+        }) })
         dialog = d.show()
     }
 

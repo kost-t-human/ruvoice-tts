@@ -59,7 +59,7 @@ class LibraryDeviceTest {
         assertEquals(was, books); assertTrue(Library.index.folders.single().lost)
         docs.card(there = true); docs.delete("Books/a.fb2"); docs.write("Books/b.fb2", Docs.fb2("Вторая, исправленная")); docs.write("Books/x/c.fb2", Docs.fb2("Третья"))
         refresh(); titled()
-        assertEquals(listOf("|b.fb2|Вторая, исправленная", "x|c.fb2|Третья"), books); assertFalse(Library.index.folders.single().lost)
+        assertEquals(listOf("x|c.fb2|Третья", "|b.fb2|Вторая, исправленная"), books); assertFalse(Library.index.folders.single().lost)
     }
 
     @Test fun revokedRightKeepsIndex() {
@@ -118,8 +118,9 @@ class LibraryDeviceTest {
         assertEquals(listOf("mem:Books"), docs.rights)
         ctx.contentResolver.openInputStream(uri)!!.close()
         assertEquals(LibRules.file(Docs.AUTHORITY, "mem:Books/a.fb2"), Library.file("$uri")); assertNull(Library.file("file:///a"))
-        // папку убрали: читать нечем
+        // папку убрали: читать нечем. Отдается постоянное право, разовое, выданное тестом до перезагрузки, снять отдельно
         scan { Library.remove(ctx, Library.index.folders.single().tree) }
+        assertEquals(emptyList<String>(), docs.rights); docs.revoke("mem:Books")
         assertThrows(Exception::class.java) { BookFiles.load(ctx, uri, "Солярис") }
         assertEquals("копий нет", had, copies.list().orEmpty().toSet())
     }

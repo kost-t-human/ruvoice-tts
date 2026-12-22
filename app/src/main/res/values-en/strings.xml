@@ -735,7 +735,7 @@
     <string name="library_remove">Remove</string>
     <string name="library_inside">This folder is already in the library, it is inside \"%s\"</string>
     <string name="library_no_right">The phone did not give access to this folder</string>
-    <string name="library_search">Title, author or file name</string>
+    <string name="library_search">Find a book</string>
     <string name="library_not_found">Nothing found</string>
     <string name="library_found">Found: %s</string>
     <string name="library_scanning">Looking for books in the folders</string>
@@ -743,6 +743,8 @@
     <string name="library_lost_row">not available</string>
     <string name="library_full">Too many books, not all are shown: %s</string>
     <string name="library_done">Library updated, %s</string>
+    <string name="library_done_lost">Not available: %s</string>
+    <string name="library_remove_name">Remove the folder \"%s\"</string>
     <string name="library_up">Back, leave the folder \"%s\"</string>
     <string name="library_folder">Folder</string>
     <string name="library_open_folder">open the folder</string>

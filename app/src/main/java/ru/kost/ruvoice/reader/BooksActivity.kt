@@ -16,6 +16,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.annotation.VisibleForTesting
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -63,7 +64,7 @@ class BooksActivity : AppCompatActivity() {
         override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
             .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
     }) { if (it != null) library.added(it) }
-    private val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }) { count(1, R.string.library_tab, it) } }
+    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }) { count(1, R.string.library_tab, it) } }
     private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }

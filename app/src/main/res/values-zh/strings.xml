@@ -734,7 +734,7 @@
     <string name="library_remove">移除</string>
     <string name="library_inside">此文件夹已在书库中：它位于文件夹“%s”内</string>
     <string name="library_no_right">手机未授予对此文件夹的访问权限</string>
-    <string name="library_search">书名、作者或文件名</string>
+    <string name="library_search">查找书籍</string>
     <string name="library_not_found">没有找到</string>
     <string name="library_found">找到：%s</string>
     <string name="library_scanning">正在文件夹中查找书籍</string>
@@ -742,6 +742,8 @@
     <string name="library_lost_row">不可用</string>
     <string name="library_full">书籍过多，未全部显示：%s</string>
     <string name="library_done">书库已更新，%s</string>
+    <string name="library_done_lost">不可用：%s</string>
+    <string name="library_remove_name">移除文件夹“%s”</string>
     <string name="library_up">返回，离开文件夹“%s”</string>
     <string name="library_folder">文件夹</string>
     <string name="library_open_folder">打开文件夹</string>

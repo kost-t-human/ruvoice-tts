@@ -748,7 +748,7 @@
     <string name="library_remove">Убрать</string>
     <string name="library_inside">Эта папка уже в библиотеке: она внутри папки \"%s\"</string>
     <string name="library_no_right">Телефон не дал доступа к этой папке</string>
-    <string name="library_search">Название, автор или имя файла</string>
+    <string name="library_search">Поиск книги</string>
     <string name="library_not_found">Ничего не нашлось</string>
     <string name="library_found">Нашлось: %s</string>
     <string name="library_scanning">Идет поиск книг в папках</string>
@@ -756,6 +756,8 @@
     <string name="library_lost_row">недоступна</string>
     <string name="library_full">Книг слишком много, показаны не все: %s</string>
     <string name="library_done">Библиотека обновлена, %s</string>
+    <string name="library_done_lost">Недоступно: %s</string>
+    <string name="library_remove_name">Убрать папку \"%s\"</string>
     <string name="library_up">Назад, выйти из папки \"%s\"</string>
     <string name="library_folder">Папка</string>
     <string name="library_open_folder">открыть папку</string>

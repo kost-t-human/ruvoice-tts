@@ -3,19 +3,26 @@ package ru.kost.ruvoice.reader
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.lifecycle.Lifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -51,7 +58,7 @@ class LibraryScreenTest : BookScreen() {
     /** Строки на экране: название и подпись. */
     private fun rows() = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.map { r -> r.findViewById<TextView>(R.id.title).text.toString() to r.findViewById<TextView>(R.id.meta).run { if (visibility == View.VISIBLE) text.toString() else "" } } } }
     private fun titles() = rows().map { it.first }
-    private fun tap(title: String) = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.single { it.findViewById<TextView>(R.id.title).text.toString() == title }.findViewById<View>(R.id.book).performClick() } }
+    private fun tap(title: String, news: Boolean = false) = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.single { it.findViewById<TextView>(R.id.title).text.toString() == title }.findViewById<View>(R.id.book).performClick() }; if (news) repeat(3) { a.library.onIndex() } }
     private fun back() = main { a.onBackPressedDispatcher.onBackPressed() }
     private fun books(n: Int) = ctx.resources.getQuantityString(R.plurals.library_books, n, n)
     private fun pick(id: String) { picks = docs.pick(id); main { v<View>(R.id.libraryPick).performClick() } }
@@ -76,9 +83,27 @@ class LibraryScreenTest : BookScreen() {
             assertEquals(main { Library.uri(Library.index.books.single { it.title == "Старый мост" }).toString() }, e.uri); assertEquals("копии нет", copies, File(ctx.filesDir, "books").list().orEmpty().toSet())
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<ReaderActivity>().forEach { it.finish() } }
             store.update(e.uri) { it.copy(position = it.length / 2) }
-            tab(0); tab(1); main { a.recreate() }
-            waitFor("экран заново") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it !== a }?.also { a = it } != null }
+            tab(0); tab(1); main { a.recreate() }; again()
             waitFor("вкладка та же, процент виден") { rows().any { it.first == "Старый мост" && it.second == ctx.getString(R.string.books_percent, 50) } }
+        }
+    }
+
+    /** Ушли с экрана и вернулись. */
+    private fun away(sc: ActivityScenario<BooksActivity>) { sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED) }
+    private fun again() = waitFor("экран заново") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it !== a }?.also { a = it } != null }
+
+    /** Новость от обхода приходит между касанием и показом строк: папка все равно названа, а назад - на строку, из которой вошли. */
+    @Test fun newsDoesNotLoseEntry() {
+        docs.many("Books", 3000, Docs.fb2("Книга NN"))
+        screen {
+            pick("mem:Books"); waitFor("полки", 60_000) { titles().firstOrNull() == "Полка 0" }
+            fun pane() = main { ViewCompat.getAccessibilityPaneTitle(v<View>(R.id.libraryRows))?.toString() }
+            main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(25) }; waitFor("нижние") { "Полка 25" in titles() }
+            tap("Полка 25", news = true); waitFor("вошли") { titles().first().startsWith("Книга") }
+            assertEquals("Полка 25", pane())
+            main { a.onBackPressedDispatcher.onBackPressed(); repeat(3) { a.library.onIndex() } }; waitFor("вышли") { titles().first().startsWith("Полка") }
+            assertEquals("Books", pane())
+            waitFor("на той же строке") { main { (v<RecyclerView>(R.id.libraryRows).layoutManager as LinearLayoutManager).run { 25 in findFirstVisibleItemPosition()..findLastVisibleItemPosition() } } }
         }
     }
 
@@ -94,7 +119,7 @@ class LibraryScreenTest : BookScreen() {
             docs.card(there = true)
             main { Library.remove(ctx, Library.index.folders.single().tree) }
             waitFor("снова приглашение") { main { v<View>(R.id.libraryEmpty).isShown } }
-            tab(0); main { ins.callActivityOnStop(a); ins.callActivityOnStart(a) }
+            tab(0); away(it)
             waitFor("ждет файла") { main { a.findViewById<RecyclerView>(R.id.books).getChildAt(0)?.findViewById<TextView>(R.id.meta)?.text.toString() == ctx.getString(R.string.books_reopen) } }
         }
     }
@@ -108,7 +133,8 @@ class LibraryScreenTest : BookScreen() {
             pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }
             main { a.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).showOverflowMenu() }
             tapOn(withText(R.string.library_folders), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup())
-            tapOn(withText("Audio, ${books(1)}"), isDialog()); tapOn(withText(R.string.library_remove), isDialog())
+            assertTrue(main { texts(a.library.dialog!!.window!!.decorView).any { it.text.toString() == "Audio, ${books(1)}" } })
+            tapOn(withContentDescription(ctx.getString(R.string.library_remove_name, "Audio")), isDialog()); tapOn(withText(R.string.library_remove), isDialog())
             waitFor("одна папка") { titles() == listOf("Лем") }
         }
     }
@@ -141,7 +167,7 @@ class LibraryScreenTest : BookScreen() {
             Thread.sleep(700)
             val b = main { a.window.decorView.run { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) } } }
             File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            main { for (v in texts(a.findViewById(R.id.library))) if (v.id != R.id.author) assertFalse("$name обрезано: ${v.text}", v.isShown && v.layout?.run { getEllipsisCount(lineCount - 1) > 0 || height > v.height } == true) }
+            main { for (v in texts(a.findViewById(R.id.library))) assertFalse("$name обрезано: ${v.text}", v.isShown && v.layout?.run { getEllipsisCount(lineCount - 1) > 0 || height > v.height } == true) }
         }
         val old = sh("settings get system font_scale")
         try {
@@ -153,12 +179,16 @@ class LibraryScreenTest : BookScreen() {
                     pick("mem:Книги"); waitFor("названия") { Library.index.books.run { isNotEmpty() && all { it.read } } }
                     PlayerService.open(ctx, main { Library.uri(Library.index.books.single { it.title == "Таинственный остров" }) }, null, false); waitFor("открыта", 60_000) { store.all().isNotEmpty() }
                     store.edit { l -> l.map { it.copy(position = it.length / 3) } }
-                    main { ins.callActivityOnStop(a); ins.callActivityOnStart(a) }
+                    away(it)
                     waitFor("папки и книги") { titles().first() == "Аудиоспектакли, тексты" }; shot("$n-2-папки и книги")
                     main { v<RecyclerView>(R.id.libraryRows).run { scrollToPosition(adapter!!.itemCount - 1) } }; shot("$n-3-книги")
                     main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(0) }; waitFor("наверх") { ("Станислав Лем" in titles()).also { if (!it) main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(2) } } }
                     tap("Станислав Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }; shot("$n-4-внутри папки")
                     main { v<EditText>(R.id.libraryQuery).setText("лем") }; waitFor("найдено") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_found, books(2)) } } }; shot("$n-5-поиск")
+                    main { v<EditText>(R.id.libraryQuery).setText("") }; waitFor("поиск убран") { main { v<TextView>(R.id.libraryStatus).run { !isShown } } }
+                    main { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }; again(); waitFor("лежа") { titles().isNotEmpty() }; shot("$n-6-лежа")
+                    main { v<View>(R.id.libraryRows).performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) }; shot("$n-7-лежа, прокручено")
+                    main { val r = Rect(); v<View>(R.id.libraryRows).getGlobalVisibleRect(r); assertTrue("списку осталось ${r.height()}", r.height() > 88 * a.resources.displayMetrics.density) }
                 }
                 ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
                 store.edit { emptyList() }
