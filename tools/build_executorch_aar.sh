@@ -68,4 +68,5 @@ if "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-nm -D --undefined-only "$SO" | gre
 # Готовый AAR минус его libexecutorch.so для arm64 (x86_64 остаётся из готового) плюс наш.
 rm -rf "$WORK/aar" && mkdir -p "$WORK/aar/jni/arm64-v8a" && cd "$WORK/aar" && unzip -q ../executorch.aar
 cp "$WORK/executorch/$SO" jni/arm64-v8a/libexecutorch.so
+cp "$APP/tools/executorch-1.5.0.patch" .   # по нему app/build.gradle.kts узнает, что AAR собран с нынешним патчем
 rm -f "$AAR" && zip -q -r "$AAR" . && ls -la "$AAR"
