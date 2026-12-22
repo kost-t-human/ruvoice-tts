@@ -19,8 +19,10 @@ import androidx.core.view.descendants
 import androidx.lifecycle.MutableLiveData
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -148,6 +150,44 @@ class MenuFitTest : BookScreen() {
             check("меню книги, запись", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 2) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
+        }
+    }
+
+    /** Шапка с процентом и окно "Перейти": и с клавиатурой видны поле, в которое набирают, и обе кнопки. */
+    @Test fun headerAndGoWindow() {
+        val uri = file("g.fb2", fb2("Смотритель", listOf(paras(60, 9), paras(60, 9, seed = 3))))
+        everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
+            val r = a as ReaderActivity; val number = r.findViewById<TextView>(R.id.pageNumber)
+            waitFor("номер") { main { number.text.isNotEmpty() } }; Thread.sleep(300)
+            main {
+                if (cut(number)) bad += "$look: '${number.text}' обрезан"
+                val menu = r.findViewById<View>(R.id.menu)
+                if (menu.right > (menu.parent as View).width || menu.width < 48 * r.resources.displayMetrics.density - 1) bad += "$look: кнопки шапки сдвинуты"
+                number.performClick()
+            }
+            lateinit var field: View
+            waitFor("окно") { runCatching { onView(withId(R.id.goPage)).inRoot(isDialog()).check { v, _ -> field = v } }.isSuccess }
+            val win = main { field.rootView }; val buttons = listOf(android.R.id.button1, android.R.id.button2).map { win.findViewById<TextView>(it) }
+            fun check(name: String, bottom: Int, more: List<View> = emptyList()) = main {
+                for (v in buttons + more) {
+                    val seen = Rect(); val at = IntArray(2).also(v::getLocationOnScreen)
+                    if (!v.getGlobalVisibleRect(seen) || seen.height() < v.height - 1 || at[1] + v.height > bottom) bad += "$look, $name: '${(v as TextView).text}' не виден целиком"
+                }
+                for (b in buttons) if (cut(b)) bad += "$look: '${b.text}' обрезан"
+            }
+            Thread.sleep(500); check("окно", inside().bottom)
+            for (id in listOf(R.id.goPercent, R.id.goPage)) {
+                val v = main { win.findViewById<View>(id) }
+                main { v.requestFocus(); ViewCompat.getWindowInsetsController(v)!!.show(WindowInsetsCompat.Type.ime()) }
+                fun ime() = main { ViewCompat.getRootWindowInsets(a.window.decorView)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom.let { if (it > 0) it else ViewCompat.getRootWindowInsets(win)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom } }
+                runCatching { waitFor("клавиатура", 5000) { main { ViewCompat.getRootWindowInsets(win)!!.isVisible(WindowInsetsCompat.Type.ime()) } } }.onFailure { bad += "$look: клавиатура не открылась" }
+                Thread.sleep(700)
+                // лежа клавиатура бывает во весь экран со своим полем: закрывать ей нечего
+                if (!look.land) check("клавиатура", main { a.window.decorView.height } - ime(), listOf(v))
+            }
+            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); Thread.sleep(400)
+            if (!main { a.hasWindowFocus() }) ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitFor("окно закрыто") { main { a.hasWindowFocus() } }
         }
     }
 

@@ -14,6 +14,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
@@ -237,9 +238,6 @@ class BookPages(
         return pagesBy[c]?.lastOrNull()
     }
 
-    /** Проценты 0..100 по смещению. */
-    fun percent(offset: Int): Float = if (doc.length == 0) 0f else 100f * offset.coerceIn(0, doc.length) / doc.length
-
     fun estimated(): Boolean = !nonEmpty.all { pagesBy.containsKey(it) }
 
     /** Символов на страницу по сверстанным главам, null - не сверстано ничего. */
@@ -263,7 +261,7 @@ class BookPages(
 
     /** Начало страницы с номером [n] от 1, обратное к [number]: до полной верстки по той же оценке. */
     fun offsetOf(n: Int): Int {
-        if (estimated()) return ((n - 1) * (average() ?: 0.0)).toInt().coerceIn(0, (doc.length - 1).coerceAtLeast(0))
+        if (estimated()) return ceil((n - 1) * (average() ?: 0.0)).toInt().coerceIn(0, (doc.length - 1).coerceAtLeast(0))
         return nonEmpty.flatMap { pagesBy[it]!! }.let { all -> all[(n - 1).coerceIn(all.indices)].startOffset }
     }
 

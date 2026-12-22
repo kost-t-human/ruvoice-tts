@@ -758,7 +758,6 @@
     <string name="reader_contents">Contents</string>
     <string name="reader_menu">Book menu</string>
     <string name="reader_books">Book list</string>
-    <string name="reader_where">Where am I</string>
     <string name="reader_on_screen">On screen: %s</string>
     <string name="reader_chapter_n">Chapter %1$d</string>
     <string name="reader_tempo">Speed</string>
@@ -797,7 +796,13 @@
     <string name="reader_prev_chapter">Previous chapter</string>
     <string name="reader_next_chapter">Next chapter</string>
     <string name="reader_to_page">Go to page</string>
-    <string name="reader_page_hint">Page from 1 to %1$d</string>
+    <string name="reader_place_slider">Place in the book</string>
+    <string name="reader_percent">Percent</string>
+    <string name="reader_range">From %1$d to %2$d</string>
+    <plurals name="reader_percents">
+        <item quantity="one">%1$d percent</item>
+        <item quantity="other">%1$d percent</item>
+    </plurals>
     <string name="reader_go">Go</string>
     <string name="reader_now_here">being read now</string>
     <string name="reader_go_chapter">go to the chapter</string>

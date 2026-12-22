@@ -2,15 +2,12 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.graphics.Typeface
-import android.text.InputType
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
 import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
@@ -18,8 +15,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clickLabel
@@ -28,14 +23,13 @@ import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Skipped
 import ru.kost.ruvoice.say
-import ru.kost.ruvoice.submits
 import java.util.Date
 
 /** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки по ходу
- * книги, недавние места, новые сверху. [name] - глава и страница места, [skipped] -
+ * книги, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
  * обновляется), [remove] - удалить закладку. */
-class TocDialog(private val ctx: Context, private val doc: BookDoc, private val pages: BookPages,
+class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
                 private val remove: (Place) -> Unit, onClose: () -> Unit) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
@@ -50,8 +44,6 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private var current = -1
     /** Телефон лежит: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
     private val low = ctx.resources.configuration.screenHeightDp < 480
-    /** Окно "Перейти к странице". */
-    var ask: AlertDialog? = null; private set
     /** Строка, с которой удаляют закладку: фокус чтеца перейдет на соседнюю. */
     private var removed = -1
     val dialog: AlertDialog
@@ -70,7 +62,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
         view.findViewById<View>(R.id.prevChapter).setOnClickListener { step(-1) }
         view.findViewById<View>(R.id.nextChapter).setOnClickListener { step(1) }
-        view.findViewById<View>(R.id.toPage).setOnClickListener { askPage() }
+        view.findViewById<View>(R.id.toPage).setOnClickListener { toPage() }
         if (low) where.visibility = View.GONE   // то же говорит номер страницы в шапке
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) { fill(); list.scrollToPosition(if (t.position == 0) top() else 0) }
@@ -80,7 +72,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         fill()
         val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
-            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }
+            .setOnDismissListener { stay(); onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
         dialog.window?.setGravity(Gravity.TOP)   // списки разной длины: верх и вкладки на месте, меняется только низ
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
@@ -134,21 +126,6 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     }
     @VisibleForTesting internal var focusing: Runnable? = null; private set
     private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
-
-    private fun askPage() {
-        val all = pages.number(0)?.second ?: return
-        val box = TextInputLayout(ctx).apply { hint = ctx.getString(R.string.reader_page_hint, all) }
-        val pad = (24 * ctx.resources.displayMetrics.density).toInt()
-        val field = TextInputEditText(box.context).apply { inputType = InputType.TYPE_CLASS_NUMBER }
-        box.addView(field); box.setPadding(pad, pad / 3, pad, 0)
-        val ask = MaterialAlertDialogBuilder(ctx).setTitle(R.string.reader_to_page).setView(box)
-            .setPositiveButton(R.string.reader_go) { _, _ ->
-                field.text.toString().toIntOrNull()?.let { go(pages.offsetOf(it)); dialog.dismiss() }
-            }.setNegativeButton(R.string.cancel, null).create().also { this.ask = it }
-        field.submits { ask.getButton(AlertDialog.BUTTON_POSITIVE) as Button? }
-        ask.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        ask.show(); field.requestFocus()
-    }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val remove: View = v.findViewById(R.id.remove) }

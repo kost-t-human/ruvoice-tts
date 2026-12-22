@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
@@ -25,6 +26,8 @@ import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.slider.Slider
+import com.google.android.material.textfield.TextInputLayout
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.Assert.*
@@ -171,16 +174,89 @@ class ReaderActivityTest : BookScreen() {
         assertTrue(action(R.id.forward, str(R.string.reader_next_chapter)))
         waitFor("глава 2") { now.offset == doc.chapters[1].start }
         assertFalse(now.playing)
-        // "Где я" живет 3 с, и на занятом телефоне проверка к ней опаздывала бы: строка ловится в момент появления
-        var where: String? = null
-        main { a.findViewById<ViewGroup>(android.R.id.content).setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-            override fun onChildViewAdded(parent: View, child: View) { child.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.let { where = it.text.toString() } }
-            override fun onChildViewRemoved(parent: View, child: View) {}
-        }) }
         // клик Espresso прогоняет проверки доступности по всему окну
         onView(withId(R.id.pageNumber)).perform(click())
-        waitFor("\"Где я\" не показалась", 5000) { where != null }
-        assertTrue(where, where!!.startsWith("Глава 2. "))
+        inWindow(withId(R.id.where)).check(matches(withText(startsWith("Глава 2. "))))
+        tapOn(withText(R.string.cancel), isDialog())
+    }
+
+    private fun inWindow(what: org.hamcrest.Matcher<View>) = onView(what).inRoot(isDialog())
+    /** Вид окна; звать не с главного потока. */
+    private fun <V : View> dv(id: Int): V { var v: View? = null; inWindow(withId(id)).check { x, e -> if (e != null) throw e; v = x }; @Suppress("UNCHECKED_CAST") return v as V }
+    private fun field(id: Int) = dv<EditText>(id).let { main { it.text.toString() } }
+    private fun error(id: Int) = dv<TextInputLayout>(id).let { main { it.error } }
+    private val slider get() = dv<Slider>(R.id.slider)
+    private fun slid() = slider.let { main { it.value } }
+    private fun ok() = tapOn(withId(android.R.id.button1), isDialog())
+    private fun type(id: Int, text: String) = inWindow(withId(id)).perform(replaceText(text), closeSoftKeyboard())
+
+    /** Шапка: процент перед страницей, у последней 100; чтецу словами. */
+    @Test fun headerSaysPercent() = reader {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        fun check() {
+            val (n, all) = main { pv.book!!.number(pv.page!!)!! }; val p = page!!.endOffset * 100 / doc.length
+            assertEquals("$p % · $n / $all", text(R.id.pageNumber).replace('\u00a0', ' '))
+            assertEquals(ctx.resources.getQuantityString(R.plurals.reader_percents, p, p) + ", " + str(R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase() }, said(R.id.pageNumber))
+        }
+        waitFor("точное") { '≈' !in text(R.id.pageNumber) }
+        check(); tap(0.95f); check()
+        while (page!!.endOffset < doc.length) { val was = page; tap(0.95f); waitFor("листнули") { page != was } }
+        check(); assertTrue(text(R.id.pageNumber).startsWith("100"))
+    }
+
+    /** Окно "Перейти": ползунок и два поля показывают одно место; до "Перейти" ничего не прыгает; возврат есть. */
+    @Test fun goToPercentAndPage() = reader {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        val was = now.offset; val all = main { pv.book!!.number(0)!!.second }
+        press(R.id.pageNumber)
+        assertEquals("открылось на видимой странице", "1", field(R.id.goPage))
+        slider.let { main { it.value = 60f } }
+        assertEquals("60", field(R.id.goPercent)); val n = main { pv.book!!.number(ReaderRules.offsetAt(60.0, doc.length))!!.first }
+        assertEquals("$n", field(R.id.goPage))
+        inWindow(withId(R.id.place)).check(matches(withText(containsString(str(R.string.reader_page_of, n, all)))))
+        type(R.id.goPage, "$all")
+        assertEquals("100", field(R.id.goPercent)); assertEquals(100f, slid())
+        type(R.id.goPercent, "43,5")
+        assertEquals(43f, slid()); assertEquals("набранное не переписано", "43,5", field(R.id.goPercent))
+        for ((id, bad) in listOf(R.id.goPercent to "101", R.id.goPage to "0", R.id.goPage to "${all + 1}", R.id.goPage to "")) {
+            type(id, bad)
+            ok()
+            assertNotNull("нет ошибки: $bad", error(if (id == R.id.goPage) R.id.goPageBox else R.id.goPercentBox))
+        }
+        assertEquals("прыгнули раньше кнопки", was, now.offset)
+        type(R.id.goPercent, "43.5")
+        assertNull("ошибка осталась", error(R.id.goPageBox))
+        ok()
+        waitFor("перешли") { now.offset >= ReaderRules.offsetAt(43.5, doc.length) }
+        waitFor("шапка") { text(R.id.pageNumber).startsWith("43") || text(R.id.pageNumber).startsWith("44") || page!!.let { it.endOffset - it.startOffset } * 100 / doc.length > 1 }
+        assertFalse(now.playing); assertEquals(was, now.back!!.offset)
+        waitFor("возврат") { shown(R.id.pill) }
+        press(R.id.pill); waitFor("вернулись") { now.offset == was }
+        // каждая страница открывается той, которую просили
+        for (i in listOf(3, 2, all)) {
+            press(R.id.pageNumber); type(R.id.goPage, "$i"); ok()
+            waitFor("страница $i, а ${text(R.id.pageNumber)}") { main { pv.book!!.number(pv.page!!)!!.first } == i }
+        }
+        // не тронули ничего - остаемся где были
+        val at = now.offset; press(R.id.pageNumber); ok(); Thread.sleep(300); assertEquals(at, now.offset)
+    }
+
+    @Test fun goWhilePlayingKeepsReading() = reader {
+        press(R.id.play); playing()
+        press(R.id.pageNumber); type(R.id.goPercent, "70"); ok()
+        waitFor("читает оттуда", 90_000) { now.playing && now.wordEnd > now.offset && now.offset >= ReaderRules.offsetAt(70.0, doc.length) }
+    }
+
+    /** Чтец: у ползунка подпись и проценты, жест двигает и его, и поля. */
+    @Test fun goSliderByScreenReader() = reader {
+        press(R.id.pageNumber)
+        val info = slider.let { main { it.accessibilityNodeProvider!!.createAccessibilityNodeInfo(0)!! } }
+        assertTrue("${info.contentDescription}", info.contentDescription.contains(str(R.string.reader_place_slider)) && info.contentDescription.contains(str(R.string.books_percent, 0).takeLast(1)))
+        val was = slid()
+        slider.let { main { it.accessibilityNodeProvider!!.performAction(0, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) } }
+        assertTrue(slid() > was); assertEquals("${slid().toInt()}", field(R.id.goPercent))
+        assertEquals(listOf(str(R.string.reader_percent), str(R.string.reader_page)), listOf(R.id.goPercent, R.id.goPage).map { dv<EditText>(it) }.map { main { it.createAccessibilityNodeInfo().hintText.toString() } })
+        tapOn(withText(R.string.cancel), isDialog())
     }
 
     /** Прыжок по оглавлению на паузе: звука нет, фокус чтеца - на абзаце, куда перешли; окно открыто на текущей главе. */
@@ -204,9 +280,10 @@ class ReaderActivityTest : BookScreen() {
         press(R.id.contents)
         tapOn(withId(R.id.toPage), isDialog())
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
-        onView(isAssignableFrom(android.widget.EditText::class.java)).inRoot(isDialog()).perform(typeText("2"), closeSoftKeyboard())
-        tapOn(withText(R.string.reader_go), isDialog())
-        waitFor("страница 2") { text(R.id.pageNumber).startsWith("2 / ") }
+        type(R.id.goPage, "2")
+        ok()
+        waitFor("страница 2") { "\u00a02\u00a0/" in " ${text(R.id.pageNumber)}".replace(' ', '\u00a0') }
+        waitFor("оглавление закрыто") { a.toc == null }
         assertFalse(now.playing)
     }
 
@@ -292,7 +369,7 @@ class ReaderActivityTest : BookScreen() {
         main { a.onState(odd.copy(offset = odd.offset + 1, wordEnd = odd.wordEnd + 1)) }
         assertFalse("показалась снова", shown(R.id.trouble))
         press(R.id.pageNumber)
-        onView(withText(containsString(str(R.string.reader_trouble_other_voice)))).check(matches(isDisplayed()))
+        inWindow(withId(R.id.where)).check(matches(withText(containsString(str(R.string.reader_trouble_other_voice)))))
         main { a.onState(odd.copy(playing = false)) }
         assertEquals(str(R.string.reader_trouble_voice), text(R.id.troubleText)); assertTrue(shown(R.id.trouble))
     }
@@ -534,8 +611,8 @@ class ReaderActivityTest : BookScreen() {
         val s = doc.chapters[1].paras[1].start
         main { a.onState(now.copy(skipped = Skipped(2, s))) }
         press(R.id.pageNumber)
-        onView(withText(containsString(ctx.resources.getQuantityString(R.plurals.reader_skipped, 2, 2)))).check(matches(isDisplayed()))
-        onView(withText(R.string.reader_show_first)).check { v, _ -> v.performClick() }
+        inWindow(withId(R.id.where)).check(matches(withText(containsString(ctx.resources.getQuantityString(R.plurals.reader_skipped, 2, 2)))))
+        tapOn(withId(R.id.showFirst), isDialog())
         waitFor("у пропущенного") { now.offset == s }
         assertFalse(now.playing)
     }
@@ -619,7 +696,7 @@ class ReaderActivityTest : BookScreen() {
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
         press(R.id.pageNumber)
-        onView(withId(com.google.android.material.R.id.snackbar_text)).check { v, _ ->
+        inWindow(withId(R.id.where)).check { v, _ ->
             val t = (v as TextView).text.toString()
             assertTrue(t, t.startsWith("Глава 1. ") && t.contains(str(R.string.reader_left_chapter, "")) && t.contains(str(R.string.reader_left_book, "")))
         }

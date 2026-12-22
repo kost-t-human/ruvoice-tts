@@ -29,8 +29,8 @@
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="wrap_content"
-            tools:text="10 / 1222" />
+            android:layout_height="match_parent"
+            tools:text="43 % · 526 / 1222" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/picture"
             style="@style/ReaderIcon"

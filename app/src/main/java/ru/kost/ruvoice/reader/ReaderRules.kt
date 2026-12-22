@@ -10,6 +10,7 @@ import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import kotlin.math.ceil
 
 /** Экран книги: решения без Android. */
 object ReaderRules {
@@ -51,6 +52,14 @@ object ReaderRules {
 
     /** Название главы [i]; без названия - [numbered] от ее номера. */
     fun chapterName(toc: List<Chapter>, i: Int, numbered: (Int) -> String): String = toc[i].title.replace(Regex("\\s+"), " ").trim().ifEmpty { numbered(i + 1) }
+
+    /** Сколько процентов книги из [length] знаков до места [offset], вниз. */
+    fun percent(offset: Int, length: Int): Int = if (length <= 0) 0 else (100L * offset.coerceIn(0, length) / length).toInt()
+    /** Первое место, где уже [percent] процентов. */
+    fun offsetAt(percent: Double, length: Int): Int = ceil(percent * length / 100).toInt().coerceIn(0, (length - 1).coerceAtLeast(0))
+    private val PERCENT = Regex("\\d{1,3}([.,]\\d*)?")
+    /** Набранный процент, "43,5" и "43.5"; null - не число от 0 до 100. */
+    fun percentTyped(text: String): Double? = text.trim().takeIf(PERCENT::matches)?.replace(',', '.')?.toDouble()?.takeIf { it <= 100 }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()

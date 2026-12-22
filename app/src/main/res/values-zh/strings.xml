@@ -757,7 +757,6 @@
     <string name="reader_contents">目录</string>
     <string name="reader_menu">图书菜单</string>
     <string name="reader_books">图书列表</string>
-    <string name="reader_where">我在哪里</string>
     <string name="reader_on_screen">屏幕上：%s</string>
     <string name="reader_chapter_n">第%1$d章</string>
     <string name="reader_tempo">语速</string>
@@ -796,7 +795,12 @@
     <string name="reader_prev_chapter">上一章</string>
     <string name="reader_next_chapter">下一章</string>
     <string name="reader_to_page">转到页面</string>
-    <string name="reader_page_hint">页码 1 到 %1$d</string>
+    <string name="reader_place_slider">书中位置</string>
+    <string name="reader_percent">百分比</string>
+    <string name="reader_range">%1$d 到 %2$d</string>
+    <plurals name="reader_percents">
+        <item quantity="other">%1$d%%</item>
+    </plurals>
     <string name="reader_go">转到</string>
     <string name="reader_now_here">正在朗读</string>
     <string name="reader_go_chapter">转到此章</string>

@@ -368,7 +368,7 @@ class ReaderActivity : AppCompatActivity() {
     private var popup: PopupMenu? = null
     private var bar: Snackbar? = null
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; return this }
-    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
+    @VisibleForTesting internal fun closeWindows() { bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. */
     private fun paint() {
@@ -383,7 +383,10 @@ class ReaderActivity : AppCompatActivity() {
         }
         // шапка в одну строку при любом шрифте: крупнее 21 dp ее текст не растет, целиком он есть в окнах за этими кнопками
         val top = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 21f, resources.displayMetrics)
-        for (v in listOf(pageNumber, tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
+        for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
+        // процент и страница - в две строки, а если и так тесно, мельче
+        val small = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, resources.displayMetrics)
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(pageNumber, small.toInt(), minOf(pageNumber.textSize, top).toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
     }
 
     /** Ночь ли в приложении, без своей темы экрана. */
@@ -415,12 +418,8 @@ class ReaderActivity : AppCompatActivity() {
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
-        pageNumber.setOnClickListener {
-            where()?.let { w -> bar = snack(findViewById(R.id.root), w) {
-                setAnchorView(R.id.panel).setTextMaxLines(8).patient(); now.skipped?.let { s -> setAction(R.string.reader_show_first) { jump(s.first) } }
-            } }
-        }
-        pageNumber.clickLabel(getString(R.string.reader_where))
+        pageNumber.setOnClickListener { goTo() }
+        pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
         timer.setOnLongClickListener { if (now.timerLeftMs > 0) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
@@ -783,10 +782,14 @@ class ReaderActivity : AppCompatActivity() {
     private fun number() {
         val (n, all) = pv.page?.let { kept.pages?.number(it) } ?: return
         val about = kept.pages!!.estimated()
-        val text = if (about) "≈$n / $all" else "$n / $all"
+        // до конца страницы: у последней 100, и после перехода к 43 % в шапке 43, хотя начинается страница чуть раньше
+        val percent = ReaderRules.percent(pv.page!!.endOffset, kept.doc!!.length)
+        // в тесноте переносится только между процентом и страницей
+        val text = listOf(getString(R.string.books_percent, percent), if (about) "≈$n / $all" else "$n / $all").joinToString(" · ") { it.replace(' ', '\u00a0') }
         if (pageNumber.text.toString() == text) return
         pageNumber.text = text
-        pageNumber.contentDescription = getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all)
+        pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) + ", " +
+            getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) }
     }
 
     /** Человек перешел на паузе, и новое место уже на экране: фокус чтеца на его абзац. С задержкой: окно, из которого
@@ -900,15 +903,20 @@ class ReaderActivity : AppCompatActivity() {
     private fun chapterNow() = ReaderRules.tocIndex(ReaderRules.toc(kept.doc!!), ReaderRules.place(now))
 
     private fun contents() {
-        val doc = kept.doc ?: return; val b = kept.pages ?: return
+        val doc = kept.doc ?: return
         val uri = now.uri ?: return; val store = PlayerService.store(this)
         // ответ диска и закрытие приходят позже: к тому времени открытым может быть уже другое оглавление
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
-        t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
+        t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
             { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
+    }
+
+    private fun goTo() {
+        val doc = kept.doc ?: return; val b = kept.pages ?: return; val p = pv.page ?: return
+        GoDialog(this, doc.length, b, p, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
     private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()

@@ -112,6 +112,20 @@ class ReaderRulesTest {
         assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
     }
 
+    /** Процент вниз, а место по проценту - первое, где он уже есть: набрал 43 - шапка скажет 43, а не 42. */
+    @Test fun percentAndPlace() {
+        assertEquals(listOf(0, 0, 42, 43, 99, 100), listOf(0, 9, 429, 430, 999, 1000).map { ReaderRules.percent(it, 1000) })
+        assertEquals(0, ReaderRules.percent(5, 0)); assertEquals("дольше 2^31 / 100", 50, ReaderRules.percent(1_000_000_000, 2_000_000_000))
+        for (n in listOf(101, 997, 1_234_567)) for (p in 0..99) assertEquals("$p из $n", p, ReaderRules.percent(ReaderRules.offsetAt(p.toDouble(), n), n))
+        assertEquals("последний знак", 996, ReaderRules.offsetAt(100.0, 997)); assertEquals(0, ReaderRules.offsetAt(50.0, 0))
+        assertEquals(435, ReaderRules.offsetAt(43.5, 1000))
+    }
+
+    @Test fun percentAsTyped() {
+        assertEquals(listOf(43.5, 43.5, 0.0, 100.0, 7.0), listOf("43,5", "43.5", "0", "100", " 7, ").map(ReaderRules::percentTyped))
+        for (bad in listOf("", ",", "101", "100,1", "-1", "1e1", "4 3", "NaN", "1,2,3")) assertNull(bad, ReaderRules.percentTyped(bad))
+    }
+
     /** Два места в одном предложении - одно место для списка недавних. */
     @Test fun sameSentence() {
         val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)
