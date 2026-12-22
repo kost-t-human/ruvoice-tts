@@ -78,6 +78,17 @@ class PdfTextTest {
         assertNull("немецкий", reason("Über den Häusern läuft größere Mühe für schöne Bäume."))
     }
 
+    /** Что пришло из процесса, где разбирали чужой файл: длине страницы верить нельзя. */
+    @Test fun pipeIsNotTrusted() {
+        fun read(vararg what: Any) = PdfService.pages(java.io.DataInputStream(java.io.ByteArrayOutputStream().also { o -> java.io.DataOutputStream(o).run { for (w in what) if (w is Int) writeInt(w) else write(w as ByteArray) } }.toByteArray().inputStream()))
+        fun why(vararg what: Any) = try { read(*what); null } catch (e: BookError) { e.reason }
+        val dom = "дом".toByteArray()
+        assertEquals(listOf("дом", null, ""), read(dom.size, dom, -2, 0, -1))
+        assertEquals("пароль", BookError.Reason.PASSWORD, why(-3))
+        for (n in listOf(-4, -5, Int.MIN_VALUE, Int.MAX_VALUE, (16 shl 20) + 1)) assertEquals("$n", BookError.Reason.DAMAGED, why(dom.size, dom, n))
+        assertEquals("оборвалась", BookError.Reason.DAMAGED, why(dom.size, dom)); assertEquals("посреди страницы", BookError.Reason.DAMAGED, why(100, dom))
+    }
+
     /** Место в книге - смещение в тексте. */
     @Test fun sameTextEveryTime() { val p = pages(9) { listOf("Дом ${it + 1}") + body(it) }; assertEquals(PdfText.text(p), PdfText.text(p)) }
 }

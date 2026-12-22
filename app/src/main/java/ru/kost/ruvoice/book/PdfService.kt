@@ -60,6 +60,8 @@ class PdfService : Service() {
     companion object {
         private const val READ = IBinder.FIRST_CALL_TRANSACTION
         private const val END = -1; private const val LOST = -2; private const val LOCKED = -3; private const val BROKEN = -4
+        /** Текста на странице столько не бывает. */
+        private const val MAX_PAGE = 16 shl 20
         /** Дольше страницу не ждем. */
         private const val WAIT = 60_000L
 
@@ -86,7 +88,8 @@ class PdfService : Service() {
             } finally { runCatching { ctx.applicationContext.unbindService(c) }; from.close(); to.close() }
         }
 
-        private fun pages(i: DataInputStream): List<String?> {
+        /** Длинам из трубы не верим: пишет их процесс, где разбирался чужой файл. */
+        internal fun pages(i: DataInputStream): List<String?> {
             val out = ArrayList<String?>()
             try {
                 while (true) when (val n = i.readInt()) {
@@ -94,7 +97,7 @@ class PdfService : Service() {
                     LOST -> out += null
                     LOCKED -> throw BookError(BookError.Reason.PASSWORD, "pdf")
                     BROKEN -> throw BookError(BookError.Reason.DAMAGED, "pdf")
-                    else -> out += String(ByteArray(n).also(i::readFully))
+                    else -> { if (n !in 0..MAX_PAGE) throw BookError(BookError.Reason.DAMAGED, "pdf: длина $n"); out += String(ByteArray(n).also(i::readFully)) }
                 }
             } catch (e: EOFException) { throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e) }
         }
