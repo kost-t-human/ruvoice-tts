@@ -63,12 +63,14 @@ class BookPicturesTest {
     @Test fun brOnOneSide() {
         assertEquals(listOf("Абзац 1.", "[a.png|]", "Рис. 1. Кот Абзац 2."), epub("""<div>Абзац 1.<br/><img src="../i/a.png"/>Рис. 1. Кот<br/>Абзац 2.</div>""").flow())
         assertEquals(listOf("Абзац 1.", "[a.png|]", "Абзац 2."), epub("""<div>Абзац 1.<img src="../i/a.png"/><br/>Абзац 2.</div>""").flow())
+        // <br> после svg и object со словами внутри
+        assertEquals(listOf("А", "[|Кот]", "Б", "[a.png|Пес]", "В"), epub("""<div>А<svg><title>Кот</title><path/></svg><br/>Б<object data="../i/a.png">Пес</object><br/>В</div>""").flow())
         assertEquals(listOf("Глава 1 Имя", "[a.png|]"), epub("""<h1>Глава 1<br/><img src="../i/a.png"/>Имя</h1>""").flow())
     }
 
     /** Слова рисунка читаются, <embed>, незакрытый <object> и ссылка с "#" не теряются. */
     @Test fun svgTextAndEmbed() {
-        assertEquals(listOf("[|]", "Глава 1", "А 10 б", "[|]", "В"), epub("""<svg><text x="1">Глава <tspan>1</tspan></text><rect/></svg><p>А <svg><text>10</text></svg> б</p>В""").flow())
+        assertEquals(listOf("[|]", "Глава 1", "А 10 б", "[|]", "В"), epub("""<svg><text x="1"><tspan x="0">Глава</tspan><tspan x="0" dy="20">1</tspan></text><rect/></svg><p>А <svg><text>10</text></svg> б</p>В""").flow())
         assertEquals("подпись одна на рисунок, пустая не мешает", listOf("[a.png|Герб]", "[s.png|]"), epub("""<svg aria-label=" "><title/><title></title><desc>Герб</desc><image href="../i/a.png"/><image href="../i/s.png"/></svg>""").flow().map { it.replace("(s.png|)", "[s.png|]") })
         assertEquals(listOf("[e.svg|]", "[v.svg|]", "[a.png|]", "Хвост"), epub("""<embed src="e.svg"/><object data="v.svg#x"></object><p><object data="../i/a.png">Хвост</p>""").flow())
     }
@@ -139,6 +141,9 @@ class BookPicturesTest {
         // <meta name="cover"> ведет на страницу, а не на картинку
         val d = epub("""<img src="../i/a.png"/><p>А.</p>""", meta = """<meta name="cover" content="c"/>""")
         assertArrayEquals(big, d.cover)
+        // регистр в манифесте другой, картинки нет в тексте; обложка прямо в тексте
+        assertArrayEquals(big, epub("<p>А.</p>", mapOf("COVER.png" to big), """<meta name="cover" content="cov"/>""").cover)
+        assertArrayEquals(big, epub("""<img src="data:image/png;base64,${java.util.Base64.getEncoder().encodeToString(big)}"/><p>А.</p>""").cover)
         val z = zip(mapOf("a.fb2" to fb2Text("<section><p>А.</p></section>", emptyMap(), """<coverpage><image l:href="#pic.png"/></coverpage>""").toByteArray(), "pic.png" to big))
         assertArrayEquals(big, BookParser.parse(z, "a.fb2.zip").cover)
         // то же без <coverpage>; у бинарника "ic.png" похожий id, но картинка чужая
@@ -148,7 +153,7 @@ class BookPicturesTest {
 
     /** Огромная обложка книгу не роняет и память не занимает: книга без обложки. */
     @Test fun hugeCoverSkipped() {
-        val huge = big + ByteArray(17 shl 20)
+        val huge = big + ByteArray(9 shl 20)
         val d = epub("""<img src="../i/a.png"/><p>А.</p>""", mapOf("a.png" to huge))
         assertNull(d.cover); assertEquals(listOf("[a.png|]", "А."), d.flow())
         assertNull(fb2("""<section><image l:href="#a"/><p>А.</p></section>""", mapOf("a" to huge)).cover)
@@ -194,6 +199,9 @@ class BookPicturesTest {
         // без подписи остается слово, в том числе когда в сноске только картинка
         val e = epub("""<p>А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб: <img src="../i/a.png"/></p></aside>""")
         assertEquals(listOf("Герб: Иллюстрация"), e.notes.values.single().map { it.text })
+        // стрелка возврата картинкой молчит
+        val g = epub("""<p id="r">А<a epub:type="noteref" href="#n">1</a>.</p><aside epub:type="footnote" id="n"><p>Герб. <a href="#r"><img src="../i/s.png"/></a></p></aside>""")
+        assertEquals(listOf("Герб."), g.notes.values.single().map { it.text })
         val f = fb2("""<section><p>А<a type="note" l:href="#n">1</a></p></section></body><body name="notes"><section id="n"><title><p>1</p></title><image l:href="#a"/></section><section id="m"><p>Вот <image l:href="#a"/> герб</p></section>""")
         assertEquals(mapOf("n" to listOf("Иллюстрация"), "m" to listOf("Вот Иллюстрация герб")), f.notes.mapValues { (_, v) -> v.map { it.text } })
     }

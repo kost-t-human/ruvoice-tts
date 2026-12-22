@@ -72,16 +72,19 @@ internal class NoteMarks {
 
 /**
  * Сноски EPUB2: `<a href="notes.html#n1">[1]</a>` без epub:type. Одной короткой ссылки мало ("F1", номера страниц,
- * оглавление цифрами), поэтому проверяются обе стороны. Ссылка: метка из цифр или знаков сносок, перед ней
- * текст. Цель: блок не длиннее [MAX], который ссылается обратно в абзац метки или начинается с того же номера. Совпал
- * только номер - смотрим на все такие цели книги сразу: сноски идут в порядке ссылок и друг на друга не ссылаются, а
- * разделы книги-игры и указатель - нет. Сомнение - текст остается в книге.
+ * оглавление цифрами), поэтому проверяются обе стороны. Ссылка: метка из цифр или знаков сносок, перед ней текст. Цель -
+ * блок не длиннее [MAX] одного из двух видов:
+ * 1. Явная сноска: ссылается обратно в абзац метки или названа сноской (id, class). Продолжается в следующих абзацах.
+ * 2. Угаданная: начинается с того же номера. Из текста уходит только сам блок, и только если таких в файле три и больше,
+ *    они стоят после ссылок и в их порядке ([guessed]).
+ * Потерять текст книги хуже, чем прочитать сноску вслух: сомнение - остается в книге.
  */
 internal object EpubNotes {
     private const val MAX = 3000
     private const val SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
     private val markRe = Regex("[\\[\\(\\{]?([0-9]{1,4}|[$SUPS]{1,4}|[*∗†‡§]{1,4})[\\]\\)\\}]?[.\\)]?")
-    private val noteIdRe = Regex("note|f(oo)?tn|fn", RegexOption.IGNORE_CASE)   // "linknote-2", "_ftn1": цель названа сноской
+    private val noteIdRe = Regex("note|f(oo)?tn|fn", RegexOption.IGNORE_CASE)   // "linknote-2", "_ftn1", class="footnote": цель названа сноской
+    private val picTags = setOf("img", "image", "svg", "object", "embed")
     private val headTags = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 
     /** [first] - метка стоит первой в абзаце, [ids] - id этого абзаца: сюда ведет обратная ссылка. [apart] - голый номер
@@ -91,8 +94,11 @@ internal object EpubNotes {
         var chain = false
     }
 
-    /** Возможная сноска: блок [start]..[end] файла. [back] - ссылается обратно, [follow] - за ней не идет обычный текст. */
-    private class Cand(val key: String, val mark: String, val start: Int, var end: Int, val pos: Long, val refs: List<Ref>, val back: Boolean, val follow: Boolean) {
+    /** Возможная сноска: блок [start]..[end] файла, [size] знаков. [back] - ссылается обратно, [named] - названа сноской, [follow] - за ней не идет обычный текст.
+     *  [stops] - места файла, куда ведут ссылки и оглавление: через них сноска не продолжается. */
+    private class Cand(val key: String, val mark: String, val start: Int, var end: Int, val pos: Long, val refs: List<Ref>, val back: Boolean, val named: Boolean, val follow: Boolean,
+                       val size: Int, val stops: Set<Int>) {
+        val file get() = key.substringBefore('#')
         val number = mark.toIntOrNull()
         val first = refs.minOf { it.pos }
     }
@@ -116,15 +122,24 @@ internal object EpubNotes {
             at.getOrNull(i)?.takeIf { r.pos <= it.pos - it.start + it.end && r.key in keys && r.key != it.key }
         }.toSet().size
         val tangled = cross * 5 > cands.size || cands.size < 5 && cross > 0
-        val ok = cands.filter { it.back && !(tangled && cross * 2 > cands.size) } + if (tangled) emptyList() else inOrder(cands.filter { !it.back })
-        for ((file, inFile) in ok.groupBy { it.key.substringBefore('#') }) for (c in continued(toks.getValue(file), inFile.sortedBy { it.start })) {
-            out.getOrPut(file, ::NoteMarks).blocks[c.start] = NoteMarks.Block(c.key, c.end)
+        // Не названные сносками занимают больше четверти книги: это сам текст (афоризмы, задачник), а не сноски.
+        val bulk = cands.sumOf { if (it.named) 0 else it.size } * 4L > files.sumOf { it.second.length.toLong() }
+        val (named, other) = cands.filter { !it.back }.partition { it.named }
+        val clear = cands.filter { it.back && (it.named || !bulk) && !(tangled && cross * 2 > cands.size) } + if (tangled) emptyList() else inOrder(named)
+        val ok = clear.groupBy { it.file }.flatMap { (file, cs) -> continued(toks.getValue(file), cs.sortedBy { it.start }) } + if (tangled || bulk) emptyList() else guessed(other)
+        for (c in ok) {
+            out.getOrPut(c.file, ::NoteMarks).blocks[c.start] = NoteMarks.Block(c.key, c.end)
             for (r in c.refs) out.getOrPut(r.file, ::NoteMarks).refs[r.tok] = c.key
         }
         return out
     }
 
-    /** Найденные только по номеру, если они идут в порядке ссылок (редкий сбой не в счет). Со звездочками порядка не
+    /** Угаданные по номеру: порядок верен и по книге, и по файлу, в файле их не меньше трех и мало за какой идет обычный
+     *  текст ("1. Введение" со своими абзацами - раздел). */
+    private fun guessed(cs: List<Cand>): List<Cand> = inOrder(cs).groupBy { it.file }.values.flatMap { f ->
+        inOrder(f).takeIf { l -> l.size >= 3 && l.count { it.follow } * 2 >= l.size } ?: emptyList() }
+
+    /** Сноски без обратной ссылки, если они идут в порядке меток (редкий сбой не в счет). Со звездочками порядка не
      *  ждем: примечания автора и нумерованные комментарии бывают в одном файле. */
     private fun inOrder(cs: List<Cand>): List<Cand> {
         val (nums, signs) = cs.partition { it.number != null }
@@ -139,13 +154,13 @@ internal object EpubNotes {
         return signs + if (if (nums.size < 5) kept == nums.size else kept * 10 >= nums.size * 7) nums else emptyList()
     }
 
-    /** Сноски файла по порядку. Абзацы между сносками 1 и 2 - продолжение первой, если метка второй стоит раньше их обеих.
-     *  Найденная по номеру, за которой идет обычный текст, без такого соседа не сноска. */
+    /** Явные сноски файла по порядку. Абзацы между сносками 1 и 2 - продолжение первой, если метка второй стоит раньше их
+     *  обеих. Названная сноской, за которой идет обычный текст, без такого соседа не сноска. */
     private fun continued(toks: List<String>, cs: List<Cand>): List<Cand> {
         val out = ArrayList<Cand>()
         for ((i, c) in cs.withIndex()) {
             val next = cs.getOrNull(i + 1)
-            val more = if (!c.follow && next != null && (c.first > c.pos || next.first < c.pos) && c.number != null && next.number == c.number + 1) rest(toks, c.end, next.start) else null
+            val more = if (!c.follow && next != null && (c.first > c.pos || next.first < c.pos) && c.number != null && next.number == c.number + 1) rest(toks, c.end, next.start, c.stops) else null
             val whole = more != null && text(toks, c.start, more).length <= MAX
             if (whole) c.end = more!!
             if (whole || c.back || c.follow || out.size >= 2 && out.last().number?.plus(1) == c.number) out += c
@@ -176,7 +191,7 @@ internal object EpubNotes {
                 // первой в абзаце годится метка со скобками или звездочкой: просто число там - пункт оглавления
                 val bare = s.firstOrNull() in '0'..'9'
                 if (key != null && m != null && (ok || first && !bare)) out += Ref(file, a, base + a, key, m, first, bare && apart, ids).also { r ->
-                    prev?.let { if (bare && sup == 0 && !toks[i - 1].startsWith("</sup") && gap.isNotBlank() && gap.all { it.isWhitespace() || it in ",;/|–—-" }) { it.chain = true; r.chain = true } }
+                    prev?.let { if (bare && sup == 0 && !toks[i - 1].startsWith("</sup") && gap.isNotBlank() && gap.all { it.isWhitespace() || it in ",;/|–—-()[]" }) { it.chain = true; r.chain = true } }
                     prev = r; gap.setLength(0)
                 }
                 a = -1
@@ -193,33 +208,35 @@ internal object EpubNotes {
 
     /** Цели ссылок [wanted] в файле, похожие на сноски. */
     private fun cands(file: String, toks: List<String>, wanted: Map<String, List<Ref>>, toc: Set<String>, order: Map<String, Long>): List<Cand> {
-        val out = ArrayList<Cand>(); val at = LinkedHashMap<String, Int>(); val stops = HashSet<Int>()   // ключ -> токен с этим id; места, куда ведут ссылки и оглавление
+        val out = ArrayList<Cand>(); val at = LinkedHashMap<String, Int>()   // ключ -> токен с этим id
+        val stops = HashSet<Int>(); val chapters = HashSet<Int>()            // места, куда ведут ссылки и оглавление; блоки из оглавления
         for ((i, t) in toks.withIndex()) if (t.startsWith("<") && !t.startsWith("</")) {
             val key = "$file#" + (idOf(t, nameOf(t) ?: continue) ?: continue)
             if (key in wanted && key !in at) at[key] = i
+            if (key in toc) chapters += blockOf(toks, i)
             if (key in wanted || key in toc) stops += i
         }
         for ((key, i) in at) {
-            val start = blockOf(toks, i); if (start < 0) continue
+            val start = blockOf(toks, i); if (start < 0 || start in chapters) continue
             var end = elemEnd(toks, start); if (end < 0) continue
-            val own = text(toks, start, end); val alone = mark(own) != null
+            val named = noteIdRe.containsMatchIn(key.substringAfter('#') + " " + Book.attr(toks[start], "class").orEmpty())
             val heads = (start..end).filter { nameOf(toks[it]) in headTags && !toks[it].startsWith("</") }
-            // "<h4 id="n1">1</h4><p>Текст" - номер отдельным блоком, текст в следующих
-            if (alone) {
+            // Место из оглавления, заголовок и блок с заголовком внутри - глава. Заголовок из одного номера бывает и у сносок.
+            if (stops.any { it != i && it in start..end } || heads.any { mark(text(toks, it, elemEnd(toks, it))) == null || it == start && !named }) continue
+            val alone = mark(text(toks, start, end)) != null
+            if (alone) {   // "<p id="fn1">1</p><p>Текст" - номер отдельным блоком, текст в следующих
                 val e = rest(toks, end, toks.size, stops) ?: rest(toks, end, toks.size, stops, 1) ?: continue
                 // в самой главе после последней сноски идет ее текст: без следующей сноски или конца обертки берем один абзац
                 end = if (wanted.getValue(key).none { it.file == file } || bounded(toks, e, stops)) e else rest(toks, end, toks.size, stops, 1)!!
             }
-            // Место из оглавления и блок с заголовком внутри - глава, а не сноска. Заголовок из одного номера бывает и у сносок.
-            if (stops.any { it != i && it in start..end } || key in toc || heads.any { mark(text(toks, it, elemEnd(toks, it))) == null }) continue
             val text = text(toks, start, end); if (text.length > MAX) continue
-            val named = noteIdRe.containsMatchIn(key.substringAfter('#')); val here = order.getValue(file) + start
-            val follow = !plainTextAfter(toks, end, stops)
+            val here = order.getValue(file) + start; val follow = !plainTextAfter(toks, end, stops)
             val refs = wanted.getValue(key).filter { r -> named || !r.apart || !alone && follow && here > r.pos }
             // абзац с меткой в начале и сама сноска выглядят одинаково ("[1] ..."), сноска та, что стоит дальше
             val back = refs.any { r -> startsWith(text, r.mark).let { n -> (!r.first || n && here > r.pos) && backLink(toks, start, end, file, r, n, r.apart && !named) } }
             val num = refs.firstOrNull { r -> !r.first && !r.chain && (named || !r.apart) && startsWith(text, r.mark) && (file != r.file || heads.isEmpty() && start > r.tok) }
-            if (back || num != null) out += Cand(key, (num ?: refs[0]).mark, start, end, here, refs, back, follow)
+            val guess = num != null && !alone && here > refs.minOf { it.pos } && (start..end).none { nameOf(toks[it]) in picTags }
+            if (back || num != null && named || guess) out += Cand(key, (num ?: refs[0]).mark, start, end, here, refs, back, named, follow, text.length, stops)
         }
         return out
     }
@@ -242,7 +259,7 @@ internal object EpubNotes {
 
     /** Конец последнего из блоков с текстом, идущих подряд за [end] до [to]: до заголовка, конца обертки, места из [stops],
      *  текста без блока или [max] блоков. null - таких нет или их больше, чем бывает в сноске. */
-    private fun rest(toks: List<String>, end: Int, to: Int, stops: Set<Int> = emptySet(), max: Int = Int.MAX_VALUE): Int? {
+    private fun rest(toks: List<String>, end: Int, to: Int, stops: Set<Int>, max: Int = Int.MAX_VALUE): Int? {
         var j = end + 1; var last: Int? = null; var size = 0; var n = 0
         while (j < to && n < max) {
             val t = toks[j]; val name = if (t.startsWith("<")) nameOf(t) else null
