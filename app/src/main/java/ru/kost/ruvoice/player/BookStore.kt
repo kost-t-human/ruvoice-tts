@@ -27,6 +27,8 @@ data class BookEntry(
     val playing: Boolean = false,
     /** Страница, до которой молчащую книгу дочитали глазами: место ее начала; -1 - там же, где голос. Запуск голоса стирает. */
     val view: Int = -1,
+    /** Темп, на котором слушали эту книгу; 0 - еще не слушали или запись старой версии. */
+    val tempo: Float = 0f,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -64,7 +66,7 @@ class BookStore(private val file: File) {
 
     private fun toJson(e: BookEntry) = JSONObject()
         .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
-        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view)
+        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view).put("tempo", e.tempo.toDouble())
         .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
         .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
         .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
@@ -86,6 +88,7 @@ class BookStore(private val file: File) {
         places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
         length = o.optInt("length", 0),
         sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"), view = o.optInt("view", -1),
+        tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
     )
 
     private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }

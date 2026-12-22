@@ -211,6 +211,26 @@ class PlayerServiceDeviceTest {
         assertEquals("дошел до чтения", 1.5f, svc.loop!!.tempo)
     }
 
+    /** У каждой книги свой темп: А 1,5, Б 1, снова А - 1,5 сразу, до первого куска; новая берет последний. */
+    @Test fun tempoPerBook() {
+        val a = file("a.fb2"); val b = file("b.fb2", "Мост"); val c = file("c.fb2", "Сад")
+        fun tempo(v: Float) { onMain { controller.setPlaybackSpeed(v) }; waitFor("темп $v") { now.tempo == v } }
+        fun saved(title: String) = PlayerService.store(ctx).all().first { it.title == title }.tempo
+        fun opened(title: String, uri: Uri) { PlayerService.open(ctx, uri, null, false); waitFor(title) { now.uri != null && PlayerService.doc?.title == title } }
+        open(a); val guess = now.charsPerMin
+        assertEquals("еще не слушали", 0f, saved("Туман"))
+        tempo(1.5f); waitFor("записан") { saved("Туман") == 1.5f }
+        opened("Мост", b); assertEquals("новая берет последний", 1.5f, now.tempo)
+        tempo(1f); waitFor("записан") { saved("Мост") == 1f }
+        assertEquals("чужую запись не трогает", 1.5f, saved("Туман"))
+        opened("Туман", a)
+        assertEquals(1.5f, now.tempo); assertEquals(1.5f, svc.loop!!.tempo)
+        assertEquals((guess * 1.5f).toInt(), now.charsPerMin)
+        waitFor("PlaybackParameters", 3000) { onMain { controller.playbackParameters.speed } == 1.5f }
+        opened("Сад", c); assertEquals(1.5f, now.tempo)
+        playTo(); waitFor("темп новой записан с первым play") { saved("Сад") == 1.5f }
+    }
+
     // --- книга ---
 
     @Test fun metadataNeverEmpty() {
