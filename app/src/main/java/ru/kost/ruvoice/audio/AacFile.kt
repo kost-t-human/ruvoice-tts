@@ -5,31 +5,118 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.Closeable
+import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** PCM16 моно в m4a (AAC-LC, 64 кбит/с). Файл годен только после [finish]; пустой, без единого сэмпла, не дописать. */
-class AacFile(file: File, private val sampleRate: Int) : Closeable {
+/** Поток AAC-LC моно, у каждого кадра свой заголовок ADTS: дописывается, и после обрыва годен до последнего целого кадра.
+ * Открытие отрезает недописанный хвост, [frames] - сколько кадров осталось. */
+class AdtsFile(private val file: File, val sampleRate: Int) : Closeable {
+    private val f = RandomAccessFile(file, "rw")
+    var frames = 0L; private set
+
+    init { try { cut(Long.MAX_VALUE) } catch (e: Throwable) { f.close(); throw e } }
+
+    /** Оставить не больше [keep] кадров; дальше пишется после них. */
+    fun cut(keep: Long) {
+        var n = 0L; var end = 0L
+        if (keep > 0) read(file, sampleRate) { _, size -> n++; end += size; n < keep }
+        f.setLength(end); f.seek(end); frames = n
+    }
+
+    fun write(frame: ByteBuffer) {
+        val size = HEADER + frame.remaining()
+        val b = header(sampleRate, size).copyOf(size)
+        frame.get(b, HEADER, size - HEADER)
+        f.write(b); frames++
+    }
+    /** Записанное - на диск: дневник, который говорит о кадрах, пишется после. */
+    fun sync() = f.fd.sync()
+    override fun close() = f.close()
+
+    companion object {
+        const val HEADER = 7
+        /** Сэмплов в кадре. */
+        const val FRAME = 1024
+        private val RATES = listOf(96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000)
+        private fun rate(sampleRate: Int) = RATES.indexOf(sampleRate).also { require(it >= 0) { "частота $sampleRate" } }
+
+        /** Заголовок кадра длиной [size] вместе с ним. */
+        internal fun header(sampleRate: Int, size: Int): ByteArray {
+            require(size < 1 shl 13) { "кадр $size байт" }
+            return byteArrayOf(0xFF.toByte(), 0xF1.toByte(), (1 shl 6 or (rate(sampleRate) shl 2)).toByte(), (1 shl 6 or (size shr 11)).toByte(),
+                (size shr 3).toByte(), (size and 7 shl 5 or 0x1F).toByte(), 0xFC.toByte())
+        }
+
+        /** Целые кадры [file] подряд: буфер, в нем кадр с заголовком, и длина. До недописанного или чужого кадра или пока [each] не вернет false. */
+        fun read(file: File, sampleRate: Int, each: (ByteArray, Int) -> Boolean) = DataInputStream(file.inputStream().buffered(1 shl 16)).use { i ->
+            val b = ByteArray(1 shl 13)
+            try {
+                while (true) {
+                    i.readFully(b, 0, HEADER)
+                    val size = (b[3].toInt() and 3 shl 11) or (b[4].toInt() and 0xFF shl 3) or (b[5].toInt() and 0xFF shr 5)
+                    if (size <= HEADER || !header(sampleRate, size).contentEquals(b.copyOf(HEADER))) break
+                    i.readFully(b, HEADER, size - HEADER)
+                    if (!each(b, size)) break
+                }
+            } catch (e: EOFException) { }
+        }
+
+        /** Поток [stream] в m4a [to], без нового сжатия. [check] прерывает. Пустой поток не собрать. */
+        fun toM4a(stream: File, sampleRate: Int, to: File, check: () -> Unit) {
+            val muxer = MediaMuxer(to.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            try {
+                val track = muxer.addTrack(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
+                    // AudioSpecificConfig: AAC-LC, частота, моно
+                    val c = 2 shl 11 or (rate(sampleRate) shl 7) or (1 shl 3)
+                    setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf((c shr 8).toByte(), c.toByte())))
+                })
+                muxer.start()
+                val info = MediaCodec.BufferInfo(); var n = 0L
+                read(stream, sampleRate) { b, size ->
+                    if (n % 1000 == 0L) check()
+                    info.set(HEADER, size - HEADER, n++ * FRAME * 1_000_000 / sampleRate, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                    muxer.writeSampleData(track, ByteBuffer.wrap(b), info)
+                    true
+                }
+                muxer.stop()
+            } finally { runCatching { muxer.release() } }
+        }
+    }
+}
+
+/** PCM16 моно в поток [out] (AAC-LC, 64 кбит/с), после того, что в нем уже есть. Хвост звука в нем только после [finish];
+ * без единого сэмпла его не звать. */
+class AacFile(private val out: AdtsFile) : Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-    private val muxer: MediaMuxer
     private val info = MediaCodec.BufferInfo()
-    private var track = -1
+    private val base = out.frames
     /** Сэмплов записано. */
     var samples = 0L; private set
+    /** За последним слышным сэмплом; пока такого нет - раньше начала. */
+    private var loud = -DELAY.toLong()
 
     init {
         try {
-            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
+            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, out.sampleRate, 1).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 // кадр AAC не длиннее 6144 бит: на 8 кГц это 48 кбит/с
-                setInteger(MediaFormat.KEY_BIT_RATE, minOf(64_000, sampleRate * 4))
+                setInteger(MediaFormat.KEY_BIT_RATE, minOf(64_000, out.sampleRate * 4))
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
-            muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         } catch (e: Throwable) { codec.release(); throw e }
     }
 
+    /** Сколько кадров потока оставить, чтобы продолжить с этого места: все записанное в них слышно, а от того, что запишут
+     * дальше, нет и начала. В потоке их может еще не быть: кодировщик отдает с запаздыванием. */
+    val edge: Long get() = base + edge(samples, loud)
+
     fun write(pcm: ShortArray) {
+        val (quiet, tail) = Pcm.silentEdges(pcm)
+        if (quiet < pcm.size) loud = samples + pcm.size - tail   // тихий целиком - не в счет
         var off = 0
         while (off < pcm.size) { off += feed(pcm, off, 0); drain(0) }
     }
@@ -37,7 +124,6 @@ class AacFile(file: File, private val sampleRate: Int) : Closeable {
     fun finish() {
         while (feed(ShortArray(0), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM) < 0) drain(0)
         while (!drain(WAIT_US)) { }
-        muxer.stop()
     }
 
     /** Сколько сэмплов [pcm] с [off] взял кодировщик; у конца потока -1 - буфера пока нет. */
@@ -47,27 +133,34 @@ class AacFile(file: File, private val sampleRate: Int) : Closeable {
         val b = codec.getInputBuffer(i)!!.order(ByteOrder.nativeOrder()).asShortBuffer()
         val n = minOf(b.remaining(), pcm.size - off)
         b.put(pcm, off, n)
-        codec.queueInputBuffer(i, 0, n * 2, samples * 1_000_000 / sampleRate, flags)
+        codec.queueInputBuffer(i, 0, n * 2, samples * 1_000_000 / out.sampleRate, flags)
         samples += n
         return n
     }
 
-    /** Готовое в файл; true - поток кончился. */
+    /** Готовое в поток; true - звук кончился. */
     private fun drain(timeoutUs: Long): Boolean {
         while (true) {
             val i = codec.dequeueOutputBuffer(info, timeoutUs)
             if (i == MediaCodec.INFO_TRY_AGAIN_LATER) return false
-            if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = muxer.addTrack(codec.outputFormat); muxer.start() }
             if (i < 0) continue
-            // настройки кодека уже в формате дорожки
-            if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) muxer.writeSampleData(track, codec.getOutputBuffer(i)!!, info)
+            // настройки кодека уже в заголовках
+            if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0)
+                out.write(codec.getOutputBuffer(i)!!.apply { limit(info.offset + info.size); position(info.offset) })
             codec.releaseOutputBuffer(i, false)
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true
         }
     }
 
-    /** Без [finish] файл остается негодным, удаляет его хозяин. */
-    override fun close() { codec.release(); runCatching { muxer.release() } }
+    override fun close() = codec.release()
 
-    private companion object { const val WAIT_US = 10_000L }
+    internal companion object {
+        private const val WAIT_US = 10_000L
+        /** На столько сэмплов звук в кадрах позже поданного: кодировщик Android (FDK), замерено на A32. */
+        const val DELAY = 2048
+
+        /** Кадр слышен вместе со следующим: последний оставленный захватывает еще FRAME сэмплов после себя. Поэтому обычно на
+         * кадр раньше конца, но не раньше последнего слышного. */
+        fun edge(samples: Long, loud: Long): Long = maxOf((samples + DELAY) / AdtsFile.FRAME - 1, (loud + DELAY + AdtsFile.FRAME - 1) / AdtsFile.FRAME)
+    }
 }
