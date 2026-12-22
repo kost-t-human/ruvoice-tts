@@ -635,6 +635,35 @@ class ChapterLayoutDeviceTest {
             assertEquals(1, bp.decodes.get())
         } finally { bp.close() }
     }
+
+    private fun noted(n: Int): BookDoc {
+        var off = 0
+        val paras = List(n) { i -> val w = List(45) { words[(it + i) % words.size] }; val t = (w.take(9) + "слово[$i]" + w.drop(9)).joinToString(" ")
+            Para(ParaKind.TEXT, t, emptyList(), listOf(NoteRef(t.indexOf("[$i]") + "[$i]".length, "n$i", "[$i]")), off).also { off += t.length + 1 } }
+        return BookDoc("t", "a", "ru", listOf(Chapter("c", paras)), List(n) { "n$it" to listOf(Para(ParaKind.TEXT, List(14) { k -> words[k % words.size] }.joinToString(" "), emptyList(), emptyList(), 0)) }.toMap(), null)
+    }
+
+    /** Глава с 200 сносками верстается не дольше, чем в полтора раза; выключено - страницы прежние, включено - без дыр. */
+    @Test fun pageNotesLayoutTime() {
+        val doc = noted(200)
+        fun pass(on: Boolean): Pair<Long, List<Page>> { prefs.pageNotes = on; val t = System.nanoTime(); val p = ChapterLayout(0, doc, 600, TextPaint(), prefs, null, 900).pages(900); return System.nanoTime() - t to p }
+        pass(true); val off = ArrayList<Long>(); val on = ArrayList<Long>()
+        repeat(5) { off += pass(false).first; on += pass(true).first }
+        android.util.Log.i("ChapterLayoutDeviceTest", "200 сносок: без них ${off.min() / 1_000_000} мс, с ними ${on.min() / 1_000_000} мс")
+        val pg = pass(true).second
+        for (i in 1 until pg.size) assertEquals(pg[i - 1].endOffset, pg[i].startOffset)
+        assertEquals(doc.length, pg.last().endOffset)
+        assertTrue("${on.min()} и ${off.min()}", on.min() < off.min() * 1.5)
+    }
+
+    /** Лежа и крупно: текста книги на странице не меньше трех строк. */
+    @Test fun lowWindowKeepsText() {
+        prefs.pageNotes = true; prefs.fontSizeSp = 40f; prefs.widows = false
+        val h = (5.5f * 1.2f * ParaStyles.emPx(ctx, prefs) * prefs.effLineSpacing).toInt()
+        val cl = ChapterLayout(0, noted(12), 1800, TextPaint(), prefs, null, h)
+        val pg = cl.pages(h); assertTrue(pg.size > 5)
+        for (p in pg.dropLast(1)) p.span.run { val n = (firstPara..lastPara).sumOf { cl.layouts[it].lineCount } - firstLine - (cl.layouts[lastPara].lineCount - endLine); assertTrue("$p: строк $n", n >= 3) }
+    }
 }
 
 internal const val RED = 0xFFFF0000.toInt()

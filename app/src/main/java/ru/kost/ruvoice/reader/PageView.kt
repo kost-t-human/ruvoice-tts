@@ -48,7 +48,7 @@ enum class Zone { PREV, CENTER, NEXT }
 /**
  * Одна страница книги: текст из StaticLayout главы, под ним подсветка предложения и слова, на левом поле полоса
  * "где уснул". BookPages верстается по [textWidth] x [textHeight]. TalkBack видит абзацы страницы и метки сносок
- * отдельными виртуальными узлами, сама View подписана "Страница N из M".
+ * и сами сноски, если они внизу страницы, отдельными виртуальными узлами, сама View подписана "Страница N из M".
  */
 class PageView(ctx: Context) : View(ctx) {
     private val prefs = ReadingPrefs(ctx)
@@ -150,11 +150,12 @@ class PageView(ctx: Context) : View(ctx) {
     /** Сколько раз фокус TalkBack переносился вместе со страницей (решение, даже если фокуса не было). */
     @VisibleForTesting internal var focusMoves = 0
     @VisibleForTesting internal val wordPath = Path()
-    private val sentencePath = Path()
+    @VisibleForTesting internal val sentencePath = Path()
     @VisibleForTesting internal val mutePath = Path()
     private var mute = emptyList<SkipRule>()
     private var sentence: IntRange? = null
     private var word: IntRange? = null
+    private var note: Int? = null
     private var sleptRange: IntRange? = null
     private var sleptRect: RectF? = null
 
@@ -189,13 +190,16 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Строки абзаца [l0, l1) на странице: top/bottom в координатах View, origin - y верха layout абзаца. */
     private class Seg(val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
-    /** Узел TalkBack: абзац (note == null) или метка сноски. [id] от места в книге, а не от порядка на странице: иначе у
-     *  первого абзаца старой и новой страницы был бы один id, и ExploreByTouchHelper не сообщил бы чтецу о переходе. */
-    private class Node(val seg: Seg, val note: NoteRef?, val bounds: RectF, val text: String, val offset: Int) {
-        val id get() = offset * 2 + if (note == null) 0 else 1
+    /** Узел TalkBack: абзац (note == null), метка сноски или сама сноска внизу ([foot] - длина книги: такие id за концом
+     *  текста). [id] от места в книге, а не от порядка на странице: иначе у первого абзаца старой и новой страницы был бы
+     *  один id, и ExploreByTouchHelper не сообщил бы чтецу о переходе. */
+    private class Node(val seg: Seg, val note: NoteRef?, val bounds: RectF, val text: String, val offset: Int, val foot: Int = 0) {
+        val id get() = (offset + foot) * 2 + if (note == null) 0 else 1
     }
     private var segs = emptyList<Seg>()
     private var nodes = emptyList<Node>()
+    /** Сноски внизу страницы. */
+    @VisibleForTesting internal var feet = emptyList<Foot>(); private set
 
     /** Краска подсветки: заливка, у темы с контуром (CONTRAST) STROKE. */
     @VisibleForTesting internal val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -209,11 +213,11 @@ class PageView(ctx: Context) : View(ctx) {
         ViewCompat.setAccessibilityDelegate(this, a11y)
     }
 
-    /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. Текст страницы при этом не перерисовывается
-     *  (лежит готовой картинкой), меняются только пути подсветки. */
-    fun highlight(sentence: IntRange?, word: IntRange?) {
+    /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. [note]: голос читает сноску с меткой на этом
+     *  месте. Текст страницы при этом не перерисовывается (лежит готовой картинкой), меняются только пути подсветки. */
+    fun highlight(sentence: IntRange?, word: IntRange?, note: Int? = null) {
         val next = sentence != this.sentence
-        if (next) { this.sentence = sentence; fill(sentence, sentencePath) }
+        if (next || note != this.note) { this.sentence = sentence; this.note = note; sentences() }
         this.word = word; fill(word, wordPath)
         invalidate()
         if (next) magnify()
@@ -279,6 +283,13 @@ class PageView(ctx: Context) : View(ctx) {
         return out
     }
 
+    private fun feetOf(c: ChapterLayout, p: Page, s: List<Seg>): List<Foot> =
+        if (s.isEmpty()) emptyList() else c.feet(p.span, textTop + textHeight - s.last().bottom.roundToInt())
+    private fun rect(f: Foot): RectF {
+        val y = (textTop + textHeight + f.top).toFloat()
+        return RectF(textLeft.toFloat(), y, (width - textRight).toFloat(), y + f.layout.height)
+    }
+
     private fun node(id: Int) = nodes.firstOrNull { it.id == id }
     /** Абзац страницы с местом [offset] (метки сносок не в счет). */
     private fun paraNode(offset: Int): Node? = page?.takeIf { offset in it.startOffset until it.endOffset }?.let { nodes.lastOrNull { n -> n.note == null && n.offset <= offset } ?: nodes.firstOrNull() }
@@ -312,13 +323,14 @@ class PageView(ctx: Context) : View(ctx) {
         val c = chapterLayout
         val p = page
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
-        nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) }
+        feet = if (c == null || p == null) emptyList() else feetOf(c, p, segs)
+        nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) } + feet.map(::nodeOf)
         paths(); sleptBar()
         val focused = focusedNode ?: passing; passing = null
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
         if (focused != null && node(focused) == null) {  // узла больше нет
-            val to = if (moveFocus) paraNode(focused / 2) ?: (if (last) nodes.lastOrNull { it.note == null } else nodes.firstOrNull()) else null
+            val to = if (moveFocus) paraNode(focused / 2 % (book?.length ?: 0).coerceAtLeast(1)) ?: (if (last) nodes.lastOrNull { it.note == null } else nodes.firstOrNull()) else null
             if (to != null) a11y.focus(to.id) else a11y.clear(focused)
         }
         invalidate()
@@ -351,8 +363,22 @@ class PageView(ctx: Context) : View(ctx) {
         return out
     }
 
+    private fun nodeOf(f: Foot): Node {
+        val number = f.ref.label.filter { it.isLetterOrDigit() }.ifEmpty { f.ref.label }
+        val name = if (number.isBlank()) context.getString(R.string.reader_note_title) else context.getString(R.string.reader_note, number)
+        return Node(segs.last(), f.ref, rect(f), context.getString(R.string.reader_note_text, name, f.text), f.at, book!!.length)
+    }
+
     private fun paths() {
-        fill(sentence, sentencePath); fill(word, wordPath); mutes()
+        sentences(); fill(word, wordPath); mutes()
+    }
+
+    /** Читаемое предложение, а с ним и сноска внизу, если сейчас звучит она. */
+    private fun sentences() {
+        fill(sentence, sentencePath)
+        val at = note ?: return; val c = chapterLayout ?: return
+        val p = segs.firstOrNull { at - c.paras[it.para].start in 0..c.paras[it.para].text.length }?.let { c.paras[it.para] } ?: return
+        for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id }) sentencePath.addRect(rect(f), Path.Direction.CW)
     }
 
     private fun mutes() {
@@ -438,7 +464,9 @@ class PageView(ctx: Context) : View(ctx) {
         pictures[key]?.let { return it }
         val pic = Picture()
         val canvas = pic.beginRecording(width, height)
-        for (s in if (p == page && c === chapterLayout) segs else segsOf(c, p)) {
+        val here = p == page && c === chapterLayout
+        val lines = if (here) segs else segsOf(c, p)
+        for (s in lines) {
             if (c.image(s.para) != null) continue  // картинка или ее заглушка рисуется в onDraw: Picture не ждет загрузки
             val l = c.layouts[s.para]
             l.paint.color = text; l.paint.linkColor = acc
@@ -449,11 +477,24 @@ class PageView(ctx: Context) : View(ctx) {
             l.draw(canvas)
             canvas.restore()
         }
+        val notes = if (here) feet else feetOf(c, p, lines)
+        notes.firstOrNull()?.let {
+            val y = rect(it).top - c.ruleUp
+            rulePaint.color = text
+            canvas.drawRect(textLeft.toFloat(), y - rulePx, textLeft + textWidth / 3f, y, rulePaint)
+        }
+        for (f in notes) {
+            f.layout.paint.color = text; f.layout.paint.linkColor = acc
+            canvas.save(); canvas.translate(textLeft.toFloat(), rect(f).top); f.layout.draw(canvas); canvas.restore()
+        }
         pic.endRecording()
         pictures[key] = pic
         while (pictures.size > 3) pictures.remove(pictures.keys.first())  // текущая и две соседние
         return pic
     }
+
+    private val rulePaint = Paint()
+    private val rulePx = density.coerceAtLeast(1f)
 
     /** Место картинки в блоке: по центру ширины текста, imagePad от верха блока. */
     private fun imageRect(c: ChapterLayout, s: Seg, b: ImageBox): RectF {
@@ -520,8 +561,11 @@ class PageView(ctx: Context) : View(ctx) {
         onDrawn?.invoke()
     }
 
+    /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней. */
+    private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n -> n.firstOrNull { it.foot > 0 } ?: n.firstOrNull() }
+
     private fun tap(x: Float, y: Float) {
-        nodes.firstOrNull { it.note != null && it.bounds.contains(x, y) }?.let { onNote?.invoke(it.note!!.id); return }
+        noteAt(x, y)?.let { onNote?.invoke(it.note!!.id); return }
         val m = prefs.tapZonesMirrored
         when {
             x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
@@ -623,7 +667,7 @@ class PageView(ctx: Context) : View(ctx) {
         private fun enter(id: Int): Int {
             val at = entry ?: return id
             // к сноске или картинке обычно ведет прямой переход чтеца по кнопкам: их не подменять
-            if (node(id)?.let { it.note != null || imageOf(it) != null } != false) return id
+            if (node(id)?.let { it.note != null && it.foot == 0 || imageOf(it) != null } != false) return id
             val edge = id == nodes.first().id || id == nodes.last().id
             return if (!edge || focusedNode != null || SystemClock.uptimeMillis() - hoverAt < 1000) id else paraNode(at)?.id ?: id
         }
@@ -649,8 +693,7 @@ class PageView(ctx: Context) : View(ctx) {
         }
 
         override fun getVirtualViewAt(x: Float, y: Float): Int {
-            val under = nodes.filter { it.bounds.contains(x, y) }
-            return (under.firstOrNull { it.note != null } ?: under.firstOrNull())?.id ?: INVALID_ID
+            return (noteAt(x, y) ?: nodes.firstOrNull { it.bounds.contains(x, y) })?.id ?: INVALID_ID
         }
 
         override fun getVisibleVirtualViews(ids: MutableList<Int>) { nodes.mapTo(ids) { it.id } }

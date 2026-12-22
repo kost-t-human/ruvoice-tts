@@ -3,11 +3,15 @@ package ru.kost.ruvoice.reader
 import android.graphics.Path
 import android.os.Build
 import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import java.util.Locale
@@ -20,6 +24,10 @@ data class Page(val chapter: Int, val span: PageSpan, val startOffset: Int, val 
 
 /** Картинка IMAGE-абзаца на странице: размер в px (ключ кэша Bitmap в BookPages). */
 data class ImageBox(val ref: ImageRef, val w: Int, val h: Int)
+
+/** Сноска внизу страницы: [layout] - видимые строки, [text] - вся и без номера, [at] - место ее первой метки на странице,
+ *  [top] - верх от нижнего поля (отрицательный). */
+class Foot(val ref: NoteRef, val at: Int, val text: String, val layout: StaticLayout, val top: Int)
 
 /** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет).
  *  IMAGE с известными размерами ([images].size, на потоке верстки) - блок из одной "строки" высотой картинки плюс
@@ -40,6 +48,15 @@ class ChapterLayout(
     private val blocks: List<ParaBlock>
     private val descent: Float
     private val justify: Boolean
+    private val avail = width.coerceAtLeast(1)
+    private val notePaint: TextPaint
+    /** [shown] - [body] с номером впереди. */
+    private class Note(val ref: NoteRef, val body: String, val shown: CharSequence, val layout: StaticLayout)
+    /** Сноски, метки которых есть в главе; пусто, если внизу страницы их не показывают. */
+    private val notes = ArrayList<Note>()
+    /** (абзац, строка) -> сноски и места их меток. */
+    private val marks = HashMap<Pair<Int, Int>, MutableList<Pair<Int, Int>>>()
+    private val foot: FootNotes?
 
     init {
         val ctx = prefs.ctx
@@ -48,7 +65,6 @@ class ChapterLayout(
             textLocale = Locale(doc.lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
         }
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
-        val avail = width.coerceAtLeast(1)
         // в короткой строке (крупный шрифт, узкое окно) два-три пробела: растянутые, они стали бы дырами
         justify = prefs.justify && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
         layouts = ch.paras.map { para ->
@@ -56,7 +72,7 @@ class ChapterLayout(
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
             val flowing = flowing(para)
-            if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(android.text.TextUtils.TruncateAt.END)
+            if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END)
             b.setHyphenationFrequency(if (flowing || para.kind == ParaKind.EPIGRAPH) prefs.hyphenation.frequency else Layout.HYPHENATION_FREQUENCY_NONE)
             if (Build.VERSION.SDK_INT >= 26) b.setJustificationMode(
                 if (justify && flowing) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
@@ -80,7 +96,53 @@ class ChapterLayout(
                 (keep && para.text.isEmpty() && !para.kind.stub)
             ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
         }
+        notePaint = TextPaint(p).apply { textSize *= NOTE_SIZE }
+        if (prefs.pageNotes) findNotes()
+        foot = if (notes.isEmpty()) null else FootNotes(notes.map { IntArray(it.layout.lineCount, it.layout::getLineBottom) }, (p.textSize / 2).toInt(), pageHeight / 3) { i, line -> marks[i to line].orEmpty().map { it.first } }
     }
+
+    private fun findNotes() {
+        val known = HashMap<String, Int>()
+        for ((i, para) in paras.withIndex()) if (!para.kind.stub) for (n in para.notes) {
+            val body = doc.notes[n.id]?.joinToString("\n") { it.text }?.trim().orEmpty()
+            if (body.isEmpty()) continue
+            val k = known.getOrPut(n.id) {
+                val label = n.label.trim().takeIf { !ReaderRules.numbered(body, it) }.orEmpty()
+                val text = SpannableString(if (label.isEmpty()) body else "$label $body")
+                if (label.isNotEmpty()) text.setSpan(NoteColorSpan(), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                notes += Note(n, body, text, noteLayout(text)); notes.size - 1
+            }
+            val at = (n.at - n.label.length).coerceIn(0, para.text.length)
+            marks.getOrPut(i to layouts[i].getLineForOffset(at)) { ArrayList() } += k to para.start + at
+        }
+    }
+
+    /** [lines] больше 0 - только первые строки, последняя с многоточием. Строки без выключки, и простой разбивки им хватает:
+     *  с качественной глава с 200 сносками верстается заметно дольше. */
+    private fun noteLayout(text: CharSequence, lines: Int = 0): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, notePaint, avail).setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(prefs.hyphenation.frequency)
+            .apply { if (lines > 0) setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END) }.build()
+
+    /** Сноски страницы сверху вниз, каждая один раз. [room] - место от низа текста до низа страницы: больше него они не займут,
+     *  даже если у единственной строки меток не по высоте окна. */
+    fun feet(span: PageSpan, room: Int): List<Foot> {
+        val f = foot ?: return emptyList()
+        val on = LinkedHashMap<Int, Int>()
+        for (i in span.firstPara..span.lastPara)
+            for (l in (if (i == span.firstPara) span.firstLine else 0) until if (i == span.lastPara) span.endLine else layouts[i].lineCount)
+                for ((k, at) in marks[i to l].orEmpty()) on.getOrPut(k) { at }
+        while (on.isNotEmpty() && f.least(on.keys) > room) on.remove(on.keys.last())
+        val space = min(f.limit, room)
+        var y = f.rule - f.height(on.keys, space)
+        return on.entries.zip(f.lines(on.keys, space)).map { (e, n) ->
+            val note = notes[e.key]; val l = note.layout
+            Foot(note.ref, e.value, note.body, if (n == l.lineCount) l else noteLayout(note.shown, n), y).also { y += l.getLineBottom(n - 1) }
+        }
+    }
+
+    /** Где над первой сноской провести черту: от ее верха вверх. */
+    val ruleUp: Int get() = (foot?.rule ?: 0) / 2
 
     /** Картинка абзаца из книги (у IMAGE), без учета того, есть ли ее размеры. */
     fun ref(para: Int): ImageRef? = ch.paras[para].takeIf { it.kind == ParaKind.IMAGE }?.let { doc.images[it.start] }
@@ -112,6 +174,8 @@ class ChapterLayout(
     private companion object {
         /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
         const val MIN_JUSTIFIED = 28
+        /** Размер сносок внизу страницы от основного. */
+        const val NOTE_SIZE = 0.8f
         const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
     }
 
@@ -173,7 +237,7 @@ class ChapterLayout(
         if (blocks.isEmpty()) return emptyList()
         // запас под выносные последней строки страницы (не 0 только при межстрочном < 1)
         val over = layouts.indices.maxOf { i -> if (boxes[i] != null) 0 else (0 until layouts[i].lineCount).maxOfOrNull { inkBottom(i, it) - layouts[i].getLineBottom(it) } ?: 0 }
-        val spans = Paginator.paginate(blocks, pageHeight - over.coerceAtLeast(0), prefs.widows)
+        val spans = Paginator.paginate(blocks, pageHeight - over.coerceAtLeast(0), prefs.widows, foot)
         val chapterEnd = ch.start + ch.paras.sumOf { it.text.length + 1 }
         val starts = spans.map { modelOffset(it.firstPara, layouts[it.firstPara].getLineStart(it.firstLine)) }
         return spans.mapIndexed { i, s -> Page(chapter, s, starts[i], if (i + 1 < spans.size) starts[i + 1] else chapterEnd) }

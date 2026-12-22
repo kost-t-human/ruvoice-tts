@@ -79,4 +79,50 @@ class PaginatorTest {
             Paginator.paginate(b, 100)
         )
     }
+
+    /** Сноски по [lines] строк высотой 8, черта 4; [at] - (абзац, строка) и номера сносок. Предел - треть от 100. */
+    private fun notes(vararg lines: Int, at: Map<Pair<Int, Int>, List<Int>>) =
+        FootNotes(lines.map { n -> IntArray(n) { (it + 1) * 8 } }, 4, 33) { p, l -> at[p to l].orEmpty() }
+
+    @Test fun markMovesWithItsNote() {
+        // девятая строка влезла бы (90), но с чертой и сноской это 102
+        val n = notes(1, at = mapOf((0 to 8) to listOf(0)))
+        assertEquals(listOf(PageSpan(0, 0, 0, 8), PageSpan(0, 8, 0, 16)), Paginator.paginate(listOf(para(16)), 100, notes = n))
+        // а с восьмой строкой - 92: место есть, текста на странице столько же
+        assertEquals(listOf(PageSpan(0, 0, 0, 8), PageSpan(0, 8, 0, 16)), Paginator.paginate(listOf(para(16)), 100, notes = notes(1, at = mapOf((0 to 7) to listOf(0)))))
+    }
+
+    @Test fun noteTakesThirdAtMost() {
+        // сноска в 40 строк: от нее видно три (4 + 24 <= 33), тексту остается 7 строк
+        val n = notes(40, at = mapOf((0 to 0) to listOf(0)))
+        assertEquals(listOf(3), n.lines(listOf(0))); assertEquals(28, n.height(listOf(0)))
+        assertEquals(listOf(PageSpan(0, 0, 0, 7), PageSpan(0, 7, 0, 17)), Paginator.paginate(listOf(para(17)), 100, notes = n))
+        // вторая видна хотя бы строкой, лишнее отдает первая
+        assertEquals(listOf(2, 1), notes(40, 5, at = emptyMap()).lines(listOf(0, 1)))
+        // четвертой сноске в трети места нет: ее строка на следующей странице
+        val four = notes(1, 1, 1, 1, at = (0..3).associate { (0 to 2 + it) to listOf(it) })
+        assertEquals(PageSpan(0, 0, 0, 5), Paginator.paginate(listOf(para(20)), 100, notes = four).first())
+    }
+
+    /** Низкое окно и метка в каждой строке: в трети место одной сноске, но строк книги на странице три. */
+    @Test fun lowPageKeepsThreeLines() {
+        val low = FootNotes(List(20) { intArrayOf(8) }, 4, 20) { _, l -> listOf(l) }
+        assertEquals(PageSpan(0, 0, 0, 3), Paginator.paginate(listOf(para(20)), 60, notes = low).first())
+    }
+
+    @Test fun sameNoteTwiceCountsOnce() {
+        val n = notes(2, at = mapOf((0 to 0) to listOf(0), (0 to 7) to listOf(0, 0)))
+        assertEquals(PageSpan(0, 0, 0, 8), Paginator.paginate(listOf(para(20)), 100, notes = n).first())
+    }
+
+    @Test fun noteAtLastLineOfChapter() {
+        val n = notes(1, at = mapOf((0 to 9) to listOf(0)))
+        assertEquals(listOf(PageSpan(0, 0, 0, 8), PageSpan(0, 8, 0, 10)), Paginator.paginate(listOf(para(10)), 100, notes = n))
+    }
+
+    /** Без меток на странице, как и без сносок вовсе, разбивка прежняя. */
+    @Test fun noMarksSamePages() {
+        val b = List(40) { if (it % 9 == 0) title(1) else para(1 + it % 13, gap = it % 7) }
+        for (h in listOf(30, 100, 333)) assertEquals(Paginator.paginate(b, h), Paginator.paginate(b, h, notes = notes(3, at = emptyMap())))
+    }
 }
