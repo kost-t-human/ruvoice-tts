@@ -29,7 +29,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
         HtmlBook(w.html, title, author, lang, cover(root, body), damaged || zip.damaged, toc)
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) }
 
-    fun names(): Pair<String, String> = about(rels("").firstOrNull { it.type == "book" }?.to?.takeIf(zip::has) ?: DESC).let { it.first to it.second }
+    fun names(): Pair<String, String> = zip.brief { about(rels("").firstOrNull { it.type == "book" }?.to?.takeIf(zip::has) ?: DESC) }
 
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
     private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::srcKey)

@@ -599,8 +599,18 @@ object BookParser {
     private val picRe = Regex("\\.(jpe?g|png|gif|webp|bmp|svg)$", RegexOption.IGNORE_CASE)
     private val spanRe = Regex("<(\\w+:)?tspan\\b.*\\s(x|y|dy)\\s*=")   // новая строка надписи
     private val spacesRe = Regex("\\s+")
-    internal fun plain(s: String) = unent(s.replace(tagStripRe, "")).trim()
-    private fun tag(s: String, name: String) = Regex("<$name\\b[^>]*>([\\s\\S]*?)</$name>").find(s)?.groupValues?.get(1)
+    // после последнего ">" тегов нет, а искать их там долго
+    internal fun plain(s: String) = (s.lastIndexOf('>') + 1).let { unent(s.substring(0, it).replace(tagStripRe, "") + s.substring(it)) }.trim()
+    /** Содержимое первого элемента [name]. */
+    private fun tag(s: String, name: String): String? {
+        var i = -1
+        while (true) {
+            i = s.indexOf("<$name", i + 1); if (i < 0) return null
+            val c = s.getOrNull(i + 1 + name.length) ?: return null; if (c.isLetterOrDigit() || c == '_') continue   // имя длиннее
+            val a = s.indexOf('>', i) + 1; val e = if (a > 0) s.indexOf("</$name>", a) else -1
+            return if (e < 0) null else s.substring(a, e)
+        }
+    }
 
     /** Тела fb2: атрибуты и содержимое. Последнее без закрывающего тега читается до конца: файл недокачан. */
     private fun bodies(s: String): List<Pair<String, String>> {

@@ -29,7 +29,7 @@ internal class Odt(file: File) : HtmlConverter {
         return out.finish(title, author, lang, zip.damaged || !ok)
     }
 
-    fun names(): Pair<String, String> = about().let { it.first to it.second }
+    fun names(): Pair<String, String> = zip.brief(::about)
     /** Название, автор, язык. */
     private fun about(): Triple<String, String, String> {
         var title = ""; var author = ""; var first = ""; var lang = ""
