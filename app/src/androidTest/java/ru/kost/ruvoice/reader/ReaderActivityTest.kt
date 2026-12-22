@@ -70,6 +70,15 @@ class ReaderActivityTest : BookScreen() {
         for ((act, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L))
             MotionEvent.obtain(t, t + dt, act, pv.width * x, pv.height * y, 0).let { pv.dispatchTouchEvent(it); it.recycle() }
     }
+    /** Провести пальцем по странице: доли ее ширины и высоты. */
+    private fun drag(x0: Float, y0: Float, x1: Float, y1: Float) = main {
+        val t = SystemClock.uptimeMillis(); val w = pv.width; val h = pv.height
+        for (i in 0..11) {
+            val k = minOf(i, 10) / 10f
+            val act = when (i) { 0 -> MotionEvent.ACTION_DOWN; 11 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+            MotionEvent.obtain(t, t + i * 15, act, w * (x0 + (x1 - x0) * k), h * (y0 + (y1 - y0) * k), 0).let { pv.dispatchTouchEvent(it); it.recycle() }
+        }
+    }
     private fun playing() { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
     private fun seek(offset: Int) { val n = states.size; ReaderActivityTest.seek(ctx, offset); waitFor("место $offset") { states.size > n && states.drop(n).any { offset in (it.sentence ?: it.offset..it.offset) || it.offset == offset } } }
     private fun action(id: Int, label: String): Boolean = main {
@@ -91,6 +100,22 @@ class ReaderActivityTest : BookScreen() {
         waitFor("пауза") { !now.playing }
         waitFor("кнопка") { said(R.id.play) == str(R.string.player_play) }
         assertEquals("первый вход чтеца - на читаемый абзац", now.offset, main { pv.entry })
+    }
+
+    /** Яркость - пальцем вверх и вниз по любому из краев, не по середине. */
+    @Test fun bothEdgesChangeBrightness() {
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f }
+        reader {
+            val first = page
+            for (x in listOf(0.04f, 0.96f)) {
+                r.brightness = 0.5f
+                drag(x, 0.7f, x, 0.5f); assertEquals("вверх у $x", 0.7f, r.brightness, 0.06f)
+                assertEquals(r.brightness, main { a.window.attributes.screenBrightness }, 0.001f)
+                val was = r.brightness; drag(x, 0.5f, x, 0.7f); assertTrue("вниз у $x", r.brightness < was - 0.1f)
+            }
+            r.brightness = 0.5f; drag(0.5f, 0.7f, 0.5f, 0.6f); assertEquals(0.5f, r.brightness)
+            assertEquals(first, page); assertFalse(now.playing)
+        }
     }
 
     @Test fun edgeTapTurnsPageNotReading() = reader {

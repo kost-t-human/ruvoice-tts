@@ -158,7 +158,7 @@ class ReaderActivity : AppCompatActivity() {
     private var landing = false
     /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
     private var backUntil = 0L
-    /** Яркость, которую ведет палец по левой кромке. */
+    /** Яркость, которую ведет палец по краю страницы. */
     private var level: Float? = null
 
     private val pageNumber: TextView by lazy { findViewById(R.id.pageNumber) }
@@ -1187,7 +1187,7 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- яркость, касания, кнопки громкости ---
 
-    /** Палец ведет по левой кромке: яркость только этого окна; ниже минимума затемняется сама страница. */
+    /** Палец ведет по левому или правому краю: яркость только этого окна; ниже минимума затемняется сама страница. */
     private fun brighten(dy: Float) {
         val from = level ?: prefs.brightness.takeIf { it > -1f } ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         level = (from - dy / pv.height).coerceIn(-0.6f, 1f)

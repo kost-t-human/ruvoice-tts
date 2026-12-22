@@ -104,7 +104,7 @@ class PageView(ctx: Context) : View(ctx) {
     var onImage: ((ImageRef) -> Unit)? = null
     /** Действие TalkBack "Произношение" на абзаце: начало абзаца и сквозные диапазоны его слов на странице. */
     var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
-    /** Вертикальный свайп по левой кромке (10 % ширины): dy в px, вниз положительно. */
+    /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
 
     @VisibleForTesting internal var chapterLayout: ChapterLayout? = null
@@ -489,7 +489,7 @@ class PageView(ctx: Context) : View(ctx) {
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         var edge = false
         var swiped = false  // в этом жесте уже меняли яркость: fling не листает
-        override fun onDown(e: MotionEvent): Boolean { edge = e.x < width * 0.1f; swiped = false; return true }
+        override fun onDown(e: MotionEvent): Boolean { edge = e.x < width * 0.1f || e.x > width * 0.9f; swiped = false; return true }
         override fun onSingleTapUp(e: MotionEvent): Boolean { tap(e.x, e.y); return true }
         override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
