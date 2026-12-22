@@ -372,7 +372,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private fun bluetooth(t: AudioTrack): Boolean {
         val types = mutableSetOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
         if (Build.VERSION.SDK_INT >= 28) types += AudioDeviceInfo.TYPE_HEARING_AID
-        if (Build.VERSION.SDK_INT >= 31) types += AudioDeviceInfo.TYPE_BLE_HEADSET
+        if (Build.VERSION.SDK_INT >= 31) types += setOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
         if (Build.VERSION.SDK_INT >= 24) t.routedDevice?.let { return it.type in types }
         return app.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
     }

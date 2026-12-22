@@ -15,6 +15,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -577,6 +578,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         if (old.uri == s.uri && s.back != null && s.back !== old.back) offerBack()
         controls()
+        if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { if (hidden) pill(); return }
         pv.muted(PlayerService.mute)
         if (doc !== kept.doc) {
@@ -715,6 +717,7 @@ class ReaderActivity : AppCompatActivity() {
         Trouble.VOICE -> if (playing) R.string.reader_trouble_other_voice else R.string.reader_trouble_voice
         Trouble.SLOW -> R.string.reader_trouble_slow
         Trouble.FOCUS -> R.string.reader_trouble_focus
+        Trouble.SERVICE -> R.string.reader_trouble_service
         Trouble.FAILED -> R.string.reader_trouble_failed
         Trouble.OTHER_VOICE -> R.string.reader_trouble_no_voice
     }, now.voice ?: "")
@@ -729,14 +732,32 @@ class ReaderActivity : AppCompatActivity() {
         when (t) {
             Trouble.VOICE, Trouble.OTHER_VOICE -> trouble.show(words(t, s.playing), R.string.reader_pick_voice, again) { PlayerSettingsActivity.open(this) }
             Trouble.SLOW -> trouble.show(words(t, s.playing), R.string.reader_tempo, again) { tempo.performClick() }
-            Trouble.FOCUS -> trouble.show(words(t, s.playing), again = again, run = ::read)
+            Trouble.FOCUS, Trouble.SERVICE -> trouble.show(words(t, s.playing), again = again, run = ::read)
             Trouble.FAILED -> trouble.show(error ?: words(t, s.playing), again = again, run = ::read)
-            null -> if (error == null && dead != null) trouble.show(getString(if (dead.reason == 0) R.string.reader_broken else R.string.reader_killed, DateFormat.getTimeFormat(this).format(Date(dead.at))), R.string.reader_battery) {
-                // страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои
-                kept.killed = null; controls()
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            null -> if (error == null && dead != null) {
+                val at = DateFormat.getTimeFormat(this).format(Date(dead.at))
+                if (ReaderRules.outOfMemory(dead)) trouble.show(getString(R.string.reader_no_memory, at), R.string.player_play, run = ::read)
+                else trouble.show(getString(if (dead.reason == 0) R.string.reader_broken else R.string.reader_killed, at), R.string.reader_battery) { kept.killed = null; controls(); openBattery() }
             } else trouble.show(error, run = ::read)
         }
+    }
+
+    /** Страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои. */
+    private fun openBattery() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    /** О батарее говорят, когда остановились или вернулись к экрану, а не поверх чтения с ним. */
+    private fun batteryHint() {
+        if (battery?.isShowing != true && ReaderRules.tellsBattery(App.batteryTold(this), getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName), PlayerService.listenedMs, rec is RecordState.Running, PlayerService.testMute)) showBattery(Build.MANUFACTURER)
+    }
+    private var battery: Dialog? = null
+
+    /** Поворот окно закроет, а сказанным считает только ответ. */
+    @VisibleForTesting internal fun showBattery(maker: String) {
+        val refocus = returning(); val told = { App.setBatteryTold(this); refocus() }
+        battery = MaterialAlertDialogBuilder(this).setTitle(R.string.reader_battery_title)
+            .setMessage(listOfNotNull(getString(R.string.reader_battery_text), ReaderRules.batteryPath(maker)?.let(::getString)).joinToString("\n\n"))
+            .setPositiveButton(R.string.reader_battery) { _, _ -> told(); openBattery() }
+            .setNegativeButton(R.string.reader_battery_no) { _, _ -> told() }.setOnCancelListener { told() }.show().own()
     }
 
     /** Почему книга не открылась. Причина приходит контроллеру по классу исключения. */
@@ -912,8 +933,8 @@ class ReaderActivity : AppCompatActivity() {
     private fun Snackbar.low() = setAnchorView(if (panel.visibility == View.VISIBLE) panel else findViewById(R.id.over))
     /** Фокус чтеца - на "Читать"; кнопок нет - на меню, откуда их возвращают. */
     private fun focusPlay() { (if (panel.visibility == View.VISIBLE) play else findViewById(R.id.menu)).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
-    /** Сказать чтецу. Не от кнопки внизу: спрятанную он может не услышать. */
-    private fun tell(text: String) = findViewById<View>(R.id.root).announceForAccessibility(text)
+    /** Сказать чтецу. Не от кнопки внизу: спрятанную он может не услышать. Объявление обрывает его "читать далее": пока листает он сам, молчим. */
+    private fun tell(text: String) { if (SystemClock.uptimeMillis() - pv.scrolledAt >= 2000) findViewById<View>(R.id.root).announceForAccessibility(text) }
 
     /** Молчащую книгу листают глазами: вместо шагов по предложениям "К месту голоса", а с этой страницы читает сама "Играть".
      * Листают во время чтения: "Читать с этой страницы" вместо шага вперед.
@@ -953,7 +974,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
             pill.visibility = View.VISIBLE
-            if (label == R.string.reader_back_page && label != had) pill.announceForAccessibility(text)
+            if (label == R.string.reader_back_page && label != had) tell(text)
             return
         }
         val focused = pill.isAccessibilityFocused
@@ -1201,7 +1222,7 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (on) tellDone() }
+    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (on) { tellDone(); batteryHint() } }
 
     /** Чья запись: на экране может быть уже другая книга. */
     private fun of(r: RecordRequest, text: String) = listOf(r.title, text).filter { it.isNotBlank() }.joinToString("\n")
@@ -1209,6 +1230,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun showRecording(refocus: () -> Unit) {
         val s = recorder.state.value as? RecordState.Running ?: return   // пока шли до пункта меню, закончилась
         recording = RecordProgress(this, s, { recorder.cancel(applicationContext) }) { recording = null; refocus() }
+        batteryHint()
     }
 
     /** Окном, а не плашкой: причину надо успеть прочитать, а записанное ждет решения. Поворот его закроет, и новый экран покажет снова. */

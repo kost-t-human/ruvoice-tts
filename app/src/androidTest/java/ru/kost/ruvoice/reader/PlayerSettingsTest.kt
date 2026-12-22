@@ -175,12 +175,15 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         flip(R.string.ps_dim_images); assertFalse(r.dimImagesAtNight)
-        // у "Крупно" свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
+        slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
+        // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
         r.fontSizeSp = 14f; r.lineSpacing = 1f
-        pick(R.string.ps_theme, ReaderTheme.LARGE.ordinal); assertEquals(ReaderTheme.LARGE, r.theme)
+        flip(R.string.ps_large); assertTrue(r.large)
         assertEquals(28f, main { row(R.string.ps_size).findViewById<Slider>(R.id.slider).run { assertEquals(28f, valueFrom); value } })
-        assertFalse(shown(R.string.ps_bold)); assertEquals("тема поменяла размер", 14f, r.fontSizeSp)
-        pick(R.string.ps_theme, ReaderTheme.SEPIA.ordinal); assertTrue(shown(R.string.ps_bold))
+        assertFalse(shown(R.string.ps_bold)); assertEquals("свой размер цел", 14f, r.fontSizeSp)
+        pick(R.string.ps_theme, ReaderTheme.WHITE_ON_BLACK.ordinal - 1); assertEquals(ReaderTheme.WHITE_ON_BLACK, r.theme)   // прежней "Крупно" в списке нет
+        assertTrue("тема шрифт не меняет", r.large)
+        flip(R.string.ps_large); assertTrue(shown(R.string.ps_bold))
     }
 
     private fun minutes(n: Int) = ctx.resources.getQuantityString(R.plurals.ps_minutes, n, n)

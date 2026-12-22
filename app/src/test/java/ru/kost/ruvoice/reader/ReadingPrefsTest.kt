@@ -104,6 +104,22 @@ class ReadingPrefsTest {
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertEquals(Hyphenation.NORMAL, p.hyphenation)
     }
 
+    /** Крупный шрифт отдельно от темы, а у выбравших прежнюю тему "Крупно" все как было, пока не выключат. */
+    @Test fun largeApartFromTheme() {
+        val old = prefs(mapOf("theme" to "LARGE")); assertTrue(old.large); assertEquals(28f, old.effFontSizeSp)
+        assertEquals(listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt()), listOf(old.theme.bg, old.theme.text))
+        old.large = false; assertFalse(old.large); assertEquals(20f, old.effFontSizeSp); assertEquals(ReaderTheme.WHITE, old.theme)
+        val p = prefs(); assertFalse(p.large); p.large = true; p.theme = ReaderTheme.YELLOW_ON_BLACK
+        assertTrue(p.large); assertEquals(28f, p.effFontSizeSp); assertEquals(1.4f, p.effLineSpacing); assertTrue(p.effBold)
+    }
+
+    /** Расстояние между буквами меняет разбивку, а без него она прежняя ([lookHashSameInEveryProcess]). */
+    @Test fun letterSpacingInLayoutKey() {
+        val p = prefs(); val before = p.layoutKey
+        p.letterSpacingEm = 0.02f; assertNotEquals(before, p.layoutKey)
+        p.letterSpacingEm = 1f; assertEquals(0.12f, p.letterSpacingEm); p.letterSpacingEm = -1f; assertEquals(before, p.layoutKey)
+    }
+
     @Test fun largeThemeOverrides() {
         val p = prefs(); p.fontSizeSp = 18f; p.lineSpacing = 1.0f
         assertEquals(18f, p.effFontSizeSp); assertEquals(1.0f, p.effLineSpacing); assertFalse(p.effBold)
@@ -118,6 +134,9 @@ class ReadingPrefsTest {
         assertEquals(0xFFFFFFFF.toInt(), ReaderTheme.CONTRAST.bg); assertEquals(0xFF000000.toInt(), ReaderTheme.CONTRAST.text)
         assertTrue(ReaderTheme.CONTRAST.outline); assertFalse(ReaderTheme.PAPER.outline)
         assertTrue(ReaderTheme.BLACK.dark && !ReaderTheme.WHITE.dark)
+        for ((t, ink) in listOf(ReaderTheme.WHITE_ON_BLACK to 0xFFFFFFFF.toInt(), ReaderTheme.YELLOW_ON_BLACK to 0xFFFFFF00.toInt())) {
+            assertEquals(0xFF000000.toInt(), t.bg); assertEquals(ink, t.text); assertEquals(ink, t.accent); assertTrue(t.outline && t.dark)
+        }
         assertEquals(5, HIGHLIGHT_COLORS.size)
     }
 

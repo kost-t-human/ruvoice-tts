@@ -27,5 +27,8 @@ class App : Application() {
         /** Уведомления уже просили: второй раз не спрашивать, что бы ни ответили. */
         fun notifyAsked(ctx: Context) = device(ctx).getBoolean("notify_asked", false)
         fun setNotifyAsked(ctx: Context) = device(ctx).edit().putBoolean("notify_asked", true).apply()
+        /** О батарее уже сказали. */
+        fun batteryTold(ctx: Context) = device(ctx).getBoolean("battery_told", false)
+        fun setBatteryTold(ctx: Context) = device(ctx).edit().putBoolean("battery_told", true).apply()
     }
 }

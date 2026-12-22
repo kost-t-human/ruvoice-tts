@@ -242,6 +242,20 @@ class MenuFitTest : BookScreen() {
         // лежа при самом крупном масштабе поиск ниже края экрана
         if (main { scopes() } != null) check("где искать", ctx.resources.getStringArray(R.array.search_scopes).size) { scopes()!!.performClick() }
     }
+    /** Кнопки под полем проверки не рвут слов, поле поиска по словарю видно целиком и без прокрутки. */
+    @Test fun previewButtonsAndDictSearch() = everyLook(Intent(ctx, SettingsActivity::class.java), { main { a.findViewById<View>(R.id.preview) } != null }) {
+        main { for (b in listOf(R.id.analyze, R.id.preview).map { a.findViewById<TextView>(it) }) if (torn(b)) bad += "$look: слово разорвано или обрезано на кнопке '${b.text}'" }
+        main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }
+        waitFor("словарь") { main { shown(R.id.add) } != null }; Thread.sleep(700)
+        main {
+            val field = shown(R.id.filterLayout); val r = Rect(); val plus = Rect()
+            if (field == null || !field.getGlobalVisibleRect(r) || r.height() < field.height - 1) bad += "$look: поле поиска видно на ${r.height()} из ${field?.height}"
+            else if (shown(R.id.add)!!.getGlobalVisibleRect(plus) && Rect.intersects(r, plus)) bad += "$look: поле поиска $r под кнопкой $plus"
+        }
+    }
+    /** Строка подписи кончается посреди слова, или подпись видна не вся. */
+    private fun torn(b: TextView) = cut(b) || (0 until b.layout.lineCount - 1).any { b.text[b.layout.getLineEnd(it) - 1] != ' ' }
+
     private fun overflow() = main { (a.findViewById<Toolbar>(R.id.toolbar).children.first { it is ActionMenuView } as ActionMenuView).children.last() }
     /** Страниц в ViewPager несколько: та, что на экране. */
     private fun shown(id: Int, ok: (View) -> Boolean = { true }) = (a.window.decorView as ViewGroup).descendants.firstOrNull { it.id == id && it.isShown && it.getGlobalVisibleRect(Rect()) && ok(it) }
@@ -260,7 +274,7 @@ class MenuFitTest : BookScreen() {
                 for (b in listOf(R.id.open, R.id.paste).map { a.findViewById<TextView>(it) }) {
                     val l = b.layout
                     if (l.lineCount > 2) bad += "$look: кнопка '${b.text}' в ${l.lineCount} строки"
-                    if (cut(b) || (0 until l.lineCount - 1).any { b.text[l.getLineEnd(it) - 1] != ' ' }) bad += "$look: слово разорвано или обрезано на кнопке '${b.text}'"
+                    if (torn(b)) bad += "$look: слово разорвано или обрезано на кнопке '${b.text}'"
                 }
                 val list = a.findViewById<View>(R.id.books).height / a.resources.displayMetrics.density
                 if (list < 48) bad += "$look: списку осталось ${list.toInt()} dp"

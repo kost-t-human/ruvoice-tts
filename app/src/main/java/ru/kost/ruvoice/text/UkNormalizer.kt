@@ -574,7 +574,7 @@ object UkNormalizer {
     /** Гласная со знаком ударения над ней (U+0301 пишет «Книга с ударениями», гравис U+0300 — словари): «+» перед ней. */
     private val COMBINING_ACUTE_RE = Regex("([аеєиіїоуюяёыэ])[\\u0301\\u0300]", RegexOption.IGNORE_CASE)
     /** Мягкий перенос книг и невидимые соединители: выкидываем, иначе фильтр рвал слово пробелом. */
-    private val ZERO_WIDTH_RE = Regex("[\\u00AD\\u200B-\\u200D\\u2060\\uFEFF]")
+    private val ZERO_WIDTH_RE = Regex("[\\u00AD\\u034F\\u200B-\\u200D\\u2060\\uFEFF]")
     /** Символы частной области, которыми нормализаторы помечают разбор (U+E000, U+E001, как у [BelNormalizer]): такие в самом
      * тексте — пробел, а не точка. */
     private val PRIVATE_USE_RE = Regex("[\\uE000\\uE001]")

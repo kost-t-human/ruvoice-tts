@@ -9,7 +9,7 @@ import ru.kost.ruvoice.R
 import java.io.File
 
 /** Тема страницы. [accent] 0 - акцент берется из Material (день/ночь по [dark]). [outline]: подсветка читаемого
- *  контуром вместо заливки (CONTRAST, без серого). */
+ *  контуром вместо заливки, без серого. */
 enum class ReaderTheme(@StringRes val label: Int, val bg: Int, val text: Int, val dark: Boolean, val accent: Int = 0, val outline: Boolean = false) {
     WHITE(R.string.reader_theme_white, 0xFFFFFFFF.toInt(), 0xFF1B1B1B.toInt(), false),
     PAPER(R.string.reader_theme_paper, 0xFFFAF7F0.toInt(), 0xFF1B1B1B.toInt(), false),
@@ -18,9 +18,11 @@ enum class ReaderTheme(@StringRes val label: Int, val bg: Int, val text: Int, va
     BLACK(R.string.reader_theme_black, 0xFF000000.toInt(), 0xFFC8C8C8.toInt(), true),
     /** День или ночь по системе: цвета PAPER или BLACK, см. [resolve]. */
     SYSTEM(R.string.reader_theme_system, 0xFFFAF7F0.toInt(), 0xFF1B1B1B.toInt(), false),
-    /** Крупно: 28 sp, межстрочный 1.4, жирнее (см. ReadingPrefs.eff*). */
+    /** Прежняя тема "Крупно": белая с черным и [ReadingPrefs.large]. Осталась у тех, кто ее выбрал, другим не предлагается. */
     LARGE(R.string.reader_theme_large, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), false),
-    CONTRAST(R.string.reader_theme_contrast, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), false, accent = 0xFF000000.toInt(), outline = true);
+    CONTRAST(R.string.reader_theme_contrast, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), false, accent = 0xFF000000.toInt(), outline = true),
+    WHITE_ON_BLACK(R.string.reader_theme_white_on_black, 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), true, accent = 0xFFFFFFFF.toInt(), outline = true),
+    YELLOW_ON_BLACK(R.string.reader_theme_yellow_on_black, 0xFF000000.toInt(), 0xFFFFFF00.toInt(), true, accent = 0xFFFFFF00.toInt(), outline = true);
 
     fun resolve(systemNight: Boolean): ReaderTheme = if (this == SYSTEM) (if (systemNight) BLACK else PAPER) else this
 }
@@ -72,6 +74,11 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var redLineEm: Float get() = getF("redLineEm", 1.5f, 0f, 3f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
     var justify: Boolean get() = sp.getBoolean("justify", true); set(v) = putB("justify", v)
     var bold: Boolean get() = sp.getBoolean("bold", false); set(v) = putB("bold", v)
+    /** Крупный шрифт: не мельче 28 sp, межстрочный от 1.4, жирнее (см. eff*). */
+    var large: Boolean get() = theme == ReaderTheme.LARGE || sp.getBoolean("largeText", false)
+        set(v) { putB("largeText", v); if (!v && theme == ReaderTheme.LARGE) theme = ReaderTheme.WHITE }
+    /** Расстояние между буквами, доля размера шрифта. */
+    var letterSpacingEm: Float get() = getF("letterSpacingEm", 0f, 0f, 0.12f); set(v) = putF("letterSpacingEm", v.coerceIn(0f, 0.12f))
     /** Не оставлять первую строку абзаца одну внизу страницы и последнюю одну вверху. */
     var widows: Boolean get() = sp.getBoolean("widows", true); set(v) = putB("widows", v)
 
@@ -94,7 +101,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     }
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
-    val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation)
+    val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
+        listOf(letterSpacingEm).filter { it > 0 }   // без него ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
@@ -128,10 +136,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Левая треть листает вперед, правая назад (для левши). */
     var tapZonesMirrored: Boolean get() = sp.getBoolean("tapZonesMirrored", false); set(v) = putB("tapZonesMirrored", v)
 
-    /** Значения с учетом темы LARGE (не меньше 28 sp и 1.4, жирнее): их берет верстка. */
-    val effFontSizeSp: Float get() = if (theme == ReaderTheme.LARGE) maxOf(fontSizeSp, 28f) else fontSizeSp
-    val effLineSpacing: Float get() = if (theme == ReaderTheme.LARGE) maxOf(lineSpacing, 1.4f) else lineSpacing
-    val effBold: Boolean get() = bold || theme == ReaderTheme.LARGE
+    /** Значения с учетом [large]: их берет верстка. */
+    val effFontSizeSp: Float get() = if (large) maxOf(fontSizeSp, 28f) else fontSizeSp
+    val effLineSpacing: Float get() = if (large) maxOf(lineSpacing, 1.4f) else lineSpacing
+    val effBold: Boolean get() = bold || large
 
     fun resolveTypeface(): Typeface = when (val t = typeface) {
         "serif" -> Typeface.SERIF

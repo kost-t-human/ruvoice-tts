@@ -45,7 +45,7 @@ class ChapterLayout(
         val ctx = prefs.ctx
         val p = TextPaint(paint).apply {
             textSize = ParaStyles.emPx(ctx, prefs); typeface = prefs.resolveTypeface()
-            textLocale = Locale(doc.lang); isFakeBoldText = prefs.effBold
+            textLocale = Locale(doc.lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
         }
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         val avail = width.coerceAtLeast(1)

@@ -226,7 +226,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
-     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у темы "Крупно" свои нижние границы. */
+     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float,
                        visible: () -> Boolean = { true }, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible)
@@ -458,9 +458,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun text() {
         val r = look
-        val large = { r.theme == ReaderTheme.LARGE }   // тема "Крупно" сама держит размер, интервал и жирность не ниже своих
-        choice(R.string.ps_theme, ReaderTheme.entries.map { it.label }, r::theme) { r.theme = it }
-        slider(R.string.ps_size, { if (large()) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp) { r.fontSizeSp = it }
+        val themes = ReaderTheme.entries.filter { it != ReaderTheme.LARGE || r.theme == it }
+        // с прежней темы "Крупно" уходят на другую: шрифт остается крупным
+        choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }) { val big = r.large; r.theme = themes[it]; r.large = big }
+        toggle(R.string.ps_large, R.string.ps_large_hint, r::large) { r.large = it }
+        slider(R.string.ps_size, { if (r.large) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp) { r.fontSizeSp = it }
         pick(R.string.ps_font, { BUILT_IN[r.typeface]?.let { getString(it) } ?: Fonts.name(r.typeface) }) { pickFont() }
         val own = { r.typeface !in BUILT_IN }
         into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
@@ -468,8 +470,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             setOnClickListener { askDeleteFont() }
             syncs += { visibility = if (own()) View.VISIBLE else View.GONE }
         })
-        toggle(R.string.ps_bold, 0, r::bold, { !large() }) { r.bold = it }
-        slider(R.string.ps_lines, { if (large()) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing) { r.lineSpacing = it }
+        toggle(R.string.ps_bold, 0, r::bold, { !r.large }) { r.bold = it }
+        slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing) { r.lineSpacing = it }
+        slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
         slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }) { r.marginDp = it.toInt() }
         toggle(R.string.ps_bright_system, 0, { r.brightness <= -1f }) {
             r.brightness = if (it) -1f else (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)

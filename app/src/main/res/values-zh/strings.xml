@@ -673,6 +673,8 @@
     <string name="reader_theme_system">跟随系统</string>
     <string name="reader_theme_large">大字</string>
     <string name="reader_theme_contrast">高对比</string>
+    <string name="reader_theme_white_on_black">黑底白字</string>
+    <string name="reader_theme_yellow_on_black">黑底黄字</string>
     <string name="reader_hl_theme">跟随主题</string>
     <string name="reader_hl_amber">琥珀</string>
     <string name="reader_hl_green">绿色</string>
@@ -903,6 +905,7 @@
     <string name="reader_min">%1$d 分钟</string>
     <string name="reader_hours">%1$d 小时</string>
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
+    <string name="reader_trouble_service">手机未允许开始朗读。请打开 RuVoice 并点按“播放”</string>
     <string name="reader_trouble_voice">书籍语音加载失败</string>
     <string name="reader_trouble_other_voice">书籍语音加载失败，正在用其他语音朗读</string>
     <string name="reader_trouble_no_voice">为图书选择的语音已不存在，正在由 %s 朗读</string>
@@ -911,6 +914,7 @@
     <string name="reader_pick_voice">选择语音</string>
     <string name="reader_killed">手机在 %s 停止了朗读</string>
     <string name="reader_broken">朗读在 %s 中断</string>
+    <string name="reader_no_memory">手机内存不足，朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
     <!-- 不朗读的内容，把单词和书签发送到其他应用 -->
     <string name="reader_skip">不读这类内容</string>
@@ -939,6 +943,14 @@
     <string name="reader_copied">句子已复制</string>
     <string name="reader_marks_send">以文本发送</string>
     <string name="reader_marks_cut">书签未全部包含：%1$d / %2$d</string>
+    <string name="reader_battery_title">避免朗读中途停止</string>
+    <string name="reader_battery_text">为了省电，手机可能会在息屏时停止朗读或录制图书。请允许 RuVoice 不受限制地运行：在应用设置中打开“电池”。</string>
+    <string name="reader_battery_samsung">三星：“电池”→“不受限制”。</string>
+    <string name="reader_battery_xiaomi">小米、Redmi、POCO：“省电策略”→“无限制”，并开启“自启动”。</string>
+    <string name="reader_battery_huawei">华为、荣耀：在手机设置中打开“电池”→“应用启动管理”，关闭 RuVoice 的开关并允许全部三项。</string>
+    <string name="reader_battery_vivo">vivo：在手机设置中打开“电池”→“后台耗电管理”→ RuVoice →“允许”。</string>
+    <string name="reader_battery_oppo">OPPO、realme、一加：“耗电管理”→“允许后台活动”。</string>
+    <string name="reader_battery_no">不再显示</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="pron_menu">修正发音</string>
     <string name="pron_word">修正\"%s\"</string>
@@ -1096,6 +1108,8 @@
     <string name="ps_synth">RuVoice 设置</string>
     <string name="ps_synth_hint">采样率、停顿、词典、规则</string>
     <string name="ps_theme">主题</string>
+    <string name="ps_large">大字</string>
+    <string name="ps_large_hint">不小于 28，行距更大，笔画更粗</string>
     <string name="ps_size">字号</string>
     <string name="ps_font">字体</string>
     <string name="ps_font_serif">衬线</string>
@@ -1109,6 +1123,7 @@
     <string name="ps_font_bad">未添加字体：文件已损坏，或不是 ttf 或 otf</string>
     <string name="ps_bold">加粗</string>
     <string name="ps_lines">行距</string>
+    <string name="ps_letters">字间距</string>
     <string name="ps_sides">左右边距</string>
     <string name="ps_top">上边距</string>
     <string name="ps_bottom">下边距</string>

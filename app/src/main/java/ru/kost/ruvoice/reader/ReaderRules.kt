@@ -1,10 +1,12 @@
 package ru.kost.ruvoice.reader
 
 import android.app.ApplicationExitInfo
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
@@ -74,6 +76,22 @@ object ReaderRules {
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE, ApplicationExitInfo.REASON_PERMISSION_CHANGE, ApplicationExitInfo.REASON_USER_REQUESTED,
         ApplicationExitInfo.REASON_USER_STOPPED, ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE, ApplicationExitInfo.REASON_PACKAGE_UPDATED -> false
         else -> true
+    }
+    /** Памяти не хватило: настройки батареи не помогут. "MemoryLimiter" - предел памяти приложения в Android 17, причина у него REASON_OTHER. */
+    fun outOfMemory(k: Killed): Boolean = k.reason == ApplicationExitInfo.REASON_LOW_MEMORY || "MemoryLimiter" in k.why
+
+    /** Рассказать ли о батарее, пока чтение не оборвалось: один раз, когда слушают уже 10 минут или записывают книгу. */
+    fun tellsBattery(told: Boolean, free: Boolean, listenedMs: Long, recording: Boolean, muted: Boolean): Boolean =
+        !told && !free && !muted && (recording || listenedMs >= 10 * 60_000)
+
+    /** Где это на телефонах [maker] (Build.MANUFACTURER); null - общих слов хватит. */
+    fun batteryPath(maker: String): Int? = when (maker.lowercase(Locale.ROOT)) {
+        "samsung" -> R.string.reader_battery_samsung
+        "xiaomi", "redmi", "poco" -> R.string.reader_battery_xiaomi
+        "huawei", "honor" -> R.string.reader_battery_huawei
+        "vivo" -> R.string.reader_battery_vivo
+        "realme", "oppo", "oneplus" -> R.string.reader_battery_oppo
+        else -> null
     }
 
     /** 1.25 -> "1,25", 1.0 -> "1". */
