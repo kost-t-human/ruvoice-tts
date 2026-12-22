@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationManagerCompat
+import ru.kost.ruvoice.player.PlayerService
 
 /**
  * Плитка «Профиль RuVoice» в шторке: подпись — выбранный профиль. Нажатие: профилей два — переключает на
@@ -46,6 +47,7 @@ class ProfileTileService : TileService() {
 
     private fun pick(p: Profiles.Profile) {
         profiles.switchTo(p.id)
+        PlayerService.refresh()   // книга, которая сейчас читается, дальше идет новым голосом
         update()
         val msg = getString(R.string.profile_switched, p.name)
         // из шторки мы в фоне: при запрещённых уведомлениях Android 13 такой тост глушит молча

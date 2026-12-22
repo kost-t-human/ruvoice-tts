@@ -24,7 +24,9 @@ import org.hamcrest.Matchers.anything
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -200,11 +202,20 @@ class PlayerSettingsTest : BookScreen() {
         val q = Prefs(ctx); val was = q.bookStamp()
         q.previewText = "проба"; q.dictPreviewText = "проба"; q.setCurrent(Dicts.Kind.STRESS, Dicts.NAMES); q.setSearchScope(Dicts.Kind.STRESS, Dicts.Scope.CURRENT)
         q.auditSortAlpha = !q.auditSortAlpha; q.accentBookTxt = !q.accentBookTxt; q.srRate = 1.7f
+        for (k in listOf("sr_symbols", "sr_pauses_off", "en_proxy_sr")) q.setRule(k, !q.rules().on(k))
         q.commaPauseMs = q.commaPauseMs; q.pitch = q.pitch; q.quoteRate = q.quoteRate   // умолчания впервые записаны в файл
         assertEquals(was, q.bookStamp())
         for (change in listOf<() -> Unit>({ q.voice = "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS) + Dicts.MAIN + "нет такого") })) {
             val old = q.bookStamp(); change(); assertNotEquals(old, q.bookStamp())
         }
+        val dir = File(ctx.filesDir, "packs/zz_test"); val without = q.bookStamp()
+        try {
+            dir.mkdirs(); for (f in Packs.MODEL_FILES) File(dir, f).createNewFile()
+            val json = JSONObject(ins.context.assets.open("golden_pack.json").bufferedReader().readText()).getJSONObject("pack").put("id", dir.name)
+            File(dir, "pack.json").writeText(json.toString())
+            assertNotEquals("пак поставлен", without, q.bookStamp())
+        } finally { dir.deleteRecursively() }
+        assertEquals("пак удален", without, q.bookStamp())
     }
 
     /** Экран книги, вернувшись из настроек, показывает страницу по новым, а без нужды не перестраивается. */

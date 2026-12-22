@@ -51,6 +51,15 @@ class PlayerSettingsRulesTest {
         assertArrayEquals("прежний шрифт затерт", good, f.readBytes())
     }
 
+    /** Пока проверяется один файл, пришел другой с тем же именем. */
+    @Test fun twoAtOnceDoNotMix() {
+        val other = font("cmap", "glyf", fill = 2); var second: File? = null; lateinit var t: Thread
+        val first = add("a.ttf", good) { t = Thread { second = add("a.ttf", other) }.apply { start(); join(300) }; true }
+        t.join(5000)
+        assertArrayEquals(good, first.readBytes()); assertArrayEquals(other, second!!.readBytes())
+        assertEquals(listOf("a (2).ttf", "a.ttf"), tmp.root.list()!!.sorted())
+    }
+
     @Test fun brokenIsRefused() {
         assertEquals(R.string.ps_font_bad, refused("не шрифт, а текст подлиннее".toByteArray()))
         assertEquals(R.string.ps_font_bad, refused(ByteArray(0)))
