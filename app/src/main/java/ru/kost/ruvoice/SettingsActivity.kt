@@ -283,8 +283,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun importDoneSnackbar() {
         val (json, dicts) = importUndoFiles()
         if (!json.exists()) { showSnackbar(getString(R.string.import_done)); return }
-        Snackbar.make(findViewById(R.id.root), R.string.import_done, 10_000)
-            .setAction(R.string.undo) {
+        snack(findViewById(R.id.root), getString(R.string.import_done), 10_000) {
+            setAction(R.string.undo) {
                 try {
                     val keep = dicts.readText().lines().toSet()
                     dictPaths().filter { it !in keep }.forEach { File(it).delete() }
@@ -295,16 +295,16 @@ class SettingsActivity : AppCompatActivity() {
                     showSnackbar(errorText(e))
                 }
             }
-            .addCallback(object : Snackbar.Callback() {
+            addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(bar: Snackbar?, event: Int) {
                     if (event != DISMISS_EVENT_ACTION) { json.delete(); dicts.delete() }
                 }
             })
-            .patient().show()
+            patient()
+        }
     }
 
-    private fun showSnackbar(text: String) =
-        Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+    private fun showSnackbar(text: String) { snack(findViewById(R.id.root), text) }
 
     // Прослушивание идёт через платформенный TextToSpeech, а не напрямую через SileroModels:
     // так проверяется тот же путь, которым звук получит читалка (наш сервис как движок).
@@ -531,7 +531,7 @@ fun Context.openSysSoundSettings(anchor: View) {
     try {
         startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS))
     } catch (e: ActivityNotFoundException) {
-        Snackbar.make(anchor, R.string.sound_settings_missing, Snackbar.LENGTH_LONG).show()
+        snack(anchor, getString(R.string.sound_settings_missing))
     }
 }
 
@@ -540,6 +540,6 @@ fun Context.openSysTtsSettings(anchor: View) {
     try {
         startActivity(Intent("com.android.settings.TTS_SETTINGS"))
     } catch (e: ActivityNotFoundException) {
-        Snackbar.make(anchor, R.string.sys_settings_missing, Snackbar.LENGTH_LONG).show()
+        snack(anchor, getString(R.string.sys_settings_missing))
     }
 }
