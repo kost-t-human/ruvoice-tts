@@ -121,6 +121,7 @@ class PronounceDialogTest : BookScreen() {
     @Test fun pronounceFromAccessibilityAction() = reader {
         val p = paras[1]
         val id = main { pv.nodeIds.first { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.text?.toString()?.contains("Древний") == true } }
+        main { pv.accessibilityNodeProvider!!.performAction(id, android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
         assertTrue(main { pv.accessibilityNodeProvider!!.performAction(id, R.id.reader_pronounce, null) })
         tapOn(withText("замок"), isDialog()); title("замок")
         tapVowel(3); save()
