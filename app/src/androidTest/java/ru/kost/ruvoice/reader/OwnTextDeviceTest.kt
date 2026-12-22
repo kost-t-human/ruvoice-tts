@@ -135,8 +135,9 @@ class OwnTextDeviceTest : BookScreen() {
         try {
             ctx.startActivity(process(text))
             waitFor("пишется") { top<ReaderActivity>()?.kept?.adding == 1 }
+            val a = top<ReaderActivity>()!!
             main {
-                val b = top<ReaderActivity>()!!.findViewById<View>(R.id.play)
+                val b = a.findViewById<View>(R.id.play)
                 assertEquals(ctx.getString(R.string.player_pause), b.contentDescription)
                 b.performClick()
                 assertEquals(ctx.getString(R.string.player_play), b.contentDescription)

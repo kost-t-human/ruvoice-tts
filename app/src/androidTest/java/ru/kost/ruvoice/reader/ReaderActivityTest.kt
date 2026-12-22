@@ -542,6 +542,7 @@ class ReaderActivityTest : BookScreen() {
     /** Пока выбранные файлы добавляются, кнопка относится к ним: "Играть" прочтет первый, "Пауза" остановит прежнюю книгу, и они
      * откроются молча. */
     @Test fun playPauseWhileFilesAdded() = reader { sc ->
+        val first = a.intent
         fun add(vararg files: Uri, press: () -> Unit) {
             val gate = java.util.concurrent.CountDownLatch(1)
             PlayerService.ioForTest { gate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
@@ -565,6 +566,7 @@ class ReaderActivityTest : BookScreen() {
         }
         waitFor("открыт первый") { opened("Пять и шесть.") }
         Thread.sleep(1000); assertFalse(now.playing); assertEquals(0, main { a.kept.adding })
+        main { a.intent = first }   // по нему ActivityScenario узнает активити, чтобы закрыть
     }
 
     /** "Где я" со временем до конца главы и книги. */

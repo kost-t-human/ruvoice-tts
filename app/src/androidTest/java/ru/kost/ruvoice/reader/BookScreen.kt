@@ -45,7 +45,7 @@ abstract class BookScreen {
         ReadingPrefs(ctx).orientation = ScreenOrientation.PORTRAIT   // телефон может лежать на боку
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
-        unwatch = PlayerService.watch { states += it }
+        unwatch = main { PlayerService.watch { states += it } }   // на главном: первое состояние есть сразу
         ScreenReaderSettle.await()
     }
 
