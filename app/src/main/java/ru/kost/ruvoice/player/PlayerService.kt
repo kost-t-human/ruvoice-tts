@@ -51,6 +51,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
@@ -848,24 +849,24 @@ class PlayerService : MediaLibraryService() {
         book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
     }
 
-    /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. */
-    private fun userRefresh() {
-        val b = book ?: return
+    /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. [done] - новое взято. */
+    private fun userRefresh(done: () -> Unit = {}) {
+        val b = book ?: return done()
         awakeMark()
         val store = store(this)
         io.execute {
-            val e = store.get(b.uri.toString())?.edits ?: return@execute
-            main.post {
-                if (book !== b) return@post
-                edits = e
-                val l = loop!!
-                if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
-                val at = here()
-                if (renewLoop()) { if (playing) { sounding = false; loop!!.play(at); player.refresh() } }   // на паузе начнет play
-                else if (l.active) l.refresh()
-                if (firing) { firing = false; fire() }   // новое чтение просьбу дочитать не помнит
-            }
+            val e = store.get(b.uri.toString())?.edits
+            main.post { if (e != null && book === b) reread(e); done() }
         }
+    }
+    private fun reread(new: List<ParaEdit>) {
+        edits = new
+        val l = loop!!
+        if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
+        val at = here()
+        if (renewLoop()) { if (playing) { sounding = false; loop!!.play(at); player.refresh() } }   // на паузе начнет play
+        else if (l.active) l.refresh()
+        if (firing) { firing = false; fire() }   // новое чтение просьбу дочитать не помнит
     }
 
     /** uid системного интерфейса без номера пользователя: у второго пользователя телефона тот же остаток. null - не найден. */
@@ -908,7 +909,7 @@ class PlayerService : MediaLibraryService() {
                 TIMER_MORE -> userTimerMore(if (v > 0) v else MORE_MIN)   // часы шлют команду без аргумента
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
-                REFRESH -> userRefresh()
+                REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
                 BACK -> userBack()
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
                 MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let {

@@ -838,6 +838,7 @@
     <string name="pron_main_off">The \"%s\" list is off, the fix will not be heard</string>
     <string name="pron_blocked">Another rule applies here: %s. To fix it, choose \"Only here\"</string>
     <string name="pron_book_stress">The stress is set in the book itself. To fix it, choose \"Only here\"</string>
+    <string name="pron_lost">Saving will remove the earlier fix for \"%1$s\": %2$s</string>
     <string name="pron_silent">Without this word there is nothing to read here</string>
     <string name="pron_saved">Saved, reads as: %s</string>
     <string name="pron_saved_skip">Saved, \"%s\" is not read</string>

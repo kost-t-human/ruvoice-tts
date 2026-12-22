@@ -30,11 +30,11 @@ class Pronounce(val para: Para, val range: IntRange) {
     private fun gap(a: IntRange, b: IntRange) = if (',' in between(a, b)) ", " else " "
 
     /** Сосед справа ([after]) или слева: только через пробел или запятую, дальше уже другое предложение. Сосед из фразы, которую
-     * уже правили, приходит вместе с ней. null - нет или фраза стала бы длиннее [MAX] слов. */
+     * уже правили, приходит вместе с ней, а если это слово убрали из нее здесь же - один. null - нет или фраза стала бы длиннее [MAX] слов. */
     fun next(after: Boolean, edits: List<ParaEdit> = emptyList()): Pronounce? {
         val w = all.getOrNull(if (after) all.indexOf(words.last()) + 1 else all.indexOf(words.first()) - 1) ?: return null
         if (!GAP.matches(if (after) between(words.last(), w) else between(w, words.first()))) return null
-        return Pronounce(para, w).over(edits).takeIf { it.words.size + words.size <= MAX }
+        return Pronounce(para, w).over(edits - here(edits).toSet()).takeIf { it.words.size + words.size <= MAX }
     }
     /** Вместе с соседом. */
     operator fun plus(o: Pronounce) = Pronounce(para, minOf(range.first, o.range.first)..maxOf(range.last, o.range.last))
@@ -54,15 +54,35 @@ class Pronounce(val para: Para, val range: IntRange) {
 
     /** Как слова читаются по прежним правкам; null - слово не правили или его чтение от фразы не отделить. */
     fun read(edits: List<ParaEdit>): List<String?> {
-        val out = arrayOfNulls<String>(words.size)
-        for (e in here(edits)) {
-            val at = words.indices.filter { words[it].first >= e.from && words[it].last < e.to }
-            if (at.size == 1) { out[at[0]] = e.replacement; continue }
-            val said = e.replacement.split(GAP)
-            if (said.size == at.size && at.indices.all { said[it].replace("+", "").equals(parts[at[it]], true) }) for (k in at.indices) out[at[k]] = said[k]
-        }
-        return out.toList()
+        val known = here(edits).flatMap { split(it).orEmpty() }.toMap()
+        return words.map { known[it] }
     }
+    /** Чтение правки [e] по словам, что стоят в ее границах; null - на слова не делится ("крепость" вместо "старый замок"). */
+    private fun split(e: ParaEdit): List<Pair<IntRange, String>>? {
+        val at = all.filter { it.first >= e.from && it.last < e.to }
+        if (at.size == 1 || e.replacement.isBlank()) return at.map { it to e.replacement }
+        val said = e.replacement.split(GAP)
+        return at.zip(said).takeIf { said.size == at.size && it.all { (w, s) -> s.replace("+", "").equals(clean(para.text.substring(w)), true) } }
+    }
+    /** Как здесь читается по прежним правкам; слова без правки - как в книге. */
+    fun said(edits: List<ParaEdit>): String {
+        val read = read(edits)
+        return here(edits).singleOrNull()?.takeIf { inside(it) && read.all { w -> w == null } }?.replacement ?: say(parts.indices.map { read[it] ?: parts[it] })
+    }
+    private fun inside(e: ParaEdit) = e.from >= range.first && e.to <= range.last + 1
+
+    /** Правки книги, когда на этом месте встают [new]: прежние уходят, а от фразы, которая шире, остаток живет своей правкой. */
+    fun put(edits: List<ParaEdit>, new: List<ParaEdit>): List<ParaEdit> {
+        val old = here(edits)
+        val rest = old.filter { !inside(it) }.flatMap { e ->
+            split(e).orEmpty().partition { it.first.first < range.first }.toList().map { side -> side.filter { (w, _) -> w.last < range.first || w.first > range.last } }
+                .filter { side -> side.isNotEmpty() && side.any { (w, s) -> s != clean(para.text.substring(w)) } }
+                .map { side -> Pronounce(para, side.first().first.first..side.last().first.last).let { q -> q.edit(q.say(side.map { it.second })) }.let { if (e.word.isEmpty()) it.copy(word = "") else it } }
+        }
+        return edits - old.toSet() + rest + new
+    }
+    /** Прежняя правка шире этого места, которую [put] не поделит: с записью она пропадет вся. */
+    fun lost(edits: List<ParaEdit>): ParaEdit? = here(edits).firstOrNull { !inside(it) && split(it) == null }
 
     /** Строка в свой список: [say] - как читать, пусто - не читать. Ударение на одно слово идет в ударения, остальное -
      * в замены; слово с апострофом тоже: словарь ударений русского языка его не ищет. */
@@ -88,16 +108,21 @@ class Pronounce(val para: Para, val range: IntRange) {
         /** Гласная под единственным ударением, если [said] - то же слово [word]; иначе null: чипом такое не показать. */
         fun vowel(said: String, word: String): Int? = said.indexOf('+').takeIf { it >= 0 && it == said.lastIndexOf('+') && said.replace("+", "").equals(word, true) }
 
-    /** Из текста поля - чтение [said] крайнего слова, если его там не трогали. */
-    fun shrink(text: String, said: String, after: Boolean): String {
-        val t = text.trim(); fun edge(c: Char?) = c == null || !c.isLetterOrDigit() && c != '+'
-        return if (said.isEmpty()) text
-            else if (after && t.endsWith(said) && edge(t.getOrNull(t.length - said.length - 1))) t.dropLast(said.length).trimEnd(' ', ',')
-            else if (!after && t.startsWith(said) && edge(t.getOrNull(said.length))) t.drop(said.length).trimStart(' ', ',')
-            else text
-    }
+        /** Из текста поля - чтение [said] крайнего слова, если его там не трогали. */
+        fun shrink(text: String, said: String, after: Boolean): String {
+            val t = text.trim(); fun edge(c: Char?) = c == null || !c.isLetterOrDigit() && c != '+'
+            return if (said.isEmpty()) text
+                else if (after && t.endsWith(said) && edge(t.getOrNull(t.length - said.length - 1))) t.dropLast(said.length).trimEnd(' ', ',')
+                else if (!after && t.startsWith(said) && edge(t.getOrNull(said.length))) t.drop(said.length).trimStart(' ', ',')
+                else text
+        }
     }
 
+    /** Из текста поля - крайнее слово: каким его читала прежняя правка или само. */
+    fun shrink(text: String, after: Boolean, edits: List<ParaEdit>): String {
+        val i = if (after) parts.lastIndex else 0
+        return listOfNotNull(read(edits)[i], parts[i]).firstNotNullOfOrNull { said -> shrink(text, said, after).takeIf { it != text } } ?: text
+    }
     /** К тексту поля [text] - чтение соседа [o], который встал с этой стороны. */
     fun grow(text: String, o: Pronounce, said: String, after: Boolean): String {
         if (said.isEmpty()) return text
@@ -120,8 +145,7 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
     init {
         val same = Pronounce.WORD.findAll(p.para.text).map { it.range }.toList().windowed(p.parts.size) { Pronounce(p.para, it.first().first..it.last().last) }
             .filter { (it.range.last < p.range.first || it.range.first > p.range.last) && it.word.equals(p.word, true) }
-        val taken = p.here(edits)
-        val others = same.fold(edits.filter { it !in taken }) { l, o -> l.filter { it !in o.here(l) } + o.edit("ъ".repeat(o.word.length)) }
+        val others = same.fold(p.put(edits, emptyList())) { l, o -> l.filter { it !in o.here(l) } + o.edit("ъ".repeat(o.word.length)) }
         text = TtsTexts.build(p.para, 0, doc, false, others, "", "", "").text
         val words = TOKEN.findAll(text.lowercase()).mapTo(HashSet()) { it.value }
         this.replace = replace.map { (n, lines) -> n to lines.filter { l ->

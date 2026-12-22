@@ -56,10 +56,10 @@ import java.util.concurrent.Executors
 
 /** Как читать слово или фразу: ударение, замена или не читать; где это действует. Касание гласной и кнопка в поле замены
  * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
- * книгу, ничего не записывая. [edits] - правки этой книги с диска. [pause] - остановить книгу перед первым звуком, true - она
+ * книгу, ничего не записывая. [known] - правки этой книги. [pause] - остановить книгу перед первым звуком, true - она
  * читала; закроют окно - [resume]. [save] - записать фразу: как читать и где; продолжить книгу после записи - дело того, кто
  * пишет ([goOn]). */
-class PronounceDialog(private val ctx: Context, private val doc: BookDoc, private var p: Pronounce, private val edits: () -> List<ParaEdit>,
+class PronounceDialog(private val ctx: Context, private val doc: BookDoc, place: Pronounce, private val known: List<ParaEdit>,
                       private val pause: () -> Boolean, private val resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String) -> Unit) {
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null)
     private val phrase: ChipGroup = view.findViewById(R.id.phrase)
@@ -72,7 +72,8 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     private val main = Handler(Looper.getMainLooper())
     private val prefs = Prefs(ctx)
     private val work = Executors.newSingleThreadExecutor()
-    private var known = emptyList<ParaEdit>()
+    /** Слово или фраза; внутри прежней фразы открывается вся она. */
+    private var p = place.over(known)
     /** Выбранные гласные: место слова в абзаце - место в слове. Слово ушло из фразы и вернулось - выбор тот же. */
     private val chosen = HashMap<Int, Int>()
     /** Слова из словаря омографов, что встретились в окне. */
@@ -106,7 +107,9 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         val modes = mode.children.map { it as Button }.toList()
         mode.doOnLayout { if (modes.any { b -> b.paint.measureText(b.text.toString()) + b.paddingLeft + b.paddingRight > mode.width / modes.size }) mode.post { inColumn(modes) } }
         readAs.text = p.word
-        rebuild(); check(R.id.modeStress)
+        remember(p); rebuild()
+        val before = p.here(known).firstOrNull()?.replacement
+        show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
         mode.addOnButtonCheckedListener { _, _, on -> if (on) picked() }
         readAs.doAfterTextChanged { picked() }
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
@@ -116,14 +119,10 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
         listen.setOnClickListener { if (preview != null && sentence) stop() else playSentence() }
-        touched = false
         changed()
-        work.execute {
-            // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
-            val e = runCatching(edits).getOrDefault(emptyList())
-            val r = hint { load(e) }
-            main.post { if (dialog.isShowing) { known = e; if (r != null) { rules = r.first; mainOff = r.second }; opened(); changed() } }
-        }
+        // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
+        work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
+        look(p, first = before == null && p.parts.size == 1)
     }
 
     private fun inColumn(modes: List<Button>) {
@@ -135,19 +134,17 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     // --- фраза ---
 
     private fun add(after: Boolean): MaterialButton = view.findViewById(if (after) R.id.addAfter else R.id.addBefore)
-    private fun said(q: Pronounce) = q.read(known).let { r -> q.here(known).singleOrNull()?.takeIf { r.all { w -> w == null } }?.replacement ?: q.say(q.parts.indices.map { r[it] ?: q.parts[it] }) }
 
     private fun grow(after: Boolean) {
         val n = p.next(after, known) ?: return
-        val text = p.grow(readAs.text.toString(), n, said(n), after)
+        val text = p.grow(readAs.text.toString(), n, n.said(known), after)
         p += n
         remember(n); look(n)
         moved(text, after)
     }
     private fun shrink(after: Boolean) {
         val q = p.without(after) ?: return
-        val i = if (after) p.parts.lastIndex else 0
-        val text = Pronounce.shrink(readAs.text.toString(), p.read(known)[i] ?: p.parts[i], after)
+        val text = p.shrink(readAs.text.toString(), after, known)
         p = q
         moved(text, after)
     }
@@ -215,18 +212,6 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         for (i in q.parts.indices) read[i]?.let { Pronounce.vowel(it, q.parts[i]) }?.let { if (q.starts[i] !in chosen) chosen[q.starts[i]] = it }
     }
 
-    /** Правки прочитаны: окно открывается на том, что здесь уже действует, если человек ничего не успел выбрать. */
-    private fun opened() {
-        val fresh = !touched
-        if (fresh) p = p.over(known)   // внутри прежней фразы - вместе с ней
-        remember(p)
-        val before = p.here(known).firstOrNull()?.replacement
-        if (fresh && before != null) {
-            readAs.text = p.word; rebuild()
-            show(before, '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
-        } else neighbours()
-        look(p, first = before == null && p.parts.size == 1)
-    }
     /** Открыть на чтении [said]: ударением, заменой или "не читать". */
     private fun show(said: String, stress: Boolean) {
         if (said.isNotEmpty() && !stress) readAs.text = said
@@ -265,7 +250,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     private fun lang() = Speaker.lang(PlayerPrefs(ctx).voice.ifEmpty { Voices.currentName(ctx).orEmpty() }, Voices.packs(ctx))
 
     /** Списки голоса книги по порядку чтения. "Основного" еще нет - его место все равно известно, строка его заведет. */
-    private fun load(e: List<ParaEdit>): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
+    private fun load(): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
         val lang = lang()
         val off = Dicts.Kind.values().filterTo(HashSet()) { Dicts.MAIN in prefs.off(it) }
         fun files(k: Dicts.Kind) = (prefs.langDictFiles(k, lang) + Dicts.file(ctx.filesDir, k, Dicts.MAIN)).distinct()
@@ -275,7 +260,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         val words = DictCache.userWords(replace, stress); val r = read(files(Dicts.Kind.REPLACE))
         val st = read(files(Dicts.Kind.STRESS).dropWhile { Dicts.name(it) != Dicts.MAIN }.drop(1))
         var last: Pair<Pronounce, PronounceCheck>? = null   // зовут только с потока work
-        return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, e, words, r, st).also { last = q to it } } to off
+        return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, known, words, r, st).also { last = q to it } } to off
     }
 
     private fun scope() = if (scopes.checkedRadioButtonId == R.id.scopeAll) Pronounce.Scope.ALL else Pronounce.Scope.PARA
@@ -323,7 +308,10 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = say() != null
     }
 
-    private fun tell(text: String?) {
+    /** [why] - почему правка не прозвучит; перед ним - что с записью пропадет. */
+    private fun tell(why: String?) {
+        val lost = p.lost(known)?.let { ctx.getString(R.string.pron_lost, Pronounce(p.para, it.from until it.to).word, DictLines.accentDisplay(it.replacement)) }
+        val text = listOfNotNull(lost, why).joinToString("\n").ifEmpty { null }
         warn.visibility = if (text == null) View.GONE else View.VISIBLE
         if (warn.text.toString() != text.orEmpty()) warn.text = text
     }
@@ -369,8 +357,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         blocked(say) { by ->
             if (at != asks) return@blocked   // выбрали другое или просили другой звук: кнопку включили там
             tell(by)
-            val all = known - q.here(known).toSet() + listOfNotNull(q.edit(say).takeIf { by == null })
-            start(doc, q.para, q.para.start + q.range.first, all, true)
+            start(doc, q.para, q.para.start + q.range.first, q.put(known, listOfNotNull(q.edit(say).takeIf { by == null })), true)
         }
     }
 
@@ -382,7 +369,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     }
 
     private fun start(book: BookDoc, para: Para, at: Int, all: List<ParaEdit>, whole: Boolean) {
-        if (pause()) held = true
+        if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова
         if (!focused && !requestFocus()) { buttons(); tell(ctx.getString(R.string.reader_trouble_focus)); return }
         focused = true
         lateinit var l: SpeechLoop

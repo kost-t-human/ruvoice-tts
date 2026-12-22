@@ -851,6 +851,7 @@
     <string name="pron_main_off">Список \"%s\" выключен, правка не будет слышна</string>
     <string name="pron_blocked">Здесь сработает другое правило: %s. Чтобы поправить, выберите \"Только здесь\"</string>
     <string name="pron_book_stress">Ударение стоит в самой книге. Чтобы поправить, выберите \"Только здесь\"</string>
+    <string name="pron_lost">После сохранения пропадёт прежняя правка \"%1$s\": %2$s</string>
     <string name="pron_silent">Без этого слова здесь читать нечего</string>
     <string name="pron_saved">Сохранено, читается: %s</string>
     <string name="pron_saved_skip">Сохранено, \"%s\" не читается</string>

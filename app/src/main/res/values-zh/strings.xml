@@ -837,6 +837,7 @@
     <string name="pron_main_off">\"%s\"列表已关闭，修正不会生效</string>
     <string name="pron_blocked">此处会使用其他规则：%s。要修正，请选择\"仅此处\"</string>
     <string name="pron_book_stress">重音由书中指定。要修正，请选择\"仅此处\"</string>
+    <string name="pron_lost">保存后，之前对\"%1$s\"的修正将被移除：%2$s</string>
     <string name="pron_silent">去掉该词后此处没有可朗读的内容</string>
     <string name="pron_saved">已保存，读作：%s</string>
     <string name="pron_saved_skip">已保存，\"%s\"不朗读</string>

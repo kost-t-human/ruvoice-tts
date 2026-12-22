@@ -287,9 +287,74 @@ class PronounceDialogTest : BookScreen() {
         val p = paras[0]; main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
         tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
         tryFor { assertEquals("Старый замок", words()); assertEquals("Древняя крепость", field()) }
+        // чтение всей фразы на слова не делится: о том, что оно пропадет, сказано до записи
+        warned(null); dropWord("Старый"); warned(str(R.string.pron_lost, "Старый замок", "Древняя крепость"))
+        addWord("Старый"); warned(null)
         tapOn(withText(R.string.cancel), isDialog()); closed()
         waitFor("строка на месте") { bar() != null }
         undo(); waitFor("вернулась") { store.all().single().edits == old }
+    }
+
+    /** Сохранить фразу "Старый замок" с ударениями и дождаться, пока окно закроется. */
+    private fun savePhrase() {
+        val p = paras[0]; val at = p.text.indexOf("замок")
+        fix("замок", 0); addWord("Старый"); tapVowel(0, 4); tapVowel(at, 3); save()
+        waitFor("фраза") { store.all().single().edits.singleOrNull()?.replacement == "Стар+ый зам+ок" }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+    }
+    /** Долгое нажатие на [word], который откроется уже внутри прежней фразы. */
+    private fun openIn(word: String, whole: String) {
+        val p = paras[0]; val old = a.pronouncing
+        main { pv.onLongPress!!(p.start + p.text.indexOf(word) + 1, pv.width / 2f, pv.height / 2f) }
+        tapOn(withText(str(R.string.pron_word, word)), isPlatformPopup())
+        waitFor("окно") { main { a.pronouncing !== old } }; tryFor { assertEquals(whole, words()) }
+    }
+
+    /** Слово сохраненной фразы убрали и вернули: окно цело, чтение то же. */
+    @Test fun savedWordDropsAndReturns() = reader {
+        savePhrase(); openIn("замок", "Старый замок")
+        dropWord("Старый"); addWord("Старый"); assertEquals("Старый замок", words()); assertEquals(4, checked(0))
+        dropWord("замок"); addWord("замок"); assertEquals("Старый замок", words())
+    }
+
+    /** Из сохраненной фразы убрали слово и записали другое: правка убранного жива, "Отменить" возвращает фразу. */
+    @Test fun droppedWordKeepsEdit() = reader {
+        savePhrase(); val was = store.all().single().edits
+        openIn("замок", "Старый замок"); dropWord("Старый"); tapVowel(paras[0].text.indexOf("замок"), 1); save()
+        waitFor("обе") { store.all().single().edits.sortedBy { it.from }.map { it.replacement } == listOf("Стар+ый", "з+амок") }
+        waitFor("строка") { bar() == str(R.string.pron_saved, "з\u0430\u0301мок") }
+        undo(); waitFor("фраза вернулась") { store.all().single().edits == was }
+    }
+
+    /** Гласную нажали, как только окно появилось: прежняя фраза все равно на месте. */
+    @Test fun earlyTapKeepsPhrase() = reader {
+        savePhrase()
+        val p = paras[0]; val at = p.text.indexOf("замок"); val old = a.pronouncing
+        main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
+        onView(withText(str(R.string.pron_word, "замок"))).inRoot(isPlatformPopup()).check { v, _ -> generateSequence(v) { it.parent as? View }.first { it.parent is android.widget.AdapterView<*> }.let { row -> (row.parent as android.widget.AdapterView<*>).let { l -> l.performItemClick(row, l.getPositionForView(row), 0) } } }
+        waitFor("окно") { main { a.pronouncing.let { w -> w !== old && w!!.dialog.findViewById<ViewGroup>(R.id.stresses)!!.findRow(at)!!.children.first().performClick() } } }
+        Thread.sleep(1500); assertEquals("Старый замок", words()); save()
+        waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "Стар+ый з+амок" }
+    }
+
+    /** Окно потеряло звук, но книгу запустили снова: следующее касание ее останавливает, закрытие - продолжает. */
+    @Test fun bookStartedAgainGoesOn() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        main { a.pronouncing!!.leave() }
+        read()   // как с гарнитуры: окно при этом открыто
+        tapVowel(1); waitFor("пауза") { !now.playing }
+        tapOn(withText(R.string.cancel), isDialog()); waitFor("читает") { now.playing }
+    }
+
+    /** Книга ждет, пока плеер возьмет новую правку: прежнее чтение не мелькнет. */
+    @Test fun bookWaitsForNewEdit() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        try { save(); closed(); Thread.sleep(2000); assertFalse("читает без правки", now.playing) } finally { gate.countDown() }
+        waitFor("читает") { now.playing }
     }
 
     /** Омограф во всех книгах: совет добавить соседнее слово; с ним совета нет. Записи совет не мешает. */

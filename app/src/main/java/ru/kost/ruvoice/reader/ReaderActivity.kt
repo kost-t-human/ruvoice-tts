@@ -313,11 +313,12 @@ class ReaderActivity : AppCompatActivity() {
         link.run { if (unwatch != null) { it.removeListener(events); it.addListener(events); controls() } }
     }
 
-    /** Прочитать или записать файл не на главном потоке; [then] - на главном, если экран еще открыт. */
-    /** [last] - после [then], вышло или нет. */
+    /** Прочитать или записать файл не на главном потоке; [then] - на главном, если экран еще открыт. [last] - после него, вышло
+     * или нет, и после поворота тоже. */
     private fun <T> disk(work: () -> T, last: () -> Unit = {}, then: (T) -> Unit) = io.execute {
         val r = try { Result.success(work()) } catch (e: IOException) { Result.failure(e) }   // память кончилась
-        runOnUiThread { if (!isFinishing && !isDestroyed) r.fold(then) { Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show() }; last() }
+        runOnUiThread { if (!isFinishing && !isDestroyed) r.fold(then) { Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show() }
+            if (!isDestroyed || isChangingConfigurations) last() }
     }
 
     /** Экран уже скрывали: просьба открыть книгу, поданная до этого, могла пропасть вместе с плеером. */
@@ -327,7 +328,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
-        dropFocus();
+        dropFocus()
         if (!isChangingConfigurations) {
             pronouncing?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
@@ -957,27 +958,36 @@ class ReaderActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
-    /** Окно "Как читать". После записи плеер считает остаток книги заново: правка слышна сразу. */
+    /** Окно "Как читать": открывается, когда прочитаны правки книги. */
     private fun pronounce(word: Pronounce) {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
-        val store = PlayerService.store(this); val refocus = returning(); val turn = kept.turn
+        val refocus = returning(); val turn = kept.turn
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (kept.doc === doc && kept.turn == turn && unwatch != null) pronounce(doc, uri, word, it, refocus) }
+    }
+
+    /** После записи плеер считает остаток книги заново: правка слышна сразу. */
+    private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, refocus: () -> Unit) {
+        val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
-        w = PronounceDialog(this, doc, word, { store.get(uri)?.edits.orEmpty() },
+        w = PronounceDialog(this, doc, word, edits,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке
-            fun write(work: () -> (() -> Unit), last: () -> Unit = {}, then: (() -> Unit) -> Unit) = disk(work, last) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
+            // [done] - когда плеер взял новое
+            fun write(work: () -> (() -> Unit), done: () -> Unit = {}, then: (() -> Unit) -> Unit) =
+                disk(work, { sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
             write({
                 val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
                 val line = if (edit.isEmpty()) p.line(say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
                 var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка
-                store.update(uri) { old = p.here(it.edits); it.copy(edits = it.edits - old.toSet() + edit) };
+                var mine = edit; var wide = p     // вместе с остатком прежней фразы
+                store.update(uri) { old = p.here(it.edits); wide = p.over(old); p.put(it.edits, edit).let { new -> mine = wide.here(new); it.copy(edits = new) } };
                 {   // убрать только свое: списки и правки за это время могли поменять
                     line?.let { (kind, l) -> Dicts.removeLine(filesDir, kind, Dicts.MAIN, l) }
-                    store.update(uri) { if (p.here(it.edits) == edit) it.copy(edits = it.edits - edit.toSet() + old) else it }
+                    store.update(uri) { if (wide.here(it.edits) == mine) it.copy(edits = it.edits - mine.toSet() + old) else it }
                 }
-            }, last = w::goOn) { undo ->
+            }, done = w::goOn) { undo ->
                 val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
                 savedBar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).patient()
                     .setAction(R.string.undo) { write({ undo(); {} }) {} }.also { it.show() }

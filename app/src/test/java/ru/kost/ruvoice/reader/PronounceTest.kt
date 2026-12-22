@@ -94,6 +94,51 @@ class PronounceTest {
         assertEquals("длинная прежняя фраза не влезла", null, at("а б в г д е ж", "а").let { q -> q.next(true, listOf(ParaEdit(0, 2, 13, "x"))) })
     }
 
+    /** Слово уже исправленной фразы убрали и вернули, с обеих сторон: фраза та же, а сосед - само слово. */
+    @Test fun dropAndReturn() {
+        val t = "Он видел старый замок на горе."; val p = at(t, "старый").with(r = 1); val e = listOf(p.edit("стар+ый зам+ок"))
+        for (after in listOf(false, true)) {
+            val less = p.without(after)!!; val n = less.next(after, e)!!
+            assertEquals(if (after) "замок" else "старый", n.word); assertEquals(p.range, (less + n).range); assertEquals("старый замок", (less + n).word)
+            assertEquals(listOf(if (after) "зам+ок" else "стар+ый"), n.read(e))
+        }
+        assertEquals("чужая фраза приходит целиком", "старый замок", at(t, "видел").next(true, e)!!.word)
+    }
+
+    /** Чтение, которое на слова не делится, одному слову не приписать; пустое - не читается каждое. */
+    @Test fun wholeReadingIsNotOneWord() {
+        val t = "Он видел старый замок на горе."; val p = at(t, "старый").with(r = 1)
+        val e = listOf(p.edit("крепость")); assertEquals(listOf(null), p.without(false)!!.read(e)); assertEquals(listOf(null, null), p.read(e))
+        assertEquals(listOf(""), p.without(false)!!.read(listOf(p.edit(""))))
+        assertEquals(listOf("крепость"), p.without(false)!!.read(listOf(p.without(false)!!.edit("крепость"))))
+    }
+
+    /** Новая правка задела прежнюю фразу: остаток, который делится на слова, живет дальше, о другом известно до записи. */
+    @Test fun restOfOldPhrase() {
+        val t = "Он видел старый замок на горе."; val old = at(t, "старый").with(l = 1, r = 1); val word = old.without(false)!!.without(false)!!
+        val e = listOf(old.edit("в+идел стар+ый зам+ок")); val other = ParaEdit(500, 0, 2, "x")
+        fun read(l: List<ParaEdit>) = TtsTexts.build(old.para, 0, doc(old.para), false, l, "", "", "").text
+        val after = word.put(e + other, listOf(word.edit("крепость")))
+        assertEquals("Он в+идел стар+ый крепость на горе.", read(after)); assertEquals("одна правка на остаток", 3, after.size); assertTrue(other in after)
+        val mid = old.without(false)!!.without(true)!!   // середина: остатки с обеих сторон
+        assertEquals("Он в+идел древний зам+ок на горе.", read(mid.put(e, listOf(mid.edit("древний")))))
+        assertEquals("список: место свободно", "Он в+идел стар+ый замок на горе.", read(word.put(e, emptyList())))
+        assertNull(word.lost(e)); assertNull("вся фраза - терять нечего", old.lost(listOf(old.edit("крепость"))))
+        val whole = listOf(old.edit("увидел крепость")); assertEquals(whole[0], word.lost(whole)); assertEquals("Он видел старый дом на горе.", read(word.put(whole, listOf(word.edit("дом")))))
+        assertEquals("обычное слово правки не требует", 1, word.put(listOf(old.edit("видел старый зам+ок")), listOf(word.edit("дом"))).size)
+        assertEquals("свой текст: слов в книгах нет", listOf("", ""), word.put(listOf(old.edit("в+идел стар+ый зам+ок").copy(word = "")), listOf(word.edit("дом").copy(word = ""))).map { it.word })
+        // отмена
+        val wide = word.over(e); assertEquals(old.range, wide.range)
+        assertEquals("пропуск остается пропуском", "Он дом на горе.", read(word.put(listOf(old.edit("")), listOf(word.edit("дом")))).replace(Regex(" +"), " "))
+    }
+
+    /** Прежняя правка была ударением, а в поле само слово: убывает и оно. */
+    @Test fun fieldShrinksAfterStress() {
+        val p = at("Он видел старый замок.", "старый").with(r = 1); val e = listOf(p.edit("стар+ый зам+ок"))
+        assertEquals("замок", p.shrink("старый замок", false, e)); assertEquals("зам+ок", p.shrink("стар+ый зам+ок", false, e))
+        assertEquals("старый", p.shrink("старый замок", true, e)); assertEquals("тронутое", "древний замок", p.shrink("древний замок", false, e))
+    }
+
     @Test fun chipOfReading() {
         assertEquals(3, Pronounce.vowel("Зам+ок", "замок")); assertEquals(0, Pronounce.vowel("+ёлка", "ёлка"))
         for (x in listOf("замок", "крепость", "", "т+ёмно-с+иний")) assertNull(x, Pronounce.vowel(x, x.replace("+", "")))
