@@ -179,10 +179,10 @@ object BookParser {
     private val htmlExt = setOf("xhtml", "html", "htm")
     /** Без head, style, script и комментариев; незакрытое остается. Чего нет до конца файла, второй раз не ищется, иначе файл из
      *  одних "<!--" разбирался бы часами. */
-    internal fun noJunk(s: String): String {
+    internal fun noJunk(s: String, tags: List<String> = junk): String {
         val sb = StringBuilder(s.length); val missing = HashSet<String>(); var from = 0; var i = s.indexOf('<')
         while (i >= 0) {
-            val end = if (s.startsWith("<!--", i)) "-->" else junk.firstOrNull { s.startsWith(it, i + 1, true) && s.getOrNull(i + 1 + it.length).let { c -> c == null || !c.isLetterOrDigit() && c != '_' } }?.let { "</$it>" }
+            val end = if (s.startsWith("<!--", i)) "-->" else tags.firstOrNull { s.startsWith(it, i + 1, true) && s.getOrNull(i + 1 + it.length).let { c -> c == null || !c.isLetterOrDigit() && c != '_' } }?.let { "</$it>" }
             val e = if (end == null || end in missing) -1 else s.indexOf(end, i + 4, true).also { if (it < 0) missing += end }
             if (e >= 0) { sb.append(s, from, i); from = e + end!!.length }
             i = s.indexOf('<', maxOf(from, i + 1))

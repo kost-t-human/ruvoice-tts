@@ -154,6 +154,13 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         sb.append("</").append(end).append(">\n")
     }
 
+    /** Граница абзаца по <br>. В ячейке и пункте списка текст стоит и без абзаца, следующий открывается здесь. */
+    fun split() {
+        endPara(); if (!inCell()) return
+        while (have.isNotEmpty()) sb.append("</").append(have.removeAt(have.size - 1).name).append('>')
+        para("p")
+    }
+
     /** Обертка: ul, ol, li, blockquote, table, tr, td, th, aside, div. div виден, только если на него ссылаются. [lost] - закрывающего тега в книге нет. */
     fun open(tag: String, attrs: String = "", lost: Boolean = false) {
         endPara(); room(); if (tag == "aside") endNote()
@@ -234,7 +241,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
 
     /** Готовит место для текста: абзац, перенос, пропущенные id, строчные теги. */
     private fun place() {
-        if (breaks > 1 && leaf == "p") endPara()
+        if (breaks > 1 && (leaf == "p" || leaf == null && inCell())) split()
         if (leaf == null && !inCell()) para("p")
         full = true
         if (breaks > 0) { sb.append("<br/>"); breaks = 0 }
@@ -404,7 +411,7 @@ internal class HtmlCleaner(
                 "div", "center", "section", "article", "header", "footer", "main", "figure", "nav", "dl" -> if (t.close) out.close("div") else if (!t.empty) out.open("div", hidden(t))
                 "aside" -> if (t.close) out.close("aside") else if (!t.empty) out.open("aside", type(t) + hidden(t), a in lost)
                 "blockquote", "ul", "ol", "li", "table", "tr", "td", "th" -> if (t.close) out.close(t.name) else if (!t.empty) out.open(t.name, type(t))
-                "br" -> if (!t.close) { if (brPara || newPara(e)) out.endPara() else out.br() }   // <br></br> это один перенос
+                "br" -> if (!t.close) { if (brPara || newPara(e)) out.split() else out.br() }   // <br></br> это один перенос
                 "hr" -> if (!t.close) out.hr()
                 "mbp:pagebreak" -> out.page()
                 "body", "html" -> out.closeAll()

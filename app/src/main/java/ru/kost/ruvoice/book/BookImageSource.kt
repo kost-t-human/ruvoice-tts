@@ -61,7 +61,8 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
             ref.key.startsWith("#") -> fb2Bytes(ref.key.substring(1), limit)
             else -> { place(); other?.image(ref.key, limit) ?: zip?.let { z -> z.find(ref.key)?.let { z.head(it, minOf(limit, MAX)) } } }
         }
-    } catch (e: Exception) { null }
+    } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw OutOfMemoryError("прервано") }   // не ответ о картинке, запоминать его нельзя
+    catch (e: Exception) { null }
 
     /** Нехватка памяти (на байтах или в BitmapFactory) не уходит в поток верстки: null до forgetOoms, после третьей
      *  навсегда, огромный fb2 не перечитывается вечно. */
@@ -81,13 +82,12 @@ class BookImageSource(private val file: File, private val tmpDir: File? = null) 
         other?.close(); zip?.close(); raf?.close(); place?.close(); other = null; zip = null; raf = null; place = null; index = null
     }
 
-    /** Файл, в котором книгу не узнать, читается как просто архив. Нет места или потока - сбой временный, как нехватка памяти: снова
-     *  попробуем в следующей верстке. Поля заполняются, только когда открылось все. */
+    /** Файл, в котором книгу не узнать, читается как просто архив. Нет места на диске - сбой временный, как нехватка памяти:
+     *  снова попробуем в следующей верстке. Поля заполняются, только когда открылось все. */
     private fun place(): BookPlace = place ?: oncePerEpoch("book") {
         val p = try { BookOpen.place(file, file.name, tmpDir) }
-            catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw OutOfMemoryError("прервано") }
             catch (e: BookError) { if (e.reason == BookError.Reason.NO_SPACE) throw OutOfMemoryError("$e"); BookPlace(BookFormat.EPUB, file, file.name) }
-            catch (e: Exception) { BookPlace(BookFormat.EPUB, file, file.name) }
+            catch (e: BookChoice) { BookPlace(BookFormat.EPUB, file, file.name) }
         var z: BookZip? = null
         try {
             z = if (p.format == BookFormat.EPUB) BookZip(p.file) else p.zip

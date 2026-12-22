@@ -11,8 +11,12 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
 
-/** Разобранная книга. [damaged] - файл обрезан или испорчен, здесь то, что прочлось; пропасть могла и одна картинка. */
-class OpenedBook(val doc: BookDoc, val damaged: Boolean)
+/** Разобранная книга. [damaged] - файл обрезан или испорчен, здесь то, что прочлось; пропасть могла и одна картинка.
+ *  [draft] - словари аппки не загрузились, переносы не склеены: читать можно, в кеш класть нельзя. */
+class OpenedBook(val doc: BookDoc, val damaged: Boolean, val draft: Boolean = false)
+
+/** Словаря форм нет. Не RuntimeException: разборщики принимают их за порчу файла. */
+internal class NoWords(cause: Throwable?) : Exception("словари не загрузились", cause)
 
 /** В архиве несколько книг, выбирает человек. Выбранную достает [BookOpen.extract], дальше это обычный файл. */
 class BookChoice(val books: BookFormats.Books) : Exception("книг в архиве: ${books.items.size}")
@@ -25,12 +29,20 @@ class BookChoice(val books: BookFormats.Books) : Exception("книг в архи
 object BookOpen {
     /** Слово из словаря форм, по нему склеиваются переносы ("по- вести"). Спрашивают только о книге с переносами, и тогда разбор
      *  ждет загрузки словарей: иначе текст и места в нем зависели бы от того, успели ли они. */
-    fun words(ctx: Context): (String) -> Boolean = { w -> SileroModels.data(ctx); (Normalizer.morph?.tags(w) ?: 0) != 0 }
+    fun words(ctx: Context): (String) -> Boolean {
+        val morph by lazy(LazyThreadSafetyMode.NONE) {
+            // Своим потоком: на прерванном FileChannel.map не работает, и словари легли бы в кучу (22 МБ) до конца процесса.
+            var why: Throwable? = null
+            Thread({ try { SileroModels.data(ctx) } catch (e: Throwable) { why = e } }, "book-words").apply { start() }.join()
+            Normalizer.morph ?: throw NoWords(why)
+        }
+        return { w -> morph.tags(w) != 0 }
+    }
 
     /** [isWord] - [words]. [BookChoice] - книг в архиве несколько. [BookError] - не открыть, причина в reason. Прерывается через
      *  Thread.interrupt ([InterruptedException]). [charset] - кодировку txt и html выбрал человек, имя из [BookCharset.NAMES]. */
     fun open(file: File, name: String, isWord: (String) -> Boolean, tmp: File? = null, charset: String? = null): OpenedBook {
-        val b = read(file, name, tmp, charset, isWord)
+        val b = try { read(file, name, tmp, charset, isWord) } catch (e: NoWords) { read(file, name, tmp, charset) { false }.let { OpenedBook(it.doc, it.damaged, draft = true) } }
         if (b.doc.chapters.none { c -> c.paras.any { p -> p.text.any(Char::isLetterOrDigit) } } && b.doc.images.values.all { it.spokenAlt().isEmpty() }) throw BookError(if (b.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         return b
     }
@@ -98,9 +110,12 @@ object BookOpen {
             val books = BookFormats.list(zip); val book = books.items.singleOrNull() ?: throw BookChoice(books)
             val f = BookFormats.open(zip, book.path) { z, e -> z.temp(e) }
             // список верит расширению, а в "Книга.epub" бывает еще один архив с fb2
-            try { if (depth > 0 && BookFormats.detect(f, book.path).format == BookFormat.ZIP) return place(f, book.path, tmp, depth - 1).also { it.temps += f; it.torn = it.torn || zip.damaged; zip.close() } }
-            catch (e: Throwable) { f.delete(); throw e }
-            return BookPlace(book.format, f, book.path, zip).also { it.temps += f }
+            val real = try {
+                val fmt = BookFormats.detect(f, book.path).format
+                if (fmt == BookFormat.ZIP && depth > 0) return place(f, book.path, tmp, depth - 1).also { it.temps += f; it.torn = it.torn || zip.damaged; zip.close() }
+                if (fmt == BookFormat.ZIP || fmt == BookFormat.GZ || fmt == BookFormat.OTHER) book.format else fmt
+            } catch (e: BookChoice) { f.delete(); throw BookChoice(BookFormats.inside(book.path, e.books)) } catch (e: Throwable) { f.delete(); throw e }
+            return BookPlace(real, f, book.path, zip).also { it.temps += f }
         } catch (e: Throwable) { zip.close(); throw e }
     }
 
@@ -134,7 +149,7 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         val b = keep.toByteArray(); val raw = BookCharset.decode(b, BookCharset.declared(b), charset).text
         var n = 0; val s = dataRe.replace(raw) { "data/${n++}" }
         fun one(re: Regex) = re.find(s.take(1 shl 16))?.groupValues?.get(1) ?: ""
-        val u = pre(s).toByteArray()
+        val u = pre(BookParser.noJunk(s, scripts)).toByteArray()   // <pre> бывает и в тексте скрипта
         val r = HtmlCleaner(u, u.size, { a, e -> String(u, a, e - a) }, { -1 }, { t -> (t["src"] ?: t["data-src"] ?: t["href"] ?: "").let { if (it.startsWith("data:") || it.length > 2000) "" else it } }).run()
         return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = one(langRe).lowercase(), damaged = r.cut, toc = r.toc)
     }
@@ -151,7 +166,12 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
     private fun lines(s: String, out: StringBuilder) {
         val text = StringBuilder()
         fun flush() { for (p in TxtBook.parse(text.toString())) out.append(when (p.kind) { TxtKind.SCENE -> "<hr>"; TxtKind.TITLE -> "<h2>${p.text}</h2>"; else -> "<p>${p.text}</p>" }); text.setLength(0) }
-        for (t in BookParser.tokenize(s)) if (!t.startsWith("<")) text.append(t) else if (BookParser.nameOf(t).let { it in BookParser.blockTags || it == "img" }) { flush(); out.append(t) }
+        val toks = BookParser.tokenize(s)
+        for ((i, t) in toks.withIndex()) {
+            val name = if (t.startsWith("<")) BookParser.nameOf(t) else null
+            if (!t.startsWith("<")) text.append(t) else if (name in BookParser.blockTags || name == "img") { flush(); out.append(t) }
+            else if (name == "br" && toks.getOrNull(i + 1)?.trimStart(' ')?.firstOrNull().let { it != '\n' && it != '\r' }) text.append('\n')
+        }
         flush()
     }
 
@@ -169,7 +189,7 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         val titleRe = Regex("<title\\b[^>]*>([^<]*)", RegexOption.IGNORE_CASE)
         val langRe = Regex("<html\\b[^>]*\\blang\\s*=\\s*[\"']?([a-zA-Z]{2})\\b", RegexOption.IGNORE_CASE)
         val preRe = Regex("<pre\\b[^<>]*>", RegexOption.IGNORE_CASE); val preEndRe = Regex("</pre>", RegexOption.IGNORE_CASE)
-        val spaces = Regex("\\s+")
+        val spaces = Regex("\\s+"); val scripts = listOf("style", "script")
     }
 }
 

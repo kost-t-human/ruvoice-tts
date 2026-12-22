@@ -106,6 +106,9 @@ object BookFormats {
         throw BookError(BookError.Reason.NO_BOOK_IN_ARCHIVE, path)
     }
 
+    /** Книги архива, который сам лежит в архиве под именем [path]. */
+    internal fun inside(path: String, b: Books) = Books(b.items.map { Item(path + INTO + it.path, it.format, it.size) }, b.skipped)
+
     /** Зашифрован ли текст epub. Запутанные шрифты (IDPF, Adobe) и зашифрованные картинки чтению не мешают. */
     fun epubDrm(zip: BookZip): Boolean {
         val x = zip.find("META-INF/encryption.xml")?.let { zip.head(it, 1 shl 22) }?.let { String(it) } ?: return false
