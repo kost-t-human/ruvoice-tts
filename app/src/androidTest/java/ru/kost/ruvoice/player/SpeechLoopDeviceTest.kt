@@ -839,6 +839,64 @@ class SpeechLoopDeviceTest {
         } finally { SileroModels.beforeMel = null }
     }
 
+    /** "До конца главы", а следующая начинается числом: ни звука ее до resume, resume начинает с числа. */
+    @Test fun chapterEndBeforeNumberTitle() {
+        val d = doc(listOf("Раз и два."), listOf("12", "Дальше было утро."))
+        val next = d.chapters[1].start
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        l.stopAt = next
+        l.play(0)
+        assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
+        Thread.sleep(500)
+        assertEquals("кусков речи", 1, made.get().speech.size); assertTrue(r.numbers.isEmpty())
+        assertEquals(next, l.pause())
+        r.end = CountDownLatch(1)
+        l.resume(); r.await()
+        assertEquals(listOf(next), r.numbers.toList())
+        assertEquals(d.chapters[1].paras[1].start, r.starts().first { it >= next })
+    }
+
+    /** Последнее слово книги без точки звучит один раз, и книга кончается. */
+    @Test fun lastWordWithoutPeriod() {
+        val d = doc(listOf("Собака лаяла у сарая.", "Потом все стихло"))
+        val r = Rec(); loop(d, r).play(0); r.await()
+        Thread.sleep(500)
+        assertEquals(1, r.ends)
+        val last = d.chapters[0].paras[1].let { it.start + it.text.indexOf("стихло") }
+        assertEquals(1, r.starts().count { it == last }); assertEquals(last, r.starts().last())
+    }
+
+    /** На темпе 3.0 звучит каждая короткая фраза, отдельным абзацем и подряд. */
+    @Test fun shortPhrasesAtTripleTempo() {
+        val d = doc(listOf("Да.", "Нет.", "Вы.", "Да. Нет. Вы."))
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        l.tempo = 3f
+        l.play(0); r.await()
+        val ms = made.get().speech.map { (pcm, _) -> pcm.count { kotlin.math.abs(it.toInt()) > 300 } * 1000 / sr }
+        Log.i(TAG, "короткие фразы, темп 3.0: слышно мс по кускам $ms")
+        assertEquals("слова", 6, r.starts().size)
+        assertEquals("куски", 6, ms.size)
+        assertTrue("слышно мс по кускам $ms", ms.all { it >= 30 })
+    }
+
+    /** Пауза сводит громкость трека в ноль, продолжение возвращает ее, даже если менялась на паузе. */
+    @Test fun pauseFadesAndResumeRestoresVolume() = inSecondTapped { l, made ->
+        l.pause()
+        assertEquals("перед паузой трека", 0f, made.get().last, 0f)
+        l.volume = 0.001f
+        val n = made.get().speech.size
+        l.resume(); waitFor("звучит") { made.get().speech.size > n }
+        assertEquals(0.001f, made.get().last, 0f)
+        l.stop()
+    }
+    private fun inSecondTapped(run: (SpeechLoop, java.util.concurrent.atomic.AtomicReference<Tap>) -> Unit) {
+        val r = Rec(); val l = loop(three, r); val made = tap(l)
+        val first = CountDownLatch(1); r.onWordHook = { first.countDown() }
+        l.volume = 0.0001f; l.play(0)
+        assertTrue(first.await(60, TimeUnit.SECONDS))
+        run(l, made)
+    }
+
     /** Число отдельным предложением: слов у него нет, а место есть. Таймер в первом предложении встает до числа, resume - с
      * числа, пауза на числе - на нем же. */
     @Test fun numberSentenceHasPlace() {
