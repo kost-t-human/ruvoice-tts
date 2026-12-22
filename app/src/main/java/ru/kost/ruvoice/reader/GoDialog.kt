@@ -61,6 +61,8 @@ class GoDialog(private val ctx: Context, private val length: Int, private val pa
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         dialog.show()
         val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        // кнопки друг под другом (крупный шрифт): окно оставляет место только под верхнюю, а тесниться должно содержимое
+        ok.post { (ok.parent as? LinearLayout)?.takeIf { it.orientation == LinearLayout.VERTICAL }?.let { (it.parent as View).minimumHeight = it.height } }
         ok.setOnClickListener {
             wrong?.let { (box, range) -> box.error = range; box.editText!!.requestFocus(); return@setOnClickListener }
             to?.let { go(it()) }

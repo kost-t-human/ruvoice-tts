@@ -390,9 +390,16 @@ class ReaderActivity : AppCompatActivity() {
         val top = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 21f, resources.displayMetrics)
         for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
         timer.fontFeatureSettings = "tnum"   // цифры одной ширины: от счета шапка не дергается
-        // процент и страница - в две строки, а если и так тесно, мельче
-        val small = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, resources.displayMetrics)
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(pageNumber, small.toInt(), minOf(pageNumber.textSize, top).toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
+        numberSize = minOf(pageNumber.textSize, top)
+        pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post(::fitNumber) }
+    }
+    private var numberSize = 0f
+    /** Процент и страница - в две строки, а если и так тесно, мельче: номер посередине не рвется. */
+    private fun fitNumber() {
+        val room = pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight; if (room <= 0) return
+        val paint = TextPaint(pageNumber.paint); val parts = pageNumber.text.split(' '); var size = numberSize
+        while (size > numberSize / 2 && parts.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
+        if (size != pageNumber.textSize) pageNumber.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     /** Ночь ли в приложении, без своей темы экрана. */
@@ -821,7 +828,7 @@ class ReaderActivity : AppCompatActivity() {
         // в тесноте переносится только между процентом и страницей
         val text = listOfNotNull(getString(R.string.books_percent, percent), of?.let { (n, all) -> if (about) "≈$n / $all" else "$n / $all" }).joinToString(" · ") { it.replace(' ', '\u00a0') }
         if (pageNumber.text.toString() == text) return
-        pageNumber.text = text
+        pageNumber.text = text; fitNumber()
         pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) +
             of?.let { (n, all) -> ", " + getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }.orEmpty()
     }

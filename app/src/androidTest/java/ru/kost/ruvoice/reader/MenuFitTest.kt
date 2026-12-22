@@ -145,9 +145,9 @@ class MenuFitTest : BookScreen() {
             }
             val back = main { ReaderActivity::class.java.getDeclaredMethod("backLabel", Int::class.java).apply { isAccessible = true }.invoke(r, doc.chapters[1].start) as String }
             finger("⋮ книги", a.findViewById(R.id.menu))
-            check("меню книги", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
+            check("меню книги", 11, back) { a.findViewById<View>(R.id.menu).performClick() }
             main { state.value = RecordState.Running(RecordRequest("x", 0..0, RecordSplit.ONE, 1f, uri), 34, "", false) }
-            check("меню книги, запись", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
+            check("меню книги, запись", 11, back) { a.findViewById<View>(R.id.menu).performClick() }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 2) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
         }
@@ -159,8 +159,13 @@ class MenuFitTest : BookScreen() {
         everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
             val r = a as ReaderActivity; val number = r.findViewById<TextView>(R.id.pageNumber)
             waitFor("номер") { main { number.text.isNotEmpty() } }; Thread.sleep(300)
+            fun number(name: String) = main {
+                if (cut(number)) bad += "$look, $name: '${number.text}' обрезан"
+                number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != ' ') bad += "$look, $name: '${number.text}' разорван" }
+            }
+            main { r.onState(now.copy(playing = true, timerLeftMs = 20 * 60_000L, tempo = 1.25f)) }; Thread.sleep(400); number("с таймером")
+            main { r.onState(now) }; Thread.sleep(400); number("шапка")
             main {
-                if (cut(number)) bad += "$look: '${number.text}' обрезан"
                 val menu = r.findViewById<View>(R.id.menu)
                 if (menu.right > (menu.parent as View).width || menu.width < 48 * r.resources.displayMetrics.density - 1) bad += "$look: кнопки шапки сдвинуты"
                 number.performClick()

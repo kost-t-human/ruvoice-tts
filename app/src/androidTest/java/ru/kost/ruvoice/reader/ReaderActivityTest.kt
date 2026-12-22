@@ -437,7 +437,7 @@ class ReaderActivityTest : BookScreen() {
         main { a.onState(on.copy()) }; assertEquals("20:00", text(R.id.timer))
         Thread.sleep(300); val w = main { v<View>(R.id.timer).width }; Thread.sleep(2100); assertEquals("ширина пляшет", w, main { v<View>(R.id.timer).width })
         main { a.onState(on.copy(timerLeftMs = 19 * 60_000L + 1500)) }; assertEquals(desc, said(R.id.timer))
-        Thread.sleep(1800); assertEquals(str(R.string.reader_timer_desc_left, 19), said(R.id.timer))
+        Thread.sleep(2600); assertEquals(str(R.string.reader_timer_desc_left, 19), said(R.id.timer))
         // тот же счет в окне таймера
         press(R.id.timer)
         inWindow(withId(R.id.timerTitle)).check(matches(withText(containsString("18:5"))))
