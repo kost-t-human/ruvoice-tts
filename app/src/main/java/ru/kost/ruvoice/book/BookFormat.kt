@@ -127,8 +127,8 @@ object BookFormats {
 
     // ---------- имена ----------
 
-    private fun ext(name: String) = name.substringAfterLast('/').substringAfterLast('.', "")
-    private fun visible(low: String) = !low.startsWith("__macosx/") && low.substringAfterLast('/').let { !it.startsWith(".") && it != "thumbs.db" && it != "desktop.ini" }
+    internal fun ext(name: String) = name.substringAfterLast('/').substringAfterLast('.', "")
+    internal fun visible(low: String) = !low.startsWith("__macosx/") && low.substringAfterLast('/').let { !it.startsWith(".") && it != "thumbs.db" && it != "desktop.ini" }
     private val htmlExt = setOf("xhtml", "html", "htm")
     private val imageExt = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "tif", "tiff")
     private val junkExt = setOf("nfo", "diz", "url", "lnk", "sfv", "db", "ini", "m3u")
@@ -143,7 +143,7 @@ object BookFormats {
     private fun other(title: String) = Detected(BookFormat.OTHER, title)
 
     /** Подпись zip в первых байтах: перед ней бывает BOM. */
-    private fun isZip(b: ByteArray): Boolean {
+    internal fun isZip(b: ByteArray): Boolean {
         for (i in 0..minOf(8, b.size - 4)) if (b[i] == 'P'.code.toByte() && b[i + 1] == 'K'.code.toByte() && (b[i + 2] + 1 == b[i + 3].toInt()) && b[i + 2] in 3..7) return true
         return false
     }

@@ -1,0 +1,96 @@
+package ru.kost.ruvoice.book
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.util.Random
+import java.util.zip.CRC32
+import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class BookHeadTest {
+    /** Поток без произвольного доступа, считает прочитанное; пропущенное через skip не в счет, как у файла на диске. */
+    private class Tape(b: ByteArray) : InputStream() {
+        private val s = ByteArrayInputStream(b); var read = 0L; var closed = false
+        override fun read(): Int = s.read().also { if (it >= 0) read++ }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = s.read(b, off, minOf(len, 5000)).also { if (it > 0) read += it }
+        override fun skip(n: Long): Long = s.skip(n)
+        override fun close() { closed = true }
+    }
+    private var read = 0L
+    private fun head(b: ByteArray, name: String): String? { val t = Tape(b); return BookHead.read({ t }, name).also { read = t.read; assertTrue(t.closed) }?.let { "${it.title}|${it.author}" } }
+
+    private fun fb2(title: String = "Дом у реки", enc: String = "utf-8", p: String = "", body: String = "Текст.", info: String = ""): ByteArray =
+        ("<?xml version=\"1.0\" encoding=\"$enc\"?><${p}FictionBook><${p}description><${p}title-info>$info<${p}author><${p}first-name>Анна</${p}first-name><${p}last-name>Белова</${p}last-name></${p}author>" +
+            "<${p}book-title>$title</${p}book-title></${p}title-info></${p}description><${p}body><${p}section><${p}p>$body</${p}p></${p}section></${p}body></${p}FictionBook>").toByteArray(charset(enc))
+    private fun noise(n: Int) = ByteArray(n).also { Random(n.toLong()).nextBytes(it) }
+    /** [late] - размеры после данных, как пишут потоком; иначе они в заголовке. */
+    private fun zip(vararg files: Pair<String, ByteArray>, late: Boolean = false): ByteArray = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> for ((n, b) in files) {
+        val stored = !late && n.endsWith(".jpg")
+        z.putNextEntry(ZipEntry(n).apply { if (stored) { method = ZipEntry.STORED; size = b.size.toLong(); crc = CRC32().also { it.update(b) }.value } }); z.write(b); z.closeEntry()
+    } } }.toByteArray()
+    private fun gz(b: ByteArray) = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+    private fun opf(title: String = "Лес &amp; поле") = "<package><metadata><dc:title>$title</dc:title><dc:creator>И. Ким</dc:creator></metadata><manifest/></package>".toByteArray()
+    private fun epub(vararg before: Pair<String, ByteArray>, after: List<Pair<String, ByteArray>> = emptyList(), late: Boolean = false) =
+        zip("mimetype" to "application/epub+zip".toByteArray(), "META-INF/container.xml" to "<container/>".toByteArray(), *before, "OEBPS/content.opf" to opf(), *after.toTypedArray(), late = late)
+
+    private val want = "Дом у реки|Анна Белова"
+
+    @Test fun fb2Description() {
+        for (e in listOf("utf-8", "windows-1251", "UTF-16LE", "KOI8-R")) assertEquals(e, want, head(fb2(enc = e), "a.fb2"))
+        assertEquals(want, head(fb2(p = "fb:"), "a.fb2")); assertEquals("телеграм", want, head(fb2(), "a.txt"))
+        assertEquals("длинная аннотация", want, head(fb2(info = "<annotation><p>${"Река текла. ".repeat(5000)}</p></annotation>"), "a.fb2"))
+        assertNull(head(fb2(title = " "), "a.fb2"))
+        assertEquals(want, head(fb2(body = "Текст. ".repeat(500_000)), "a.fb2")); assertTrue("$read", read <= 20_000)
+    }
+
+    @Test fun wrapped() {
+        val b = fb2(body = noise(3_000_000).joinToString("") { "%02x".format(it) })
+        assertEquals(want, head(gz(b), "a.fb2.gz")); assertTrue("$read", read <= 100_000)
+        for (late in listOf(false, true)) {
+            assertEquals("late $late", want, head(zip("Книга.fb2" to b, late = late), "a.fb2.zip"))
+            assertEquals(want, head(zip("a.fb2" to b, "readme.nfo" to noise(100), late = late), "a.zip"))
+            assertNull("вторая в конце", head(zip("a.fb2" to b, "b.fb2" to fb2(), late = late), "a.zip"))
+        }
+        // большая картинка рядом: ее содержимое не читается
+        assertEquals(want, head(RawZip().add("a.fb2", String(fb2())).add("big.jpg".toByteArray(), noise(5_000_000), method = 0).build(), "a.zip")); assertTrue("$read", read < 100_000)
+        assertNull(head(zip("a.fb2" to fb2(), "b.epub" to epub()), "a.zip")); assertNull(head(zip("a.fb2" to fb2(), "big.txt" to noise(9000)), "a.zip"))
+        assertEquals(want, head(zip("a.fb2" to fb2(), "me.txt" to noise(90)), "a.zip")); assertEquals("Лес & поле|И. Ким", head(zip("Лес.epub" to epub()), "a.zip"))
+        assertEquals(want, head(zip("in.zip" to zip("a.fb2" to fb2())), "a.zip")); assertNull(head(zip("a.txt" to "Просто текст.".toByteArray()), "a.zip"))
+    }
+
+    @Test fun epubOpf() {
+        val pic = "OEBPS/a.jpg" to noise(3_000_000); val w = "Лес & поле|И. Ким"
+        for (late in listOf(false, true)) {
+            assertEquals(w, head(epub(late = late), "a.epub"))
+            assertEquals(w, head(epub(after = listOf(pic), late = late), "a.epub")); assertTrue("$read", read <= 20_000)
+            assertEquals(w, head(epub("OEBPS/b.jpg" to noise(900_000), after = listOf(pic), late = late), "a.epub"))
+            assertNull("opf за картинками", head(epub(pic, late = late), "a.epub")); assertTrue("$read", read <= 2 shl 20)
+        }
+        assertNull(head(epub().let { it.copyOf(it.size / 4) }, "a.epub"))
+    }
+
+    /** Названия те же, что у открытой книги. */
+    @Test fun sameAsOpen() {
+        for ((n, b) in listOf("a.fb2" to fb2(title = "Дом <b>у</b> реки &#8212; 2"), "b.fb2" to fb2(enc = "windows-1251"), "c.fb2.zip" to zip("c.fb2" to fb2()), "d.epub" to epub(after = listOf("OEBPS/a.html" to "<html><body><p>Текст.</p></body></html>".toByteArray()))))
+            BookParser.parse(b, n).let { assertEquals(n, "${it.title}|${it.author}", head(b, n)) }
+    }
+
+    @Test fun brokenIsNull() {
+        val r = Random(5)
+        assertNull(head(ByteArray(0), "a.fb2")); assertNull(head("Просто текст.".toByteArray(), "a.txt")); assertNull(head(noise(50_000), "a.mobi"))
+        assertNull(BookHead.read({ throw java.io.FileNotFoundException() }, "a.fb2")); assertNull(BookHead.read({ throw SecurityException() }, "a.fb2"))
+        for (b in listOf(fb2(), gz(fb2()), zip("a.fb2" to fb2()), epub(late = true), epub(after = listOf("a.jpg" to noise(100_000))))) repeat(150) {
+            head(b.copyOf(r.nextInt(b.size)), "a"); head(b.clone().also { x -> repeat(5) { x[r.nextInt(x.size)] = r.nextInt().toByte() } }, "a")
+        }
+    }
+
+    @Test fun interruptKept() {
+        for (b in listOf(epub(), fb2())) { Thread.currentThread().interrupt(); assertNull(head(b, "a")); assertTrue(Thread.interrupted()) }
+    }
+}
