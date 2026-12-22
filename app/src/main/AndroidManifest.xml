@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Короткая вибрация, когда встряхивание сбросило таймер сна (player/Haptics) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Просит библиотека media3 для плееров из сети, у нас сети нет -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- Службы доступности видны движку (Android 11+): по ним ScreenReaders узнаёт экранного чтеца
          среди отправителей запросов. Разрешения это не даёт — только видимость пакетов. -->
     <queries>
