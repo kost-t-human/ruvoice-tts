@@ -125,7 +125,7 @@ class OwnTextDeviceTest : BookScreen() {
         Thread.sleep(1000)
         assertEquals("оба в списке", 2, store.all().size)
         assertEquals("Другой текст. Он молчит.", File(Uri.parse(now.uri).path!!).readText())
-        assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, main { top<ReaderActivity>()!!.kept.adding })
+        assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, top<ReaderActivity>()!!.kept.adding)
     }
 
     @Test fun fileBeatsCaption() {
