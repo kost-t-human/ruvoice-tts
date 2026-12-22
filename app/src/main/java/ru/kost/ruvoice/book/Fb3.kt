@@ -31,8 +31,11 @@ internal class Fb3(private val file: File) : HtmlConverter {
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) }
 
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
-    private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)
-        ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)
+    private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::key)
+        ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)?.let(::key)
+
+    /** Ключ картинки: разборщик epub раскодирует проценты, поэтому свои в имени закрыты. */
+    private fun key(path: String) = path.map { if (it in "%+&\"'<>#") "%%%02X".format(it.code) else it.toString() }.joinToString("")
 
     override fun image(key: String): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, PICTURE_MAX) }?.takeIf { it.n < PICTURE_MAX }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: RuntimeException) { null }
     override fun close() { if (lazyZip.isInitialized()) lazyZip.value.close() }
@@ -102,22 +105,23 @@ internal class Fb3(private val file: File) : HtmlConverter {
         private val dir = part.substringBeforeLast('/', "")
         private val stack = ArrayList<String>(); private val refs = HashSet<String>(); private val ids = HashSet<String>(); private val noted = HashSet<String>(); private val bodies = LinkedHashSet<String>()
         private val toc = ArrayList<TocEntry>(); private val title = StringBuilder()
-        private var depth = 0; private var titled = 0; private val lost = HashSet<Int>(); private var titleParas = -1; private var notes = 0
+        private var depth = 0; private var titled = 0; private var titles = HtmlOut.TITLES; private val lost = HashSet<Int>(); private var titleParas = -1; private var notes = 0
         private var note = ""; private var empty = false   // открытая метка сноски без своего номера
 
         fun run(): String {
             // Куда ведут ссылки: лишние id в html не нужны, а ссылка в никуда остается просто текстом.
             val open = ArrayList<Int>()   // заголовки, которые еще не закрыты: в заголовке бывает список со своим заголовком
+            fun lose() { for (p in open) if (lost.size < MANY) lost += p; open.clear() }
             MarkupScan(x.b, x.n, x.dec).run({ _, _, _ -> }) { a, e, t ->
                 val n = t.name.substringAfter(':')
-                if (n in blocks) { lost += open; open.clear() }
+                if (n in blocks) lose()
                 if (n == "title" && !t.empty) { if (!t.close) { if (open.size < MANY) open += a } else if (open.isNotEmpty()) open.removeAt(open.size - 1) }
                 if (!t.close) {
                     t["id"]?.takeIf { it.length <= 300 && ids.size < MANY }?.let { ids += it; if (n == "notebody") bodies += it }
-                    if (n == "note") t["href"]?.removePrefix("#")?.let { if (it in bodies || noted.size < MANY) noted += it } else if (n == "a") t["href"]?.takeIf { it.startsWith("#") }?.let { if (refs.size < MANY) refs += it.substring(1) } }
+                    if (n == "note") t["href"]?.removePrefix("#")?.let { if (it.length <= 300 && noted.size < MANY) noted += it } else if (n == "a") t["href"]?.takeIf { it.startsWith("#") }?.let { if (it.length <= 300 && refs.size < MANY) refs += it.substring(1) } }
                 e
             }
-            lost += open
+            lose()
             try { walk() } catch (e: HtmlLimit) { damaged = true }
             html = out.finish()
             return HtmlOut.nav(toc.filter { it.id in out.placed })
@@ -132,7 +136,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
             val scan = MarkupScan(x.b, x.n, x.dec)
             scan.run({ a, e, cdata -> x.dec(a, e).let { if (cdata) it.replace("&", "&amp;") else it }.let { s ->
                 if (s.isNotBlank()) empty = false
-                if (inside("title")) { if (!inside("note")) title.append(s); if (!heard()) return@run }
+                if (inside("title")) { if (!inside("note") && title.length < 2000) title.append(s.take(2000)); if (!heard()) return@run }
                 out.text(s)
             } }) { a, e, t ->
                 val n = t.name.substringAfter(':')
@@ -157,12 +161,15 @@ internal class Fb3(private val file: File) : HtmlConverter {
         }
 
         /** Название раздела сносок не читается; но если на примечания никто не ссылается, это обычный текст с заголовком. */
-        private fun heard() = owner() != "notes" || bodies.any { it !in noted }
+        private fun heard() = owner() != "notes" || loose
+        private val loose by lazy(LazyThreadSafetyMode.NONE) { bodies.any { it !in noted } }   // после первого прохода уже не меняется
+        /** Начало наших id: в самой книге с него не начинается ни один. */
+        private val own by lazy(LazyThreadSafetyMode.NONE) { generateSequence("s") { it + "_" }.first { p -> ids.none { it.startsWith(p) } } }
 
         private fun begin(n: String, t: Tag) {
             t["id"]?.let { if (it in refs && n != "notebody") out.mark(it) }
             when (n) {
-                "title" -> { title.setLength(0); if (heard() && owner().let { it == "section" || it == "notes" }) out.mark("s${++titled}") }
+                "title" -> { title.setLength(0); if (heard() && owner().let { it == "section" || it == "notes" }) out.mark("$own${++titled}") }
                 "p", "subtitle" -> if (inside("title")) { title.append(' '); if (heard()) out.para(when (owner()) { "fb3-body" -> "h1"; "section" -> "h${minOf(depth + 1, 6)}"; "notes" -> "h2"; "notebody" -> "p"; else -> "h6" }) }
                     else if (!cell()) out.para(if (n == "p") "p" else "h6")
                 "epigraph", "blockquote", "annotation" -> out.open("blockquote")
@@ -171,16 +178,16 @@ internal class Fb3(private val file: File) : HtmlConverter {
                 "notebody" -> t["id"]?.let { if (it in noted) { out.mark(it); out.open("aside", " epub:type=\"footnote\"") } else out.open("div") }
                 "br" -> { title.append(' '); out.br() }
                 "strong", "em", "sup", "sub" -> out.inline(n)
-                "a" -> out.inline("a", t["href"]?.takeIf { it.startsWith("#") && it.substring(1) in ids }?.let { " href=\"${it.replace("\"", "&quot;")}\"" } ?: return)
+                "a" -> out.inline("a", t["href"]?.takeIf { it.startsWith("#") && it.substring(1) in ids }?.let { " href=\"${HtmlOut.attr(it)}\"" } ?: return)
                 "note" -> { notes++; empty = true; note = t["href"]?.removePrefix("#")?.takeIf { it in bodies } ?: ""
-                    if (note.isNotEmpty()) out.inline("a", " epub:type=\"noteref\" href=\"#${note.replace("\"", "&quot;")}\"") }
+                    if (note.isNotEmpty()) out.inline("a", " epub:type=\"noteref\" href=\"#${HtmlOut.attr(note)}\"") }
                 "img" -> img(t)
             }
         }
 
         private fun end(n: String) {
             when (n) {
-                "title" -> if (heard() && owner().let { it == "section" || it == "notes" }) HtmlOut.label(title.toString()).let { if (it.isNotEmpty() && toc.size < MANY) toc += TocEntry(it.take(300), "s$titled", maxOf(0, depth - 1)) }
+                "title" -> if (heard() && owner().let { it == "section" || it == "notes" }) HtmlOut.label(title.toString()).let { if (it.isNotEmpty() && titles > 0) { val s = it.take(HtmlOut.TITLE); titles -= s.length + HtmlOut.ENTRY; toc += TocEntry(s, "$own$titled", maxOf(0, depth - 1)) } }
                 "p", "subtitle" -> if (cell() && !inside("title")) out.br() else out.endPara()
                 "epigraph", "blockquote", "annotation" -> out.close("blockquote")
                 "ul", "ol", "li", "table", "tr", "td", "th" -> out.close(n)
@@ -197,7 +204,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
             val src = HtmlOut.plain(t["src"] ?: ""); val path = pics[src] ?: canon(if (src.startsWith("/")) src else "$dir/$src").takeIf { it in names } ?: canon(src)
             // Значок у врезки без описания это украшение.
             val alt = t["alt"] ?: if (inside("marker")) "" else null
-            if (picture(path)) out.img(path.map { if (it in "%+&\"'<>#") "%%%02X".format(it.code) else it.toString() }.joinToString(""), alt)
+            if (picture(path)) out.img(key(path), alt)
             else if (path in names || !alt.isNullOrBlank()) out.img("", alt)
         }
     }

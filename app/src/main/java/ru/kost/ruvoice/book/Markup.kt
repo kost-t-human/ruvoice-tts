@@ -41,20 +41,21 @@ internal class MarkupScan(val b: ByteArray, val n: Int, val dec: (Int, Int) -> S
         var i = from
         while (i < n) {
             if (b[i] != LT || !opens(i)) {
-                var j = i + 1; while (j < n && !(b[j] == LT && opens(j))) j++
+                var j = i + 1; while (j < n && !(b[j] == LT && opens(j)) && !(j - i > CHUNK && b[j - 1] in 0..0x3F)) j++   // мегабайты текста без тегов идут частями
                 text(i, j, false); i = j; continue
             }
             if (at(i, "<!--")) { val e = find("-->", i + 4); i = if (e < 0) i + 4 else e + 3; continue }
             if (at(i, "<![CDATA[")) { val e = find("]]>", i + 9).let { if (it < 0) n else it }; if (e > i + 9) text(i + 9, e, true); i = e + 3; continue }
             var e = tagEnd(i); if (e < 0) return
             // Внутри DOCTYPE бывают свои объявления в скобках: ни раскрывать, ни читать вслух их не надо.
-            if (at(i, "<!doctype") && has("[", i, e)) find("]", e).let { if (it > 0) e = find(">", it).let { g -> if (g < 0) n else g + 1 } }
+            if (at(i, "<!doctype")) find("[", i, e).let { if (it > 0) find("]", it) else -1 }.let { if (it >= e) e = find(">", it).let { g -> if (g < 0) n else g + 1 } }
             i = if (b[i + 1] == '!'.code.toByte() || b[i + 1] == '?'.code.toByte()) e else maxOf(e, tag(i, e, Tag(dec(i, e))))
         }
     }
 
     private fun opens(i: Int): Boolean = i + 1 < n && b[i + 1].toInt().toChar().let { it in 'a'..'z' || it in 'A'..'Z' || it == '!' || it == '?' || it == '/' }
-    private fun at(i: Int, s: String): Boolean { if (i + s.length > n) return false; for (k in s.indices) if ((b[i + k].toInt() or 32) != (s[k].code or 32)) return false; return true }
+    private fun at(i: Int, s: String): Boolean { if (i + s.length > n) return false; for (k in s.indices) if (low(b[i + k].toInt()) != low(s[k].code)) return false; return true }
+    private fun low(c: Int) = if (c in 65..90) c or 32 else c
 
     /** Место строки (латиница без учета регистра) или -1. */
     fun find(s: String, from: Int, to: Int = n): Int {
@@ -82,7 +83,7 @@ internal class MarkupScan(val b: ByteArray, val n: Int, val dec: (Int, Int) -> S
         }
         return first
     }
-    private companion object { const val LT = '<'.code.toByte(); const val MAX_TAG = 32 * 1024 }
+    private companion object { const val LT = '<'.code.toByte(); const val MAX_TAG = 32 * 1024; const val CHUNK = 1 shl 16 }
 }
 
 /** Пункт оглавления: id места в html. */
@@ -139,7 +140,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         var end = tag
         val text = if (expect.isEmpty() && unnamed.isEmpty()) "" else label(sb.substring(sb.indexOf(">", leafAt) + 1).take(4000))
         if (text.isNotEmpty()) {
-            for (id in unnamed) firstText[id] = text
+            for (id in unnamed) firstText[id] = if (text.length <= 80) text else ""
             unnamed.clear()
             val t = letters(text)
             if (expect.isNotEmpty()) {
@@ -152,9 +153,9 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         sb.append("</").append(end).append(">\n")
     }
 
-    /** Обертка: ul, ol, li, blockquote, table, tr, td, th, aside, div. div виден, только если на него ссылаются. */
-    fun open(tag: String, attrs: String = "") {
-        endPara(); room(); val note = tag == "aside" && noteRe.containsMatchIn(attrs); if (note) endNote()
+    /** Обертка: ul, ol, li, blockquote, table, tr, td, th, aside, div. div виден, только если на него ссылаются. [lost] - закрывающего тега в книге нет. */
+    fun open(tag: String, attrs: String = "", lost: Boolean = false) {
+        endPara(); room(); if (tag == "aside") endNote()
         when (tag) {
             "li" -> closeUpTo("li", "ul", "ol")
             "tr" -> closeUpTo("tr", "table")
@@ -162,7 +163,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         }
         if (boxes.size >= MAX_DEPTH) return
         val shown = tag != "div" || marks.isNotEmpty() || attrs.isNotEmpty()
-        boxes += Box(tag, shown, note)
+        boxes += Box(tag, shown, lost)
         if (shown) { sb.append('<').append(tag); id(); sb.append(attrs).append('>'); if (tag !in noText) moreIds() }
     }
 
@@ -173,7 +174,7 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         while (boxes.size > i) pop()
     }
 
-    /** Сноска в сноске и глава в сноске не бывают: закрывающий тег потерян, остаток книги в сноску не уходит. */
+    /** Незакрытая сноска кончается у следующей сноски или главы: остаток книги в нее не уходит. */
     private fun endNote() { val i = boxes.indexOfFirst { it.note }; if (i >= 0) while (boxes.size > i) pop() }
 
     private fun closeUpTo(tag: String, vararg stop: String) {
@@ -200,29 +201,33 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         val r = room(); if (s.isBlank()) { if (leaf != null || inCell()) sb.append(' '); return }
         place()
         chars += s.length
-        for (c in if (s.length > r) s.substring(0, r) else s) when {
-            c == '<' -> sb.append("&lt;")
-            c == '>' -> sb.append("&gt;")
-            c < ' ' && c != '\n' && c != '\t' && c != '\r' || c >= '\uFFFE' -> {}
-            else -> sb.append(c)
+        val end = sb.length + r   // "<" в html вчетверо длиннее, поэтому предел сверяется по ходу
+        for (c in s) {
+            if (sb.length >= end) throw HtmlLimit()
+            when {
+                c == '<' -> sb.append("&lt;")
+                c == '>' -> sb.append("&gt;")
+                c < ' ' && c != '\n' && c != '\t' && c != '\r' || c >= '\uFFFE' -> {}
+                else -> sb.append(c)
+            }
         }
-        if (s.length > r) throw HtmlLimit()
     }
 
     /** key "" - картинка есть, показать нечего. alt как в книге: null - нет, "" - украшение. */
     fun img(key: String, alt: String?) {
-        if (key.length + (alt?.length ?: 0) > room()) throw HtmlLimit()
+        val text = alt?.let { attr(it.trim().take(ALT)) }
+        if (key.length + (text?.length ?: 0) > room()) throw HtmlLimit()
         place(); images++
-        sb.append("<img src=\"").append(key.replace("\"", "&quot;")).append('"')
-        if (alt != null) sb.append(" alt=\"").append(alt.trim().replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")).append('"')
+        sb.append("<img src=\"").append(attr(key)).append('"')
+        if (text != null) sb.append(" alt=\"").append(text).append('"')
         sb.append("/>")
     }
 
     /** Два переноса подряд разделяют абзацы, один остается переносом. */
     fun br() { if (leaf != null || inCell()) breaks++ }
-    fun hr() { endPara(); room(); while (marks.isNotEmpty()) sb.append("<a id=\"").append(marks.removeAt(0)).append("\"></a>"); sb.append("<hr/>\n") }
+    fun hr() { endPara(); room(); while (marks.isNotEmpty()) sb.append("<a id=\"").append(attr(marks.removeAt(0))).append("\"></a>"); sb.append("<hr/>\n") }
 
-    fun finish(): String { closeAll(); while (marks.isNotEmpty()) sb.append("<a id=\"").append(marks.removeAt(0)).append("\"></a>"); return sb.append("</body></html>").toString() }
+    fun finish(): String { closeAll(); while (marks.isNotEmpty()) sb.append("<a id=\"").append(attr(marks.removeAt(0))).append("\"></a>"); return sb.append("</body></html>").toString() }
 
     private fun inCell() = boxes.lastOrNull()?.tag.let { it == "li" || it == "td" || it == "th" }
 
@@ -239,17 +244,22 @@ internal class HtmlOut(size: Int, private val titles: Map<String, TocEntry> = em
         for (i in k until want.size) { sb.append(want[i].open); have += want[i] }
     }
 
-    private fun id() { if (marks.isNotEmpty()) sb.append(" id=\"").append(marks.removeAt(0)).append('"') }
-    private fun moreIds() { while (marks.isNotEmpty()) sb.append("<a id=\"").append(marks.removeAt(0)).append("\"></a>") }
+    private fun id() { if (marks.isNotEmpty()) sb.append(" id=\"").append(attr(marks.removeAt(0))).append('"') }
+    private fun moreIds() { while (marks.isNotEmpty()) sb.append("<a id=\"").append(attr(marks.removeAt(0))).append("\"></a>") }
 
     companion object {
         /** Знаков html: "Война и мир" это 3 млн. */
         const val MAX = 24_000_000
         private const val MAX_DEPTH = 200
+        private const val ALT = 20_000
+        /** Оглавление: названия до 300 знаков, на все вместе два миллиона (пункт считается за 40). */
+        const val TITLE = 300; const val TITLES = 2_000_000; const val ENTRY = 40
+
+        /** Значение атрибута в кавычках. Сущности остаются как в исходнике. */
+        fun attr(s: String): String = s.replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
         private val tableTags = setOf("table", "tr", "td", "th")
         private val noText = setOf("ul", "ol", "table", "tr")
         private val tagRe = Regex("<[^<>]*>")   // до следующего <, иначе на строке из одних < проход квадратичный
-        private val noteRe = Regex("\"(doc-)?(foot|end|rear)note\"")
         private val spaces = Regex("[\\s\u00A0]+")
 
         /** Текст без тегов и сущностей. */
@@ -279,7 +289,8 @@ internal class TocPos(val title: String, val pos: Int, val level: Int)
 /**
  * Html из mobi и старых pdb в простой html. Ссылки, оглавление и сноски там ведут на смещение в байтах, id в самом тексте нет.
  * [target] - куда ведет тег ссылки (-1 никуда), [image] - ключ картинки ("" - показать нечего, null - это не картинка),
- * [tocPage] - место страницы с оглавлением или -1: она заменяет [toc], если там меньше двух пунктов. [files] - начала файлов книги.
+ * [tocPage] - место страницы с оглавлением или -1: она заменяет [toc], если там меньше двух пунктов, а если главы есть и страница почти
+ * целиком из ссылок (ее дописывает calibre), вслух она не читается. [files] - начала файлов книги.
  */
 internal class HtmlCleaner(
     private val b: ByteArray, private val n: Int, private val dec: (Int, Int) -> String,
@@ -289,19 +300,24 @@ internal class HtmlCleaner(
     class Result(val html: String, val toc: String, val cut: Boolean, val empty: Boolean)
     private val places = java.util.TreeSet<Int>(); private val local = HashSet<String>()
     private val pages = java.util.TreeSet<Int>(); private var heads = 0; private var paras = 0; private var brs = 0; private var length = 0
+    private val lost = HashSet<Int>()                              // незакрытые aside
+    private var tocFrom = -1; private var tocTo = -1; private var listed = false   // страница оглавления и состоит ли она из одних ссылок
 
     fun run(): Result {
         survey()
-        toc = toc.filter { it.pos in 0 until n }.sortedBy { it.pos }   // сортировка устойчивая: часть остается перед своей первой главой
+        if (!listed) tocFrom = -1
+        toc = toc.filter { it.pos in 0 until n && !(tocFrom >= 0 && it.pos in tocFrom until tocTo) }.sortedBy { it.pos }   // сортировка устойчивая: часть остается перед своей первой главой
         // Ни оглавления, ни заголовков: главами считаются страницы.
         val byPage = toc.size < 2 && heads < 2 && pages.size > 1
         for (t in toc) places += t.pos
-        if (byPage) places += pages
+        val starts = HashSet<Int>()   // страниц у словаря тысячи: соседние складываются в одну главу
+        if (byPage) { var last = -n; for (p in pages) if (pages.size <= CHAPTERS || p - last >= n / CHAPTERS) { starts += p; last = p } }
+        places += starts
         val out = HtmlOut(n, toc.groupBy { "m${it.pos}" }.mapValues { (id, t) -> TocEntry(t.take(20).joinToString("") { it.title }, id, t[0].level) })
         var cut = false
-        try { walk(out, byPage) } catch (e: HtmlLimit) { cut = true }
+        try { walk(out, starts) } catch (e: HtmlLimit) { cut = true }
         val html = out.finish()
-        val entries = if (byPage) pages.filter { "m$it" in out.firstText }.map { p -> TocEntry(out.firstText.getValue("m$p").let { if (it.length <= 80) it else "" }, "m$p", 0) }
+        val entries = if (byPage) starts.sorted().filter { "m$it" in out.firstText }.map { TocEntry(out.firstText.getValue("m$it"), "m$it", 0) }
             else toc.map { TocEntry(it.title, "m${it.pos}", it.level) }.filter { it.id in out.placed }
         return Result(html, HtmlOut.nav(entries), cut, out.chars == 0 && out.images == 0)
     }
@@ -309,34 +325,52 @@ internal class HtmlCleaner(
     /** Первый проход: куда ведут ссылки, где страницы, как автор делил абзацы. */
     private fun survey() {
         pages += files.filter { it in 0 until n }.take(MANY)
-        val links = ArrayList<TocPos>(); var from = -1; var to = -1; var inToc = false
-        MarkupScan(b, n, dec).run({ a, e, _ -> for (i in a until e) if (b[i].toInt() and 0xC0 != 0x80) length++ }) { a, e, t ->
+        val links = ArrayList<TocPos>(); var from = -1; var to = -1; var titles = HtmlOut.TITLES; var pics = false
+        val fileEnd = files.filter { it > tocPage }.minOrNull() ?: n; val asides = ArrayList<Int>()
+        var inLinks = 0; var other = 0; var head = 0   // буквы на странице оглавления: в ссылках, вне их и до первой ссылки
+        fun page(a: Int, e: Int): Boolean {
+            if (tocPage < 0 || tocTo >= 0) return false
+            if (tocFrom < 0 && e > tocPage) tocFrom = tocPage
+            if (tocFrom >= 0 && a >= fileEnd) tocTo = fileEnd
+            return tocFrom >= 0 && tocTo < 0
+        }
+        MarkupScan(b, n, dec).run({ a, e, _ ->
+            for (i in a until e) if (b[i].toInt() and 0xC0 != 0x80) length++
+            if (page(a, e)) { val k = dec(a, e).count { it.isLetterOrDigit() }; if (to >= 0) inLinks += k else if (inLinks == 0) head += k else other += k }
+        }) { a, e, t ->
+            val inToc = page(a, e)
             when (t.name) {
                 "a" -> if (!t.close) {
                     to = target(t); from = e
                     if (to in 0 until n) places.few(to) else t["href"]?.takeIf { it.startsWith("#") && it.length in 2..300 }?.let { local.few(it.substring(1)) }
                 } else {
-                    if (inToc && to in 0 until n && from in 0..a && a - from < 2000 && links.size < MANY) HtmlOut.label(dec(from, a)).takeIf { it.isNotEmpty() }?.let { links += TocPos(it, to, 0) }
+                    if (inToc && to in 0 until n && from in 0..a && a - from < 2000) HtmlOut.label(dec(from, a)).take(HtmlOut.TITLE).takeIf { it.isNotEmpty() }?.let { titles -= it.length + HtmlOut.ENTRY; if (titles > 0) links += TocPos(it, to, 0) }
                     to = -1
                 }
-                "mbp:pagebreak" -> { pages.few(e); if (a > tocPage) inToc = false }
+                "mbp:pagebreak" -> { pages.few(e); if (inToc && a > tocPage) tocTo = a }
                 "h1", "h2", "h3", "h4", "h5", "h6" -> if (!t.close) heads++
                 "p", "div" -> if (!t.close) paras++
                 "br" -> if (!t.close) brs++
+                "img", "image" -> if (inToc) pics = true
+                "aside" -> if (!t.close) { if (!t.empty && asides.size < MANY) asides += a } else if (asides.isNotEmpty()) asides.removeAt(asides.size - 1)
+                "body" -> { asides.forEach { lost.few(it) }; asides.clear() }
             }
-            if (tocPage in a until e && links.isEmpty()) inToc = true
             e
         }
+        asides.forEach { lost.few(it) }
+        if (tocFrom >= 0 && tocTo < 0) tocTo = n
+        listed = toc.size > 1 && links.size > 1 && !pics && head <= 60 && other * 5 <= inLinks
         if (toc.size < 2 && links.size > 1) toc = links.distinctBy { it.pos }
     }
 
     private fun <T> MutableSet<T>.few(x: T) { if (size < MANY) add(x) }
 
-    private fun walk(out: HtmlOut, byPage: Boolean) {
+    private fun walk(out: HtmlOut, starts: Set<Int>) {
         val brPara = brs > 3 * (paras + heads + 1) && length / brs >= 100   // текст, где абзацы разделены только <br>; у стихов строки короче
         val at = places.toIntArray(); var k = 0; val scan = MarkupScan(b, n, dec); var denied = 0
-        fun mark(before: Int) { while (k < at.size && at[k] < before) { val p = at[k++]; out.mark("m$p", byPage && p in pages) } }
+        fun mark(before: Int) { while (k < at.size && at[k] < before) { val p = at[k++]; out.mark("m$p", p in starts) } }
         scan.run({ a, e, cdata ->
+            if (tocFrom in 0..a && a < tocTo) return@run
             var from = a
             while (k < at.size && at[k] < e) {
                 var p = maxOf(at[k], from); val low = maxOf(from, p - 3); while (p > low && b[p].toInt() and 0xC0 == 0x80 && b[p - 1] < 0) p--   // не посреди знака UTF-8
@@ -344,6 +378,8 @@ internal class HtmlCleaner(
             }
             dec(from, e).let { out.text(if (cdata) it.replace("&", "&amp;") else it) }
         }) { a, e, t ->
+            // Места внутри пропущенной страницы переходят на то, что стоит за ней.
+            if (tocFrom in 0..a && a < tocTo) { out.closeAll(); mark(tocTo); return@run tocTo }
             var next = e
             val whole = t.name in dropped || t.name == "svg"; val skip = !t.close && !t.empty && (whole || "pagebreak" in (t["type"] ?: "") || "pagebreak" in (t["role"] ?: ""))
             // Между <head> без пары и чужим </head> бывает целая глава.
@@ -355,7 +391,7 @@ internal class HtmlCleaner(
                 "p", "h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "pre", "caption", "figcaption" ->
                     if (t.close) out.endPara() else if (!t.empty) out.para(if (t.name[0] == 'h') t.name else "p", hidden(t))
                 "div", "center", "section", "article", "header", "footer", "main", "figure", "nav", "dl" -> if (t.close) out.close("div") else if (!t.empty) out.open("div", hidden(t))
-                "aside" -> if (t.close) out.close("aside") else if (!t.empty) out.open("aside", type(t) + hidden(t))
+                "aside" -> if (t.close) out.close("aside") else if (!t.empty) out.open("aside", type(t) + hidden(t), a in lost)
                 "blockquote", "ul", "ol", "li", "table", "tr", "td", "th" -> if (t.close) out.close(t.name) else if (!t.empty) out.open(t.name, type(t))
                 "br" -> if (!t.close) { if (brPara) out.endPara() else out.br() }   // <br></br> это один перенос
                 "hr" -> if (!t.close) out.hr()
@@ -365,8 +401,8 @@ internal class HtmlCleaner(
                 "i", "em", "cite", "dfn" -> style(out, "em", t)
                 "sup", "sub" -> style(out, t.name, t)
                 "a" -> if (t.close) out.endInline("a") else if (!t.empty) {
-                    val p = target(t); val to = if (p in 0 until n) "m$p" else t["href"]?.takeIf { it.startsWith("#") }?.substring(1)
-                    if (!to.isNullOrEmpty()) out.inline("a", type(t) + " href=\"#${to.replace("\"", "&quot;")}\"")
+                    val p = target(t); val to = if (p in 0 until n) "m$p" else t["href"]?.takeIf { it.startsWith("#") }?.substring(1)?.takeIf { it in local }
+                    if (!to.isNullOrEmpty()) out.inline("a", type(t) + " href=\"#${HtmlOut.attr(to)}\"")
                 }
                 "img", "image" -> if (!t.close) image(t)?.let { out.img(it, t["alt"]) }
             }
@@ -377,7 +413,7 @@ internal class HtmlCleaner(
 
     private fun style(out: HtmlOut, name: String, t: Tag) { if (t.close) out.endInline(name) else if (!t.empty) out.inline(name) }
     private fun hidden(t: Tag) = if (t["hidden"] != null) " hidden=\"hidden\"" else ""
-    private fun type(t: Tag) = listOf("epub:type", "role").joinToString("") { k -> t[k]?.let { " $k=\"${it.replace("\"", "")}\"" } ?: "" }
+    private fun type(t: Tag) = listOf("epub:type", "role").joinToString("") { k -> t[k]?.let { " $k=\"${HtmlOut.attr(it.take(100))}\"" } ?: "" }
 
     /** Обертка svg вокруг обычной картинки. Чистый рисунок показать нечем, остается подпись. */
     private fun svg(out: HtmlOut, from: Int, to: Int) {
@@ -390,7 +426,7 @@ internal class HtmlCleaner(
         out.img(key ?: "", alt?.takeIf { it.isNotEmpty() })
     }
 
-    private companion object { const val MANY = 200_000; val dropped = setOf("head", "title", "style", "script", "guide", "video", "audio", "metadata") }
+    private companion object { const val MANY = 200_000; const val CHAPTERS = 300; val dropped = setOf("head", "title", "style", "script", "guide", "video", "audio", "metadata") }
 }
 
 /** Похоже ли начало текста на html. */

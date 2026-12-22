@@ -22,7 +22,8 @@ internal class Pdb(file: File) : Closeable {
         try {
             val end = raf.length(); val head = ByteArray(minOf(78, end).toInt()); raf.readFully(head)
             val sig = String(head, Charsets.ISO_8859_1)
-            for ((s, f) in foreign) if (sig.startsWith(s)) throw BookError(if (f == "KFX DRM") BookError.Reason.DRM else BookError.Reason.UNSUPPORTED, f)
+            // Первые 32 байта PalmDB это название книги: "CONTACT" не KFX.
+            if (sig.drop(60).take(8) !in known) for ((s, f) in foreign) if (sig.startsWith(s)) throw BookError(if (f == "KFX DRM") BookError.Reason.DRM else BookError.Reason.UNSUPPORTED, f)
             if (head.size < 78) throw BookError(BookError.Reason.DAMAGED, "pdb")
             type = sig.substring(60, 68); name = head.copyOf(32).let { it.copyOf(it.indexOf(0).let { z -> if (z < 0) 32 else z }) }
             val n = head.u16(76); val table = ByteArray(minOf(n * 8L, end - 78).toInt()); raf.readFully(table)
@@ -42,6 +43,7 @@ internal class Pdb(file: File) : Closeable {
     override fun close() = raf.close()
 
     private companion object {
+        val known = setOf("BOOKMOBI", "TEXtREAd", "zTXTGPlm")
         val foreign = listOf("ITOLITLS" to "LIT", "TPZ" to "Topaz", "CONT" to "KFX", "\u00EADRMION" to "KFX DRM")
     }
 }
@@ -144,7 +146,7 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     private fun palm(pdb: Pdb): HtmlBook {
         val h = pdb.read(0, 256); val packed = h.u16(0)
         if (packed != 1 && packed != 2) throw BookError(if (h.size < 16) BookError.Reason.DAMAGED else BookError.Reason.UNSUPPORTED, "PalmDoc $packed")
-        val t = pdb.text(1, minOf(h.u16(8), pdb.size - 1), 0) { d, out -> if (packed == 2) palmDoc(d, d.size, out) else { out.put(d, 0, d.size); true } }
+        val t = pdb.text(1, h.u16(8), 0) { d, out -> if (packed == 2) palmDoc(d, d.size, out) else { out.put(d, 0, d.size); true } }
         // 1 и 2 здесь бывают и местом закладки, поэтому шифр подтверждает сам текст.
         if (h.u16(12) in 1..2 && noise(t)) throw BookError(BookError.Reason.DRM, "PalmDoc")
         return plain(pdb, t)

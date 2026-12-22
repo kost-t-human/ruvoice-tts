@@ -73,8 +73,8 @@ internal class Huff(records: List<ByteArray>, private val memoMax: Int = MEMO) {
     }
 }
 
-/** Весь словарь: у толстых книг он в сотни килобайт. */
-internal const val HUFF_MAX = 4 shl 20
+/** Весь словарь. Больших примеров нет (в образцах до 13 КБ), восемь мегабайт это четверть предела текста: дальше словарь уже не сжимает. */
+internal const val HUFF_MAX = 8 shl 20
 
 internal fun ByteArray.tag(i: Int): String = if (i < 0 || i + 4 > size) "" else String(this, i, 4, Charsets.ISO_8859_1)
 
@@ -153,13 +153,18 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     /** Номер записи с заголовком KF8 в комбинированном файле. */
     val kf8: Int? get() = exth[121]?.first()?.takeIf { it.size >= 4 }?.idx(0)
     private lateinit var cs: Charset
-    private val shown = HashMap<Int, Boolean>(); private val wraps = HashMap<Int, String>()
+    private val shown = HashMap<Int, String?>(); private var svgLeft = PDB_TEXT_MAX; private var titlesLeft = HtmlOut.TITLES; private val wraps = HashMap<Int, String>()
+
+    /** Пропала часть текста или порядка; пропали только картинки. */
+    var lostText = false; private set
+    private var lostPictures = false
 
     fun convert(): HtmlBook {
         if (h.size < 16) throw BookError(BookError.Reason.DAMAGED, "mobi")
         if (h.u16(12) != 0) throw BookError(BookError.Reason.DRM, "mobi")
         // Счетчик записей бывает испорчен: текст кончается там, где начинается первая запись не с текстом.
         val count = listOf(h.u16(8), pdb.size - 1 - base, field(80) - 1, firstImage - base - 1).filter { it > 0 }.minOrNull() ?: 0
+        if (count < h.u16(8)) lostText = true
         val flags = if (version >= 5 && hlen >= 228) h.u16(242) else 0
         val packed = h.u16(0)
         val unpack: (ByteArray, Int, Bytes) -> Boolean = when (packed) {
@@ -168,22 +173,30 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
             17480 -> huff().let { z -> { d, n, out -> z.unpack(if (n == d.size) d else d.copyOf(n), out) } }
             else -> throw BookError(BookError.Reason.UNSUPPORTED, "mobi $packed")
         }
-        val t = pdb.text(base + 1, count, h.u16(10)) { d, out -> unpack(d, trim(d, flags), out) }
+        val t = pdb.text(base + 1, count, h.u16(10)) { d, out -> trim(d, flags).let { it >= 0 && unpack(d, it, out) } }
         if (t.n > 4 && t.b.tag(0) == "%MOP") throw BookError(BookError.Reason.UNSUPPORTED, "azw4")   // внутри pdf
         cs = charset(field(28), t)
         val r = if (version >= 8) kf8(t) else mobi6(t)
-        if (r.empty) throw BookError(if (t.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
+        if (t.damaged || r.cut) lostText = true
+        if (r.empty) throw BookError(if (lostText) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
         fun ex(n: Int) = exth[n]?.map { HtmlOut.label(String(it, cs)) }?.filter { it.isNotEmpty() } ?: emptyList()
         val title = ex(503).firstOrNull() ?: h.idx(84).let { at -> val n = h.idx(88); if (at in 0..h.size && n in 0..h.size - at) String(h, at, n, cs) else "" }.trim()
         return HtmlBook(r.html, title.ifEmpty { String(pdb.name, cs).trim() }, ex(100).joinToString(", "), ex(524).firstOrNull()?.substringBefore('-')?.lowercase() ?: langs[field(92) and 255] ?: "",
-            cover(), t.damaged || r.cut, r.toc)
+            cover(), lostText || lostPictures, r.toc)
+    }
+
+    /** Пункты NCX. Тысячи пунктов могут вести на одну длинную строку, поэтому у названий общий предел. */
+    private fun points(ncx: Indx, at: (Indx.Entry) -> Int): List<TocPos> = ncx.entries.mapNotNull { e ->
+        val title = if (e.v(3) < 0 || titlesLeft <= 0) "" else HtmlOut.label(ncx.string(e.v(3), cs)).take(HtmlOut.TITLE)
+        titlesLeft -= title.length + HtmlOut.ENTRY
+        if (title.isEmpty()) null else TocPos(title, at(e), maxOf(0, e.v(4)))
     }
 
     private fun mobi6(t: PdbText): HtmlCleaner.Result {
         val ncx = Indx(pdb, field(244).let { if (it > 0) base + it else -1 })
-        val toc = ncx.entries.mapNotNull { e -> HtmlOut.label(ncx.string(e.v(3), cs)).takeIf { it.isNotEmpty() && e.v(3) >= 0 }?.let { TocPos(it, e.v(1), maxOf(0, e.v(4))) } }
+        val toc = points(ncx) { it.v(1) }
         val guide = String(t.b, 0, minOf(t.n, 1 shl 16), Charsets.ISO_8859_1).let { s -> refRe.findAll(s).map { Tag(it.value) }.firstOrNull { it["type"]?.lowercase() == "toc" } }
-        return HtmlCleaner(t.b, t.n, { a, b -> String(t.b, a, b - a, cs) }, { it["filepos"]?.toIntOrNull() ?: -1 }, { picture(it["recindex"]?.toIntOrNull()) }, toc, guide?.get("filepos")?.toIntOrNull() ?: -1).run()
+        return HtmlCleaner(t.b, t.n, { a, b -> String(t.b, a, b - a, cs) }, { it["filepos"]?.toIntOrNull() ?: -1 }, { picture((it["recindex"] ?: it["hirecindex"] ?: it["lowrecindex"])?.toIntOrNull()) }, toc, guide?.get("filepos")?.toIntOrNull() ?: -1).run()
     }
 
     /** Начало потока [i] из FDST: 0 - текст, остальные css и svg. Таблицы нет - текст кончается последним
@@ -203,10 +216,10 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         fun index(at: Int) = Indx(pdb, field(at).let { if (it > 0) base + it else -1 })
         val frags = index(248).entries; val all = index(252).entries; val flows = flows(t, all, frags); val n = flows[0].last + 1
         val skels = all.filter { it.v(6) in 0 until n && it.v(6, 1) in 0..n - it.v(6) }
-        val b = assemble(t.b, n, skels, frags) ?: t.b
+        val b = if (skels.isEmpty() || frags.isEmpty()) t.b else assemble(t.b, n, skels, frags) ?: t.b.also { lostText = true }
         fun place(fid: Int, off: Int): Int = frags.getOrNull(fid)?.label?.toIntOrNull()?.let { if (off < 0 || it > n - off) -1 else it + off } ?: -1
         val ncx = index(244)
-        val toc = ncx.entries.mapNotNull { e -> HtmlOut.label(ncx.string(e.v(3), cs)).takeIf { it.isNotEmpty() && e.v(3) >= 0 }?.let { TocPos(it, if (e.v(6) >= 0) place(e.v(6), e.v(6, 1)) else e.v(1), maxOf(0, e.v(4))) } }
+        val toc = points(ncx) { if (it.v(6) >= 0) place(it.v(6), it.v(6, 1)) else it.v(1) }
         val guide = index(260).entries.firstOrNull { it.label.lowercase() == "toc" }?.let { place(it.v(6), it.v(6, 1)) } ?: -1
         return HtmlCleaner(b, n, { x, y -> String(b, x, y - x, cs) }, { tag ->
             posRe.find(tag["href"] ?: "")?.let { m -> place(m.groupValues[1].toIntOrNull(32) ?: -1, m.groupValues[2].toIntOrNull(32) ?: -1) } ?: -1
@@ -214,15 +227,15 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     }
 
     private fun assemble(raw: ByteArray, n: Int, skels: List<Indx.Entry>, frags: List<Indx.Entry>): ByteArray? {
-        if (skels.isEmpty() || frags.isEmpty()) return null
         val out = ByteArray(n); System.arraycopy(raw, 0, out, 0, n); var f = 0; var moved = 0L
         for (s in skels) {
             val start = s.v(6); var from = start + s.v(6, 1); var size = s.v(6, 1)   // [size] - сколько файла уже собрано
             for (k in 0 until s.v(1)) {
                 val e = frags.getOrNull(f++) ?: return out
-                val at = (e.label.toIntOrNull() ?: return null) - start; val len = e.v(6, 1)
+                var at = (e.label.toIntOrNull() ?: return null) - start; val len = e.v(6, 1)
                 if (at !in 0..size || len < 0 || len > n - from || start + size != from) return null
-                moved += size - at; if (moved > 1L shl 30) return null   // хвост заготовки это сотни байт
+                at = outside(out, start, at, size)
+                moved += size - at + len; if (moved > 1L shl 28) return null   // весь текст до 32 МБ, хвосты заготовок сотни байт
                 // Место вставки в середине уже собранного: хвост отодвигается, кусок встает перед ним.
                 System.arraycopy(out, start + at, out, start + at + len, size - at); System.arraycopy(raw, from, out, start + at, len)
                 size += len; from += len
@@ -231,22 +244,33 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         return out
     }
 
+    /** Место внутри тега сдвигается за его конец: у некоторых файлов kindlegen номер попадает в середину тега. */
+    private fun outside(b: ByteArray, start: Int, at: Int, size: Int): Int {
+        var i = start + at - 1; val low = maxOf(start, i - 2000)
+        while (i >= low && b[i] != '<'.code.toByte() && b[i] != '>'.code.toByte()) i--
+        if (i < low || b[i] == '>'.code.toByte()) return at
+        i = start + at; while (i < minOf(start + size, start + at + 2000)) if (b[i++] == '>'.code.toByte()) return i - start
+        return at
+    }
+
     /** kindle:embed это номер картинки, kindle:flow - svg в одном из потоков, почти всегда обертка вокруг картинки. */
     private fun embed(src: String, raw: ByteArray, flows: List<IntRange>): String? {
         embedRe.find(src)?.let { return picture(it.groupValues[1].toIntOrNull(32)) }
-        val k = flowRe.find(src)?.groupValues?.get(1)?.toIntOrNull(32) ?: return null; val f = flows.getOrNull(k) ?: return null
-        return wraps.getOrPut(k) { embedRe.find(String(raw, f.first, minOf(f.last + 1 - f.first, 1 shl 16), Charsets.ISO_8859_1))?.let { picture(it.groupValues[1].toIntOrNull(32)) } ?: "" }
+        val k = flowRe.find(src)?.groupValues?.get(1)?.toIntOrNull(32) ?: return ""; val f = flows.getOrNull(k) ?: return ""
+        return wraps.getOrPut(k) { svgLeft -= minOf(f.last + 1 - f.first, 1 shl 16); if (svgLeft < 0) "" else embedRe.find(String(raw, f.first, minOf(f.last + 1 - f.first, 1 shl 16), Charsets.ISO_8859_1))?.let { picture(it.groupValues[1].toIntOrNull(32)) } ?: "" }
     }
 
-    /** Ключ картинки номер [n] (с единицы); "" - такой записи нет, null - запись есть, но это шрифт, звук или видео. */
+    /** Ключ картинки номер [n] (с единицы); "" - записи нет или такой тип не показать: остается описание. null - это шрифт, звук или видео. */
     private fun picture(n: Int?): String? {
-        if (n == null || n < 1 || n > pdb.size - firstImage) return null
-        val i = firstImage + n - 1
-        return if (shown.getOrPut(i) { isPicture(pdb.read(i, 16)) }) "rec$i" else null
+        if (n == null) return ""
+        val i = if (n < 1 || n > pdb.size - firstImage) -1 else firstImage + n - 1
+        if (pdb.len(i) == 0) { lostPictures = true; return "" }
+        if (i !in shown) shown[i] = pdb.read(i, 16).let { if (isPicture(it)) "rec$i" else if (it.tag(0) in media) null else "" }
+        return shown[i]
     }
 
     private fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
-        ?.let(::picture)
+        ?.takeIf { pdb.len(firstImage + it - 1) > 0 }?.let(::picture)?.takeIf { it.isNotEmpty() }
 
     private fun huff(): Huff {
         val at = field(112); val n = field(116)
@@ -254,22 +278,24 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         return Huff.load(pdb, base + at, n)
     }
 
-    /** Длина записи без хвостов: в них указатели Kindle и конец буквы, которая начата в этой записи и целиком есть в следующей. */
+    /** Длина записи без хвостов (-1 - хвост длиннее записи): в них указатели Kindle и конец буквы, которая начата в этой записи и целиком есть в следующей. */
     private fun trim(d: ByteArray, flags: Int): Int {
         var n = d.size; var f = flags shr 1
         while (f != 0) {
-            if (f and 1 != 0) { var v = 0; for (i in maxOf(0, n - 4) until n) { val c = d.u8(i); if (c and 128 != 0) v = 0; v = v shl 7 or (c and 127) }; n -= v; if (n <= 0) return 0 }
+            if (f and 1 != 0) { var v = 0; for (i in maxOf(0, n - 4) until n) { val c = d.u8(i); if (c and 128 != 0) v = 0; v = v shl 7 or (c and 127) }; n -= v; if (n < 0) return -1 }
             f = f shr 1
         }
-        return if (flags and 1 != 0) maxOf(0, n - (d.u8(n - 1) and 3) - 1) else n
+        return if (flags and 1 != 0 && n > 0) maxOf(-1, n - (d.u8(n - 1) and 3) - 1) else n
     }
 
-    /** В русских prc под кодом 1252 лежит 1251: в 1251 байты от C0 это почти все буквы, в западных языках их единицы. */
+    /** В русских prc под кодом 1252 лежит 1251. Байты от C0 там идут целыми словами: три и больше подряд это 93 % русских букв и ни одной
+     *  в девяти книгах на семи западных языках. Правило соседних пар здесь не годится: в португальском "ção" пары у трети таких букв. */
     private fun charset(code: Int, t: PdbText): Charset {
-        var high = 0; var ascii = 0; var bad = 0; var i = 0
+        var high = 0; var ascii = 0; var row = 0; var rows = 0; var bad = 0; var i = 0
         while (i < t.n) {
             val c = t.b[i].toInt() and 255
-            if (c >= 0xC0) high++ else if (c.toChar().let { it in 'a'..'z' || it in 'A'..'Z' }) ascii++
+            if (c >= 0xC0) { high++; if (++row == 3) rows += 3 else if (row > 3) rows++ } else row = 0
+            if (c < 0xC0 && c.toChar().let { it in 'a'..'z' || it in 'A'..'Z' }) ascii++
             if (code == 65001 && c >= 128) {
                 val k = when { c in 0xC2..0xDF -> 1; c in 0xE0..0xEF -> 2; c in 0xF0..0xF4 -> 3; else -> 0 }
                 var j = 1; while (j <= k && i + j < t.n && t.b[i + j].toInt() and 0xC0 == 0x80) j++
@@ -277,8 +303,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
             }
             i++
         }
-        // ponytail: разметка латиницей тоже в счете, поэтому порог низкий; короткая книга с плотной разметкой может не дотянуть
-        val single = if (high * 4 > ascii) "windows-1251" else "windows-1252"
+        val single = if (rows * 10L > high * 3L || high * 4L > ascii) "windows-1251" else "windows-1252"
         return when {
             code == 65001 -> if (bad * 10 > high) Charset.forName(single) else Charsets.UTF_8
             code == 1252 || code <= 0 -> Charset.forName(single)
@@ -297,9 +322,13 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         /** Книга целиком: из комбинированного файла берется KF8, а если она не читается, то mobi6. */
         fun read(pdb: Pdb): HtmlBook {
             val old = MobiPart(pdb, 0); val at = old.kf8?.takeIf { it > 1 && old.version < 8 && pdb.read(it - 1, 8).contentEquals("BOUNDARY".toByteArray()) } ?: return old.convert()
-            val new = try { MobiPart(pdb, at, old.firstImage).convert() } catch (e: BookError) { null } catch (e: RuntimeException) { null }
-            return if (new != null && !new.damaged) new else try { old.convert() } catch (e: BookError) { new ?: throw e }
+            val part = MobiPart(pdb, at, old.firstImage); val new = try { part.convert() } catch (e: BookError) { null } catch (e: RuntimeException) { null }
+            if (new != null && !part.lostText) return new
+            val first = try { old.convert() } catch (e: BookError) { return new ?: throw e } catch (e: RuntimeException) { return new ?: throw e }
+            return if (new != null && old.lostText && new.html.length > first.html.length) new else first
         }
+
+        private val media = setOf("FONT", "AUDI", "VIDE", "RESC", "SRCS", "DATP", "FDST", "FLIS", "FCIS", "INDX", "PAGE", "CMET", "CONT", "BOUN")
 
         /** Типы, которые показывает BitmapFactory. */
         fun isPicture(b: ByteArray): Boolean {

@@ -71,6 +71,24 @@ class Fb3Test {
         assertEquals("Имя", read(zip(d)).title)
     }
 
+    /** Заголовок раздела сносок с тысячами кусков текста, все сноски со ссылками. */
+    @Test(timeout = 20_000) fun manyNotes() {
+        val n = 50_000; val h = read(zip(files("<section><p>" + (1..n).joinToString("") { "<note href=\"n$it\">$it</note>" } + "</p></section><notes><title><p>" + "a<br/>".repeat(500_000) + "</p></title>" + (1..n).joinToString("") { "<notebody id=\"n$it\"><p>т</p></notebody>" } + "</notes>"))).html
+        assertEquals(n, Regex("<aside ").findAll(h).count())
+    }
+
+    /** Угловые скобки и проценты в именах: тег не рвется, ключ обложки тот же, что у картинки в тексте. */
+    @Test fun namesWithSigns() {
+        val h = body("<section><p><a href=\"#a>b\">сюда</a></p><p id=\"a>b\">Цель.</p></section>"); assertTrue(h, "<a href=\"#a&gt;b\">сюда</a></p>\n<p id=\"a&gt;b\">Цель." in h)
+        val f = files("<section><p><img src=\"i\"/>т</p></section>", mapOf("fb3/img/%2541+.png" to MobiMake.png), rels(Triple("i", "$rel/image", "img/%2541+.png"))) + ("_rels/.rels" to rels(Triple("c", "x/thumbnail", "/fb3/img/%2541+.png"), Triple("b", "$rel/Book", "fb3/description.xml")).toByteArray())
+        Fb3(zip(f)).use { b -> val r = b.convert(); assertEquals(Regex("src=\"([^\"]+)").find(r.html)!!.groupValues[1], r.coverKey); assertArrayEquals(MobiMake.png, b.image(r.coverKey!!)) }
+    }
+
+    /** id из книги совпадает с нашим id главы. */
+    @Test fun chapterIdIsUnique() {
+        val r = read(zip(files("<section><p id=\"s1\">Цель.</p><p><a href=\"#s1\">сюда</a></p></section><section><title><p>Глава</p></title><p>т</p></section>"))); val id = Regex("href=\"#([^\"]+)").find(r.toc)!!.groupValues[1]; assertTrue(r.html, "<h2 id=\"$id\">Глава" in r.html)
+    }
+
     @Test fun picturesAndOddNames() {
         val to = "$rel/image"; val svg = "<svg><path/></svg>".toByteArray()
         val f = zip(linkedMapOf(
