@@ -854,6 +854,59 @@ class SpeechLoopDeviceTest {
         } finally { SileroModels.beforeMel = null }
     }
 
+    /** Таймер сработал на последнем предложении перед обрывом: это остановка таймером, об ошибке скажет следующий play. */
+    @Test fun timerBeforeBreakIsTimerStop() {
+        val want = shortWords.filter { it < shortText.indexOf("Над") }
+        faulty(2..9, fault = { OutOfMemoryError("test") }) { l, r, _, _ ->
+            l.stopAtSentenceEnd()
+            assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
+            Thread.sleep(300)
+            assertEquals(want, r.starts()); assertEquals(1, r.ends); assertEquals(0, r.errors); assertTrue(l.waiting)
+            l.resume()
+            assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
+            assertEquals(1, r.errors); assertFalse(l.active)
+        }
+    }
+
+    /** "До конца главы", а следующая глава обрывается на первом же предложении: глава дочитана, это остановка таймером. */
+    @Test fun chapterEndBeforeBreakIsTimerStop() {
+        val d = doc(listOf("Раз и два."), listOf("Дальше было утро."))
+        val next = d.chapters[1].start
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() > 1) throw OutOfMemoryError("test") }
+        try {
+            val r = Rec(); val l = loop(d, r)
+            l.stopAt = next
+            l.play(0)
+            assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
+            Thread.sleep(300)
+            assertEquals(1, r.ends); assertEquals(0, r.errors); assertTrue(l.waiting)
+            assertEquals("место - следующая глава", next, l.pause())
+            l.resume()
+            assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
+        } finally { SynthJob.beforePrepare = null }
+    }
+
+    /** Нехватка памяти на фразе таймера: фразы нет, процесс жив. */
+    @Test fun timerPhraseFailureIsQuiet() {
+        val called = CountDownLatch(1)
+        SynthJob.beforePrepare = { called.countDown(); throw OutOfMemoryError("test") }
+        try {
+            loop(three, Rec()).warnTimer(true)
+            assertTrue(called.await(60, TimeUnit.SECONDS)); Thread.sleep(500)
+        } finally { SynthJob.beforePrepare = null }
+    }
+
+    /** Подробный журнал включен, а книги в нем нет: ни как пришла, ни с ударениями. */
+    @Test fun verboseLogHasNoBookText() {
+        Prefs(ctx).setRule("verbose_log", true)
+        val seq = SileroTtsService.journalSeq()
+        val r = Rec(); loop(doc(listOf("Почтальон пришел.")), r).play(0); r.await()
+        val log = SileroTtsService.journalSince(seq)
+        assertTrue("журнал пуст", log.isNotEmpty())
+        assertEquals(emptyList<String>(), log.filter { "очтал" in it || "ришел" in it || "ришёл" in it })
+    }
+
     /** "До конца главы", а следующая начинается числом: ни звука ее до resume, resume начинает с числа. */
     @Test fun chapterEndBeforeNumberTitle() {
         val d = doc(listOf("Раз и два."), listOf("12", "Дальше было утро."))
