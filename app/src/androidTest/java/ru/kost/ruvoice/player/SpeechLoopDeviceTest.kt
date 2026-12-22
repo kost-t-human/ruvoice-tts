@@ -196,6 +196,31 @@ class SpeechLoopDeviceTest {
         l.stop()
     }
 
+    /** Голос реплик книги доходит до синтеза: та же реплика другой длины. */
+    @Test fun quoteVoiceOfBook() {
+        val text = "— Куда же ты теперь пойдёшь, если все дороги давно закрыты?"
+        val own = readQuote("", text)
+        assertEquals("тот же голос", own, readQuote("xenia", text))
+        assertNotEquals("реплика прежним голосом", own, readQuote("aidar", text))
+    }
+
+    /** Чтение со второго предложения реплики: дочитывает ее голос прямой речи, а слова автора - голос книги. */
+    @Test fun quoteVoiceFromMiddleOfReply() {
+        val second = "Все дороги давно закрыты, и поезда туда не ходят."
+        val reply = "— Не ходи туда. $second"; val author = "Он постоял. $second"
+        assertNotEquals("остаток реплики голосом книги", readQuote("", reply, reply.indexOf(second)), readQuote("aidar", reply, reply.indexOf(second)))
+        assertEquals("слова автора чужим голосом", readQuote("", author, author.indexOf(second)), readQuote("aidar", author, author.indexOf(second)))
+    }
+
+    /** Сколько мс звука у абзаца [text] с места [from], когда голос реплик [voice]. */
+    private fun readQuote(voice: String, text: String, from: Int = 0): Long {
+        Prefs(ctx).apply { quoteOn = true; quoteVoice = "" }; PlayerPrefs(ctx).quoteVoice = voice
+        val r = Rec(); val l = loop(doc(listOf(text)), r)
+        l.play(from); r.await(60)
+        assertTrue("начали не с того места", r.starts().first() >= from)
+        return l.stats.audioMs.also { l.stop() }
+    }
+
     @Test fun tempoChangesNextChunk() {
         val want = reference()
         val r = Rec(); val l = loop(three, r)
@@ -960,15 +985,32 @@ class SpeechLoopDeviceTest {
         assertEquals("последняя фраза прозвучала", last, r.starts().last()); assertEquals(1, r.ends)
     }
 
-    /** Голова трека встала насовсем: книга не висит, конец приходит. */
+    /** Вывод встал: голова стоит, буфер на [bufMs] заполняется и больше не берет. */
+    private class Stuck(sr: Int, bufMs: Int) : AudioTrack(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
+        AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+        sr * 2 * bufMs / 1000, MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) {
+        private var free = bufferSizeInFrames
+        override fun getPlaybackHeadPosition() = 0
+        override fun write(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, writeMode: Int) = minOf(free, sizeInShorts).also { free -= it }
+    }
+
+    /** Вывод встал на последнем хвосте: книга не висит, конец приходит. */
     @Test fun stuckTrackStillEnds() {
         val r = Rec(); val l = loop(doc(listOf("Да.")), r)
-        l.trackFactory = { sr -> object : AudioTrack(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
-            AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-            sr, MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) { override fun getPlaybackHeadPosition() = 0 } }
-        l.play(0); r.await(30)
-        assertEquals(1, r.ends)
+        l.trackFactory = { Stuck(it, 5000) }
+        l.play(0); r.await(40)
+        assertEquals(1, r.ends); assertEquals(0, r.errors)
+    }
+
+    /** Вывод встал посреди книги: ошибка, а не вечное ожидание с занятыми моделями и WakeLock. */
+    @Test fun stuckTrackMidBookFails() {
+        val r = Rec(); val l = loop(three, r)
+        l.trackFactory = { Stuck(it, 500) }
+        l.play(0)
+        assertTrue("ошибка не пришла", r.error.await(40, TimeUnit.SECONDS))
+        waitFor("модели отпущены", 5000) { !l.holdsModels }
+        assertEquals(0, r.ends)
     }
 
     /** На темпе 3.0 звучит каждая короткая фраза, отдельным абзацем и подряд. */

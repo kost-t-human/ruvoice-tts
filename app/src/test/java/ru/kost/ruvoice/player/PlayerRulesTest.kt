@@ -185,6 +185,16 @@ class PlayerRulesTest {
         assertEquals(610L * 60 / 121, s.perMin.toLong())
     }
 
+    /** Срок отодвигается, пока голова движется: медленный или поздно проснувшийся вывод не встал. */
+    @Test fun stallOnlyWhenHeadStands() {
+        val s = Stall(10_000)
+        assertFalse("проснулся не сразу", (0..9L).any { s.stuck(0, 5_000 + it * 1000) })
+        assertFalse("движется", (1..60L).any { s.stuck(it * 100, 14_000 + it * 1000) })
+        assertFalse(s.stuck(6000, 84_000))
+        assertTrue("стоит", s.stuck(6000, 84_001))
+        assertFalse("пошел снова", s.stuck(6001, 90_000))
+    }
+
     @Test fun pauseByParagraphKind() {
         assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
         assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))

@@ -422,10 +422,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             try {
                 while (alive && i < paras.size) {
                     val p = paras[i]
-                    val tts = TtsTexts.build(p, off, doc, prefs.footnotes, edits(), noteStart, noteEnd, image, afterNote && p.start + off == from)
+                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, prefs.footnotes, edits(), noteStart, noteEnd, image, afterNote)
+                    val tts = build(off, afterNote && p.start + off == from)
                     if (tts.text.isNotBlank()) {
+                        // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
+                        val before = if (off == 0) null else build(0, false).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
-                        val e = speak(tts.text, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
+                        val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
                         if (sink.spoke) row = 0
@@ -457,15 +460,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
         }
 
-        /** Задача синтеза одного текста; не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
-        private fun speak(text: String, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
+        /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
+        private fun speak(text: String, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
             val j = SynthJob(app, null, pool, clock).also { job = it }
             if (!alive) return null
             keepAwake(this)
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, quoteVoice = prefs.quoteVoice.ifEmpty { null }, before = before), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                 if (!sink.failed) return null
                 when (sink.errorCode) {
@@ -605,9 +608,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return true
         }
 
-        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. */
+        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
         private fun frames(t: AudioTrack, pcm: ShortArray): Boolean {
             var off = 0
+            val stall = Stall(STALL_MS)
             while (off < pcm.size) {
                 synchronized(lock) {
                     if (!alive || interrupted()) return false
@@ -617,6 +621,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 if (n < 0) throw IllegalStateException("AudioTrack.write $n")
                 off += n; frames += n
                 tick(t)
+                if (stall.stuck(head(t), SystemClock.elapsedRealtime()) && n == 0) throw IllegalStateException("вывод встал")
                 if (n == 0) nap(t)
             }
             return true
@@ -689,16 +694,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
         }
 
-        /** Доиграть записанное; true: прервано паузой. Голова встала совсем - не дольше оставшегося звука, буфера и секунды. */
+        /** Доиграть записанное; true: прервано паузой. Вывод встал совсем ([Stall]) - дальше не ждет. */
         private fun drain(t: AudioTrack): Boolean {
             // после play, flush или простоя без данных трек молчит, пока не наберет полный буфер: короткий хвост ("Да." после
             // паузы или недобора) не зазвучал бы никогда, добить тишиной
             val buf = t.bufferSizeInFrames
             if (started && head(t) < frames && frames < fillFrom + buf) frames(t, ShortArray((fillFrom + buf - frames).toInt()))
-            val until = SystemClock.elapsedRealtime() + (frames - head(t) + buf) * 1000 / sr + 1000
+            val stall = Stall(STALL_MS)
             while (alive && started && head(t) < frames) {
                 if (interrupted()) return true
-                if (SystemClock.elapsedRealtime() > until) { Log.w(SileroModels.TAG, "плеер: вывод встал, конец без доигрывания"); break }
+                if (stall.stuck(head(t), SystemClock.elapsedRealtime())) { Log.w(SileroModels.TAG, "плеер: вывод встал, конец без доигрывания"); break }
                 tick(t); nap(t)
             }
             tick(t)
@@ -768,6 +773,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private const val HISTORY_MAX = 64
         private const val FAILS_MAX = 3
         private const val FADE_MS = 10L
+        /** Голова трека стоит столько - вывод не проснется. С запасом: Bluetooth просыпается секунды. */
+        private const val STALL_MS = 10_000L
 
         /** Строка журнала: в сообщении исключения бывает текст книги, его не пишем. */
         private fun failure(stage: String, e: Throwable) = SynthJob.playerFailure(stage, e, "", emptyList(), null)
