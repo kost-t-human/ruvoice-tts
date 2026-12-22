@@ -58,6 +58,11 @@ class PlacesFolderTest : BookScreen() {
         store.update("content://x/a") { it.copy(position = 400) }; PlacesFolder.push(ctx); waitFor("и целиком", 5000) { written()?.get("a") == 400 && docs.files("Sync").size == 3 }
         assertEquals("файл один и тот же", name, ours())
 
+        docs.slow(1000)   // место сменилось, пока пишется прежнее
+        store.update("content://x/a") { it.copy(position = 410) }; PlacesFolder.push(ctx); waitFor("пишется", 5000) { docs.files("Sync").any { it.endsWith(".tmp") } }
+        store.update("content://x/a") { it.copy(position = 420) }; PlacesFolder.push(ctx); waitFor("последнее не потерялось", 8000) { written()?.get("a") == 420 }
+        docs.slow(0); waitFor("дописано", 5000) { docs.files("Sync").size == 3 }
+
         theirs(entry("b", 3000, 900)); assertTrue(pull()); assertEquals(900, store.all().single { it.content == "b" }.position); assertFalse("второй раз нового нет", pull())
         docs.card(there = false); pull(); assertEquals(R.string.places_folder_lost, PlacesFolder.trouble)
         docs.card(there = true); pull(); assertNull(PlacesFolder.trouble)

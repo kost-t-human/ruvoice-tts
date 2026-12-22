@@ -365,7 +365,7 @@ class PlayerSettingsTest : BookScreen() {
                     sc.onActivity { it.requestedOrientation = if (land) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                     waitFor("поворот") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == turn }?.also { a = it } != null }
                     assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
-                    main { a.findViewById<View>(R.id.more_settings).let { (it.parent as ViewGroup).childCount.let { n -> assertTrue("строк на первом экране $n", n <= 12) } } }
+                    main { a.findViewById<View>(R.id.more_settings).let { (it.parent as ViewGroup).run { (0 until childCount).count { i -> getChildAt(i).visibility == View.VISIBLE } }.let { n -> assertTrue("строк на первом экране $n", n <= 12) } } }
                     // касание прокручивает к кнопке и запускает проверки доступности всего окна
                     onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
                     ins.waitForIdleSync()

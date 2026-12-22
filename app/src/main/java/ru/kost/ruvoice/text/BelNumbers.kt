@@ -550,7 +550,7 @@ object BelNumbers {
     fun arith(text: String): String {
         var s = DIMENSION_RE.replace(text, " на ")
         s = TIMES_SIZE_RE.replace(s, " на ")
-        s = COMPARE_RE.replace(s) { m -> " " + COMPARE_WORDS.getValue(m.groupValues[1].ifEmpty { m.groupValues[2] }) + " " }
+        s = Normalizer.compareSigns(s, COMPARE_WORDS)
         s = SQRT_RE.replace(s) { m ->
             val n = m.groupValues[2].toLongOrNull() ?: return@replace m.value
             "корань з " + (if (m.groupValues[1].isNotEmpty()) "мінус " else "") + cardinal(n, Case.GEN)
@@ -590,8 +590,6 @@ object BelNumbers {
     /** «5х10», «3x4x5» — размер; не «0x1F» и не латиница за числом («5800X3D»). */
     private val DIMENSION_RE = Regex("""(?<=\d)(?<!(?<![\d.,])0)\s*[xXхХ]\s*(?=\d++(?:[.,]\d++)?+(?![A-Za-z](?!\d)))""")
     private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
-    /** «<» и «>» — только в пробелах: «<3» — сердце, «->» — стрелка. */
-    private val COMPARE_RE = Regex("""\s*([≥≤≠])\s*(?=[-−]?\d)|(?<=[\p{L}\d)])\s+([<>])\s+(?=[-−]?\d)""")
     private val COMPARE_WORDS = mapOf("≥" to "больш або роўна", "≤" to "менш або роўна", "≠" to "не роўна", "<" to "менш за",
         ">" to "больш за")
     private val SQRT_RE = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")

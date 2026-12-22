@@ -576,14 +576,19 @@ object BookParser {
 
     // ---------- fb2 ----------
 
-    /** Теги и текст между ними. Regex "<[^>]+>|[^<]+" на Android (ICU) разбирает 500 КБ за 14 с, цикл по indexOf - мгновенно. */
+    /** Теги и текст между ними. Regex "<[^>]+>|[^<]+" на Android (ICU) разбирает 500 КБ за 14 с, цикл по indexOf - мгновенно.
+     *  Вычеркнутого правкой (`<del>` с парой) среди токенов нет вместе с картинками и ссылками. `<s>` и `<strike>` остаются: зачеркнутое на виду - прием. */
     internal fun tokenize(s: String, from: Int = 0): Tokens {
-        val out = Tokens(); var i = from
+        val out = Tokens(); val dels = ArrayList<Int>(); var i = from
         while (i < s.length) {
             if (out.size and 1023 == 0) checkStop()
             if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) s.length else e + 3; continue }
             val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0) s.length else it + 1 } else s.indexOf('<', i).let { if (it < 0) s.length else it }
-            out += s.substring(i, j); i = j
+            val t = s.substring(i, j); i = j
+            val del = (t.startsWith("<del", true) || t.startsWith("</del", true)) && nameOf(t) == "del"
+            if (del && t[1] == '/') { if (dels.isNotEmpty()) out.subList(dels.removeAt(dels.size - 1), out.size).clear(); continue }
+            if (del && !t.endsWith("/>")) dels += out.size
+            out += t
         }
         return out
     }

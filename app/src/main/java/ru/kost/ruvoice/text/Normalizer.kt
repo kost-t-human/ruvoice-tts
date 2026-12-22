@@ -140,6 +140,17 @@ object Normalizer {
     private val multiExclQuestRe = Regex("[!?]{2,}")
     private val ellipsisRe = Regex("""\.(?: ?\.){2,}""")
     private val spacedDashRe = Regex("""(?<=^|[ ])[-−](?=[ ])""")
+    // «Вычислите 5 − 2», «1 200 − 350», «10 − 3 − 5», «3 + 2 − 7» — вычитание: минус U+2212 остаётся знаком, а не тире. Тем же знаком
+    // пишут и диапазоны, поэтому числа по убыванию (или рядом знак действия), а «1713 − 1714», «1914 − 18», «22:00 − 06:00»,
+    // «28.09 − 03.10», «500 − 300 гг. до н. э.», «90 − 80-х», номер телефона — тире, как было. То же у украинского (UkNumbers.arith).
+    private const val SUB_NUM = """(?:\d{1,3}(?: \d{3})+|\d+)(?:,\d+|\.\d)?"""
+    private val subtractionRe = Regex("""(?:(?<=[\d)] ?)[+×*÷=] ?|(?<![\d.,:/−–—-])(?<!\) ?))$SUB_NUM(?: − $SUB_NUM)+(?![\d:/]|[.,]\d|-?\p{L}| ?(?:гг|вв|год|лет|час|до н))(?: ?[+×*÷])?""")
+    private fun isSubtraction(e: String): Boolean {
+        if (e.any { it in "+×*÷=" }) return true
+        val parts = e.split(" − "); val n = parts.map { it.replace(" ", "").replace(',', '.').toDoubleOrNull() ?: return false }
+        val shortYear = n.size == 2 && parts[0].length == 4 && parts[1].length == 2 && n[1] > n[0] % 100
+        return !shortYear && n[0] >= n.drop(1).sum() && e.replace('−', '–').let { phones(it) == it }
+    }
     private val spacedHyphenRe = Regex("""(?<=^|[ ])-(?=[ ])""")
     private val multiDashRe = Regex("[–—]{2,}")
     // Интерфейсные знаки, которые TalkBack шлёт из подписей: «замок · Системный» — пауза как
@@ -207,7 +218,8 @@ object Normalizer {
                 before.trimEnd().lastOrNull()?.let { it in ".!?…,;:" } == true
             if (edge) " " else " – "
         }
-        s = (if (mathMinus) spacedHyphenRe else spacedDashRe).replace(s, "–")
+        val minuses = if (mathMinus || '−' !in s) emptyList() else subtractionRe.findAll(s).filter { isSubtraction(it.value) }.map { it.range }.toList()
+        s = (if (mathMinus) spacedHyphenRe else spacedDashRe).replace(s) { m -> if (minuses.any { m.range.first in it }) m.value else "–" }
         s = multiDashRe.replace(s, "–")
         // с symbol_names знаки называются по имени в symbols(), паузой их не подменяем
         if (!rules.on("symbol_names")) s = symbolPauses(s)
@@ -1107,7 +1119,7 @@ object Normalizer {
     private const val SCALE_AHEAD = """(?:(?:тыс|млн|млрд|трлн|тысячи|тысяч|миллиона|миллионов|миллиарда|миллиардов|""" +
         """триллиона|триллионов)(?![\p{L}]))"""
     private val scaleAheadRe = Regex("""^\s*$SCALE_AHEAD""", RegexOption.IGNORE_CASE)
-    private val percentAheadRe = Regex("""^\s*%""")
+    private val percentAheadRe = Regex("""^\s*(?:%|промилле)""")
     // «в 7.12» перед временем: dates() его не берёт, читает timeDots()
     private val timeBehindRe = Regex("""(?<![\p{L}])(?:в|во)\s$""", RegexOption.IGNORE_CASE)
     // Дата с годом без предлога («15 марта 2021 года») — родительный: так читается обстоятельство времени.
@@ -1310,8 +1322,11 @@ object Normalizer {
     }
     // «12,5 × 8 м», «2560 × 1440 пикселей» — размер, «на»; «2×3» и «4×200 метров» — умножение, как было
     private val timesSizeRe by lazy { Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*(?:(?:$unitAltPattern)(?![\p{L}\d/])|пиксел|точ[екк]|px))""") }
-    // «x ≥ 5», «x < 10» — сравнение словами; «<» и «>» только в пробелах («<3» — сердце, «->» — стрелка)
-    private val compareRe = Regex("""\s*([≥≤≠])\s*(?=[-−]?\d)|(?<=[\p{L}\d)])\s+([<>])\s+(?=[-−]?\d)""")
+    // «x ≥ 5», «А ≠ Б», «p ≥ pc», «x < 10», «7<5» — сравнение словами; «<» и «>» без пробелов только между цифрами («<3» — сердце,
+    // «->» — стрелка) и не парой: «<18>70-х годов» — вставка издателя
+    private val compareRe = Regex("""\s*≠\s*(?=[-−]?[\p{L}\d])|\s*[≥≤]\s*(?=[-−]?\d)|\s+[≥≤]\s+(?=\p{L})|(?<=[\p{L}\d)])\s+[<>]\s+(?=[-−]?\d)|(?<=\d)(?:<(?![^<>]{1,30}>)|(?<!<[^<>]{1,30})>)(?=\d)""")
+    /** Знаки сравнения словами [words]; у белорусского и украинского слоёв слова свои. */
+    internal fun compareSigns(s: String, words: Map<String, String>) = compareRe.replace(s) { " " + words.getValue(it.value.trim()) + " " }
     private val compareWords = mapOf("≥" to "больше или равно", "≤" to "меньше или равно", "≠" to "не равно", "<" to "меньше", ">" to "больше")
     // «√–1», «√2» — «корень из минус одного», «корень из двух»
     private val sqrtRe = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")
@@ -1323,7 +1338,7 @@ object Normalizer {
     private val ratioRe = Regex("""(?<=(?:пропорци|масштаб|соотношени|отношени)\p{L}{0,3}\s)(\d+)\s?:\s?(\d{1,3}(?: \d{3})*|\d+)(?![\d:])""", RegexOption.IGNORE_CASE)
     private fun arithmetic(text: String): String {
         var s = timesSizeRe.replace(text, " на ")
-        s = compareRe.replace(s) { m -> " " + compareWords.getValue(m.groupValues[1].ifEmpty { m.groupValues[2] }) + " " }
+        s = compareSigns(s, compareWords)
         s = sqrtRe.replace(s) { m ->
             val n = m.groupValues[2].toLongOrNull() ?: return@replace m.value
             "корень из " + (if (m.groupValues[1].isNotEmpty()) "минус " else "") + Declension.cardinal(n, Case.GEN)
@@ -3379,6 +3394,8 @@ object Normalizer {
         return sb.toString()
     }
     private val minusBetweenRe = Regex("""(?<=\d)\s*−\s*(?=\d)""")
+    // «5‰», «0,5 ‰» — словом до падежей и рода: «до пяти промилле», «одно промилле»
+    private val permilleRe = Regex("""(?<=\d) ?‰""")
     private val tildeRe = Regex("""(?<![\p{L}\d])~\s*(?=\d)""")
     // «20k», «20к», «4.5к», «10К» — тысячи. Латинская заглавная «K» — нет: «4K» — разрешение.
     private val kThousandRe = Regex("""(?<=\d)[kкК](?![\p{L}\d])""")
@@ -3650,7 +3667,7 @@ object Normalizer {
         // склеятся) — сразу после нормализуем всё оставшееся в обычный пробел: JVM \s без
         // UNICODE_CHARACTER_CLASS не матчит NBSP, а regex ниже (degreeRe, cityAbbrevRe и т.д.)
         // на него полагаются (review round 1 п.2, общий фикс вместо точечного на каждый regex).
-        s = wsClass.replace(s, " ")
+        s = permilleRe.replace(wsClass.replace(s, " "), " промилле")
         s = step("thousands", ::glueThousandsSpace)(s)
         s = step("thousands") { t -> dotThousandsRe.replace(t) { m -> m.value.replace(".", "") } }(s)
         s = step("footnotes", ::removeFootnotes)(s)
