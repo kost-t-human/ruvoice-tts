@@ -199,6 +199,26 @@ class ReaderActivity : AppCompatActivity() {
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
             PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
             CONTINUE -> goOn()
+            PICKED -> picked?.let { picked = null; takeAll(it) }
+            Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>())   // прислать могут что угодно
+        }
+    }
+
+    /** Несколько файлов сразу: читаются подряд, открывается первый. */
+    private fun takeAll(uris: List<Uri>) {
+        val files = uris.distinct().filter { it.scheme != "file" || !foreign(it) && !OwnText.mine(it.toString()) }
+        if (files.isEmpty()) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
+        val k = kept; val turn = ++k.turn; val app = applicationContext
+        again = false
+        if (files.size == 1) { open(files[0]); return }
+        k.adding = turn
+        PlayerService.addAll(this, files) { r ->
+            if (k.adding == turn) k.adding = 0
+            r.onSuccess { a ->
+                val left = listOfNotNull(if (a.over > 0) getString(R.string.books_over, files.size - a.over, a.over) else null, if (a.failed > 0) getString(R.string.books_unread, a.failed) else null)
+                if (left.isNotEmpty()) Toast.makeText(app, left.joinToString("\n"), Toast.LENGTH_LONG).show()
+            }
+            if (k.turn == turn) k.added(r.map { it.first to null }, false)   // как у текста: более новую просьбу не перебивать
         }
     }
 
@@ -259,8 +279,9 @@ class ReaderActivity : AppCompatActivity() {
         trouble.check()
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
-        // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз)
-        if (now.uri == null && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
+        // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз). Книги нет, а
+        // плеер играет или встал на следующем файле пачки: прежнюю не возвращать
+        if (now.uri == null && !now.playing && !PlayerService.stuck && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
             else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding != 0) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
@@ -587,7 +608,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Почему книга не открылась. Причина приходит контроллеру по классу исключения. */
-    private fun why(e: PlaybackException) = when (e.cause) {
+    private fun why(e: PlaybackException) = if (PlayerService.stuck) e.message.orEmpty() else when (e.cause) {
         is FileNotFoundException -> getString(R.string.reader_lost)
         is SecurityException -> getString(R.string.reader_denied)
         // слова плеера - на языке системы, у экрана он может быть свой
@@ -1004,8 +1025,12 @@ class ReaderActivity : AppCompatActivity() {
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
         private const val PASTE = "ru.kost.ruvoice.PASTE"
-        /** Не в Intent: длинный текст через binder не пролезет. */
+        private const val PICKED = "ru.kost.ruvoice.PICKED"
+        /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */
         private var pasted: String? = null
+        private var picked: List<Uri>? = null
+        /** Открыть выбранные файлы: несколько читаются подряд. */
+        fun open(ctx: Context, uris: List<Uri>) { picked = uris; ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(PICKED)) }
         /** Читать вставленный текст. */
         fun paste(ctx: Context, text: String) { pasted = text; ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(PASTE)) }
     }

@@ -676,14 +676,16 @@
     <string name="reader_hl_green">绿色</string>
     <string name="reader_hl_blue">蓝色</string>
     <string name="reader_hl_red">红色</string>
-    <string name="reader_hyph_none">不断词</string>
-    <string name="reader_hyph_normal">断词</string>
-    <string name="reader_hyph_full">更多断词</string>
+    <string name="reader_hyph_none">关闭</string>
+    <string name="reader_hyph_normal">标准</string>
+    <string name="reader_hyph_full">更多</string>
     <!-- Плеер книг: список книг (reader/BooksActivity) -->
     <string name="books_app">RuVoice 图书</string>
     <string name="books_title">图书</string>
     <string name="books_empty">图书将显示在这里。打开图书后，按屏幕底部的大按钮“播放”</string>
     <string name="books_open">打开图书</string>
+    <string name="books_over">一次最多添加 %1$d 个文件。未添加：%2$d</string>
+    <string name="books_unread">无法读取的文件：%1$d</string>
     <string name="books_continue">继续听书</string>
     <string name="books_open_this">打开图书</string>
     <string name="books_no_picker">手机上没有选择文件的应用</string>
@@ -704,8 +706,9 @@
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
     <string name="books_save">将阅读位置和书签保存到文件</string>
-    <string name="books_save_ask">文件中会包含您的图书名称和书签，但不包含图书本身。</string>
+    <string name="books_save_ask">文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身。</string>
     <string name="books_saved">阅读位置和书签已保存</string>
+    <string name="books_save_big">阅读位置和书签过多，文件未保存</string>
     <string name="books_load">加载阅读位置和书签</string>
     <string name="books_load_ask">文件中的图书：%1$d 本。它们将添加到列表中；列表中已有的图书会保留两部手机上的书签，以及最近一次阅读的位置。</string>
     <string name="books_load_prefs">同时使用文件中的播放器设置</string>
@@ -848,6 +851,10 @@
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>
     <string name="ps_voice_tip">图书语音最好与屏幕阅读器的语音不同，但来自同一语音包：这样不会混淆，手机也不必在内存中保留两个模型。</string>
+    <string name="ps_quote_main">与通用设置相同：%s</string>
+    <string name="ps_quote_other">对话语音来自其他语音包，对话由主语音朗读</string>
+    <string name="ps_quote_missing">手机上没有语音 %s，对话由主语音朗读</string>
+    <string name="ps_quote_off">未开启对话识别。此开关通用：对这里的图书和其他阅读应用都有效</string>
     <string name="ps_highlight">高亮</string>
     <string name="ps_highlight_none">无</string>
     <string name="ps_highlight_sentence">句子</string>
@@ -886,7 +893,7 @@
     <string name="ps_tune_end">完成。最强的移动 %s</string>
     <string name="ps_tune_again">再试一次</string>
     <string name="ps_asleep">定时停止后从入睡处继续</string>
-    <string name="ps_asleep_back">从该处往前</string>
+    <string name="ps_asleep_back">从该处后退</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_synth">RuVoice 设置</string>
@@ -949,6 +956,7 @@
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
+    <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>
     <string name="player_no_title">无标题</string>
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>

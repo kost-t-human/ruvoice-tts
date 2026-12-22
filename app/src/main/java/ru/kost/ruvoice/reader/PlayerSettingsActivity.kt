@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextPaint
+import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -69,6 +71,21 @@ import kotlin.math.roundToInt
 
 /** Ближайшее к [v] значение, на которое ползунок может встать: с чужим он падает при разметке. */
 internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from + ((v - from) / step).roundToInt() * step).coerceIn(from, to)
+
+/** Название и значение над ползунком: рядом, а если вместе не помещаются, значение под названием. */
+class TitleValue(ctx: Context, attrs: AttributeSet?) : LinearLayout(ctx, attrs) {
+    /** Ширина самого длинного значения: решать по нынешнему - строка прыгала бы под пальцем. */
+    var widest = 0f
+    override fun onMeasure(w: Int, h: Int) {
+        val title = getChildAt(0) as TextView; val lp = title.layoutParams as LayoutParams
+        val under = title.paint.measureText(title.text.toString()) + lp.marginEnd + widest > MeasureSpec.getSize(w)
+        if (under != (orientation == VERTICAL)) {
+            orientation = if (under) VERTICAL else HORIZONTAL
+            lp.width = if (under) LayoutParams.MATCH_PARENT else 0; lp.weight = if (under) 0f else 1f
+        }
+        super.onMeasure(w, h)
+    }
+}
 
 /**
  * Настройки плеера книг: "Чтение вслух" и "Вид текста" с живым образцом страницы. Кнопки "Сохранить" нет, каждая строка пишет
@@ -185,7 +202,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, click: () -> Unit) {
         val v = row(R.layout.item_picker, title, visible)
-        v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { click() }
+        v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
         syncs += { v.findViewById<TextView>(R.id.hint).text = value() }
     }
 
@@ -208,6 +225,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                        visible: () -> Boolean = { true }, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible)
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
+        v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
         s.contentDescription = getString(title)
         s.setLabelFormatter { format(it) }
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
@@ -254,6 +272,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName) { pickVoice() }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
+        quoteRow()
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, { tempo ?: p.tempo }, set = ::setTempo)
         into.addView(ChipGroup(this).apply {
             for (v in TEMPOS) addView(Chip(context).apply {
@@ -317,6 +336,56 @@ class PlayerSettingsActivity : AppCompatActivity() {
             { player.voice = all[it]; PlayerService.refresh() })
     }
 
+    /** Голос прямой речи. Правило общее с читалками (Prefs.quoteOn): выключено - строка неактивна, под ней "Включить". */
+    private fun quoteRow() {
+        val common = Prefs(this)
+        into = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(rows::addView)
+        pick(R.string.quote_voice, ::quoteName) { pickQuote() }
+        val row = into.getChildAt(0) as ViewGroup
+        syncs += {
+            val on = common.quoteOn && mainVoice() != null
+            row.isEnabled = on
+            // бледнеют название и стрелка, подпись с причиной остается четкой
+            for (v in listOf(row.findViewById<View>(R.id.title), row.getChildAt(1))) { v.isEnabled = on; v.alpha = if (on) 1f else 0.5f }
+        }
+        into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.en_proxy_enable)
+            contentDescription = "$text: ${getString(R.string.quote_voice)}"
+            setOnClickListener { change { common.quoteOn = true; PlayerService.refresh() }; focusRow(R.string.quote_voice) }
+            syncs += { visibility = if (common.quoteOn) View.GONE else View.VISIBLE }
+        })
+        into = rows
+    }
+
+    private fun exists(voice: String) = Speaker.exists(voice, SileroModels.speakers(this), packs())
+    private fun bookVoice() = player.voice.takeIf(::exists) ?: mainVoice()
+
+    /** Чьим голосом звучат реплики, а если выбранный не подходит - почему. */
+    private fun quoteName(): String {
+        val common = Prefs(this)
+        if (!common.quoteOn) return getString(R.string.ps_quote_off)
+        val book = bookVoice() ?: return getString(R.string.reader_no_voice)
+        val own = player.quoteVoice; val v = own.ifEmpty { common.quoteVoice }.ifEmpty { book }
+        return when {
+            !exists(v) -> getString(R.string.ps_quote_missing, Speaker.label(v))
+            !Speaker.sameEngine(v, book) -> getString(R.string.ps_quote_other)
+            own.isEmpty() -> getString(R.string.ps_quote_main, Speaker.label(v))
+            else -> Speaker.label(v)
+        }
+    }
+
+    private fun pickQuote() {
+        val book = bookVoice() ?: return
+        val main = Prefs(this).quoteVoice.ifEmpty { book }   // общий голос, даже если не из пака книги: тогда причину скажет строка
+        val all = listOf("") + voices().filter { Speaker.sameEngine(it, book) }
+        choose(R.string.quote_voice, all.map { if (it.isEmpty()) getString(R.string.ps_quote_main, Speaker.label(main)) else Speaker.label(it) }, all.indexOf(player.quoteVoice),
+            { player.quoteVoice = all[it]; PlayerService.refresh() })
+    }
+
+    /** Кнопка исчезла из-под фокуса чтеца - поставить его на строку [title]. */
+    private fun focusRow(title: Int) =
+        rows.findViewWithTag<View>(title).run { postDelayed({ performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500) }
+
     /** Датчик для окна: [hit] - движение сильнее [threshold], [size] - сила каждого. Режим тот же, что при чтении: от него зависит
      * частота датчика, а от нее и числа. */
     private fun listen(threshold: Float, hit: () -> Unit, size: ((Float) -> Unit)? = null) {
@@ -336,8 +405,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(POWERS.map { getString(it.first) }.toTypedArray(), POWERS.indexOfFirst { it.second == player.motionThreshold }) { _, i ->
                 change { player.motionThreshold = POWERS[i].second }; attempt()
             }
-            .setView(say).setPositiveButton(R.string.ps_done, null)
-            .setOnDismissListener { probe?.stop(); probe = null }.show()
+            .setPositiveButton(R.string.ps_done, null)
+            .setOnDismissListener { probe?.stop(); probe = null }.create()
+            // строкой списка, а не отдельным видом под ним: крупный шрифт прокручивается, кнопка остается на месте
+            .also { it.listView.addFooterView(say, null, false); it.show() }
         attempt()
     }
 
@@ -353,10 +424,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun run() {
             max = 0f
             ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE)
-            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_text) + "\n\n" + getString(R.string.ps_tune_now, number(m), number(max)) }
+            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_now, number(m), number(max)) + "\n\n" + getString(R.string.ps_tune_text) }
             main.removeCallbacks(end); main.postDelayed(end, MEASURE_MS)
         }
-        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(say)
+        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(ScrollView(this).apply { addView(say) })
             // лежащий телефон тоже чуть шумит: порог на уровне шума заводил бы таймер сам
             .setPositiveButton(R.string.save) { _, _ -> if (max > 0) change { player.motionThreshold = max.coerceAtLeast(MIN_POWER) } }
             .setNeutralButton(R.string.ps_tune_again, null).setNegativeButton(R.string.cancel, null)
@@ -404,7 +475,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val fonts by lazy { File(filesDir, "fonts") }
+    private val fonts by lazy { Fonts.dir(this) }
 
     private fun pickFont() {
         val all = BUILT_IN.entries.map { it.key to getString(it.value) } + Fonts.list(fonts).map { it.path to Fonts.name(it.path) }
@@ -433,9 +504,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val path = look.typeface
         dialog = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.ps_font_delete_ask, Fonts.name(path)))
             .setPositiveButton(R.string.delete) { _, _ ->
-                change { look.typeface = "serif" }; File(path).delete()
-                // кнопка удаления исчезла из-под фокуса чтеца
-                rows.findViewWithTag<View>(R.string.ps_font).run { postDelayed({ performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500) }
+                change { look.typeface = "serif" }; if (Fonts.own(fonts, path)) File(path).delete()
+                focusRow(R.string.ps_font)
             }
             .setNegativeButton(R.string.cancel, null).show()
     }

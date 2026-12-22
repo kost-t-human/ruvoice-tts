@@ -58,6 +58,101 @@ class BooksFileTest {
         assertEquals(3, mine.bookmarks.size)
     }
 
+    /** Открыл в понедельник, слушал до среды; на другом телефоне открыл во вторник. Место среды, с какой стороны ни влей. */
+    @Test fun placeByLastReading() {
+        val wed = book("a", 1000, 900).copy(pausedAt = 3000); val tue = book("a", 2000, 200).copy(pausedAt = 2100)
+        val s = store(); s.put(wed); s.merge(books(tue))
+        assertEquals(900, s.all().single().position)
+        val t = store(); t.put(tue); t.merge(books(wed))
+        val e = t.all().single()
+        assertEquals(900, e.position); assertEquals(3000, e.pausedAt); assertEquals("в списке книг не проваливается", 2000, e.openedAt)
+        assertEquals(200, e.places.last().offset)
+        assertEquals(0, t.merge(books(wed)))
+        // файл на новом телефоне выбрали раньше, чем загрузили места: здесь ее еще не начинали
+        val n = store(); n.put(book("a", 9000, 0).copy(pausedAt = 0, view = -1, places = emptyList())); n.merge(books(wed))
+        assertEquals(900, n.all().single().position)
+    }
+
+    /** Пачка - выбор файлов на своем телефоне: в файл не идет, из чужого не берется, здешнюю не портит. */
+    @Test fun queueStaysHere() {
+        val there = book("a", 2000, 700).copy(queue = "9", order = 5)
+        assertEquals("" to 0, books(there).single().let { it.queue to it.order })
+        val alien = JSONObject(file(there)).apply { getJSONArray("books").getJSONObject(0).put("queue", "9").put("order", 5) }
+        assertEquals("" to 0, BooksFile.parse(alien.toString()).books.single().let { it.queue to it.order })
+        val s = store(); s.put(book("a", 1000).copy(queue = "1", order = 2)); s.merge(books(there))
+        assertEquals(Triple(700, "1", 2), s.all().single().let { Triple(it.position, it.queue, it.order) })
+    }
+
+    @Test fun oneRecordPerBook() {
+        val got = books(book("a", 1000, 10), book("b", 1), book("a", 1000, 900).copy(pausedAt = 5000), book("a", 2000, 20))
+        assertEquals(listOf("a" to 900, "b" to 100), got.map { it.content to it.position })
+    }
+
+    /** Файл читали позже, но слушали и здесь: здешнее место остается в недавних, их списки складываются. */
+    @Test fun hereGoesToPlaces() {
+        val s = store()
+        s.put(book("a", 1000, 100).copy(places = (1..9).map { Place(it * 10, it * 100L, "мое $it") }))
+        val there = books(book("a", 2000, 700).copy(places = listOf(Place(10, 850, "их"), Place(20, 1, "их"), Place(300, 550, "их"))))
+        assertEquals(1, s.merge(there))
+        val e = s.all().single()
+        assertEquals(700, e.position)
+        assertEquals("по времени, не больше десяти, на одном месте позднее", listOf(30, 40, 50, 300, 60, 70, 80, 10, 90, 100), e.places.map { it.offset })
+        assertEquals("их", e.places.single { it.offset == 10 }.words)
+        assertEquals("повторная загрузка", 0, s.merge(there))
+
+        val t = store(); t.put(book("a", 1000, 100))
+        val late = books(book("a", 2000, 700).copy(places = (1..10).map { Place(it * 1000, 1500L + it, "их") }))
+        t.merge(late)
+        assertEquals("десять более поздних чужих здешнее место не вытеснили", (2..10).map { it * 1000 } + 100, t.all().single().places.map { it.offset })
+        assertEquals(0, t.merge(late))
+
+        // здесь читали позже: в недавние уходит чужое место, и тоже остается при полном списке
+        val u = store(); u.put(book("a", 3000, 100).copy(places = (1..10).map { Place(it * 10, 2500L + it, "мое") })); val early = books(book("a", 2000, 700))
+        assertEquals("место не сменилось, читать можно дальше", emptySet<String>(), u.touched(early))
+        assertEquals(1, u.merge(early))
+        assertEquals(100, u.all().single().position); assertEquals((2..10).map { it * 10 } + 700, u.all().single().places.map { it.offset })
+        assertEquals(0, u.merge(early))
+        assertEquals(setOf("content://old/a"), u.touched(books(book("a", 5000, 800))))
+    }
+
+    /** Больше предела чтения файл не пишется: загрузить его было бы нельзя. */
+    @Test fun tooBigNotWritten() {
+        val ok = " ".repeat(4 shl 20)
+        assertEquals(4 shl 20, BooksFile.bytes(ok).size)
+        try { BooksFile.bytes("$ok "); fail() } catch (e: UserError) { assertEquals(R.string.books_save_big, e.res) }
+        try { BooksFile.read("$ok ".byteInputStream()); fail() } catch (e: UserError) { assertEquals(R.string.books_load_bad, e.res) }
+    }
+
+    /** Чужой файл из тысяч записей с местами до начала книги и временем из будущего: разбирается и вливается быстро. */
+    @Test fun hugeAndNegative() {
+        val now = System.currentTimeMillis(); val bad = Place(-5, 1, "до начала")
+        val e = book("x", now + 1_000_000, -7).copy(title = "Т".repeat(5000), marks = listOf(AwakeMark(-1, 1)), slept = -9..-3, sessionStart = bad, view = -50,
+            edits = listOf(ParaEdit(-1, 0, 1, "а"), ParaEdit(1, -2, 1, "а"), ParaEdit(1, 5, 2, "а"), ParaEdit(1, 0, 2, "а".repeat(5000)), ParaEdit(1, 0, 2, "да")),
+            places = List(50) { Place(it, it.toLong(), "м") } + bad, bookmarks = List(3000) { Place(it, it.toLong(), "м") } + bad)
+        val got = books(e).single()
+        assertEquals(0, got.position); assertTrue(got.openedAt in now..System.currentTimeMillis()); assertTrue(got.pausedAt <= System.currentTimeMillis())
+        assertTrue(got.marks.isEmpty()); assertNull(got.slept); assertNull(got.sessionStart); assertEquals(-1, got.view)
+        assertEquals(listOf("да"), got.edits.map { it.replacement }); assertEquals(500, got.title.length)
+        assertEquals((40..49).toList(), got.places.map { it.offset }); assertEquals(1000, got.bookmarks.size); assertTrue(got.bookmarks.all { it.offset >= 0 })
+
+        val many = BooksFile.parse(file(*Array(6000) { book("k$it", 1000L + it) })).books
+        assertEquals(5000, many.size)
+        val t = System.nanoTime()
+        assertEquals(5000, PlayerRules.merge(many.reversed(), many).size)
+        assertTrue("слияние по таблице", System.nanoTime() - t < 1_000_000_000)
+    }
+
+    /** Список книг не записался: ошибка наружу, прежний список цел. Настройки плеер меняет только после записи. */
+    @Test fun writeFails() {
+        val dir = tmp.newFolder(); val s = BookStore(File(dir, "books.json")); s.put(book("a", 1000)); val before = s.all()
+        assertTrue(dir.setWritable(false))
+        try { s.merge(books(book("b", 2000))); fail() } catch (e: java.io.IOException) { } finally { dir.setWritable(true) }
+        assertEquals(before, s.all())
+    }
+
+    /** В uri папки и имена файлов человека: в файл они не идут. */
+    @Test fun noPathsInFile() = assertFalse("Моя папка" in file(book("a", 1, uri = "content://docs/Моя папка/57")))
+
     /** Запись без темпа и длины (старая версия на том телефоне) не стирает здешние. */
     @Test fun oldVersionKeepsLocalTempo() {
         val s = store(); s.put(book("a", 1000))

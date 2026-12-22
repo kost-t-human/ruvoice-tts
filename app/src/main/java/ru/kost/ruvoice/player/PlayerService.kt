@@ -67,6 +67,7 @@ import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -131,6 +132,8 @@ class PlayerService : MediaLibraryService() {
     private var reopening: Request? = null
     /** Просили играть, пока книга открывается. */
     private var playWhenLoaded = false
+    /** Название файла пачки, который открывается сам или не открылся. */
+    private var queued: String? = null
     /** Темп, который выбрали, пока книга открывается: он ей и достанется, а не тот, что в ее записи. */
     private var askedTempo: Float? = null
     internal var metadata: MediaMetadata = MediaMetadata.EMPTY; private set
@@ -274,8 +277,9 @@ class PlayerService : MediaLibraryService() {
 
     // --- открытие книги ---
 
-    /** [same]: содержимое файла уже сверено с открытой книгой. [pick]: какую книгу открыть из архива [uri]. */
-    private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false, val pick: String? = null)
+    /** [same]: содержимое файла уже сверено с открытой книгой. [pick]: какую книгу открыть из архива [uri]. [queued]: название
+     * следующего файла пачки, который открывается сам. */
+    private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false, val pick: String? = null, val queued: String? = null)
 
     private fun openBook(r: Request) {
         val open = book
@@ -291,8 +295,8 @@ class PlayerService : MediaLibraryService() {
             stopped = false; changed(); return
         }
         closeBook()
-        bookUri = r.uri; playWhenLoaded = r.play
-        metadata = MediaMetadata.Builder().setTitle(getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
+        bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
+        metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
         loading = io.submit {
@@ -355,7 +359,13 @@ class PlayerService : MediaLibraryService() {
             chosen = true; stoppedByTimer = false
         }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
-        if (playWhenLoaded) userPlay() else changed()
+        val auto = queued != null; queued = null
+        if (playWhenLoaded && auto) {
+            // не команда человека: таймер идет дальше, а не заново, и мог выйти за время загрузки
+            play(user = false)
+            if (playing) { marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis())); timer.tick() }   // проспал - вернуться к началу этого файла
+            changed()
+        } else if (playWhenLoaded) userPlay() else changed()
     }
 
     private fun newLoop(doc: BookDoc): SpeechLoop {
@@ -372,7 +382,7 @@ class PlayerService : MediaLibraryService() {
         book?.let { b -> io.execute { b.close() } }   // ждет, если картинку как раз читают
         book = null
         loadId++; loading?.cancel(true); loading = null; reopening = null
-        bookUri = null; playWhenLoaded = false; askedTempo = null; error = null; stopped = false; ended = false; chosen = false
+        bookUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
         back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
@@ -390,7 +400,11 @@ class PlayerService : MediaLibraryService() {
         if (playing) halt()
         playWhenLoaded = false; hold(false)
         trouble = if (e is NoVoiceException) Trouble.VOICE else Trouble.FAILED
-        val text = if (reading) getString(R.string.tts_failed) else errorText(e)
+        val text = if (reading) getString(R.string.tts_failed) else queued?.let { getString(R.string.player_next_failed, it, when (e) {
+            is FileNotFoundException -> getString(R.string.reader_lost)
+            is SecurityException -> getString(R.string.reader_denied)
+            else -> errorText(e)
+        }) } ?: errorText(e)
         error = PlaybackException(text, e.takeIf { !reading }, PlaybackException.ERROR_CODE_UNSPECIFIED)
         // экран погашен или звук ждали из другого приложения: почему тихо, видно в шторке
         if (waited) getSystemService(NotificationManager::class.java).notify(FAILED_ID, NotificationCompat.Builder(this, CHANNEL)
@@ -598,7 +612,24 @@ class PlayerService : MediaLibraryService() {
         if (screenOn || chapter != c) push()
     }
 
-    private fun finished() { halt(); ended = true; hold(false); changed() }
+    /** Книга кончилась: дальше следующий файл пачки ([PlayerRules.next]), если не просили встать в конце главы. Пока список
+     * читается, плеер по-прежнему хочет играть. */
+    private fun finished() {
+        halt()
+        playWhenLoaded = timerSet != CHAPTER_END; keepLoading()
+        val b = book!!; val at = position; val store = store(this)
+        io.execute {
+            val next = PlayerRules.next(store.all(), b.uri.toString())
+            main.post {
+                if (self !== this || book !== b || playing) return@post
+                val go = playWhenLoaded; playWhenLoaded = false
+                if (position != at) changed()   // ушли назад кнопкой
+                else if (!go || next == null) { ended = !stopped; hold(false); changed() }
+                else if (timerSet > 0 && timer.remainingMs == 0L) timerStopped()   // время вышло на последней фразе, а тика еще не было
+                else openBook(Request(Uri.parse(next.uri), null, true, queued = next.title))
+            }
+        }
+    }
 
     /** Новое место: предложение, глава, метаданные. */
     private fun moveTo(offset: Int, end: Int = offset) {
@@ -959,7 +990,7 @@ class PlayerService : MediaLibraryService() {
 
     /** Книгу открывают, чтобы играть: до начала чтения процессор не спит. */
     private fun keepLoading() {
-        val want = book == null && playWhenLoaded || reopening?.play == true
+        val want = playWhenLoaded || reopening?.play == true
         if (want != loadLock.isHeld) { if (want) loadLock.acquire(LOAD_MS) else loadLock.release() }
     }
 
@@ -1104,6 +1135,8 @@ class PlayerService : MediaLibraryService() {
         val images: BookImageSource? get() = self?.book?.images
         /** Почему не открылась книга [uri]: контроллеру media3 исключение приходит без полей. Главный поток. */
         fun failure(uri: Uri?): Throwable? = self?.takeIf { uri != null && it.bookUri == uri }?.error?.cause
+        /** Следующий файл пачки не открылся: причина и название в тексте ошибки плеера. Главный поток. */
+        val stuck: Boolean get() = self?.run { queued != null && error != null } ?: false
         /** Файл открытой книги испорчен, и об этом еще не сказано: true один раз. Главный поток. */
         fun tellDamaged(): Boolean = self?.book?.run { damaged.also { damaged = false } } ?: false
 
@@ -1117,23 +1150,27 @@ class PlayerService : MediaLibraryService() {
         }
 
         /** Влить места и закладки из файла [f], с [settings] - и настройки из него. Открытая книга сперва записывает свое место;
-         * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. [done] на главном потоке: сколько
-         * записей добавилось и сменилось. */
+         * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. Настройки - когда список книг записан.
+         * [done] на главном потоке: сколько записей добавилось и сменилось. */
         fun merge(ctx: Context, f: BooksFile, settings: Boolean, done: (Result<Int>) -> Unit) = onMain {
             val app = ctx.applicationContext; val store = store(app)
-            self?.run {
-                save(wait = true)
-                val open = book?.let { store.get(it.uri.toString()) }
-                // книга, которая еще открывается, могла прочесть прежнюю запись
-                if (book == null && bookUri != null || open != null && PlayerRules.merge(listOf(open), f.books)[0] != open) { closeBook(); changed() }
-            }
-            if (settings) {
-                f.applyPrefs(app, tempo = self?.book == null)
-                if (self?.book != null) { refresh(); prefsChanged() }
-            }
+            self?.save()
             io.execute {
-                val r = runCatching { store.merge(f.books) }
-                onMain { done(r) }
+                val touched = store.touched(f.books)
+                onMain {
+                    // книга, которая еще открывается, могла прочесть прежнюю запись. Открытая позже этой строки прочтет уже новую
+                    self?.run { val open = book; if (bookUri != null && (open == null || open.uri.toString() in touched)) { closeBook(); changed() } }
+                    io.execute {
+                        val r = runCatching { store.merge(f.books) }
+                        onMain {
+                            if (settings && r.isSuccess) {
+                                f.applyPrefs(app, tempo = self?.book == null)
+                                if (self?.book != null) { refresh(); prefsChanged() }
+                            }
+                            done(r)
+                        }
+                    }
+                }
             }
         }
 
@@ -1151,6 +1188,33 @@ class PlayerService : MediaLibraryService() {
                     if (old == null) store.put(BookEntry(uri.toString(), title, "", 0, now, emptyList(), null, false, emptyList(), content = BookFiles.content(app, uri)))
                     else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1) else it.copy(openedAt = now) }
                     uri to if (again) 0 else null
+                }
+                onMain { done(r) }
+            }
+        }
+
+        /** [first] - что открыть; [over] файлов не вошло, [failed] не прочиталось. */
+        class Added(val first: Uri, val over: Int, val failed: Int)
+
+        /** Добавить в список книг пачку файлов, которые читаются подряд; книги не разбираются. [done] - на главном потоке.
+         * Очередь та же и порядок с открываемой книгой тот же, что у [addText]. Главный поток. */
+        fun addAll(ctx: Context, uris: List<Uri>, done: (Result<Added>) -> Unit) {
+            pending = null
+            self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } else save() }
+            val app = ctx.applicationContext; val store = store(app)
+            io.execute {
+                val r = runCatching {
+                    val files = uris.map { it to BookFiles.name(app, it) }.sortedWith(compareBy(PlayerRules.naturalOrder) { it.second })
+                    val take = files.take(PlayerRules.MAX_QUEUE)
+                    val kept = take.mapNotNull { (uri, name) -> try { BookFiles.keep(app, uri, name) }
+                        catch (e: Exception) { SileroTtsService.note("плеер: файл пачки: ${e.javaClass.simpleName}"); null } }
+                    if (kept.isNotEmpty()) {
+                        val before = store.all().map { it.uri }
+                        store.edit { PlayerRules.addQueue(it, kept, System.currentTimeMillis()) }
+                        (before - store.all().map { it.uri }.toSet()).forEach { BookFiles.delete(app, Uri.parse(it)) }   // эти книги теперь под другим uri
+                    }
+                    // не прочитался ни один - почему, скажет открытие первого
+                    Added(kept.firstOrNull()?.let { Uri.parse(it.uri) } ?: files.first().first, files.size - take.size, take.size - kept.size)
                 }
                 onMain { done(r) }
             }

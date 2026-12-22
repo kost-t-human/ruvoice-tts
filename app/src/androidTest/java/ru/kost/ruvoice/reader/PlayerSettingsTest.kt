@@ -22,6 +22,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
 import org.hamcrest.Matchers.anything
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.json.JSONObject
@@ -29,6 +30,8 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
@@ -89,6 +92,33 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack)
         flip(R.string.ps_asleep); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
+    }
+
+    /** Голос прямой речи: общий переключатель, голоса только из пака книги, чужой выбор не стирается. */
+    @Test fun quoteVoiceFollowsBookPack() {
+        val q = Prefs(ctx).apply { quoteOn = false; quoteVoice = "" }
+        val names = Speaker.names(SileroModels.speakers(ctx), Packs.installed(ctx.filesDir))
+        assumeTrue("нужен пак голосов", !Speaker.sameEngine(names.first(), names.last()))
+        settings {
+            fun enabled() = main { row(R.string.quote_voice).isEnabled }
+            val on = main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.en_proxy_enable) } }
+            assertFalse("правило выключено", enabled()); assertEquals(str(R.string.ps_quote_off), value(R.string.quote_voice)); assertTrue(main { on.isShown })
+            waitFor("экран в фокусе") { main { a.hasWindowFocus() } }
+            flip(R.string.quote_voice); Thread.sleep(500); assertTrue("неактивная строка открыла список", main { a.hasWindowFocus() })
+            main { on.performClick() }
+            assertTrue(q.quoteOn); assertTrue(enabled()); assertFalse(main { on.isShown })
+            assertEquals(str(R.string.ps_quote_main, "xenia"), value(R.string.quote_voice))
+            pick(R.string.quote_voice, 1); assertEquals(names.first(), p.quoteVoice); assertEquals(names.first(), value(R.string.quote_voice))
+            pick(R.string.ps_voice, names.size); assertEquals(names.last(), p.voice)
+            assertEquals(str(R.string.ps_quote_other), value(R.string.quote_voice)); assertEquals("выбор стерт", names.first(), p.quoteVoice)
+            pick(R.string.quote_voice, 1); assertTrue("не из пака книги: ${p.quoteVoice}", Speaker.sameEngine(p.quoteVoice, names.last()))
+            pick(R.string.quote_voice, 0); assertEquals("", p.quoteVoice)
+            assertEquals(str(R.string.ps_quote_main, Speaker.label(names.last())), value(R.string.quote_voice))
+            q.quoteVoice = "xenia"; main { a.recreate() }; ins.waitForIdleSync(); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
+            assertEquals("общий голос не подходит", str(R.string.ps_quote_other), value(R.string.quote_voice))
+            flip(R.string.quote_voice)   // первый пункт называет общий голос, а не голос книги
+            tapOn(withText(str(R.string.ps_quote_main, "xenia")), isDialog())
+        }
     }
 
     @Test fun lookSettingsPersist() = settings(1, more = true) {
@@ -221,9 +251,12 @@ class PlayerSettingsTest : BookScreen() {
     /** Экран книги, вернувшись из настроек, показывает страницу по новым, а без нужды не перестраивается. */
     @Test fun readerTakesNewLook() {
         lateinit var book: ReaderActivity
-        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use { sc ->
-            sc.onActivity { book = it }
-            waitFor("страница") { main { book.pv.page } != null }
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use {
+            // соседний тест мог оставить экран на боку: книга просит портрет, и система строит ее окно второй раз
+            waitFor("страница стоя") {
+                val now = resumed() as? ReaderActivity
+                now != null && main { now.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT && now.pv.page != null }.also { if (it) book = now }
+            }
             val was = main { book.pv.page }
             main { PlayerSettingsActivity.open(book) }
             waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
@@ -261,6 +294,7 @@ class PlayerSettingsTest : BookScreen() {
                     onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
                     ins.waitForIdleSync()
                     main { check("шрифт $s, лежа $land, вкладка $t") }
+                    if (t == 0) { main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog()) }   // обрезанную кнопку Espresso не нажмет
                 }
             }
         } finally { if (scale == "null" || scale.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $scale") }
@@ -277,6 +311,7 @@ class PlayerSettingsTest : BookScreen() {
         }
         for (v in all(rows, TextView::class.java)) if (v.isShown && v !is EditText && v.layout != null)
             if (v.layout.getLineTop(v.lineCount) > v.height - v.compoundPaddingTop - v.compoundPaddingBottom + 1) bad += "обрезано: ${v.text}"
+            else if ((1 until v.lineCount).map { v.layout.getLineStart(it) }.any { v.text[it - 1].isLetter() && v.text[it].isLetter() }) bad += "слово разорвано: ${v.text}"
         for (s in all(rows, Slider::class.java)) if (s.isShown) {
             if (s.contentDescription.isNullOrEmpty()) bad += "ползунок без названия"
             val head = (s.parent.parent as ViewGroup).getChildAt(0)

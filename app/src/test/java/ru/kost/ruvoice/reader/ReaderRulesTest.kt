@@ -94,5 +94,6 @@ class ReaderRulesTest {
         assertEquals("обрыв после точки", "Ну что, две полосочки…", ReaderRules.firstWords(d, 100, 4))
         assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
         assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
+        assertFalse("битое место из чужого файла", ReaderRules.sameSentence(d, -5, 101)); assertFalse(ReaderRules.sameSentence(d, 900, 901))
     }
 }

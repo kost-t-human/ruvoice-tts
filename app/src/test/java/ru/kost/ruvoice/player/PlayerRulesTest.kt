@@ -69,6 +69,37 @@ class PlayerRulesTest {
         assertEquals("другое содержимое, даже с тем же названием", BookEntry("u", "Т", "А", 0, 20, emptyList(), null, false, emptyList(), 0, "h2"),
             PlayerRules.entry(old, "u", "Т", "А", 20, "h2"))
         assertEquals(0, PlayerRules.entry(null, "u", "Т", "А", 20, "h1").position)
+        assertEquals("файл пачки заменили - он в ней остался", "q" to 3, PlayerRules.entry(old.copy(queue = "q", order = 3), "u", "Т", "А", 20, "h2").let { it.queue to it.order })
+    }
+
+    @Test fun naturalOrder() {
+        fun sorted(vararg s: String) = assertEquals(s.toList(), s.toList().shuffled(java.util.Random(1)).sortedWith(PlayerRules.naturalOrder))
+        sorted("1.txt", "2.txt", "10.txt"); sorted("Глава 2.fb2", "глава 3.fb2", "Глава 10.fb2")
+        sorted("Том 1 часть 2.fb2.zip", "Том 1 часть 10.epub", "Том 2 часть 1.fb2"); sorted("Книга.txt", "Книга 2.txt", "Книга 02 вторая.txt")
+        sorted("Ёлка 1", "Елка 2", "Жук"); sorted("7", "99999999999999999999", "100000000000000000000")
+        assertEquals(listOf("Глава 2", "Том 1. Мост", "Т. 5", ".txt"), listOf("Глава 2.fb2.zip", "Том 1. Мост.txt", "Т. 5", ".txt").map(PlayerRules::stem))
+    }
+
+    private fun book(uri: String, position: Int = 0, queue: String = "", order: Int = 0, content: String = uri) =
+        BookEntry(uri, uri, "", position, 5, emptyList(), null, false, emptyList(), content = content, length = 1000, queue = queue, order = order)
+
+    @Test fun nextInQueue() {
+        val all = listOf(book("d", 0, "q", 3), book("a", 990, "q", 0), book("b", 900, "q", 1), book("c", 400, "q", 2), book("x", 0, "r", 5), book("one"), book("two"))
+        assertEquals("b дочитана", "c", PlayerRules.next(all, "a")!!.uri); assertEquals("d", PlayerRules.next(all, "c")!!.uri)
+        assertNull("конец пачки", PlayerRules.next(all, "d")); assertNull("обычные книги друг за другом не идут", PlayerRules.next(all, "one"))
+        assertNull(PlayerRules.next(all, "нет")); assertEquals("убранный из списка выпал", "d", PlayerRules.next(all.filter { it.uri != "c" }, "a")!!.uri)
+    }
+
+    /** Знакомая книга входит в пачку со своим местом, под каким бы uri ни лежала; один и тот же файл - один раз. */
+    @Test fun addQueueKeepsPlaces() {
+        fun f(uri: String, content: String) = PlayerRules.Picked(uri, "$uri.txt", content)
+        val old = listOf(book("other", 7), book("content://lost/h2", 300, content = "h2"), book("u3", 200, "old", 9, "прежний"), book("same", 100, content = "h4"))
+        val got = PlayerRules.addQueue(old, listOf(f("u1", "h1"), f("u2", "h2"), f("u3", "h3"), f("same", "h4"), f("u5", "h1")), 1000)
+        assertEquals(listOf("other", "u1", "u2", "u3", "same"), got.map { it.uri })
+        assertEquals("другое содержимое - другая книга", listOf(0, 300, 0, 100), got.drop(1).map { it.position })
+        assertEquals(listOf(0, 1, 2, 3), got.drop(1).map { it.order }); assertEquals(1, got.drop(1).map { it.queue }.toSet().size)
+        assertEquals("первый файл сверху списка", "u1", got.maxBy { it.openedAt }.uri)
+        assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
     }
 
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
@@ -152,6 +183,16 @@ class PlayerRulesTest {
         repeat(60) { s.word(600, t); t += 1000 }
         s.word(610, t)
         assertEquals(610L * 60 / 121, s.perMin.toLong())
+    }
+
+    /** Срок отодвигается, пока голова движется: медленный или поздно проснувшийся вывод не встал. */
+    @Test fun stallOnlyWhenHeadStands() {
+        val s = Stall(10_000)
+        assertFalse("проснулся не сразу", (0..9L).any { s.stuck(0, 5_000 + it * 1000) })
+        assertFalse("движется", (1..60L).any { s.stuck(it * 100, 14_000 + it * 1000) })
+        assertFalse(s.stuck(6000, 84_000))
+        assertTrue("стоит", s.stuck(6000, 84_001))
+        assertFalse("пошел снова", s.stuck(6001, 90_000))
     }
 
     @Test fun pauseByParagraphKind() {

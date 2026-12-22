@@ -3,6 +3,7 @@ package ru.kost.ruvoice.player
 import android.media.AudioManager
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.reader.BookRules
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
@@ -58,9 +59,10 @@ object PlayerRules {
         else -> 1
     }
 
-    /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние десять. */
+    /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
-        if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(10)
+        if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(PLACES)
+    const val PLACES = 10
 
     /** Первые слова [text] с [from], целиком и не длиннее [max]. */
     fun words(text: String, from: Int, max: Int = 60): String {
@@ -72,27 +74,83 @@ object PlayerRules {
      * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */
     fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
-        else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content)
+        else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content, queue = old?.queue.orEmpty(), order = old?.order ?: 0)
+
+    // --- несколько файлов подряд ---
+
+    /** Больше за раз не берется: постоянных прав на файлы у приложения немного, и старые система отбирает молча. */
+    const val MAX_QUEUE = 100
+
+    /** Файл пачки: [name] - как его показывает телефон. */
+    data class Picked(val uri: String, val name: String, val content: String)
+
+    private val EXT = Regex("(?:\\.[A-Za-z]\\w{0,7}){1,2}$")
+    private val PIECE = Regex("\\d+|\\D+")
+    /** Имя файла без ".txt" и ".fb2.zip". */
+    fun stem(name: String): String = name.replace(EXT, "").ifBlank { name }
+
+    /** Имена файлов по порядку глав: числа по величине, регистр и "ё" не важны. */
+    val naturalOrder: Comparator<String> = Comparator { a, b ->
+        fun pieces(s: String) = PIECE.findAll(stem(s).lowercase().replace('ё', 'е')).map { it.value }.toList()
+        fun part(x: String, y: String): Int = if (!x[0].isDigit() || !y[0].isDigit()) x.compareTo(y) else {
+            val m = x.trimStart('0'); val n = y.trimStart('0')   // не toInt: в имени бывает и штрихкод
+            if (m.length != n.length) m.length - n.length else m.compareTo(n)
+        }
+        val p = pieces(a); val q = pieces(b)
+        p.zip(q, ::part).firstOrNull { it != 0 } ?: (p.size - q.size).takeIf { it != 0 } ?: a.compareTo(b)
+    }
+
+    /** Список книг, когда выбрали файлы [files] (уже по порядку): одна пачка, первый файл сверху. Книга, которая в списке
+     * есть под этим или другим uri, узнается по content и остается со своим местом. */
+    fun addQueue(all: List<BookEntry>, files: List<Picked>, now: Long): List<BookEntry> {
+        val known = all.associateBy { it.content }
+        val new = files.distinctBy { it.content }.mapIndexed { i, f ->
+            (known[f.content]?.copy(uri = f.uri) ?: BookEntry(f.uri, stem(f.name), "", 0, 0, emptyList(), null, false, emptyList(), content = f.content))
+                .copy(openedAt = now - i, playing = false, queue = "$now", order = i)
+        }
+        val uris = new.mapTo(HashSet()) { it.uri }; val contents = new.mapTo(HashSet()) { it.content }
+        return all.filter { it.uri !in uris && it.content !in contents } + new
+    }
+
+    /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
+    fun next(all: List<BookEntry>, uri: String): BookEntry? {
+        val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
+        return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
+    }
 
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
-    fun merge(local: List<BookEntry>, file: List<BookEntry>): List<BookEntry> = file.fold(local) { all, f -> when {
-        f.content.isEmpty() -> all
-        all.none { it.content == f.content } -> all + f.copy(uri = LOST + f.content, playing = false)
-        else -> all.map { if (it.content == f.content) merge(it, f) else it }
-    } }
+    fun merge(local: List<BookEntry>, file: List<BookEntry>, now: Long = System.currentTimeMillis()): List<BookEntry> {
+        val there = file.filter { it.content.isNotEmpty() }.associate { it.content to it.copy(uri = LOST + it.content, playing = false) }
+        val here = local.mapTo(HashSet()) { it.content }
+        return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
+    }
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 
-    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже; закладки и правки обоих, на
-     * одном и том же месте здешняя. */
-    private fun merge(here: BookEntry, there: BookEntry): BookEntry {
-        val place = if (there.openedAt <= here.openedAt) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false,
+    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
+     * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
+    private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
+        val later = readAt(there) > readAt(here)
+        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
         val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
+        // слова пустые: список возьмет их из книги; время нынешнее, иначе десять более поздних мест его бы вытеснили
+        val left = Place((if (later) here else there).position, now, "").takeIf { l -> l.offset > 0 && l.offset != place.position && (later || here.places.none { it.offset == l.offset }) }
         return place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+            places = places(if (left == null) here.places else (here.places.filter { it.offset != left.offset } + left).takeLast(PLACES), there.places),
             edits = (here.edits + there.edits).distinctBy { Triple(it.paraStart, it.from, it.to) })
+    }
+
+    /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее
+     * только выбрали и еще не начинали - 0: пустое место не важнее прочитанного на другом телефоне. */
+    fun readAt(e: BookEntry) = if (e.position == 0 && e.pausedAt == 0L && e.view <= 0) 0 else maxOf(e.openedAt, e.pausedAt)
+
+    /** Последние [PLACES] из обоих списков, на одном месте более поздняя. Повторное слияние ничего не меняет. */
+    private fun places(here: List<Place>, there: List<Place>): List<Place> {
+        val new = there.filter { t -> here.none { it.offset == t.offset && it.at >= t.at } }
+        return if (new.isEmpty()) here else (here + new).sortedByDescending { it.at }.distinctBy { it.offset }.take(PLACES).sortedBy { it.at }
     }
 }
 
@@ -128,4 +186,14 @@ class ReadSpeed(tempo: Float) {
 
     val perMin: Int get() = (if (ms < 60_000) (GUESS * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
     private companion object { const val GUESS = 800 }
+}
+
+/** Вывод встал: голова трека не движется дольше [limitMs]. Отсчет от первого вопроса, пока движется - заново. */
+class Stall(private val limitMs: Long) {
+    private var head = -1L
+    private var at = 0L
+    fun stuck(head: Long, now: Long): Boolean {
+        if (head != this.head) { this.head = head; at = now }
+        return now - at > limitMs
+    }
 }

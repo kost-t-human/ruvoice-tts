@@ -8,6 +8,7 @@ import org.json.JSONObject
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookParser
+import ru.kost.ruvoice.reader.Fonts
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -20,23 +21,42 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
     /** Настройки из файла поверх здешних. [tempo] false - открыта книга, и темп сейчас ее. */
     fun applyPrefs(ctx: Context, tempo: Boolean) {
         put(ctx.getSharedPreferences("player", Context.MODE_PRIVATE), if (tempo) player else player - "tempo")
-        // своего шрифта на этом телефоне может не быть
-        put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), reading.filter { (k, v) -> k != "typeface" || '/' !in v as String || File(v).exists() })
+        put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), look(Fonts.dir(ctx)))
     }
+
+    /** Вид страницы; своего шрифта в [fonts] на этом телефоне может не быть, а путь мимо нее не берется никогда. */
+    internal fun look(fonts: File) = reading.filter { (k, v) -> k != "typeface" || Fonts.known(fonts, v as String) && ('/' !in v || File(v).exists()) }
 
     companion object {
         private const val APP = "ruvoice-books"
         private const val VERSION = 1
-        private const val MAX_BYTES = 16 shl 20
+        private const val MAX_BYTES = 4 shl 20
 
-        /** Без записей, которые не к чему привязать: без хеша и своих текстов, их файла на другом телефоне не будет. */
+        // Больше у живых книг не бывает, а чужой файл с миллионом мест остался бы в books.json, который пишется каждые 10 секунд чтения.
+        private const val MAX_BOOKS = 5000
+        private const val MAX_LIST = 1000
+        private const val MAX_TEXT = 500
+
+        private fun limit(e: BookEntry): BookEntry {
+            fun places(l: List<Place>, n: Int) = l.takeLast(n).map { it.copy(words = it.words.take(MAX_TEXT)) }
+            return e.copy(queue = "", order = 0, title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
+                places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] },
+                edits = e.edits.filter { it.replacement.length <= MAX_TEXT }.takeLast(MAX_LIST))
+        }
+
+        /** Без записей, которые не к чему привязать: без хеша и своих текстов, их файла на другом телефоне не будет. Без uri: в нем
+         * папки человека, а другому телефону он не нужен. Без пачки: очередь - выбор файлов на этом телефоне, на том ее собирают
+         * своим выбором, и узнанные по хешу места в нее попадут. */
         fun build(books: List<BookEntry>, player: Map<String, *>, reading: Map<String, *>): String = JSONObject()
             .put("app", APP).put("version", VERSION).put("parser", BookParser.VERSION)
-            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it) }))
+            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it.copy(uri = "", queue = "", order = 0)) }))
             .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get))).toString()
 
-        fun build(ctx: Context): String = build(PlayerService.store(ctx).all(),
-            ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all)
+        fun build(ctx: Context): ByteArray = bytes(build(PlayerService.store(ctx).all(),
+            ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all))
+
+        /** Файл, который [read] потом не возьмет, не записывать. */
+        internal fun bytes(text: String): ByteArray = text.toByteArray().also { if (it.size > MAX_BYTES) throw UserError("файл мест ${it.size} байт", R.string.books_save_big) }
 
         /** Не наш или битый файл - [UserError]; битые записи среди целых пропускаются. */
         fun parse(text: String): BooksFile {
@@ -46,10 +66,11 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             if (o.optString("app") != APP || version < 1) throw alien()
             if (version > VERSION) throw UserError("файл мест версии $version", R.string.books_load_newer)
             if (list == null) throw alien()
-            val books = (0 until list.length()).mapNotNull { try { BookStore.fromJson(list.getJSONObject(it)) } catch (e: Exception) { null } }
+            val books = (0 until minOf(list.length(), MAX_BOOKS)).mapNotNull { try { limit(BookStore.fromJson(list.getJSONObject(it))) } catch (e: Exception) { null } }
             if (list.length() > 0 && books.isEmpty()) throw alien()
             fun prefs(name: String, keys: Map<String, (Any) -> Any?>) = o.optJSONObject(name)?.let { known(keys, it::opt) }.orEmpty()
-            return BooksFile(books.filter { it.content.isNotEmpty() }, prefs("player", PLAYER), prefs("reading", READING))
+            val once = books.filter { it.content.length in 1..64 }.groupBy { it.content }.values.map { it.maxBy(PlayerRules::readAt) }
+            return BooksFile(once, prefs("player", PLAYER), prefs("reading", READING))
         }
 
         /** Выбрать могли и фильм: столько мест и закладок не бывает, дальше [MAX_BYTES] не читать. */
@@ -78,7 +99,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private val bool = { v: Any -> v as? Boolean }
         private val str = { v: Any -> v as? String }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
-            "voice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
+            "voice" to str, "quoteVoice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-1, 24 * 60), "timerEveryStart" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
             "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10))

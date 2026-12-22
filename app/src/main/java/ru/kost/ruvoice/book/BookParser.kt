@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 14
+    const val VERSION = 15
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -375,6 +375,7 @@ object BookParser {
         val anchors = HashMap<String, Int>()
         private val inPara = ArrayList<Pair<String, Int>>()   // якоря открытого абзаца: id и сколько текста было до него
         private var blockEnd = -1                             // последний токен сноски из marks, -1 - сейчас не она
+        private var blockLead = -1                            // до этого токена в ней обратные ссылки, их текст не нужен
         private var hr = false                                // последний SCENE пришел от <hr>
         val notes = LinkedHashMap<String, MutableList<Para>>()
         var title: String? = null
@@ -486,9 +487,9 @@ object BookParser {
                 if (i and 1023 == 0) checkStop()
                 val t = tokens[i]
                 if (blockEnd in 0 until i) endBlock()
-                if (noteId == null) marks?.blocks?.get(i)?.let { flush(); noteId = it.key; blockEnd = it.end }
+                if (noteId == null) marks?.blocks?.get(i)?.let { flush(); noteId = it.key; blockEnd = it.end; blockLead = it.lead }
                 if (!t.startsWith("<")) {
-                    if (i <= hidden && noteId == null) continue
+                    if (i <= hidden && noteId == null || i <= blockLead) continue
                     if (pb == null && t.isBlank()) continue
                     (pb ?: textStart()).text(unent(t))
                     continue
