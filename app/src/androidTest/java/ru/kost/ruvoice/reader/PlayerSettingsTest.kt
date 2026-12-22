@@ -92,13 +92,13 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_vibrate); assertFalse(p.motionVibrate)
         // с датчиком в строке есть и встряхивание, без него - только касание; на сколько раньше - живое число из ползунка
         fun spoken() = main { all(row(R.string.ps_from), TextView::class.java).joinToString("\n") { it.text } }
-        fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n), str(R.string.ps_more))
-        assertTrue(earlier(2) in spoken())
-        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(earlier(7) in spoken())
-        slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertFalse(earlier(0) in spoken())
-        assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_shake_hint) in spoken())
-        flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertFalse(str(R.string.ps_from_shake_hint) in spoken())
-        assertTrue(str(R.string.ps_from_touch_hint) in spoken()); assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
+        fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
+        assertTrue(str(R.string.ps_from_shake_hint, earlier(2)) in spoken())
+        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
+        slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, "") in spoken())
+        assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from))
+        flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_touch_hint, "") in spoken())
+        assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
         pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
         assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
         pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
@@ -139,8 +139,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Свой список сроков: ошибка у поля, выбранный срок остается ближайшим, список один на настройки и лист в книге. */
     @Test fun ownTimerTerms() = settings {
-        val edit = p.timerTerms.size + 1
-        pick(R.string.ps_timer, edit)
+        main { row(R.string.ps_timer).performClick() }; tapOn(withText(R.string.ps_terms_edit), isDialog())
         type("10, пять"); tapOn(withText(R.string.save), isDialog())
         onView(withText(R.string.ps_terms_bad)).inRoot(isDialog()).check(matches(isDisplayed()))
         assertEquals("негодный список записан", PlayerRules.TIMER_TERMS, p.timerTerms)
@@ -298,11 +297,11 @@ class PlayerSettingsTest : BookScreen() {
             for (s in listOf("1.0", "2.0")) {
                 sh("settings put system font_scale $s"); waitFor("шрифт") { ctx.resources.configuration.fontScale == s.toFloat() }
                 for (land in listOf(false, true)) for (t in 0..1) settings(t) { sc ->
-                    if (land) {
-                        sc.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-                        waitFor("лежа") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }?.also { a = it } != null }
-                        assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
-                    }
+                    // и стоя явно: после прохода лежа экран так и остается на боку
+                    val turn = if (land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                    sc.onActivity { it.requestedOrientation = if (land) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                    waitFor("поворот") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == turn }?.also { a = it } != null }
+                    assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
                     main { a.findViewById<View>(R.id.more_settings).let { (it.parent as ViewGroup).childCount.let { n -> assertTrue("строк на первом экране $n", n <= 12) } } }
                     // касание прокручивает к кнопке и запускает проверки доступности всего окна
                     onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
@@ -310,6 +309,8 @@ class PlayerSettingsTest : BookScreen() {
                     main { check("шрифт $s, лежа $land, вкладка $t") }
                     if (t == 0) {
                         main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog())   // обрезанную кнопку Espresso не нажмет
+                        main { row(R.string.ps_timer).performClick() }
+                        onView(withText(R.string.ps_terms_edit)).inRoot(isDialog()).check(matches(isCompletelyDisplayed())); tapOn(withText(R.string.cancel), isDialog())
                         timerSheet("шрифт $s, лежа $land")
                     }
                 }
@@ -330,8 +331,8 @@ class PlayerSettingsTest : BookScreen() {
                 for (b in all) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}", b.width >= min && b.height >= min && b.lineCount == 1 &&
                     b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
-                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff)) sheet.findViewById<Button>(id)!!.let { b ->
-                    assertEquals("$where: ${b.text} с многоточием", 0, b.layout.getEllipsisCount(b.lineCount - 1))
+                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                    assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }
             }
             // окно списка: кнопки целиком и не прокручены, до "Вернуть обычный" можно дойти

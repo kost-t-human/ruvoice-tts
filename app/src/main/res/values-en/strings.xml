@@ -871,11 +871,11 @@
     <string name="ps_from_touch">From the last touch</string>
     <string name="ps_from_touch_shake">From the last touch or shake</string>
     <string name="ps_from_stop">From where it stopped</string>
-    <string name="ps_from_touch_hint">The last touch is when you last touched the page or a button of the player or headset while the book was being read. After that you were probably asleep. Volume buttons do not count. If you touched nothing, it is where reading started.</string>
-    <string name="ps_from_back_hint">Reading starts %1$s earlier, you can change this under \"%2$s\".</string>
-    <string name="ps_from_shake_hint">A shake that restarted the timer is a touch too. In the first minute after the stop, it continues from where reading stopped.</string>
-    <string name="ps_from_stop_hint">Reading continues from where the book went silent, or one to three sentences earlier if more than a minute has passed.</string>
-    <string name="ps_from_other_hint">You can choose another place in the book with the \"%s\" button.</string>
+    <string name="ps_from_touch_hint">The book goes back to where you last touched the player or headset%s. If you did not, to where reading started. Volume does not count.</string>
+    <string name="ps_from_back_hint">, and starts %s earlier</string>
+    <string name="ps_from_shake_hint">The book goes back to where you last touched the player or headset or shook the phone%s. If you did not, to where reading started. Volume does not count.</string>
+    <string name="ps_from_stop_hint">The book continues from where it went silent. If more than a minute has passed, one to three sentences earlier.</string>
+    <string name="ps_from_other_hint">Another place: the \"%s\" button in the book.</string>
     <string name="ps_shake">Shaking</string>
     <string name="ps_shake_hint">Moving the phone restarts the sleep timer, and for a minute after it stops, resumes reading</string>
     <string name="ps_power">Shake strength</string>

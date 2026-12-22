@@ -289,19 +289,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.refresh() }
         pick(R.string.ps_timer, { ReaderSheets.term(this, p.timerMinutes) }) {
             val terms = p.timerTerms + -1
-            choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) } + getString(R.string.ps_terms_edit), terms.indexOf(p.timerMinutes),
-                { if (it < terms.size) p.timerMinutes = terms[it] else dialog = ReaderSheets.terms(this, p, ::sync) })
+            choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) }, terms.indexOf(p.timerMinutes), { p.timerMinutes = terms[it] }) {
+                setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
+            }
         }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
         val from = { listOf(getString(if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
-            listOfNotNull(
-                getString(if (p.resumeFromAsleep) R.string.ps_from_touch_hint else R.string.ps_from_stop_hint),
-                if (p.resumeFromAsleep && p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat()), getString(R.string.ps_more)) else null,
-                if (p.resumeFromAsleep && shakes()) getString(R.string.ps_from_shake_hint) else null,
-                getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))).joinToString("\n")
+            val back = if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
+            (if (p.resumeFromAsleep) getString(if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
+                "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }
