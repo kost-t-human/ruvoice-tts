@@ -774,8 +774,8 @@ class PlayerServiceDeviceTest {
         comeBack()
     }
 
-    /** Чужая читалка читает подряд: книга на паузе уходит, а таймер сна возвращается с ней. Играющая, ждущая конца звонка,
-     * встряхивания и открытая на экране - остается. */
+    /** Чужая программа заговорила через движок: книга на паузе уходит, а таймер сна возвращается с ней. Играющая, ждущая
+     * конца звонка и открытая на экране - остается. */
     @Test fun otherReaderEndsPausedService() {
         fun other() { onMain { SileroTtsService.onOtherReads!!() }; Thread.sleep(500) }
         PlayerPrefs(ctx).motion = true

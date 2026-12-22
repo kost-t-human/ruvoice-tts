@@ -31,12 +31,6 @@ object PlayerRules {
      * последним, а речь движка идет от нашего. Между кусками читалки бывают паузы, отсюда 3 с. [spokeAt] - SileroTtsService.otherSpokeAt. */
     fun buttonOverSpeech(spokeAt: Long, now: Long): Boolean = now - spokeAt < 3_000
 
-    /** С какого времени чужая программа говорит без перерыва: она заговорила в [now], до этого договорила в [spokeAt]. */
-    fun speechFrom(from: Long, spokeAt: Long, now: Long): Long = if (buttonOverSpeech(spokeAt, now)) from else now
-
-    /** Это читалка, а не навигатор или уведомление с одной фразой: говорит подряд с [from]. */
-    fun readsOn(from: Long, now: Long): Boolean = now - from > 15_000
-
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
     /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса. */
