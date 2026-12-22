@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.library
 
+import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.player.PlayerRules
 
 /** Папка, которую выбрал человек: [tree] - uri из системного окна ("content://X/tree/Y"), [id] - ее номер у провайдера.
@@ -153,12 +154,12 @@ object LibRules {
     const val MAX = 20_000
     const val DEPTH = 32
 
-    /** Что открывает BookOpen. Архивы - с книгой внутри: gz с другим именем это tar и журналы. */
+    /** Что открывает BookOpen, PDF - не на всяком телефоне. Архивы - с книгой внутри: gz с другим именем это tar и журналы. */
     private val EXT = setOf("fb2", "epub", "txt", "md", "html", "htm", "xhtml", "docx", "docm", "dotx", "dotm", "odt", "rtf", "doc", "mobi", "azw", "azw3", "prc", "pdb", "fb3", "fbz", "zip")
     fun isBook(name: String, size: Long): Boolean {
         if (name.startsWith(".") || size == 0L) return false
         val low = name.lowercase(); val at = low.lastIndexOf('.')
-        return at > 0 && (low.substring(at + 1) in EXT || low.endsWith(".gz") && low.dropLast(3).substringAfterLast('.', "") in EXT)
+        return at > 0 && (low.substring(at + 1) in EXT || BookFormats.pdf && low.endsWith(".pdf") || low.endsWith(".gz") && low.dropLast(3).substringAfterLast('.', "") in EXT)
     }
 
     fun authority(uri: String) = uri.substringAfter("://").substringBefore('/')

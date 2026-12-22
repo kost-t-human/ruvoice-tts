@@ -59,6 +59,7 @@ class PdfTextTest {
 
     @Test fun picturesAndBrokenFonts() {
         assertEquals("скан", BookError.Reason.PICTURES, reason("", "\r\n", "12"))
+        assertEquals("не прочлась ни одна", BookError.Reason.DAMAGED, reason(null, null))
         assertNull("пустая страница среди полных", reason(body.joinToString("\r\n"), "", null, body.joinToString("\r\n")))
         assertEquals("кодировка", BookError.Reason.FONTS, reason("³ÑÆÇÓÉÂÐËÇ ÖÑÑÕÅÇÕÔÕÅËÇ ³ÑÆÇÓÉÂÐËÇ 1999"))
         assertNull("французский", reason("L'été dernier, à côté du théâtre, l'élève a été très gêné par la fenêtre fermée."))

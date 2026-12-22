@@ -9,6 +9,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.player.BookFiles
 import java.io.File
 import java.io.FileNotFoundException
@@ -44,11 +45,12 @@ class LibraryDeviceTest {
     @Test fun scansNestedAndReadsTitles() {
         docs.write("Books/.nomedia", ""); docs.write("Books/Лем/1/a.fb2", Docs.fb2("Солярис", "Лем")); docs.write("Books/б.txt", "Просто текст."); docs.write("Books/пусто.txt", "")
         docs.write("Books/.trash/c.fb2", Docs.fb2("Удаленная")); docs.write("Books/d.pdf", "%PDF"); docs.write("Рядом/e.fb2", Docs.fb2("Чужая"))
+        val want = listOf("|d.pdf|").filter { BookFormats.pdf } + listOf("|б.txt|", "Лем/1|a.fb2|Солярис")
         assertNull(add("mem:Books")); titled()
-        assertEquals(listOf("|б.txt|", "Лем/1|a.fb2|Солярис"), books); assertEquals("Books", Library.index.folders.single().name)
+        assertEquals(want, books); assertEquals("Books", Library.index.folders.single().name)
         docs.restart(); assertTrue(Library.index.books.isEmpty())
         ins.runOnMainSync { Library.load(ctx) }; waitFor("с диска") { Library.loaded }
-        assertEquals(listOf("|б.txt|", "Лем/1|a.fb2|Солярис"), books); assertTrue(Library.index.books.all { it.read })
+        assertEquals(want, books); assertTrue(Library.index.books.all { it.read })
     }
 
     /** Карту вынули - книги и названия остаются; вернули - пропавшее ушло, новое и измененное прочлось. */

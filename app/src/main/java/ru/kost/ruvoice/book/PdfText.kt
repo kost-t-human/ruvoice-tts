@@ -2,7 +2,7 @@ package ru.kost.ruvoice.book
 
 /**
  * Страницы PDF ([PdfService]) -> текст для [TxtBook], страницы через \f. В PDF нет ни абзацев, ни колонтитулов, одни строки. Здесь то,
- * что видно, только пока страницы раздельны, остальное чистит TxtBook. Пороги подобраны на наборе из 17 файлов.
+ * что видно, только пока страницы раздельны, остальное чистит TxtBook. Пороги подобраны на 16 файлах.
  */
 internal object PdfText {
     private const val EDGE = 2
@@ -13,7 +13,8 @@ internal object PdfText {
         val ls = pages.map { (it ?: "").replace(hyphen, "-\n").split(eol).toMutableList() }
         var signs = 0; var letters = 0; var odd = 0
         for (p in ls) for (l in p) for (c in l) if (c > ' ') { signs++; if (c.isLetter()) { letters++; if (c in 'À'..'ÿ') odd++ } }
-        if (signs < ls.size * 20) throw BookError(BookError.Reason.PICTURES, "pdf")
+        val read = pages.count { it != null }; if (read == 0) throw BookError(BookError.Reason.DAMAGED, "pdf")
+        if (signs < read * 20) throw BookError(BookError.Reason.PICTURES, "pdf")
         // кириллица в шрифте без таблицы Unicode. Во французском и немецком таких букв единицы процентов
         if (odd * 3 > letters) throw BookError(BookError.Reason.FONTS, "pdf")
         dropEdges(ls)

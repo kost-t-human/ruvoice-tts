@@ -39,22 +39,28 @@ object BookOpen {
         return { w -> morph.tags(w) != 0 }
     }
 
+    /** Страницы PDF силами системы, для [open]. */
+    fun pdf(ctx: Context): (File) -> List<String?> = { PdfService.read(ctx, it) }
+    private val noPdf: (File) -> List<String?> = { throw BookError(BookError.Reason.UNSUPPORTED, "PDF") }
+
     /** [isWord] - [words]. [BookChoice] - книг в архиве несколько. [BookError] - не открыть, причина в reason. Прерывается через
-     *  Thread.interrupt ([InterruptedException]). [charset] - кодировку txt и html выбрал человек, имя из [BookCharset.NAMES]. */
-    fun open(file: File, name: String, isWord: (String) -> Boolean, tmp: File? = null, charset: String? = null): OpenedBook {
-        val b = try { read(file, name, tmp, charset, isWord) } catch (e: NoWords) { read(file, name, tmp, charset) { false }.let { OpenedBook(it.doc, it.damaged, draft = true) } }
+     *  Thread.interrupt ([InterruptedException]). [charset] - кодировку txt и html выбрал человек, имя из [BookCharset.NAMES].
+     *  [pdf] - кто достает страницы PDF ([BookOpen.pdf]). */
+    fun open(file: File, name: String, isWord: (String) -> Boolean, tmp: File? = null, charset: String? = null, pdf: (File) -> List<String?> = noPdf): OpenedBook {
+        val b = try { read(file, name, tmp, charset, pdf, isWord) } catch (e: NoWords) { read(file, name, tmp, charset, pdf) { false }.let { OpenedBook(it.doc, it.damaged, draft = true) } }
         if (b.doc.chapters.none { c -> c.paras.any { p -> p.text.any(Char::isLetterOrDigit) } } && b.doc.images.values.all { it.spokenAlt().isEmpty() }) throw BookError(if (b.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         return b
     }
 
     /** Как [open], но книга без слов не ошибка. */
-    internal fun read(file: File, name: String, tmp: File?, charset: String?, isWord: (String) -> Boolean): OpenedBook = safe {
+    internal fun read(file: File, name: String, tmp: File?, charset: String?, pdf: (File) -> List<String?> = noPdf, isWord: (String) -> Boolean): OpenedBook = safe {
         place(file, name, tmp).use { p ->
             var bad = false
             val doc = when (p.format) {
                 BookFormat.EPUB -> BookZip(p.file, tmp = tmp).use { z -> if (BookFormats.epubDrm(z)) throw BookError(BookError.Reason.DRM, "epub"); BookParser.epub(z, isWord).also { bad = z.damaged } }
                 BookFormat.FB2 -> BookParser.fb2(p.file, p.zip, isWord).also { bad = !closed(p.file) }
                 BookFormat.TXT, BookFormat.MD -> BookParser.txt(TxtBook.parse(BookCharset.open(p.file.readBytes(), forced = charset), p.format == BookFormat.MD, isWord), p.title)
+                BookFormat.PDF -> { val pages = pdf(p.file); bad = null in pages; BookParser.txt(TxtBook.parse(PdfText.text(pages), isWord = isWord), p.title) }
                 else -> converter(p, charset)!!.use { c -> val h = c.convert(); bad = h.damaged; BookParser.html(h, { k, n -> c.image(k, n) }, isWord) }
             }
             OpenedBook(if (doc.title.isBlank()) doc.copy(title = p.title) else doc, bad || p.damaged)

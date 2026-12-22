@@ -59,7 +59,7 @@ object BookFiles {
             val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
             val cached = BookCache.read(cache)
             val mine = OwnText.mine(uri.toString())
-            val opened = if (cached == null && !mine) BookOpen.open(snap, name, BookOpen.words(ctx)) else null
+            val opened = if (cached == null && !mine) BookOpen.open(snap, name, BookOpen.words(ctx), pdf = BookOpen.pdf(ctx)) else null
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")

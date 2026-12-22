@@ -331,9 +331,9 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
-    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). */
+    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). Процессы PDF (book/PdfService) не в счет: они кончаются после каждой книги. */
     private fun exitReason(ctx: Context): Int = if (Build.VERSION.SDK_INT < 30) 0 else
-        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull()?.reason ?: 0 } catch (e: RuntimeException) { 0 }
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).firstOrNull { it.processName == ctx.packageName }?.reason ?: 0 } catch (e: RuntimeException) { 0 }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
