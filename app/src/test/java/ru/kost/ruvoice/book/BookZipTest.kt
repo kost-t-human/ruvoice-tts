@@ -186,11 +186,18 @@ class BookZipTest {
         fun fill(size: Int, piece: ByteArray) = ByteArray(size) { piece[it % piece.size] }
         // заголовок и битый поток, заголовок и пустые блоки без сжатия до самого конца, одни подписи
         val bad = local(8, 8) + "a".toByteArray() + byteArrayOf(-1, -1); val stored = local(8, 8) + "a".toByteArray() + byteArrayOf(0, 0, 0, -1, -1)
-        for (p in listOf(bad, stored, RawZip.le(0x04034b50, 4), RawZip.le(0x08074b50, 4), local(8, 0) + "a".toByteArray())) BookZip(RawZip.le(0x04034b50, 4) + fill(5 shl 20, p)).use { z -> assertTrue(z.damaged); assertTrue("${z.entries.size}", z.entries.size <= 20_000) }
+        for (p in listOf(bad, stored, RawZip.le(0x04034b50, 4), RawZip.le(0x08074b50, 4), local(8, 0) + "a".toByteArray())) BookZip(RawZip.le(0x04034b50, 4) + fill(5 shl 20, p)).use { z -> assertTrue(z.damaged); assertTrue("${z.entries.size}", z.entries.size <= 65_000) }
         // записей больше предела, у каждой заголовок не на месте
-        val many = RawZip(); repeat(30_000) { many.add("$it".toByteArray(), ByteArray(0), method = 0) }
+        val many = RawZip(); repeat(70_000) { many.add("$it".toByteArray(), ByteArray(0), method = 0) }
         val b = many.build(); val s = String(b, Charsets.ISO_8859_1); var at = s.indexOf("PK\u0001\u0002"); while (at >= 0) { b[at + 42] = 3; at = s.indexOf("PK\u0001\u0002", at + 4) }
-        BookZip(b).use { z -> assertEquals(20_000, z.entries.size); assertTrue(z.damaged); z.entries.forEach { z.head(it, 10) } }
+        BookZip(b).use { z -> assertEquals(65_000, z.entries.size); assertTrue(z.damaged); z.entries.forEach { z.head(it, 10) } }
+    }
+
+    /** Имена, одинаковые только после приведения пути: каждая запись открывается своя. */
+    @Test fun dotNames() = BookZip(RawZip().add("a.txt", "первая").add("./a.txt", "вторая").add("d/../a.txt", "третья").build()).use { z ->
+        assertEquals(listOf("первая", "вторая", "третья"), z.entries.map { z.text(it.name) })
+        for ((n, t) in listOf("a.txt" to "первая", "./a.txt" to "вторая")) assertEquals(t, BookFormats.open(z, n) { b, e -> String(b.read(e)) })
+        assertEquals("третья", z.text("x/../a.txt"))
     }
 
     /** Две записи с одним именем: у каждой свое, поздняя держит имя. */

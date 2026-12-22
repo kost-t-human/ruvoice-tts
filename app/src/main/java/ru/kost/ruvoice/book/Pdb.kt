@@ -163,10 +163,8 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
             val dec: (Int, Int) -> String = if (s.length == b.size) { x, y -> s.substring(x, y) } else { if ('\uFFFD' in String(b, Charsets.UTF_8)) b = s.toByteArray(); { x, y -> String(b, x, y - x, Charsets.UTF_8) } }
             HtmlCleaner(b, b.size, dec, { it["filepos"]?.toIntOrNull() ?: -1 }, { "" }).run()
         } else {
-            val out = HtmlOut(s.length); var cut = false; val lines = ArrayList<String>(); var blank = 0
-            // Пустых строк подряд хватит двух, а полмиллиона строк это десять "Войн и миров".
-            for (l in s.lineSequence()) { blank = if (l.isBlank()) blank + 1 else 0; if (blank > 2) continue; if (lines.size >= LINES) { cut = true; break }; lines += l }
-            try { for (p in BookParser.txtJoin(lines)) { out.para("p"); out.text(p.replace("&", "&amp;")); out.endPara() } } catch (e: HtmlLimit) { cut = true }
+            val out = HtmlOut(s.length); var cut = false
+            try { for (p in TxtBook.parse(s)) { out.para(if (p.kind == TxtKind.TITLE) "h2" else "p"); out.text(if (p.kind == TxtKind.SCENE) "* * *" else p.text.replace("&", "&amp;")); out.endPara() } } catch (e: HtmlLimit) { cut = true }
             HtmlCleaner.Result(out.finish(), "", cut, out.chars == 0)
         }
         if (r.empty) throw BookError(if (t.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "pdb")
@@ -174,7 +172,6 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     }
 
     private companion object {
-        const val LINES = 500_000
         val names = mapOf("DataPlkr" to "Plucker", "PNRdPPrs" to "eReader", "PNPdPPrs" to "eReader", "SDocSilX" to "iSilo", "ToGoToGo" to "iSilo")
     }
 }

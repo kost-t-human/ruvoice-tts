@@ -34,7 +34,7 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         /** Сколько можно разжать на одну книгу. */
         const val LIMIT = 300L shl 20
         /** Записей в архиве читаем не больше, остальные теряются с отметкой [damaged]. */
-        private const val MAX = 20_000
+        private const val MAX = 65_000
         private val memory = Runtime.getRuntime().maxMemory() / 4
         private const val LOCAL = 0x04034b50L; private const val DIR = 0x02014b50L; private const val END = 0x06054b50L
         private const val END64 = 0x06064b50L; private const val LOCATOR = 0x07064b50L; private const val TAIL = 0x08074b50L
@@ -50,6 +50,15 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
                 left -= n; if (left < 0) throw tooBig(limit)
                 to.write(b, 0, n)
             }
+        }
+
+        internal fun toTemp(dir: File?, f: (OutputStream) -> Unit): File =
+            (try { File.createTempFile("book", ".fb2", dir) } catch (e: IOException) { throw BookError(BookError.Reason.NO_SPACE, "temp", e) }).also { toFile(it, f) }
+
+        /** Пишет файл, при любой ошибке удаляет его. Кончилось место на диске - NO_SPACE. */
+        internal fun toFile(to: File, f: (OutputStream) -> Unit) = try { to.outputStream().use(f) } catch (e: Throwable) {
+            val full = to.usableSpace < 1 shl 20; to.delete()
+            throw if (e is IOException) BookError(if (full) BookError.Reason.NO_SPACE else BookError.Reason.DAMAGED, "temp", e) else e
         }
 
         private fun tooBig(limit: Long) = BookError(BookError.Reason.TOO_BIG, "${limit shr 20}")
@@ -100,8 +109,10 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     private val byName by lazy { entries.associateBy { Book.normalize(it.name) } }
     private val byLower by lazy { entries.associateBy { Book.normalize(it.name).lowercase() } }
 
-    /** Запись по пути, при промахе без учета регистра. */
-    fun find(path: String): Entry? = Book.normalize(path).let { byName[it] ?: byLower[it.lowercase()] }
+    private val exact by lazy { entries.associateBy { it.name } }
+
+    /** Запись по пути: точное имя ("a.txt" и "./a.txt" - разные записи), потом приведенное, потом без учета регистра. */
+    fun find(path: String): Entry? = exact[path] ?: Book.normalize(path).let { byName[it] ?: byLower[it.lowercase()] }
 
     /** Вся запись в памяти. Битый конец или сумма: отдает прочитанное и ставит [damaged]. [BookError]: пароль, чужое сжатие, TOO_BIG
      *  (запись больше четверти кучи или все прочитанные вместе больше limit). */
@@ -121,10 +132,7 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     fun copy(e: Entry, to: OutputStream): Long = unpack(e, to, limit + 1, true).also { if (it > limit) throw tooBig(limit) }
 
     /** Запись в новом временном файле, удаляет его тот, кто просил. Имя такое, что после смерти процесса его уберет BookImageSource.cleanupStale. */
-    fun temp(e: Entry): File {
-        val f = File.createTempFile("book", ".fb2", tmp)
-        try { f.outputStream().use { copy(e, it) }; return f } catch (x: Throwable) { f.delete(); throw x }
-    }
+    fun temp(e: Entry): File = toTemp(tmp) { copy(e, it) }
 
     /** Архив внутри архива, живет во временном файле до [close]. Предел у него свой. */
     fun nested(e: Entry): BookZip = temp(e).let { f -> try { BookZip(RandomAccessFile(f, "r"), null, limit, tmp, f) } catch (x: Throwable) { f.delete(); throw x } }
@@ -238,7 +246,8 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     private fun clean(s: String) = s.trimEnd('\u0000').replace('\\', '/')
 
     /** Имя без отметки о кодировке: UTF-8, если байты складываются, иначе cp866; рамки таблицы в имени - значит, это cp1251 или koi8. */
-    private fun oldName(b: ByteArray): String {
+    private fun oldName(raw: ByteArray): String {
+        val b = raw.copyOf(raw.indexOfLast { it.toInt() != 0 } + 1)
         if (b.all { it >= 0 }) return String(b, Charsets.ISO_8859_1)
         val any = BookCharset.decode(b); if (any.charset == "UTF-8" && any.bad == 0) return any.text
         val dos = BookCharset.decode(b, forced = "IBM866").text

@@ -53,6 +53,7 @@ object BookFormats {
     }
 
     /** Книги архива по порядку, вложенные архивы до двух уровней. Мелкий текст рядом с книгой (readme) не книга.
+     *  Прерывается через Thread.interrupt ([InterruptedException]).
      *  Нет ни одной - [BookError]: пароль, формат не читаем (в архиве один pdf), файл поврежден, велик или книг нет. */
     fun list(zip: BookZip): Books {
         val w = Walk(); walk(zip, "", 2, w)
@@ -67,6 +68,7 @@ object BookFormats {
 
     private fun walk(zip: BookZip, prefix: String, depth: Int, w: Walk) {
         for (e in zip.entries) {
+            if (Thread.interrupted()) throw InterruptedException()   // человек закрыл книгу, а записей 60 тысяч
             val low = e.name.lowercase(); val x = ext(low); val path = prefix + e.name
             if (!visible(low) || x in imageExt || x in junkExt || x in partExt) continue
             zip.problem(e)?.let { w.skipped += it }
@@ -150,15 +152,16 @@ object BookFormats {
     /** [b] - начало файла до 64 КБ, [ole] - имена потоков контейнера Word, null - узнавать дорого. */
     private fun sniff(b: ByteArray, name: String, ole: () -> Set<String>?): Detected {
         val x = ext(name.lowercase()); val raw = String(b, 0, minOf(b.size, 1100), Charsets.ISO_8859_1)
+        // раньше подписей: файлы PalmDB начинаются с названия книги, а оно бывает любым ("GIF89a")
+        val type = if (raw.length >= 68) raw.substring(60, 68) else ""
+        if (type == "BOOKMOBI") return Detected(BookFormat.MOBI)
+        if (type == "TEXtREAd" || type == "zTXTGPlm") return Detected(BookFormat.PDB)
+        palm[type]?.let { return other(it) }
         signs.firstOrNull { raw.startsWith(it.first) }?.let { return other(it.second) }
         if (raw.indexOf("%PDF-").let { it in 0..1024 }) return other("PDF")
         if (raw.startsWith("\u001F\u008B\u0008")) return Detected(BookFormat.GZ)
         if (raw.startsWith("\u00D0\u00CF\u0011\u00E0")) return word(ole(), x)
         if (raw.length > 262 && raw.startsWith("ustar", 257)) return other("tar")
-        val type = if (raw.length >= 68) raw.substring(60, 68) else ""
-        if (type == "BOOKMOBI") return Detected(BookFormat.MOBI)
-        if (type == "TEXtREAd" || type == "zTXTGPlm") return Detected(BookFormat.PDB)
-        palm[type]?.let { return other(it) }
 
         val d = BookCharset.decode(b); val s = d.text; val start = s.trimStart { it <= ' ' || it == '\uFEFF' }.take(2000)
         if (start.startsWith("{\\rt")) return Detected(BookFormat.RTF)

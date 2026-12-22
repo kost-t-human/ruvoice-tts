@@ -101,7 +101,7 @@ class TextProbeTest {
         Damage("рваный край, отступ", indent = 4, ragged = 8), Damage("рваный край, пустые", blank = 1, ragged = 8), Damage("переносы, отступ", 64, indent = 3, hyphen = true), Damage("переносы, пустые", 64, blank = 1, hyphen = true),
         Damage("номера страниц, отступ", indent = 3, page = 38), Damage("номера страниц, пустые", blank = 1, page = 38), Damage("номера и колонтитулы, отступ, переносы", 64, indent = 3, hyphen = true, page = 38, header = true), Damage("номера, без примет", page = 38))
 
-    /** Сколько абзацев вернулось точь в точь: прежняя склейка (BookParser.txtJoin), новая, новая со словарем из слов других книг. */
+    /** Сколько абзацев вернулось точь в точь: без словаря, со словарем из слов других книг, со словарем приложения. */
     @Test fun txtRestored() = report("txt.txt") { w ->
         val files = books(120, 11); val dict = HashSet<String>(); val spoil = HashMap<String, Int>(); val left = HashMap<String, Int>()
         // словарь приложения: формы морфологии, ударения, омографы
@@ -109,16 +109,16 @@ class TextProbeTest {
         fun inApp(x: String) = morph.tags(x) != 0 || x in app.exceptions || x in app.homodict
         for (f in books(700, 5) - files.toSet()) Regex("[а-яё]{3,}").findAll(f.readText().lowercase()).forEach { dict += it.value }
         val texts = files.map(::clean)
-        w.println("книг ${files.size}, абзацев ${texts.sumOf { it.size }}, словарь ${dict.size}\nпорча\tпрежняя %\tновая %\tсо словарем %\tсо словарем приложения %\tслов с лишним дефисом\tслов испорчено")
+        w.println("книг ${files.size}, абзацев ${texts.sumOf { it.size }}, словарь ${dict.size}\nпорча\tбез словаря %\tсо словарем %\tсо словарем приложения %\tслов с лишним дефисом\tслов испорчено")
         val miss = PrintWriter(File(out, "txt-miss.txt"))
         for (d in damages) {
-            val hit = IntArray(4); var all = 0; var dash = 0; var spoiled = 0
+            val hit = IntArray(3); var all = 0; var dash = 0; var spoiled = 0
             for ((n, ps) in texts.withIndex()) {
                 val s = damage(ps, d, java.util.Random(n.toLong())); val want = ps.groupingBy { it }.eachCount(); all += ps.size
                 fun hits(got: List<String>): Int { val g = got.groupingBy { it }.eachCount(); return want.entries.sumOf { (k, c) -> minOf(c, g[k] ?: 0) } }
-                hit[0] += hits(BookParser.txtJoin(s.lines()).map { TxtBook.oneSpace(it) }); hit[1] += hits(TxtBook.parse(s).map { it.text })
-                val got = TxtBook.parse(s) { it in dict }.map { it.text }; hit[2] += hits(got)
-                hit[3] += hits(TxtBook.parse(s, isWord = ::inApp).map { it.text })
+                hit[0] += hits(TxtBook.parse(s).map { it.text })
+                val got = TxtBook.parse(s) { it in dict }.map { it.text }; hit[1] += hits(got)
+                hit[2] += hits(TxtBook.parse(s, isWord = ::inApp).map { it.text })
                 if (n < 12) { val g = got.toSet(); ps.filter { it !in g && it.any(Char::isLetter) }.take(4).forEach { p -> miss.println("[${d.name}] ${files[n].name}\n  - ${p.take(300)}\n  + ${got.filter { x -> x.take(20) == p.take(20) }.take(1).joinToString { it.take(300) }}") } }
                 if (d.hyphen) { val a = ps.flatMap { it.split(' ') }.groupingBy { it }.eachCount(); val b = got.flatMap { it.split(' ') }.groupingBy { it }.eachCount(); for ((k, c) in b) { val x = c - (a[k] ?: 0); if (x > 0) if ('-' in k) { dash += x; left.merge(k, x, Int::plus) } else { spoiled += x; spoil.merge(k, x, Int::plus) } } }
             }

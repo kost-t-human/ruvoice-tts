@@ -122,7 +122,7 @@ object BookCharset {
         val s = open(bytes, declared, forced)
         fits(s, 4)   // знаки по два байта, и строка из StringBuilder - вторая копия
         try {
-            val sb = StringBuilder(s.chars.toInt()); val r = s.reader(); val c = CharArray(1 shl 16)
+            val sb = StringBuilder(s.chars.toInt()); val r = s.reader(); val c = CharArray(s.chars.coerceIn(1, 1L shl 16).toInt())   // имен в архиве бывает 60 тысяч, по 128 КБ на каждое дорого
             while (true) { val n = r.read(c, 0, c.size); if (n < 0) break; sb.append(c, 0, n) }
             return Decoded(sb.toString(), s.charset, s.bad, s.controls)
         } catch (e: OutOfMemoryError) { throw BookError(BookError.Reason.TOO_BIG, "txt") }

@@ -24,5 +24,6 @@ internal interface HtmlConverter : java.io.Closeable {
 
 /** Почему книгу не открыть; текст для человека выбирает экран. */
 class BookError(val reason: Reason, val detail: String = "", cause: Throwable? = null) : Exception("$reason $detail".trim(), cause) {
-    enum class Reason { DRM, PASSWORD, UNSUPPORTED, DAMAGED, EMPTY, NO_BOOK_IN_ARCHIVE, TOO_BIG }
+    /** NO_SPACE - на телефоне нет места распаковать книгу. */
+    enum class Reason { DRM, PASSWORD, UNSUPPORTED, DAMAGED, EMPTY, NO_BOOK_IN_ARCHIVE, TOO_BIG, NO_SPACE }
 }

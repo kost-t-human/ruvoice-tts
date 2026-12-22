@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
-import java.util.zip.ZipInputStream
+import ru.kost.ruvoice.book.BookCharset
+import ru.kost.ruvoice.book.BookZip
 
 /**
  * Текст книги для сбора имён (вкладка «Проверка», кнопка «Имена из книги»): txt как есть, fb2 — тело без
@@ -17,23 +18,17 @@ object Book {
     private fun fb2(s: String) = strip(s.replace(fb2Skip, ""))
 
     /**
-     * Кодировка из заголовка XML (fb2 часто в cp1251), иначе как у словарей: UTF-8 или cp1251. Управляющие символы,
-     * запрещённые в XML (до пробела, кроме табуляции и переводов строк), выбрасываются: в текстах, вытащенных из чужих
-     * форматов, их бывают сотни, и fb2 с ними не открывает ни одна читалка. NUL там обычно разделяет записи — он
-     * становится переводом строки, чтобы соседние куски не слиплись в одно слово.
+     * Кодировка по содержимому, запись в файле — подсказка ([BookCharset]). Управляющие символы, запрещённые в XML,
+     * там же и выбрасываются: в текстах, вытащенных из чужих форматов, их бывают сотни, и fb2 с ними не открывает ни
+     * одна читалка. NUL там обычно разделяет записи — он становится переводом строки, чтобы соседние куски не слиплись
+     * в одно слово; граница страницы (FF) здесь тоже перевод строки.
      */
-    fun decode(bytes: ByteArray): String {
-        val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.ISO_8859_1)
-        val enc = encRe.find(head)?.groupValues?.get(1)
-        val s = try { if (enc != null) String(bytes, charset(enc)) else Dicts.decode(bytes) } catch (e: Exception) { Dicts.decode(bytes) }
-        // почти всегда чисто: проверка символов впятеро дешевле регулярки по всей книге
-        return if (s.none { it < ' ' && it != '\n' && it != '\r' && it != '\t' || it >= '\uFFFE' }) s else s.replace('\u0000', '\n').replace(controlRe, "")
-    }
+    fun decode(bytes: ByteArray): String = BookCharset.decode(bytes, BookCharset.declared(bytes)).text.replace('\u000C', '\n')
 
     /** epub — главы по spine из .opf: в архиве файлы часто лежат не по порядку чтения, и книга собиралась вперемешку
      * (жалоба 15.12.2026, «первые главы в конце»). Без .opf и для fb2.zip — порядок архива. */
     private fun zip(bytes: ByteArray): String = buildString {
-        val files = zipEntries(bytes)
+        val files = BookZip(bytes).use { zipEntries(it) }
         val order = spine(files) ?: files.keys.toList()
         for (name in order) {
             val b = files[name] ?: continue
@@ -44,21 +39,13 @@ object Book {
         }
     }
 
-    /** Файлы архива с расширением xhtml/html/htm/fb2/opf/ncx в порядке архива. [other] - имя и поток остальных. */
-    internal fun zipEntries(bytes: ByteArray, other: (String, java.io.InputStream) -> Unit = { _, _ -> }): LinkedHashMap<String, ByteArray> = readZip(bytes) { zip ->
+    /** Файлы архива с расширением из [exts] в порядке архива. */
+    internal fun zipEntries(zip: BookZip, exts: Set<String> = bookExts): LinkedHashMap<String, ByteArray> {
         val files = LinkedHashMap<String, ByteArray>()
-        generateSequence { zip.nextEntry }.forEach { e ->
-            val name = e.name.trimEnd('\u0000')   // старые упаковщики пишут NUL в конце имени
-            val ext = name.lowercase().substringAfterLast('.')
-            if (ext in setOf("xhtml", "html", "htm", "fb2", "opf", "ncx")) files[name] = zip.readBytes()
-            else if (!e.isDirectory) other(name, zip)
-        }
-        files
+        for (e in zip.entries) if (e.name.lowercase().substringAfterLast('.') in exts) files[e.name] = zip.read(e)
+        return files
     }
-
-    /** Имена в старых fb2.zip бывают в CP866 без флага UTF-8: ZipInputStream на них бросает IllegalArgumentException. */
-    internal inline fun <T> readZip(bytes: ByteArray, f: (ZipInputStream) -> T): T =
-        try { ZipInputStream(bytes.inputStream()).use(f) } catch (e: IllegalArgumentException) { ZipInputStream(bytes.inputStream(), charset("CP866")).use(f) }
+    internal val bookExts = setOf("xhtml", "html", "htm", "fb2", "opf", "ncx")
 
     /** Имена файлов архива в порядке spine первого .opf; null — opf нет или spine пуст. */
     internal fun spine(files: Map<String, ByteArray>): List<String>? {
@@ -96,18 +83,25 @@ object Book {
 
     /** «#1103», «#x44f», «mdash» → символ; неизвестная сущность — null. */
     fun entity(e: String): String? = when {
-        e.startsWith("#x") -> e.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-        e.startsWith("#") -> e.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+        e.startsWith("#x") -> char(e.drop(2).toIntOrNull(16))
+        e.startsWith("#") -> char(e.drop(1).toIntOrNull())
         else -> entities[e]
     }
+    /** Номер вне Unicode, половина суррогатной пары и управляющий знак — пусто: чужой файл не должен уронить разбор. */
+    private fun char(n: Int?): String? = if (n == null) null else if (n > 0x10FFFF || n in 0xD800..0xDFFF || n < 32 && n !in 9..10 && n != 13) "" else String(Character.toChars(n))
 
-    private val encRe = Regex("encoding=[\"']([^\"']+)")
-    private val controlRe = Regex("[\\x01-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]")
     private val fb2Skip = Regex("<(description|binary|body name=\"(notes|comments)\")[\\s\\S]*?</(description|binary|body)>")
     private val skipRe = Regex("<(head|style|script)\\b[\\s\\S]*?</\\1>|<!--[\\s\\S]*?-->", RegexOption.IGNORE_CASE)
     private val breakRe = Regex("</(p|v|div|h[1-6]|li|title|subtitle|text-author|tr)>|<br\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val tagRe = Regex("<[^>]+>")
-    val entityRe = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
+    val entityRe = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+    /** Имена HTML для U+00A1-U+00FF по порядку. */
+    private val latin = ("iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest " +
+        "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig " +
+        "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml")
+        .split(' ').withIndex().associate { (i, n) -> n to (0xA1 + i).toChar().toString() } - "shy"
     private val entities = mapOf("lt" to "<", "gt" to ">", "amp" to "&", "quot" to "\"", "apos" to "'", "nbsp" to " ",
-        "mdash" to "—", "ndash" to "–", "laquo" to "«", "raquo" to "»", "hellip" to "…", "shy" to "")
+        "mdash" to "—", "ndash" to "–", "laquo" to "«", "raquo" to "»", "hellip" to "…", "shy" to "",
+        "ldquo" to "“", "rdquo" to "”", "bdquo" to "„", "lsquo" to "‘", "rsquo" to "’", "sbquo" to "‚", "bull" to "•", "euro" to "€", "trade" to "™", "minus" to "−",
+        "ensp" to " ", "emsp" to " ", "thinsp" to " ", "zwnj" to "", "zwj" to "") + latin
 }

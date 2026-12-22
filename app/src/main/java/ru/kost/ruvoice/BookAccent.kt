@@ -1,11 +1,11 @@
 package ru.kost.ruvoice
 
 import android.content.Context
+import ru.kost.ruvoice.book.BookZip
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Marks
 import ru.kost.ruvoice.text.Rules
 import ru.kost.ruvoice.text.Stress
-import java.util.zip.ZipInputStream
 
 /**
  * «Книга с ударениями» (вкладка «Проверка»): исходная книга, в которую вписаны ударения того же конвейера, что у
@@ -186,9 +186,7 @@ object BookAccent {
     /** Исходник как fb2: сам fb2, fb2 из zip, иначе абзацы Book.text в простой обёртке с названием [title]. */
     fun source(bytes: ByteArray, title: String): String {
         if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte())
-            ZipInputStream(bytes.inputStream()).use { zip ->
-                generateSequence { zip.nextEntry }.firstOrNull { it.name.lowercase().endsWith(".fb2") }?.let { return Book.decode(zip.readBytes()) }
-            }
+            BookZip(bytes).use { zip -> zip.entries.firstOrNull { it.name.lowercase().endsWith(".fb2") }?.let { return Book.decode(zip.read(it)) } }
         else Book.decode(bytes).let { if ("<FictionBook" in it.take(2000)) return it }
         return buildString {
             append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">\n")

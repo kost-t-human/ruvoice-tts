@@ -60,6 +60,7 @@ class BookFormatTest {
     @Test fun palmAndWord() {
         fun pdb(t: String) = "Kniga".toByteArray().copyOf(60) + t.toByteArray() + ByteArray(200)
         assertEquals(MOBI, f(pdb("BOOKMOBI"), "a.azw3").format); assertEquals(PDB, f(pdb("TEXtREAd"), "a.txt").format); assertEquals(PDB, f(pdb("zTXTGPlm"), "a.txt").format); assertEquals("другой Palm", PDB, f(pdb("AbcdEfgh"), "a.prc").format)
+        for (name in listOf("GIF89a", "%PDF-1.4", "ID3\u0004", "OggS")) for ((t, want) in listOf("BOOKMOBI" to MOBI, "TEXtREAd" to PDB)) assertEquals("название книги $name", want, f((name.toByteArray().copyOf(60) + t.toByteArray() + ByteArray(200)), "a").format)
         val cfb = ole("Data")
         fun with(vararg n: String) = f(ole(*n), "a.bin")
         assertEquals(DOC, with("WordDocument").format); assertEquals("docx под паролем", DOCX, with("EncryptedPackage").format); assertEquals("xls", with("Workbook").title); assertEquals("в таблицу вложен документ", "xls", with("Workbook", ">WordDocument").title); assertEquals("ppt", with("PowerPoint Document").title)

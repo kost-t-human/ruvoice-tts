@@ -370,6 +370,8 @@ object TxtBook {
 
         /** Начала глав: строка сама себе абзац, и таких не меньше двух. Оглавление (заголовки подряд) главами не считается. */
         private fun heads(starts: List<Int>, join: BooleanArray): Set<Int> {
+            // одна кириллическая "Х" - глава 10, если в книге есть другие римские числа
+            if (head.count { it == "" } >= 2) for (i in ls.indices) if (ls[i].s == "Х" || ls[i].s == "Х.") head[i] = ""
             val at = starts.indices.filter { n -> val i = starts[n]; head[i] != null && (i + 1 == ls.size || !join[i + 1]) }
             if (at.size < 2) return emptySet()
             fun name(n: Int) = ls[starts[at[n]]].s.lowercase().replace(leaderRe, "").trimEnd('.', ' ')

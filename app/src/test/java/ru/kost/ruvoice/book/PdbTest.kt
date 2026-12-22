@@ -121,7 +121,7 @@ class PdbTest {
     /** Пустые строки и строки в одну букву: миллионы строк не превращаются в миллионы объектов. */
     @Test(timeout = 30_000) fun manyLines() {
         val r = read(PdbMake.ztxt(("Начало\n" + "\n".repeat(3_000_000) + "Конец").toByteArray())); assertTrue("Конец" in r.html); assertFalse(r.damaged)
-        assertTrue(read(PdbMake.ztxt("a\n".repeat(1_000_000).toByteArray())).damaged)
+        assertTrue("a</p>" in read(PdbMake.ztxt("a\n".repeat(1_000_000).toByteArray())).html)
     }
 
     /** Испорченная таблица: каждая вторая запись начинается с начала текста. Файл в 300 КБ не должен стать десятками мегабайт. */
