@@ -2,8 +2,10 @@ package ru.kost.ruvoice.player
 
 import android.media.AudioManager
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.reader.BookRules
+import kotlin.math.abs
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
@@ -137,11 +139,33 @@ object PlayerRules {
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
         val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
-        // слова пустые: список возьмет их из книги; время нынешнее, иначе десять более поздних мест его бы вытеснили
-        val left = Place((if (later) here else there).position, now, "").takeIf { l -> l.offset > 0 && l.offset != place.position && (later || here.places.none { it.offset == l.offset }) }
-        return place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
-            places = places(if (left == null) here.places else (here.places.filter { it.offset != left.offset } + left).takeLast(PLACES), there.places),
-            edits = (here.edits + there.edits).distinctBy { Triple(it.paraStart, it.from, it.to) })
+        val places = places(here.places, there.places)
+        val lost = (if (later) here else there).position
+        val got = place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+            // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
+            places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
+            edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })
+        return if (here.parser == there.parser || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
+    }
+
+    /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Закладки, недавние места и начало
+     * чтения находятся по своим словам, ближайшие к прежнему месту; у остального слов нет, оно сдвигается вместе с ближайшим
+     * найденным. Не нашлось - остается как было. */
+    fun rebase(e: BookEntry, doc: BookDoc): BookEntry {
+        if (e.parser == BookParser.VERSION) return e
+        val paras = doc.chapters.flatMap { it.paras }
+        // ponytail: каждое место ищется по всей книге: мест десятки, а разбор меняется только с обновлением
+        val found = (e.places + e.bookmarks + listOfNotNull(e.sessionStart)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
+            paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
+                .minByOrNull { abs(it - p.offset) }?.let { p to it }
+        }.toMap()
+        if (found.isEmpty()) return e.copy(parser = BookParser.VERSION)
+        fun at(p: Place) = found[p]?.let { p.copy(offset = it) } ?: p
+        fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }!!.let { it.value - it.key.offset }
+        fun by(o: Int) = if (o <= 0) o else (o + shift(o)).coerceIn(0, maxOf(0, doc.length - 1))
+        return e.copy(parser = BookParser.VERSION, position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
+            slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d },
+            places = e.places.map(::at), bookmarks = e.bookmarks.map(::at).distinctBy { it.offset }, sessionStart = e.sessionStart?.let(::at))
     }
 
     /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее

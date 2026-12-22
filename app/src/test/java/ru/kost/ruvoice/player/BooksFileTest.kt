@@ -113,6 +113,26 @@ class BooksFileTest {
         assertEquals(100, u.all().single().position); assertEquals((2..10).map { it * 10 } + 700, u.all().single().places.map { it.offset })
         assertEquals(0, u.merge(early))
         assertEquals(setOf("content://old/a"), u.touched(books(book("a", 5000, 800))))
+
+        // уступившее место уже было в недавних, но давно: десять свежих его не вытесняют, и второй раз менять нечего
+        val v = store(); v.put(book("a", 3000, 100).copy(places = listOf(Place(700, 1, "мое")))); val ten = books(book("a", 2000, 700).copy(places = (1..10).map { Place(it * 1000, 1500L + it, "их") }))
+        assertEquals(1, v.merge(ten))
+        val once = v.all().single()
+        assertEquals((2..10).map { it * 1000 } + 700, once.places.map { it.offset })
+        assertEquals(0, v.merge(ten)); assertEquals(once, v.all().single())
+    }
+
+    /** Версия разбора, по которой записаны места, едет с записью; у файла без нее в записях - общая. Места по разным версиям
+     * сложились - какая у записи версия, неизвестно, и открытие их сверит. */
+    @Test fun parserVersionGoesWithPlaces() {
+        val there = book("a", 2000, 700).copy(parser = 14)
+        assertEquals(14, books(there).single().parser)
+        val o = JSONObject(file(there)).put("parser", 13).apply { getJSONArray("books").getJSONObject(0).remove("parser") }
+        assertEquals(13, BooksFile.parse(o.toString()).books.single().parser)
+        val s = store(); s.put(book("a", 1000).copy(parser = 15)); s.put(book("b", 3000).copy(parser = 15))
+        assertEquals(1, s.merge(books(there, book("b", 3000).copy(parser = 14))))
+        assertEquals("в b брать нечего", listOf(15, 0), s.all().map { it.parser })
+        assertEquals(0, s.merge(books(there)))
     }
 
     /** Больше предела чтения файл не пишется: загрузить его было бы нельзя. */

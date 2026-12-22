@@ -1402,6 +1402,52 @@ class PlayerServiceDeviceTest {
         assertEquals("пачка цела", q.map { it.queue to it.order }, PlayerService.store(ctx).all().sortedBy { it.order }.map { it.queue to it.order })
     }
 
+    private fun copies() = (File(ctx.filesDir, "books").listFiles().orEmpty().toSet() - before).map { Uri.fromFile(it).toString() }.toSet()
+
+    /** Файл пачки не отдается (канал без писателя): место книги, которая звучит, пишется, другая открывается, а от пачки ничего не остается. */
+    @Test fun queueHangsAlone() {
+        open(); playTo()
+        val pipe = File(books, "2.txt"); android.system.Os.mkfifo(pipe.path, 384)
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("1.txt", "Раз и два."), Uri.fromFile(pipe))) { r = it } }
+        try {
+            waitFor("первый скопирован", 5000) { copies().size == 2 + 1 }   // копия открытой, копия первого и начатая второго
+            val at = entry().pausedAt
+            waitFor("место пишется", 20_000) { entry().pausedAt > at }
+            assertNull(r)
+            val t = SystemClock.elapsedRealtime()
+            open(file("b.fb2", "Другая"))
+            assertTrue("другая ждала пачку", SystemClock.elapsedRealtime() - t < 10_000)
+            assertTrue("$r", r!!.exceptionOrNull() is InterruptedException)
+        } finally { java.io.RandomAccessFile(pipe, "rw").close() }
+        waitFor("копии пачки убраны", 5000) { copies() == PlayerService.store(ctx).all().map { it.uri }.toSet() }
+        assertEquals(setOf("Туман", "Другая"), PlayerService.store(ctx).all().map { it.title }.toSet())
+    }
+
+    /** Один файл выбрали дважды под разными именами, и он же открыт: запись одна, лишних копий нет, прежняя закрыта - ее место
+     * писалось бы в никуда. */
+    @Test fun queueSameFileOnce() {
+        open(txt("а.txt", "Раз и два. Три и четыре."))
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("0.txt", "Пять."), txt("1.txt", "Раз и два. Три и четыре."), txt("2.txt", "Раз и два. Три и четыре."))) { r = it } }
+        waitFor("пачка") { r != null }
+        val all = PlayerService.store(ctx).all()
+        assertEquals(2, all.size); assertEquals(all.map { it.uri }.toSet(), copies()); assertNull(now.uri)
+    }
+
+    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс. */
+    @Test fun fullDiskOpensAndRemoves() {
+        books.mkdirs(); val wall = File(books, "wall").apply { writeText("") }
+        PlayerService.storeFileForTest = File(wall, "books.json")
+        open(); playTo()
+        val uri = Uri.parse(now.uri)
+        assertEquals(setOf("$uri"), copies())
+        PlayerService.remove(ctx, uri)
+        waitFor("копии нет", 5000) { copies().isEmpty() }
+        val done = CountDownLatch(1); PlayerService.ioForTest { done.countDown() }
+        assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)); assertNull(now.uri)
+    }
+
     @Test fun artworkFollowsIllustrations() {
         openPictures()
         assertNull(now.image)

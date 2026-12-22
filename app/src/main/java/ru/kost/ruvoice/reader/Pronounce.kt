@@ -29,10 +29,10 @@ class Pronounce(val para: Para, val range: IntRange) {
     fun stressed(vowel: Int) = word.substring(0, vowel) + "+" + word.substring(vowel)
 
     /** Что записать: замена места в книге. */
-    fun edit(say: String) = ParaEdit(para.start, range.first, range.last + 1, say)
+    fun edit(say: String) = ParaEdit(para.start, range.first, range.last + 1, say, para.text.substring(range))
 
     /** Прежние правки этого места. */
-    fun here(edits: List<ParaEdit>) = edits.filter { it.paraStart == para.start && it.to > range.first && it.from <= range.last }
+    fun here(edits: List<ParaEdit>) = edits.filter { it.paraStart == para.start && it.fits(para.text) && it.to > range.first && it.from <= range.last }
 
     /** Строка в свой список: [say] - как читать, пусто - не читать. Ударение на слово целиком идет в ударения, остальное -
      * в замены; слово с апострофом тоже: словарь ударений русского языка его не ищет. */
