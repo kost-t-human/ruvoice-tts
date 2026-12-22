@@ -98,6 +98,7 @@ class ReadSpeed(tempo: Float) {
         set(v) { chars = (chars * v / field).toLong(); field = v }
 
     fun word(offset: Int, now: Long) {
+        if (offset == last && lastAt >= 0) return   // вставленная сноска: все ее слова на месте метки, время досчитает слово за ней
         if (lastAt >= 0 && offset > last) { chars += offset - last; ms += now - lastAt }
         last = offset; lastAt = now
         if (ms > 600_000) { ms /= 2; chars /= 2 }   // новое важнее старого

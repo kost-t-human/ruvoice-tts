@@ -130,6 +130,17 @@ class PlayerRulesTest {
         assertEquals("темп сменили", 1200, s.perMin)
     }
 
+    /** Сноска звучит на месте своей метки: ее время тоже идет в счет, иначе остаток книги занижен. */
+    @Test fun readSpeedCountsNotes() {
+        val s = ReadSpeed(1f)
+        var t = 0L
+        repeat(61) { s.word(it * 10, t); t += 1000 }
+        assertEquals(600, s.perMin)
+        repeat(60) { s.word(600, t); t += 1000 }
+        s.word(610, t)
+        assertEquals(610L * 60 / 121, s.perMin.toLong())
+    }
+
     @Test fun pauseByParagraphKind() {
         assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
         assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))

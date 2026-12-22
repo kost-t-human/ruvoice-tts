@@ -171,8 +171,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val rules = (if (req.player) baseRules.with("fast_start", false)
                 else if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }).let { r -> req.fastStart?.let { r.with("fast_start", it) } ?: r }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
-            // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка
-            if (!screenReader && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))
+            // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка; книгу плеера тоже
+            if (!screenReader && !req.player && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))
             // сбор имён («Проверка») идёт по русским словарям и морфологии: голосу другого языка не собираем
             val auditNames = prefs.auditNames && !noDict && lang == "ru"
             var written = 0L // сэмплов отдано читалке — точка отсчёта markerInFrames
@@ -346,7 +346,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             when (segVoice.base) { "aidar" -> stress.yaOnset(it); "kseniya", "eugene" -> stress.clusterOnset(it); else -> it }
                         }
                         val forModel = stress.forModel(spoken)
-                        if (!screenReader && rules.on("verbose_log")) note("в модель: «${visible(forModel)}»")
+                        if (!screenReader && !req.player && rules.on("verbose_log")) note("в модель: «${visible(forModel)}»")
                         val seq = sym.sequence(forModel)
                         // Тип предложения один раз: у модели с types он уходит в type_ids (v5_5_ru умеет сама),
                         // у паков без types не на русском — в контур высоты ниже. Правило «интонация» выключено — всегда st.

@@ -25,9 +25,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.restorePrefs
@@ -326,6 +328,19 @@ class PlayerServiceDeviceTest {
         assertTrue("чтение осталось", now.playing); assertEquals(chapter(1), now.offset)
     }
 
+    /** Прыжок и возврат на ходу, без единой паузы: чтение не прерывается и идет с прежнего предложения. */
+    @Test fun backWhilePlaying() {
+        open(); playTo(starts(1)[1])
+        val from = now.sentence!!.first
+        send(PlayerService.SEEK, chapter(1))
+        waitFor("вторая глава") { now.offset >= chapter(1) && now.wordEnd > now.offset }
+        val n = states.size
+        send(PlayerService.BACK)
+        waitFor("звучит") { states.drop(n).any { it.wordEnd > it.offset } }
+        assertEquals(from, states.drop(n).first { it.wordEnd > it.offset }.offset)
+        assertTrue("без паузы", states.drop(n).all { it.playing }); assertNull(now.back)
+    }
+
     @Test fun repeatStartsSentenceAgain() {
         open()
         val s = starts(2)[1]
@@ -523,9 +538,9 @@ class PlayerServiceDeviceTest {
         send(PlayerService.SEEK, s[2]); playTo(s[2])
         waitFor("конец книги") { onMain { controller.playbackState } == Player.STATE_ENDED }
         onMain { controller.seekToPrevious() }
-        assertEquals(s[2], now.offset)
+        waitFor("уже не конец", 3000) { onMain { controller.playbackState } == Player.STATE_READY && now.offset == s[2] }
         onMain { controller.seekToPrevious() }
-        assertEquals(s[1], now.offset)
+        waitFor("предпоследнее", 3000) { now.offset == s[1] }
         val n = states.size
         playTo(s[1])
         assertEquals(s[1], states.drop(n).first { it.wordEnd > it.offset }.offset)
@@ -668,6 +683,56 @@ class PlayerServiceDeviceTest {
         PlayerService.testFocus = null
         focus(AudioManager.AUDIOFOCUS_GAIN); assertFalse("сам не заиграет", now.playing)
         playTo()
+    }
+
+    /** Play во время звонка: фокус не дают, но после звонка книга продолжается сама. */
+    @Test fun playDuringCallStillResumesAfterIt() {
+        open(); playTo()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        PlayerService.testFocus = { false }
+        onMain { controller.play() }
+        waitFor("отказ виден", 3000) { now.trouble == Trouble.FOCUS }
+        assertFalse(now.playing); assertTrue("фокуса ждем", onMain { svc.focusPaused }); assertTrue(foreground)
+        PlayerService.testFocus = null
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("после звонка дальше", now.playing)
+        waitFor("звучит") { now.trouble == null }
+    }
+
+    /** Модель голоса не влезла в память при открытии книги: процесс жив, причина видна, play пробует снова. */
+    @Test fun outOfMemoryOnOpenTellsWhy() {
+        SpeechLoop.testBeforeLoad = { throw OutOfMemoryError("test") }
+        try { open(); waitFor("причина", 5000) { now.trouble == Trouble.FAILED } } finally { SpeechLoop.testBeforeLoad = null }
+        assertFalse(now.playing); assertNotNull(onMain { controller.playerError })
+        playTo()
+        assertNull(now.trouble); assertNull(onMain { controller.playerError })
+    }
+
+    /** Пак с голосом книги удалили: читает общий голос, об этом сказано, настройки книги и чтеца прежние. */
+    @Test fun missingVoiceReplacedAndTold() {
+        PlayerPrefs(ctx).voice = "net_paka/golos"
+        open(); playTo()
+        waitFor("сказано", 3000) { now.trouble == Trouble.OTHER_VOICE }
+        assertEquals("xenia", now.voice); assertTrue(now.playing)
+        val reader = HashMap(live.all)
+        val n = states.size
+        onMain { controller.setPlaybackSpeed(2f) }
+        waitFor("темп") { states.drop(n).any { it.tempo == 2f && it.wordEnd > it.offset } }
+        assertTrue(now.playing); assertEquals("и дальше видно", Trouble.OTHER_VOICE, now.trouble)
+        assertEquals("настройки чтеца", reader, HashMap(live.all)); assertEquals("net_paka/golos", PlayerPrefs(ctx).voice)
+        PlayerPrefs(ctx).voice = "aidar"; send(PlayerService.REFRESH)
+        waitFor("голос выбран заново") { now.trouble == null && now.voice == null && now.wordEnd > now.offset }
+    }
+
+    /** Сервис остановлен: чужой английский движок отпущен сразу, простоя не ждет (он бывает выключен). */
+    @Test fun serviceStopReleasesEnglish() {
+        val en = EnglishProxy.suggest(ctx, ""); assumeTrue("нет английского движка", en != null)
+        Prefs(ctx).apply { setRule("en_proxy_books", true); enEngine = en!!.pkg; idleOn = false }
+        open(file("a.fb2", "Туман", p("Он сказал: hello my dear friend, how are you. Потом ушел."), ch2)); playTo()
+        waitFor("английский подключен") { EnglishProxy.player(ctx).connected }
+        shutDown()
+        waitFor("отпущен", 5000) { !EnglishProxy.player(ctx).connected }
+        connect()
     }
 
     /** Частоту сменили за время звонка: новый цикл чтения помнит, что вставать в конце главы. */
@@ -922,8 +987,8 @@ class PlayerServiceDeviceTest {
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
     }
 
-    /** Осталось 20 с из 30 мин. Движение сбросило таймер, следом "+10": к полному сроку. Касание самой кнопки: к остатку. */
-    @Test fun plusTenAfterMotionAndAfterTouch() {
+    /** Осталось 20 с из 30 мин. "+10" всегда к остатку как есть: сам по себе и после движения, сбросившего таймер. */
+    @Test fun plusTenAddsToRemainder() {
         PlayerPrefs(ctx).motion = true
         timed(30)
         fun almostOver() { tick(); shift += now.timerLeftMs - 20_000 }
@@ -931,10 +996,10 @@ class PlayerServiceDeviceTest {
         assertTrue("датчик включен", onMain { PlayerService.motionForTest() })
         send(PlayerService.TIMER_MORE, 10)
         assertTrue("после движения: ${now.timerLeftMs}", now.timerLeftMs in 39 * 60_000L..40 * 60_000L)
+        PlayerPrefs(ctx).motion = false; send(PlayerService.TIMER, 30)
         almostOver()
-        PlayerService.awake()
         send(PlayerService.TIMER_MORE, 10)
-        assertTrue("касание кнопки: ${now.timerLeftMs}", now.timerLeftMs in 10 * 60_000L..10 * 60_000L + 20_000)
+        assertTrue("к остатку: ${now.timerLeftMs}", now.timerLeftMs in 10 * 60_000L..10 * 60_000L + 20_000)
     }
 
     /** Вывод уже встал по таймеру, событие об этом в очереди, а перед ним - REFRESH: это остановка таймером, а не чтение без звука. */

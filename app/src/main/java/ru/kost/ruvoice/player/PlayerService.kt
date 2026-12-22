@@ -49,6 +49,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
@@ -69,13 +70,15 @@ import java.util.concurrent.TimeUnit
  * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться.
  * [timerLeftMs]: 0 - таймер выключен, -1 - до конца главы. [slept]: проспанное до остановки таймером, пока его не
  * прочли снова. [image]: последняя иллюстрация до этого места. [back]: откуда прыгнули, команда BACK вернет.
- * [skipped]: что пропущено после ошибок синтеза с открытия книги. [trouble]: почему тихо, до первого звука.
+ * [skipped]: что пропущено после ошибок синтеза с открытия книги. [trouble]: почему тихо, до первого звука. [voice]: чей голос
+ * читает вместо выбранного для книги, если того больше нет, иначе null.
  * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
  * время до места - [PlayerService.timeLeft]. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
     val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
+    val voice: String? = null,
 )
 /** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
 data class BackPoint(val offset: Int, val playing: Boolean)
@@ -86,6 +89,7 @@ enum class Trouble {
     /** Голоса книги нет или его модель не грузится. */ VOICE,
     /** Не удалось прочитать: синтез или вывод. */ FAILED,
     /** Телефон не успевает считать звук: убавить темп. */ SLOW,
+    /** Не тишина: выбранного голоса книги больше нет (удалили пак), читает [LiveState.voice]. */ OTHER_VOICE,
 }
 /** [at]: когда в последний раз точно читали (обычные часы). [reason]: ApplicationExitInfo.getReason, на Android до 11 и
  * если система не помнит - 0. */
@@ -245,6 +249,8 @@ class PlayerService : MediaSessionService() {
 
     override fun onDestroy() {
         closeBook(wait = true)
+        // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
+        val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         session.release(); player.release()
@@ -375,7 +381,7 @@ class PlayerService : MediaSessionService() {
         if (playing) { if (user) unduck(); return }
         // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
         if (!isPlaybackOngoing) showTemporary()
-        if (!requestFocus()) { focusDenied(); return }
+        if (!requestFocus()) { focusDenied(user); return }
         renewLoop()
         val l = loop!!
         val now = System.currentTimeMillis()
@@ -404,11 +410,12 @@ class PlayerService : MediaSessionService() {
         changed()
     }
 
-    /** Начать не дали. После звонка это обычная пауза: фокус сам уже не вернется, и передний план держится не дольше ее срока. */
-    private fun focusDenied() {
+    /** Начать не дали. На возврате после звонка ([user] false) это обычная пауза: фокус сам уже не вернется, и передний план
+     * держится не дольше ее срока. Человек нажал play посреди звонка - продолжения после него ждем дальше. */
+    private fun focusDenied(user: Boolean) {
         SileroTtsService.note("плеер: аудиофокус не дали")
         trouble = Trouble.FOCUS
-        if (focusPaused) {
+        if (focusPaused && !user) {
             focusPaused = false; timerLeft = timer.remainingMs
             main.removeCallbacks(tick); abandonFocus()
         }
@@ -533,6 +540,7 @@ class PlayerService : MediaSessionService() {
     private fun underrun() {
         val now = clock()
         underruns = underruns.filter { now - it < SLOW_MS } + now
+        speed.jump()
         if (underruns.size >= SLOW_COUNT && trouble == null) { trouble = Trouble.SLOW; push() }
     }
 
@@ -651,10 +659,10 @@ class PlayerService : MediaSessionService() {
 
     /** Метка бодрствования там, где звучит, и таймер заново. На паузе меток нет: после остановки таймером последняя
      * метка - то место, где человек еще не спал. */
-    private fun awakeMark(reset: Boolean = true, touch: Boolean = false) {
+    private fun awakeMark(reset: Boolean = true) {
         endShake(); keepReading()
         if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis()))
-        if (reset) timer.reset(touch)
+        if (reset) timer.reset()
         stopAfterChapter()
     }
 
@@ -750,7 +758,7 @@ class PlayerService : MediaSessionService() {
         timerLeft += minutes * 60_000L
         changed()
     }
-    private fun touched() { endShake(); if (playing) { awakeMark(touch = true); push() } }
+    private fun touched() { endShake(); if (playing) { awakeMark(); push() } }
     private fun userChapter(step: Int) {
         book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
     }
@@ -902,7 +910,7 @@ class PlayerService : MediaSessionService() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
                 if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image,
-                back, skipped, trouble, killed, speed.perMin)
+                back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin, loop?.otherVoice)
         state = s
         if (watchers.isNotEmpty()) killed = null
         watchers.toList().forEach { it.onState(s) }
@@ -1106,6 +1114,11 @@ class PlayerService : MediaSessionService() {
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (PlayerService.store(context).all().isNotEmpty()) androidx.media3.session.MediaButtonReceiver().onReceive(context, intent)
+        if (PlayerService.store(context).all().isEmpty()) return
+        // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
+        val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,
+            KeyEvent(key.downTime, key.eventTime, key.action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, key.repeatCount))
+        androidx.media3.session.MediaButtonReceiver().onReceive(context, i)
     }
 }
