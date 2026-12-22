@@ -252,8 +252,10 @@ class PlayerService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // сервис поднят через startForegroundService и должен показать уведомление сразу, даже если играть нечего
-        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && playKey(intent) && !isPlaybackOngoing) showTemporary()
+        // сервис поднят через startForegroundService и должен показать уведомление сразу, даже если играть нечего. Без action его
+        // так поднимает сама media3: если прежний сервис в этот миг уже остановлен, новый пуст, и без уведомления система роняет процесс
+        val bare = intent != null && intent.action == null && bookUri == null
+        if ((bare || intent?.action == Intent.ACTION_MEDIA_BUTTON && playKey(intent)) && !isPlaybackOngoing) showTemporary()
         val r = super.onStartCommand(intent, flags, startId)
         pending?.let { pending = null; openBook(it) }
         main.removeCallbacks(idleCheck); main.postDelayed(idleCheck, IDLE_CHECK_MS)
@@ -1153,6 +1155,8 @@ class PlayerService : MediaLibraryService() {
         private const val LEFT_TIMER_MS = 60 * 60_000L
         private const val LOAD_MS = 5 * 60_000L
         private const val IDLE_CHECK_MS = 2_000L
+        /** [open]: запуск обычный, уведомление не обещано. */
+        private const val OPEN = "ru.kost.ruvoice.OPEN"
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
         private var self: PlayerService? = null
@@ -1175,7 +1179,7 @@ class PlayerService : MediaLibraryService() {
         fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean, pick: String? = null) {
             dropPack()
             pending = Request(uri, fromOffset, play, pick = pick)
-            try { ctx.startService(Intent(ctx, PlayerService::class.java)) }
+            try { ctx.startService(Intent(ctx, PlayerService::class.java).setAction(OPEN)) }
             catch (e: IllegalStateException) { pending = null; SileroTtsService.note("плеер: сервис из фона не поднять") }
         }
 

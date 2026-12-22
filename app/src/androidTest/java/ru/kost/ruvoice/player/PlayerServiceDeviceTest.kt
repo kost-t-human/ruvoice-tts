@@ -761,6 +761,18 @@ class PlayerServiceDeviceTest {
         comeBack()
     }
 
+    /** media3 поднимает сервис сама на себя, без action. Прежний в этот миг уже остановлен - новый пуст, играть ему нечего, но
+     * уведомление он показать обязан: иначе система роняет процесс, когда сервис сам себя останавливает. */
+    @Test fun emptyServiceShowsNotification() {
+        leaveScreen(); ctx.stopService(Intent(ctx, PlayerService::class.java))
+        waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
+        androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, PlayerService::class.java))
+        waitFor("сервис поднят", 5000) { PlayerService.runningForTest }
+        waitFor("ушел сам", 10_000) { !PlayerService.runningForTest }
+        Thread.sleep(1000)   // падение приходит следующим сообщением главному потоку
+        comeBack()
+    }
+
     /** Дочитанная книга сервис тоже не держит, а на открытом экране и после срока начинается сначала. */
     @Test fun endOfBookEndsService() {
         PlayerService.testHoldMs = 700
