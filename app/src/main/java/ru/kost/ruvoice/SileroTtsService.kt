@@ -101,10 +101,12 @@ object Pipeline {
      * правила en_proxy_*): решает сервис, только когда есть движок для английского. 0 — не выделять,
      * «Книге с ударениями» они не нужны. englishJoinMs — пауза на стыке русского и английского, где
      * стоит знак (запятая, двоеточие, кавычка); без знака — короткая English.JOIN_MS (English.joins).
-     * layer и allowed — язык и символы модели голоса: ими меряется длина куска (у белорусского пака «і», «ў»). */
+     * layer и allowed — язык и символы модели голоса: ими меряется длина куска (у белорусского пака «і», «ў»).
+     * replyOpen — текст начинается посреди реплики ([replyOpen]): плеер книги читает абзац не с начала. */
     fun plan(text: CharSequence, d: SileroData, sentencePauseMs: Int, paragraphPauseMs: Int,
              replacements: Replacements = Replacements.parse(emptyList()), rules: Rules = Rules(), englishWords: Int = 0,
-             englishJoinMs: Int = English.JOIN_PUNCT_MS, layer: TextLayer = Layers.RU, allowed: String = d.allowed): List<Segment> {
+             englishJoinMs: Int = English.JOIN_PUNCT_MS, layer: TextLayer = Layers.RU, allowed: String = d.allowed,
+             replyOpen: Boolean = false): List<Segment> {
         val src = wordSpaces(text.toString()).let { t ->
             if (!rules.on("letter_name")) t else loneLetter.matchEntire(t)?.let { m ->
                 m.groupValues[2][0].let { c -> layer.letterName(c, lone = m.groupValues[1].isEmpty() && m.groupValues[3].isEmpty()) }
@@ -128,9 +130,9 @@ object Pipeline {
         // длина куска для модели: у чтеца предел куска меряется ею (Splitter.sentences), у быстрого старта — всегда
         val measure = { s: String -> layer.prepare(Marks.parse(s, 0).text, allowed, rules).length }
         val out = ArrayList<Segment>()
-        for (seg in segments) {
+        for ((si, seg) in segments.withIndex()) {
             // Реплика в абзаце тянется через предложения, пока её не закроет авторский хвост или кавычка.
-            var openReply = false
+            var openReply = replyOpen && si == 0
             // Замены — до разбиения на предложения; маркер {pause:N} (пришедший из замены или
             // стоявший прямо в тексте) режет результат на куски, между которыми — пауза N мс.
             // «ё» только из текста: системные фразы ставят её по контексту («бедра в крови» → «б+ёдра»), автор написал «е»
@@ -189,6 +191,17 @@ object Pipeline {
         if (rules.on("fast_start")) fastStart(out, measure)
         return carryProsody(out)
     }
+
+    /** Открыта ли реплика там, где кончается [before] - уже прочитанное начало абзаца: тот же разбор, что у [plan]. Обрыв сразу
+     * за тире («— Пойдём, — ») переключает: дальше автор или снова реплика. */
+    fun replyOpen(before: String, d: SileroData, replacements: Replacements, rules: Rules, layer: TextLayer, allowed: String): Boolean {
+        if (!rules.on("speech") || '\n' in before.takeLastWhile { it.isWhitespace() }) return false
+        // начало могло и не прочитаться (битый тег): остаток абзаца из-за него не пропадает
+        val last = try { plan(before, d, 0, 0, replacements, rules, layer = layer, allowed = allowed).lastOrNull { it.text.isNotBlank() } } catch (e: Exception) { null }
+            ?: return false
+        return (last.speech && !closingQuote.containsMatchIn(last.text.trimEnd())) != dashEnd.containsMatchIn(before)
+    }
+    private val dashEnd = Regex("(?<=[,.!?…»\"“”])\\s[—–-]\\s*$")
 
     /** Первый сегмент запроса короче остальных: звук уходит читалке только после счёта всего
      * сегмента, и max_len символов на слабом телефоне — секунды тишины перед началом. Хвост

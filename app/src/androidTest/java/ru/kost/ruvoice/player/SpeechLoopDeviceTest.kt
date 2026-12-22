@@ -196,6 +196,31 @@ class SpeechLoopDeviceTest {
         l.stop()
     }
 
+    /** Голос реплик книги доходит до синтеза: та же реплика другой длины. */
+    @Test fun quoteVoiceOfBook() {
+        val text = "— Куда же ты теперь пойдёшь, если все дороги давно закрыты?"
+        val own = readQuote("", text)
+        assertEquals("тот же голос", own, readQuote("xenia", text))
+        assertNotEquals("реплика прежним голосом", own, readQuote("aidar", text))
+    }
+
+    /** Чтение со второго предложения реплики: дочитывает ее голос прямой речи, а слова автора - голос книги. */
+    @Test fun quoteVoiceFromMiddleOfReply() {
+        val second = "Все дороги давно закрыты, и поезда туда не ходят."
+        val reply = "— Не ходи туда. $second"; val author = "Он постоял. $second"
+        assertNotEquals("остаток реплики голосом книги", readQuote("", reply, reply.indexOf(second)), readQuote("aidar", reply, reply.indexOf(second)))
+        assertEquals("слова автора чужим голосом", readQuote("", author, author.indexOf(second)), readQuote("aidar", author, author.indexOf(second)))
+    }
+
+    /** Сколько мс звука у абзаца [text] с места [from], когда голос реплик [voice]. */
+    private fun readQuote(voice: String, text: String, from: Int = 0): Long {
+        Prefs(ctx).apply { quoteOn = true; quoteVoice = "" }; PlayerPrefs(ctx).quoteVoice = voice
+        val r = Rec(); val l = loop(doc(listOf(text)), r)
+        l.play(from); r.await(60)
+        assertTrue("начали не с того места", r.starts().first() >= from)
+        return l.stats.audioMs.also { l.stop() }
+    }
+
     @Test fun tempoChangesNextChunk() {
         val want = reference()
         val r = Rec(); val l = loop(three, r)

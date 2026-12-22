@@ -861,6 +861,10 @@
     <string name="ps_voice_main">Как в RuVoice: %s</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>
     <string name="ps_voice_tip">Для книги лучше другой голос, чем у экранного чтеца, но из того же пака: так вы их не спутаете, а телефону не придётся держать в памяти две модели.</string>
+    <string name="ps_quote_main">Как в общих настройках: %s</string>
+    <string name="ps_quote_other">Голос прямой речи из другого пака, реплики читает основной</string>
+    <string name="ps_quote_missing">Голоса %s на телефоне нет, реплики читает основной</string>
+    <string name="ps_quote_off">Прямая речь не распознаётся. Переключатель общий: он действует и на книги, и на читалки</string>
     <string name="ps_highlight">Подсветка</string>
     <string name="ps_highlight_none">Нет</string>
     <string name="ps_highlight_sentence">Предложение</string>

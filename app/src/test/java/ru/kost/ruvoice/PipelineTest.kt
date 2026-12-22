@@ -158,6 +158,33 @@ class PipelineTest {
         assertEquals(listOf(true, true, false, false), q.map { it.speech })
     }
 
+    /** Плеер читает абзац с любого предложения: речь и автор те же, что при чтении с начала. */
+    @Test fun replyOpenKeepsSpeechFromAnySentence() {
+        val rules = Rules()
+        fun open(before: String) = Pipeline.replyOpen(before, d, Replacements.parse(emptyList()), rules, ru.kost.ruvoice.text.Layers.RU, d.allowed)
+        var inside = 0
+        for (t in listOf("— Привет. Как дела? Давно не виделись! — сказал он. Потом ушёл. Дверь хлопнула.",
+            "«Привет. Как дела?» — спросил он. Потом ушёл.", "«Я приду. Жди.» Она молчала. Было тихо.",
+            "— Пойдём, — сказал он, — нам пора. Все уже ушли. — Куда? — спросила она. Он молчал.",
+            "Он встал. — Мне пора. Уже темно. Поезд ждать не будет.", "Он вышел. Дверь хлопнула. Стало тихо.")) {
+            val whole = Pipeline.plan(t, d, 0, 0).map { it.text to it.speech }
+            for (from in ru.kost.ruvoice.player.Sentences.starts(t, rules, ru.kost.ruvoice.text.Layers.RU).drop(1)) {
+                val cont = open(t.substring(0, from))
+                val rest = Pipeline.plan(t.substring(from), d, 0, 0, replyOpen = cont).map { it.text to it.speech }
+                assertEquals("$t с $from", whole.takeLast(rest.size), rest)
+                if (cont) inside++
+            }
+        }
+        assertTrue("реплик с середины $inside", inside >= 5)
+        assertEquals("без параметра как раньше", listOf(false), Pipeline.plan("Как дела?", d, 0, 0).map { it.speech })
+        assertEquals("другой абзац реплику не продолжает", listOf(true, false), Pipeline.plan("Как дела?\nОн ушёл.", d, 0, 0, replyOpen = true).map { it.speech })
+        // чтение продолжается посреди предложения (сбой синтеза): сразу за тире автора и за вторым тире
+        assertEquals(listOf(true, false, true), listOf("— Пойдём,", "— Пойдём, — ", "— Пойдём, — сказал он, — ").map(::open))
+        assertEquals("новая строка", false, open("— Пойдём.\n"))
+        assertEquals("правило выключено", false, Pipeline.replyOpen("— Пойдём.", d, Replacements.parse(emptyList()), rules.with("speech", false), ru.kost.ruvoice.text.Layers.RU, d.allowed))
+        assertEquals("битый тег до места", false, open("<speak>— Да.<break time=\"9999999999999999999999s\"/> Нет."))
+    }
+
     @Test fun replyWithoutDashDetectedByAuthorTail() {
         // Читалка отдаёт по предложению: «Как дела? — спросил он.» приходит без начала реплики.
         // Авторская вставка (знак + « — » + строчная) или авторский хвост следом — признак речи.

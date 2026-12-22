@@ -848,6 +848,10 @@
     <string name="ps_voice_main">Same as RuVoice: %s</string>
     <string name="ps_voice_missing">The voice %1$s is not on this phone, the book is read by %2$s</string>
     <string name="ps_voice_tip">For books it is better to use a different voice from the screen reader\'s, but from the same pack: you will not mix them up, and the phone does not have to keep two models in memory.</string>
+    <string name="ps_quote_main">Same as in the general settings: %s</string>
+    <string name="ps_quote_other">The dialogue voice is from a different pack, the main voice reads dialogue</string>
+    <string name="ps_quote_missing">The voice %s is not on this phone, the main voice reads dialogue</string>
+    <string name="ps_quote_off">Dialogue is not recognized. The switch is shared: it affects both books here and reader apps</string>
     <string name="ps_highlight">Highlighting</string>
     <string name="ps_highlight_none">None</string>
     <string name="ps_highlight_sentence">Sentence</string>

@@ -847,6 +847,10 @@
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>
     <string name="ps_voice_tip">图书语音最好与屏幕阅读器的语音不同，但来自同一语音包：这样不会混淆，手机也不必在内存中保留两个模型。</string>
+    <string name="ps_quote_main">与通用设置相同：%s</string>
+    <string name="ps_quote_other">对话语音来自其他语音包，对话由主语音朗读</string>
+    <string name="ps_quote_missing">手机上没有语音 %s，对话由主语音朗读</string>
+    <string name="ps_quote_off">未开启对话识别。此开关通用：对这里的图书和其他阅读应用都有效</string>
     <string name="ps_highlight">高亮</string>
     <string name="ps_highlight_none">无</string>
     <string name="ps_highlight_sentence">句子</string>
