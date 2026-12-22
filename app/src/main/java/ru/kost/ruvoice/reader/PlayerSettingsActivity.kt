@@ -267,7 +267,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    private fun snack(text: String) = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+    // Material держит плашку слабой ссылкой: пока прежняя уезжает, следующую мог убрать сборщик мусора, и сообщение пропадало
+    private var bar: Snackbar? = null
+    private fun snack(text: String) { bar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).also { it.show() } }
 
     // --- чтение вслух ---
 

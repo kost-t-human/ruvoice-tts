@@ -25,18 +25,21 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/toChapterEnd"
             style="@style/ReaderChoice"
+            android:maxLines="2"
             android:text="@string/reader_timer_chapter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/timerMore"
             style="@style/ReaderChoice"
+            android:maxLines="2"
             android:checkable="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/timerOff"
             style="@style/ReaderChoice"
+            android:maxLines="2"
             android:checkable="false"
             android:text="@string/reader_timer_off"
             android:layout_width="match_parent"

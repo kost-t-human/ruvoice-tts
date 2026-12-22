@@ -231,7 +231,8 @@ class PlayerSettingsTest : BookScreen() {
                 assertTrue(f.exists() && f.parentFile == dir)
                 waitFor("строка") { value(R.string.ps_font) == Fonts.name(f.path) }
                 main { a.addFont(file("bad.ttf", "это не шрифт")) }
-                waitFor("отказ") { main { all(a.window.decorView, TextView::class.java).any { it.text == str(R.string.ps_font_bad) } } }
+                // отказ ждет, пока уедет "шрифт добавлен": сборка мусора в эту минуту не должна его терять
+                waitFor("отказ") { Runtime.getRuntime().gc(); main { all(a.window.decorView, TextView::class.java).any { it.text == str(R.string.ps_font_bad) } } }
                 assertEquals(f.path, r.typeface)
                 main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.ps_font_delete) }.performClick() }
                 tapOn(withText(R.string.delete), isDialog())
@@ -329,8 +330,15 @@ class PlayerSettingsTest : BookScreen() {
                 for (b in all) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}", b.width >= min && b.height >= min && b.lineCount == 1 &&
                     b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
+                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff)) sheet.findViewById<Button>(id)!!.let { b ->
+                    assertEquals("$where: ${b.text} с многоточием", 0, b.layout.getEllipsisCount(b.lineCount - 1))
+                }
             }
-            tapOn(withId(R.id.editTerms), isDialog()); tapOn(withText(R.string.cancel), isDialog())
+            // окно списка: кнопки целиком и не прокручены, до "Вернуть обычный" можно дойти
+            tapOn(withId(R.id.editTerms), isDialog())
+            onView(withText(R.string.ps_terms_default)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo())
+            onView(withText(R.string.save)).inRoot(isDialog()).check(matches(isCompletelyDisplayed()))
+            tapOn(withText(R.string.cancel), isDialog())
         } finally { main { sheet.dismiss() }; p.timerTerms = was }
     }
 

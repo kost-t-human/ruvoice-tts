@@ -107,9 +107,17 @@ object ReaderSheets {
         }
         fun show(all: List<Int>) { field.setText(all.joinToString(", ")); field.setSelection(field.length()) }
         box.addView(field); show(prefs.timerTerms)
-        val d = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_terms).setView(ScrollView(ctx).apply { addView(box) })
-            .setPositiveButton(R.string.save, null).setNeutralButton(R.string.ps_terms_default, null).setNegativeButton(R.string.cancel, null).show()
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { show(PlayerRules.TIMER_TERMS); it.announceForAccessibility(field.text) }
+        // под полем, а не третьей кнопкой окна: крупным шрифтом три встают столбиком и лежа не помещаются
+        val usual = MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.ps_terms_default)
+            setOnClickListener { show(PlayerRules.TIMER_TERMS); announceForAccessibility(field.text) }
+        }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL; addView(box)
+            addView(usual, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
+        }
+        val d = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_terms).setView(ScrollView(ctx).apply { addView(body) })
+            .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val all = PlayerRules.timerTerms(field.text.toString())
             if (all == null) { box.error = ctx.getString(R.string.ps_terms_bad); field.requestFocus() } else { prefs.timerTerms = all; d.dismiss(); done() }
