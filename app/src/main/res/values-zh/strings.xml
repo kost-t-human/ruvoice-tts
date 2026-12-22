@@ -769,13 +769,15 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">返回第 %1$d 页</string>
     <string name="reader_back_place">返回：%s</string>
-    <string name="reader_marked">书签：%s</string>
+    <string name="reader_marked">书签。%1$s：%2$s</string>
     <string name="reader_tab_chapters">章节</string>
     <string name="reader_tab_marks">书签</string>
     <string name="reader_tab_places">最近</string>
     <string name="reader_no_marks">还没有书签。添加方法：书籍菜单中的“添加书签”</string>
     <string name="reader_no_places">您跳转前的位置会显示在这里</string>
-    <string name="reader_mark_remove">删除书签</string>
+    <string name="reader_mark_remove">删除书签：%s</string>
+    <string name="reader_mark_removed">书签已删除</string>
+    <string name="reader_not_saved">无法保存：%s</string>
     <string name="reader_session_start">上次开始之前，%s</string>
     <plurals name="reader_skipped">
         <item quantity="other">跳过了 %1$d 句</item>
@@ -787,10 +789,12 @@
     <string name="reader_hours">%1$d 小时</string>
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
     <string name="reader_trouble_voice">书籍语音加载失败</string>
+    <string name="reader_trouble_other_voice">书籍语音加载失败，正在用其他语音朗读</string>
     <string name="reader_trouble_failed">无法朗读</string>
     <string name="reader_trouble_slow">手机来不及准备语音，放慢语速会有帮助</string>
     <string name="reader_pick_voice">选择语音</string>
     <string name="reader_killed">手机在 %s 停止了朗读</string>
+    <string name="reader_broken">朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>

@@ -230,13 +230,15 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Перевести фокус чтеца на абзац с местом [offset]: переход по просьбе человека. */
     fun focusAt(offset: Int) { paraNode(offset)?.let { focusTarget = it.offset; a11y.focus(it.id) } }
-    /** Вернуть фокус чтеца на узел [id] из [focusedNode] (после закрытия окна сноски или картинки). */
-    fun refocus(id: Int?) { if (id != null && node(id) != null) a11y.focus(id) }
+    /** Вернуть фокус чтеца на узел [id] из [returnNode] (после закрытия окна). */
+    fun refocus(id: Int?) { node(id ?: return)?.let { focusTarget = it.offset; a11y.focus(id) } }
     /** Узел под фокусом чтеца, null - фокус не на тексте. */
     val focusedNode: Int? get() = a11y.accessibilityFocusedVirtualViewId.takeIf { it != ExploreByTouchHelper.INVALID_ID }
     /** Абзац, на котором чтец стоял последним, если он еще на странице: место его начала. */
     val examined: Int? get() = lastFocused?.let { node(it) }?.takeIf { it.note == null }?.offset
     private var lastFocused: Int? = null
+    /** Куда вернуть фокус чтеца после окна: узел под ним, а если окно открыли из меню - последний, на котором он стоял. */
+    val returnNode: Int? get() = focusedNode ?: lastFocused?.takeIf { node(it) != null }
 
     /** На паузе - читаемое место: первый вход чтеца в текст смахиванием попадает на этот абзац, а не на начало страницы.
      *  После входа сбрасывается. */

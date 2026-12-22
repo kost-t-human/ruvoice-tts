@@ -780,13 +780,15 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">Вернуться к стр. %1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
-    <string name="reader_marked">Закладка: %s</string>
+    <string name="reader_marked">Закладка. %1$s: %2$s</string>
     <string name="reader_tab_chapters">Главы</string>
     <string name="reader_tab_marks">Закладки</string>
     <string name="reader_tab_places">Недавние</string>
     <string name="reader_no_marks">Закладок пока нет. Поставить: меню книги, \"Поставить закладку\"</string>
     <string name="reader_no_places">Здесь появятся места, с которых вы переходили</string>
-    <string name="reader_mark_remove">Удалить закладку</string>
+    <string name="reader_mark_remove">Удалить закладку: %s</string>
+    <string name="reader_mark_removed">Закладка удалена</string>
+    <string name="reader_not_saved">Не удалось сохранить: %s</string>
     <string name="reader_session_start">До последнего запуска, %s</string>
     <plurals name="reader_skipped">
         <item quantity="one">Пропущена %1$d фраза</item>
@@ -801,10 +803,12 @@
     <string name="reader_hours">%1$d ч</string>
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
     <string name="reader_trouble_voice">Голос книги не загрузился</string>
+    <string name="reader_trouble_other_voice">Голос книги не загрузился, читает другой</string>
     <string name="reader_trouble_failed">Не получилось прочитать</string>
     <string name="reader_trouble_slow">Телефон не успевает готовить речь. Поможет темп помедленнее</string>
     <string name="reader_pick_voice">Выбрать голос</string>
     <string name="reader_killed">Телефон остановил чтение в %s</string>
+    <string name="reader_broken">Чтение прервалось в %s</string>
     <string name="reader_battery">Настройки батареи</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>

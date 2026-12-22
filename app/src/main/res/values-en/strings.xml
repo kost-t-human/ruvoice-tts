@@ -769,13 +769,15 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">Back to p. %1$d</string>
     <string name="reader_back_place">Back to: %s</string>
-    <string name="reader_marked">Bookmark: %s</string>
+    <string name="reader_marked">Bookmark. %1$s: %2$s</string>
     <string name="reader_tab_chapters">Chapters</string>
     <string name="reader_tab_marks">Bookmarks</string>
     <string name="reader_tab_places">Recent</string>
     <string name="reader_no_marks">No bookmarks yet. To add one: book menu, Add bookmark</string>
     <string name="reader_no_places">Places you jumped from will appear here</string>
-    <string name="reader_mark_remove">Delete bookmark</string>
+    <string name="reader_mark_remove">Delete bookmark: %s</string>
+    <string name="reader_mark_removed">Bookmark deleted</string>
+    <string name="reader_not_saved">Could not save: %s</string>
     <string name="reader_session_start">Before the last start, %s</string>
     <plurals name="reader_skipped">
         <item quantity="one">%1$d phrase skipped</item>
@@ -788,10 +790,12 @@
     <string name="reader_hours">%1$d h</string>
     <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
     <string name="reader_trouble_voice">The book voice did not load</string>
+    <string name="reader_trouble_other_voice">The book voice did not load, another one is reading</string>
     <string name="reader_trouble_failed">Could not read this</string>
     <string name="reader_trouble_slow">The phone cannot prepare speech fast enough. A slower tempo will help</string>
     <string name="reader_pick_voice">Choose a voice</string>
     <string name="reader_killed">The phone stopped reading at %s</string>
+    <string name="reader_broken">Reading was interrupted at %s</string>
     <string name="reader_battery">Battery settings</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>

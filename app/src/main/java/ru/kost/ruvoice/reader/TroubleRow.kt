@@ -17,19 +17,28 @@ class TroubleRow(private val row: View) {
     private val fix: MaterialButton = row.findViewById(R.id.troubleFix)
 
     private var voiceless = false
+    /** Чтец на строке или на ее кнопке: убрать ее сейчас - выбить его с места. */
+    val focused get() = text.isAccessibilityFocused || fix.isAccessibilityFocused
 
     /** Поставлен ли голос: файлы, поэтому не на каждое состояние плеера, а при показе экрана. */
     fun check() { voiceless = Speaker.names(SileroModels.speakers(row.context), Packs.installed(row.context.filesDir)).isEmpty() }
 
-    /** [problem] - что случилось или null, кнопка [label] делает [run]. */
-    fun show(problem: String?, label: Int = R.string.reader_retry, run: () -> Unit = {}) {
+    val visible get() = row.visibility == View.VISIBLE
+
+    /** Про голос прочли и листают дальше: строка вернется вместе с экраном. */
+    fun hush() { voiceless = false }
+
+    /** [problem] - что случилось или null, кнопка [label] делает [run]. [again]: просили читать, а причина та же, что уже
+     * на экране, - сказать ее чтецу еще раз. */
+    fun show(problem: String?, label: Int = R.string.reader_retry, again: Boolean = false, run: () -> Unit = {}) {
         val ctx = row.context
         val say = if (voiceless) ctx.getString(R.string.reader_no_voice) else problem
-        if (say != null && text.text.toString() != say) text.text = say
+        // сначала показать, потом сменить слова: живая область молчит, пока ее не видно
+        row.visibility = if (say == null) View.GONE else View.VISIBLE
+        if (text.text.toString() != say.orEmpty()) text.text = say else if (again && say != null) text.announceForAccessibility(say)
         fix.setText(if (voiceless) R.string.reader_get_voice else label)
         fix.setOnClickListener {
             if (voiceless) ctx.startActivity(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SHOW_PACKS, true)) else run()
         }
-        row.visibility = if (say == null) View.GONE else View.VISIBLE
     }
 }

@@ -19,7 +19,7 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.R
-import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Place
@@ -32,25 +32,36 @@ import java.util.Date
  * книги, недавние места, новые сверху. [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
  * обновляется), [remove] - удалить закладку. */
-class TocDialog(private val ctx: Context, private val chapters: List<Chapter>, private val pages: BookPages, 
+class TocDialog(private val ctx: Context, private val doc: BookDoc, private val pages: BookPages,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
                 private val remove: (Place) -> Unit, onClose: () -> Unit) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
     private class Line(val text: String, val offset: Int?, val mark: Place? = null)
 
+    private val chapters = ReaderRules.toc(doc)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_toc, null)
     private val where: TextView = view.findViewById(R.id.where)
     private val list: RecyclerView = view.findViewById(R.id.lines)
     private val tabs: TabLayout = view.findViewById(R.id.tabs)
     private var lines = emptyList<Line>()
     private var current = -1
-    /** Лежачий телефон с крупным шрифтом: место отдается списку глав. */
-    private val low = ctx.resources.configuration.run { screenHeightDp < 240 * fontScale }
-    private var ask: AlertDialog? = null
+    /** Телефон лежит: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
+    private val low = ctx.resources.configuration.screenHeightDp < 480
+    /** Окно "Перейти к странице". */
+    var ask: AlertDialog? = null; private set
+    /** Строка, с которой удаляют закладку: фокус чтеца перейдет на соседнюю. */
+    private var removed = -1
     val dialog: AlertDialog
     /** Запись книги: закладки и недавние места, с диска приходит позже окна и после каждого удаления. */
     var entry: BookEntry? = null
-        set(v) { field = v; if (tabs.selectedTabPosition != 0) fill() }
+        set(v) {
+            field = v
+            if (tabs.selectedTabPosition == 0) return
+            fill()
+            if (removed < 0) return
+            view.announceForAccessibility(ctx.getString(R.string.reader_mark_removed))
+            focus(removed.coerceAtMost(lines.size - 1)); removed = -1
+        }
 
     init {
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
@@ -76,8 +87,9 @@ class TocDialog(private val ctx: Context, private val chapters: List<Chapter>, p
         lines = when (tabs.selectedTabPosition) {
             1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { line(it, it) }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
             2 -> (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
-                e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) }) +
-                e?.places.orEmpty().asReversed().map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) }
+                e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
+                e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
+                e?.places.orEmpty().asReversed().distinctBy { it.offset }.filter { it.offset != e?.slept?.last }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) }
             else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) }
         }
         list.adapter!!.notifyDataSetChanged()
@@ -99,8 +111,11 @@ class TocDialog(private val ctx: Context, private val chapters: List<Chapter>, p
         if (old >= 0) { list.adapter!!.notifyItemChanged(old); return }
         // открыли: текущая глава видна (вместе с парой прежних, если есть место), фокус чтеца на ней
         (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(top(), 0)
-        list.postDelayed({ list.findViewHolderForAdapterPosition(chapter)?.itemView?.findViewById<View>(R.id.line)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+        focus(chapter)
     }
+
+    /** Фокус чтеца на строку [i], когда список встанет. */
+    private fun focus(i: Int) = list.postDelayed({ list.findViewHolderForAdapterPosition(i)?.itemView?.findViewById<View>(R.id.line)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
 
     private fun askPage() {
         val all = pages.number(0)?.second ?: return
@@ -134,8 +149,8 @@ class TocDialog(private val ctx: Context, private val chapters: List<Chapter>, p
                 isClickable = l.offset != null
             }
             h.remove.visibility = if (l.mark == null) View.GONE else View.VISIBLE
-            h.remove.contentDescription = ctx.getString(R.string.reader_mark_remove)
-            h.remove.setOnClickListener { l.mark?.let(remove) }
+            h.remove.contentDescription = ctx.getString(R.string.reader_mark_remove, l.mark?.let(::words))
+            h.remove.setOnClickListener { l.mark?.let { removed = h.bindingAdapterPosition; remove(it) } }
         }
     }
 }

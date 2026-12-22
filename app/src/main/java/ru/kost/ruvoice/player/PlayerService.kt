@@ -72,11 +72,13 @@ import java.util.concurrent.TimeUnit
  * прочли снова. [image]: последняя иллюстрация до этого места. [back]: откуда прыгнули, команда BACK вернет.
  * [skipped]: что пропущено после ошибок синтеза с открытия книги. [trouble]: почему тихо, до первого звука.
  * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
- * время до места - [PlayerService.timeLeft]. */
+ * время до места - [PlayerService.timeLeft]. [asleep]: таймер остановил чтение, и play продолжит не отсюда, а с начала
+ * [slept]. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
     val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
+    val asleep: Boolean = false,
 )
 /** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
 data class BackPoint(val offset: Int, val playing: Boolean)
@@ -389,7 +391,7 @@ class PlayerService : MediaSessionService() {
         val from = when {
             ended -> 0
             chosen -> position
-            stoppedByTimer && prefs.resumeFromAsleep && asleep != null -> backFrom(l, asleep, prefs.asleepBack)
+            fromAsleep && asleep != null -> backFrom(l, asleep, prefs.asleepBack)
             else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now)))
         }
         val jump = from != position
@@ -429,6 +431,9 @@ class PlayerService : MediaSessionService() {
         stopAfterChapter()
         return true
     }
+
+    /** После остановки таймером читать с последней отметки, пока человек не выбрал место сам. */
+    private val fromAsleep get() = stoppedByTimer && prefs.resumeFromAsleep
 
     /** Книга не открыта: дождаться ее, а если и не открывается - взять последнюю из списка. */
     private fun playLater() {
@@ -479,6 +484,7 @@ class PlayerService : MediaSessionService() {
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         speed.jump()
         moveTo(to)
+        write { it.copy(view = -1) }   // страница, которую читали глазами, осталась у прежнего места
         save()
     }
 
@@ -737,13 +743,14 @@ class PlayerService : MediaSessionService() {
     private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
-    /** Закладка на предложение; еще одна на том же месте не заводится. */
-    private fun userBookmark() {
-        if (book == null) return
-        val p = placeAt(here())
+    /** Закладка на предложение ([at] null - звучащее); еще одна на том же месте не заводится. Где поставлена, null - книги нет. */
+    private fun userBookmark(at: Int?): Int? {
+        val b = book ?: return null
+        val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here())
         write { e -> e.copy(bookmarks = e.bookmarks.filter { it.offset != p.offset } + p) }
         awakeMark(); changed()
         Haptics.tick(this)
+        return p.offset
     }
     private fun userTimer(minutes: Int) {
         if (minutes != 0) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
@@ -801,7 +808,9 @@ class PlayerService : MediaSessionService() {
                 REFRESH -> userRefresh()
                 BACK -> userBack()
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
-                MARK -> userBookmark()
+                MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let {
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(ARG, it) }))
+                }
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -908,7 +917,7 @@ class PlayerService : MediaSessionService() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
                 if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image,
-                back, skipped, trouble, killed, speed.perMin)
+                back, skipped, trouble, killed, speed.perMin, !playing && fromAsleep && slept != null)
         state = s
         if (watchers.isNotEmpty()) killed = null
         watchers.toList().forEach { it.onState(s) }
@@ -1000,7 +1009,7 @@ class PlayerService : MediaSessionService() {
         const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру
         const val BACK = "ru.kost.ruvoice.BACK"         // к LiveState.back, без значения
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
-        const val MARK = "ru.kost.ruvoice.MARK"         // закладка на звучащее предложение, без значения
+        const val MARK = "ru.kost.ruvoice.MARK"         // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки
         const val ARG = "value"
         private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
         /** Есть кнопками у любого контроллера. */
@@ -1060,6 +1069,9 @@ class PlayerService : MediaSessionService() {
 
         /** Начало первого предложения не раньше [offset]: "читать с этой страницы". Главный поток. */
         fun sentenceFrom(offset: Int): Int = self?.loop?.run { if (sentenceStart(offset) == offset) offset else skipFrom(offset, 1) } ?: offset
+
+        /** Откуда читать после сна: последняя отметка бодрствования и чуть раньше; null - не спали. Главный поток. */
+        fun asleepFrom(): Int? = self?.run { val l = loop; val a = slept?.first; if (l == null || a == null) null else backFrom(l, a, prefs.asleepBack) }
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.write { it.copy(view = offset) } }

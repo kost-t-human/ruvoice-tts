@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.kost.ruvoice.book.*
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Trouble
 import java.util.Locale
 
 class ReaderRulesTest {
@@ -22,7 +23,7 @@ class ReaderRulesTest {
     }
 
     @Test fun afterTimerScreenGoesToSleptStart() {
-        val s = state(900, false, 900..950, 300..900)
+        val s = state(900, false, 900..950, 300..900).copy(asleep = true)
         assertTrue(ReaderRules.asleep(s)); assertEquals(300, ReaderRules.place(s))
         assertTrue(ReaderRules.onPage(page(250, 350), s))
         assertFalse("страница остановки - еще не начало проспанного", ReaderRules.onPage(page(880, 1000), s))
@@ -30,6 +31,18 @@ class ReaderRulesTest {
         assertFalse("место выбрал человек", ReaderRules.asleep(chosen)); assertEquals(500, ReaderRules.place(chosen))
         assertFalse(ReaderRules.asleep(state(900, true, null, 300..900)))
         assertFalse(ReaderRules.asleep(state(900, false)))
+        // ушли и вернулись: play читает отсюда, на экране то же место, а выбор остается
+        val again = state(900, false, 900..950, 300..900)
+        assertTrue(ReaderRules.asleep(again)); assertEquals(900, ReaderRules.place(again))
+        assertTrue(ReaderRules.onPage(page(880, 1000), again))
+    }
+
+    /** Старая причина тишины при начатом чтении не в счет, новая - видна. */
+    @Test fun troubleWhilePlaying() {
+        val silent = state(10, false); val starting = state(10, true); val sounds = starting.copy(wordEnd = 14)
+        for (t in Trouble.entries) assertEquals(t, ReaderRules.trouble(silent.copy(trouble = t)))
+        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW) t else null, ReaderRules.trouble(starting.copy(trouble = t)))
+        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW || t == Trouble.VOICE) t else null, ReaderRules.trouble(sounds.copy(trouble = t)))
     }
 
     @Test fun numbers() {

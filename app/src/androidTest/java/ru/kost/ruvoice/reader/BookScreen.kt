@@ -65,10 +65,16 @@ abstract class BookScreen {
         while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; ${states.lastOrNull()}"); Thread.sleep(20) }
     }
 
-    /** Касание того, что только что появилось: на телефоне включены анимации, и до их конца Espresso видит вид не целиком. */
+    /** Касание того, что только что появилось: на телефоне включены анимации, до их конца Espresso видит вид не целиком или
+     * попадает мимо едущего листа, поэтому сначала дождаться, пока вид встанет. */
     protected fun tapOn(what: org.hamcrest.Matcher<android.view.View>, root: org.hamcrest.Matcher<androidx.test.espresso.Root>) {
         var last: Throwable? = null
-        for (i in 0..20) { last = runCatching { onView(what).inRoot(root).perform(click()) }.exceptionOrNull() ?: return; Thread.sleep(150) }
+        for (i in 0..20) { last = runCatching {
+            fun at() = IntArray(2).also { p -> onView(what).inRoot(root).check { v, e -> if (e != null) throw e; v.getLocationOnScreen(p) } }.toList()
+            var was = at()
+            while (true) { Thread.sleep(150); val now = at(); if (now == was) break; was = now }
+            onView(what).inRoot(root).perform(click())
+        }.exceptionOrNull() ?: return; Thread.sleep(150) }
         throw last!!
     }
 

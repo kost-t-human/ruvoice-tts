@@ -41,7 +41,8 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     init {
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
         val type = Runnable { search() }
-        field.doAfterTextChanged { main.removeCallbacks(type); main.postDelayed(type, 400) }
+        // найденное по прежним словам уже не ответ: ни нажать его, ни продолжить нельзя
+        field.doAfterTextChanged { clear(); main.removeCallbacks(type); main.postDelayed(type, 400) }
         field.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { main.removeCallbacks(type); search() }; false }
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.reader_search).setView(view).setNegativeButton(R.string.close, null)
             .setOnDismissListener { id++; main.removeCallbacks(type); io.shutdown() }.create()
@@ -49,11 +50,9 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         dialog.show(); field.requestFocus()
     }
 
-    private fun search() {
-        rows = emptyList(); list.adapter!!.notifyDataSetChanged()
-        if (field.text.isBlank()) { id++; found.text = ""; return }
-        more(ahead = false, at = from)
-    }
+    private fun clear() { id++; rows = emptyList(); list.adapter!!.notifyDataSetChanged(); found.text = "" }
+
+    private fun search() { clear(); if (field.text.isNotBlank()) more(ahead = false, at = from) }
 
     /** Следующая порция: назад от [at] или, если [ahead], вперед с него. */
     private fun more(ahead: Boolean, at: Int) {
@@ -63,19 +62,21 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
             val s = BookSearch(doc, q) { id != me }
             // на одно больше: есть ли что показывать дальше
             val hits = if (ahead) s.after(at, LIMIT + 1) else s.before(at, LIMIT + 1)
-            main.post { if (id == me) add(hits.take(LIMIT), hits.size > LIMIT, ahead) }
+            main.post { if (id == me) add(hits.take(LIMIT), hits.size > LIMIT, ahead, me) }
         }
     }
 
-    private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean) {
+    private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean, me: Int) {
         val old = rows.filter { it.hit != null }
         rows = old + hits.map { Row(it) } + listOfNotNull(
             if (rest) Row(null, R.string.reader_search_more) { more(ahead, hits.last().offset.let { if (ahead) it + 1 else it }) } else null,
             if (!ahead) Row(null, R.string.reader_search_ahead) { more(true, from) } else null)
         list.adapter!!.notifyDataSetChanged()
-        if (old.isNotEmpty() || ahead) {   // нажатой кнопки больше нет: фокус чтеца на первое новое
-            list.scrollToPosition(old.size)
-            list.postDelayed({ list.findViewHolderForAdapterPosition(old.size)?.itemView?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 200)
+        if (old.isNotEmpty() || ahead) {   // нажатой кнопки больше нет: фокус чтеца на первое новое, а без него - на "не найдено"
+            if (hits.isNotEmpty()) list.scrollToPosition(old.size)
+            list.postDelayed({
+                if (id == me) (if (hits.isEmpty()) found else list.findViewHolderForAdapterPosition(old.size)?.itemView)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }, 200)
         }
         found.text = when {
             hits.isEmpty() -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)

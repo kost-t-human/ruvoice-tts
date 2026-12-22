@@ -6,24 +6,29 @@ import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /** Экран книги: решения без Android. */
 object ReaderRules {
-    /** Чтение остановил таймер, и места с тех пор никто не менял. */
+    /** Книга стоит там, где ее остановил таймер: есть выбор, откуда читать. */
     fun asleep(s: LiveState): Boolean = !s.playing && s.slept != null && s.offset == s.slept.last
 
-    /** Место, за которым следит экран: читаемое слово, а после остановки таймером - начало проспанного. */
-    fun place(s: LiveState): Int = if (asleep(s)) s.slept!!.first else s.offset
+    /** Место, за которым следит экран: читаемое слово, а если play после таймера вернется назад - начало проспанного. */
+    fun place(s: LiveState): Int = s.slept?.takeIf { s.asleep }?.first ?: s.offset
+
+    /** Почему тихо или не так, как просили. Пока чтение идет, старая причина тишины не в счет: сервис держит ее до первого
+     * звука. */
+    fun trouble(s: LiveState): Trouble? = s.trouble.takeIf { !s.playing || it == Trouble.SLOW || it == Trouble.VOICE && s.wordEnd > s.offset }
 
     /** Страница [p] показывает читаемое. На паузе место отходит к началу предложения, и если оно началось на прошлой
      * странице, назад листать незачем: хватает любого куска этого предложения. */
     fun onPage(p: Page, s: LiveState): Boolean {
         if (place(s) in p.startOffset until p.endOffset) return true
         val r = s.sentence
-        return !s.playing && !asleep(s) && r != null && r.first < p.endOffset && r.last >= p.startOffset
+        return !s.playing && !s.asleep && r != null && r.first < p.endOffset && r.last >= p.startOffset
     }
 
     /** Главы для оглавления, номера глав и "Где я" - только отсюда. */
