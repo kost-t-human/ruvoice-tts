@@ -35,6 +35,15 @@ class BookParserTest {
         assertEquals("До после.", doc.chapters[0].paras[0].text)
     }
 
+    /** Пробел перед знаком - опечатка книги или теги вокруг слова; у французов и немцев он на месте, смайлики и ".NET" тоже. */
+    @Test fun spaceBeforeSignDropped() {
+        fun t(s: String) = parse(fb2("<body><section><p>$s</p></section></body>")).chapters[0].paras[0].text
+        assertEquals("Вошел Корсаков. Сел.", t("Вошел <strong><emphasis>Корсаков</emphasis> </strong>. Сел."))
+        assertEquals("Собака, а потом кот (рыжий)!", t("Собака , а потом кот ( рыжий ) !"))
+        assertEquals("«Круто ты», - сказал он: да", t("« Круто ты » , - сказал он : да"))
+        for (same in listOf("Привет :) и пока", "Он знает .NET и С", "Он ушел . . . и все", "Он ушел ... и все", "Quoi ? Oui !", "das »Wort« und »klug« da", "на ,5 больше", "слово «да» «нет»")) assertEquals(same, t(same))
+    }
+
     @Test fun fb2Notes() {
         val doc = parse(fb2("""<body><section><p>Слово<a l:href="#n1" type="note">[1]</a> дальше.</p></section></body>
             <body name="notes"><section id="n1"><title><p>1</p></title><p>Текст сноски.</p></section></body>"""))
