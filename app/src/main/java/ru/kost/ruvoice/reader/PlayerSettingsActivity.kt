@@ -185,7 +185,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, click: () -> Unit) {
         val v = row(R.layout.item_picker, title, visible)
-        v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { click() }
+        v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
         syncs += { v.findViewById<TextView>(R.id.hint).text = value() }
     }
 
@@ -358,7 +358,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun pickQuote() {
         val book = bookVoice() ?: return
-        val main = Prefs(this).quoteVoice.takeIf { exists(it) && Speaker.sameEngine(it, book) } ?: book
+        val main = Prefs(this).quoteVoice.ifEmpty { book }   // общий голос, даже если не из пака книги: тогда причину скажет строка
         val all = listOf("") + voices().filter { Speaker.sameEngine(it, book) }
         choose(R.string.quote_voice, all.map { if (it.isEmpty()) getString(R.string.ps_quote_main, Speaker.label(main)) else Speaker.label(it) }, all.indexOf(player.quoteVoice),
             { player.quoteVoice = all[it]; PlayerService.refresh() })

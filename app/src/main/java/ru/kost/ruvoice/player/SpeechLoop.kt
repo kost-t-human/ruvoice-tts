@@ -422,10 +422,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             try {
                 while (alive && i < paras.size) {
                     val p = paras[i]
-                    val tts = TtsTexts.build(p, off, doc, prefs.footnotes, edits(), noteStart, noteEnd, image, afterNote && p.start + off == from)
+                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, prefs.footnotes, edits(), noteStart, noteEnd, image, afterNote)
+                    val tts = build(off, afterNote && p.start + off == from)
                     if (tts.text.isNotBlank()) {
+                        // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
+                        val before = if (off == 0) null else build(0, false).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
-                        val e = speak(tts.text, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
+                        val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
                         if (sink.spoke) row = 0
@@ -457,15 +460,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
         }
 
-        /** Задача синтеза одного текста; не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
-        private fun speak(text: String, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
+        /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
+        private fun speak(text: String, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
             val j = SynthJob(app, null, pool, clock).also { job = it }
             if (!alive) return null
             keepAwake(this)
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, quoteVoice = prefs.quoteVoice.ifEmpty { null }), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, quoteVoice = prefs.quoteVoice.ifEmpty { null }, before = before), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

@@ -58,7 +58,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** частота звука; null: из настроек (у плеера вывод уже открыт на своей, настройку могут сменить посреди книги) */
                    val sampleRate: Int? = null,
                    /** голос прямой речи; null: из настроек. Из другого пака, чем голос запроса, - реплики читает голос запроса */
-                   val quoteVoice: String? = null)
+                   val quoteVoice: String? = null,
+                   /** начало абзаца до [text], если читаем не с начала: по нему видно, открыта ли реплика (Pipeline.replyOpen) */
+                   val before: String? = null)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -255,10 +257,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val enWords = if (enEngine == null) 0 else if (askedEnglish) English.MIN_WORDS
                 else (if (screenReader) prefs.enMinWordsSr else prefs.enMinWords).coerceIn(English.MIN_WORDS, English.MAX_WORDS)
             // withMorph — до загрузки акцентора и мимо монитора моделей: первый абзац книги готовится той же таблицей, что и остальные
-            fun planOf(t: String) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
-                maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed) }
+            fun planOf(t: String, before: String? = null) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
+                maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, rules, layer, sym.allowed)) }
             // в сообщении исключения бывает текст книги (Ssml: <break time="…">): плееру — своя строка журнала и error()
-            val segments = try { planOf(reqText) } catch (e: Exception) {
+            val segments = try { planOf(reqText, req.before) } catch (e: Exception) {
                 if (!req.player) throw e
                 Log.e(SileroModels.TAG, playerFailure("разбор", e, reqText, emptyList(), null))
                 if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS)

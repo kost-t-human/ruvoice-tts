@@ -103,6 +103,8 @@ class PlayerSettingsTest : BookScreen() {
             fun enabled() = main { row(R.string.quote_voice).isEnabled }
             val on = main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.en_proxy_enable) } }
             assertFalse("правило выключено", enabled()); assertEquals(str(R.string.ps_quote_off), value(R.string.quote_voice)); assertTrue(main { on.isShown })
+            waitFor("экран в фокусе") { main { a.hasWindowFocus() } }
+            flip(R.string.quote_voice); Thread.sleep(500); assertTrue("неактивная строка открыла список", main { a.hasWindowFocus() })
             main { on.performClick() }
             assertTrue(q.quoteOn); assertTrue(enabled()); assertFalse(main { on.isShown })
             assertEquals(str(R.string.ps_quote_main, "xenia"), value(R.string.quote_voice))
@@ -114,6 +116,8 @@ class PlayerSettingsTest : BookScreen() {
             assertEquals(str(R.string.ps_quote_main, Speaker.label(names.last())), value(R.string.quote_voice))
             q.quoteVoice = "xenia"; main { a.recreate() }; ins.waitForIdleSync(); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
             assertEquals("общий голос не подходит", str(R.string.ps_quote_other), value(R.string.quote_voice))
+            flip(R.string.quote_voice)   // первый пункт называет общий голос, а не голос книги
+            tapOn(withText(str(R.string.ps_quote_main, "xenia")), isDialog())
         }
     }
 

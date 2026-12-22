@@ -431,7 +431,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         v.findViewById<MaterialSwitch>(R.id.quoteOn).apply {
             isChecked = prefs.quoteOn
             quoteGroup.visibility = if (isChecked) View.VISIBLE else View.GONE
-            setOnCheckedChangeListener { _, on -> quoteGroup.visibility = if (on) View.VISIBLE else View.GONE }
+            // пишется сразу, а не в save: пока окно ждало внизу, правило могли включить в настройках плеера
+            setOnCheckedChangeListener { _, on -> prefs.quoteOn = on; quoteGroup.visibility = if (on) View.VISIBLE else View.GONE }
         }
     }
 
@@ -442,7 +443,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         if (voices.isNotEmpty() && !quoteKept) prefs.quoteVoice = voices.firstOrNull { Speaker.label(it) == label } ?: ""
         prefs.quoteRate = v.findViewById<Slider>(R.id.quoteRate).value
         prefs.quotePitch = v.findViewById<Slider>(R.id.quotePitch).value
-        prefs.quoteOn = v.findViewById<MaterialSwitch>(R.id.quoteOn).isChecked
     }
 
     /** Поиск: правило видно, если в названии или подписи есть все слова запроса; заголовок — если
