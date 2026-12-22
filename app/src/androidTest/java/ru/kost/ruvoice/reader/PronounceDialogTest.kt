@@ -391,8 +391,9 @@ class PronounceDialogTest : BookScreen() {
         fun keys(on: Boolean) {
             val m = ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
             main { v(R.id.readAs).let { if (on) { it.requestFocus(); m.showSoftInput(it, 0) } else m.hideSoftInputFromWindow(it.windowToken, 0) } }
-            waitFor("$what клавиатура $on", 10_000) { keys() == on }; Thread.sleep(700)
+            keysAre(on)
         }
+        fun keysAre(on: Boolean) { waitFor("$what клавиатура $on", 10_000) { keys() == on }; Thread.sleep(700) }
     }
     private fun window(land: Boolean, font: Float, test: Win.() -> Unit) {
         ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
@@ -438,10 +439,9 @@ class PronounceDialogTest : BookScreen() {
         scrollTo(9999); assertTrue("низ виден", whole(v(R.id.scopeAll))); buttons("докрутили")
         scrollTo(dp(24)); type("замок."); Thread.sleep(400)
         keys(false); assertEquals("высота вернулась", full, main { scroll.height })
-        // сменили раздел при клавиатуре и закрыли ее: переключатель под пальцем
+        // ушли с "Замены" при клавиатуре: она закрывается сама, переключатель под пальцем
         keys(true); scrollTo(dp(40)); val here = mode
-        click(R.id.modeSkip); assertEquals("переключатель с клавиатурой", here, mode)
-        keys(false); assertEquals("переключатель без клавиатуры", here, mode)
+        click(R.id.modeSkip); keysAre(false); assertEquals("переключатель", here, mode)
     }
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 

@@ -253,13 +253,13 @@ class ReaderActivityTest : BookScreen() {
     @Test fun timerSheetSetsAndExtends() = reader {
         press(R.id.timer)
         onView(withId(R.id.timerOff)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
-        tapOn(withContentDescription(str(R.string.reader_timer_min, 45)), isDialog())
+        tapOn(withContentDescription(ReaderSheets.term(ctx, 45)), isDialog())
         waitFor("таймер заведен") { now.timerLeftMs > 0 }
         waitFor("остаток в шапке") { text(R.id.timer) == "45" }
         assertTrue(action(R.id.timer, str(R.string.player_timer_more, 10)))
         waitFor("+10") { text(R.id.timer) == "55" }
         press(R.id.timer)
-        onView(withContentDescription(str(R.string.reader_timer_min, 45))).inRoot(isDialog()).check(matches(isChecked()))
+        onView(withContentDescription(ReaderSheets.term(ctx, 45))).inRoot(isDialog()).check(matches(isChecked()))
         tapOn(withId(R.id.everyStart), isDialog())
         tapOn(withId(R.id.timerOff), isDialog())
         waitFor("выключен") { now.timerLeftMs == 0L && text(R.id.timer).isEmpty() }
@@ -272,7 +272,7 @@ class ReaderActivityTest : BookScreen() {
         PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
         reader {
             tap(0.5f); playing()
-            press(R.id.timer); tapOn(withContentDescription(str(R.string.reader_timer_min, 45)), isDialog())
+            press(R.id.timer); tapOn(withContentDescription(ReaderSheets.term(ctx, 45)), isDialog())
             waitFor("таймер заведен") { text(R.id.timer) == "45" }
             shift += 40 * 60_000L
             waitFor("осталось 5") { text(R.id.timer) == "5" }

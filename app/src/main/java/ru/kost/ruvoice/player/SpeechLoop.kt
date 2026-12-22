@@ -23,6 +23,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.SynthRequest
 import ru.kost.ruvoice.Voices
@@ -329,11 +330,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
     }
 
-    /** Книгу открыли: модель голоса грузится заранее. Так и не заиграла - выгрузится по простою, как после stop. */
+    /** Книгу открыли: модель голоса и списки замен грузятся заранее. Так и не заиграла - выгрузится по простою, как после stop. */
     fun preload() = Thread({
         try {
             testBeforeLoad?.invoke()
-            val pack = Voices.packOf(app, voice() ?: Voices.currentName(app) ?: return@Thread)
+            val name = voice() ?: Voices.currentName(app) ?: return@Thread
+            // списки замен разбираются секунды, их ждет первая же фраза; вторым потоком, как SileroTtsService.warmUp
+            Thread({ runCatching { val lang = Speaker.lang(name, Voices.packs(app)); engine.userDict(lang); engine.replacements(lang) }
+                .onFailure { Log.w(SileroModels.TAG, "плеер: прогрев списков", it) } }, "player-dicts").start()
+            val pack = Voices.packOf(app, name)
             models.ensureLoaded(pack)
             // ударениям могло не хватить памяти, а тройка книги уже загружена: выгрузка по простою нужна и ей
             try { SileroModels.shared(app).ensureStress(pack) } finally { scheduleUnload() }

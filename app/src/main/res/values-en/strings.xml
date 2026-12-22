@@ -770,7 +770,6 @@
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_ch">ch.</string>
-    <string name="reader_timer_min">%1$d minutes</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
     <string name="reader_timer_off">Turn the timer off</string>
     <string name="reader_timer_every">Set it every time reading starts</string>

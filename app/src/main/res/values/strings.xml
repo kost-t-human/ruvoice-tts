@@ -783,7 +783,6 @@
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_ch">гл.</string>
-    <string name="reader_timer_min">%1$d минут</string>
     <string name="reader_timer_chapter">До конца главы</string>
     <string name="reader_timer_off">Выключить таймер</string>
     <string name="reader_timer_every">Заводить каждый раз при запуске</string>

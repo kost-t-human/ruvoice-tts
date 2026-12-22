@@ -76,7 +76,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
         pick(R.string.ps_highlight, 1); assertTrue(r.highlight); assertFalse(p.highlightWord)
         flip(R.string.reader_read_notes); assertFalse(p.footnotes)
-        pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(str(R.string.reader_timer_min, 15), value(R.string.ps_timer))
+        pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(ReaderSheets.term(ctx, 15), value(R.string.ps_timer))
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
         flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
         slide(R.string.ps_skip_short, 5f); assertEquals(5, p.skipShort); slide(R.string.ps_skip_long, 50f); assertEquals(50, p.skipLong)

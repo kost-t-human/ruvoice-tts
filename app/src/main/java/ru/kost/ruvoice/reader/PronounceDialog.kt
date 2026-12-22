@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioGroup
@@ -115,7 +116,11 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         remember(p); rebuild()
         val before = p.here(known).firstOrNull()?.replacement
         show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
-        mode.addOnButtonCheckedListener { _, _, on -> if (on) { hold(); picked() } }
+        mode.addOnButtonCheckedListener { _, id, on -> if (on) {
+            // поля больше нет, а клавиатура закрывала бы раздел
+            if (id != R.id.modeReplace) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+            hold(); picked()
+        } }
         readAs.doAfterTextChanged { picked() }
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         scopes.setOnCheckedChangeListener { _, _ ->
@@ -128,9 +133,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
         work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
         look(p, first = before == null && p.parts.size == 1)
-        // первое касание должно звучать сразу: списки замен разбираются секунды (своим потоком: подсказки их не ждут), а модель
-        // могла выгрузиться по простою
-        Thread { hint { prefs.replacements(lang()) } }.start()
+        // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
         loop(one(p.word), emptyList()) {}.preload()
     }
 
