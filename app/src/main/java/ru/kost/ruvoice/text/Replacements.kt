@@ -229,7 +229,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             // одинаковый ключ дважды — побеждает последняя строка: правку дописывают в конец списка.
             // Ключ без «~» и «$» сравнивается без регистра: так он и матчит («Ворон» в своём списке перебивает «ворон» системного)
             run {
-                fun same(k: String) = if (k.startsWith("~") || (k.length > 1 && k[0] == '$' && k[1] != '$')) k else k.lowercase()
+                fun same(k: String) = if (k.startsWith("~")) k else k.replace('\u2019', '\'').let { if (it.length > 1 && it[0] == '$' && it[1] != '$') it else it.lowercase() }
                 val seen = HashSet<String>(pairs.size * 2); var w = pairs.size
                 for (i in pairs.indices.reversed()) if (seen.add(same(pairs[i].first))) pairs[--w] = pairs[i]
                 pairs.subList(0, w).clear()
