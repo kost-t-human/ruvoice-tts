@@ -894,6 +894,17 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Таймер продлили на главу, когда доигрывался конец первой, а начало второй уже взято: встать перед третьей. */
+    @Test fun chapterStopMovesWhileTailPlays() {
+        val d = doc(listOf("Поздним вечером старый смотритель запер ворота."), listOf("Дальше было утро."), listOf("И снова настал день."))
+        val r = Rec(); val l = loop(d, r); val last = d.chapters[0].paras[0].text.lastIndexOf(' ') + 1
+        l.stopAt = d.chapters[1].start
+        r.onWordHook = { if (it == last) l.stopAt = d.chapters[2].start }
+        l.play(0); r.await()
+        assertEquals(1, r.ends); assertTrue("вторая глава прозвучала", r.starts().any { it >= d.chapters[1].start })
+        assertTrue("третья нет", r.starts().none { it >= d.chapters[2].start }); assertEquals(d.chapters[2].start, l.pause())
+    }
+
     /** "До конца главы", а следующая глава обрывается на первом же предложении: глава дочитана, это остановка таймером. */
     @Test fun chapterEndBeforeBreakIsTimerStop() {
         val d = doc(listOf("Раз и два."), listOf("Дальше было утро."))

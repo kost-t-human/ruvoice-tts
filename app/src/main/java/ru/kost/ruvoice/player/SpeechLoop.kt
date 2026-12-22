@@ -707,7 +707,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Стоп таймера перед предложением [next]: пауза (resume начнет с его куска [at], без него - с начала предложения),
          * записанное дальше выбрасывается, onEnd. false: просьбы уже нет (выполнила pause() или сняла другая команда). */
         private fun stopHere(next: Int, at: Chunk? = null): Boolean = synchronized(lock) {
-            if (!alive || interrupted() || stopHead < 0 && stopAt < 0) return false
+            // пока доигрывалось записанное, таймер могли продлить: граница теперь дальше этого куска
+            if (!alive || interrupted() || stopHead < 0 && stopAt !in 0..(at?.para ?: -1)) return false
             stopHead = -1; stopAt = -1
             if (at != null) queue.seek { items, _, _ -> items.indexOf(at).takeIf { it >= 0 }?.let(::Spot) } else rewind(next)
             paused = true; cuts++; pausedAt = SystemClock.elapsedRealtime(); pauseSentence = next
