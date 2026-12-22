@@ -173,7 +173,7 @@ object PlayerRules {
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
-            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice })
+            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
         val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)

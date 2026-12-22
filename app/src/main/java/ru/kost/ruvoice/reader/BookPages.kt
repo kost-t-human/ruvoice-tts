@@ -17,16 +17,37 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
+/** Сколько страниц в книге длиной [length], пока сверстаны не все: оценка берется один раз, на первой разумной выборке, и
+ *  дальше стоит, иначе номера прыгали бы с каждой новой главой. [known] - итог прошлой верстки с тем же видом, 0 - нет. */
+class PageGuess(private val length: Int, known: Int) {
+    /** Страниц в книге, 0 - судить рано. */
+    @Volatile var total = known; private set
+    private var chars = 0L; private var pages = 0; private var full = 0
+
+    /** Сверстана еще глава. Последняя страница главы неполная, титул и эпиграф - целиком: по ним одним книга вышла бы
+     *  вдвое длиннее. */
+    fun add(chapter: List<Page>) {
+        if (total > 0) return
+        chars += chapter.sumOf { it.endOffset - it.startOffset }; pages += chapter.size; full += chapter.size - 1
+        if (full >= 3 || pages >= 10) total = ceil(length.toDouble() * pages / chars.coerceAtLeast(1)).toInt().coerceIn(1, length.coerceAtLeast(1))
+    }
+    /** (номер, всего) страницы с местом [offset]. */
+    fun number(offset: Int): Pair<Int, Int>? = total.takeIf { it > 0 }?.let { ((offset.toLong() * it / length.coerceAtLeast(1)).toInt() + 1).coerceAtMost(it) to it }
+    /** Обратное к [number]: первое место страницы [n]. */
+    fun offsetOf(n: Int): Int = total.let { if (it == 0) 0 else (((n - 1L) * length + it - 1) / it).toInt() }
+}
+
 /**
  * Страницы книги. Главы верстаются на одном фоновом потоке; StaticLayout держатся у текущей главы и двух соседних,
  * у остальных только списки страниц (смещения). Читает (playing): только текущая глава и следующая.
  * Погашенный экран: верстки нет. Позицию (pageAt) задавать до playing = true, иначе фокус остается на главе 0.
  * Вызвать close() при закрытии книги. [images] (может быть null) закрывает хозяин, не BookPages.
+ * [known] - число страниц прошлой верстки с тем же видом ([PageGuess]).
  */
 class BookPages(
     private val doc: BookDoc, width: Int, height: Int,
     private val prefs: ReadingPrefs, private val paint: TextPaint, private val onReady: () -> Unit,
-    private val images: BookImageSource? = null,
+    private val images: BookImageSource? = null, known: Int = 0,
 ) {
     @Volatile private var width = width
     @Volatile private var height = height
@@ -43,6 +64,7 @@ class BookPages(
 
     private val pagesBy = ConcurrentHashMap<Int, List<Page>>()
     private val layoutsBy = HashMap<Int, ChapterLayout>()  // под synchronized(layoutsBy)
+    @Volatile private var guess = PageGuess(doc.length, known)  // add под synchronized(layoutsBy)
     private val thread = HandlerThread("book-layout", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
     private val handler = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
@@ -86,7 +108,7 @@ class BookPages(
         synchronized(layoutsBy) {
             if (gen == generation) {
                 ok = true
-                if (pg != null) pagesBy[c] = pg
+                if (pg != null) { pagesBy[c] = pg; guess.add(pg) }
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
@@ -240,10 +262,7 @@ class BookPages(
 
     fun estimated(): Boolean = !nonEmpty.all { pagesBy.containsKey(it) }
 
-    /** Символов на страницу по сверстанным главам, null - не сверстано ничего. */
-    private fun average(): Double? = pagesBy.values.flatten().takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.endOffset - it.startOffset }.toDouble() / l.size }
-
-    /** (номер, всего). Пока не сверстано все, оценка по среднему числу символов на страницу; null, если не сверстано ничего. */
+    /** (номер, всего). Пока не сверстано все - оценка [PageGuess]; null - судить рано. */
     fun number(p: Page): Pair<Int, Int>? = number(p.startOffset)
 
     /** Номер страницы с местом [offset]; фокус верстки не меняет, в отличие от [pageAt]. */
@@ -254,18 +273,17 @@ class BookPages(
             val i = pagesBy[at]?.indexOfLast { it.startOffset <= offset } ?: -1
             return if (i < 0) null else (before + i + 1) to total
         }
-        val avg = average() ?: return null
-        val total = Math.ceil(doc.length / avg).toInt().coerceAtLeast(1)
-        return ((offset / avg).toInt() + 1).coerceAtMost(total) to total
+        return guess.number(offset)
     }
 
     /** Начало страницы с номером [n] от 1, обратное к [number]: до полной верстки по той же оценке. */
     fun offsetOf(n: Int): Int {
-        if (estimated()) return ceil((n - 1) * (average() ?: 0.0)).toInt().coerceIn(0, (doc.length - 1).coerceAtLeast(0))
+        if (estimated()) return guess.offsetOf(n).coerceIn(0, (doc.length - 1).coerceAtLeast(0))
         return nonEmpty.flatMap { pagesBy[it]!! }.let { all -> all[(n - 1).coerceIn(all.indices)].startOffset }
     }
 
-    fun relayout(width: Int, height: Int) {
+    /** [known] - как в конструкторе, для нового вида. */
+    fun relayout(width: Int, height: Int, known: Int = 0) {
         this.width = width; this.height = height
         bitmaps.resize(cacheBytes(width, height))
         images?.forgetOoms()  // до generation++: верстка нового поколения видит один ответ size() до следующего relayout
@@ -273,7 +291,7 @@ class BookPages(
         // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
         // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута
         focus = chapterOf(anchor)
-        synchronized(layoutsBy) { pagesBy.clear(); layoutsBy.clear(); generation++ }
+        synchronized(layoutsBy) { pagesBy.clear(); layoutsBy.clear(); guess = PageGuess(doc.length, known); generation++ }
         pump()
     }
 }

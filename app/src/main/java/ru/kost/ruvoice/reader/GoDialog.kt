@@ -50,7 +50,7 @@ class GoDialog(private val ctx: Context, private val length: Int, private val pa
         percent.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         slider.setLabelFormatter { ctx.getString(R.string.books_percent, it.toInt()) }
         val n = pages.number(here)?.first
-        if (n == null) pageBox.visibility = View.GONE   // ни одной главы еще не сверстано
+        if (n == null) pageBox.visibility = View.GONE   // сколько страниц в книге, пока не ясно
         show(null, here.startOffset, ReaderRules.percent(here.endOffset, length), n)
 
         slider.addOnChangeListener { _, v, _ -> if (!filling) toPercent(slider, v.toDouble()) }

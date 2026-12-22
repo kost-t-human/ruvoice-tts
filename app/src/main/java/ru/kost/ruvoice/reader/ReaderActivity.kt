@@ -111,6 +111,8 @@ class ReaderActivity : AppCompatActivity() {
         var pages: BookPages? = null
         /** Под что сверстаны [pages]: размер, шрифт, поля. */
         var look: Any? = null
+        /** Число страниц, записанное в книге, и вид, для которого оно верно (BookEntry.pagesFor). */
+        var known: Pair<Int, Int>? = null
         var ready: () -> Unit = {}
         /** Страница идет за голосом. */
         var follow = true
@@ -558,8 +560,8 @@ class ReaderActivity : AppCompatActivity() {
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
-            disk({ PlayerService.store(this).get(s.uri)?.view ?: -1 }) {
-                if (kept.doc === doc) { kept.view = it; if (it >= 0 && !now.playing) kept.follow = false; fit() }
+            disk({ PlayerService.store(this).get(s.uri) }) { e ->
+                if (kept.doc === doc) { val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
             }
         }
         if (pv.book == null) fit()
@@ -762,11 +764,12 @@ class ReaderActivity : AppCompatActivity() {
     private fun fit() {
         val doc = kept.doc ?: return
         if (pv.width == 0 || pv.height == 0 || kept.view == null) return
-        val look = listOf(prefs.layoutKey, resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight)
-        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images).also {
+        val look = listOf(prefs.layoutKey, resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
+        val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
+        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images, known).also {
             it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look
         }
-        if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight) }
+        if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight, known) }
         val fresh = pv.book !== b
         if (fresh) { pv.book = b; pv.highlight(now.sentence, null); pv.slept(now.slept); pv.entry = ReaderRules.place(now).takeIf { !now.playing } }
         show(b.anchor, byVoice = true)
@@ -787,7 +790,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pagesReady() {
         val b = kept.pages ?: return; val v = want
         if (v != null) { show(b.anchor, v); land(); pill() }
-        else if (!b.estimated()) pv.turn(pv.page, byVoice = true)   // подпись страницы стала точной
+        else if (!b.estimated() || pv.contentDescription == getString(R.string.reader_page)) pv.turn(pv.page, byVoice = true)   // в подписи страницы появился номер или стал точным
         number(); controls()
     }
 
@@ -807,16 +810,25 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun number() {
-        val (n, all) = pv.page?.let { kept.pages?.number(it) } ?: return
-        val about = kept.pages!!.estimated()
+        val page = pv.page ?: return; val b = kept.pages ?: return
+        val about = b.estimated(); val of = b.number(page)   // null: сколько всего страниц, пока не ясно
+        if (!about) of?.let { remember(it.second) }
         // до конца страницы: у последней 100, и после перехода к 43 % в шапке 43, хотя начинается страница чуть раньше
-        val percent = ReaderRules.percent(pv.page!!.endOffset, kept.doc!!.length)
+        val percent = ReaderRules.percent(page.endOffset, kept.doc!!.length)
         // в тесноте переносится только между процентом и страницей
-        val text = listOf(getString(R.string.books_percent, percent), if (about) "≈$n / $all" else "$n / $all").joinToString(" · ") { it.replace(' ', '\u00a0') }
+        val text = listOfNotNull(getString(R.string.books_percent, percent), of?.let { (n, all) -> if (about) "≈$n / $all" else "$n / $all" }).joinToString(" · ") { it.replace(' ', '\u00a0') }
         if (pageNumber.text.toString() == text) return
         pageNumber.text = text
-        pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) + ", " +
-            getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) }
+        pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) +
+            of?.let { (n, all) -> ", " + getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }.orEmpty()
+    }
+
+    /** Книга сверстана целиком: при следующем открытии с тем же видом число страниц верно сразу. */
+    private fun remember(all: Int) {
+        val mine = all to kept.look.hashCode(); val uri = kept.uri ?: return
+        if (kept.known == mine) return
+        kept.known = mine
+        disk({ PlayerService.store(this).update(uri) { it.copy(pages = mine.first, pagesFor = mine.second) } }) {}
     }
 
     /** Человек перешел на паузе, и новое место уже на экране: фокус чтеца на его абзац. С задержкой: окно, из которого

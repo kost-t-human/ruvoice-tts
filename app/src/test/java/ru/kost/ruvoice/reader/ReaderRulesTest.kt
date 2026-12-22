@@ -138,4 +138,35 @@ class ReaderRulesTest {
         assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
         assertFalse("битое место из чужого файла", ReaderRules.sameSentence(d, -5, 101)); assertFalse(ReaderRules.sameSentence(d, 900, 901))
     }
+
+    /** Главы разной плотности: число страниц берется на первой разумной выборке и до конца верстки не меняется. */
+    @Test fun pageGuessHoldsStill() {
+        val dense = listOf(40, 900, 900, 900, 900, 500)   // страницы главы: символы
+        val chapters = listOf(listOf(60)) + List(4) { dense } + List(6) { listOf(150, 200, 180, 90) }
+        val length = chapters.flatten().sum()
+        val g = PageGuess(length, 0); var from = 0
+        val laid = chapters.mapIndexed { c, sizes -> sizes.map { n -> Page(c, PageSpan(0, 0, 0, 1), from, from + n).also { from += n } } }
+        g.add(laid[0]); assertNull("титул - не выборка", g.number(0)); assertEquals(0, g.total)
+        g.add(laid[1]); val total = g.total
+        assertTrue("$total", total > 0)
+        for (c in laid.drop(2)) { g.add(c); assertEquals(total, g.total) }
+        var last = 0
+        for (p in laid.flatten()) { val n = g.number(p.startOffset)!!.first; assertTrue("номер ушел назад", n >= last); last = n }
+        assertEquals(total, g.number(length)!!.first)
+        for (n in 1..total) assertEquals(n, g.number(g.offsetOf(n))!!.first)
+    }
+
+    /** Книгу с тем же видом страницы уже верстали целиком: число верно сразу. */
+    @Test fun pageGuessKnown() {
+        val g = PageGuess(1000, 7)
+        assertEquals(1 to 7, g.number(0)); assertEquals(7 to 7, g.number(999)); assertEquals(1 to 7, g.number(142)); assertEquals(2 to 7, g.number(143))
+        g.add(List(5) { Page(0, PageSpan(0, 0, 0, 1), it * 10, it * 10 + 10) }); assertEquals(7, g.total)
+    }
+
+    /** Одни короткие главы: полных страниц нет, но десяти страниц для оценки хватает. */
+    @Test fun pageGuessShortChapters() {
+        val g = PageGuess(4000, 0)
+        repeat(9) { g.add(listOf(Page(it, PageSpan(0, 0, 0, 1), it * 100, it * 100 + 100))) }; assertEquals(0, g.total)
+        g.add(listOf(Page(9, PageSpan(0, 0, 0, 1), 900, 1000))); assertEquals(40, g.total)
+    }
 }
