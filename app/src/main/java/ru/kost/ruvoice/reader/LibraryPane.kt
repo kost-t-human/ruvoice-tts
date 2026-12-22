@@ -98,6 +98,12 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     /** Записи открытых и отмеченных книг, по [LibBook.file]; список последних книг читает экран. */
     var progress: Map<String, BookEntry> = emptyMap()
         set(v) { if (v != field) { field = v; if (visible) fill() } }
+    /** Книга, открытая в плеере ([LibBook.file]), и звучит ли она. */
+    var live: Pair<String, Boolean>? = null
+        set(v) {
+            val old = field; field = v
+            if (v != old) rows.forEachIndexed { i, r -> r.book?.file?.let { if (it == old?.first || it == v?.first) adapter.notifyItemChanged(i) } }
+        }
     val visible get() = root.visibility == View.VISIBLE
 
     init {
@@ -310,7 +316,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.author.text = r.author; h.author.visibility = if (r.author.isBlank()) View.GONE else View.VISIBLE
             val meta = if (dir != null) listOfNotNull(a.getString(when (dir.by) { LibBy.FOLDERS -> R.string.library_folder; LibBy.SERIES -> R.string.library_series; LibBy.AUTHORS -> R.string.library_author }),
                 books(r.count), if (r.lost) a.getString(R.string.library_lost_row) else null)
-                else listOfNotNull(b?.series?.ifEmpty { null }?.let { s -> b.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s }, BooksActivity.state(a, r.state), r.where.ifEmpty { null })
+                else listOfNotNull(b?.series?.ifEmpty { null }?.let { s -> b.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s },
+                    live?.takeIf { it.first == b?.file }?.let { BooksActivity.sound(a, it.second) }, BooksActivity.state(a, r.state), r.where.ifEmpty { null })
             h.meta.text = meta.joinToString(" · "); h.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
             h.row.setOnClickListener { if (dir != null) go(dir) else if (b != null) ReaderActivity.open(a, Library.uri(b)) }
             h.row.clickLabel(a.getString(if (dir == null) R.string.books_open_this else if (dir.by == LibBy.FOLDERS) R.string.library_open_folder else R.string.library_open_stack))

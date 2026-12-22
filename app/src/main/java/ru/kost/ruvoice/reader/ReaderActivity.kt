@@ -229,7 +229,12 @@ class ReaderActivity : AppCompatActivity() {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
-        else if (uri != null) { again = false; kept.turn++; open(uri) }
+        else if (uri != null) {
+            again = false; val k = kept; val turn = ++k.turn
+            open(uri)
+            if (aloud == uri) Handler(Looper.getMainLooper()).postDelayed({ if (k.turn == turn) k.added(Result.success(uri to null), true) }, calmMs())
+            aloud = null
+        }
         else when (i.action) {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
@@ -1409,6 +1414,9 @@ class ReaderActivity : AppCompatActivity() {
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
+        /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает. */
+        fun aloud(ctx: Context, uri: Uri) { aloud = uri; open(ctx, uri) }
+        private var aloud: Uri? = null
 
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"

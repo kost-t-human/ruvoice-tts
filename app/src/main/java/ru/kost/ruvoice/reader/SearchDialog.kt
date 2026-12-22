@@ -78,10 +78,12 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
                 if (id == me) (if (hits.isEmpty()) found else list.findViewHolderForAdapterPosition(old.size)?.itemView)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
             }, 200)
         }
+        // вместе с прежними порциями, но в каждую сторону свой счет
+        val n = rows.count { r -> r.hit != null && (r.hit.offset >= from) == ahead }
         found.text = when {
-            hits.isEmpty() -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)
-            ahead -> ctx.getString(R.string.reader_found_ahead, hits.size)
-            else -> ctx.getString(if (rest) R.string.reader_found_near else R.string.reader_found, hits.size)
+            n == 0 -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)
+            ahead -> ctx.getString(if (rest) R.string.reader_found_ahead_near else R.string.reader_found_ahead, n)
+            else -> ctx.getString(if (rest) R.string.reader_found_near else R.string.reader_found, n)
         }
     }
 

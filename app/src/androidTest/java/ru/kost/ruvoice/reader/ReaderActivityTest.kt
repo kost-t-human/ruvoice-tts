@@ -649,6 +649,20 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Счет вместе с прежними порциями, а назад и вперед - порознь. */
+    @Test fun searchCountsAllShown() = reader(file("s3.fb2", fb2("Поиск", listOf(List(23) { "Красный флаг номер $it." }, listOf("Тихая глава.", "Красный флаг сняли.", "Красный флаг забыли."))))) {
+        seek(doc.chapters[1].start)
+        fun found(text: String) = waitFor(text) { runCatching { onView(withId(R.id.found)).inRoot(isDialog()).check(matches(withText(text))) }.isSuccess }
+        press(R.id.menu); tapOn(withText(R.string.reader_search), isPlatformPopup())
+        onView(withId(R.id.query)).inRoot(isDialog()).perform(replaceText("красный флаг"), closeSoftKeyboard())
+        found(str(R.string.reader_found_near, 20))
+        onView(withId(R.id.hits)).inRoot(isDialog()).check { v, _ -> (v as androidx.recyclerview.widget.RecyclerView).scrollToPosition(20) }
+        tapOn(withText(R.string.reader_search_more), isDialog()); found(str(R.string.reader_found, 23))
+        onView(withId(R.id.hits)).inRoot(isDialog()).check { v, _ -> (v as androidx.recyclerview.widget.RecyclerView).scrollToPosition(23) }
+        tapOn(withText(R.string.reader_search_ahead), isDialog()); found(str(R.string.reader_found_ahead, 2))
+        pressBack()
+    }
+
     /** Слова сменили: прежнего найденного нет сразу, а не когда придет ответ. */
     @Test fun searchForgetsOldAnswerAtOnce() = reader(file("s2.fb2", fb2("Поиск", listOf(listOf("Раньше был красный флаг.") + paras(4), paras(4, seed = 2))))) {
         seek(doc.chapters[1].start)

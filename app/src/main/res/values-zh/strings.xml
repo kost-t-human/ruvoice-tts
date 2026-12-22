@@ -708,7 +708,7 @@
         <item quantity="other">%1$d 处发音修正</item>
     </plurals>
     <string name="list_comma">、</string>
-    <string name="books_paste">粘贴文本</string>
+    <string name="books_paste">粘贴并朗读</string>
     <string name="books_no_text">剪贴板中没有文本</string>
     <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
     <string name="listen_here">用 RuVoice 朗读</string>
@@ -719,6 +719,10 @@
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
     <string name="books_percent_left">%1$d%%，剩余 %2$s</string>
+    <string name="books_sounds">正在朗读</string>
+    <string name="books_paused">已暂停</string>
+    <string name="books_aloud">朗读</string>
+    <string name="books_aloud_on">继续朗读</string>
     <string name="books_mark">标记为已读完</string>
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
@@ -874,9 +878,10 @@
     <string name="reader_go_place">转到此处</string>
     <string name="reader_searching">正在搜索</string>
     <string name="reader_found">朗读位置之前找到：%1$d</string>
-    <string name="reader_found_near">朗读位置之前最近的结果：%1$d</string>
+    <string name="reader_found_near">朗读位置之前已显示：%1$d，还有更多</string>
     <string name="reader_found_none">朗读位置之前没有找到</string>
     <string name="reader_found_ahead">后文找到：%1$d</string>
+    <string name="reader_found_ahead_near">后文已显示：%1$d，还有更多</string>
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>

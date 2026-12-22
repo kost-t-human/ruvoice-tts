@@ -710,7 +710,7 @@
         <item quantity="other">%1$d pronunciation edits</item>
     </plurals>
     <string name="list_comma">", "</string>
-    <string name="books_paste">Paste text</string>
+    <string name="books_paste">Paste and read aloud</string>
     <string name="books_no_text">There is no text in the clipboard</string>
     <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
     <string name="listen_here">Listen in RuVoice</string>
@@ -721,6 +721,10 @@
     <string name="books_finished">finished</string>
     <string name="books_percent">%1$d%%</string>
     <string name="books_percent_left">%1$d%%, %2$s left</string>
+    <string name="books_sounds">Playing now</string>
+    <string name="books_paused">Paused</string>
+    <string name="books_aloud">Read aloud</string>
+    <string name="books_aloud_on">Continue aloud</string>
     <string name="books_mark">Mark as finished</string>
     <string name="books_unmark">Remove the \"finished\" mark</string>
     <string name="books_restart">Start over</string>
@@ -878,9 +882,10 @@
     <string name="reader_go_place">go to this place</string>
     <string name="reader_searching">Searching</string>
     <string name="reader_found">Found before the reading place: %1$d</string>
-    <string name="reader_found_near">Nearest matches before the reading place: %1$d</string>
+    <string name="reader_found_near">Shown before the reading place: %1$d, there are more</string>
     <string name="reader_found_none">Nothing found before the reading place</string>
     <string name="reader_found_ahead">Found further in the book: %1$d</string>
+    <string name="reader_found_ahead_near">Shown further in the book: %1$d, there are more</string>
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>

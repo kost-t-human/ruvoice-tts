@@ -725,7 +725,7 @@
         <item quantity="other">%1$d правки произношения</item>
     </plurals>
     <string name="list_comma">", "</string>
-    <string name="books_paste">Вставить текст</string>
+    <string name="books_paste">Вставить и читать вслух</string>
     <string name="books_no_text">В буфере нет текста</string>
     <string name="books_link_only">Пришла только ссылка, без текста. Выделите текст статьи и выберите \"Слушать в RuVoice\"</string>
     <string name="listen_here">Слушать в RuVoice</string>
@@ -736,6 +736,10 @@
     <string name="books_finished">дочитана</string>
     <string name="books_percent">%1$d %%</string>
     <string name="books_percent_left">%1$d %%, осталось %2$s</string>
+    <string name="books_sounds">Сейчас звучит</string>
+    <string name="books_paused">На паузе</string>
+    <string name="books_aloud">Читать вслух</string>
+    <string name="books_aloud_on">Продолжить вслух</string>
     <string name="books_mark">Отметить дочитанной</string>
     <string name="books_unmark">Снять отметку \"дочитана\"</string>
     <string name="books_restart">Начать сначала</string>
@@ -897,9 +901,10 @@
     <string name="reader_go_place">перейти к этому месту</string>
     <string name="reader_searching">Идёт поиск</string>
     <string name="reader_found">До места чтения найдено: %1$d</string>
-    <string name="reader_found_near">Ближайшие совпадения до места чтения: %1$d</string>
+    <string name="reader_found_near">До места чтения показано: %1$d, есть ещё</string>
     <string name="reader_found_none">До места чтения не найдено</string>
     <string name="reader_found_ahead">Дальше по книге найдено: %1$d</string>
+    <string name="reader_found_ahead_near">Дальше по книге показано: %1$d, есть ещё</string>
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>

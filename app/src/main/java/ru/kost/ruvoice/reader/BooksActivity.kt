@@ -45,6 +45,7 @@ import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -64,6 +65,9 @@ class BooksActivity : AppCompatActivity() {
 
     private var rows = emptyList<Row>()
     private val adapter = Adapter()
+    /** Книга, открытая в плеере, и звучит ли она. */
+    private var live: Pair<String, Boolean>? = null
+    private var unwatch: (() -> Unit)? = null
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
     /** Файл потерянной книги выбирают тем же путем: место к новому uri переносит плеер, узнав книгу по содержимому. */
@@ -92,7 +96,8 @@ class BooksActivity : AppCompatActivity() {
         }
         // система по "Назад" только прячет экран со значка, и значок показал бы снова список. Раньше library: там свой "Назад" по папкам
         onBackPressedDispatcher.addCallback(this) { finish() }
-        findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
+        // itemAnimator null: строка меняется на месте, и фокус чтеца остается на ней
+        findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter; it.itemAnimator = null }
         findViewById<LinearLayout>(R.id.buttons).stackIfTight()
         findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
         val refresh: MenuItem
@@ -135,10 +140,18 @@ class BooksActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState) }
 
     override fun onStart() {
-        super.onStart(); now.start(); trouble.check(); shareTrouble(); load(); library.start()
+        super.onStart(); now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
         PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
     }
-    override fun onStop() { PlacesFolder.push(this); library.stop(); now.stop(); super.onStop() }
+    override fun onStop() { PlacesFolder.push(this); library.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }
+
+    /** Состояние приходит на каждое слово; строки перерисовываются, только когда сменилась книга или пауза, и только ее. */
+    private fun onLive(s: LiveState) {
+        val old = live; live = s.uri?.let { it to s.playing }
+        if (live == old) return
+        rows.forEachIndexed { i, r -> if (r.book.uri == old?.first || r.book.uri == live?.first) adapter.notifyItemChanged(i) }
+        library.live = live?.let { (uri, on) -> Library.file(uri)?.let { it to on } }
+    }
 
     /** Чтецу вкладка [i] называется с числом книг. */
     private fun count(i: Int, name: Int, n: Int) {
@@ -258,12 +271,16 @@ class BooksActivity : AppCompatActivity() {
             if (own) null else getString(R.string.books_remove_text)).joinToString(" ")
     }
 
-    /** Что можно сделать с книгой, кроме как открыть и убрать: [e] - ее запись, [b] - файл в библиотеке. Дошедшую до конца отмечать не нужно. */
-    private fun acts(e: BookEntry?, b: LibBook? = null): List<Pair<Int, () -> Unit>> {
+    /** Что можно сделать с книгой, кроме как открыть и убрать: [e] - ее запись, [b] - файл в библиотеке, [lost] - файла не достать.
+     * Дошедшую до конца отмечать не нужно, а "играть" прочла бы одну последнюю фразу. */
+    private fun acts(e: BookEntry?, b: LibBook? = null, lost: Boolean = false): List<Pair<Int, () -> Unit>> {
         val app = applicationContext; val store = PlayerService.store(app)
         val uri = e?.uri ?: Library.uri(b ?: return emptyList()).toString()
         fun change(said: Int, work: () -> Unit) = said to { disk(work) { load(); snack(getString(if (said == R.string.books_mark) R.string.books_marked else R.string.books_unmarked)) } }
+        val sounds = live?.let { (open, on) -> on && (open == uri || b != null && Library.file(open) == b.file) } == true
         return listOfNotNull(
+            if (lost || sounds || e != null && BookRules.finished(e)) null
+                else (if (e != null && e.position > 0) R.string.books_aloud_on else R.string.books_aloud) to { ReaderActivity.aloud(this, Uri.parse(uri)) },
             if (e == null || !BookRules.finished(e)) change(R.string.books_mark) {
                 // файл читается до замка списка: пока он читается, книгу могли и открыть
                 val fresh = if (b == null || store.get(uri) != null) null else BookEntry(uri, b.label, b.author, 0, 0, emptyList(), null, false, emptyList(), content = BookFiles.content(app, Uri.parse(uri)))
@@ -284,7 +301,7 @@ class BooksActivity : AppCompatActivity() {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
         val read = state(this, BookRules.state(e, PlayerPrefs(this).bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
-        return listOfNotNull(read, day(this, e.openedAt)).joinToString(" · ")
+        return listOfNotNull(live?.takeIf { it.first == e.uri }?.let { sound(this, it.second) }, read, day(this, e.openedAt)).joinToString(" · ")
     }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
@@ -308,7 +325,7 @@ class BooksActivity : AppCompatActivity() {
             h.book.clickLabel(getString(if (r.lost) R.string.books_pick_again else R.string.books_open_this))
             h.book.setOnLongClickListener { menu(h.more, r); true }
             h.book.clearActions()
-            for ((name, run) in acts(r.book)) h.book.action(getString(name), run)
+            for ((name, run) in acts(r.book, lost = r.lost)) h.book.action(getString(name), run)
             h.book.action(getString(R.string.books_remove)) { askRemove(r) }
             h.more.contentDescription = getString(R.string.books_more, name)
             h.more.setOnClickListener { menu(h.more, r) }
@@ -317,7 +334,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun menu(anchor: View, r: Row) = PopupMenu(this, anchor).run {
         if (r.lost) menu.add(R.string.books_pick_again).setOnMenuItemClickListener { pick(); true }
-        for ((name, run) in acts(r.book)) menu.add(name).setOnMenuItemClickListener { run(); true }
+        for ((name, run) in acts(r.book, lost = r.lost)) menu.add(name).setOnMenuItemClickListener { run(); true }
         menu.add(R.string.books_remove).setOnMenuItemClickListener { askRemove(r); true }
         show()
     }
@@ -334,6 +351,9 @@ class BooksActivity : AppCompatActivity() {
             BookRules.Day.YESTERDAY -> ctx.getString(R.string.books_yesterday)
             BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
         }
+
+        /** Что с книгой, открытой в плеере. */
+        fun sound(ctx: Context, on: Boolean): String = ctx.getString(if (on) R.string.books_sounds else R.string.books_paused)
 
         /** "дочитана", "43 %, осталось 5 ч 20 мин"; null - не начата или сказать нечего. */
         fun state(ctx: Context, s: LibState): String? = if (s.stage == LibStage.FINISHED) ctx.getString(R.string.books_finished)
