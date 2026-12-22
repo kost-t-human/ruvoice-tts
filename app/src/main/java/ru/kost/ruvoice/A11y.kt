@@ -47,6 +47,17 @@ fun View.asSwitchRow(toggle: CompoundButton) {
     })
 }
 
+/** Строка выбора (item_picker): для TalkBack кнопка с названием и значением. */
+fun View.asButton() {
+    isFocusable = true
+    ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+        }
+    })
+}
+
 /** Заголовок секции — для навигации TalkBack «по заголовкам» (на API 28+ хватает стиля Section). */
 fun View.asHeading() = ViewCompat.setAccessibilityHeading(this, true)
 

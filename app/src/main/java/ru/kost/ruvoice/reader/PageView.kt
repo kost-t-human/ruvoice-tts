@@ -445,14 +445,14 @@ class PageView(ctx: Context) : View(ctx) {
             if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
                 canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
                 fill.style = Paint.Style.STROKE; fill.color = mark(t)
-                fill.strokeWidth = 1.5f * density; canvas.drawPath(sentencePath, fill)
+                fill.strokeWidth = 1.5f * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
                 fill.style = Paint.Style.FILL
                 sleptRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
                 fill.style = Paint.Style.STROKE
             } else {
                 fill.style = Paint.Style.FILL
-                fill.color = ColorUtils.setAlphaComponent(acc, 38); canvas.drawPath(sentencePath, fill)   // 15 %
+                fill.color = ColorUtils.setAlphaComponent(acc, 38); if (prefs.highlight) canvas.drawPath(sentencePath, fill)   // 15 %
                 fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
                 canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %

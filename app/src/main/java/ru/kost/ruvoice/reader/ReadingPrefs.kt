@@ -96,6 +96,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation)
 
+    /** Подсвечивать читаемое предложение; слово внутри него - PlayerPrefs.highlightWord. */
+    var highlight: Boolean get() = sp.getBoolean("highlight", true); set(v) = putB("highlight", v)
     /** Индекс в [HIGHLIGHT_COLORS]. */
     var highlightColor: Int get() = sp.getInt("highlightColor", 0).coerceIn(0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
@@ -130,6 +132,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         "mono" -> Typeface.MONOSPACE
         else -> synchronized(fonts) { fonts.getOrPut(t) { try { Typeface.createFromFile(File(t)) } catch (e: Exception) { Typeface.SERIF } } }
     }
+    /** Шрифт удалили: под тем же именем может прийти другой. */
+    fun forgetTypeface(path: String) { synchronized(fonts) { fonts.remove(path) } }
     private companion object { val fonts = HashMap<String, Typeface>() }
 }
 

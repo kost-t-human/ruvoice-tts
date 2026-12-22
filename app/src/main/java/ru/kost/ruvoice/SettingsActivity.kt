@@ -37,6 +37,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import java.util.Locale
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.NowReading
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
@@ -145,10 +146,19 @@ class SettingsActivity : AppCompatActivity() {
 
     /** "Сейчас читается: книга" под вкладками. */
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
-    override fun onStart() { super.onStart(); now.start() }
+    override fun onStart() { super.onStart(); now.start(); toBook() }
     override fun onResume() { super.onResume(); profileWatch.resume() }
     override fun onPause() { profileWatch.pause(); super.onPause() }
-    override fun onStop() { now.stop(); super.onStop() }
+    override fun onStop() { now.stop(); toBook(); super.onStop() }
+
+    /** С какими настройками открыли окно. Изменились здесь или на экранах, открытых отсюда, - книга, которая сейчас читается
+     * вслух, дальше идет уже по новым. */
+    private var voiced: String? = null
+    private fun toBook() {
+        val s = "${prefs.stamp()} ${prefs.dictStamp()}"
+        if (voiced != null && voiced != s) PlayerService.refresh()
+        voiced = s
+    }
 
     /** После смены профиля: prefs другие целиком — окно заново, как после импорта, на той же вкладке. */
     fun restartForProfile(message: String) {
