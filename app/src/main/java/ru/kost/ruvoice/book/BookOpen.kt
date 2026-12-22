@@ -71,17 +71,21 @@ object BookOpen {
     private val closeRe = Regex("</(\\w+:)?FictionBook\\s*>")
 
     /** Книга [path] из архива [file] отдельным файлом [to]. Прежний [to] заменяется, только когда новый записан целиком, времянка
-     *  рядом с ним ("book*.tmp"). true - запись в архиве испорчена, достали что прочлось. */
+     *  рядом с ним ("book*.tmp"). true - запись или один из архивов вокруг нее испорчены,
+     *  достали что прочлось. */
     fun extract(file: File, path: String, to: File, tmp: File? = null): Boolean = safe {
         if (BookFormats.detect(file, file.name).format == BookFormat.GZ) {
-            val f = BookZip.toTemp(tmp) { o -> file.inputStream().use { BookZip.gunzip(it, o) } }
-            return try { extract(f, path, to, tmp) } finally { f.delete() }
+            var cut = false; val f = BookZip.toTemp(tmp) { o -> cut = file.inputStream().use { BookZip.gunzip(it, o) } }
+            return try { extract(f, path, to, tmp) || cut } finally { f.delete() }
         }
-        BookZip(file, tmp = tmp).use { z -> BookFormats.open(z, path) { inner, e ->
-            val part = BookZip.temp("book", ".tmp", to.absoluteFile.parentFile); BookZip.toFile(part) { inner.copy(e, it) }
-            if (!part.renameTo(to)) { part.delete(); throw IOException("rename ${to.name}") }
-            inner.damaged
-        } }
+        BookZip(file, tmp = tmp).use { z ->
+            val (zips, e) = BookFormats.find(z, path)
+            try {
+                val part = BookZip.temp("book", ".tmp", to.absoluteFile.parentFile); BookZip.toFile(part) { zips.last().copy(e, it) }
+                if (!part.renameTo(to)) { part.delete(); throw IOException("rename ${to.name}") }
+                zips.any { it.damaged }
+            } finally { zips.drop(1).forEach { it.close() } }
+        }
     }
 
     internal fun converter(p: BookPlace, charset: String? = null): HtmlConverter? = when (p.format) {
@@ -102,21 +106,24 @@ object BookOpen {
             if (depth < 3) throw BookError(BookError.Reason.UNSUPPORTED, "gz")
             var cut = false
             val f = BookZip.toTemp(tmp) { o -> cut = file.inputStream().use { BookZip.gunzip(it, o) } }
-            return try { place(f, name.removeSuffix(".gz"), tmp, depth - 1).also { it.temps += f; it.torn = cut } } catch (e: Throwable) { f.delete(); throw e }
+            return try { place(f, name.removeSuffix(".gz"), tmp, depth - 1).also { it.temps += f; it.torn = it.torn || cut } } catch (e: Throwable) { f.delete(); throw e }
         }
         if (d.format != BookFormat.ZIP) return BookPlace(d.format, file, name)
-        val zip = BookZip(file, tmp = tmp)
+        val zip = BookZip(file, tmp = tmp); var zips = listOf(zip); var temp: File? = null
         try {
             val books = BookFormats.list(zip); val book = books.items.singleOrNull() ?: throw BookChoice(books)
-            val f = BookFormats.open(zip, book.path) { z, e -> z.temp(e) }
+            val (all, e) = BookFormats.find(zip, book.path); zips = all
+            val f = all.last().temp(e); temp = f; val torn = all.any { it.damaged }
             // список верит расширению, а в "Книга.epub" бывает еще один архив с fb2
-            val real = try {
-                val fmt = BookFormats.detect(f, book.path).format
-                if (fmt == BookFormat.ZIP && depth > 0) return place(f, book.path, tmp, depth - 1).also { it.temps += f; it.torn = it.torn || zip.damaged; zip.close() }
-                if (fmt == BookFormat.ZIP || fmt == BookFormat.GZ || fmt == BookFormat.OTHER) book.format else fmt
-            } catch (e: BookChoice) { f.delete(); throw BookChoice(BookFormats.inside(book.path, e.books)) } catch (e: Throwable) { f.delete(); throw e }
-            return BookPlace(real, f, book.path, zip).also { it.temps += f }
-        } catch (e: Throwable) { zip.close(); throw e }
+            val fmt = BookFormats.detect(f, book.path).format
+            if (fmt == BookFormat.ZIP && depth > 0) {
+                val p = try { place(f, book.path, tmp, depth - 1) } catch (x: BookChoice) { throw BookChoice(BookFormats.inside(book.path, x.books)) }
+                all.forEach { it.close() }; p.temps += f; p.torn = p.torn || torn
+                return p
+            }
+            all.dropLast(1).forEach { it.close() }   // картинки fb2 лежат рядом с ней, внешние архивы больше не нужны
+            return BookPlace(if (fmt == BookFormat.ZIP || fmt == BookFormat.GZ || fmt == BookFormat.OTHER) book.format else fmt, f, book.path, all.last()).also { it.temps += f; it.torn = torn }
+        } catch (e: Throwable) { zips.forEach { it.close() }; temp?.delete(); throw e }
     }
 
     /** Единственное место, где чужой файл перестает быть опасен: нехватка памяти, битые данные и любая ошибка разбора - [BookError]. */
@@ -127,7 +134,7 @@ object BookOpen {
         catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "$e", e) }
 }
 
-/** Файл с самой книгой: исходный или распакованная времянка. [zip] - архив вокруг нее, картинки fb2 бывают рядом с ним. */
+/** Файл с самой книгой: исходный или распакованная времянка. [zip] - архив, где она лежит: картинки fb2 бывают рядом с ней. */
 internal class BookPlace(val format: BookFormat, val file: File, name: String, val zip: BookZip? = null) : Closeable {
     val temps = ArrayList<File>(); var torn = false
     val title = name.substringAfterLast('/').substringBeforeLast('.')

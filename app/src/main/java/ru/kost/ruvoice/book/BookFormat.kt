@@ -98,11 +98,17 @@ object BookFormats {
     }
     private val oleExt = setOf("doc", "dot", "docx", "xls", "xlsx", "ppt", "pptx", "msg", "db")
 
-    /** Запись по [Item.path]: сам архив, где она лежит, и она. Вложенные архивы закрываются после [f]. */
-    fun <T> open(zip: BookZip, path: String, f: (BookZip, BookZip.Entry) -> T): T {
-        zip.find(path)?.let { return f(zip, it) }
+    /** Запись по [Item.path]: архивы от внешнего до того, где она лежит, и она сама. Вложенные закрывает тот, кто просил. */
+    fun find(zip: BookZip, path: String): Pair<List<BookZip>, BookZip.Entry> {
+        zip.find(path)?.let { return listOf(zip) to it }
         var cut = path.indexOf(INTO)
-        while (cut >= 0) { zip.find(path.substring(0, cut))?.let { e -> return zip.nested(e).use { open(it, path.substring(cut + INTO.length), f) } }; cut = path.indexOf(INTO, cut + 1) }
+        while (cut >= 0) {
+            zip.find(path.substring(0, cut))?.let { e ->
+                val z = zip.nested(e)
+                return try { find(z, path.substring(cut + INTO.length)).let { (zips, x) -> listOf(zip) + zips to x } } catch (x: Throwable) { z.close(); throw x }
+            }
+            cut = path.indexOf(INTO, cut + 1)
+        }
         throw BookError(BookError.Reason.NO_BOOK_IN_ARCHIVE, path)
     }
 

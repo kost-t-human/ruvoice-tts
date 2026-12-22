@@ -412,12 +412,12 @@ class PageViewDeviceTest {
 
     /** Книга из файла: картинка внутри фразы встает за целым абзацем, украшение видно без узла TalkBack, SVG - строка с подписью. */
     @Test fun imageInsideParagraph() {
-        val enc = java.util.Base64.getEncoder()
+        fun enc(b: ByteArray) = android.util.Base64.encodeToString(b, 0)
         fun png(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(RED) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
         val f = File.createTempFile("inpara", ".fb2", ctx.cacheDir)
         try {
             f.writeText("""<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description/><body><section><p>Герб <image l:href="#a" alt="Лев"/>рода и <image l:href="#s"/>девиз.</p><p><image l:href="#v" alt="Схема дома"/></p><p>Конец.</p></section></body>
-                <binary id="a">${enc.encodeToString(png(300, 200))}</binary><binary id="s">${enc.encodeToString(png(40, 40))}</binary><binary id="v">${enc.encodeToString("<svg/>".toByteArray())}</binary></FictionBook>""")
+                <binary id="a">${enc(png(300, 200))}</binary><binary id="s">${enc(png(40, 40))}</binary><binary id="v">${enc("<svg/>".toByteArray())}</binary></FictionBook>""")
             val doc = ru.kost.ruvoice.book.BookParser.parse(f.readBytes(), f.name)
             BookImageSource(f).use { src -> withView(doc, images = src) { pv, _ ->
                 val cl = main { pv.chapterLayout }!!

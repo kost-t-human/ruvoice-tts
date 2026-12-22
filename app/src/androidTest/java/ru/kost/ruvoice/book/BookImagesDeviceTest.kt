@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.book
 
 import android.graphics.Bitmap
+import android.util.Base64
 import android.util.Log
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -9,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Base64
 
 class BookImagesDeviceTest {
     private fun jpeg(w: Int, h: Int, q: Int = 50): ByteArray {
@@ -38,7 +38,7 @@ class BookImagesDeviceTest {
             "bmp" to "Qk22AQAAAAAAADYAAAAoAAAAEAAAAAgAAAABABgAAAAAAIABAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/",
             "cmyk" to "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwANCQoLCggNCwoLDg4NDxMgFRMSEhMnHB4XIC4pMTAuKS0sMzpKPjM2RjcsLUBXQUZMTlJTUjI+WmFaUGBKUVJP/8AAFAgACAAQBEMRAE0RAFkRAEsRAP/EABUAAQEAAAAAAAAAAAAAAAAAAAAH/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EQwBNAFkASwAAPwCnJgmCnAD/2Q==",
 )) {
-            val b = Base64.getDecoder().decode(s)
+            val b = Base64.decode(s, 0)
             assertEquals(n, 16 to 8, BookImages.size(b)); assertEquals(n, 16 to 8, ImageHead.size(b))
             val c = BookImages.decode(b, 100, 100)!!.getPixel(8, 4)
             assertTrue("$n: ${Integer.toHexString(c)}", android.graphics.Color.red(c) > 200 && android.graphics.Color.green(c) < 60 && android.graphics.Color.blue(c) < 60)
@@ -48,7 +48,7 @@ class BookImagesDeviceTest {
     @Test fun sizeWithoutDecode() {
         val f = File.createTempFile("img", ".fb2")
         try {
-            val j = Base64.getEncoder().encodeToString(jpeg(1600, 1200))
+            val j = Base64.encodeToString(jpeg(1600, 1200), Base64.NO_WRAP)
             f.writeText("<FictionBook><body><section><image href=\"#a\"/></section></body><binary id=\"a\">$j</binary></FictionBook>")
             BookImageSource(f).use { s ->
                 assertEquals(1600 to 1200, s.size(ImageRef("#a", "")))
@@ -66,7 +66,7 @@ class BookImagesDeviceTest {
             val sb = StringBuilder("<FictionBook><body><section>")
             for (i in 1..50) sb.append("<p>т</p><image href=\"#i$i\"/>")
             sb.append("</section></body>")
-            val enc = Base64.getMimeEncoder().encodeToString(one)
+            val enc = Base64.encodeToString(one, 0)
             for (i in 1..50) sb.append("<binary id=\"i$i\">$enc</binary>")
             f.writeText(sb.append("</FictionBook>").toString())
             val s = BookImageSource(f)
@@ -88,8 +88,8 @@ class BookImagesDeviceTest {
             val big = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
             val png = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             assertTrue(big.size > 100_000 && png.size > 100_000)
-            val e = Base64.getMimeEncoder()
-            f.writeText("<FictionBook><body/><binary id=\"j\">${e.encodeToString(big)}</binary><binary id=\"p\">${e.encodeToString(png)}</binary><binary id=\"s\">${e.encodeToString(jpeg(30, 20))}</binary></FictionBook>")
+            fun e(b: ByteArray) = Base64.encodeToString(b, 0)
+            f.writeText("<FictionBook><body/><binary id=\"j\">${e(big)}</binary><binary id=\"p\">${e(png)}</binary><binary id=\"s\">${e(jpeg(30, 20))}</binary></FictionBook>")
             BookImageSource(f).use { s ->
                 for (id in listOf("j", "p", "s")) { val r = ImageRef("#$id", ""); assertEquals(id, BookImages.size(s.bytes(r)!!), s.size(r)) }
                 assertEquals(1200 to 900, s.size(ImageRef("#j", "")))

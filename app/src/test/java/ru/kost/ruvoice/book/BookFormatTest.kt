@@ -8,6 +8,10 @@ import ru.kost.ruvoice.book.BookFormat.*
 import java.io.ByteArrayOutputStream
 import java.io.File
 
+/** Запись архива по пути, вложенные архивы закрываются после [f]. */
+internal fun <T> BookFormats.open(zip: BookZip, path: String, f: (BookZip, BookZip.Entry) -> T): T =
+    find(zip, path).let { (zips, e) -> try { f(zips.last(), e) } finally { zips.drop(1).forEach { it.close() } } }
+
 /** Номера - грабли из docs/research/formats.md, разделы 4.2 и 4.3. */
 class BookFormatTest {
     private val prose = "Вечером он вышел на крыльцо. Ветер стих, над рекой стоял туман.\n"
