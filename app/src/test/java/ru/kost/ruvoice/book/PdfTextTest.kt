@@ -12,7 +12,7 @@ class PdfTextTest {
     private fun page(vararg s: String) = s.joinToString("\r\n")
     private fun pages(n: Int, f: (Int) -> List<String>) = List(n) { f(it).joinToString("\r\n") }
     private fun reason(vararg p: String?) = try { PdfText.text(p.toList()); null } catch (e: BookError) { e.reason }
-    private fun paras(vararg p: String, isWord: (String) -> Boolean = { false }) = TxtBook.parse(PdfText.text(p.toList()), isWord = isWord).map { it.text }
+    private fun paras(vararg p: String, isWord: (String) -> Boolean = { false }) = TxtBook.parse(PdfText.text(p.toList(), isWord), isWord = isWord).map { it.text }
 
     /** Дефис в конце строки система отдает одним знаком или уже с переводом строки. Склеить слово или оставить дефис, решает словарь. */
     @Test fun hyphenAtLineEnd() {
@@ -20,6 +20,18 @@ class PdfTextTest {
             val t = paras(page(body[0], "смотрели на реку, и кто${h}то вышел на крыльцо, где вода под${h}нималась.")) { it == "поднималась" }.single()
             assertEquals("Старый дом стоял на самом краю деревни, и окна его смотрели на реку, и кто-то вышел на крыльцо, где вода поднималась.", t)
         }
+    }
+
+    /** Глаголов и наречий в словаре аппки нет, а переносы в PDF на каждой странице: незнакомое слово склеивается, дефис остается у составных. */
+    @Test fun unknownWordsAreJoined() {
+        val known = setOf("исследовательской", "сына", "гимназиста", "дом", "лес")
+        fun one(a: String, b: String, page: Boolean = false, more: String = "") = paras(*(if (page) arrayOf("${body[0]} $a-", "$b ${body[1]} $more") else arrayOf(page("${body[0]} $a-", "$b ${body[1]} $more")))) { it in known }
+            .joinToString(" ").substringAfter("окна его ").substringBefore(" смотрели")
+        for ((a, b) in listOf("подни" to "мался", "посмот" to "реть", "по" to "казались", "Нефе" to "риркара", "про" to "ходит", "сме" to "шно"))
+            for (page in listOf(false, true)) assertEquals("страница $page", a + b, one(a, b, page))
+        for ((a, b) in listOf("научно" to "исследовательской", "сына" to "гимназиста", "по" to "русски", "по" to "нашему", "во" to "первых", "кое" to "как", "чуть" to "чуть", "кто" to "то", "из" to "за", "мало" to "помалу"))
+            assertEquals("$a-$b", one(a, b))
+        assertEquals("целиком в другом месте книги", "жили-были", one("жили", "были", more = "Так и жили-были."))
     }
 
     /** Колонтитул и номер рвут фразу на каждой странице. */

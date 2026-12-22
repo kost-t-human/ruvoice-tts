@@ -7,9 +7,10 @@ package ru.kost.ruvoice.book
 internal object PdfText {
     private const val EDGE = 2
 
-    /** [pages] - по порядку, null - страница не прочлась. [BookError] PICTURES - одни картинки, FONTS - буквы без кодировки. */
-    fun text(pages: List<String?>): String {
-        // дефис в конце строки система отдает знаком \u0002, склейку слова решит TxtBook по словарю
+    /** [pages] - по порядку, null - страница не прочлась. [BookError] PICTURES - одни картинки, FONTS - буквы без кодировки.
+     *  [isWord] - как у [TxtBook.parse]. */
+    fun text(pages: List<String?>, isWord: (String) -> Boolean = { false }): String {
+        // дефис в конце строки система отдает и знаком \u0002
         val ls = pages.map { (it ?: "").replace(hyphen, "-\n").split(eol).toMutableList() }
         var signs = 0; var letters = 0; var odd = 0
         for (p in ls) for (l in p) for (c in l) if (c > ' ') { signs++; if (c.isLetter()) { letters++; if (c in 'À'..'ÿ') odd++ } }
@@ -18,8 +19,27 @@ internal object PdfText {
         // кириллица в шрифте без таблицы Unicode. Во французском и немецком таких букв единицы процентов
         if (odd * 3 > letters) throw BookError(BookError.Reason.FONTS, "pdf")
         dropEdges(ls)
-        return ls.joinToString("\u000C") { glue(it) }
+        return join(ls.joinToString("\u000C") { glue(it) }, isWord)
     }
+
+    /** Дефис в конце строки -> мягкий перенос, и TxtBook склеит слово без вопросов. В словаре аппки только имена, глагол и наречие он оставил бы
+     *  с дефисом ("посмот-реть"), а в PDF это каждый четвертый перенос. Дефис остается у похожего на составное слово и у того, что есть в словаре: его
+     *  рассудит сам TxtBook. */
+    private fun join(s: String, isWord: (String) -> Boolean): String {
+        val whole by lazy { compound.findAll(s.lowercase()).mapTo(HashSet()) { it.value } }
+        return broken.replace(s) { m ->
+            val x = m.groupValues[1].lowercase(); val y = m.groupValues[3]
+            val stays = x.length < 2 || y.length < 2 || x == y || y in tails || x in heads || x == "по" && poRe.containsMatchIn(y) || x == "из" && (y == "за" || y == "под") || "$x-$y" in pairs ||
+                "$x-$y" in whole || isWord(x + y) || isWord(y) && (isWord(x) || x.length > 3 && x.last() in "ое")
+            if (stays) m.value else m.groupValues[1] + "\u00AD" + m.groupValues[2]
+        }
+    }
+    private val broken = Regex("([А-Яа-яЁё]+)-([ \\n\u000C]*[\\n\u000C] *)(?=([а-яё]+))")
+    private val compound = Regex("[а-яё]+-[а-яё]+")
+    private val tails = setOf("то", "либо", "нибудь", "таки", "ка")
+    private val heads = setOf("кое", "кой", "во", "в")
+    private val poRe = Regex("(ски|цки|[ое]му)$")
+    private val pairs = setOf("мало-помалу", "давным-давно", "туда-сюда", "видимо-невидимо", "крест-накрест", "худо-бедно", "всего-навсего", "более-менее", "как-никак", "подобру-поздорову")
     private val hyphen = Regex("[\u0002\uFFFE](\r\n?|\n)?")
     private val eol = Regex("\r\n?|\n")
 
