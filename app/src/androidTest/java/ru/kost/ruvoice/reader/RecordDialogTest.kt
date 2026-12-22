@@ -175,10 +175,28 @@ class RecordDialogTest : BookScreen() {
             tapOn(withText(R.string.rec_hide), isDialog()); waitFor("скрыто") { main { a.recording } == null }
             set(running(34)); Thread.sleep(400); assertNull(main { a.recording }); assertEquals(0, cancels)
             menu(str(R.string.rec_menu_percent, 34)); waitFor("снова") { main { a.recording } != null }
-            tapOn(withText(R.string.rec_cancel), isDialog()); waitFor("отмена") { cancels == 1 }; assertNull(bar())
+            cancel(); asks(R.string.rec_cancel_file)
+            // пока решают, запись идет, а чтецу не мешает
+            val before = said.size; set(running(56)); assertEquals(str(R.string.rec_percent, 56), p(R.id.percent)); Thread.sleep(500); assertEquals(before, said.size)
+            tapOn(withText(R.string.rec_go_on), isDialog()); Thread.sleep(500); assertEquals(0, cancels); assertTrue("ход записи на месте", main { a.recording!!.dialog.isShowing })
+            cancel(); asks(R.string.rec_cancel_file); cancel()
+            waitFor("отмена") { cancels == 1 && main { a.recording } == null }; assertNull(bar())
             set(RecordState.Idle); waitFor("сказано") { bar() == str(R.string.rec_cancelled) }
             main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
         } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
+    }
+
+    /** "Отменить запись" сверху: в окне хода, а потом в вопросе. */
+    private fun cancel() = tapOn(withText(R.string.rec_cancel), isDialog())
+    private fun asks(why: Int) { for (t in listOf(R.string.rec_cancel_ask, why)) onView(withText(t)).inRoot(isDialog()).check(matches(isDisplayed())) }
+
+    /** Запись кончилась, пока решали, отменять ли: спрашивать больше не о чем. */
+    @Test fun questionClosesWithRecording() = reader {
+        open(); tap(R.id.wholeBook); tap(R.id.byChapter); write(); waitFor("запись") { started.isNotEmpty() }
+        set(running(95)); waitFor("ход записи") { main { a.recording } != null }
+        cancel(); asks(R.string.rec_cancel_files)
+        set(RecordState.Done(started[0], 2)); waitFor("окна закрылись") { main { a.recording == null && a.hasWindowFocus() } }
+        assertEquals(0, cancels)
     }
 
     /** Итог висит в состоянии до следующей записи, а говорят о нем один раз. */

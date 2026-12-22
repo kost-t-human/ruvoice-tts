@@ -890,6 +890,10 @@
     <string name="rec_percent">已录制 %1$d%%</string>
     <string name="rec_waiting">朗读本书时录制会等待，之后自动继续</string>
     <string name="rec_cancel">取消录制</string>
+    <string name="rec_cancel_ask">取消录制？</string>
+    <string name="rec_cancel_file">已录制的内容将丢失</string>
+    <string name="rec_cancel_files">已完成的章节会留在文件夹中，其余将丢失</string>
+    <string name="rec_go_on">继续</string>
     <string name="rec_hide">隐藏</string>
     <string name="rec_cancelled">录制已取消</string>
     <string name="rec_done">音频文件已录制</string>

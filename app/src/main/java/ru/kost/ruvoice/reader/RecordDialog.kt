@@ -19,7 +19,7 @@ import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.BookRecording
-import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
@@ -98,7 +98,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         if (pack == null || pack.id == Speaker.RU_PACK) return ctx.getString(R.string.rec_license_silero)
         return if (pack.license.isBlank()) "" else ctx.getString(R.string.rec_license, pack.license)
     }
-    private fun voice() = PlayerPrefs(ctx).voice.ifEmpty { Voices.currentName(ctx).orEmpty() }
+    private fun voice() = PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty()
 
     companion object {
         /** Главы записи: [chapter] - индекс doc.toc, null - вся книга. */
@@ -107,16 +107,25 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
 }
 
 /** Идет запись: сколько готово, какая глава и ждет ли она чтения вслух. Закрыть окно - не отменить. */
-class RecordProgress(private val ctx: Context, s: RecordState.Running, cancel: () -> Unit, onClose: () -> Unit) {
+class RecordProgress(private val ctx: Context, s: RecordState.Running, private val cancel: () -> Unit, onClose: () -> Unit) {
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_recording, null)
     private var said = s.percent / 10
+    /** Окно "Отменить запись?": запись под ним идет дальше, а кончится - закроется вместе с этим. */
+    private var ask: AlertDialog? = null
     val dialog: AlertDialog
 
     init {
         show(s)
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.rec_running).setView(view)
-            .setPositiveButton(R.string.rec_hide, null).setNegativeButton(R.string.rec_cancel) { _, _ -> cancel() }
-            .setOnDismissListener { onClose() }.show()
+            .setPositiveButton(R.string.rec_hide, null).setNegativeButton(R.string.rec_cancel, null)
+            .setOnDismissListener { ask?.dismiss(); onClose() }.show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { ask(s.request.split) }   // свой: окно остается под вопросом
+    }
+
+    private fun ask(split: RecordSplit) {
+        ask = MaterialAlertDialogBuilder(ctx).setTitle(R.string.rec_cancel_ask)
+            .setMessage(if (split == RecordSplit.ONE) R.string.rec_cancel_file else R.string.rec_cancel_files)
+            .setPositiveButton(R.string.rec_go_on, null).setNegativeButton(R.string.rec_cancel) { _, _ -> cancel(); dialog.dismiss() }.show()
     }
 
     fun show(s: RecordState.Running) {
@@ -125,7 +134,7 @@ class RecordProgress(private val ctx: Context, s: RecordState.Running, cancel: (
         view.findViewById<ProgressBar>(R.id.bar).progress = s.percent
         view.findViewById<TextView>(R.id.chapter).run { this.text = s.chapter; visibility = if (s.chapter.isEmpty()) View.GONE else View.VISIBLE }
         view.findViewById<View>(R.id.waiting).visibility = if (s.waiting) View.VISIBLE else View.GONE
-        if (s.percent / 10 > said) { said = s.percent / 10; view.announceForAccessibility(text) }   // чаще чтец мешал бы
+        if (s.percent / 10 > said) { said = s.percent / 10; if (ask?.isShowing != true) view.announceForAccessibility(text) }   // чаще чтец мешал бы
     }
 }
 

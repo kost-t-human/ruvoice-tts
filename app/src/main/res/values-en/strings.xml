@@ -892,6 +892,10 @@
     <string name="rec_percent">%1$d%% recorded</string>
     <string name="rec_waiting">Recording waits while the book is read aloud, then goes on by itself</string>
     <string name="rec_cancel">Cancel recording</string>
+    <string name="rec_cancel_ask">Cancel recording?</string>
+    <string name="rec_cancel_file">What has been recorded will be lost</string>
+    <string name="rec_cancel_files">Finished chapters stay in the folder, the rest will be lost</string>
+    <string name="rec_go_on">Continue</string>
     <string name="rec_hide">Hide</string>
     <string name="rec_cancelled">Recording canceled</string>
     <string name="rec_done">Audio file recorded</string>

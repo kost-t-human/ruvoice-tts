@@ -907,6 +907,10 @@
     <string name="rec_percent">Записано %1$d %%</string>
     <string name="rec_waiting">Пока книгу читают вслух, запись ждёт. Потом продолжится сама</string>
     <string name="rec_cancel">Отменить запись</string>
+    <string name="rec_cancel_ask">Отменить запись?</string>
+    <string name="rec_cancel_file">Записанное пропадёт</string>
+    <string name="rec_cancel_files">Готовые главы останутся в папке, остальное пропадёт</string>
+    <string name="rec_go_on">Продолжить</string>
     <string name="rec_hide">Скрыть</string>
     <string name="rec_cancelled">Запись отменена</string>
     <string name="rec_done">Аудиофайл записан</string>

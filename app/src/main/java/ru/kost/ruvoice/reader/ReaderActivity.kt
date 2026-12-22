@@ -1086,7 +1086,7 @@ class ReaderActivity : AppCompatActivity() {
             .setPositiveButton(R.string.close, null).setOnDismissListener { if (unfinished != null) { unfinished = null; recordTold = s; refocus() } }.show()
     }
 
-    private fun recordBar(text: String) { recordBar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).setTextMaxLines(8).patient().also { it.show() } }
+    private fun recordBar(text: String) { recordBar = snack(findViewById(R.id.root), text) { setAnchorView(R.id.panel).setTextMaxLines(8).patient() } }
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return
