@@ -77,6 +77,13 @@ class LibraryDeviceTest {
         assertNull(add("mem:Books")); assertEquals(listOf("mem:Books"), Library.index.folders.map { it.id }); assertEquals(listOf("Лем|a.fb2|Солярис"), books)
     }
 
+    /** Внешнюю, на которую права уже нет, убрали: у вложенной, добавленной отдельно, право свое. */
+    @Test fun removedOuterKeepsNestedRight() {
+        docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); add("mem:Books"); docs.revoke("mem:Books"); add("mem:Books/Лем"); titled()
+        scan { Library.remove(ctx, Library.index.folders.single { it.id == "mem:Books" }.tree) }
+        assertEquals(listOf("mem:Books/Лем"), docs.rights); assertFalse(Library.index.folders.single().lost); assertEquals(listOf("|a.fb2|Солярис"), books)
+    }
+
     /** Файл индекса пропал: папки остаются по правам. Без обхода: среди прав есть и настоящие папки телефона. */
     @Test fun lostIndexKeepsFolders() {
         docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); add("mem:Books/Лем"); add("mem:Books")

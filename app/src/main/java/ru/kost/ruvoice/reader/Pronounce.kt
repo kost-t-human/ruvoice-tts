@@ -139,6 +139,8 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
     private val key = p.word.lowercase()
     /** Абзац, где это слово (фраза) осталось одно: такие же рядом закрыты и ответ не путают. */
     private val text: String
+    /** Он же без самого слова: что в нем нашлось, прозвучит не здесь. */
+    private val rest: String
     private val replace: List<Pair<String, List<String>>>
     private val later: String?
 
@@ -146,7 +148,8 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
         val same = Pronounce.WORD.findAll(p.para.text).map { it.range }.toList().windowed(p.parts.size) { Pronounce(p.para, it.first().first..it.last().last) }
             .filter { (it.range.last < p.range.first || it.range.first > p.range.last) && it.word.equals(p.word, true) }
         val others = same.fold(p.put(edits, emptyList())) { l, o -> l.filter { it !in o.here(l) } + o.edit("ъ".repeat(o.word.length)) }
-        text = TtsTexts.build(p.para, 0, doc, false, others, "", "", "").text
+        fun built(l: List<ParaEdit>) = TtsTexts.build(p.para, 0, doc, false, l, "", "", "").text
+        text = built(others); rest = built(others + p.edit("ъ".repeat(p.word.length)))
         val words = TOKEN.findAll(text.lowercase()).mapTo(HashSet()) { it.value }
         this.replace = replace.map { (n, lines) -> n to lines.filter { l ->
             Replacements.split(l)?.first?.let { k -> k.startsWith("~") || '*' in k || TOKEN.findAll(k.lowercase()).all { it.value in words } } == true } }
@@ -160,15 +163,16 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
         val all = DictCache.oneWord(probe)?.let { user + it } ?: user
         val mine = if (replaces) "$probe = $MARK" else null
         val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == Dicts.MAIN) listOfNotNull(mine) else emptyList()) }
-        val out = marks(Replacements.parse(lines).apply(text))
-        if (MARK in out || say.isNotEmpty() && has(out, say)) return null
+        val rules = Replacements.parse(lines); val out = marks(rules.apply(text))
+        if (MARK in out || say.isNotEmpty() && count(out, say) > count(marks(rules.apply(rest)), say)) return null
         if (!replaces && has(out, key)) return later?.takeIf { !DictLines.parseStress(it)?.second.equals(say, true) }
         if (!has(marks(text), probe)) return ""
         return lines.filter { it != mine }.sortedByDescending { Replacements.split(it)?.first?.length ?: 0 }
             .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), probe) }?.let { Replacements.split(it)?.first } ?: probe
     }
 
-    private fun has(t: String, w: String) = Regex("(?<![\\p{L}\\d+])" + Regex.escape(w) + "(?![\\p{L}\\d+])", RegexOption.IGNORE_CASE).containsMatchIn(t.replace('\u2019', '\'').replace('\u00A0', ' '))
+    private fun has(t: String, w: String) = count(t, w) > 0
+    private fun count(t: String, w: String) = Regex("(?<![\\p{L}\\d+])" + Regex.escape(w) + "(?![\\p{L}\\d+])", RegexOption.IGNORE_CASE).findAll(t.replace('\u2019', '\'').replace('\u00A0', ' ')).count()
     /** Ударение, которое поставил автор книги, - как "+". */
     private fun marks(t: String) = t.replace(Regex("(\\p{L})\u0301"), "+$1")
 

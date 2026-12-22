@@ -96,9 +96,12 @@ object Library {
             read(app)
             val f = index.folders.firstOrNull { it.tree == tree } ?: return@execute
             index = index.remove(tree); save(app)
-            // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги
-            for (t in granted(app)) if (t.authority == LibRules.authority(tree) && LibRules.inside(DocumentsContract.getTreeDocumentId(t), f.id))
+            // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги.
+            // Право папки, добавленной отдельно, остается у нее
+            for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
+                if (t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
                 try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+            }
             tell(); main.post { refresh(app) }
         }
     }

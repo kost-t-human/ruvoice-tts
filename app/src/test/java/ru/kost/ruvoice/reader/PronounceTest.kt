@@ -203,5 +203,12 @@ class PronounceTest {
         assertEquals("щелкнет замок", blocker("Замок на реке. Щелкнет замок на двери.", pair, r = long, word = "замок на д"))
         // правило задевает такое же слово рядом, а это нет
         assertNull(blocker("Замок стоял. Щелкнет замок на двери.", pair, r = long, word = "Замок"))
+        // просимое уже стоит в другом месте абзаца: здесь все равно прозвучит чужое
+        val beast = listOf("Поздний" to listOf("кот = зверь"))
+        assertEquals("кот", blocker("Кот увидел дом.", all, "дом", r = beast, word = "Кот"))
+        assertEquals("кот", blocker("Дом. Кот увидел дом.", all, "дом", r = beast, word = "Кот"))
+        assertNull("то же чтение", blocker("Кот увидел дом.", all, "дом", r = listOf("Поздний" to listOf("кот = дом")), word = "Кот"))
+        assertNull("то же чтение через другое слово рядом", blocker("Кот увидел избу.", all, "дом", r = listOf("Поздний" to listOf("кот = дом", "избу = дом")), word = "Кот"))
+        assertEquals("ударение другого такого же слова", "замок", blocker("Замок стоял. Зам+ок закрыт.", all, r = listOf(Dicts.MAIN to listOf("замок = крепость")), word = "Замок"))
     }
 }
