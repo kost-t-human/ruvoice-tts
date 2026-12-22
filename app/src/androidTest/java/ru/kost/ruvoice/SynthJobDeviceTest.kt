@@ -141,7 +141,13 @@ class SynthJobDeviceTest {
         "Ветер, который весь вечер шумел в саду и раскачивал голые ветки старых яблонь, к ночи вдруг стих, и в наступившей " +
         "тишине стало слышно, как где-то далеко за лесом протяжно гудит поезд, увозящий кого-то на юг."
 
-    @Test fun srPhraseNotDelayedByLongSentences() = srNotDelayed(List(8) { LONG }.joinToString(" "), "длинные предложения")
+    /** Замер, только с `-e bench 1` (3 минуты): первый звук чтеца поверх длинных предложений книги, числа в журнале RuVoiceTest.
+     * Порога нет: он не отличал старый AAR от нового. A32, медиана с книгой от запуска к запуску 391-519 мс, с AAR без патча
+     * 434-513, предел был 456-479. Сторож патча - [srBackboneNotBlockedByBook]. */
+    @Test fun srPhraseNotDelayedByLongSentences() {
+        org.junit.Assume.assumeTrue("замер только с -e bench 1", InstrumentationRegistry.getArguments().getString("bench") != null)
+        srNotDelayed(List(8) { LONG }.joinToString(" "), "длинные предложения", limit = false)
+    }
 
     /** Книга успевает на своей тройке: время синтеза к длине звука меньше 0,6 на длинных предложениях. */
     @Test fun playerRtf() {
@@ -370,7 +376,7 @@ class SynthJobDeviceTest {
         } finally { SileroModels.beforeMel = null; SileroTtsService.phrases.clear(); pool.shutdownNow() }
     }
 
-    private fun srNotDelayed(bookText: String, label: String) {
+    private fun srNotDelayed(bookText: String, label: String, limit: Boolean = true) {
         val pool = Executors.newSingleThreadExecutor()
         ScreenReaders.selfAs = srCaller
         Prefs(ctx).setRule("sr_phrase_disk", false)
@@ -399,8 +405,7 @@ class SynthJobDeviceTest {
                 return first.find(line ?: "")?.groupValues?.get(1)?.toLong() ?: error("нет первого звука в журнале: $line")
             }
             srFirst(0)   // прогрев: данные, модель, акцентор
-            // По 21 фразе с книгой и без, тремя чередующимися сериями по 7. На длинных предложениях тест все равно мигает: A32, медиана
-            // с книгой 391-519 от запуска к запуску при пределе 464-479, с AAR без патча 434-513. Патч сторожит srBackboneNotBlockedByBook.
+            // по 21 фразе с книгой и без, тремя чередующимися сериями по 7
             val alone = ArrayList<Long>(); val withBook = ArrayList<Long>()
             repeat(3) { round ->
                 for (n in 1..7) alone += srFirst(round * 20 + n)
@@ -408,21 +413,23 @@ class SynthJobDeviceTest {
                 val job = SynthJob(ctx, null, pool, AudioClock())
                 // книга с запасом (без гейта 4 x TEN кончались к третьей фразе), после серии отменяем
                 val t = Thread { job.run(bookRequest(bookText), book) }.apply { start() }
+                // сбой книги не зовет done(): без этих проверок часть фраз замерилась бы без книги
+                fun bookRuns() { assertEquals("сбой книги", 0, book.errors); assertTrue("книга кончилась раньше фраз чтеца", book.done == 0 && t.isAlive) }
                 try {
                     assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
                     for (n in 8..14) {
-                        assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+                        bookRuns()
                         withBook += srFirst(round * 20 + n)
                         Thread.sleep(200)
                     }
-                    assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+                    bookRuns()
                 } finally { job.cancel(); t.join(120_000) }
                 assertFalse("задача книги не кончилась", t.isAlive)
             }
             val a = alone.sorted()[alone.size / 2]; val b = withBook.sorted()[withBook.size / 2]
             val msg = "$label: первый звук чтеца без книги $alone (медиана $a), с книгой $withBook (медиана $b, максимум ${withBook.max()})"
             android.util.Log.i("RuVoiceTest", msg)
-            assertTrue(msg, b <= a * 1.2 && b - a <= 150)
+            if (limit) assertTrue(msg, b <= a * 1.2 && b - a <= 150)
         } finally { tts.shutdown(); pool.shutdownNow(); SileroTtsService.phrases.clear() }
     }
 
