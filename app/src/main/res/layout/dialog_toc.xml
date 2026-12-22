@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Оглавление (reader/TocDialog): где я, соседние главы, переход к странице, главы, закладки, недавние места. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:orientation="vertical"
+    android:paddingTop="16dp"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <TextView
+        android:id="@+id/where"
+        android:accessibilityLiveRegion="polite"
+        android:maxLines="4"
+        android:ellipsize="end"
+        android:paddingHorizontal="24dp"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/prevChapter"
+            style="@style/ReaderIcon"
+            android:contentDescription="@string/reader_prev_chapter"
+            app:icon="@drawable/ic_chapter_prev"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/toPage"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:text="@string/reader_to_page"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/nextChapter"
+            style="@style/ReaderIcon"
+            android:contentDescription="@string/reader_next_chapter"
+            app:icon="@drawable/ic_chapter_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:background="@android:color/transparent"
+        app:tabMode="auto"
+        app:tabGravity="center"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_chapters"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_marks"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_places"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </com.google.android.material.tabs.TabLayout>
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/lines"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

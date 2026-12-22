@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6-7, где адаптивной иконки нет: фон как у mipmap/ic_launcher, рисунок ic_books_foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <path android:pathData="M12,2 H60 A10,10 0 0 1 70,12 V60 A10,10 0 0 1 60,70 H12 A10,10 0 0 1 2,60 V12 A10,10 0 0 1 12,2 Z" android:fillColor="#2C3A9A" />
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:pathData="M54,76 C47,70 39,68.5 30,69 V47 C39,46.5 47,48 54,54 C61,48 69,46.5 78,47 V69 C69,68.5 61,70 54,76 V54"
+            android:strokeColor="#FFFFFF" android:strokeWidth="6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path android:pathData="M45,41.5 A12,12 0 0 1 63,41.5" android:strokeColor="#FFC107" android:strokeWidth="5"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+        <path android:pathData="M38,33.5 A22,22 0 0 1 70,33.5" android:strokeColor="#FFC107" android:strokeWidth="5"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+    </group>
+</vector>

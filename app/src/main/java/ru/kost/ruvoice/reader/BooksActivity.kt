@@ -1,0 +1,156 @@
+package ru.kost.ruvoice.reader
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.PopupMenu
+import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.action
+import ru.kost.ruvoice.clearActions
+import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.uiLocale
+import java.io.File
+import java.util.Date
+import java.util.concurrent.Executors
+
+/** "RuVoice Книги": последние книги и открытие файла. Книга, до которой больше не дотянуться, остается в списке со своим
+ * местом: файл можно выбрать снова, убирает ее только человек. */
+class BooksActivity : AppCompatActivity() {
+    private class Row(val book: BookEntry, val lost: Boolean)
+
+    private var rows = emptyList<Row>()
+    private val adapter = Adapter()
+    private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
+    private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
+    /** Файл потерянной книги выбирают тем же путем: место к новому uri переносит плеер, узнав книгу по содержимому. */
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) ReaderActivity.open(this, it) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        DynamicColors.applyToActivityIfAvailable(this)
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_books)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
+        findViewById<View>(R.id.open).setOnClickListener { pick() }
+        if (savedInstanceState == null) onIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); onIntent(intent) }
+    private fun onIntent(i: Intent) { if (i.getBooleanExtra(PICK, false)) { i.removeExtra(PICK); pick() } }
+
+    override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load() }
+    override fun onStop() { now.stop(); super.onStop() }
+
+    private fun load() {
+        val app = applicationContext
+        io.execute {
+            val granted = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
+            val list = PlayerService.store(app).all().map { Row(it, BookRules.lost(it.uri, granted) { p -> File(p).exists() }) }
+            runOnUiThread { show(list) }
+        }
+    }
+
+    private fun show(list: List<Row>) {
+        rows = list
+        adapter.notifyDataSetChanged()
+        findViewById<View>(R.id.empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun pick() {
+        try { picker.launch(arrayOf("*/*")) }
+        catch (e: ActivityNotFoundException) { Snackbar.make(findViewById(R.id.root), R.string.books_no_picker, Snackbar.LENGTH_LONG).show() }
+    }
+
+    private fun askRemove(r: Row) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.books_remove_ask, title(r.book)))
+            .setMessage(R.string.books_remove_text)
+            .setPositiveButton(R.string.books_remove) { _, _ ->
+                PlayerService.remove(this, Uri.parse(r.book.uri))
+                show(rows.filter { it.book.uri != r.book.uri })
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun title(e: BookEntry) = e.title.ifBlank { getString(R.string.player_no_title) }
+
+    private fun meta(r: Row): String {
+        val e = r.book
+        if (r.lost) return getString(R.string.books_reopen)
+        val read = if (BookRules.finished(e)) getString(R.string.books_finished) else BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
+        return listOfNotNull(read, day(this, e.openedAt)).joinToString(" · ")
+    }
+
+    private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val book: View = v.findViewById(R.id.book)
+            val cover: TextView = v.findViewById(R.id.cover)
+            val title: TextView = v.findViewById(R.id.title)
+            val author: TextView = v.findViewById(R.id.author)
+            val meta: TextView = v.findViewById(R.id.meta)
+            val more: View = v.findViewById(R.id.more)
+        }
+        override fun getItemCount() = rows.size
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false))
+        override fun onBindViewHolder(h: VH, i: Int) {
+            val r = rows[i]; val name = title(r.book)
+            h.cover.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
+            h.title.text = name
+            h.author.text = r.book.author; h.author.visibility = if (r.book.author.isBlank()) View.GONE else View.VISIBLE
+            h.meta.text = meta(r)
+            h.book.setOnClickListener { if (r.lost) pick() else ReaderActivity.open(this@BooksActivity, Uri.parse(r.book.uri)) }
+            h.book.clickLabel(getString(if (r.lost) R.string.books_pick_again else R.string.books_open_this))
+            h.book.setOnLongClickListener { menu(h.more, r); true }
+            h.book.clearActions()
+            h.book.action(getString(R.string.books_remove)) { askRemove(r) }
+            h.more.contentDescription = getString(R.string.books_more, name)
+            h.more.setOnClickListener { menu(h.more, r) }
+        }
+    }
+
+    private fun menu(anchor: View, r: Row) = PopupMenu(this, anchor).run {
+        if (r.lost) menu.add(R.string.books_pick_again).setOnMenuItemClickListener { pick(); true }
+        menu.add(R.string.books_remove).setOnMenuItemClickListener { askRemove(r); true }
+        show()
+    }
+
+    companion object {
+        private const val PICK = "pick"
+        private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
+
+        /** День словами: сегодня, вчера или дата. */
+        fun day(ctx: Context, at: Long): String = when (BookRules.day(at, System.currentTimeMillis())) {
+            BookRules.Day.TODAY -> ctx.getString(R.string.books_today)
+            BookRules.Day.YESTERDAY -> ctx.getString(R.string.books_yesterday)
+            BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
+        }
+
+        /** Список книг; [pick] - сразу выбрать файл. */
+        fun open(ctx: Context, pick: Boolean = false) =
+            ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+}

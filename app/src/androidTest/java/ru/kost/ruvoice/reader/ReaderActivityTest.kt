@@ -1,0 +1,668 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Base64
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.lifecycle.Lifecycle
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.action.ViewActions.*
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.*
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.startsWith
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.Killed
+import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.Skipped
+import ru.kost.ruvoice.player.Trouble
+import java.io.ByteArrayOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class ReaderActivityTest : BookScreen() {
+    private lateinit var a: ReaderActivity
+    private val pv get() = a.pv
+    private val page get() = main { pv.page }
+    private val doc get() = PlayerService.doc!!
+    private fun <V : View> v(id: Int): V = a.findViewById(id)
+    private fun shown(id: Int) = main { v<View>(id).isShown }
+    private fun text(id: Int) = main { v<TextView>(id).text.toString() }
+    private fun said(id: Int) = main { v<View>(id).contentDescription.toString() }
+    private fun press(id: Int) = main { v<View>(id).performClick() }
+    private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
+
+    private val threeChapters by lazy { file("a.fb2", fb2("Старый мост", listOf(paras(12), paras(12, seed = 3), paras(12, seed = 6)))) }
+
+    private fun reader(uri: Uri = threeChapters, test: (ActivityScenario<ReaderActivity>) -> Unit) =
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
+            sc.onActivity { a = it }
+            waitFor("страница") { page != null }
+            test(sc)
+        }
+
+    /** Палец в точку страницы, [x] - доля ширины. */
+    private fun tap(x: Float, y: Float = 0.5f) = main {
+        val t = SystemClock.uptimeMillis()
+        for ((act, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L))
+            MotionEvent.obtain(t, t + dt, act, pv.width * x, pv.height * y, 0).let { pv.dispatchTouchEvent(it); it.recycle() }
+    }
+    private fun playing() { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
+    private fun seek(offset: Int) { val n = states.size; ReaderActivityTest.seek(ctx, offset); waitFor("место $offset") { states.size > n && states.drop(n).any { offset in (it.sentence ?: it.offset..it.offset) || it.offset == offset } } }
+    private fun action(id: Int, label: String): Boolean = main {
+        val view = v<View>(id)
+        val act = view.createAccessibilityNodeInfo().actionList.firstOrNull { it.label?.toString() == label }
+        act != null && view.performAccessibilityAction(act.id, null)
+    }
+
+    @Test fun centerTapTogglesPlay() = reader {
+        assertFalse("книга заиграла сама", now.playing)
+        assertEquals(str(R.string.player_play), said(R.id.play))
+        tap(0.5f)
+        waitFor("читает") { now.playing }
+        waitFor("кнопка") { said(R.id.play) == str(R.string.player_pause) }
+        playing()
+        waitFor("кольцо убрано") { !shown(R.id.preparing) }
+        tap(0.5f)
+        waitFor("пауза") { !now.playing }
+        waitFor("кнопка") { said(R.id.play) == str(R.string.player_play) }
+        assertEquals("первый вход чтеца - на читаемый абзац", now.offset, main { pv.entry })
+    }
+
+    @Test fun edgeTapTurnsPageNotReading() = reader {
+        tap(0.5f); playing()
+        val first = page!!
+        assertFalse(shown(R.id.pill))
+        tap(0.95f)
+        val second = page!!
+        assertEquals(first.endOffset, second.startOffset)
+        assertTrue("чтение прыгнуло", now.playing && now.offset < first.endOffset)
+        assertEquals(str(R.string.reader_to_reading), text(R.id.pill)); assertTrue(shown(R.id.pill))
+        val n = states.size
+        waitFor("еще слова") { states.size > n + 3 }
+        assertEquals("голос увел страницу, которую листали руками", second, page)
+        press(R.id.pill)
+        assertEquals(first, page); assertFalse(shown(R.id.pill))
+        // и панель перемотки возвращает к чтению
+        tap(0.95f); assertTrue(shown(R.id.pill))
+        press(R.id.forward)
+        waitFor("страница с чтением") { !shown(R.id.pill) && now.offset in page!!.run { startOffset until endOffset } }
+    }
+
+    @Test fun pageFollowsVoiceAndReturnShowsIt() = reader { sc ->
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        val first = page!!
+        val last = doc.paraAt(first.endOffset - 1).let { (c, p) -> doc.chapters[c].paras[p] }
+        seek(maxOf(last.start, first.endOffset - 60))
+        press(R.id.play); playing()
+        waitFor("голос ушел со страницы", 120_000) { now.offset >= first.endOffset }
+        waitFor("страница за ним") { now.offset in page!!.run { startOffset until endOffset } }
+        // экран закрыт, читают дальше; вернулись - сразу нужная страница и подсветка
+        val here = page!!
+        sc.moveToState(Lifecycle.State.CREATED)
+        seek(doc.chapters[2].start + 200)
+        sc.moveToState(Lifecycle.State.RESUMED)
+        assertNotEquals(here, page)
+        assertTrue("после возврата не то место: $page, ${now.offset}", main { ReaderRules.onPage(pv.page!!, now) })
+        assertEquals(str(R.string.player_pause), said(R.id.play))
+    }
+
+    @Test fun sleptShownAfterTimer() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val len = e.length
+        val stop = len * 2 / 3; val mark = len / 3
+        store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        reader(Uri.parse(e.uri)) {
+            assertFalse(now.playing)
+            assertTrue("открылась не на проспанном: $page", mark in page!!.run { startOffset until endOffset })
+            assertTrue(shown(R.id.asleep)); assertFalse("закрывает текст", shown(R.id.pill)); assertFalse(shown(R.id.back)); assertTrue(shown(R.id.forward))
+            press(R.id.asleep)
+            onView(withText(startsWith(str(R.string.reader_asleep_touch, "").trim()))).inRoot(isDialog()).check(matches(isDisplayed()))
+            tapOn(withText(startsWith(str(R.string.reader_asleep_stop, "").trim())), isDialog())
+            playing()
+            assertTrue("не с места остановки: ${now.offset}", now.offset in stop - 200..stop + 200)
+            waitFor("кнопка убрана") { !shown(R.id.asleep) && shown(R.id.back) }
+        }
+    }
+
+    @Test fun accessibilityChecksReader() = reader {
+        val p = PlayerPrefs(ctx)
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, p.skipShort, p.skipShort), said(R.id.back))
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_forward, p.skipShort, p.skipShort), said(R.id.forward))
+        for (id in listOf(R.id.back, R.id.play, R.id.forward, R.id.tempo, R.id.timer, R.id.contents, R.id.menu, R.id.pageNumber)) {
+            assertTrue("пустая подпись", said(id).isNotBlank())
+            val s = 48 * ctx.resources.displayMetrics.density - 1
+            assertTrue("цель меньше 48 dp: ${ctx.resources.getResourceEntryName(id)}", main { v<View>(id).run { width >= s && height >= s } })
+        }
+        // панель, плашки, шапка, страница
+        assertEquals(listOf(R.id.over, R.id.header, R.id.page), main { listOf(R.id.panel, R.id.over, R.id.header).map { v<View>(it).accessibilityTraversalBefore } })
+        // тот же долгий шаг и главы доступны без жестов
+        assertTrue(action(R.id.forward, ctx.resources.getQuantityString(R.plurals.player_forward, p.skipLong, p.skipLong)))
+        waitFor("на 10 вперед") { now.offset > 100 }
+        assertTrue(action(R.id.forward, str(R.string.reader_next_chapter)))
+        waitFor("глава 2") { now.offset == doc.chapters[1].start }
+        assertFalse(now.playing)
+        // клик Espresso прогоняет проверки доступности по всему окну
+        onView(withId(R.id.pageNumber)).perform(click())
+        onView(withText(startsWith("Глава 2. "))).check(matches(isDisplayed()))
+    }
+
+    /** Прыжок по оглавлению на паузе: звука нет, фокус чтеца - на абзаце, куда перешли; окно открыто на текущей главе. */
+    @Test fun contentsJumpWhilePaused() = reader {
+        seek(doc.chapters[1].start + 300)
+        press(R.id.contents)
+        val here = main { a.findViewById<View>(R.id.root) }   // активити жива
+        assertNotNull(here)
+        onView(withId(R.id.where)).inRoot(isDialog()).check(matches(withText(startsWith("Глава 2. "))))
+        onView(withText("Глава 2")).inRoot(isDialog()).check { view, _ -> assertEquals(str(R.string.reader_now_here), ViewCompat.getStateDescription(view)?.toString()) }
+        tapOn(withId(R.id.prevChapter), isDialog())
+        waitFor("глава 1") { now.offset == doc.chapters[0].start }
+        onView(withId(R.id.where)).inRoot(isDialog()).check(matches(withText(startsWith("Глава 1. "))))
+        main { pv.focusTarget = null }
+        tapOn(withText("Глава 3"), isDialog())
+        waitFor("глава 3") { now.offset == doc.chapters[2].start }
+        waitFor("страница главы 3") { page?.startOffset == doc.chapters[2].start }
+        waitFor("фокус чтеца") { main { pv.focusTarget } == doc.chapters[2].start }
+        assertFalse("прыжок включил звук", now.playing)
+        // к странице по номеру
+        press(R.id.contents)
+        tapOn(withId(R.id.toPage), isDialog())
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        onView(isAssignableFrom(android.widget.EditText::class.java)).inRoot(isDialog()).perform(typeText("2"), closeSoftKeyboard())
+        tapOn(withText(R.string.reader_go), isDialog())
+        waitFor("страница 2") { text(R.id.pageNumber).startsWith("2 / ") }
+        assertFalse(now.playing)
+    }
+
+    @Test fun noteOpensAndKeepsPlace() {
+        val ps = listOf("Короткий текст со сноской<a l:href=\"#n1\" type=\"note\">[1]</a> в начале.") + paras(6)
+        reader(file("n.fb2", fb2("Сноски", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение слова.</p></section></body>"))) {
+            val at = now.offset
+            val i = main { pv.nodeIds.indexOfFirst { it % 2 == 1 } }
+            assertTrue("метки нет", i >= 0)
+            main { pv.accessibilityNodeProvider!!.performAction(pv.nodeIds[i], android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null) }
+            onView(withText("Объяснение слова.")).inRoot(isDialog()).check(matches(isDisplayed()))
+            tapOn(withText(R.string.close), isDialog())
+            assertEquals(at, now.offset); assertFalse(now.playing)
+        }
+    }
+
+    /** Иллюстрация из шапки: просмотр на весь экран, масштаб кнопками; после него та же страница, что была. */
+    @Test fun pictureOpensAndReturnsToSamePage() {
+        val png = ByteArrayOutputStream().also { Bitmap.createBitmap(6000, 3000, Bitmap.Config.RGB_565).compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        val bin = "<binary id=\"p.png\" content-type=\"image/png\">${Base64.encodeToString(png, Base64.NO_WRAP)}</binary>"
+        reader(file("p.fb2", fb2("Картинки", listOf(listOf("Начало.", "<image l:href=\"#p.png\" alt=\"Карта острова\"/>") + paras(14)), extra = bin))) {
+            assertFalse(shown(R.id.picture))
+            seek(doc.chapters[0].paras.last().start)
+            waitFor("кнопка иллюстрации") { shown(R.id.picture) }
+            assertEquals(str(R.string.reader_image_alt, "Карта острова"), said(R.id.picture))
+            tap(0.05f)
+            val was = page!!; assertTrue(shown(R.id.toVoice))
+            press(R.id.picture)
+            fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }
+            waitFor("просмотр") { (top() as? ImageActivity)?.picture?.zoom != null }
+            val img = top() as ImageActivity
+            assertTrue("в Intent лишнее: ${img.intent.extras?.keySet()}", main { img.intent.extras!!.run { keySet().all { @Suppress("DEPRECATION") get(it) is Int } } })
+            val dm = ctx.resources.displayMetrics
+            val b = ImageActivity.load(PlayerService.images!!, now.image!!, dm.widthPixels, dm.heightPixels)!!
+            assertTrue("декодирована целиком: ${b.width}x${b.height}", b.width <= 3000 && b.width >= minOf(dm.widthPixels, dm.heightPixels * 2))
+            main { img.findViewById<View>(R.id.zoomIn).performClick() }
+            assertEquals(1.5f, main { img.picture.zoom!!.scale }, 0.01f)
+            main { img.findViewById<View>(R.id.close).performClick() }
+            waitFor("книга") { top() === a }
+            assertEquals("просмотр увел страницу", was, page)
+        }
+    }
+
+    @Test fun timerSheetSetsAndExtends() = reader {
+        press(R.id.timer)
+        onView(withId(R.id.timerOff)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
+        tapOn(withContentDescription(str(R.string.reader_timer_min, 45)), isDialog())
+        waitFor("таймер заведен") { now.timerLeftMs > 0 }
+        waitFor("остаток в шапке") { text(R.id.timer) == "45" }
+        assertTrue(action(R.id.timer, str(R.string.player_timer_more, 10)))
+        waitFor("+10") { text(R.id.timer) == "55" }
+        press(R.id.timer)
+        onView(withContentDescription(str(R.string.reader_timer_min, 45))).inRoot(isDialog()).check(matches(isChecked()))
+        tapOn(withId(R.id.everyStart), isDialog())
+        tapOn(withId(R.id.timerOff), isDialog())
+        waitFor("выключен") { now.timerLeftMs == 0L && text(R.id.timer).isEmpty() }
+        assertTrue(PlayerPrefs(ctx).timerEveryStart)
+    }
+
+    /** Осталось 5 минут из 45: касание шапки и листа не заводит таймер заново, "+10" дает 15. */
+    @Test fun moreAddsToWhatIsLeft() {
+        var shift = 0L
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        reader {
+            tap(0.5f); playing()
+            press(R.id.timer); tapOn(withContentDescription(str(R.string.reader_timer_min, 45)), isDialog())
+            waitFor("таймер заведен") { text(R.id.timer) == "45" }
+            shift += 40 * 60_000L
+            waitFor("осталось 5") { text(R.id.timer) == "5" }
+            onView(withId(R.id.timer)).perform(click())
+            shift += 2_000   // вне окна, в котором сервис прощает касание перед "+10"
+            tapOn(withId(R.id.timerMore), isDialog())
+            waitFor("5 + 10") { text(R.id.timer) == "15" }
+        }
+    }
+
+    /** Сбой не остановил чтение: строка сказала и ушла с текста, причина осталась в "Где я"; на паузе она снова видна. */
+    @Test fun troubleWhilePlayingLeavesText() = reader {
+        val odd = now.copy(playing = true, wordEnd = now.offset + 1, trouble = Trouble.VOICE)
+        main { a.onState(odd) }
+        assertTrue(shown(R.id.trouble)); assertEquals(str(R.string.reader_trouble_other_voice), text(R.id.troubleText))
+        waitFor("строка ушла", 40_000) { !shown(R.id.trouble) }
+        main { a.onState(odd.copy(offset = odd.offset + 1, wordEnd = odd.wordEnd + 1)) }
+        assertFalse("показалась снова", shown(R.id.trouble))
+        press(R.id.pageNumber)
+        onView(withText(containsString(str(R.string.reader_trouble_other_voice)))).check(matches(isDisplayed()))
+        main { a.onState(odd.copy(playing = false)) }
+        assertEquals(str(R.string.reader_trouble_voice), text(R.id.troubleText)); assertTrue(shown(R.id.trouble))
+    }
+
+    @Test fun tempoStepsApplyAfterPause() = reader {
+        press(R.id.tempo)
+        repeat(3) { onView(withId(R.id.faster)).inRoot(isDialog()).check { view, _ -> view.performClick() } }
+        onView(withId(R.id.tempoValue)).inRoot(isDialog()).check(matches(withText("×" + ReaderRules.tempo(1.15f, main { a.resources.configuration.locales[0] }))))
+        waitFor("темп") { now.tempo == 1.15f }
+        waitFor("шапка") { text(R.id.tempo) == "×" + ReaderRules.tempo(1.15f, main { a.resources.configuration.locales[0] }) }
+        pressBack()
+    }
+
+    /** Сначала только прочитанное, ближнее первым; дальше по книге - кнопкой; выбор - обычный прыжок. */
+    @Test fun searchLooksBackFirst() {
+        val ch = listOf(listOf("Раньше был красный флаг.") + paras(4), listOf("Вторая глава начинается.") + paras(4, seed = 2), listOf("Потом красный флаг сняли.") + paras(3))
+        reader(file("s.fb2", fb2("Поиск", ch))) {
+            seek(doc.chapters[1].start)
+            press(R.id.menu)
+            tapOn(withText(R.string.reader_search), isPlatformPopup())
+            onView(withId(R.id.query)).inRoot(isDialog()).perform(replaceText("КРАСНЫЙ ФЛАГ"), closeSoftKeyboard())
+            waitFor("найдено назад") { runCatching { onView(withId(R.id.found)).inRoot(isDialog()).check(matches(withText(str(R.string.reader_found, 1)))) }.isSuccess }
+            onView(withText("Потом красный флаг сняли.")).inRoot(isDialog()).check(doesNotExist())
+            tapOn(withText(R.string.reader_search_ahead), isDialog())
+            waitFor("найдено дальше") { runCatching { onView(withText("Потом красный флаг сняли.")).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+            tapOn(withText("Раньше был красный флаг."), isDialog())
+            waitFor("прыжок") { page!!.startOffset == 0 && now.offset < doc.chapters[1].start }
+            assertFalse(now.playing)
+        }
+    }
+
+    /** Слова сменили: прежнего найденного нет сразу, а не когда придет ответ. */
+    @Test fun searchForgetsOldAnswerAtOnce() = reader(file("s2.fb2", fb2("Поиск", listOf(listOf("Раньше был красный флаг.") + paras(4), paras(4, seed = 2))))) {
+        seek(doc.chapters[1].start)
+        press(R.id.menu); tapOn(withText(R.string.reader_search), isPlatformPopup())
+        onView(withId(R.id.query)).inRoot(isDialog()).perform(replaceText("красный"), closeSoftKeyboard())
+        waitFor("найдено") { runCatching { onView(withText("Раньше был красный флаг.")).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+        tapOn(withText(R.string.reader_search_ahead), isDialog())
+        waitFor("дальше нет") { runCatching { onView(withId(R.id.found)).inRoot(isDialog()).check(matches(withText(R.string.reader_found_ahead_none))) }.isSuccess }
+        onView(withId(R.id.query)).inRoot(isDialog()).check { v, _ ->
+            (v as TextView).text = "нет такого"
+            assertEquals(0, v.rootView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits).adapter!!.itemCount)
+        }
+        waitFor("не найдено") { runCatching { onView(withId(R.id.found)).inRoot(isDialog()).check(matches(withText(R.string.reader_found_none))) }.isSuccess }
+        pressBack()
+    }
+
+    /** Текущая фраза: окно держит то, на чем открыто, и ничего не перематывает. */
+    @Test fun phraseWindow() = reader {
+        seek(doc.chapters[0].paras[2].start)
+        val at = now.offset; val phrase = ReaderRules.text(doc, now.sentence!!)
+        press(R.id.menu)
+        tapOn(withText(R.string.reader_phrase), isPlatformPopup())
+        onView(withText(phrase)).inRoot(isDialog()).check { view, _ -> assertTrue((view as TextView).isTextSelectable) }
+        tapOn(withText(R.string.close), isDialog())
+        assertEquals(at, now.offset); assertFalse(now.playing)
+        press(R.id.menu)
+        tapOn(withText(R.string.reader_phrase), isPlatformPopup())
+        tapOn(withText(R.string.reader_retry), isDialog())
+        playing()
+        assertTrue("повтор не с этой фразы: ${now.offset}", now.offset in at until at + phrase.length)
+    }
+
+    /** Пока чтецом шли по меню, зазвучала следующая фраза: в окне она, и повтор читает ее, а не ту, что звучит потом. */
+    @Test fun phraseIsTakenWhenChosen() = reader {
+        val (a1, b, c) = doc.chapters[0].paras.drop(2).map { it.start }
+        seek(a1); press(R.id.menu)
+        seek(b); val phrase = ReaderRules.text(doc, now.sentence!!)
+        tapOn(withText(R.string.reader_phrase), isPlatformPopup())
+        onView(withText(phrase)).inRoot(isDialog()).check(matches(isDisplayed()))
+        seek(c)
+        tapOn(withText(R.string.reader_retry), isDialog())
+        playing()
+        assertTrue("повтор: ${now.offset}, фразы $a1 $b $c", now.offset in b until c)
+    }
+
+    /** Окно открыли из меню: фокус чтеца вернулся на осмотренный абзац, а после ручного листания его никто не дергает. */
+    @Test fun focusReturnsAfterMenuWindow() = reader {
+        // без включенного чтеца фокус не ставится, но просьба о нем видна по focusTarget
+        val id = main { pv.nodeIds[2] }
+        main { pv.accessibilityNodeProvider!!.performAction(id, android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        press(R.id.menu); tapOn(withText(R.string.reader_phrase), isPlatformPopup()); tapOn(withText(R.string.close), isDialog())
+        waitFor("фокус на абзаце", 3000) { main { pv.focusTarget } == id / 2 }
+        main { pv.focusTarget = null }
+        press(R.id.menu); tapOn(withText(R.string.reader_phrase), isPlatformPopup())
+        main { a.closeWindows(); pv.onZone!!(Zone.NEXT); pv.onZone!!(Zone.PREV) }
+        Thread.sleep(700)
+        assertNull("фокус отняли", main { pv.focusTarget })
+    }
+
+    /** Прыжок запоминает, откуда: кнопка с номером страницы, возврат без звука; потом то же место в "Недавних". */
+    @Test fun backReturnsAndPlacesKeepIt() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        val from = doc.chapters[1].paras[3].start
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single()
+        store.put(e.copy(position = from))
+        reader(Uri.parse(e.uri)) { returns(from) }
+    }
+
+    private fun returns(from: Int) {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        assertNull(now.back)
+        press(R.id.contents); tapOn(withText("Глава 3"), isDialog())
+        waitFor("глава 3") { now.offset == doc.chapters[2].start && now.back != null }
+        waitFor("кнопка возврата") { shown(R.id.pill) }
+        val n = main { pv.book!!.number(now.back!!.offset)!!.first }
+        assertEquals(str(R.string.reader_back_page, n), text(R.id.pill))
+        assertTrue("возврата нет в действиях", main { v<View>(R.id.pageNumber).createAccessibilityNodeInfo().actionList.any { it.label?.toString() == str(R.string.reader_back_page, n) } })
+        press(R.id.pill)
+        waitFor("вернулись") { now.offset == from && now.back == null }
+        waitFor("кнопка убрана") { !shown(R.id.pill) }
+        assertFalse(now.playing)
+        press(R.id.contents); tapOn(withText(R.string.reader_tab_places), isDialog())
+        onView(withText(startsWith(ReaderRules.firstWords(doc, from, 3).trimEnd('…')))).inRoot(isDialog()).check(matches(isDisplayed()))
+        pressBack()
+        // отсюда же и начали слушать: строка "До последнего запуска" есть, второй такой же нет
+        store.update(now.uri!!) { it.copy(sessionStart = it.places.last { p -> p.offset == from }) }
+        press(R.id.contents); tapOn(withText(R.string.reader_tab_places), isDialog())
+        onView(withText(startsWith(str(R.string.reader_session_start, "").trim().trimEnd(',')))).inRoot(isDialog()).check(matches(isDisplayed()))
+        onView(withText(startsWith(ReaderRules.firstWords(doc, from, 3).trimEnd('…')))).inRoot(isDialog()).check(doesNotExist())
+        pressBack()
+    }
+
+    /** Закладка из меню, она же в окне оглавления: переход и удаление обычной кнопкой. */
+    @Test fun bookmarkFromMenuOpensAndRemoves() = reader {
+        seek(doc.chapters[1].paras[2].start)
+        val at = now.offset
+        press(R.id.menu); tapOn(withText(R.string.player_mark), isPlatformPopup())
+        waitFor("закладка") { store.all().single().bookmarks.map { it.offset } == listOf(at) }
+        seek(0)
+        press(R.id.contents); tapOn(withText(R.string.reader_tab_marks), isDialog())
+        tapOn(withText(startsWith(store.all().single().bookmarks[0].words)), isDialog())
+        waitFor("перешли") { now.offset == at }
+        assertFalse(now.playing)
+        press(R.id.contents); tapOn(withText(R.string.reader_tab_marks), isDialog())
+        tapOn(withContentDescription(str(R.string.reader_mark_remove, store.all().single().bookmarks[0].words)), isDialog())
+        waitFor("удалена") { store.all().single().bookmarks.isEmpty() }
+        onView(withText(R.string.reader_no_marks)).inRoot(isDialog()).check(matches(isDisplayed()))
+        pressBack()
+    }
+
+    /** После таймера ушли в другую главу и вернулись: выбор тот же, и "После последнего касания" читает оттуда, а не с остановки. */
+    @Test fun lastTouchAfterJumpAndBack() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        val stop = doc.chapters[2].paras[2].start   // начало предложения: "Вернуться" ставит на него
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val touch = e.length / 3
+        store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        reader(Uri.parse(e.uri)) {
+            press(R.id.contents); tapOn(withText("Глава 1"), isDialog())
+            waitFor("глава 1") { now.offset == 0 && now.back != null }
+            waitFor("кнопка возврата") { shown(R.id.pill) }
+            press(R.id.pill)
+            waitFor("у остановки") { now.offset == stop && shown(R.id.asleep) }
+            assertTrue("на экране не то место, с которого начнет \"Читать\"", main { now.offset in pv.page!!.run { startOffset until endOffset } })
+            press(R.id.asleep)
+            tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "").trim())), isDialog())
+            playing()
+            assertTrue("не с последнего касания: ${now.offset}, $touch..$stop", now.offset in touch - 500..touch + 200)
+        }
+    }
+
+    /** Молчащую книгу читают глазами: закладка на видимой странице, а не там, где голос. */
+    @Test fun markOnVisiblePage() = reader {
+        repeat(2) { tap(0.95f) }
+        val p = page!!
+        press(R.id.menu); tapOn(withText(R.string.player_mark), isPlatformPopup())
+        waitFor("закладка") { store.all().single().bookmarks.isNotEmpty() }
+        assertTrue(store.all().single().bookmarks.single().offset in p.startOffset until p.endOffset)
+        assertEquals("место голоса сдвинулось", 0, now.offset)
+    }
+
+    /** Звук не дали: причина видна, листание ее убирает, новая попытка показывает снова. */
+    @Test fun refusalShownUntilPageTurned() = reader {
+        PlayerService.testFocus = { false }
+        try {
+            press(R.id.play)
+            waitFor("причина") { shown(R.id.trouble) && text(R.id.troubleText) == str(R.string.reader_trouble_focus) }
+            tap(0.95f)
+            assertFalse("закрывает текст", shown(R.id.trouble))
+            press(R.id.play)
+            waitFor("снова") { shown(R.id.trouble) }
+            tap(0.95f); assertFalse(shown(R.id.trouble))
+            press(R.id.menu); tapOn(withText(R.string.reader_phrase), isPlatformPopup()); tapOn(withText(R.string.reader_retry), isDialog())
+            waitFor("и после \"Повторить\"") { shown(R.id.trouble) }
+        } finally { PlayerService.testFocus = null }
+        press(R.id.play); playing()
+        assertFalse(shown(R.id.trouble))
+    }
+
+    @Test fun killedRowGoesWithPageTurn() = reader {
+        main { a.onState(now.copy(killed = Killed(System.currentTimeMillis(), 0))) }
+        assertTrue(shown(R.id.trouble)); assertTrue(text(R.id.troubleText).startsWith(str(R.string.reader_broken, "").trim()))
+        tap(0.95f)
+        assertFalse(shown(R.id.trouble))
+    }
+
+    @Test fun skippedToldInWhere() = reader {
+        val s = doc.chapters[1].paras[1].start
+        main { a.onState(now.copy(skipped = Skipped(2, s))) }
+        press(R.id.pageNumber)
+        onView(withText(containsString(ctx.resources.getQuantityString(R.plurals.reader_skipped, 2, 2)))).check(matches(isDisplayed()))
+        onView(withText(R.string.reader_show_first)).check { v, _ -> v.performClick() }
+        waitFor("у пропущенного") { now.offset == s }
+        assertFalse(now.playing)
+    }
+
+    /** Телефон лежит: в оглавлении видно хотя бы две строки списка. */
+    @Test fun contentsUsableInLandscape() {
+        ReadingPrefs(ctx).orientation = ScreenOrientation.LANDSCAPE
+        reader {
+            waitFor("лежит") { runCatching { main { a.resources.configuration.run { screenWidthDp > screenHeightDp } } }.getOrDefault(false) }
+            waitFor("страница") { page != null }
+            press(R.id.contents)
+            Thread.sleep(800)
+            onView(withId(R.id.lines)).inRoot(isDialog()).check { v, _ -> assertTrue("список ${v.height}", v.height >= 96 * v.resources.displayMetrics.density) }
+            pressBack()
+        }
+    }
+
+    /** Кривая ссылка от чужого приложения: окно закрывается, а не падает. */
+    @Test fun brokenFileLinkRefused() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse("file:///x%00"))).use { assertEquals(Lifecycle.State.DESTROYED, it.state) }
+    }
+
+    /** "Где я" со временем до конца главы и книги. */
+    @Test fun whereTellsTimeLeft() = reader {
+        press(R.id.pageNumber)
+        onView(withId(com.google.android.material.R.id.snackbar_text)).check { v, _ ->
+            val t = (v as TextView).text.toString()
+            assertTrue(t, t.startsWith("Глава 1. ") && t.contains(str(R.string.reader_left_chapter, "")) && t.contains(str(R.string.reader_left_book, "")))
+        }
+    }
+
+    /** Другая книга в открытый экран, поворот и смена темы: страницы не верстаются заново, место на месте. */
+    @Test fun nightToggleKeepsPagesNewIntentReplacesBook() = reader { sc ->
+        val first = a.intent
+        seek(doc.chapters[1].start)
+        waitFor("страница главы 2") { page?.startOffset == doc.chapters[1].start }
+        val pages = main { a.kept.pages }; val was = page
+        press(R.id.menu)
+        tapOn(withText(R.string.reader_night), isPlatformPopup())
+        val old = a
+        waitFor("пересоздана") { sc.onActivity { a = it }; a !== old && page != null }
+        assertSame(pages, main { a.kept.pages }); assertEquals(was, page)
+        assertTrue(ReadingPrefs(ctx).theme.dark)
+        assertEquals(Lifecycle.State.RESUMED, main { a.lifecycle.currentState })
+
+        val uri = file("b.fb2", fb2("Туман над рекой", listOf(paras(5))))
+        main { ReaderActivity.open(a, uri) }
+        waitFor("другая книга") { PlayerService.doc?.title == "Туман над рекой" && main { a.kept.doc } === PlayerService.doc && page?.startOffset == 0 }
+        assertFalse(now.playing)
+        main { a.intent = first }   // по нему ActivityScenario узнает активити, чтобы закрыть
+    }
+
+    /** Книга не открылась: причина словами, запись цела, есть куда нажать. */
+    @Test fun lostFileKeepsEntryAndOffersPick() {
+        val gone = "content://ru.kost.ruvoice.debugfiles/none/x.fb2"
+        store.put(ru.kost.ruvoice.player.BookEntry(gone, "Старый мост", "", 300, 1, emptyList(), null, false, emptyList(), length = 1000))
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse(gone))).use { sc ->
+            sc.onActivity { a = it }
+            waitFor("причина") { shown(R.id.pickAgain) }
+            assertNotEquals(str(R.string.player_opening), text(R.id.stateText)); assertTrue(text(R.id.stateText).isNotBlank())
+            assertEquals(300, store.get(gone)!!.position)
+        }
+    }
+
+    /** Кнопки громкости листают только молчащую книгу. */
+    @Test fun volumeKeysTurnSilentBook() = reader {
+        val first = page!!
+        main { a.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) }
+        assertEquals(first.endOffset, page!!.startOffset)
+        main { a.onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)) }
+        assertEquals(first, page)
+    }
+
+    // --- по ревью ---
+
+    private fun recreate(sc: ActivityScenario<ReaderActivity>) { sc.recreate(); sc.onActivity { a = it }; waitFor("страница после пересоздания") { page != null } }
+
+    /** Поворот и смена темы не отменяют листание: ни во время чтения, ни на паузе; кнопка после сна тоже остается. */
+    @Test fun recreateKeepsTurnedPage() = reader { sc ->
+        tap(0.5f); playing()
+        tap(0.95f); tap(0.95f)
+        val far = page!!
+        recreate(sc)
+        val n = states.size
+        waitFor("еще слова") { states.size > n + 3 }
+        assertEquals("голос увел страницу после поворота", far, page)
+        assertTrue("нет кнопки возврата", shown(R.id.pill))
+    }
+
+    @Test fun recreateKeepsAsleepPill() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single()
+        store.put(e.copy(position = e.length / 2, slept = 0..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis()))
+        reader(Uri.parse(e.uri)) { sc ->
+            waitFor("кнопка") { shown(R.id.asleep) }
+            recreate(sc)
+            assertTrue("кнопка пропала", shown(R.id.asleep))
+            assertEquals("вход чтеца", 0, main { pv.entry })
+        }
+    }
+
+    /** Открывается другая книга или она не открылась: прежней для чтеца и касаний больше нет, ее окна закрыты. */
+    @Test fun oldBookHiddenWhileOtherFails() = reader {
+        tap(0.95f)
+        press(R.id.contents)
+        main { ReaderActivity.open(a, Uri.parse("content://ru.kost.ruvoice.debugfiles/none/x.fb2")) }
+        waitFor("не открылась") { shown(R.id.pickAgain) }
+        assertFalse("страница прежней книги жива", main { pv.isShown }); assertFalse(shown(R.id.pill))
+        assertFalse("оглавление доступно", main { v<View>(R.id.contents).isEnabled })
+        waitFor("окно прежней книги закрыто") { main { a.hasWindowFocus() } }
+        main { a.intent = Intent(a.intent).setData(threeChapters) }
+    }
+
+    /** Молчащую книгу читают глазами: поверх текста ничего нет, вернулись на экран и после смерти плеера - та же страница. */
+    @Test fun silentBookKeepsEyesPage() {
+        lateinit var far: Page
+        reader { sc ->
+            repeat(3) { tap(0.95f) }
+            far = page!!
+            assertFalse("кнопка поверх текста", shown(R.id.pill))
+            sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED)
+            Thread.sleep(500)
+            assertEquals("страница ушла к голосу", far, page)
+        }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        reader(Uri.parse(store.all().single().uri)) {
+            waitFor("страница, где читали глазами: $page вместо $far") { page?.startOffset == far.startOffset }
+            assertFalse(now.playing)
+        }
+    }
+
+    /** Молчащая книга, страница не там, где голос: в панели два действия вместо шагов, высота страницы та же. */
+    @Test fun silentAwayOffersVoiceAndPage() = reader {
+        val first = page!!; val h = main { pv.height }
+        assertFalse(shown(R.id.toVoice)); assertTrue(shown(R.id.back))
+        tap(0.95f)
+        assertTrue(shown(R.id.toVoice) && shown(R.id.fromPage)); assertFalse(shown(R.id.back) || shown(R.id.forward))
+        assertEquals("страница переверстается", h, main { pv.height })
+        val s = 48 * ctx.resources.displayMetrics.density - 1
+        for (id in listOf(R.id.toVoice, R.id.fromPage)) assertTrue(main { v<View>(id).run { width >= s && height >= s } })
+        press(R.id.toVoice)
+        assertEquals(first, page); assertFalse(shown(R.id.toVoice)); assertFalse(now.playing)
+        tap(0.95f)
+        val second = page!!
+        press(R.id.fromPage); playing()
+        assertTrue("читает не с этой страницы: ${now.offset}, $second", now.offset in second.startOffset until second.endOffset)
+        assertEquals(second, page); assertFalse(shown(R.id.fromPage)); assertTrue(shown(R.id.back))
+        waitFor("место глазами стерто") { store.all().single().view == -1 }
+        // "Играть" после листания продолжает с места голоса, и страница идет к нему
+        press(R.id.play); waitFor("пауза") { !now.playing }
+        tap(0.95f); assertTrue(shown(R.id.toVoice))
+        press(R.id.play); playing()
+        waitFor("страница у голоса") { now.offset in page!!.run { startOffset until endOffset } }
+    }
+
+    /** Темп вернули к исходному и сразу закрыли лист: применяется последнее выбранное, а не промежуточное. */
+    @Test fun tempoReturnedBeforeCloseIsKept() = reader {
+        press(R.id.tempo)
+        onView(withId(R.id.faster)).inRoot(isDialog()).check { view, _ -> view.performClick() }
+        waitFor("темп") { now.tempo == 1.05f }
+        onView(withId(R.id.slower)).inRoot(isDialog()).check { view, _ -> view.performClick(); a.closeWindows() }
+        waitFor("прежний темп") { now.tempo == 1f }
+    }
+
+    /** "готовлю речь" - только если ждем дольше 2 с: раньше чтец говорил бы это после каждого нажатия. */
+    @Test fun preparingSaidOnlyAfterWait() = reader {
+        press(R.id.play)
+        val t = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - t < 1500) {
+            assertNull(main { ViewCompat.getStateDescription(v(R.id.play)) }); Thread.sleep(30)
+        }
+        playing()
+        waitFor("звук") { main { ViewCompat.getStateDescription(v(R.id.play)) } == null }
+    }
+
+    private companion object {
+        /** Перейти, как это сделал бы экран: команда через его же контроллер недоступна тесту. */
+        fun seek(ctx: android.content.Context, offset: Int) = PlayerService.store(ctx).all().first().let { PlayerService.open(ctx, Uri.parse(it.uri), offset, false) }
+    }
+}

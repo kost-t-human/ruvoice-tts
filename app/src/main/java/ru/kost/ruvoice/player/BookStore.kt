@@ -15,6 +15,8 @@ data class BookEntry(
     val pausedAt: Long = 0,
     /** Хеш файла книги, к которой относятся место, метки и правки. */
     val content: String = "",
+    /** Длина книги (BookDoc.length) для процента в списке, 0 - запись старой версии. */
+    val length: Int = 0,
     /** Недавние места, старые первыми: откуда прыгали и где остановил таймер. */
     val places: List<Place> = emptyList(),
     /** Закладки в порядке, как ставили. */
@@ -23,6 +25,8 @@ data class BookEntry(
     val sessionStart: Place? = null,
     /** Чтение шло, когда запись сделана: осталось true - процесс умер во время чтения. */
     val playing: Boolean = false,
+    /** Страница, до которой молчащую книгу дочитали глазами: место ее начала; -1 - там же, где голос. Запуск голоса стирает. */
+    val view: Int = -1,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -60,7 +64,7 @@ class BookStore(private val file: File) {
 
     private fun toJson(e: BookEntry) = JSONObject()
         .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
-        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content)
+        .put("openedAt", e.openedAt).put("stoppedByTimer", e.stoppedByTimer).put("pausedAt", e.pausedAt).put("content", e.content).put("length", e.length).put("view", e.view)
         .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
         .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
         .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
@@ -80,7 +84,8 @@ class BookStore(private val file: File) {
         },
         o.optLong("pausedAt", 0), o.optString("content"),
         places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
-        sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"),
+        length = o.optInt("length", 0),
+        sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"), view = o.optInt("view", -1),
     )
 
     private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }

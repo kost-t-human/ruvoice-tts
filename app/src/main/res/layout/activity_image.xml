@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Иллюстрация на весь экран (reader/ImageActivity). Фон черный при любой теме. Кнопки масштаба - для тех, кому щипок
+     неудобен, и для экранного чтеца. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@android:color/black"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <FrameLayout
+        android:id="@+id/picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <FrameLayout
+        android:id="@+id/controls"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/close"
+            style="@style/ReaderOnImage"
+            android:layout_gravity="top|end"
+            android:contentDescription="@string/close"
+            app:icon="@drawable/ic_close" />
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="bottom"
+            android:layout_gravity="bottom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/caption"
+                android:background="#99000000"
+                android:maxLines="3"
+                android:ellipsize="end"
+                android:padding="8dp"
+                android:layout_margin="8dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@android:color/white"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/zoomOut"
+                style="@style/ReaderOnImage"
+                android:contentDescription="@string/reader_zoom_out"
+                app:icon="@drawable/ic_remove" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/zoomIn"
+                style="@style/ReaderOnImage"
+                android:contentDescription="@string/reader_zoom_in"
+                app:icon="@drawable/ic_add" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

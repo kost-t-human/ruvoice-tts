@@ -1,0 +1,97 @@
+package ru.kost.ruvoice.reader
+
+import org.junit.Assert.*
+import org.junit.Test
+import ru.kost.ruvoice.book.*
+import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Trouble
+import java.util.Locale
+
+class ReaderRulesTest {
+    private fun page(a: Int, b: Int) = Page(0, PageSpan(0, 0, 0, 1), a, b)
+    private fun state(offset: Int, playing: Boolean, sentence: IntRange? = null, slept: IntRange? = null) =
+        LiveState("u", offset, offset, sentence, 0, playing, 1f, slept = slept)
+
+    @Test fun pageShowsVoice() {
+        val p = page(100, 200)
+        assertTrue(ReaderRules.onPage(p, state(100, true)))
+        assertFalse("конец страницы не включается", ReaderRules.onPage(p, state(200, true)))
+        assertFalse("читается начало предложения с прошлой страницы", ReaderRules.onPage(p, state(90, true, 90..130)))
+        assertTrue("на паузе назад не листаем", ReaderRules.onPage(p, state(90, false, 90..130)))
+        assertFalse(ReaderRules.onPage(p, state(90, false, 60..99)))
+        assertFalse(ReaderRules.onPage(p, state(200, false, 200..230)))
+    }
+
+    @Test fun afterTimerScreenGoesToSleptStart() {
+        val s = state(900, false, 900..950, 300..900).copy(asleep = true)
+        assertTrue(ReaderRules.asleep(s)); assertEquals(300, ReaderRules.place(s))
+        assertTrue(ReaderRules.onPage(page(250, 350), s))
+        assertFalse("страница остановки - еще не начало проспанного", ReaderRules.onPage(page(880, 1000), s))
+        val chosen = state(500, false, 500..550, 300..900)
+        assertFalse("место выбрал человек", ReaderRules.asleep(chosen)); assertEquals(500, ReaderRules.place(chosen))
+        assertFalse(ReaderRules.asleep(state(900, true, null, 300..900)))
+        assertFalse(ReaderRules.asleep(state(900, false)))
+        // ушли и вернулись: play читает отсюда, на экране то же место, а выбор остается
+        val again = state(900, false, 900..950, 300..900)
+        assertTrue(ReaderRules.asleep(again)); assertEquals(900, ReaderRules.place(again))
+        assertTrue(ReaderRules.onPage(page(880, 1000), again))
+    }
+
+    /** Старая причина тишины при начатом чтении не в счет, новая - видна. */
+    @Test fun troubleWhilePlaying() {
+        val silent = state(10, false); val starting = state(10, true); val sounds = starting.copy(wordEnd = 14)
+        for (t in Trouble.entries) assertEquals(t, ReaderRules.trouble(silent.copy(trouble = t)))
+        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW) t else null, ReaderRules.trouble(starting.copy(trouble = t)))
+        for (t in Trouble.entries) assertEquals(if (t == Trouble.SLOW || t == Trouble.VOICE) t else null, ReaderRules.trouble(sounds.copy(trouble = t)))
+    }
+
+    @Test fun numbers() {
+        assertEquals("1,25", ReaderRules.tempo(1.25f, Locale("ru"))); assertEquals("1.25", ReaderRules.tempo(1.25f, Locale.ENGLISH))
+        assertEquals("1", ReaderRules.tempo(1f, Locale("ru"))); assertEquals("0,95", ReaderRules.tempo(0.95f, Locale("ru")))
+        assertEquals(listOf(0, 1, 1, 2, 30), listOf(0L, 1L, 60_000L, 60_001L, 30 * 60_000L).map(ReaderRules::minutes))
+        assertEquals(listOf(0.5f, 1.25f, 3f), listOf(0.1f, 1.2600001f, 9f).map(ReaderRules::snapTempo))
+    }
+
+    @Test fun timeLeftIsRoundedAfterHalfAnHour() {
+        assertEquals(listOf(1, 1, 12, 30, 30, 35, 60, 305), listOf(1L, 60_000L, 11 * 60_000L + 1, 30 * 60_000L, 31 * 60_000L, 33 * 60_000L, 59 * 60_000L, 304 * 60_000L).map(ReaderRules::leftMin))
+    }
+
+    /** "Телефон остановил чтение" - только когда это он, а не человек, обновление или наше падение. */
+    @Test fun killedByPhoneOnly() {
+        for (r in listOf(0, 2, 3, 9, 13)) assertTrue("$r", ReaderRules.killedByPhone(r))
+        for (r in listOf(1, 4, 5, 6, 10, 11, 16)) assertFalse("$r", ReaderRules.killedByPhone(r))
+    }
+
+    private val doc = run {
+        var off = 0
+        fun p(t: String, k: ParaKind = ParaKind.TEXT) = Para(k, t, emptyList(), emptyList(), off).also { off += t.length + 1 }
+        val c1 = Chapter("Первая", listOf(p("Глава", ParaKind.TITLE), p("Раз, два, три — четыре, пять шесть, семь."), p("Коротко.")))
+        val empty = Chapter("Пустая", emptyList())
+        val im = p("", ParaKind.IMAGE)
+        BookDoc("t", "a", "ru", listOf(c1, empty, Chapter("Вторая", listOf(im, p("Конец.")))), emptyMap(), null, mapOf(im.start to ImageRef("#i", "Карта местности")))
+    }
+
+    @Test fun tocWithoutEmptyChapters() {
+        val toc = ReaderRules.toc(doc)
+        assertEquals(listOf("Первая", "Вторая"), toc.map { it.title })
+        assertEquals(0, ReaderRules.tocIndex(toc, 0)); assertEquals(0, ReaderRules.tocIndex(toc, toc[1].start - 1)); assertEquals(1, ReaderRules.tocIndex(toc, toc[1].start))
+    }
+
+    @Test fun wordsAtPlace() {
+        assertEquals("Раз, два, три — четыре, пять…", ReaderRules.firstWords(doc, 6))
+        assertEquals("два, три…", ReaderRules.firstWords(doc, 11, 2))
+        val short = doc.chapters[0].paras[2]
+        assertEquals("Коротко.", ReaderRules.firstWords(doc, short.start))
+        assertEquals("Карта местности", ReaderRules.text(doc, doc.chapters[2].start..doc.chapters[2].start))
+        assertEquals("Раз, два", ReaderRules.text(doc, 6..13))
+        assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
+    }
+
+    /** Два места в одном предложении - одно место для списка недавних. */
+    @Test fun sameSentence() {
+        val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(a, Para(ParaKind.TEXT, "Ночь.", emptyList(), emptyList(), 133)))), emptyMap(), null)
+        assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
+        assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
+    }
+}

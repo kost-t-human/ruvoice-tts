@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строка списка в окнах книги: глава, найденное место или кнопка в конце найденного. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="48dp"
+    android:paddingHorizontal="24dp"
+    android:paddingVertical="8dp"
+    android:textAppearance="?attr/textAppearanceBodyLarge"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

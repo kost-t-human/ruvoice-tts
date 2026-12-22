@@ -28,9 +28,10 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
         tapUntil = 0
     }
 
-    fun reset() {
+    /** [touch]: касание экрана. Оно может оказаться кнопкой "+10"; движение и прочие команды - нет. */
+    fun reset(touch: Boolean = false) {
         if (minutes <= 0) return
-        if (now() >= tapUntil) { beforeTap = maxOf(deadline, now()); tapUntil = now() + TAP_MS }
+        if (touch && now() >= tapUntil) { beforeTap = maxOf(deadline, now()); tapUntil = now() + TAP_MS }
         // продленный extend() таймер сброс не укорачивает
         restart(maxOf(deadline, now() + minutes * 60_000L))
     }

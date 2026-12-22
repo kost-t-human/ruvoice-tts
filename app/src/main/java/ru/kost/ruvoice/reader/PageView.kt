@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LightingColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Picture
@@ -12,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.GestureDetector
 import android.view.KeyEvent
@@ -23,6 +25,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.accessibility.AccessibilityNodeProviderCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
@@ -54,19 +57,25 @@ class PageView(ctx: Context) : View(ctx) {
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
      * новой ширине, а строки Page от старой): хозяин берет страницу заново через pageAt и присваивает сюда. До этого
      * View рисует старую верстку. Присвоить ту же страницу заново можно, чтобы обновить номер в подписи: фокус TalkBack
-     * при этом остается где был.
+     * при этом остается где был. Присвоить другую - ее открыл человек: фокус, стоявший на тексте, переходит на новый.
      */
-    var page: Page? = null
-        set(v) {
-            val old = field; val oldLayout = chapterLayout
-            field = v
-            val b = book
-            chapterLayout = if (v != null && b != null) b.layoutFor(v) else null
-            contentDescription = v?.let { b?.number(it) }?.let { (n, t) ->
-                context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
-            } ?: context.getString(R.string.reader_page)
-            refresh(moveFocus = v != old || chapterLayout !== oldLayout)
-        }
+    var page: Page?
+        get() = shown
+        set(v) = turn(v, byVoice = false)
+    private var shown: Page? = null
+
+    /** Показать страницу. [byVoice]: перелистнул голос, фокус чтеца за ним не идет (стоял на тексте, которого больше нет, -
+     * снимается). */
+    fun turn(p: Page?, byVoice: Boolean) {
+        val old = shown; val oldLayout = chapterLayout
+        shown = p
+        val b = book
+        chapterLayout = if (p != null && b != null) b.layoutFor(p) else null
+        contentDescription = p?.let { b?.number(it) }?.let { (n, t) ->
+            context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
+        } ?: context.getString(R.string.reader_page)
+        refresh(moveFocus = !byVoice && (p != old || chapterLayout !== oldLayout))
+    }
 
     /**
      * Заранее записать текст страницы [p] (обычно соседней) в кэш картинок, чтобы перелистывание на нее не ждало
@@ -86,8 +95,10 @@ class PageView(ctx: Context) : View(ctx) {
     private fun theme() = prefs.theme.resolve(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
-    /** Долгое нажатие по тексту и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
+    /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
     var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
+    /** "Читать отсюда" у TalkBack: смещение начала абзаца на странице. */
+    var onReadHere: ((offset: Int) -> Unit)? = null
     var onNote: ((id: String) -> Unit)? = null
     /** Действие TalkBack на узле картинки: открыть ее (просмотр - хозяин). */
     var onImage: ((ImageRef) -> Unit)? = null
@@ -100,7 +111,7 @@ class PageView(ctx: Context) : View(ctx) {
     @VisibleForTesting internal var onDrawn: (() -> Unit)? = null
     /** Длительность последнего onDraw (замер в тесте). */
     @VisibleForTesting internal var drawNs = 0L
-    /** Сколько раз фокус TalkBack переносился на первый абзац (решение, даже если фокуса не было). */
+    /** Сколько раз фокус TalkBack переносился вместе со страницей (решение, даже если фокуса не было). */
     @VisibleForTesting internal var focusMoves = 0
     @VisibleForTesting internal val wordPath = Path()
     private val sentencePath = Path()
@@ -140,8 +151,11 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Строки абзаца [l0, l1) на странице: top/bottom в координатах View, origin - y верха layout абзаца. */
     private class Seg(val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
-    /** Узел TalkBack: абзац (note == null) или метка сноски. */
-    private class Node(val seg: Seg, val note: NoteRef?, val bounds: RectF, val text: String, val offset: Int)
+    /** Узел TalkBack: абзац (note == null) или метка сноски. [id] от места в книге, а не от порядка на странице: иначе у
+     *  первого абзаца старой и новой страницы был бы один id, и ExploreByTouchHelper не сообщил бы чтецу о переходе. */
+    private class Node(val seg: Seg, val note: NoteRef?, val bounds: RectF, val text: String, val offset: Int) {
+        val id get() = offset * 2 + if (note == null) 0 else 1
+    }
     private var segs = emptyList<Seg>()
     private var nodes = emptyList<Node>()
 
@@ -176,7 +190,7 @@ class PageView(ctx: Context) : View(ctx) {
         val s = segs.firstOrNull { y >= it.top && y < it.bottom } ?: return null
         val l = c.layouts[s.para]
         val line = l.getLineForVertical((y - s.origin).toInt()).coerceIn(s.l0, s.l1 - 1)
-        return c.modelOffset(s.para, l.getOffsetForHorizontal(line, x - textLeft))
+        return c.modelOffset(s.para, c.offsetAt(s.para, line, x - textLeft))
     }
 
     /** Часть абзаца на странице: [a, b) в смещениях layout. */
@@ -210,20 +224,46 @@ class PageView(ctx: Context) : View(ctx) {
         return out
     }
 
+    private fun node(id: Int) = nodes.firstOrNull { it.id == id }
+    /** Абзац страницы с местом [offset] (метки сносок не в счет). */
+    private fun paraNode(offset: Int): Node? = page?.takeIf { offset in it.startOffset until it.endOffset }?.let { nodes.lastOrNull { n -> n.note == null && n.offset <= offset } ?: nodes.firstOrNull() }
+
+    /** Перевести фокус чтеца на абзац с местом [offset]: переход по просьбе человека. */
+    fun focusAt(offset: Int) { paraNode(offset)?.let { focusTarget = it.offset; a11y.focus(it.id) } }
+    /** Вернуть фокус чтеца на узел [id] из [returnNode] (после закрытия окна). */
+    fun refocus(id: Int?) { node(id ?: return)?.let { focusTarget = it.offset; a11y.focus(id) } }
+    /** Узел под фокусом чтеца, null - фокус не на тексте. */
+    val focusedNode: Int? get() = a11y.accessibilityFocusedVirtualViewId.takeIf { it != ExploreByTouchHelper.INVALID_ID }
+    /** Абзац, на котором чтец стоял последним, если он еще на странице: место его начала. */
+    val examined: Int? get() = lastFocused?.let { node(it) }?.takeIf { it.note == null }?.offset
+    private var lastFocused: Int? = null
+    /** Куда вернуть фокус чтеца после окна: узел под ним, а если окно открыли из меню - последний, на котором он стоял. */
+    val returnNode: Int? get() = focusedNode ?: lastFocused?.takeIf { node(it) != null }
+
+    /** На паузе - читаемое место: первый вход чтеца в текст смахиванием попадает на этот абзац, а не на начало страницы.
+     *  После входа сбрасывается. */
+    var entry: Int? = null
+    private var hoverAt = 0L
+    /** Чтец перешел по просьбе человека на другой узел страницы. */
+    var onExamine: (() -> Unit)? = null
+
+    /** Куда просили перевести фокус ([focusAt]), даже если чтеца нет. */
+    @VisibleForTesting internal var focusTarget: Int? = null
+    /** id узлов страницы по порядку обхода. */
+    @VisibleForTesting internal val nodeIds: List<Int> get() = nodes.map { it.id }
+
     private fun refresh(moveFocus: Boolean = true) {
         val c = chapterLayout
         val p = page
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
         nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) }
         paths(); sleptBar()
-        // фокус TalkBack был на узле старой страницы: переносим на первый абзац новой, иначе он висит на пустом id
-        val focused = a11y.accessibilityFocusedVirtualViewId
+        val focused = focusedNode
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
-        if (moveFocus && focused != ExploreByTouchHelper.INVALID_ID) {
-            val provider = a11y.getAccessibilityNodeProvider(this)
-            if (nodes.isNotEmpty()) provider?.performAction(0, AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS, null)
-            else provider?.performAction(focused, AccessibilityNodeInfoCompat.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+        if (focused != null && node(focused) == null) {  // узла больше нет
+            val to = if (moveFocus) paraNode(focused / 2) ?: nodes.firstOrNull() else null
+            if (to != null) a11y.focus(to.id) else a11y.clear(focused)
         }
         invalidate()
     }
@@ -243,8 +283,8 @@ class PageView(ctx: Context) : View(ctx) {
             val la = nr.at - nr.label.length
             if (la < a || la >= b || nr.at > l.text.length) continue
             val line = l.getLineForOffset(la)
-            val x0 = l.getPrimaryHorizontal(la)
-            val x1 = if (nr.at >= l.getLineEnd(line)) l.getLineRight(line) else l.getPrimaryHorizontal(nr.at)
+            val x0 = c.x(s.para, line, la)
+            val x1 = c.x(s.para, line, min(nr.at, l.getLineEnd(line)))
             val r = RectF(min(x0, x1), l.getLineTop(line).toFloat(), max(x0, x1), l.getLineBottom(line).toFloat())
             r.offset(textLeft.toFloat(), s.origin)
             r.inset(-max(0f, (min - r.width()) / 2), -max(0f, (min - r.height()) / 2))
@@ -272,7 +312,7 @@ class PageView(ctx: Context) : View(ctx) {
                 out.addRect(ir, Path.Direction.CCW)
                 continue
             }
-            c.layouts[s.para].getSelectionPath(a, b, tmp)
+            c.selection(s.para, a, b, tmp)
             tmp.offset(textLeft.toFloat(), s.origin)
             out.addPath(tmp)
         }
@@ -370,7 +410,11 @@ class PageView(ctx: Context) : View(ctx) {
             val r = imageRect(c, s, box)
             val bmp = book?.bitmap(box)
             if (bmp != null) {
-                imagePaint.alpha = if (t.dark && prefs.dimImagesAtNight) 217 else 255  // 85 % на темном фоне
+                val dim = t.dark && prefs.dimImagesAtNight  // 85 % на темном фоне
+                val clear = t.dark && bmp.hasAlpha()  // под прозрачной светлая бумага: черные линии на черном не видны
+                if (clear) { framePaint.style = Paint.Style.FILL; framePaint.color = if (dim) 0xFFD9D9D9.toInt() else Color.WHITE; canvas.drawRect(r, framePaint); framePaint.style = Paint.Style.STROKE }
+                imagePaint.alpha = if (dim && !clear) 217 else 255
+                imagePaint.colorFilter = if (dim && clear) LightingColorFilter(0xFFD9D9D9.toInt(), 0) else null
                 canvas.drawBitmap(bmp, null, r, imagePaint)
                 continue
             }
@@ -425,6 +469,9 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
+    /** Есть ли куда листать: на краю книги чтецу листание не предлагается. */
+    private fun canTurn(z: Zone): Boolean { val p = page ?: return false; val b = book ?: return false; return if (z == Zone.NEXT) p.endOffset < b.length else p.startOffset > 0 }
+
     private fun imageAt(x: Float, y: Float): ImageRef? {
         val c = chapterLayout ?: return null
         return segs.firstNotNullOfOrNull { s -> c.image(s.para)?.takeIf { imageRect(c, s, it).contains(x, y) }?.ref }
@@ -467,7 +514,7 @@ class PageView(ctx: Context) : View(ctx) {
         return true
     }
 
-    override fun dispatchHoverEvent(e: MotionEvent): Boolean = a11y.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean { hoverAt = e.eventTime; return a11y.dispatchHoverEvent(e) || super.dispatchHoverEvent(e) }
 
     override fun onFocusChanged(gain: Boolean, direction: Int, previous: Rect?) {
         super.onFocusChanged(gain, direction, previous)
@@ -478,7 +525,7 @@ class PageView(ctx: Context) : View(ctx) {
         val c = chapterLayout ?: return emptyList()
         val para = c.paras[n.seg.para]
         val (a, b) = c.lineRange(n.seg)
-        return WORD.findAll(para.text).filter { it.range.first in a until b }
+        return Pronounce.WORD.findAll(para.text).filter { it.range.first in a until b }
             .map { para.start + it.range.first..para.start + it.range.last }.toList()
     }
 
@@ -486,32 +533,59 @@ class PageView(ctx: Context) : View(ctx) {
     private fun imageOf(n: Node): ImageRef? = if (n.note != null) null else chapterLayout?.ref(n.seg.para)?.takeIf { it.key.isNotEmpty() }
 
     private inner class Helper : ExploreByTouchHelper(this) {
-        // Листание для TalkBack/Jieshuo: при исследовании касанием зон нет, двойной тап по абзацу = "Читать отсюда".
-        override fun onPopulateNodeForHost(node: AccessibilityNodeInfoCompat) {
-            node.isScrollable = true
-            node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD)
-            node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD)
+        private val nodesOf get() = super.getAccessibilityNodeProvider(this@PageView)
+        fun focus(id: Int) { lastFocused = id; nodesOf?.performAction(id, AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS, null) }
+        fun clear(id: Int) { nodesOf?.performAction(id, AccessibilityNodeInfoCompat.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null) }
+
+        private val provider = object : AccessibilityNodeProviderCompat() {
+            override fun createAccessibilityNodeInfo(id: Int) = nodesOf?.createAccessibilityNodeInfo(id)
+            override fun findFocus(focus: Int) = nodesOf?.findFocus(focus)
+            override fun performAction(id: Int, action: Int, args: Bundle?): Boolean {
+                if (action != AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS || node(id) == null) return nodesOf?.performAction(id, action, args) == true
+                val to = enter(id)
+                entry = null; lastFocused = to
+                onExamine?.invoke()
+                return nodesOf?.performAction(to, action, args) == true
+            }
+        }
+        override fun getAccessibilityNodeProvider(host: View): AccessibilityNodeProviderCompat = provider
+
+        /** Чтец входит в текст смахиванием (с края страницы, фокус был не на тексте, палец по ней не водил) - на [entry]. */
+        private fun enter(id: Int): Int {
+            val at = entry ?: return id
+            // к сноске или картинке обычно ведет прямой переход чтеца по кнопкам: их не подменять
+            if (node(id)?.let { it.note != null || imageOf(it) != null } != false) return id
+            val edge = id == nodes.first().id || id == nodes.last().id
+            return if (!edge || focusedNode != null || SystemClock.uptimeMillis() - hoverAt < 1000) id else paraNode(at)?.id ?: id
         }
 
+        // Листание для TalkBack/Jieshuo: при исследовании касанием зон нет, двойной тап по абзацу = "Читать отсюда".
+        override fun onPopulateNodeForHost(node: AccessibilityNodeInfoCompat) {
+            node.isScrollable = canTurn(Zone.NEXT) || canTurn(Zone.PREV)
+            if (canTurn(Zone.NEXT)) node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD)
+            if (canTurn(Zone.PREV)) node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD)
+        }
+
+        private fun scroll(z: Zone): Boolean { if (!canTurn(z)) return false; onZone?.invoke(z); return true }
+
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
-            AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD -> { onZone?.invoke(Zone.NEXT); true }
-            AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD -> { onZone?.invoke(Zone.PREV); true }
+            AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD -> scroll(Zone.NEXT)
+            AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD -> scroll(Zone.PREV)
             else -> super.performAccessibilityAction(host, action, args)
         }
 
         override fun getVirtualViewAt(x: Float, y: Float): Int {
-            val i = nodes.indexOfFirst { it.note != null && it.bounds.contains(x, y) }
-            if (i >= 0) return i
-            val j = nodes.indexOfFirst { it.note == null && it.bounds.contains(x, y) }
-            return if (j >= 0) j else INVALID_ID
+            val under = nodes.filter { it.bounds.contains(x, y) }
+            return (under.firstOrNull { it.note != null } ?: under.firstOrNull())?.id ?: INVALID_ID
         }
 
-        override fun getVisibleVirtualViews(ids: MutableList<Int>) { ids.addAll(nodes.indices) }
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) { nodes.mapTo(ids) { it.id } }
 
         override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
-            val n = nodes.getOrNull(id)
+            val n = node(id)
             if (n == null) { node.contentDescription = ""; node.setBoundsInParent(Rect(0, 0, 1, 1)); return }
             node.setBoundsInParent(Rect().also { n.bounds.roundOut(it) })
+            node.isClickable = true
             if (n.note != null) {
                 node.contentDescription = n.text
                 node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
@@ -521,17 +595,18 @@ class PageView(ctx: Context) : View(ctx) {
             node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK,
                 context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
             val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
-            if (kind != ParaKind.IMAGE) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce)))
+            if (kind != ParaKind.IMAGE) { if (onPronounce != null) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce))) }
             else if (imageOf(n) != null) node.addAction(AccessibilityActionCompat(R.id.reader_read_here, context.getString(R.string.reader_read_from_here)))
             node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
         }
 
         override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?): Boolean {
-            val n = nodes.getOrNull(id) ?: return false
+            val n = node(id) ?: return false
             when {
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK && n.note != null -> onNote?.invoke(n.note.id)
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK && imageOf(n) != null -> onImage?.invoke(imageOf(n)!!)
-                action == AccessibilityNodeInfoCompat.ACTION_CLICK || (action == R.id.reader_read_here && n.note == null) -> onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
+                action == AccessibilityNodeInfoCompat.ACTION_CLICK || (action == R.id.reader_read_here && n.note == null) ->
+                    onReadHere?.invoke(n.offset) ?: onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 else -> return false
@@ -540,7 +615,4 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
-    private companion object {
-        val WORD = Regex("[\\p{L}\\p{M}]+(?:[-'\u2019][\\p{L}\\p{M}]+)*")
-    }
 }

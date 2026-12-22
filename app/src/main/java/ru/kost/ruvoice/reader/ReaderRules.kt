@@ -1,0 +1,85 @@
+package ru.kost.ruvoice.reader
+
+import android.app.ApplicationExitInfo
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Trouble
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+
+/** Экран книги: решения без Android. */
+object ReaderRules {
+    /** Книга стоит там, где ее остановил таймер: есть выбор, откуда читать. */
+    fun asleep(s: LiveState): Boolean = !s.playing && s.slept != null && s.offset == s.slept.last
+
+    /** Место, за которым следит экран: читаемое слово, а если play после таймера вернется назад - начало проспанного. */
+    fun place(s: LiveState): Int = s.slept?.takeIf { s.asleep }?.first ?: s.offset
+
+    /** Почему тихо или не так, как просили. Пока чтение идет, старая причина тишины не в счет: сервис держит ее до первого
+     * звука. */
+    fun trouble(s: LiveState): Trouble? = s.trouble.takeIf { !s.playing || it == Trouble.SLOW || it == Trouble.VOICE && s.wordEnd > s.offset }
+
+    /** Страница [p] показывает читаемое. На паузе место отходит к началу предложения, и если оно началось на прошлой
+     * странице, назад листать незачем: хватает любого куска этого предложения. */
+    fun onPage(p: Page, s: LiveState): Boolean {
+        if (place(s) in p.startOffset until p.endOffset) return true
+        val r = s.sentence
+        return !s.playing && !s.asleep && r != null && r.first < p.endOffset && r.last >= p.startOffset
+    }
+
+    private val END = Regex("[.!?…][»”\")]*\\s")
+    /** Места [a] и [b] в одном предложении. ponytail: точка в сокращении тоже конец, тогда место просто повторится в списке. */
+    fun sameSentence(doc: BookDoc, a: Int, b: Int): Boolean {
+        val p = para(doc, minOf(a, b)); val to = maxOf(a, b) - p.start
+        return to <= p.text.length && !END.containsMatchIn(p.text.substring(minOf(a, b) - p.start, to))
+    }
+
+    /** Главы для оглавления, номера глав и "Где я" - только отсюда. */
+    fun toc(doc: BookDoc): List<Chapter> = doc.chapters.filter { it.paras.isNotEmpty() }
+    /** Номер главы из [toc] с местом [offset]. */
+    fun tocIndex(toc: List<Chapter>, offset: Int): Int = toc.indexOfLast { it.start <= offset }.coerceAtLeast(0)
+
+    /** Название главы [i]; без названия - [numbered] от ее номера. */
+    fun chapterName(toc: List<Chapter>, i: Int, numbered: (Int) -> String): String = toc[i].title.replace(Regex("\\s+"), " ").trim().ifEmpty { numbered(i + 1) }
+
+    /** Остаток таймера в минутах, последняя неполная минута - 1. */
+    fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
+
+    /** Сколько минут читать до конца главы или книги: неполная - целая, дольше получаса - до пяти минут, точнее не угадать. */
+    fun leftMin(ms: Long): Int = minutes(ms).let { if (it <= 30) it else Math.round(it / 5f) * 5 }
+
+    /** Чтение оборвал телефон, а не человек, обновление, смена прав или наше падение ([reason] - ApplicationExitInfo). */
+    fun killedByPhone(reason: Int): Boolean = when (reason) {
+        ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR,
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE, ApplicationExitInfo.REASON_PERMISSION_CHANGE, ApplicationExitInfo.REASON_USER_REQUESTED,
+        ApplicationExitInfo.REASON_USER_STOPPED, ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE, ApplicationExitInfo.REASON_PACKAGE_UPDATED -> false
+        else -> true
+    }
+
+    /** 1.25 -> "1,25", 1.0 -> "1". */
+    fun tempo(v: Float, locale: Locale): String = DecimalFormat("0.##", DecimalFormatSymbols(locale)).format(v.toDouble())
+
+    /** Темп на сетке 0.05, как у ползунка. */
+    fun snapTempo(v: Float): Float = (Math.round(v * 20) / 20f).coerceIn(0.5f, 3f)
+
+    fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
+
+    /** Текст куска книги внутри одного абзаца; у иллюстрации - ее описание. */
+    fun text(doc: BookDoc, r: IntRange): String {
+        val p = para(doc, r.first)
+        if (p.kind == ParaKind.IMAGE) return doc.images[p.start]?.spokenAlt().orEmpty()
+        val a = (r.first - p.start).coerceIn(0, p.text.length)
+        return p.text.substring(a, (r.last + 1 - p.start).coerceIn(a, p.text.length)).trim()
+    }
+
+    /** Первые [n] слов с места [offset], чтобы узнать его на слух и на глаз. */
+    fun firstWords(doc: BookDoc, offset: Int, n: Int = 6): String {
+        val p = para(doc, offset)
+        val words = text(doc, offset..(p.start + p.text.length)).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return if (words.size <= n) words.joinToString(" ") else words.take(n).joinToString(" ").trimEnd(',', ';', ':', '-', '—', '–', ' ') + "…"
+    }
+}

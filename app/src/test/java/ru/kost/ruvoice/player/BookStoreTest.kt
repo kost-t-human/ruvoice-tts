@@ -11,7 +11,7 @@ class BookStoreTest {
 
     private fun entry(uri: String, opened: Long) = BookEntry(
         uri, "Название $uri", "Автор", 123, opened, listOf(AwakeMark(5, 100L), AwakeMark(9, 200L)), 10..20, true,
-        listOf(ParaEdit(40, 1, 4, "ударение")))
+        listOf(ParaEdit(40, 1, 4, "ударение")), length = 5000)
 
     @Test fun roundTrip() {
         val f = tmp.newFile("books.json")
@@ -72,6 +72,14 @@ class BookStoreTest {
         assertEquals(777L, s.get("content://a")!!.pausedAt); assertEquals("abc", s.get("content://a")!!.content)
         f.writeText(f.readText().replace(Regex(",?\"pausedAt\":777"), ""))
         assertEquals("запись без поля", 0L, s.get("content://a")!!.pausedAt)
+    }
+
+    @Test fun viewKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(view = 500))
+        assertEquals(500, s.get("content://a")!!.view)
+        f.writeText(f.readText().replace(Regex(",?\"view\":500"), ""))
+        assertEquals("запись без поля", -1, s.get("content://a")!!.view)
     }
 
     /** Закладки, недавние места, последний запуск и "играло" переживают запись; запись прежней версии читается без них. */

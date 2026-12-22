@@ -12,10 +12,11 @@ class TtsText(val text: String, private val map: IntArray) {
 object TtsTexts {
     /** Текст абзаца с [from]: сноски вставляются словами после метки, картинка читается как [image]
      *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
-     *  правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят. */
+     *  правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
+     *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана. */
     fun build(
         para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
-        noteStart: String, noteEnd: String, image: String,
+        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false,
     ): TtsText {
         if (para.kind == ParaKind.IMAGE) {
             val alt = doc.images[para.start]?.spokenAlt().orEmpty()
@@ -28,7 +29,7 @@ object TtsTexts {
         val mine = edits.filter { it.paraStart == para.start }
         val refs = if (footnotes) para.notes.filter { doc.notes[it.id] != null } else emptyList()
         fun note(at: Int) {
-            for (r in refs) if (r.at == at) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)
+            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)
         }
         var i = from.coerceIn(0, src.length)
         while (i < src.length) {

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Почему не читается и кнопка, которая это исправит (reader/TroubleRow): над панелью книги и в списке книг. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/trouble"
+    android:orientation="vertical"
+    android:background="?attr/colorErrorContainer"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="12dp"
+    android:visibility="gone"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <TextView
+        android:id="@+id/troubleText"
+        android:accessibilityLiveRegion="polite"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textColor="?attr/colorOnErrorContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/troubleFix"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_gravity="end"
+        android:minHeight="48dp"
+        android:textColor="?attr/colorOnErrorContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

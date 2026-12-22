@@ -76,13 +76,17 @@ object Dicts {
         writeIfChanged(file(root, kind, SYSTEM), text)
     }
 
-    /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
-    fun addRemoved(root: File, kind: Kind, line: String) {
-        val f = file(root, kind, REMOVED)
-        val t = if (f.exists()) f.readText() else ""
+    /** Дописать строку в конец списка [name] (нет файла - создать). Возвращает прежний текст для «Отменить», null — файла не было. */
+    fun appendLine(root: File, kind: Kind, name: String, line: String): String? {
+        val f = file(root, kind, name)
+        val before = if (f.exists()) f.readText() else null
         f.parentFile!!.mkdirs()
-        f.writeText(t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + line + "\n")
+        f.appendText((if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + line + "\n")
+        return before
     }
+
+    /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
+    fun addRemoved(root: File, kind: Kind, line: String) { appendLine(root, kind, REMOVED, line) }
 
     /** Убрать из «Системный удалённые» строки с тем же ключом, что у [line]. */
     fun dropRemoved(root: File, kind: Kind, line: String) {

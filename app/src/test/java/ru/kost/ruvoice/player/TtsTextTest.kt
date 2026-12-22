@@ -91,6 +91,15 @@ class TtsTextTest {
         assertEquals("дальше.", t.text)
     }
 
+    /** Сноску пропустили: читать с места метки, но без нее; следующая сноска на месте. */
+    @Test fun restAfterSkippedNote() {
+        val d = doc(mapOf("a" to listOf(para("А.")), "b" to listOf(para("Б."))))
+        val p = para("Раз[1] два[2]", listOf(NoteRef(6, "a", "[1]"), NoteRef(13, "b", "[2]")))
+        val t = TtsTexts.build(p, 6, d, true, emptyList(), "Сноска.", "Конец сноски.", "Иллюстрация.", afterNote = true)
+        assertEquals(" два[2] Сноска. Б. Конец сноски.", t.text)
+        assertEquals(7, t.toSource(1))
+    }
+
     @Test fun missingNote() {
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "zz", "[1]"))))
         assertEquals("Слово[1] дальше.", t.text)

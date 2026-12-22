@@ -249,13 +249,25 @@ class ChapterLayoutDeviceTest {
         assertTrue(msg, ratios.isNotEmpty())
     }
 
+    /** В строку входит меньше 28 букв: по левому краю, что бы ни стояло в настройке. */
+    @Test fun shortLinesNotJustified() {
+        prefs.justify = true
+        val t = List(12) { "в аптеку, не в свою обычную, а в чужую" }.joinToString(" ")
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, t, emptyList(), emptyList(), 0)))), emptyMap(), null)
+        fun mode(w: Int) = ChapterLayout(0, doc, w, TextPaint(), prefs).layouts[0].let { l -> (0 until l.lineCount - 1).map { l.getLineEnd(it) - l.getLineStart(it) }.average() to ('\u00A0' in l.text) }   // однобуквенные склеены, только когда по ширине не растягивают
+        val em = ParaStyles.emPx(ctx, prefs)
+        val (short, left) = mode((em * 10).toInt()); val (long, wide) = mode((em * 20).toInt())
+        assertTrue("букв в строке $short и $long", short < 28 && long > 28)
+        assertTrue("короткие строки по ширине", left); assertFalse("длинные не по ширине", wide)
+    }
+
     @Test fun nbspInLayoutText() {
         prefs.justify = true
         val t = "Шел в лес — и к дому"
         val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(
             Para(ParaKind.TEXT, t, emptyList(), emptyList(), 0),
             Para(ParaKind.POEM, t, emptyList(), emptyList(), t.length + 1)))), emptyMap(), null)
-        val cl = ChapterLayout(0, doc, 600, TextPaint(), prefs)
+        val cl = ChapterLayout(0, doc, 1000, TextPaint(), prefs)
         assertEquals("Шел в лес_— и к дому", cl.layouts[0].text.toString().replace('\u00A0', '_'))
         assertEquals("Шел в_лес_— и_к_дому", cl.layouts[1].text.toString().replace('\u00A0', '_'))
     }

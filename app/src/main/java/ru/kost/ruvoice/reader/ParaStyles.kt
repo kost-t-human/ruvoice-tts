@@ -49,9 +49,9 @@ object ParaStyles {
         return String(c)
     }
 
-    /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. */
-    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0): CharSequence {
-        val justified = prefs.justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
+    /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. [justify] - абзацы идут по ширине. */
+    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, justify: Boolean = prefs.justify): CharSequence {
+        val justified = justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
         val s = SpannableStringBuilder(if (p.kind == ParaKind.IMAGE) layoutText(ctx, p) else nbsp(p.text, oneLetter = !justified))
         val n = s.length
         if (n == 0) return s

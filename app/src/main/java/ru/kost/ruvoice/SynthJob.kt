@@ -28,7 +28,8 @@ import java.util.concurrent.Future
  * Контракт задач плеера ([SynthRequest.player]):
  * - [done] — каждый сегмент озвучен или читать в нём нечего (одни знаки);
  * - любой сбой — один [error] после звука, посчитанного до сбоя, и без [done], либо исключение из [SynthJob.run]
- *   (не загрузилась модель, нехватка памяти вне forward): вызывающий считает его той же ошибкой;
+ *   (не загрузилась модель, нехватка памяти вне forward): вызывающий считает его той же ошибкой. Нехватка памяти в
+ *   forward — [error] с ERROR_SERVICE, прочее — ERROR_SYNTHESIS;
  * - отмена ([SynthJob.cancel], false из [start], [audio], [silence]) — ни [error], ни [done]: run() возвращает null.
  *
  * У запросов сервиса упавший сегмент пропускается, и запрос доходит до [done]. */
@@ -41,6 +42,9 @@ interface Sink {
     fun error(code: Int)
     /** Тишина lead_in отдана: «первый звук через» в журнале сервиса — от речи. */
     fun leadInDone() {}
+    /** Только у задач плеера: дальше звук сегмента, который начинается здесь в тексте запроса, или [error] на нем.
+     * -1 — места не нашлось (слова подменили замены). */
+    fun segment(start: Int) {}
 }
 
 /** [player] — запрос плеера книги: мимо кэша фраз, без fast_start, без заготовки, не экранный чтец. */
@@ -275,6 +279,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // смещения — в тексте клиента: подставленное из TtsSpan слово указывает на свой знак
             val srcWords = nonSpace.findAll(srcText).map { Triple(Marks.key(it.value), spoken.orig(it.range.first), spoken.orig(it.range.last) + 1) }.toList()
             val matcher = Marks.Matcher(srcWords.map { it.first })
+            // начало сегмента для плеера: по словам самого сегмента, до чтения чисел словами (matcher идет по словам модели)
+            val places by lazy { Marks.Matcher(srcWords.map { it.first }) }
+            fun segmentStart(seg: Segment): Int = nonSpace.findAll(Marks.blank(seg.text)).toList()
+                .map { places.next(Marks.key(it.value)) }.firstOrNull { it >= 0 }?.let { srcWords[it].second } ?: -1
             val recorder = cacheKey?.let { PhraseCache.Recorder() }
             var enCount = 0
             // английский кусок не дошёл до движка (не ответил, минута после сбоя) и прочитан по-русски — такую фразу
@@ -370,7 +378,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         if (req.player) Log.e(SileroModels.TAG, playerFailure("синтез", e, reqText, segments, seg))
                         else Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e)
                         // сервис читает дальше без сегмента, плеер должен узнать: иначе абзац молча пропал бы
-                        if (req.player && !dead()) SegOut.Failed else null
+                        if (req.player && !dead()) SegOut.Failed(if (e is OutOfMemoryError) TextToSpeech.ERROR_SERVICE else TextToSpeech.ERROR_SYNTHESIS) else null
                     }
                 }
                 } catch (e: Exception) {
@@ -378,7 +386,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     // плееру это ошибка, как сбой forward; Error (OOM) не глушим: он вылетит из run()
                     if (req.player) Log.e(SileroModels.TAG, playerFailure("подготовка", e, reqText, segments, seg))
                     else Log.e(SileroModels.TAG, "подготовка не удалась: «${seg.text.take(60)}»", e)
-                    return if (req.player && !dead()) SegOut.Failed else null
+                    return if (req.player && !dead()) SegOut.Failed(TextToSpeech.ERROR_SYNTHESIS) else null
                 } finally {
                     if (req.player) android.os.Process.setThreadPriority(nice)
                     acc.addAndGet(System.currentTimeMillis() - tSeg)
@@ -456,7 +464,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (gone()) { next?.cancel(false); break }
                 val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
                     .also { if (segments.size == 1) startPrefetch() }.get()
-                if (res === SegOut.Failed) { if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS); return null }
+                if (req.player) segmentStart(seg).let { if (res != null) sink.segment(it) }
+                if (res is SegOut.Failed) { if (!gone()) sink.error(res.code); return null }
                 if (si == segments.lastIndex) endUrgent()
                 next = if (si + 1 < segments.size) (ready(si + 1) ?: pool.submit(Callable { unit(segments[si + 1]) }))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
@@ -517,7 +526,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         class Model(val synth: SileroModels.Synth, val tokens: List<Marks.Token>) : SegOut()
         class Proxied(val pcm: ShortArray, val words: List<Pair<String, Double>>) : SegOut()
         /** Подготовка текста или forward упали (исключение, нехватка памяти в forward); только у задач плеера. */
-        object Failed : SegOut()
+        class Failed(val code: Int) : SegOut()
     }
 
     companion object {

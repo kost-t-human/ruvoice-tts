@@ -29,16 +29,23 @@ import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /** Колбэки идут с потока вывода (THREAD_PRIORITY_URGENT_AUDIO) под замком плеера, onError и с потока синтеза, onEnd и
  * с потока, позвавшего pause() или stopAtSentenceEnd():
  * только запостить в main и вернуться, ничего не ждать и не делать долгого. Звать команды SpeechLoop отсюда можно. */
 interface SpeechListener {
+    /** Пошло слово. Концы равны - звучит кусок без слов с подсветкой (число), известно только его место. */
     fun onWord(bookStart: Int, bookEnd: Int)
     fun onSentence(bookStart: Int, bookEnd: Int)
-    /** После play, seek или resume пошла речь (не lead_in и не тишина). Слов у нее может и не быть: число без диапазонов. */
+    /** После play, seek или resume пошла речь (не lead_in и не тишина). */
     fun onSound() {}
+    /** Звук дошел до предложения (или абзаца), которое дважды не вышло прочитать: оно пропущено. Повтор после паузы зовет
+     * с тем же местом снова. */
+    fun onSkip(bookStart: Int) {}
+    /** Звук кончился раньше, чем посчитан следующий: тишина, пока не наберется запас. */
+    fun onUnderrun() {}
     /** После каждого куска речи; [audioMs] - звук до растяжки темпом. */
     fun onProgress(chars: Int, audioMs: Long)
     /** Конец книги или остановка таймером: на границе предложения (stopAtSentenceEnd) или перед [SpeechLoop.stopAt]. */
@@ -101,6 +108,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val noteEnd = bookRes.getString(R.string.tts_note_end)
     private val image = bookRes.getString(R.string.tts_illustration)
     private val timerPhrase = bookRes.getString(R.string.tts_timer_warning)
+    private val failedPhrase = bookRes.getString(R.string.tts_failed)
+    private val chapterStarts = Chapters.starts(doc)
     // фраза таймера ждет места в выводе; под lock
     private var phraseId = 0
     private var phraseAt = 0L
@@ -132,6 +141,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @VisibleForTesting @Volatile var outputThreadId = 0; private set
     /** Начало последнего прозвучавшего слова; после play/seek - начало предложения, с которого играем. */
     @Volatile var heardOffset = -1; private set
+    /** Конец того же слова, -1 после play/seek. */
+    @Volatile private var heardEnd = -1
     /** Просьба таймера остановиться: голова трека в ее момент (что звучало, то и дочитать), -1 просьбы нет. Под lock. */
     @Volatile private var stopHead = -1L
     /** Таймер до конца главы: встать, как [stopAtSentenceEnd], перед первым звуком абзаца с этого места книги; -1 нет.
@@ -172,19 +183,30 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Читать с начала предложения, в котором [fromOffset] ("читать отсюда"): всегда запускает звук. */
     fun play(fromOffset: Int) = begin(fromOffset, false)
 
-    /** Новая сессия с начала предложения; [paused]: стоит на паузе, синтез дозаполняет очередь по правилу экрана. */
-    private fun begin(fromOffset: Int, paused: Boolean) = synchronized(lock) {
+    /** Звучит сноска, вставленная после своей метки: место метки, иначе null. У слов вставки начало и конец - сама метка. */
+    val inNote: Int? get() {
+        val at = heardOffset
+        if (at < 0 || heardEnd != at || !prefs.footnotes) return null
+        val p = paras[paraIndex(at)]
+        return at.takeIf { p.notes.any { n -> p.start + n.at == at && doc.notes[n.id] != null } }
+    }
+    /** Сноску [note] ([inNote]) не дочитывать: дальше с того, что стоит за меткой. */
+    fun playAfterNote(note: Int) = begin(note, false, afterNote = true)
+
+    /** Новая сессия с начала предложения ([afterNote] - ровно отсюда); [paused]: стоит на паузе, синтез дозаполняет очередь по
+     * правилу экрана. */
+    private fun begin(fromOffset: Int, paused: Boolean, afterNote: Boolean = false) = synchronized(lock) {
         generation++
         session?.close()
         autoResume = -1; stopHead = -1
         handler.removeCallbacks(unload)
         if (paras.isEmpty()) { session = null; listener.onEnd(); return@synchronized }
         if (!held) { models.hold(); held = true }
-        val from = sentenceStart(fromOffset.coerceIn(0, doc.length))
-        heardOffset = from
+        val from = if (afterNote) fromOffset else sentenceStart(fromOffset.coerceIn(0, doc.length))
+        heardOffset = from; heardEnd = -1
         stats.firstAudioMs = -1; stats.resumeAudioMs = -1; stats.fill3sMs = -1
         if (paused) wake.release() else keepAwake(true)
-        session = Session(from, paused).also { it.start() }
+        session = Session(from, paused, afterNote).also { it.start() }
     }
 
     /** На паузе (и после автостопа) остаемся на паузе, во время чтения читаем дальше. */
@@ -216,7 +238,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             generation++
             s.paused = true; s.pauses++; s.pausedAt = SystemClock.elapsedRealtime()
             s.pauseSentence = sentenceStart(heardOffset.coerceAtLeast(0))
-            s.track?.pause()
+            s.track?.let(::hush)
             s.applyCapacity()
             wake.release()
             lock.notifyAll()
@@ -263,16 +285,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     fun warnTimer(on: Boolean) {
         val id = synchronized(lock) { phrase = null; ++phraseId }
         if (on) Thread({
-            val q = AudioQueue(60_000, sr)
-            val sink = PlayerSink(q, { -1 })
-            try {
-                SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(timerPhrase, null, null,
-                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
-            } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: фраза таймера", e); return@Thread }
-            val chunks = generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
-                Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
-            synchronized(lock) { if (id == phraseId && !sink.failed) { phrase = chunks; phraseAt = SystemClock.elapsedRealtime() } }
+            val chunks = say(timerPhrase) ?: return@Thread
+            synchronized(lock) { if (id == phraseId) { phrase = chunks; phraseAt = SystemClock.elapsedRealtime() } }
         }, "player-phrase").start()
+    }
+
+    /** Своя фраза (не текст книги) голосом книги с паузой после нее; null - не вышло. */
+    private fun say(text: String): List<Chunk>? {
+        val q = AudioQueue(60_000, sr)
+        val sink = PlayerSink(q, { -1 })
+        try {
+            SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
+        } catch (e: Throwable) { Log.e(SileroModels.TAG, "плеер: своя фраза", e); return null }   // и нехватка памяти: из-за фразы процесс не падает
+        if (sink.failed) return null
+        return generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
+            Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
     }
 
     /** Книгу открыли: модель голоса грузится заранее. Так и не заиграла - выгрузится по простою, как после stop. */
@@ -287,6 +315,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
     /** Голос плеера, null - из общих настроек. */
     private fun voice(): String? = prefs.voice.ifEmpty { null }?.takeIf { Voices.known(app, it) }
+
+    /** Пауза трека посреди слова без щелчка: громкость в ноль и [FADE_MS], чтобы вывод успел ее свести. Вернет ее следующий
+     * t.play(). Кусок начинается с тишины или с подъема (Pcm.fadeEdges), старту затухание не нужно. */
+    private fun hush(t: AudioTrack) {
+        if (t.playState == AudioTrack.PLAYSTATE_PLAYING) { t.setVolume(0f); SystemClock.sleep(FADE_MS) }
+        t.pause()
+    }
 
     private fun head(t: AudioTrack) = t.playbackHeadPosition.toLong() and 0xffffffffL
 
@@ -327,7 +362,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private class Played(val c: Chunk, val sent: Int, val phrase: Boolean = false) { var frame = -1L }
     private class Word(val frame: Long, val start: Int, val end: Int)
 
-    private inner class Session(val from: Int, startPaused: Boolean) {
+    private inner class Session(val from: Int, startPaused: Boolean, val afterNote: Boolean) {
         val queue = AudioQueue(capacityMs, sr)
         @Volatile var alive = true
         @Volatile var job: SynthJob? = null
@@ -343,7 +378,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         /** Ошибка синтеза или вывода: сессия закрыта, модели и замок отпущены, хозяину onError. */
         fun fail(e: Throwable) = synchronized(lock) {
-            Log.e(SileroModels.TAG, "плеер: чтение оборвалось", e)
+            Log.e(SileroModels.TAG, failure("чтение", e))
             if (!alive) return@synchronized
             close()
             if (session === this) { session = null; finish() }
@@ -357,7 +392,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
         /** Под lock. Трек сразу на паузу: записанное в его буфер не доигрывает, пока вывод спит (flush и release - в
          * потоке вывода). */
-        fun close() { alive = false; queue.close(); job?.cancel(); runCatching { track?.pause() }; lock.notifyAll() }
+        fun close() { alive = false; queue.close(); job?.cancel(); runCatching { track?.let(::hush) }; lock.notifyAll() }
         fun applyCapacity() {
             queue.capacityMs = if (paused && !screenOn) 0 else if (screenOn) capacityMs else SCREEN_OFF_MS
         }
@@ -367,33 +402,70 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             synthThreadId = Process.myTid()
             val voice = voice()
             var i = paraIndex(from); var off = from - paras[i].start; var first = true
+            var failed = -1   // предложение, которое не вышло: второй раз - пропуск
+            var row = 0       // пропусков подряд, между которыми ничего не прозвучало
             try {
                 while (alive && i < paras.size) {
                     val p = paras[i]
-                    val tts = TtsTexts.build(p, off, doc, prefs.footnotes, edits(), noteStart, noteEnd, image)
+                    val tts = TtsTexts.build(p, off, doc, prefs.footnotes, edits(), noteStart, noteEnd, image, afterNote && p.start + off == from)
                     if (tts.text.isNotBlank()) {
-                        val j = SynthJob(app, null, pool, clock).also { job = it }
-                        if (!alive) break
-                        keepAwake(this)
-                        clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
-                        val st = j.run(SynthRequest(tts.text, null, null, 100, 100, Process.myUid(), null,
-                            player = true, fastStart = first, rateOverride = 1f, sampleRate = sr), sink, who = voice to null)
+                        val e = speak(tts.text, voice, first, sink)
                         first = false
-                        if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
-                        if (sink.failed) {
-                            fail(if (sink.errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) NoVoiceException() else IllegalStateException("синтез абзаца ${p.start}: ошибка ${sink.errorCode}"))
-                            return
+                        if (!alive) return
+                        if (sink.spoke) row = 0
+                        if (e != null) {
+                            if (e is Error || e is NoVoiceException) { giveUp(e, aloud = false); return }
+                            // место упавшего: начало его предложения, а если часть предложения уже прозвучала - с нее дальше
+                            val known = sink.at >= 0
+                            val at = if (known) sink.at else maxOf(sink.sounded, p.start + off)
+                            val s = sentenceStart(at)
+                            if (s != failed) {
+                                failed = s
+                                off = (if (sink.sounded >= 0 && sentenceStart(sink.sounded) == s) at else maxOf(s, p.start + off)) - p.start
+                                continue
+                            }
+                            SileroTtsService.note("плеер: пропущено место $s")
+                            if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true))) return
+                            if (++row == FAILS_MAX) { giveUp(IllegalStateException("не прочитано подряд: $row"), aloud = true); return }
+                            off = if (known) sentenceEnd(s) - p.start else p.text.length
+                            if (off < p.text.length) continue
                         }
-                        if (!alive) break
-                        if (!queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1, paraEnd = true, para = p.start))) break
                     }
+                    val next = paras.getOrNull(i + 1)
+                    val pause = PlayerRules.pauseFactor(p.kind, next != null && next.start in chapterStarts)
+                    if ((tts.text.isNotBlank() || pause > 1) &&
+                        !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start))) return
                     i++; off = 0
                 }
-            } catch (e: Throwable) {
-                fail(if (e is Exception && !models.loaded) NoVoiceException(e) else e); return
-            }
+            } catch (e: Throwable) { giveUp(e, aloud = false); return }
             if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
+        }
+
+        /** Задача синтеза одного текста; не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
+        private fun speak(text: String, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
+            val j = SynthJob(app, null, pool, clock).also { job = it }
+            if (!alive) return null
+            keepAwake(this)
+            clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
+            val e = try {
+                val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr), sink, who = voice to null)
+                if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
+                if (!sink.failed) return null
+                when (sink.errorCode) {
+                    TextToSpeech.ERROR_NOT_INSTALLED_YET -> NoVoiceException()
+                    TextToSpeech.ERROR_SERVICE -> OutOfMemoryError()
+                    else -> IllegalStateException("ошибка ${sink.errorCode}")
+                }
+            } catch (e: Throwable) { ((e as? ExecutionException)?.cause ?: e).also { Log.e(SileroModels.TAG, failure("задача синтеза", it)) } }
+            return if (e is Exception && !models.loaded) NoVoiceException(e) else e
+        }
+
+        /** Дальше не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом onError. */
+        private fun giveUp(e: Throwable, aloud: Boolean) {
+            if (aloud) say(failedPhrase)?.forEach { if (!queue.put(it)) return }
+            queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true, error = e))
         }
 
         // --- вывод ---
@@ -446,14 +518,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         tick(t)
                         // звук кончился, а очереди нет: недобор, ждать запаса
                         if (started && head(t) >= frames && !drained) { drained = true; stats.underruns++; need = UNDERRUN
-                            Log.i(SileroModels.TAG, "плеер: недобор, жду запаса") }
+                            Log.i(SileroModels.TAG, "плеер: недобор, жду запаса")
+                            synchronized(lock) { if (alive) listener.onUnderrun() } }
                         else if (playing) nap(t)
                         continue
                     }
-                    if (q.ranges.isNotEmpty()) lastSent = sentenceStart(q.ranges[0].second)
+                    if (q.sourceStart >= 0) lastSent = sentenceStart(q.sourceStart)
                     c = Played(q, lastSent)
                 }
-                if (c.c.last) { if (drain(t) || !end()) { pending.addFirst(c); continue }; return }
+                if (c.c.last) { if (drain(t) || !end(c.c.error)) { pending.addFirst(c); continue }; return }
                 // таймер: следующее за услышанным предложение еще не записано - доиграть записанное и встать на
                 // паузу перед ним (уже записанное начало ловит tick по голове трека)
                 // (history пуста - после play или resume еще ничего не звучало, останавливаться рано)
@@ -505,6 +578,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             p.frame = frames
             val base = frames
             for ((at, s, e) in ranges) words.addLast(Word(base + at, s, e))
+            // без слов: число (концы равны) или место пропущенного предложения (-1)
+            if (ranges.isEmpty() && c.sourceStart >= 0) words.addLast(Word(base, c.sourceStart, if (c.skip) -1 else c.sourceStart))
             drained = false
             if (!frames(t, pcm)) return false
             if (c.speech && ranges.isNotEmpty()) synchronized(lock) {
@@ -519,7 +594,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             while (off < pcm.size) {
                 synchronized(lock) {
                     if (!alive || interrupted()) return false
-                    if (!started) { t.play(); started = true }
+                    if (!started) { t.setVolume(volume); t.play(); started = true }
                 }
                 val n = t.write(pcm, off, pcm.size - off, AudioTrack.WRITE_NON_BLOCKING)
                 if (n < 0) throw IllegalStateException("AudioTrack.write $n")
@@ -584,7 +659,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
 
         private fun heard(w: Word) {
-            heardOffset = w.start
+            if (w.end < 0) { listener.onSkip(w.start); return }
+            heardOffset = w.start; heardEnd = w.end
             listener.onWord(w.start, w.end)
             if (!alive || paused) return   // из onWord позвали stop/seek/pause
             val s = sentenceStart(w.start)
@@ -603,12 +679,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return interrupted()
         }
 
-        /** Конец книги. false: пауза успела раньше (и сама ответила onEnd на просьбу таймера), сессия живет дальше. */
-        private fun end(): Boolean {
+        /** Конец книги или, с [error], обрыв. false: пауза успела раньше (и сама ответила onEnd на просьбу таймера), сессия
+         * живет дальше. */
+        private fun end(error: Throwable?): Boolean {
             testBeforeEnd?.invoke()
             return synchronized(lock) {
                 if (!alive) return@synchronized true
                 if (interrupted()) return@synchronized false
+                if (error != null) { fail(error); return@synchronized true }
                 close()
                 if (session === this) { session = null; finish() }
                 listener.onEnd()
@@ -621,11 +699,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             t.pause(); t.flush()
             frames = 0; started = false; words.clear()
             // границы Sentences и синтеза разошлись (правка убрала точку): куска с началом предложения нет -
-            // повтор с последнего куска со словами не позже него, нет и такого (первый кусок начат числом, слова только
-            // из следующего предложения) - все сыгранное; остаток не теряется
+            // повтор с последнего куска не позже него, нет и такого - все сыгранное; остаток не теряется
             val k = synchronized(lock) {
                 history.indexOfFirst { it.sent == pauseSentence }.takeIf { it >= 0 }
-                    ?: history.indexOfLast { it.c.ranges.isNotEmpty() && it.sent <= pauseSentence }.coerceAtLeast(0)
+                    ?: history.indexOfLast { it.c.sourceStart >= 0 && it.sent <= pauseSentence }.coerceAtLeast(0)
             }
             history.forEach { it.frame = -1 }
             pending.addAll(0, history.subList(k, history.size))
@@ -663,6 +740,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private const val SLICE_MS = 10L
         private const val NAP_MAX_MS = 200L
         private const val HISTORY_MAX = 64
+        private const val FAILS_MAX = 3
+        private const val FADE_MS = 10L
+
+        /** Строка журнала: в сообщении исключения бывает текст книги, его не пишем. */
+        private fun failure(stage: String, e: Throwable) = SynthJob.playerFailure(stage, e, "", emptyList(), null)
 
         private fun newTrack(sr: Int): AudioTrack {
             val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)

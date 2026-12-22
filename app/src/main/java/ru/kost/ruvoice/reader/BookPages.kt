@@ -50,6 +50,9 @@ class BookPages(
     /** tid потока верстки (android.os.Process.myTid() внутри него). */
     @VisibleForTesting val layoutThreadId: Int = thread.threadId
 
+    /** Длина книги: конец последней страницы. */
+    val length: Int get() = doc.length
+
     private val nonEmpty = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
     private fun chapterOf(offset: Int) = doc.paraAt(offset).first
 
@@ -239,19 +242,29 @@ class BookPages(
 
     fun estimated(): Boolean = !nonEmpty.all { pagesBy.containsKey(it) }
 
+    /** Символов на страницу по сверстанным главам, null - не сверстано ничего. */
+    private fun average(): Double? = pagesBy.values.flatten().takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.endOffset - it.startOffset }.toDouble() / l.size }
+
     /** (номер, всего). Пока не сверстано все, оценка по среднему числу символов на страницу; null, если не сверстано ничего. */
-    fun number(p: Page): Pair<Int, Int>? {
+    fun number(p: Page): Pair<Int, Int>? = number(p.startOffset)
+
+    /** Номер страницы с местом [offset]; фокус верстки не меняет, в отличие от [pageAt]. */
+    fun number(offset: Int): Pair<Int, Int>? {
         if (!estimated()) {
-            var before = 0; var total = 0
-            for (c in nonEmpty) { val n = pagesBy[c]!!.size; if (c < p.chapter) before += n; total += n }
-            val i = index(p)
+            val at = chapterOf(offset); var before = 0; var total = 0
+            for (c in nonEmpty) { val n = pagesBy[c]!!.size; if (c < at) before += n; total += n }
+            val i = pagesBy[at]?.indexOfLast { it.startOffset <= offset } ?: -1
             return if (i < 0) null else (before + i + 1) to total
         }
-        val laid = pagesBy.values.flatten()
-        if (laid.isEmpty()) return null
-        val avg = laid.sumOf { it.endOffset - it.startOffset }.toDouble() / laid.size
+        val avg = average() ?: return null
         val total = Math.ceil(doc.length / avg).toInt().coerceAtLeast(1)
-        return ((p.startOffset / avg).toInt() + 1).coerceAtMost(total) to total
+        return ((offset / avg).toInt() + 1).coerceAtMost(total) to total
+    }
+
+    /** Начало страницы с номером [n] от 1, обратное к [number]: до полной верстки по той же оценке. */
+    fun offsetOf(n: Int): Int {
+        if (estimated()) return ((n - 1) * (average() ?: 0.0)).toInt().coerceIn(0, (doc.length - 1).coerceAtLeast(0))
+        return nonEmpty.flatMap { pagesBy[it]!! }.let { all -> all[(n - 1).coerceIn(all.indices)].startOffset }
     }
 
     fun relayout(width: Int, height: Int) {

@@ -78,6 +78,21 @@ class AudioQueueTest {
     }
 }
 
+class PlayerSinkTest {
+    /** Место куска - начало сегмента в книге, есть слова или нет; не нашлось - первое слово. */
+    @Test fun chunkKnowsItsPlace() {
+        val q = AudioQueue(60_000, 24000)
+        val s = PlayerSink(q, { it + 100 }, para = 100)
+        s.segment(0); s.range(5, 2, 4); s.audio(ShortArray(10))
+        s.segment(7); s.audio(ShortArray(10))
+        s.silence(5)
+        s.segment(-1); s.range(25, 20, 22); s.audio(ShortArray(10))
+        assertEquals(listOf(100, 107, -1, 120), List(4) { q.take(0)!!.sourceStart })
+        assertTrue(s.spoke); assertEquals(120, s.sounded)
+        s.segment(30); assertEquals("упавший сегмент", 130, s.at)
+    }
+}
+
 class SpeechLoopIdleTest {
     private val min = 60_000L
 

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Как читать слово из книги (reader/PronounceDialog). Кнопка "Прослушать" сразу под выбором: остальное можно не смотреть. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="8dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/inDict"
+            android:visibility="gone"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/chipsLabel"
+            style="@style/SectionHint"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="0dp"
+            android:text="@string/stress_vowel" />
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chips"
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            app:singleSelection="true"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:hint="@string/pron_read_as"
+            app:helperText="@string/audit_replace_helper"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/readAs"
+                android:inputType="text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/skip"
+            android:minHeight="48dp"
+            android:text="@string/pron_skip"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/listen"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:minHeight="56dp"
+            android:text="@string/preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            style="@style/SectionHint"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="0dp"
+            android:text="@string/pron_where" />
+        <RadioGroup
+            android:id="@+id/scopes"
+            android:checkedButton="@+id/scopePara"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@id/scopePara"
+                android:minHeight="48dp"
+                android:text="@string/pron_para"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/scopePair"
+                android:minHeight="48dp"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/scopeAll"
+                android:minHeight="48dp"
+                android:text="@string/pron_all"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </RadioGroup>
+        <TextView
+            android:id="@+id/warn"
+            android:visibility="gone"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textColor="?attr/colorError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>

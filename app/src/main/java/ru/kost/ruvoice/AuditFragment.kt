@@ -445,12 +445,11 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     prefs.setAuditDict(kind, name)
                     DictLines.formatStress(e.word, pos)
                 }
-                val f = Dicts.file(ctx.filesDir, if (replace) Dicts.Kind.REPLACE else Dicts.Kind.STRESS, name)
-                f.parentFile!!.mkdirs()
+                val dict = if (replace) Dicts.Kind.REPLACE else Dicts.Kind.STRESS
+                val f = Dicts.file(ctx.filesDir, dict, name)
                 // для «Отменить»: список и файл словаря как были (файла могло не быть)
-                val dictBefore = f.takeIf { it.exists() }?.readText()
                 val auditBefore = prefs.audit.text(kind)
-                f.appendText((if (dictBefore != null && dictBefore.isNotEmpty() && !dictBefore.endsWith("\n")) "\n" else "") + line + "\n")
+                val dictBefore = Dicts.appendLine(ctx.filesDir, dict, name, line)
                 prefs.audit.remove(kind, e.word); refresh()
                 val shown = if (replace) line.substringAfter(" = ") else DictLines.accentDisplay(line.substringAfter(' '))
                 Snackbar.make(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000)

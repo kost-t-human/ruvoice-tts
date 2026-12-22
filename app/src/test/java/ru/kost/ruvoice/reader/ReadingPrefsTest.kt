@@ -133,4 +133,21 @@ class ReadingPrefsTest {
         val p = prefs(mapOf("theme" to "LARGE", "fontSizeSp" to 40f, "lineSpacing" to 1.8f))
         assertEquals(40f, p.effFontSizeSp); assertEquals(1.8f, p.effLineSpacing)
     }
+
+    /** Кнопка "Ночь"/"День" возвращает ту тему, что была, а не первую попавшуюся; при "как в системе" смотрит, что сейчас. */
+    @Test fun nightToggleRemembersThemes() {
+        val p = prefs()
+        p.theme = ReaderTheme.SEPIA
+        p.toggleNight(false); assertEquals(ReaderTheme.BLACK, p.theme)
+        p.theme = ReaderTheme.GRAY
+        p.toggleNight(false); assertEquals(ReaderTheme.SEPIA, p.theme)
+        p.toggleNight(false); assertEquals(ReaderTheme.GRAY, p.theme)
+        p.theme = ReaderTheme.SYSTEM
+        p.toggleNight(true); assertFalse(p.theme.resolve(true).dark)
+        p.toggleNight(true); assertTrue(p.theme.resolve(true).dark)
+        // дневной была "как в системе", а система с тех пор стемнела: все равно день
+        p.theme = ReaderTheme.SYSTEM
+        p.toggleNight(false); assertTrue(p.theme.dark)
+        p.toggleNight(true); assertFalse(p.theme.resolve(true).dark)
+    }
 }
