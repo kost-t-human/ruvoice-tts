@@ -34,13 +34,18 @@ if [ ! -d executorch ]; then   # CMake требует, чтобы каталог
         third-party/ao third-party/pocketfft third-party/json third-party/prelude shim && git apply "$APP/tools/executorch-1.5.0.patch")
 fi
 cd executorch
-# В дереве должен лежать ровно этот патч. Каталог мог остаться от оборванного клонирования или от прежней версии патча, и
-# сборка молча дала бы не ту библиотеку. Правки в самом дереве переносятся в файл выводом той же tree_diff.
+# В дереве должен лежать ровно этот патч поверх v1.5.0, считая и правки в индексе. Каталог мог остаться от оборванного
+# клонирования или от прежней версии патча, и сборка молча дала бы не ту библиотеку. Правки в самом дереве переносятся в файл
+# выводом той же tree_diff.
 X=backends/xnnpack/third-party/XNNPACK
 tree_diff() {
-    git diff --no-ext-diff --ignore-submodules --src-prefix=a/ --dst-prefix=b/
-    git -C $X diff --no-ext-diff --src-prefix=a/$X/ --dst-prefix=b/$X/
+    git diff HEAD --no-ext-diff --ignore-submodules --src-prefix=a/ --dst-prefix=b/
+    git -C $X diff HEAD --no-ext-diff --src-prefix=a/$X/ --dst-prefix=b/$X/
 }
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse 'v1.5.0^{commit}')" ] || [ "$(git -C $X rev-parse HEAD)" != "$(git rev-parse HEAD:$X)" ]; then
+    echo "В $PWD не v1.5.0 или XNNPACK не той ревизии. Удалите этот каталог и запустите заново." >&2
+    exit 1
+fi
 if ! diff <(tree_diff | grep -v '^index ') <(grep -v '^index ' "$APP/tools/executorch-1.5.0.patch") >&2; then
     echo "Исходники в $PWD не совпадают с tools/executorch-1.5.0.patch (выше: < дерево, > патч). Удалите этот каталог и запустите заново." >&2
     exit 1

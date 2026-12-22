@@ -399,21 +399,26 @@ class SynthJobDeviceTest {
                 return first.find(line ?: "")?.groupValues?.get(1)?.toLong() ?: error("нет первого звука в журнале: $line")
             }
             srFirst(0)   // прогрев: данные, модель, акцентор
-            val alone = (1..5).map { srFirst(it) }
-            val book = MemSink()
-            val job = SynthJob(ctx, null, pool, AudioClock())
-            // книга с запасом (без гейта 4 x TEN кончались к третьей фразе), после замера отменяем
-            val t = Thread { job.run(bookRequest(bookText), book) }.apply { start() }
-            val withBook = ArrayList<Long>()
-            try {
-                assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
-                for (n in 6..12) {
+            // По 21 фразе с книгой и без, тремя чередующимися сериями по 7. На длинных предложениях тест все равно мигает: A32, медиана
+            // с книгой 391-519 от запуска к запуску при пределе 464-479, с AAR без патча 434-513. Патч сторожит srBackboneNotBlockedByBook.
+            val alone = ArrayList<Long>(); val withBook = ArrayList<Long>()
+            repeat(3) { round ->
+                for (n in 1..7) alone += srFirst(round * 20 + n)
+                val book = MemSink()
+                val job = SynthJob(ctx, null, pool, AudioClock())
+                // книга с запасом (без гейта 4 x TEN кончались к третьей фразе), после серии отменяем
+                val t = Thread { job.run(bookRequest(bookText), book) }.apply { start() }
+                try {
+                    assertTrue("книга не дала звука", book.firstAudio.await(120, TimeUnit.SECONDS))
+                    for (n in 8..14) {
+                        assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
+                        withBook += srFirst(round * 20 + n)
+                        Thread.sleep(200)
+                    }
                     assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
-                    withBook += srFirst(n)
-                    Thread.sleep(200)
-                }
-                assertEquals("книга кончилась раньше фраз чтеца", 0, book.done)
-            } finally { job.cancel(); t.join(120_000) }
+                } finally { job.cancel(); t.join(120_000) }
+                assertFalse("задача книги не кончилась", t.isAlive)
+            }
             val a = alone.sorted()[alone.size / 2]; val b = withBook.sorted()[withBook.size / 2]
             val msg = "$label: первый звук чтеца без книги $alone (медиана $a), с книгой $withBook (медиана $b, максимум ${withBook.max()})"
             android.util.Log.i("RuVoiceTest", msg)
