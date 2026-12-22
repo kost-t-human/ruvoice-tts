@@ -375,44 +375,75 @@ class PronounceDialogTest : BookScreen() {
         addWord("Старый"); advice(false)
     }
 
-    /** Верх окна и переключатель стоят на месте: разделы, совет, соседнее слово и клавиатура меняют только низ. Прокрутили -
-     * переключатель при смене раздела остается под пальцем. Крупный шрифт - только в ресурсах экрана, не в настройках телефона. */
-    @Test fun windowKeepsPlace() {
-        for (land in listOf(false, true)) for (font in listOf(1f, 2f)) {
-            ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
-            reader {
-                @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
-                val p = paras[0]
-                main { pv.onLongPress!!(p.start + p.text.indexOf("замок") + 1, pv.width / 2f, pv.height / 2f) }
-                tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
-                waitFor("окно") { main { a.pronouncing?.dialog?.isShowing == true } }; Thread.sleep(1500)   // выехало, словари ответили
-                val d = a.pronouncing!!.dialog; val scroll = d.findViewById<View>(R.id.phrase)!!.let { it.parent.parent as android.widget.ScrollView }
-                fun y(v: View) = IntArray(2).also(v::getLocationOnScreen)[1]
-                /** Верх окна и место переключателя без учета прокрутки. */
-                fun at() = main { y(d.window!!.decorView) to y(d.findViewById(R.id.mode)!!) + scroll.scrollY }
-                fun click(id: Int) { main { d.findViewById<View>(id)!!.performClick() }; Thread.sleep(400) }
-                val was = at(); val what = "$land $font"
-                fun same(step: String) { assertEquals("$what $step", was, at()); main { for (b in listOf(-1, -2)) assertTrue("$what $step: кнопки", d.getButton(b).run { getGlobalVisibleRect(android.graphics.Rect()).let { ok -> ok && android.graphics.Rect().also(::getGlobalVisibleRect).height() == height } }) } }
-                for (id in listOf(R.id.modeReplace, R.id.modeSkip, R.id.modeStress)) { click(id); same("раздел"); assertEquals("$what прокрутка", 0, main { scroll.scrollY }) }
-                click(R.id.scopeAll); same("совет"); click(R.id.scopePara)
-                click(R.id.modeReplace)
-                fun keys() = main { androidx.core.view.ViewCompat.getRootWindowInsets(d.window!!.decorView)!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) }
-                main { d.findViewById<View>(R.id.readAs)!!.let { it.requestFocus(); ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(it, 0) } }
-                waitFor("$what клавиатура", 10_000) { keys() }; Thread.sleep(700); same("клавиатура")
-                if (!land && font == 1f) assertEquals("$what клавиатура, прокрутка", 0, main { scroll.scrollY })
-                click(R.id.modeSkip); same("клавиатура и раздел"); Thread.sleep(700)
-                // прокрутили до переключателя
-                click(R.id.modeStress); click(R.id.scopeAll)
-                main { scroll.scrollTo(0, d.findViewById<View>(R.id.mode)!!.top) }; Thread.sleep(300)
-                val there = main { y(d.findViewById(R.id.mode)!!) }
-                for (id in listOf(R.id.modeSkip, R.id.modeReplace, R.id.modeStress)) { click(id); assertEquals("$what прокручено", there, main { y(d.findViewById(R.id.mode)!!) }); same("прокручено") }
-                // переключатель за краем: короткий раздел не остается пустым
-                click(R.id.modeReplace); main { scroll.scrollTo(0, scroll.getChildAt(0).height) }; Thread.sleep(300)
-                if (main { scroll.scrollY > d.findViewById<View>(R.id.mode)!!.bottom }) { click(R.id.modeSkip); assertTrue("$what: пустое окно", main { d.findViewById<View>(R.id.scopes)!!.getGlobalVisibleRect(android.graphics.Rect()) }) }
-                main { d.dismiss() }
-            }
+    /** Окно "замок" на экране с таким поворотом и шрифтом. Крупный шрифт - только в ресурсах экрана, не в настройках телефона. */
+    private inner class Win(val d: androidx.appcompat.app.AlertDialog, val what: String) {
+        val scroll = v(R.id.phrase).parent.parent as android.widget.ScrollView
+        fun v(id: Int): View = d.findViewById(id)!!
+        fun y(v: View) = main { IntArray(2).also(v::getLocationOnScreen)[1] }
+        val mode get() = y(v(R.id.mode))
+        /** Верх окна и место переключателя без учета прокрутки. */
+        fun at() = y(d.window!!.decorView) to mode + main { scroll.scrollY }
+        fun click(id: Int) { main { v(id).performClick() }; Thread.sleep(400) }
+        fun scrollTo(y: Int) { main { scroll.scrollTo(0, y) }; Thread.sleep(300) }
+        fun whole(v: View) = main { android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.height() == v.height } }
+        fun buttons(step: String) { for (b in listOf(-1, -2)) assertTrue("$what $step: кнопки", whole(d.getButton(b))) }
+        private fun keys() = main { androidx.core.view.ViewCompat.getRootWindowInsets(d.window!!.decorView)!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) }
+        fun keys(on: Boolean) {
+            val m = ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            main { v(R.id.readAs).let { if (on) { it.requestFocus(); m.showSoftInput(it, 0) } else m.hideSoftInputFromWindow(it.windowToken, 0) } }
+            waitFor("$what клавиатура $on", 10_000) { keys() == on }; Thread.sleep(700)
         }
     }
+    private fun window(land: Boolean, font: Float, test: Win.() -> Unit) {
+        ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
+        reader {
+            @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
+            val p = paras[0]
+            main { pv.onLongPress!!(p.start + p.text.indexOf("замок") + 1, pv.width / 2f, pv.height / 2f) }
+            tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
+            waitFor("окно") { main { a.pronouncing?.dialog?.isShowing == true } }; Thread.sleep(1500)   // выехало, словари ответили
+            Win(a.pronouncing!!.dialog, "$land $font").run { test(); main { d.dismiss() } }
+        }
+    }
+
+    /** Верх окна и переключатель стоят на месте: разделы, совет, соседнее слово и клавиатура меняют только низ. Прокрутили -
+     * переключатель при смене раздела остается под пальцем. */
+    @Test fun windowKeepsPlace() {
+        for (land in listOf(false, true)) for (font in listOf(1f, 2f)) window(land, font) {
+            val was = at()
+            fun same(step: String) { assertEquals("$what $step", was, at()); buttons(step) }
+            for (id in listOf(R.id.modeReplace, R.id.modeSkip, R.id.modeStress)) { click(id); same("раздел"); assertEquals("$what прокрутка", 0, main { scroll.scrollY }) }
+            click(R.id.scopeAll); same("совет"); click(R.id.scopePara)
+            click(R.id.modeReplace); keys(true); same("клавиатура")
+            if (!land && font == 1f) assertEquals("$what клавиатура, прокрутка", 0, main { scroll.scrollY })
+            click(R.id.modeSkip); same("клавиатура и раздел"); Thread.sleep(700)
+            // прокрутили до переключателя
+            click(R.id.modeStress); click(R.id.scopeAll); scrollTo(v(R.id.mode).top)
+            val there = mode
+            for (id in listOf(R.id.modeSkip, R.id.modeReplace, R.id.modeStress)) { click(id); assertEquals("$what прокручено", there, mode); same("прокручено") }
+            // переключатель за краем: короткий раздел не остается пустым
+            click(R.id.modeReplace); scrollTo(scroll.getChildAt(0).height)
+            if (main { scroll.scrollY > v(R.id.mode).bottom }) { click(R.id.modeSkip); assertTrue("$what: пустое окно", main { v(R.id.scopes).getGlobalVisibleRect(android.graphics.Rect()) }) }
+        }
+    }
+
+    /** Прокрутили, сменили раздел, открыли клавиатуру: поле видно и до низа можно докрутить. Закрыли - высота прежняя. */
+    @Test fun scrolledWindowMakesRoomForKeyboard() = window(false, 2f) {
+        for (id in listOf(R.id.addBefore, R.id.addAfter)) click(id)   // иначе "Ударение" влезает целиком
+        scrollTo(dp(24)); assertEquals("прокрутилось", dp(24), main { scroll.scrollY }); val there = mode
+        click(R.id.modeReplace); assertEquals("переключатель", there, mode)
+        val full = main { scroll.height }
+        keys(true)
+        assertTrue("поле видно", whole(v(R.id.readAsBox))); buttons("клавиатура")
+        scrollTo(9999); assertTrue("низ виден", whole(v(R.id.scopeAll))); buttons("докрутили")
+        scrollTo(dp(24)); type("замок."); Thread.sleep(400)
+        keys(false); assertEquals("высота вернулась", full, main { scroll.height })
+        // сменили раздел при клавиатуре и закрыли ее: переключатель под пальцем
+        keys(true); scrollTo(dp(40)); val here = mode
+        click(R.id.modeSkip); assertEquals("переключатель с клавиатурой", here, mode)
+        keys(false); assertEquals("переключатель без клавиатуры", here, mode)
+    }
+    private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
     /** Подписи для чтеца и видимость кнопок окна. */
     @Test fun spokenLabels() = reader {

@@ -78,7 +78,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         })
         fill()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
-            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }.show()
+            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }.showOnTop()
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
 
