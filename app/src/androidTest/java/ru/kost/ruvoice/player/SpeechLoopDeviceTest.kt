@@ -853,6 +853,25 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** "До конца главы", а следующая глава обрывается на первом же предложении: глава дочитана, это остановка таймером. */
+    @Test fun chapterEndBeforeBreakIsTimerStop() {
+        val d = doc(listOf("Раз и два."), listOf("Дальше было утро."))
+        val next = d.chapters[1].start
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() > 1) throw OutOfMemoryError("test") }
+        try {
+            val r = Rec(); val l = loop(d, r)
+            l.stopAt = next
+            l.play(0)
+            assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
+            Thread.sleep(300)
+            assertEquals(1, r.ends); assertEquals(0, r.errors); assertTrue(l.waiting)
+            assertEquals("место - следующая глава", next, l.pause())
+            l.resume()
+            assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
+        } finally { SynthJob.beforePrepare = null }
+    }
+
     /** Нехватка памяти на фразе таймера: фразы нет, процесс жив. */
     @Test fun timerPhraseFailureIsQuiet() {
         val called = CountDownLatch(1)
