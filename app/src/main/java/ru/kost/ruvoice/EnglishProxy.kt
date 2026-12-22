@@ -39,6 +39,8 @@ class EnglishProxy private constructor(private val context: Context) {
     class Timeouts(val init: Long, val base: Long, val perChar: Long, val total: Boolean = false)
 
     private var tts: TextToSpeech? = null
+    /** Клиент чужого движка держится. */
+    @get:androidx.annotation.VisibleForTesting val connected: Boolean @Synchronized get() = tts != null
     private var ttsPkg: String? = null
     private var ttsLang: Locale? = null
     /** Голос, выставленный клиенту; "" — по умолчанию (офлайн, если есть). */

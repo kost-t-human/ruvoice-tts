@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.player
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -60,16 +61,34 @@ import ru.kost.ruvoice.errorText
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 /** Что сейчас с книгой, для экрана книги. [uri] null - книга не открыта. [offset], [wordEnd] - звучащее слово
  * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться.
  * [timerLeftMs]: 0 - таймер выключен, -1 - до конца главы. [slept]: проспанное до остановки таймером, пока его не
- * прочли снова. [image]: последняя иллюстрация до этого места. */
+ * прочли снова. [image]: последняя иллюстрация до этого места. [back]: откуда прыгнули, команда BACK вернет.
+ * [skipped]: что пропущено после ошибок синтеза с открытия книги. [trouble]: почему тихо, до первого звука.
+ * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
+ * время до места - [PlayerService.timeLeft]. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
+    val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
 )
+/** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
+data class BackPoint(val offset: Int, val playing: Boolean)
+/** Пропущенные предложения (или абзацы): сколько и место первого. */
+data class Skipped(val count: Int, val first: Int)
+enum class Trouble {
+    /** Другой звук (звонок, плеер) не дает начать. */ FOCUS,
+    /** Голоса книги нет или его модель не грузится. */ VOICE,
+    /** Не удалось прочитать: синтез или вывод. */ FAILED,
+    /** Телефон не успевает считать звук: убавить темп. */ SLOW,
+}
+/** [at]: когда в последний раз точно читали (обычные часы). [reason]: ApplicationExitInfo.getReason, на Android до 11 и
+ * если система не помнит - 0. */
+data class Killed(val at: Long, val reason: Int)
 /** Зовется на главном потоке: сразу при подписке и на каждую смену. */
 fun interface Watcher { fun onState(s: LiveState) }
 
@@ -108,8 +127,15 @@ class PlayerService : MediaSessionService() {
     /** Место выбрал человек (переход на паузе): продолжать с него, без отмотки. */
     private var chosen = false
     private var pausedAt = 0L
+    private var back: BackPoint? = null
+    /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
+    private var jumpedAt: Long? = null
+    private var killed: Killed? = null
+    private val speed by lazy { ReadSpeed(prefs.tempo) }
 
     // --- чтение ---
+    private var skipped: Skipped? = null
+    private var trouble: Trouble? = null
     private var playing = false
     /** Речь после play или перехода пошла. */
     private var sounding = false
@@ -183,6 +209,7 @@ class PlayerService : MediaSessionService() {
         val b = MediaSession.Builder(this, BookControls(player, prefs)).setCallback(Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
         packageManager.getLaunchIntentForPackage(packageName)?.let { b.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)) }
         session = b.build()
+        showButtons()
         addSession(session)
         screenOn = getSystemService(PowerManager::class.java).isInteractive
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
@@ -244,15 +271,19 @@ class PlayerService : MediaSessionService() {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title)
                 val uri = b.uri.toString()
                 val e = PlayerRules.entry(store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
-                store.put(e)
-                b to e
+                store.put(e.copy(playing = false))
+                Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
             }
             main.post {
                 if (id != loadId || self !== this) loaded.getOrNull()?.first?.close()
-                else loaded.fold({ (b, e) -> opened(b, e, r.from) }, { fail(it) })
+                else loaded.fold({ (b, e, k) -> killed = k; opened(b, e, r.from) }, { fail(it) })
             }
         }
     }
+
+    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). */
+    private fun exitReason(ctx: Context): Int = if (Build.VERSION.SDK_INT < 30) 0 else
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull()?.reason ?: 0 } catch (e: RuntimeException) { 0 }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
@@ -279,8 +310,13 @@ class PlayerService : MediaSessionService() {
         val l = newLoop(b.doc)
         loop = l
         l.preload()
-        moveTo((from ?: e.position).coerceIn(0, b.doc.length - 1))
-        if (from != null) { chosen = true; stoppedByTimer = false }
+        moveTo(e.position.coerceIn(0, b.doc.length - 1))
+        if (from != null) {
+            val to = from.coerceIn(0, b.doc.length - 1)
+            if (pausedAt > 0) jumping(to)   // книгу уже читали: место, где остановились, не теряется
+            moveTo(to)
+            chosen = true; stoppedByTimer = false
+        }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         if (playWhenLoaded) userPlay() else changed()
     }
@@ -302,6 +338,7 @@ class PlayerService : MediaSessionService() {
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
+        back = null; jumpedAt = null; killed = null; skipped = null; trouble = null; speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null
         hold(false); keepLoading()
     }
@@ -311,6 +348,7 @@ class PlayerService : MediaSessionService() {
         SileroTtsService.note("плеер: ${e.message ?: e}")
         if (playing) halt()
         playWhenLoaded = false; hold(false)
+        trouble = if (e is NoVoiceException) Trouble.VOICE else Trouble.FAILED
         error = PlaybackException(errorText(e), e, PlaybackException.ERROR_CODE_UNSPECIFIED)
         changed()
     }
@@ -325,15 +363,17 @@ class PlayerService : MediaSessionService() {
         if (playing) return
         // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
         if (!isPlaybackOngoing) showTemporary()
-        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); changed(); onUpdateNotification(session, false); return }
+        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); trouble = Trouble.FOCUS; changed(); onUpdateNotification(session, false); return }
         if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
         val l = loop!!
+        val now = System.currentTimeMillis()
+        if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
         val asleep = slept?.first
         val from = when {
             ended -> 0
             chosen -> position
             stoppedByTimer && prefs.resumeFromAsleep && asleep != null -> backFrom(l, asleep, prefs.asleepBack)
-            else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, System.currentTimeMillis())))
+            else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now)))
         }
         val jump = from != position
         moveTo(from)
@@ -366,6 +406,7 @@ class PlayerService : MediaSessionService() {
         timerLeft = timer.remainingMs
         updateMotion()
         pausedAt = System.currentTimeMillis()
+        speed.jump()
         moveTo(at)
         hold(true)
         save()
@@ -396,8 +437,29 @@ class PlayerService : MediaSessionService() {
         if (playing) { sounding = false; l.play(to) } else if (l.active) l.seekTo(to)
         ended = false; stoppedByTimer = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
+        speed.jump()
         moveTo(to)
         save()
+    }
+
+    /** Начало звучащего предложения, на паузе - место паузы. */
+    private fun here(): Int = if (playing) loop!!.sentenceStart(loop!!.heardOffset.coerceAtLeast(0)) else position
+
+    private fun placeAt(offset: Int, now: Long = System.currentTimeMillis()): Place {
+        val doc = book!!.doc
+        val (c, p) = doc.paraAt(offset); val para = doc.chapters[c].paras[p]
+        return Place(offset, now, PlayerRules.words(para.text, offset - para.start))
+    }
+
+    /** Человек прыгает на [to]: место, откуда началась серия прыжков, - точка возврата, и в недавние места. */
+    private fun jumping(to: Int) {
+        val from = here(); val now = clock()
+        if (from == loop!!.sentenceStart(to)) return
+        if (jumpedAt.let { it == null || now - it > JUMPS_MS }) {
+            back = BackPoint(from, playing)
+            placeAt(from).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }
+        }
+        jumpedAt = now
     }
 
     private fun backFrom(l: SpeechLoop, offset: Int, sentences: Int) = AwakeMarks.resumeOffset(offset, l.startsBack(offset, sentences), sentences)
@@ -420,7 +482,7 @@ class PlayerService : MediaSessionService() {
             main.post { if (loop === l && l.generation == g) f(l) }
         }
         override fun onWord(bookStart: Int, bookEnd: Int) = post { if (playing) heard(bookStart, bookEnd) }
-        override fun onSound() = post { if (playing && !sounding) { sounding = true; player.refresh() } }
+        override fun onSound() = post { if (playing && !sounding) { sounding = true; trouble = null; changed() } }
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) {}
         /** На главном потоке это эхо нашей же pause(). */
@@ -432,6 +494,7 @@ class PlayerService : MediaSessionService() {
 
     private fun heard(start: Int, end: Int) {
         val p = para; val c = chapter
+        speed.word(start, SystemClock.elapsedRealtime())
         moveTo(start, end)
         slept?.let { if (start > it.last) slept = null }
         // обычно вывод встает сам перед первым звуком главы (stopAt), сюда - если таймер завели, когда она уже в треке
@@ -451,7 +514,7 @@ class PlayerService : MediaSessionService() {
         val start = doc.chapters[c].paras[p].start
         if (start == para) return
         para = start
-        chapter = c
+        chapter = Chapters.at(doc, start)
         image = PlayerRules.lastImage(imageStarts, start)?.let { doc.images[it] }
         loadArt()
         describe()
@@ -465,11 +528,19 @@ class PlayerService : MediaSessionService() {
         timerSet = minutes
         keepReading(); clearWarning(); stopAfterChapter(); timerLeft = minutes * 60_000L
         if (minutes > 0) timer.start(minutes) else timer.cancel()
-        val more = if (minutes <= 0) emptyList() else listOf(CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(R.drawable.ic_timer_more)
-            .setDisplayName(getString(R.string.player_timer_more, MORE_MIN))
-            .setSessionCommand(SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, MORE_MIN) })).build())
-        if (more.size != session.mediaButtonPreferences.size) session.setMediaButtonPreferences(more)
+        showButtons()
         updateMotion()
+    }
+
+    /** Кнопки контроллеров сверх обычных: закладка всегда первой, "+10 минут" второй и только при таймере в минутах, чтобы
+     * ночью на месте одной не оказалась другая. */
+    private fun showButtons() {
+        fun button(icon: Int, name: String, command: SessionCommand) = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(command)
+        val list = listOfNotNull(
+            button(CommandButton.ICON_BOOKMARK_UNFILLED, getString(R.string.player_mark), SessionCommand(MARK, Bundle.EMPTY)).build(),
+            if (timerSet <= 0) null else button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_more, MORE_MIN),
+                SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, MORE_MIN) })).setCustomIconResId(R.drawable.ic_timer_more).build())
+        if (list.size != session.mediaButtonPreferences.size) session.setMediaButtonPreferences(list)
     }
 
     /** Время вышло: дочитать предложение. На паузе от звонка читать уже нечего, и возврат фокуса ее не продолжит. */
@@ -486,6 +557,7 @@ class PlayerService : MediaSessionService() {
         setTimer(0)
         stoppedByTimer = true; slept = AwakeMarks.slept(marks, position)
         save()
+        placeAt(position).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p, always = true)) } }
         if (shake && prefs.motion) {
             shakeFrom = clock(); shakeTimer = set
             shakeLock.acquire(PlayerRules.SHAKE_MS + 1000)
@@ -534,7 +606,7 @@ class PlayerService : MediaSessionService() {
 
     private fun stopAfterChapter() {
         timerChapter = chapter
-        loop?.stopAt = if (timerSet != CHAPTER_END) -1 else book?.doc?.chapters?.drop(chapter + 1)?.firstOrNull { it.paras.isNotEmpty() }?.start ?: -1
+        loop?.stopAt = if (timerSet != CHAPTER_END) -1 else book?.let { Chapters.near(it.doc, position, 1) } ?: -1
     }
 
     private fun clearWarning() {
@@ -587,9 +659,22 @@ class PlayerService : MediaSessionService() {
     internal fun userPlay() { play(); awakeMark(); changed() }
     internal fun userPause() { awakeMark(); pause() }
     internal fun userStop() { awakeMark(); stop() }
-    internal fun userTempo(tempo: Float) { awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; changed() }
-    internal fun userSkip(n: Int) { val l = loop ?: return; userSeek(l.skipFrom(if (playing) l.heardOffset else position, n)) }
-    private fun userSeek(offset: Int) { if (book != null) { endShake(); keepReading(); moveByUser(offset); awakeMark(); changed() } }
+    internal fun userTempo(tempo: Float) { awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; speed.tempo = prefs.tempo; changed() }
+    internal fun userSkip(n: Int) { val l = loop ?: return; userMove(l.skipFrom(if (playing) l.heardOffset else position, n)) }
+    private fun userMove(offset: Int) { if (book != null) { endShake(); keepReading(); moveByUser(offset); awakeMark(); changed() } }
+    private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
+    /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. */
+    private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
+    /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
+    private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
+    /** Закладка на предложение; еще одна на том же месте не заводится. */
+    private fun userBookmark() {
+        if (book == null) return
+        val p = placeAt(here())
+        write { e -> e.copy(bookmarks = e.bookmarks.filter { it.offset != p.offset } + p) }
+        awakeMark(); changed()
+        Haptics.tick(this)
+    }
     private fun userTimer(minutes: Int) {
         if (minutes != 0) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
         awakeMark(); setTimer(minutes); changed()
@@ -603,10 +688,7 @@ class PlayerService : MediaSessionService() {
     }
     private fun touched() { endShake(); if (playing) { awakeMark(); push() } }
     private fun userChapter(step: Int) {
-        val ch = book?.doc?.chapters ?: return
-        var i = chapter + step
-        while (i in ch.indices && ch[i].paras.isEmpty()) i += step
-        ch.getOrNull(i)?.takeIf { it.paras.isNotEmpty() }?.let { userSeek(it.start) }
+        book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
     }
 
     /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. */
@@ -632,13 +714,13 @@ class PlayerService : MediaSessionService() {
     }
 
     private inner class Commands : MediaSession.Callback {
-        /** Команды плеера - только своему приложению и системному интерфейсу; играть и паузу может любой контроллер. */
+        /** Команды плеера - только своему приложению и системному интерфейсу; играть, паузу и две кнопки ([showButtons])
+         * может любой контроллер: часы, машина. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val b = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-            if (controller.uid == Process.myUid() || controller.packageName == SYSTEM_UI)
-                b.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                    .apply { COMMANDS.forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build())
-            return b.build()
+            val mine = controller.uid == Process.myUid() || controller.packageName == SYSTEM_UI
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
         }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
@@ -649,6 +731,9 @@ class PlayerService : MediaSessionService() {
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
                 REFRESH -> userRefresh()
+                BACK -> userBack()
+                REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
+                MARK -> userBookmark()
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -750,8 +835,10 @@ class PlayerService : MediaSessionService() {
     private fun push() {
         val s = if (self == null || book == null) LiveState(null, 0, 0, null, 0, wantsPlay && self != null, prefs.tempo)
             else LiveState(bookUri.toString(), position, wordEnd, sentence, chapter, playing, prefs.tempo,
-                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image)
+                if (timerSet == CHAPTER_END) -1 else if (timerSet == 0) 0 else if (playing || focusPaused) timer.remainingMs else timerLeft, slept, image,
+                back, skipped, trouble, killed, speed.perMin)
         state = s
+        if (watchers.isNotEmpty()) killed = null
         watchers.toList().forEach { it.onState(s) }
     }
 
@@ -817,17 +904,19 @@ class PlayerService : MediaSessionService() {
 
     /** [wait]: процесс могут убить сразу после возврата. Книгу, которую уже убрали из списка, не возвращает. */
     private fun save(wait: Boolean = false) {
-        val b = book ?: return
+        if (book == null) return
         val now = System.currentTimeMillis()
-        val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer
+        val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val on = playing
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
-        val paused = if (playing) now else pausedAt
-        val store = store(this)
-        val job = io.submit {
-            try { store.update(b.uri.toString()) { it.copy(position = at, pausedAt = paused, marks = marks, slept = slept, stoppedByTimer = byTimer) } }
-            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", e) }
-        }
+        val paused = if (on) now else pausedAt
+        val job = write { it.copy(position = at, pausedAt = paused, marks = marks, slept = slept, stoppedByTimer = byTimer, playing = on) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
+    }
+
+    /** Поменять запись открытой книги на потоке файлов. */
+    private fun write(change: (BookEntry) -> BookEntry): Future<*> {
+        val uri = book!!.uri.toString(); val store = store(this)
+        return io.submit { try { store.update(uri, change) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", e) } }
     }
 
     companion object {
@@ -837,9 +926,16 @@ class PlayerService : MediaSessionService() {
         const val REFRESH = "ru.kost.ruvoice.REFRESH"   // правки, голос или частота сменились
         const val TIMER = "ru.kost.ruvoice.TIMER"       // минуты, 0 выключить, -1 до конца главы
         const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру
+        const val BACK = "ru.kost.ruvoice.BACK"         // к LiveState.back, без значения
+        const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
+        const val MARK = "ru.kost.ruvoice.MARK"         // закладка на звучащее предложение, без значения
         const val ARG = "value"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, TIMER_MORE)
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
+        /** Есть кнопками у любого контроллера. */
+        private val BUTTONS = listOf(MARK, TIMER_MORE)
         private const val CHAPTER_END = -1
+        /** Прыжки ближе друг к другу - одна серия. */
+        private const val JUMPS_MS = 10_000L
         private const val MORE_MIN = 10
         private const val ART_PX = 512
 
@@ -883,8 +979,12 @@ class PlayerService : MediaSessionService() {
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }
 
+        /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */
+        fun timeLeft(offset: Int, end: Int): Long = self?.let { (end - offset).coerceAtLeast(0) * 60_000L / it.speed.perMin } ?: 0
+
         fun watch(w: Watcher): () -> Unit {
-            onMain { watchers += w; w.onState(state) }
+            // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее
+            onMain { watchers += w; self?.push() ?: w.onState(state) }
             return { onMain { watchers -= w } }
         }
 

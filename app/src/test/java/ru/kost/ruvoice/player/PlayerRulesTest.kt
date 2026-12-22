@@ -3,6 +3,10 @@ package ru.kost.ruvoice.player
 import android.media.AudioManager
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.PlayerRules.Focus
 
 class PlayerRulesTest {
@@ -73,6 +77,57 @@ class PlayerRulesTest {
         assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000))
         assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
+    }
+
+    /** Недавние места: не чаще одного в минуту, последние десять. */
+    @Test fun placesOncePerMinuteLastTen() {
+        fun p(i: Int, at: Long) = Place(i, at, "")
+        val one = PlayerRules.addPlace(emptyList(), p(1, min))
+        assertEquals("через 59 секунд", one, PlayerRules.addPlace(one, p(2, 2 * min - 1000)))
+        assertEquals(listOf(p(1, min), p(3, 2 * min)), PlayerRules.addPlace(one, p(3, 2 * min)))
+        assertEquals("остановка таймером всегда", 2, PlayerRules.addPlace(one, p(2, min + 1), always = true).size)
+        val many = (1..12).fold(emptyList<Place>()) { a, i -> PlayerRules.addPlace(a, p(i, i * min)) }
+        assertEquals((3..12).toList(), many.map { it.offset })
+    }
+
+    @Test fun firstWords() {
+        assertEquals("Над рекой туман.", PlayerRules.words("Он встал. Над рекой туман.", 10))
+        assertEquals("целыми словами", "раз два", PlayerRules.words("раз два тридцать", 0, 12))
+        assertEquals("слово длиннее строки", "абвгд", PlayerRules.words("абвгдежз", 0, 5))
+        assertEquals("", PlayerRules.words("раз", 3))
+    }
+
+    private fun chapters(vararg paras: List<String>): BookDoc {
+        var at = 0
+        return BookDoc("", "", "ru", paras.map { c -> Chapter("", c.map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }) }, emptyMap(), null)
+    }
+
+    /** Глава без текста не глава: ни номера, ни перехода, ни остановки перед ней. */
+    @Test fun chaptersSkipEmpty() {
+        val d = chapters(emptyList(), listOf("аб"), emptyList(), listOf("вг", "де"))   // начала: 1 - 0, 3 - 3
+        assertEquals(listOf(1, 1, 3, 3), listOf(0, 2, 3, 8).map { Chapters.at(d, it) })
+        assertEquals(listOf<Int?>(3, null), listOf(0, 3).map { Chapters.near(d, it, 1) })
+        assertEquals(listOf<Int?>(null, 0), listOf(2, 7).map { Chapters.near(d, it, -1) })
+        assertEquals(0, Chapters.at(chapters(), 0))
+    }
+
+    /** Скорость чтения: до минуты звука - из темпа, дальше по сыгранному; прыжки и повторы не в счет. */
+    @Test fun readSpeedFromPlayedWords() {
+        val s = ReadSpeed(1f)
+        val guess = s.perMin
+        assertTrue(guess > 0)
+        s.tempo = 2f; assertEquals(guess * 2, s.perMin); s.tempo = 1f
+        var t = 0L; var at = 0
+        repeat(59) { s.word(at, t); at += 10; t += 1000 }
+        assertEquals("минуты еще нет", guess, s.perMin)
+        repeat(10) { s.word(at, t); at += 10; t += 1000 }
+        assertEquals(600, s.perMin)
+        s.jump(); s.word(90_000, t + 1); s.word(90_010, t + 1001)
+        assertEquals("прыжок", 600, s.perMin)
+        s.word(89_000, t + 500_000); s.word(89_010, t + 501_000)
+        assertEquals("повтор", 600, s.perMin)
+        s.tempo = 2f
+        assertEquals("темп сменили", 1200, s.perMin)
     }
 
     @Test fun lastImageBeforePosition() {

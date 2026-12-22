@@ -692,6 +692,7 @@
         <item quantity="other">后退 %1$d 句</item>
     </plurals>
     <string name="player_timer_more">睡眠定时器：延长 %1$d 分钟</string>
+    <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_no_title">无标题</string>
     <string name="player_empty_book">此文件中没有文字</string>

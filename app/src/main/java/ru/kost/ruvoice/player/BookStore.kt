@@ -15,7 +15,17 @@ data class BookEntry(
     val pausedAt: Long = 0,
     /** Хеш файла книги, к которой относятся место, метки и правки. */
     val content: String = "",
+    /** Недавние места, старые первыми: откуда прыгали и где остановил таймер. */
+    val places: List<Place> = emptyList(),
+    /** Закладки в порядке, как ставили. */
+    val bookmarks: List<Place> = emptyList(),
+    /** Место последнего запуска чтения человеком, до отмотки после паузы. */
+    val sessionStart: Place? = null,
+    /** Чтение шло, когда запись сделана: осталось true - процесс умер во время чтения. */
+    val playing: Boolean = false,
 )
+/** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
+data class Place(val offset: Int, val at: Long, val words: String)
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
  * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
@@ -54,6 +64,11 @@ class BookStore(private val file: File) {
         .put("marks", JSONArray(e.marks.map { JSONArray().put(it.offset).put(it.at) }))
         .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
         .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
+        .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
+        .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
+    private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
+    private fun place(a: JSONArray) = Place(a.getInt(0), a.getLong(1), a.getString(2))
+    private fun places(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { place(a.getJSONArray(it)) }
 
     private fun fromJson(o: JSONObject) = BookEntry(
         o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position"), o.getLong("openedAt"),
@@ -64,6 +79,8 @@ class BookStore(private val file: File) {
             List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
         },
         o.optLong("pausedAt", 0), o.optString("content"),
+        places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
+        sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"),
     )
 
     private companion object { val locks = java.util.concurrent.ConcurrentHashMap<String, Any>() }

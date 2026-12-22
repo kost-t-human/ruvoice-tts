@@ -291,8 +291,122 @@ class PlayerServiceDeviceTest {
         open(play = true)
         waitFor("открыта", 5000) { onMain { controller.playbackState } == Player.STATE_READY }
         assertFalse(now.playing); assertFalse("играть не собирается", onMain { controller.playWhenReady })
+        assertEquals("видно, почему тихо", Trouble.FOCUS, now.trouble)
         PlayerService.testFocus = null
         playTo()
+        assertNull("зазвучало", now.trouble)
+    }
+
+    // --- возврат, повтор, закладки ---
+
+    /** Серия прыжков помнит место, откуда начали; BACK туда возвращает и паузу не трогает; скачок позже 10 с - новая серия. */
+    @Test fun backReturnsToJumpStart() {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open()
+        assertNull(now.back)
+        playTo(starts(1)[1])
+        val from = now.sentence!!.first
+        send(PlayerService.CHAPTER, 1)
+        assertEquals(BackPoint(from, true), now.back)
+        send(PlayerService.SEEK, starts(3)[0])
+        assertEquals("серия помнит начало", from, now.back!!.offset)
+        waitFor("место до прыжка", 5000) { entry().places.map { it.offset } == listOf(from) }
+        assertTrue("первые слова", entry().places[0].words.isNotBlank())
+        onMain { controller.pause() }
+        send(PlayerService.BACK)
+        assertEquals(from, now.offset); assertFalse("пауза осталась", now.playing); assertNull("точка использована", now.back)
+        send(PlayerService.SEEK, chapter(1)); shift += 11_000
+        send(PlayerService.SEEK, starts(2)[0])
+        assertEquals("новая серия", chapter(1), now.back!!.offset)
+        assertEquals("в недавних не чаще раза в минуту", 1, entry().places.size)
+        onMain { controller.seekToNext() }
+        assertEquals("предложения - не прыжок", chapter(1), now.back!!.offset)
+        playTo(); send(PlayerService.BACK)
+        assertTrue("чтение осталось", now.playing); assertEquals(chapter(1), now.offset)
+    }
+
+    @Test fun repeatStartsSentenceAgain() {
+        open()
+        send(PlayerService.SEEK, starts(2)[1])
+        send(PlayerService.REPEAT)
+        waitFor("на паузе запускает чтение") { now.playing && now.wordEnd > now.offset }
+        val s = starts(2)[1]
+        waitFor("второе слово") { now.offset > s }
+        val n = states.size
+        send(PlayerService.REPEAT)
+        waitFor("с начала") { states.drop(n).any { it.wordEnd > it.offset } }
+        assertEquals(s, states.drop(n).first { it.wordEnd > it.offset }.offset)
+        assertNull("повтор не прыжок", now.back)
+        onMain { controller.pause() }
+        assertEquals(SessionResult.RESULT_SUCCESS, onMain { controller.sendCustomCommand(SessionCommand(PlayerService.REPEAT, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS).resultCode)
+        waitFor("без места - звучащее") { now.playing && now.wordEnd > now.offset }
+        assertEquals(s, now.sentence!!.first)
+    }
+
+    @Test fun markAddsBookmarkOnce() {
+        open()
+        val names = onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } }
+        assertEquals("закладка на месте и без таймера", listOf(PlayerService.MARK), names)
+        send(PlayerService.TIMER, 10)
+        waitFor("+10 второй", 2000) { onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } } == listOf(PlayerService.MARK, PlayerService.TIMER_MORE) }
+        val s = starts(2)[1]
+        send(PlayerService.SEEK, s)
+        repeat(2) { send(PlayerService.MARK) }
+        send(PlayerService.SEEK, chapter(1)); send(PlayerService.MARK)
+        waitFor("закладки", 5000) { entry().bookmarks.map { it.offset } == listOf(s, chapter(1)) }
+        assertEquals("Сосед прошел мимо с ведром. Часы на стене пробили девять.", entry().bookmarks[0].words)
+        assertTrue(entry().bookmarks[0].at > 0)
+        send(PlayerService.TIMER, 0); send(PlayerService.TIMER_MORE, 10)
+        assertEquals("поздняя +10 таймер не заводит", 0L, now.timerLeftMs)
+        open()
+        assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
+    }
+
+    /** Место последнего запуска: до отмотки, и не переписывается возвратом фокуса и паузой короче минуты. */
+    @Test fun sessionStartBeforeRewind() {
+        open()
+        val s = starts(2)[1]
+        PlayerService.store(ctx).update(now.uri!!) { it.copy(position = s, pausedAt = System.currentTimeMillis() - 11 * 60_000L) }
+        shutDown(); connect(); open()
+        val n = states.size
+        playTo()
+        assertEquals("отмотка на два", starts(1)[2], states.drop(n).first { it.wordEnd > it.offset }.offset)
+        waitFor("записано", 5000) { entry().sessionStart?.offset == s }
+        val first = entry().sessionStart
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); focus(AudioManager.AUDIOFOCUS_GAIN)
+        onMain { controller.pause() }; playTo()
+        onMain { controller.play() }
+        onMain { controller.pause() }
+        waitFor("пауза записана", 5000) { !entry().playing }
+        assertEquals(first, entry().sessionStart)
+    }
+
+    /** Процесс умер во время чтения: видно один раз при следующем открытии. */
+    @Test fun killedReportedOnce() {
+        open(); playTo()
+        waitFor("играло", 5000) { entry().playing }
+        onMain { controller.pause() }
+        waitFor("пауза", 5000) { !entry().playing }
+        val uri = Uri.parse(now.uri)
+        shutDown()
+        PlayerService.store(ctx).update(uri.toString()) { it.copy(playing = true, pausedAt = 1234L) }
+        connect(); open(uri)
+        assertEquals("один раз", listOf(1234L), states.mapNotNull { it.killed?.at })
+        assertFalse(entry().playing)
+        open(file("b.fb2", "Другая")); open(uri)
+        assertTrue(states.none { it.killed != null })
+    }
+
+    /** Оценка времени: по сыгранному после минуты, до нее из темпа. */
+    @Test fun timeLeftFromSpeed() {
+        open()
+        val guess = now.charsPerMin
+        assertTrue(guess > 0)
+        assertEquals(60_000.0, onMain { PlayerService.timeLeft(100, 100 + guess) }.toDouble(), 100.0)
+        assertEquals(0L, onMain { PlayerService.timeLeft(100, 50) })
+        onMain { controller.setPlaybackSpeed(2f) }
+        waitFor("темп") { now.tempo == 2f }
+        assertEquals(guess * 2, now.charsPerMin)
     }
 
     /** Открытую книгу открывают еще раз с чтением, а пока файл сверяется, человек жмет паузу или стоп. */
@@ -616,10 +730,10 @@ class PlayerServiceDeviceTest {
         shift += 30_000
         send(PlayerService.TIMER_MORE, 10)
         assertTrue("еще 10 минут: ${now.timerLeftMs}", now.timerLeftMs in 600_000..631_000)
-        assertEquals("кнопка в уведомлении", 1, onMain { controller.mediaButtonPreferences.size })
+        assertEquals("кнопка в уведомлении, рядом с закладкой", 2, onMain { controller.mediaButtonPreferences.size })
         send(PlayerService.TIMER, 0)
         assertEquals(0L, now.timerLeftMs)
-        waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.isEmpty() } }
+        waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.size } == 1 }
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
     }
 
