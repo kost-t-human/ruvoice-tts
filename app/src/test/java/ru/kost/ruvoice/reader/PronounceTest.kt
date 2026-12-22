@@ -66,6 +66,16 @@ class PronounceTest {
         assertEquals("Вошел дартаньян и сел.", read(d, "д'артаньян = дартаньян"))
     }
 
+    /** Перенос или ударение отдельно, между пробелами, - не слово: ключ вышел бы пустым. */
+    @Test fun markWithoutLetterIsNoWord() {
+        val t = "Старый \u00AD замок \u0301 стоял -\u00AD да."
+        assertEquals(listOf("Старый", "замок", "стоял", "да"), Pronounce.WORD.findAll(t).map { it.value }.toList())
+        assertNull(Pronounce.wordAt(t, 8))
+        val p = at(t, "замок"); assertNull("через ударение без буквы соседа нет", p.pair)
+        assertEquals("замок = ", p.line(Pronounce.Scope.PAIR, "").second)
+        assertNull("строка без ключа ничего не роняет", PronounceCheck(p, doc(p.para), emptyList(), emptySet(), emptyList(), emptyList()).blocker(Dicts.Kind.REPLACE, " = ", ""))
+    }
+
     /** Сосед в замене остается, как в книге: "США", а не "сша". */
     @Test fun neighbourKeepsCase() {
         val p = at("В армии США служил.", "армии")

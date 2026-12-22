@@ -42,15 +42,15 @@ class Pronounce(val para: Para, val range: IntRange) {
         val v = if (stress) say.lowercase() else say
         return when {
             // одни ударения - строчными: регистр тогда берется из текста (Replacements.stressOnly)
-            scope == Scope.PAIR -> Dicts.Kind.REPLACE to DictLines.formatReplace(pair!!, if (v.isEmpty()) (before + after).trim(' ', ',') else if (stress) (before + v + after).lowercase() else before + v + after, false)
+            scope == Scope.PAIR -> Dicts.Kind.REPLACE to DictLines.formatReplace(pair ?: key, if (v.isEmpty()) (before + after).trim(' ', ',') else if (stress) (before + v + after).lowercase() else before + v + after, false)
             stress && '\'' !in key -> Dicts.Kind.STRESS to "$key $v"
             else -> Dicts.Kind.REPLACE to DictLines.formatReplace(key, v, false)
         }
     }
 
     companion object {
-        /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. */
-        val WORD = Regex("[\\p{L}\\p{M}\u00AD]+(?:[-'\u2019][\\p{L}\\p{M}\u00AD]+)*")
+        /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. Без буквы (одинокий перенос или ударение) - не слово. */
+        val WORD = Regex("\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*(?:[-'\u2019]\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*)*")
         private fun clean(s: String) = s.filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
 
         /** Слово, на которое показали: [at] - место в тексте абзаца, конец слова тоже считается. */
@@ -83,16 +83,16 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
     /** Что здесь прозвучит вместо строки [line]: ключ сильнейшего правила; null - прозвучит [say], как просили. */
     fun blocker(kind: Dicts.Kind, line: String, say: String): String? {
         val replaces = kind == Dicts.Kind.REPLACE
-        val probe = if (replaces) Replacements.split(line)!!.first else key
+        val probe = if (replaces) Replacements.split(line)?.first ?: return null else key
         val all = DictCache.oneWord(probe)?.let { user + it } ?: user
         val mine = if (replaces) "$probe = $MARK" else null
         val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == Dicts.MAIN) listOfNotNull(mine) else emptyList()) }
         val out = marks(Replacements.parse(lines).apply(text))
         if (MARK in out || say.isNotEmpty() && has(out, say)) return null
-        if (!replaces && has(out, key)) return later?.takeIf { !DictLines.parseStress(it)!!.second.equals(say, true) }
+        if (!replaces && has(out, key)) return later?.takeIf { !DictLines.parseStress(it)?.second.equals(say, true) }
         if (!has(marks(text), probe)) return ""
-        return lines.filter { it != mine }.sortedByDescending { Replacements.split(it)!!.first.length }
-            .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), probe) }?.let { Replacements.split(it)!!.first } ?: probe
+        return lines.filter { it != mine }.sortedByDescending { Replacements.split(it)?.first?.length ?: 0 }
+            .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), probe) }?.let { Replacements.split(it)?.first } ?: probe
     }
 
     private fun has(t: String, w: String) = Regex("(?<![\\p{L}\\d+])" + Regex.escape(w) + "(?![\\p{L}\\d+])", RegexOption.IGNORE_CASE).containsMatchIn(t.replace('\u2019', '\'').replace('\u00A0', ' '))
