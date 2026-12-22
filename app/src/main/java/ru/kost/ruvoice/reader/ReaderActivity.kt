@@ -82,6 +82,7 @@ import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
 import ru.kost.ruvoice.player.RecordRequest
+import ru.kost.ruvoice.player.RecordService
 import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.Trouble
@@ -1069,7 +1070,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = rec as? RecordState.Done ?: return
         if (s === recordTold || s === telling || !hasWindowFocus()) return
         telling = s
-        recordBar(of(s.request, if (s.request.split == RecordSplit.ONE) getString(R.string.rec_done) else resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files))) {
+        recordBar(of(s.request, RecordService.message(this, s))) {
             if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
             if (telling === s) telling = null
         }

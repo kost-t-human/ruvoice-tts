@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
-import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.Observer
@@ -87,12 +86,13 @@ class RecordService : Service() {
         /** Страховка: дольше система службу не держит, а до Android 15 запись долгой книги идет и дольше. */
         private const val WAKE_MS = 24 * 60 * 60_000L
 
-        /** Текст уведомления, теми же словами, что в окне записи; "" - записи нет. */
-        @VisibleForTesting fun message(ctx: Context, s: RecordState): String = when (s) {
+        /** Текст уведомления и плашки об итоге, теми же словами, что в окне записи; "" - записи нет. */
+        fun message(ctx: Context, s: RecordState): String = when (s) {
             is RecordState.Idle -> ""
             is RecordState.Running -> if (s.waiting) ctx.getString(R.string.rec_waiting)
                 else listOf(ctx.getString(R.string.rec_percent, s.percent), s.chapter).filter { it.isNotEmpty() }.joinToString("\n")
-            is RecordState.Done -> if (s.request.split == RecordSplit.ONE) ctx.getString(R.string.rec_done) else ctx.resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files)
+            is RecordState.Done -> listOfNotNull(if (s.request.split == RecordSplit.ONE) ctx.getString(R.string.rec_done) else ctx.resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files),
+                if (s.skipped > 0) ctx.getString(R.string.rec_skipped, s.skipped) else null).joinToString("\n")
             is RecordState.Failed -> listOfNotNull(ctx.getString(R.string.rec_failed), ctx.getString(when (s.reason) {
                 RecordError.NO_SPACE -> R.string.rec_no_space
                 RecordError.NO_VOICE -> R.string.rec_no_voice

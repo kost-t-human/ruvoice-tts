@@ -21,8 +21,8 @@ sealed interface RecordState {
     object Idle : RecordState
     /** [chapter] - название главы, "" - без названия или книга еще открывается; [waiting] - ждет, пока книгу читают вслух. */
     data class Running(val request: RecordRequest, val percent: Int, val chapter: String, val waiting: Boolean) : RecordState
-    /** Записано файлов: [files]. */
-    data class Done(val request: RecordRequest, val files: Int) : RecordState
+    /** Записано файлов: [files]; [skipped] - предложений, которые не вышло синтезировать: их в записи нет. */
+    data class Done(val request: RecordRequest, val files: Int, val skipped: Int = 0) : RecordState
     /** [files] - сколько готовых глав осталось в папке. */
     data class Failed(val request: RecordRequest, val reason: RecordError, val files: Int) : RecordState
 }

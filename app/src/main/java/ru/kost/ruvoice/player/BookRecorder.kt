@@ -16,9 +16,12 @@ import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookError
 import ru.kost.ruvoice.library.Library
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -32,6 +35,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     /** Название для уведомления; "" - книга еще открывается или без названия. */
     @Volatile var title = r.title; private set
     private var files = 0
+    private var skipped = 0
     private var last: RecordState? = null
     private val stats = LoopStats()
     /** Свой: предложение, ждущее в нем конца чтения ([record]), не держит предложения книги. */
@@ -68,13 +72,13 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             val total = parts.sumOf { (it.until - it.from).toLong() }; var before = 0L
             for (p in parts) {
                 room(size(p))
-                val tmp = File(dir(app), "part.m4a")
+                val tmp = File(dir(app), PART)
                 if (record(book, doc, sr, p, tmp, before, total)) { place.put(tmp, BookRecording.fileName(doc, p.chapter), ::check); files++ }
                 tmp.delete()
                 before += p.until - p.from
             }
             if (files == 0) throw IOException("звука нет")
-            return RecordState.Done(r, files)
+            return RecordState.Done(r, files, skipped)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
             if (stopped) return expired?.let { RecordState.Failed(r, it, files) } ?: RecordState.Idle
             Log.e(SileroModels.TAG, BookSynth.failure("запись", e))
@@ -83,7 +87,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             place.clean(); pool.shutdown()
             models.unhold(); SpeechLoop.unloadLater(app, engine)
             if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
-            SileroTtsService.note("запись: файлов $files, звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс, всего ${SystemClock.elapsedRealtime() - t} мс")
+            SileroTtsService.note("запись: файлов $files, не прочитано предложений $skipped, звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс, всего ${SystemClock.elapsedRealtime() - t} мс")
         }
     }
 
@@ -144,7 +148,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                 aac.finish()
                 return true
             }
-        } finally { synth.cancel(); queue.close() }   // в этом порядке: закрытая очередь будит синтез
+        } finally { skipped += synth.skipped; synth.cancel(); queue.close() }   // в этом порядке: закрытая очередь будит синтез
     }
 
     /** Куда идет готовое. Все, что в месте пользователя еще не готово, записано и в [JOB]: после смерти процесса уберет [cleanStale]. */
@@ -163,9 +167,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
         fun begin() {
             synchronized(BookRecording) { cleanJob(app); dir(app).mkdirs() }   // cleanStale могла начать раньше
-            // право от системного окна живет, пока жив экран, а запись дольше. Читать надо папку: пуста ли она
+            // право от системного окна живет, пока жив экран, а запись дольше. Читать надо при уборке: пуста ли папка, наш ли файл
             val held = cr.persistedUriPermissions.filter { it.uri == r.target }
-            write = held.none { it.isWritePermission }; read = tree && held.none { it.isReadPermission }
+            write = held.none { it.isWritePermission }; read = held.none { it.isReadPermission }
             save()   // раньше самих прав: процесс могут убить и здесь
             write = write && take(Intent.FLAG_GRANT_WRITE_URI_PERMISSION); read = read && take(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (!tree && (cr.openAssetFileDescriptor(r.target, "r") ?: throw FileNotFoundException()).use { it.length } == 0L) file = r.target
@@ -211,6 +215,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private const val LOW_BYTES = 1L shl 20
         private const val POLL_MS = 200L
         private const val JOB = "job"
+        private const val PART = "part.m4a"
         /** Мимо облачной копии. */
         private fun dir(app: Context) = File(app.noBackupFilesDir, "record")
 
@@ -218,7 +223,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
          * писать, право читать, файл, папка ([Place.left]). */
         private fun clean(app: Context, left: List<Uri?>) {
             val (write, read, file, folder) = left
-            file?.let { delete(app, it) }
+            file?.let { if (ours(app, it)) delete(app, it) else SileroTtsService.note("запись: в начатом файле чужое или его не прочитать, не удален") }
             folder?.let { if (empty(app, it)) delete(app, it) }
             read?.let { Library.giveBack(app, it) }
             write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
@@ -227,8 +232,18 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private fun job(app: Context): List<Uri?> = ((try { File(dir(app), JOB).readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
             .map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
         private fun cleanJob(app: Context) = clean(app, job(app))
-        /** Папка, право читать которую взято только на время записи, и сейчас, и после смерти процесса. */
+        /** Папка или файл, право читать которые взято только на время записи, и сейчас, и после смерти процесса. */
         fun borrowed(app: Context): Uri? = job(app)[1]
+        /** В файле пусто или начало временного, и только: пока запись шла, а тем более после смерти процесса, по этому uri мог появиться
+         * чужой. Временный поэтому удаляется после этой сверки. */
+        private fun ours(app: Context, uri: Uri): Boolean = runCatching {
+            val part = File(dir(app), PART)
+            DataInputStream(if (part.exists()) part.inputStream() else ByteArrayInputStream(ByteArray(0))).use { p -> app.contentResolver.openInputStream(uri)!!.use { f ->
+                val a = ByteArray(1 shl 16); val b = ByteArray(a.size); var same = true
+                while (same) { val n = f.read(a); if (n < 0) break; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }   // временный короче - EOFException
+                same
+            } }
+        }.getOrDefault(false)
         private fun delete(app: Context, uri: Uri) {
             runCatching { if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, uri) }
                 .onFailure { SileroTtsService.note("запись: недописанный файл не удален: ${it.javaClass.simpleName}") }

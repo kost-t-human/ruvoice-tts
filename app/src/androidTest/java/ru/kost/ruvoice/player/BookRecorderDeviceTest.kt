@@ -31,6 +31,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
@@ -232,13 +233,58 @@ class BookRecorderDeviceTest {
         docs.write("out/Туман/01 Вечер.m4a", "половина"); docs.write("out/Мост/чужое.txt", "x"); docs.write("out/Мост/01.m4a", "половина")
         fun uri(path: String) = DocumentsContract.buildDocumentUriUsingTree(tree, "mem:out/$path").toString()
         for (name in listOf("Туман/01 Вечер.m4a" to "Туман", "Мост/01.m4a" to "Мост")) {
-            work.mkdirs(); File(work, "part.m4a").writeText("x")
+            work.mkdirs(); File(work, "part.m4a").writeText("половина и дальше")
             ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             File(work, "job").writeText("$tree\n$tree\n${uri(name.first)}\n${uri(name.second)}")
             BookRecorder.cleanStale(ctx); clean()
         }
         assertEquals(setOf(".keep", "Мост"), list(tree, "mem:out").keys); assertEquals(setOf("чужое.txt"), list(tree, "mem:out/Мост").keys)
+    }
+
+    private fun text(uri: Uri) = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+
+    /** Пустой файл от системного окна тем временем заполнил кто-то другой: отмена и сбой его не трогают. */
+    @Test fun filledFileStays() {
+        for (fail in listOf(false, true)) {
+            val target = newFile(); var rec: BookRecorder? = null
+            rec = recorder(request(target, RecordSplit.ONE)) { if (it.chapter == "Вечер") { docs.write("out/Книга.m4a", "чужое"); if (fail) throw IllegalStateException("test") else rec!!.cancel() } }
+            val end = rec.run(); assertTrue("$end", if (fail) end is RecordState.Failed else end is RecordState.Idle)
+            assertEquals("чужое", text(target)); clean()
+        }
+    }
+
+    /** После смерти процесса под прежним uri может лежать другой файл: удаляется только пустой и начало нашего. */
+    @Test fun otherFileStaysAfterDeath() {
+        for ((there, part, stays) in listOf(Triple("чужое", null, true), Triple("чужое", "наше", true), Triple("наше и чужое", "наше", true), Triple("на", "наше", false), Triple("наше", "наше", false),
+            Triple("", "наше", false), Triple("", null, false))) {
+            val target = newFile(there)
+            work.mkdirs(); part?.let { File(work, "part.m4a").writeText(it) }
+            for (flag in listOf(Intent.FLAG_GRANT_WRITE_URI_PERMISSION, Intent.FLAG_GRANT_READ_URI_PERMISSION)) ctx.contentResolver.takePersistableUriPermission(target, flag)
+            File(work, "job").writeText("$target\n$target\n$target\n")
+            BookRecorder.cleanStale(ctx); clean()
+            assertEquals("$there, $part", stays, exists(target)); if (stays) assertEquals(there, text(target))
+        }
+    }
+
+    /** Копирование сорвалось, прежнее уже затерто: огрызок удаляется. */
+    @Test fun tornCopyIsDeleted() {
+        val target = newFile("прежняя запись"); BookRecorder.testCopy = { throw java.io.IOException("test") }
+        assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Failed); assertFalse(exists(target)); clean()
+    }
+
+    /** Предложение не вышло и со второго раза: запись идет дальше, а в итоге о нем сказано. Все подряд - сбой. */
+    @Test fun skippedSentencesAreCounted() {
+        val calls = java.util.concurrent.atomic.AtomicInteger(); val target = newFile(); val r = request(target, RecordSplit.ONE)
+        try {
+            SynthJob.beforePrepare = { if (calls.incrementAndGet() in 2..3) throw IllegalStateException("test") }   // 1 - заголовок
+            assertEquals(RecordState.Done(r, 1, skipped = 1), recorder(r).run()); clean()
+            assertTrue(SileroTtsService.journal().last { "запись:" in it }.contains("не прочитано предложений 1"))
+            val p = two.chapters[0].paras[1]; val next = p.start + p.text.indexOf("Над"); val at = chunks.filter { it.speech }.map { it.sourceStart }
+            assertTrue("$at", at.none { it in p.start until next } && next in at)
+            SynthJob.beforePrepare = { throw IllegalStateException("test") }
+            assertEquals(RecordState.Failed(r, RecordError.OTHER, 0), recorder(request(newFile(), RecordSplit.ONE)).run()); clean()
+        } finally { SynthJob.beforePrepare = null }
     }
 
     /** Заглянуть в папку нельзя - не удаляем: в ней может быть чужое. */
@@ -456,6 +502,7 @@ class BookRecorderDeviceTest {
             RecordState.Running(one, 35, "Вечер", true) to s(R.string.rec_waiting),
             RecordState.Done(one, 1) to s(R.string.rec_done),
             RecordState.Done(many, 2) to ctx.resources.getQuantityString(R.plurals.rec_done_files, 2, 2),
+            RecordState.Done(one, 1, 3) to s(R.string.rec_done) + "\n" + s(R.string.rec_skipped, 3),
             RecordState.Failed(one, RecordError.NO_VOICE, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_voice),
             RecordState.Failed(one, RecordError.TIME, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_time),
             RecordState.Failed(many, RecordError.NO_SPACE, 2) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_space) + "\n" + s(R.string.rec_ready, 2)))
