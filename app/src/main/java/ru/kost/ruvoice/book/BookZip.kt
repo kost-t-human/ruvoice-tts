@@ -20,7 +20,7 @@ import java.util.zip.Inflater
  * Размеры в архиве врут, поэтому в память идет не больше четверти кучи ([read]), остальное потоком ([copy], [temp]). limit -
  * сколько распаковать на одну книгу, tmp - каталог временных файлов (по умолчанию системный).
  */
-class BookZip private constructor(private val file: RandomAccessFile?, private val mem: ByteArray?, private val limit: Long, private val tmp: File?, private val own: File? = null) : Closeable {
+class BookZip internal constructor(private val file: RandomAccessFile?, private val mem: ByteArray?, private val limit: Long, private val tmp: File?, private val own: File? = null) : Closeable {
     constructor(file: File, limit: Long = LIMIT, tmp: File? = null) : this(RandomAccessFile(file, "r"), null, limit, tmp)
     constructor(bytes: ByteArray, limit: Long = LIMIT, tmp: File? = null) : this(null, bytes, limit, tmp)
 
@@ -40,15 +40,16 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
         private const val END64 = 0x06064b50L; private const val LOCATOR = 0x07064b50L; private const val TAIL = 0x08074b50L
         private val methods = mapOf(1 to "Shrink", 6 to "Implode", 9 to "Deflate64", 12 to "BZip2", 14 to "LZMA", 93 to "Zstandard", 95 to "XZ", 98 to "PPMd")
 
-        /** Содержимое .gz потоком. true - файл оборван или испорчен, в [to] то, что прочлось. */
+        /** Содержимое .gz потоком, [input] закрывается. true - файл оборван или испорчен, в [to] то, что прочлось. */
         fun gunzip(input: InputStream, to: OutputStream, limit: Long = LIMIT): Boolean {
             var left = limit; val b = ByteArray(1 shl 16)
-            val z = try { GZIPInputStream(input) } catch (e: IOException) { return true }
-            while (true) {
-                checkStop(); val n = try { z.read(b) } catch (e: IOException) { return true }
-                if (n < 0) return false
-                left -= n; if (left < 0) throw tooBig(limit)
-                to.write(b, 0, n)
+            (try { GZIPInputStream(input) } catch (e: IOException) { return true }).use { z ->
+                while (true) {
+                    checkStop(); val n = try { z.read(b) } catch (e: IOException) { return true }
+                    if (n < 0) return false
+                    left -= n; if (left < 0) throw tooBig(limit)
+                    to.write(b, 0, n)
+                }
             }
         }
 
@@ -106,7 +107,7 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
             while (!seen.add(e.name.take(dot) + " ($k)" + e.name.drop(dot))) k++
             again[e.name] = k + 1; e.named(e.name.take(dot) + " ($k)" + e.name.drop(dot))
         }.asReversed()
-    } catch (e: Throwable) { file?.close(); throw e }
+    } catch (e: Throwable) { close(); throw e }
 
     private val byName by lazy { entries.associateBy { Book.normalize(it.name) } }
     private val byLower by lazy { entries.associateBy { Book.normalize(it.name).lowercase() } }
@@ -139,7 +140,8 @@ class BookZip private constructor(private val file: RandomAccessFile?, private v
     /** Архив внутри архива, живет во временном файле до [close]. Предел у него свой. */
     fun nested(e: Entry): BookZip = temp(e).let { f -> try { BookZip(RandomAccessFile(f, "r"), null, limit, tmp, f) } catch (x: Throwable) { f.delete(); throw x } }
 
-    override fun close() { file?.close(); own?.delete() }
+    /** Не бросает: файл только читали, а тем, кто закрывает архивы по цепочке, надо дойти до конца. */
+    override fun close() { try { file?.close() } catch (_: IOException) {}; own?.delete() }
 
     // ---------- данные ----------
 

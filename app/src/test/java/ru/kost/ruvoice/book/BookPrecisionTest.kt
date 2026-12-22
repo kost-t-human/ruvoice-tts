@@ -172,129 +172,233 @@ class BookPrecisionTest {
 
     // ---------- сноски ----------
 
+    private val filler = "Дальше идет обычный текст книги. ".repeat(400).trim()
+    /** Книга, где сносок заведомо меньше четверти: лишняя глава обычного текста в конце, из ответа она вынута. */
+    private fun noted(vararg files: Pair<String, String>, nav: String? = null, ncx: String? = null): BookDoc =
+        epub(*files, "zz" to filler.chunked(1500).joinToString("") { "<p>$it</p>" }, nav = nav, ncx = ncx).let { d ->
+            d.copy(chapters = d.chapters.map { c -> c.copy(paras = c.paras.filter { "Дальше идет обычный текст" !in it.text }) }.filter { it.paras.isNotEmpty() }) }
+    /** Ключ сноски без файла -> ее абзацы. */
+    private fun notesOf(d: BookDoc) = d.notes.map { (k, v) -> k.substringAfter('#') to v.map { it.text } }.toMap()
+    private fun BookDoc.all() = chapters.flatMap { it.paras }.map { it.text }
+    private fun noNotes(d: BookDoc, vararg want: String) {
+        assertEquals(emptyMap<String, List<Para>>(), d.notes); assertEquals(want.toList(), d.all())
+        assertTrue(d.chapters.all { c -> c.paras.all { it.notes.isEmpty() } })
+    }
+    private val say = "Он долго рассказывал об этом"   // больше 20 букв: метка стоит внутри текста
+    /** Глава с метками [n], по одной на абзац. */
+    private fun calls(href: String, ns: Iterable<Int>) = ns.joinToString("") { "<p>$say<a href=\"$href$it\">[$it]</a>.</p>" }
+
     @Test fun epub2NotesWithBackLinks() {
-        val d = epub("c" to """<h1>Г</h1><p>Он сказал<a href="#n1" id="r1"><sup>[1]</sup></a> и ушел<a id="r2"></a><a href="n.xhtml#n2">2</a>.</p>
+        val d = noted("c" to """<h1>Г</h1><p>Он сказал все, что думал<a href="#n1" id="r1"><sup>[1]</sup></a> и ушел<a id="r2"></a><a href="n.xhtml#n2">2</a>.</p>
             <p class="footnote"><a id="n1"/> <a href="#r1">[1]</a> Первая. ↩</p><p>Текст дальше.</p>""",
             "n" to """<h3>Примечания</h3><p><a id="n2" href="c.xhtml#r2">2</a> Вторая <a href="c.xhtml#r2">↑</a></p>""")
-        assertEquals(listOf("Г" to listOf("Г", "Он сказал[1] и ушел2.", "Текст дальше.")), d.shape())
+        assertEquals(listOf("Г" to listOf("Г", "Он сказал все, что думал[1] и ушел2.", "Текст дальше.")), d.shape())
         assertEquals(listOf("OEBPS/c.xhtml#n1" to "[1]", "OEBPS/n.xhtml#n2" to "2"), d.chapters[0].paras[1].notes.map { it.id to it.label })
-        assertEquals(listOf("[1] Первая."), d.notes["OEBPS/c.xhtml#n1"]!!.map { it.text })
-        assertEquals(listOf("2 Вторая"), d.notes["OEBPS/n.xhtml#n2"]!!.map { it.text })
+        assertEquals(mapOf("n1" to listOf("[1] Первая."), "n2" to listOf("2 Вторая")), notesOf(d))
     }
 
     /** Метка первой в абзаце: абзац и сноска начинаются одинаково и ссылаются друг на друга, сноска - вторая. */
     @Test fun epub2NoteMarkFirstInParagraph() {
-        val d = epub("c" to """<h1>Г</h1><p>До:—<a href="#n0" id="r0">*</a></p><p><a href="#n1" id="r1">[1]</a> Утром.</p><p><a id="n0"/><a href="#r0">*</a> Ноль.</p><p><a id="n1"/><a href="#r1">[1]</a> Сноска.</p><p>Потом.</p>""")
-        assertEquals(listOf("Г", "До:—*", "[1] Утром.", "Потом."), d.chapters.single().paras.map { it.text })
-        assertEquals(listOf(listOf("* Ноль."), listOf("[1] Сноска.")), d.notes.values.map { n -> n.map { it.text } })
+        val d = noted("c" to """<h1>Г</h1><p>До войны все было совсем иначе:—<a href="#n0" id="r0">*</a></p><p><a href="#n1" id="r1">[1]</a> Утром все ушли на работу.</p><p><a id="n0"/><a href="#r0">*</a> Ноль.</p><p><a id="n1"/><a href="#r1">[1]</a> Сноска.</p><p>Потом.</p>""")
+        assertEquals(listOf("Г", "До войны все было совсем иначе:—*", "[1] Утром все ушли на работу.", "Потом."), d.all())
+        assertEquals(mapOf("n0" to listOf("* Ноль."), "n1" to listOf("[1] Сноска.")), notesOf(d))
     }
 
-    /** Номер через пробел от слова - сноска, только если так названа цель (Gutenberg). */
+    /** Голый номер через пробел от слова - сноска, только если она ссылается обратно (Gutenberg). */
     @Test fun epub2NoteMarkApart() {
-        val d = epub("c" to """<p>В Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p><a id="linknote-2"></a></p><p>2 (<a href="c.xhtml#r2">return</a>)<br/> [Льеж.]</p>""")
-        assertEquals(listOf("В Льеж 2 за пробками."), d.chapters.flatMap { it.paras }.map { it.text }); assertEquals(1, d.notes.size)
+        val d = noted("c" to """<p>На другой день он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p><a id="linknote-2"></a></p><p>2 (<a href="c.xhtml#r2">return</a>)<br/> [Льеж.]</p>""")
+        assertEquals(listOf("На другой день он поехал в Льеж 2 за пробками."), d.all()); assertEquals(1, d.notes.size)
+        noNotes(noted("c" to """<p>На другой день он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p id="linknote-2">2 Льеж.</p>"""), "На другой день он поехал в Льеж 2 за пробками.", "2 Льеж.")
     }
 
-    @Test fun epub2NotesBySameNumber() {
-        val d = epub("c" to """<h1>Г</h1><p>Слово<a href="n.xhtml#n1">[1]</a>, дело<a href="n.xhtml#n2">2</a>, тело<a href="n.xhtml#n3">*</a>.</p>""",
-            "n" to """<h2>Примечания</h2><p id="n1">1. Первая.</p><h4 id="n2">2</h4><p>Вторая.</p><div id="n3"><div class="title"><p>*</p></div><p>Третья.</p><p>Еще.</p></div>""")
-        assertEquals(listOf("Г"), d.chapters.map { it.title })
-        assertEquals(mapOf("OEBPS/n.xhtml#n1" to listOf("1. Первая."), "OEBPS/n.xhtml#n2" to listOf("Вторая."), "OEBPS/n.xhtml#n3" to listOf("Третья.", "Еще.")),
-            d.notes.mapValues { (_, v) -> v.map { it.text } })
-        assertEquals(3, d.chapters[0].paras[1].notes.size)
+    /** Размеченной сноске верим без номера и порядка, берем ее элемент целиком. */
+    @Test fun typedNotesTrusted() {
+        val d = noted("n" to """<h2>Примечания</h2><ol><li role="doc-endnote" id="e1"><p>Первая.</p><p>Еще.</p></li></ol><aside role="doc-footnote" id="s"><p>Вторая.</p></aside><p>Текст.</p>""",
+            "c" to """<p>Да<a href="n.xhtml#e1">1</a>, нет<a href="n.xhtml#s">*</a>.</p>""")
+        assertEquals(mapOf("e1" to listOf("Первая.", "Еще."), "s" to listOf("Вторая.")), notesOf(d)); assertEquals(listOf("Примечания", "Текст.", "Да1, нет*."), d.all())
     }
 
-    /** Ссылка не сноска: цель начинается не с номера и не ссылается обратно; номера страниц, оглавление, "F1", "H2O". */
+    /** Врезка и пример учебника: aside без разметки сноски - обычный блок. */
+    @Test fun sidebarIsNotNote() {
+        noNotes(noted("c" to """<p>$say, см. врезку <a href="#b3">3</a>.</p><aside epub:type="sidebar" id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say, см. врезку 3.", "Врезка.", "Текст.")
+        noNotes(noted("c" to """<p>См. разбор в примере <a href="#ex3">3</a>.</p><aside role="complementary" id="ex3"><h3>Пример 3</h3><p>Полное решение задачи.</p></aside>"""), "См. разбор в примере 3.", "Пример 3", "Полное решение задачи.")
+        noNotes(noted("c" to """<p>$say<a href="#b3">[3]</a>.</p><aside id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say[3].", "Врезка.", "Текст.")
+    }
+
+    /** Ссылка не сноска: номера страниц, оглавление, "F1", "H2O". */
     @Test fun ordinaryLinksAreNotNotes() {
-        val d = epub("t" to """<h1>Содержание</h1><p>Глава <a id="t1" href="c.xhtml#c1">1</a></p><p>Глава <a id="t2" href="c.xhtml#c2">2</a></p><p>Иванов, <a href="c.xhtml#p45">45</a></p>""",
+        val d = noted("t" to """<h1>Содержание</h1><p>Глава <a id="t1" href="c.xhtml#c1">1</a></p><p>Глава <a id="t2" href="c.xhtml#c2">2</a></p><p>Иванов, <a href="c.xhtml#p45">45</a></p>""",
             "c" to """<h2 id="c1"><a href="t.xhtml#t1">1</a></h2><p>Нажмите F<a href="#f">1</a>, выпейте H<sub>2</sub>O.</p><p id="f">Справка.</p><h2 id="c2">2</h2><p>Два.</p><p><a id="p45"/>45 лет спустя.</p><p>Конец.</p>""",
             ncx = point("Содержание", "t.xhtml") + point("1", "c.xhtml#c1") + point("2", "c.xhtml#c2"))
-        assertEquals(emptyMap<String, List<Para>>(), d.notes)
-        assertEquals(listOf("1", "Нажмите F1, выпейте H2O.", "Справка."), d.chapters[1].paras.map { it.text })
-        assertEquals(listOf("2", "Два.", "45 лет спустя.", "Конец."), d.chapters[2].paras.map { it.text })
-        assertTrue(d.chapters.all { c -> c.paras.all { it.notes.isEmpty() } })
+        noNotes(d, "Содержание", "Глава 1", "Глава 2", "Иванов, 45", "1", "Нажмите F1, выпейте H2O.", "Справка.", "2", "Два.", "45 лет спустя.", "Конец.")
     }
 
-    private fun noNotes(d: BookDoc, vararg want: String) {
-        assertEquals(emptyMap<String, List<Para>>(), d.notes); assertEquals(want.toList(), d.chapters.flatMap { it.paras }.map { it.text })
-    }
-
-    /** Номер главы со ссылкой назад в содержание и первый абзац главы - не сноска. */
+    /** Содержание и главы ссылаются друг на друга: ни номер главы, ни ее первый абзац не сноска. */
     @Test fun contentsLinksAreNotNotes() {
         val t = "t" to """<p>Глава <a id="t1" href="c.xhtml#c1">1</a></p>"""
         val c = "c" to """<p class="title" id="c1"><a href="t.xhtml#t1">1</a></p><p>Первый абзац.</p>"""
         val want = arrayOf("Глава 1", "1", "Первый абзац.")
-        noNotes(epub(t, c, ncx = point("С", "t.xhtml") + point("1", "c.xhtml#c1")), *want)
-        noNotes(epub(t, c), *want)
-        noNotes(epub("t" to """<p>Глава<sup><a id="t1" href="c.xhtml#c1">1</a></sup></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">1. Название</a></p><p>Абзац.</p>"""), "Глава", "1. Название", "Абзац.")
-        noNotes(epub("c" to """<p>См<a href="#c">2</a></p><section id="c"><h2>2</h2><p>Финал</p></section>"""), "См2", "2", "Финал")
-        noNotes(epub("c" to """<p>См<a href="#c">2</a></p><p>а</p><section id="c"><p id="x">2</p><p>Финал</p></section>""", ncx = point("С", "c.xhtml") + point("2", "c.xhtml#x")), "См2", "а", "2", "Финал")
+        noNotes(noted(t, c, ncx = point("С", "t.xhtml") + point("1", "c.xhtml#c1")), *want)
+        noNotes(noted(t, c), *want)
+        noNotes(noted("t" to """<p>Глава<sup><a id="t1" href="c.xhtml#c1">1</a></sup></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">1. Название</a></p><p>Абзац.</p>"""), "Глава", "1. Название", "Абзац.")
+        noNotes(noted("c" to """<p>$say<a href="#c">2</a></p><section id="c"><h2>2</h2><p>Финал</p></section>"""), say + "2", "2", "Финал")
+        noNotes(noted("c" to """<p>$say<a href="#c">2</a></p><p>а</p><section id="c"><p id="x">2</p><p>Финал</p></section>""", ncx = point("С", "c.xhtml") + point("2", "c.xhtml#x")), say + "2", "а", "2", "Финал")
+        // метки в скобках и "1." первой в абзаце, каждая глава в своем файле, оглавление без id
+        fun ch(n: Int) = "c$n" to """<p id="c$n"><a href="t.xhtml#t$n">[$n]</a></p><p>Начало главы $n.</p><p>${"Текст. ".repeat(600).trim()}</p>"""
+        val d = noted("t" to (1..3).joinToString("") { """<p>Глава <a id="t$it" href="c$it.xhtml#c$it">[$it]</a></p>""" }, ch(1), ch(2), ch(3), ncx = (1..3).joinToString("") { point("Глава $it", "c$it.xhtml") })
+        assertEquals(0, d.notes.size); assertTrue(d.all().containsAll((1..3).map { "Начало главы $it." }))
+        // глава в одном блоке, о ней говорят в тексте: первый блок файла из оглавления
+        noNotes(noted("c" to """<p>$say<a id="r" href="c5.xhtml#note5">[5]</a>.</p>""", "c5" to """<p id="note5"><a href="c.xhtml#r">5</a>. Вся глава.</p>""", ncx = point("1", "c.xhtml") + point("5", "c5.xhtml")), "$say[5].", "5. Вся глава.")
+        noNotes(noted("t" to """<p id="t1"><a href="c.xhtml#c1">1.</a></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">1.</a></p><p>Вся глава.</p>"""), "1.", "1.", "Вся глава.")
+        noNotes(noted("c" to """<p>$say<a href="c5.xhtml#note5">[5]</a>.</p>""", "c5" to """<p>&#160;</p><p id="note5">5. Вся глава.</p>""", ncx = point("1", "c.xhtml") + point("5", "c5.xhtml")), "$say[5].", "5. Вся глава.")
+        // пустой якорь пункта оглавления перед абзацем; два якоря подряд, оглавление ведет на один, ссылка на другой
+        noNotes(noted("c" to """<p id="one">$say<a href="#two">[2]</a></p><a id="two"></a><p>2. Финал.</p>""",
+            nav = """<nav epub:type="toc"><ol><li><a href="c.xhtml#one">Один</a></li><li><a href="c.xhtml#two">Два</a></li></ol></nav>"""), "$say[2]", "2. Финал.")
+        noNotes(noted("c" to """<p>$say<a href="#fn2">[2]</a></p><a id="ch2"></a><a id="fn2"></a><p>2. Финал.</p>""", ncx = point("1", "c.xhtml") + point("2", "c.xhtml#ch2")), "$say[2]", "2. Финал.")
     }
 
-    /** Книга-игра и указатель: нумерованный текст, на который ссылаются по номеру, остается в книге. */
+    /** Голый номер первым в абзаце - не метка и с обратной ссылкой: задачник с ответами, строки содержания. */
+    @Test fun numberFirstInParagraphIsNotMark() {
+        val z = (1..5).joinToString("") { """<p id="z$it"><a href="o.xhtml#o$it">$it</a>. Поезд вышел из города в шесть часов утра.</p>""" }
+        val a = noted("z" to z, "o" to (1..5).joinToString("") { """<p id="o$it"><a href="z.xhtml#z$it">$it</a>. 60 км/ч.</p>""" })
+        assertEquals(0, a.notes.size); assertEquals(5, a.all().count { "60 км/ч." in it }); assertTrue(a.chapters.all { c -> c.paras.all { it.notes.isEmpty() } })
+        // перед номером одно слово или "№"
+        for (w in listOf("№ ", "№", "Задача ", "Упражнение&#160;")) {
+            val q = (1..5).joinToString("") { """<p id="z$it">$w<a href="o.xhtml#o$it">$it</a>. Поезд вышел из города в шесть часов утра.</p>""" }
+            val b = noted("z" to q, "o" to "<h2>Ответы</h2>" + (1..5).joinToString("") { """<p id="o$it"><a href="z.xhtml#z$it">$it</a>. 60 км/ч.</p>""" })
+            assertEquals(w, 0, b.notes.size); assertTrue(w, "Ответы" in b.all()); assertEquals(w, 5, b.all().count { "60 км/ч." in it })
+        }
+        val name = "Путешествие в далекую страну"
+        val c = (1..4).joinToString("") { """<p id="c$it"><a href="t.xhtml#t$it">$it</a>. $name</p><p>Текст главы $it.</p>""" }
+        val want = (1..4).flatMap { listOf("$it. $name", "Текст главы $it.") }
+        noNotes(noted("t" to (1..4).joinToString("") { """<p><a id="t$it" href="c.xhtml#c$it">$it</a>. $name</p>""" }, "c" to c), *((1..4).map { "$it. $name" } + want).toTypedArray())
+        noNotes(noted("t" to (1..4).joinToString("") { """<p>$name <a id="t$it" href="c.xhtml#c$it">$it</a></p>""" }, "c" to c), *((1..4).map { "$name $it" } + want).toTypedArray())
+    }
+
+    /** Двадцать настоящих сносок в том же файле не прикрывают ни названия глав из содержания, ни пункт перед заголовком. */
+    @Test fun notesDoNotCoverWeakMarks() {
+        val name = "Путешествие в далекую страну"; val want = (1..4).flatMap { listOf("$it. $name", "Текст главы $it.") }
+        val c = (1..4).joinToString("") { """<p id="c$it"><a href="t.xhtml#t$it">$it</a>. $name</p><p>Текст главы $it.</p>""" }
+        val item = """<p>Подробнее в пункте <a href="#p2">2</a>, там все написано.</p><p id="p2">2. Билеты покупают заранее.</p><h2>Примечания</h2>"""
+        val e = noted("t" to (1..4).joinToString("") { """<p>$name <a id="t$it" href="c.xhtml#c$it">$it</a></p>""" }, "c" to c + calls("#n", 1..20) + item + (1..20).joinToString("") { "<p id=\"n$it\">$it. Сноска.</p>" })
+        assertEquals((1..20).map { "n$it" }, notesOf(e).keys.toList()); assertTrue(e.all().containsAll(want + "2. Билеты покупают заранее."))
+    }
+
+    /** Книга-игра, указатель, сборник афоризмов, задачник: нумерованный текст, на который ссылаются по номеру, остается в книге. */
     @Test fun numberedTextIsNotNotes() {
-        noNotes(epub("c" to """<h3 id="p45">45</h3><p>Дверь, идите на <a href="#p46">46</a>.</p><h3 id="p46">46</h3><p>Стена, вернитесь на <a href="#p45">45</a>.</p>"""),
-            "45", "Дверь, идите на 46.", "46", "Стена, вернитесь на 45.")
-        noNotes(epub("c" to """<h3 id="p1">1</h3><p>Идите (<a href="#p3">3</a>) или (<a href="#p2">2</a>).</p><h3 id="p2">2</h3><p>Конец.</p><h3 id="p3">3</h3><p>Дальше.</p>"""),
-            "1", "Идите (3) или (2).", "2", "Конец.", "3", "Дальше.")
-        noNotes(epub("a" to """<p id="n12">12. Афоризм.</p><p id="n13">13. Еще.</p>""", "i" to """<p>Иванов, <a href="a.xhtml#n12">12</a>, <a href="a.xhtml#n13">13</a></p><p>Петров,<a href="a.xhtml#n12">12</a>,<a href="a.xhtml#n13">13</a></p>"""),
+        noNotes(noted("c" to """<h3 id="p45">45</h3><p>За дверью темно и тихо, идите на <a href="#p46">46</a>.</p><h3 id="p46">46</h3><p>Стена, вернитесь на <a href="#p45">45</a>.</p>"""),
+            "45", "За дверью темно и тихо, идите на 46.", "46", "Стена, вернитесь на 45.")
+        noNotes(noted("c" to """<h3 id="p1">1</h3><p>Темно и тихо, идите дальше (<a href="#p3">3</a>) или (<a href="#p2">2</a>).</p><h3 id="p2">2</h3><p>Конец.</p><h3 id="p3">3</h3><p>Дальше.</p>"""),
+            "1", "Темно и тихо, идите дальше (3) или (2).", "2", "Конец.", "3", "Дальше.")
+        noNotes(noted("s1" to """<h3 id="p1">1</h3><p>За дверью темно и тихо, идите на&#160;<a href="s2.xhtml#p2">2</a></p>""", "s2" to """<h3 id="p2">2</h3><p>Стена.</p>""", ncx = point("1", "s1.xhtml") + point("2", "s2.xhtml")),
+            "1", "За дверью темно и тихо, идите на 2", "2", "Стена.")
+        noNotes(noted("a" to """<p id="n12">12. Афоризм.</p><p id="n13">13. Еще.</p>""", "i" to """<p>Иванов, <a href="a.xhtml#n12">12</a>, <a href="a.xhtml#n13">13</a></p><p>Петров,<a href="a.xhtml#n12">12</a>,<a href="a.xhtml#n13">13</a></p>"""),
             "12. Афоризм.", "13. Еще.", "Иванов, 12, 13", "Петров,12,13")
+        noNotes(noted("z" to """<p id="z1">1. Дверь. <a href="o.xhtml#o1">Ответ</a></p><p id="z2"><a href="o.xhtml#o2">2</a>. Окно.</p><p>Решите задачу про окно и дверь №<a href="#z2">2</a>.</p>""",
+            "o" to """<p id="o1">Задача <a href="z.xhtml#z1">1</a>: да</p><p id="o2">Задача <a href="z.xhtml#z2">2</a>: нет</p>"""),
+            "1. Дверь. Ответ", "2. Окно.", "Решите задачу про окно и дверь №2.", "Задача 1: да", "Задача 2: нет")
+        // план с разделами: за номером идут абзацы
+        val plan = (1..4).flatMap { listOf("$it. Раздел", "Первый абзац $it.", "Второй абзац $it.") }
+        noNotes(noted("c" to calls("#s", 1..4) + (1..4).joinToString("") { "<p id=\"s$it\">$it. Раздел</p><p>Первый абзац $it.</p><p>Второй абзац $it.</p>" }), *((1..4).map { "$say[$it]." } + plan).toTypedArray())
+        // афоризмы calibre: разметки вчетверо больше, чем текста; вся книга из них, без лишней главы
+        fun aph(text: String) = epub("t" to (1..30).joinToString("") { """<p class="calibre5">$text <a class="calibre3" id="t$it" href="c.xhtml#c$it">$it</a></p>""" },
+            "c" to (1..30).joinToString("") { """<p class="calibre5" id="c$it"><a class="calibre3" href="t.xhtml#t$it">$it</a><span class="calibre7">. Короткая мысль на пять десятков знаков.</span></p>""" })
+        for (t in listOf("Афоризм", "Афоризм о жизни и смерти")) aph(t).let { assertEquals(0, it.notes.size); assertEquals("1. Короткая мысль на пять десятков знаков.", it.all()[30]) }
     }
 
-    private fun notesOf(d: BookDoc) = d.notes.map { (k, v) -> k.substringAfter('#') to v.map { it.text } }.toMap()
+    private val texts = listOf(listOf("Первая.", "Еще."), listOf("Вторая."), listOf("Третья."))
+    private fun numbered(item: (Int, List<String>) -> String) = texts.withIndex().joinToString("") { (i, t) -> item(i + 1, t.map { "<p>$it</p>" }) }
 
-    /** Номер сноски заголовком внутри ее блока: так выходит из fb2, где у сноски свой title. */
-    @Test fun noteWithNumberHeading() {
-        val c = "c" to """<h1>Г</h1><p>Слово<a href="n.xhtml#n1">1</a> и<sup><a href="n.xhtml#n2">2</a></sup>.</p>"""
-        val want = mapOf("n1" to listOf("Первая.", "Еще."), "n2" to listOf("Вторая."))
-        val a = epub(c, "n" to """<h1>Примечания</h1><div id="n1"><h4>1</h4><p>Первая.</p><p>Еще.</p></div><div id="n2"><h4>2</h4><p>Вторая.</p></div>""")
-        assertEquals(want, notesOf(a)); assertEquals(listOf("Г", "Слово1 и2."), a.chapters.flatMap { it.paras }.map { it.text })
-        assertEquals(want, notesOf(epub(c, "n" to """<h1>Примечания</h1><h4 id="n1">1</h4><p>Первая.</p><p>Еще.</p><h4 id="n2">2</h4><p>Вторая.</p>""")))
-        assertEquals("заголовок из слов - глава", 0, epub(c, "n" to """<div id="n1"><h4>1. Начало</h4><p>Первая.</p></div><div id="n2"><h4>2. Конец</h4><p>Вторая.</p></div>""").notes.size)
+    /** Файл сносок: номер заголовком или абзацем, в обертке и без, продолжение до следующего номера. */
+    @Test fun noteFileTakesContinuation() {
+        val c = "c" to """<h1>Г</h1><p>$say<a href="n.xhtml#n1">1</a> и<sup><a href="n.xhtml#n2">2</a></sup>, да<a href="n.xhtml#n3">[3]</a>.</p>"""
+        fun check(what: String, n: String, want: List<List<String>> = texts, left: List<String> = emptyList()) {
+            val d = noted(c, "n" to "<h1>Примечания</h1>$n")
+            assertEquals(what, want, d.notes.values.map { v -> v.map { it.text } }); assertEquals(what, listOf("Г", "${say}1 и2, да[3].") + left, d.all())
+        }
+        check("обертка", numbered { i, t -> "<div id=\"n$i\"><h4>$i</h4>${t.joinToString("")}</div>" })
+        check("h4 и абзацы", numbered { i, t -> "<h4 id=\"n$i\">$i</h4>${t.joinToString("")}" })
+        check("номер абзацем", numbered { i, t -> "<p id=\"n$i\">$i</p>${t.joinToString("")}" })
+        check("плоские", numbered { i, t -> "<p id=\"n$i\">$i. ${t[0].drop(3)}${t.drop(1).joinToString("")}" }, listOf(listOf("1. Первая.", "Еще."), listOf("2. Вторая."), listOf("3. Третья.")))
+        val h4 = numbered { i, t -> "<h4 id=\"n$i\">$i</h4>${t.joinToString("")}" }; val bio = listOf("Об авторе", "Иванов родился.", "Умер.")
+        check("дальше заголовок", "$h4<h2>Об авторе</h2><p>Иванов родился.</p><p>Умер.</p>", texts, listOf("Примечания") + bio)
+        // без заголовка последняя берет только свой блок, хотя у первой есть продолжение
+        val last = numbered { i, t -> "<p id=\"n$i\">$i. ${t[0].drop(3)}${t.drop(1).joinToString("")}" }
+        check("дальше абзац, номер в блоке", last + bio.joinToString("") { "<p>$it</p>" }, listOf(listOf("1. Первая.", "Еще."), listOf("2. Вторая."), listOf("3. Третья.")), listOf("Примечания") + bio)
+        val two = numbered { i, t -> "<p id=\"n$i\">$i</p>${t.take(1).joinToString("")}" }
+        check("дальше абзац", two + bio.joinToString("") { "<p>$it</p>" }, texts.map { it.take(1) }, listOf("Примечания") + bio)
+        // короткая реплика среди обычных меток: ряд номеров не рвется
+        assertEquals(4, noted("c" to calls("n.xhtml#n", 1..2) + "<p>- Да<a href=\"n.xhtml#n3\">[3]</a>.</p>" + calls("n.xhtml#n", 4..4), "n" to (1..4).joinToString("") { "<h4 id=\"n$it\">$it</h4><p>Сноска.</p>" }).notes.size)
+        // "см. прим. 2" звучит, метка 2 нет; ссылка на место внутри сноски - ее же метка
+        val p = noted("c" to calls("n.xhtml#n", 1..3) + "<p>$say, см. прим. <a href=\"n.xhtml#n2\">2</a> и дальше<a href=\"n.xhtml#in\">[3]</a>.</p>", "n" to "<p id=\"n1\">1. А.</p><p id=\"n2\">2. Б.</p><div id=\"n3\"><p id=\"in\">3. В.</p></div>").chapters[0].paras
+        assertEquals(listOf("n1", "n2", "n3", "n3"), p.flatMap { q -> q.notes.map { it.id.substringAfter('#') } }); assertEquals("$say, см. прим. 2 и дальше[3].", p[3].text)
+        // звездочки в том же файле нумерации не мешают
+        assertEquals(mapOf("a1" to listOf("* Прим."), "n1" to listOf("1. Комм.", "Еще."), "n2" to listOf("2. Да."), "n3" to listOf("3. Нет.")),
+            notesOf(noted("c" to """<p>$say<a href="n.xhtml#n1">1</a> и дело<a href="n.xhtml#a1">*</a>, да<a href="n.xhtml#n2">2</a>, нет<a href="n.xhtml#n3">3</a></p>""", "n" to """<p id="a1">* Прим.</p><p id="n1">1. Комм.</p><p>Еще.</p><p id="n2">2. Да.</p><p id="n3">3. Нет.</p>""")))
+        // второй файл продолжает нумерацию первого
+        val d = noted("c" to calls("n.xhtml#n", 1..3) + calls("m.xhtml#n", 4..5), "n" to h4, "m" to "<h4 id=\"n4\">4</h4><p>Раз.</p><p>Два.</p><h4 id=\"n5\">5</h4><p>Три.</p>")
+        assertEquals(texts + listOf(listOf("Раз.", "Два."), listOf("Три.")), d.notes.values.map { v -> v.map { it.text } })
+    }
+
+    /** Не файл сносок: заголовки со словами, пропущенный номер, длинные главы, метка вне текста. Текст весь в книге. */
+    @Test fun notNoteFile() {
+        fun c(ns: Iterable<Int>) = "c" to calls("n.xhtml#n", ns)
+        fun zero(n: String, cc: Pair<String, String> = c(1..3)) = noted(cc, "n" to n).let { assertEquals(emptyMap<String, List<String>>(), notesOf(it)); it.all() }
+        assertTrue("Первая." in zero(numbered { i, t -> "<div id=\"n$i\"><h4>$i. Начало</h4>${t.joinToString("")}</div>" }))
+        assertTrue("Еще." in zero("<h4 id=\"n1\">1</h4><p>Первая.</p><h4 id=\"n2\">2</h4><p>Еще.</p><h4 id=\"n4\">4</h4><p>Да.</p>", c(listOf(1, 2, 4))))
+        assertTrue("Да." in zero(numbered { i, _ -> "<h4 id=\"n$i\">$i</h4><p>${"Глава. ".repeat(400)}</p><p>Да.</p>" }))
+        assertTrue("разделы", "Два." in zero((1..3).joinToString("") { "<p id=\"n$it\">$it. Раздел</p><p>Раз.</p><p>Два.</p>" }))
+        assertTrue("Первая." in zero(numbered { i, t -> "<h4 id=\"n$i\">$i</h4>${t.joinToString("")}" }, "c" to (1..3).joinToString("") { "<p>Глава <a href=\"n.xhtml#n$it\">[$it]</a></p>" }))
     }
 
     /** Одна сноска не по порядку или ссылка из сноски на сноску не отключает остальные. */
     @Test fun oneOddNoteKeepsOthers() {
-        assertEquals(mapOf("a1" to listOf("* Прим."), "k1" to listOf("1. Комм.")),
-            notesOf(epub("c" to """<p>слово<a href="n.xhtml#k1">1</a> и дело<a href="n.xhtml#a1">*</a></p>""", "n" to """<p id="a1">* Прим.</p><p id="k1">1. Комм.</p>""")))
         val order = (1..30).toMutableList().apply { remove(7); add(20, 7) }
-        val d = epub("c" to order.joinToString("") { "<p>слово<a href=\"n.xhtml#n$it\">[$it]</a> и дело</p>" },
+        val d = noted("c" to calls("n.xhtml#n", order),
             "n" to (1..30).joinToString("") { "<p id=\"n$it\">$it. Сноска${if (it == 9) ", см. прим.<a href=\"#n4\">4</a>" else ""}.</p>" })
         assertEquals((1..30).map { "n$it" }, d.notes.keys.map { it.substringAfter('#') }.sortedBy { it.drop(1).toInt() })
     }
 
-    /** "&#160;" перед ссылкой - пробел: "идите на 46" и указатель сносками не становятся. */
-    @Test fun nbspEntityIsSpace() {
-        noNotes(epub("s1" to """<h3 id="p1">1</h3><p>Идите на&#160;<a href="s2.xhtml#p2">2</a></p>""", "s2" to """<h3 id="p2">2</h3><p>Стена.</p>""", ncx = point("1", "s1.xhtml") + point("2", "s2.xhtml")),
-            "1", "Идите на 2", "2", "Стена.")
-        noNotes(epub("a" to """<p id="n12">12. Афоризм.</p><p id="n13">13. Еще.</p>""", "i" to """<p>Иванов,&#160;<a href="a.xhtml#n12">12</a>,&#160;<a href="a.xhtml#n13">13</a></p>"""), "12. Афоризм.", "13. Еще.", "Иванов, 12, 13")
+    /** Вне файла сносок уходит только сам блок: абзац между сносками, пункт оглавления и глава остаются в книге. */
+    @Test fun onlyOwnBlockOutsideNoteFile() {
+        val nav = """<nav epub:type="toc"><ol><li><a href="c.xhtml#a">Начало</a></li><li><a href="c.xhtml#b">Конец</a></li></ol></nav>"""
+        val d = noted("c" to """<p id="a">$say<a href="#fn1">[1]</a> Б<a href="#fn2">[2]</a></p><p id="fn1">1. Сноска.</p><p>Еще строка.</p><p id="b">Финал.</p><p id="fn2">2. Сноска.</p>""", nav = nav)
+        assertEquals("за первой обычный текст", listOf("$say[1] Б[2]", "1. Сноска.", "Еще строка.", "Финал."), d.all()); assertEquals(mapOf("fn2" to listOf("2. Сноска.")), notesOf(d))
+        // пункт главы среди настоящих сносок того же файла; пустой абзац между сносками - не текст
+        val g = noted("c" to calls("#n", 1..3) + """<p>Подробнее в пункте <a href="#p2">2</a> и в пункте<a href="#p2">[2]</a>, там все написано.</p><p id="p2">2. Билеты покупают заранее.</p><p>Текст.</p>""" +
+            (1..3).joinToString("<p>&#160;</p>") { "<p id=\"n$it\">$it. Сноска.</p>" })
+        assertEquals(setOf("n1", "n2", "n3"), notesOf(g).keys); assertTrue("2. Билеты покупают заранее." in g.all())
+        // сноска перед своей меткой: сомнение, все в тексте
+        noNotes(noted("c" to """<p id="n1"><a href="#r1">1</a> Сноска.</p><p>$say<a id="r1" href="#n1">1</a>.</p><p>Еще текст.</p><p id="n2"><a href="#r2">2</a> Сноска.</p><p>$say<a id="r2" href="#n2">2</a>.</p>"""),
+            "1 Сноска.", "${say}1.", "Еще текст.", "2 Сноска.", "${say}2.")
+        val e = noted("c" to """<p>$say<a id="r1" href="#n1">1</a> и<a id="r2" href="#n2">2</a>.</p><p id="n1"><a href="#r1">1</a> Сноска.</p><p>Абзац главы.</p><p id="n2"><a href="#r2">2</a> Сноска.</p>""")
+        assertEquals(listOf("${say}1 и2.", "Абзац главы."), e.all()); assertEquals(2, e.notes.size)
+        // глава с номером, формула с картинкой, раздел с похожим именем
+        noNotes(noted("c" to """<p>$say<a href="c5.xhtml#c5">[5]</a>.</p>""", "c5" to """<h2 id="c5">5</h2><p>Первый.</p><p>Второй.</p>""", ncx = point("1", "c.xhtml") + point("5", "c5.xhtml")),
+            "$say[5].", "5", "Первый.", "Второй.")
+        val f = noted("c" to """<p>$say<a href="c1.xhtml#f5">(5)</a> следует</p>""", "c1" to """<p id="f5"><img src="f5.png"/> (5)</p><p>где m - масса.</p><p>Далее.</p><h2>Параграф 2</h2>""")
+        assertEquals(0, f.notes.size); assertEquals(1, f.images.size); assertEquals(listOf("$say(5) следует", "", "(5)", "где m - масса.", "Далее.", "Параграф 2"), f.all())
+        noNotes(noted("c" to """<p>$say в тетради <a href="t.xhtml#notebook3">3</a></p>""", "t" to """<h2 id="notebook3">3</h2><p>А.</p><p>Б.</p><h2 id="notebook4">4</h2><p>В.</p>"""), "$say в тетради 3", "3", "А.", "Б.", "4", "В.")
+        noNotes(noted("c" to """<p>$say<a href="t.xhtml#notebook3">[3]</a></p>""", "t" to """<p id="notebook3">3. Вся тетрадь.</p>"""), "$say[3]", "3. Вся тетрадь.")
+        assertEquals("название целым словом", 1, noted("c" to """<p>$say<a href="t.xhtml#a3">[3]</a></p>""", "t" to """<p>Текст.</p><p class="MsoFootnoteText" id="a3">3. Сноска.</p>""").notes.size)
     }
 
-    /** Пустой якорь пункта оглавления перед абзацем и метка "1." первой в абзаце содержания. */
-    @Test fun contentsAnchorBeforeParagraph() {
-        noNotes(epub("c" to """<p id="one">См.<a href="#two">[2]</a></p><a id="two"></a><p>2. Финал.</p>""",
-            nav = """<nav epub:type="toc"><ol><li><a href="c.xhtml#one">Один</a></li><li><a href="c.xhtml#two">Два</a></li></ol></nav>"""), "См.[2]", "2. Финал.")
-        noNotes(epub("t" to """<p id="t1"><a href="c.xhtml#c1">1.</a></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">1.</a></p><p>Вся глава.</p>"""), "1.", "1.", "Вся глава.")
+    /** Настоящие сноски не прикрывают задачник: порядок проверяется в каждом файле. */
+    @Test fun notesDoNotCoverNumberedText() {
+        val calls = (1..100).joinToString("") { i -> "<p>$say<a href=\"n.xhtml#n$i\">[$i]</a>" + (if (i % 5 == 0) ", см. задачу<a href=\"z.xhtml#z${i / 5 * 7 % 20 + 1}\">[${i / 5 * 7 % 20 + 1}]</a>" else "") + " и дальше обычный текст книги.</p>" }
+        for (z in listOf<(Int) -> String>({ "<p id=\"z$it\">$it. Условие.</p>" }, { "<h4 id=\"z$it\">$it</h4><p>Условие.</p>" })) {
+            val d = noted("c" to calls, "n" to "<h2>Примечания</h2>" + (1..100).joinToString("") { "<p id=\"n$it\">$it. Сноска.</p>" }, "z" to "<h2>Задачи</h2>" + (1..20).joinToString("", transform = z))
+            assertEquals(100, d.notes.size); assertTrue(d.notes.keys.all { "n.xhtml" in it }); assertEquals(20, d.all().count { "Условие." in it })
+        }
     }
 
     @Test fun shyNotesFound() {
-        assertEquals("две метки рядом", 2, epub("c" to """<p>слово<sup><a href="n.xhtml#n1">1</a>,<a href="n.xhtml#n2">2</a></sup></p>""", "n" to """<p id="n1">1. А.</p><p id="n2">2. Б.</p>""").notes.size)
-        assertEquals("номер через пробел, ссылка назад", 1, epub("c" to """<p>слово <a href="n.xhtml#n1" id="r1">1</a></p>""", "n" to """<p id="n1"><a href="c.xhtml#r1">1</a> Текст</p>""").notes.size)
-        assertEquals("Word", mapOf("_ftn1" to listOf("1 Текст")), notesOf(epub("c" to """<p>слово <a href="#_ftn1" name="_ftnref1">1</a></p><div id="ftn1"><p><a href="#_ftnref1" name="_ftn1">1</a> Текст</p></div>""")))
+        assertEquals("две метки рядом", 3, noted("c" to """<p>$say<sup><a href="n.xhtml#n1">1</a>,<a href="n.xhtml#n2">2</a></sup>, да<a href="n.xhtml#n3">3</a></p>""", "n" to """<p id="n1">1. А.</p><p id="n2">2. Б.</p><p id="n3">3. В.</p>""").notes.size)
+        assertEquals("номер через пробел, ссылка назад", 1, noted("c" to """<p>$say <a href="n.xhtml#n1" id="r1">1</a></p>""", "n" to """<p id="n1"><a href="c.xhtml#r1">1</a> Текст</p>""").notes.size)
+        assertEquals("Word", mapOf("_ftn1" to listOf("1 Текст")), notesOf(noted("c" to """<p>$say <a href="#_ftn1" name="_ftnref1">1</a></p><div id="ftn1"><p><a href="#_ftnref1" name="_ftn1">1</a> Текст</p></div>""")))
         assertEquals("знак перед меткой любой, метка до [9999]", 4,
-            epub("c" to """<p>на 15&#160;%<a href="n.xhtml#n1">1</a>, «слово*<a href="n.xhtml#n2">2</a>»<a href="n.xhtml#n3">3</a>, дело<a href="n.xhtml#n4">[1004]</a></p>""",
+            noted("c" to """<p>$say на 15&#160;%<a href="n.xhtml#n1">1</a>, «слово*<a href="n.xhtml#n2">2</a>»<a href="n.xhtml#n3">3</a>, дело<a href="n.xhtml#n4">[1004]</a></p>""",
                 "n" to """<p id="n1">1. А.</p><p id="n2">2. Б.</p><p id="n3">3. В.</p><p id="n4">1004. Г.</p>""").notes.size)
-        assertEquals("номер отдельным абзацем", mapOf("n1" to listOf("Первый.", "Второй.")),
-            notesOf(epub("c" to """<p>слово<a href="n.xhtml#n1" id="r1">[1]</a></p>""", "n" to """<p id="n1"><a href="c.xhtml#r1">1</a></p><p>Первый.</p><p>Второй.</p>""")))
-        assertEquals("продолжение без id", mapOf("n1" to listOf("1. А.", "Еще А."), "n2" to listOf("2. Б.")),
-            notesOf(epub("c" to """<p>слово<a href="n.xhtml#n1">[1]</a>, дело<a href="n.xhtml#n2">[2]</a></p>""", "n" to """<p id="n1">1. А.</p><p>Еще А.</p><p id="n2">2. Б.</p>""")))
-    }
-
-    /** Задачник: ответ и условие ссылаются друг на друга, оба остаются в книге. */
-    @Test fun tasksAndAnswersAreNotNotes() {
-        noNotes(epub("z" to """<p id="z1">1. Дверь. <a href="o.xhtml#o1">Ответ</a></p><p id="z2"><a href="o.xhtml#o2">2</a>. Окно.</p><p>Решите №<a href="#z2">2</a>.</p>""",
-            "o" to """<p id="o1">Задача <a href="z.xhtml#z1">1</a>: да</p><p id="o2">Задача <a href="z.xhtml#z2">2</a>: нет</p>"""),
-            "1. Дверь. Ответ", "2. Окно.", "Решите №2.", "Задача 1: да", "Задача 2: нет")
     }
 
     // ---------- чистый текст ----------
@@ -318,8 +422,8 @@ class BookPrecisionTest {
     }
 
     @Test fun supAfterDatesAndSmallNumbers() {
-        assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30, до 10²⁰ эВ"),
-            texts("""<p>Иванов (1901-1945)<sup>15</sup> часто, украл в 25<sup>1</sup> лет</p><p>3<sup>10</sup> и 5<sup>20</sup>, но в 3<sup>10</sup> и к 9<sup>15</sup>, 7<sup>30</sup>, до 10<sup>20</sup> эВ</p>"""))
+        assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет, СТАТЬЯ 105¹", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30, до 10²⁰ эВ"),
+            texts("""<p>Иванов (1901-1945)<sup>15</sup> часто, украл в 25<sup>1</sup> лет, СТАТЬЯ 105<sup>1</sup></p><p>3<sup>10</sup> и 5<sup>20</sup>, но в 3<sup>10</sup> и к 9<sup>15</sup>, 7<sup>30</sup>, до 10<sup>20</sup> эВ</p>"""))
     }
 
     @Test fun supKeepsStyles() {
