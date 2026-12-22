@@ -234,16 +234,19 @@ class BooksFileTest {
     }
 
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */
-    @Test fun bookCopiesNotInCloud() {
-        fun excluded(xml: String, tag: String): Boolean {
+    @Test fun backupRules() {
+        fun excluded(xml: String, tag: String, domain: String = "file", path: String = "books"): Boolean {
             val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(TestData.root(), "app/src/main/res/xml/$xml")).documentElement
             val at = if (root.tagName == tag) root else root.getElementsByTagName(tag).item(0) as org.w3c.dom.Element
             val all = at.getElementsByTagName("exclude").let { l -> List(l.length) { l.item(it) as org.w3c.dom.Element } }
             assertTrue(all.isNotEmpty())
-            return all.any { it.getAttribute("domain") == "file" && it.getAttribute("path") == "books" }
+            return all.any { it.getAttribute("domain") == domain && it.getAttribute("path") == path }
         }
         assertTrue(excluded("backup_rules.xml", "full-backup-content"))
         assertTrue(excluded("data_extraction_rules.xml", "cloud-backup"))
         assertFalse(excluded("data_extraction_rules.xml", "device-transfer"))
+        // об уведомлениях на новом телефоне спросить заново
+        for ((xml, tag) in listOf("backup_rules.xml" to "full-backup-content", "data_extraction_rules.xml" to "cloud-backup", "data_extraction_rules.xml" to "device-transfer"))
+            assertTrue(tag, excluded(xml, tag, "sharedpref", "device.xml"))
     }
 }

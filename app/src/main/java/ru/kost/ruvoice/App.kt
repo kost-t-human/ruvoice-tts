@@ -19,8 +19,10 @@ class App : Application() {
             ui(ctx).edit().putInt("night", mode).apply()
             AppCompatDelegate.setDefaultNightMode(mode)
         }
+        /** Про этот телефон: в облако и на новый не уходит (backup_rules.xml, data_extraction_rules.xml). */
+        private fun device(ctx: Context) = ctx.getSharedPreferences("device", Context.MODE_PRIVATE)
         /** Уведомления уже просили: второй раз не спрашивать, что бы ни ответили. */
-        fun notifyAsked(ctx: Context) = ui(ctx).getBoolean("notify_asked", false)
-        fun setNotifyAsked(ctx: Context) = ui(ctx).edit().putBoolean("notify_asked", true).apply()
+        fun notifyAsked(ctx: Context) = device(ctx).getBoolean("notify_asked", false)
+        fun setNotifyAsked(ctx: Context) = device(ctx).edit().putBoolean("notify_asked", true).apply()
     }
 }

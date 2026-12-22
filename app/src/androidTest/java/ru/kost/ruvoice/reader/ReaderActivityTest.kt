@@ -575,6 +575,25 @@ class ReaderActivityTest : BookScreen() {
         main { a.intent = first }   // по нему ActivityScenario узнает активити, чтобы закрыть
     }
 
+    /** Листали, пока добавлялись файлы, а список не записался: кнопка снова относится к книге на экране и говорит, что прочтет страницу. */
+    @Test fun failedFilesGiveButtonBack() = reader { sc ->
+        val first = a.intent; val good = PlayerService.storeFileForTest
+        val gate = java.util.concurrent.CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        try {
+            val files = arrayListOf(file("1.txt", "Раз и два."), file("2.txt", "Три и четыре."))
+            PlayerService.storeFileForTest = java.io.File(ctx.cacheDir, "test-books/1.txt/books.json")   // каталогом файл не станет
+            sc.onActivity { it.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, files)) }
+            waitFor("добавляются") { main { a.kept.adding } != 0 }
+            PlayerService.storeFileForTest = good
+            tap(0.95f)
+            assertEquals(str(R.string.player_play), said(R.id.play))
+        } finally { PlayerService.storeFileForTest = good; gate.countDown() }
+        waitFor("не добавились") { main { a.kept.adding } == 0 }
+        assertEquals(str(R.string.reader_from_page), said(R.id.play))
+        main { a.intent = first }
+    }
+
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
         press(R.id.pageNumber)

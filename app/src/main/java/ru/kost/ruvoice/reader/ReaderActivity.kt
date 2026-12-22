@@ -566,6 +566,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Кнопки, шапка и плашка о сбое по [now] и состоянию контроллера. */
     private fun controls() {
         val s = now; val c = link.controller
+        playLabel()   // зависит и от страницы, которой в ключе нет
         val left = ReaderRules.minutes(s.timerLeftMs)
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
         val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
@@ -573,7 +574,6 @@ class ReaderActivity : AppCompatActivity() {
         drawn = key
 
         play.setIconResource(if (on()) R.drawable.ic_pause else R.drawable.ic_play)
-        playLabel()
         val waits = s.playing && c?.playbackState == Player.STATE_BUFFERING
         findViewById<View>(R.id.preparing).visibility = if (waits) View.VISIBLE else View.INVISIBLE
         if (!waits) play.say(null)
