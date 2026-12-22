@@ -71,7 +71,7 @@ internal class NoteMarks {
 }
 
 /**
- * Сноски без noteref. Размеченной (epub:type, role, aside) верим: это весь ее элемент. Остальные узнаем по номеру, для всех
+ * Сноски без noteref. Размеченной (epub:type или role сноски) верим: это весь ее элемент. Остальные узнаем по номеру, для всех
  * одно правило ([cands]): метка стоит внутри текста, цель дальше нее, начинается с того же номера и не глава. Обратная
  * ссылка и имя (note, fn) его не заменяют. Из текста уходит только сам блок, больше - только в файле сносок ([noteFile]).
  * Потерять текст книги хуже, чем прочитать сноску вслух: сомнение - остается в книге.
@@ -87,8 +87,8 @@ internal object EpubNotes {
 
     /** Абзац метки: его id (сюда ведет обратная ссылка) и сколько в нем букв вне ссылок. */
     private class Place { val ids = HashSet<String>(); var letters = 0 }
-    /** [weak] - голый номер через пробел и не в <sup> ("идите на 46") или после "№". */
-    private class Ref(val file: String, val tok: Int, val pos: Long, val key: String, val mark: String, val weak: Boolean, val place: Place)
+    /** [weak] - голый номер через пробел и не в <sup> ("идите на 46") или после "№". [lead] - букв в абзаце до метки. */
+    private class Ref(val file: String, val tok: Int, val pos: Long, val key: String, val mark: String, val weak: Boolean, val lead: Int, val place: Place)
 
     /** Возможная сноска: токены [start]..[end] файла, [mark] пуст у размеченной. [first] - место первой метки, [alone] - в блоке один номер,
      *  [follow] - за ней обычный текст, а не следующая цель, заголовок или конец, [inText] - метка внутри текста: в абзаце не меньше 20 букв вне ссылок. */
@@ -194,7 +194,7 @@ internal object EpubNotes {
             if (closing) {
                 val s = label.toString().trim(); val bare = s.firstOrNull() in '0'..'9'; val m = mark(s)
                 // голый номер первым в абзаце - номер пункта или задачи, не метка
-                if (a >= 0 && m != null && !(bare && before == ' ')) out += Ref(file, a, base + a, key!!, m, before in "№#" || bare && apart, place)
+                if (a >= 0 && m != null && !(bare && before == ' ')) out += Ref(file, a, base + a, key!!, m, before in "№#" || bare && apart, place.letters, place)
                 a = -1
             } else if (!tok.endsWith("/>") && !BookParser.norefRe.containsMatchIn(tok)) {
                 key = hrefRe.find(tok)?.let { noteKey(file, it.groupValues[1]) } ?: continue
@@ -216,7 +216,7 @@ internal object EpubNotes {
         val out = ArrayList<Cand>(); val stops = (at.values + chapters).toSet()
         for ((key, i) in at) {
             val refs = wanted.getValue(key); val prev = out.lastOrNull()
-            if (opens(toks[i]) == "aside" && "epub:type" !in toks[i] || BookParser.noteTypeRe.containsMatchIn(toks[i]) && !BookParser.wrapRe.containsMatchIn(toks[i])) {
+            if (BookParser.noteTypeRe.containsMatchIn(toks[i]) && !BookParser.wrapRe.containsMatchIn(toks[i])) {
                 val end = elemEnd(toks, i); if (end > i) out += Cand(key, i, end, "", 0, refs.toMutableList()); continue
             }
             val start = blockOf(toks, i); val end = if (start < 0) -1 else elemEnd(toks, start); if (end < 0) continue
@@ -228,10 +228,11 @@ internal object EpubNotes {
             val back = refs.any { r -> ids.any { it in r.place.ids } }
             val near = refs.filter { it.pos < base + start && startsWith(text, it.mark) }
             val follow = plainTextAfter(toks, end, stops)
-            val good = near.firstOrNull { it.place.letters >= 20 && (!it.weak || back && !follow) }; val r = good ?: near.firstOrNull() ?: continue
+            // слабой нужны 20 букв до нее, а не вокруг: "Задача 5. Поезд вышел..." - номер задачи
+            val good = near.firstOrNull { if (it.weak) back && !follow && it.lead >= 20 else it.place.letters >= 20 }; val r = good ?: near.firstOrNull { !it.weak } ?: continue
             val named = nameRe.containsMatchIn(key.substringAfter('#')) || nameRe.containsMatchIn(Book.attr(toks[start], "class").orEmpty())
             // "см. прим. 5" - не метка, хотя ведет на настоящую сноску
-            val marks = if (good == null || back) refs else refs.filter { !it.weak }
+            val marks = if (back) refs else refs.filter { !it.weak }
             out += Cand(key, start, end, r.mark, r.pos, marks.toMutableList(), size(toks, start, end), mark(text) != null, back, named, follow, good != null)
         }
         // "Глава [1]", "[1]" отдельной строкой и "на 46" - не метки, но "- Да[5]." среди настоящих меток того же ряда - метка

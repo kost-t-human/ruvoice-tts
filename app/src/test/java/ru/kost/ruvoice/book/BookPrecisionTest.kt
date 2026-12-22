@@ -206,20 +206,24 @@ class BookPrecisionTest {
 
     /** Голый номер через пробел от слова - сноска, только если она ссылается обратно (Gutenberg). */
     @Test fun epub2NoteMarkApart() {
-        val d = noted("c" to """<p>Он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p><a id="linknote-2"></a></p><p>2 (<a href="c.xhtml#r2">return</a>)<br/> [Льеж.]</p>""")
-        assertEquals(listOf("Он поехал в Льеж 2 за пробками."), d.all()); assertEquals(1, d.notes.size)
-        noNotes(noted("c" to """<p>Он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p id="linknote-2">2 Льеж.</p>"""), "Он поехал в Льеж 2 за пробками.", "2 Льеж.")
+        val d = noted("c" to """<p>На другой день он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p><a id="linknote-2"></a></p><p>2 (<a href="c.xhtml#r2">return</a>)<br/> [Льеж.]</p>""")
+        assertEquals(listOf("На другой день он поехал в Льеж 2 за пробками."), d.all()); assertEquals(1, d.notes.size)
+        noNotes(noted("c" to """<p>На другой день он поехал в Льеж <a href="n.xhtml#linknote-2" id="r2">2</a> за пробками.</p>""", "n" to """<p id="linknote-2">2 Льеж.</p>"""), "На другой день он поехал в Льеж 2 за пробками.", "2 Льеж.")
     }
 
     /** Размеченной сноске верим без номера и порядка, берем ее элемент целиком. */
     @Test fun typedNotesTrusted() {
-        val d = noted("n" to """<h2>Примечания</h2><ol><li role="doc-endnote" id="e1"><p>Первая.</p><p>Еще.</p></li></ol><aside id="s"><p>Вторая.</p></aside><p>Текст.</p>""",
+        val d = noted("n" to """<h2>Примечания</h2><ol><li role="doc-endnote" id="e1"><p>Первая.</p><p>Еще.</p></li></ol><aside role="doc-footnote" id="s"><p>Вторая.</p></aside><p>Текст.</p>""",
             "c" to """<p>Да<a href="n.xhtml#e1">1</a>, нет<a href="n.xhtml#s">*</a>.</p>""")
         assertEquals(mapOf("e1" to listOf("Первая.", "Еще."), "s" to listOf("Вторая.")), notesOf(d)); assertEquals(listOf("Примечания", "Текст.", "Да1, нет*."), d.all())
     }
 
-    @Test fun sidebarIsNotNote() =
+    /** Врезка и пример учебника: aside без разметки сноски - обычный блок. */
+    @Test fun sidebarIsNotNote() {
         noNotes(noted("c" to """<p>$say, см. врезку <a href="#b3">3</a>.</p><aside epub:type="sidebar" id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say, см. врезку 3.", "Врезка.", "Текст.")
+        noNotes(noted("c" to """<p>См. разбор в примере <a href="#ex3">3</a>.</p><aside role="complementary" id="ex3"><h3>Пример 3</h3><p>Полное решение задачи.</p></aside>"""), "См. разбор в примере 3.", "Пример 3", "Полное решение задачи.")
+        noNotes(noted("c" to """<p>$say<a href="#b3">[3]</a>.</p><aside id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say[3].", "Врезка.", "Текст.")
+    }
 
     /** Ссылка не сноска: номера страниц, оглавление, "F1", "H2O". */
     @Test fun ordinaryLinksAreNotNotes() {
@@ -258,11 +262,26 @@ class BookPrecisionTest {
         val z = (1..5).joinToString("") { """<p id="z$it"><a href="o.xhtml#o$it">$it</a>. Поезд вышел из города в шесть часов утра.</p>""" }
         val a = noted("z" to z, "o" to (1..5).joinToString("") { """<p id="o$it"><a href="z.xhtml#z$it">$it</a>. 60 км/ч.</p>""" })
         assertEquals(0, a.notes.size); assertEquals(5, a.all().count { "60 км/ч." in it }); assertTrue(a.chapters.all { c -> c.paras.all { it.notes.isEmpty() } })
+        // перед номером одно слово или "№"
+        for (w in listOf("№ ", "№", "Задача ", "Упражнение&#160;")) {
+            val q = (1..5).joinToString("") { """<p id="z$it">$w<a href="o.xhtml#o$it">$it</a>. Поезд вышел из города в шесть часов утра.</p>""" }
+            val b = noted("z" to q, "o" to "<h2>Ответы</h2>" + (1..5).joinToString("") { """<p id="o$it"><a href="z.xhtml#z$it">$it</a>. 60 км/ч.</p>""" })
+            assertEquals(w, 0, b.notes.size); assertTrue(w, "Ответы" in b.all()); assertEquals(w, 5, b.all().count { "60 км/ч." in it })
+        }
         val name = "Путешествие в далекую страну"
         val c = (1..4).joinToString("") { """<p id="c$it"><a href="t.xhtml#t$it">$it</a>. $name</p><p>Текст главы $it.</p>""" }
         val want = (1..4).flatMap { listOf("$it. $name", "Текст главы $it.") }
         noNotes(noted("t" to (1..4).joinToString("") { """<p><a id="t$it" href="c.xhtml#c$it">$it</a>. $name</p>""" }, "c" to c), *((1..4).map { "$it. $name" } + want).toTypedArray())
         noNotes(noted("t" to (1..4).joinToString("") { """<p>$name <a id="t$it" href="c.xhtml#c$it">$it</a></p>""" }, "c" to c), *((1..4).map { "$name $it" } + want).toTypedArray())
+    }
+
+    /** Двадцать настоящих сносок в том же файле не прикрывают ни названия глав из содержания, ни пункт перед заголовком. */
+    @Test fun notesDoNotCoverWeakMarks() {
+        val name = "Путешествие в далекую страну"; val want = (1..4).flatMap { listOf("$it. $name", "Текст главы $it.") }
+        val c = (1..4).joinToString("") { """<p id="c$it"><a href="t.xhtml#t$it">$it</a>. $name</p><p>Текст главы $it.</p>""" }
+        val item = """<p>Подробнее в пункте <a href="#p2">2</a>, там все написано.</p><p id="p2">2. Билеты покупают заранее.</p><h2>Примечания</h2>"""
+        val e = noted("t" to (1..4).joinToString("") { """<p>$name <a id="t$it" href="c.xhtml#c$it">$it</a></p>""" }, "c" to c + calls("#n", 1..20) + item + (1..20).joinToString("") { "<p id=\"n$it\">$it. Сноска.</p>" })
+        assertEquals((1..20).map { "n$it" }, notesOf(e).keys.toList()); assertTrue(e.all().containsAll(want + "2. Билеты покупают заранее."))
     }
 
     /** Книга-игра, указатель, сборник афоризмов, задачник: нумерованный текст, на который ссылаются по номеру, остается в книге. */
