@@ -50,11 +50,10 @@ object PlayerRules {
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
 
-    /** Во сколько раз пауза после абзаца длиннее обычной. SCENE (смена сцены, без текста) - по имени: вид появится со
-     * слиянием форматов. */
+    /** Во сколько раз пауза после абзаца длиннее обычной. */
     fun pauseFactor(kind: ParaKind, beforeChapter: Boolean): Int = when {
         beforeChapter -> 4
-        kind.name == "SCENE" -> 3
+        kind == ParaKind.SCENE -> 3
         kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE -> 2
         else -> 1
     }

@@ -133,7 +133,7 @@ class PlayerRulesTest {
     @Test fun pauseByParagraphKind() {
         assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
         assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))
-        ParaKind.values().firstOrNull { it.name == "SCENE" }?.let { assertEquals(3, PlayerRules.pauseFactor(it, false)) }
+        assertEquals("смена сцены", 3, PlayerRules.pauseFactor(ParaKind.SCENE, false))
     }
 
     @Test fun lastImageBeforePosition() {

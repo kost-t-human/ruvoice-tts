@@ -136,10 +136,7 @@ class SpeechLoopDeviceTest {
             Para(ParaKind.TEXT, b, emptyList(), emptyList(), a.length + 3)))), emptyMap(), null, mapOf(a.length + 2 to ImageRef("#u", "", decorative = true)))
         val last = sentences(d, 0).last(); val next = a.length + 3
         val l = loop(d, Rec())
-        l.play(next); l.pause()
-        l.skipSentences(-1); assertEquals(last, l.heardOffset)
-        l.skipSentences(1); assertEquals(next, l.heardOffset)
-        l.stop()
+        assertEquals(last, l.skipFrom(next, -1)); assertEquals(next, l.skipFrom(last, 1))
         val r = Rec(); loop(d, r).play(0); r.await()
         assertTrue("второй абзац не прозвучал: ${r.starts()}", r.starts().contains(next))
         assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
