@@ -67,9 +67,11 @@ import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Что сейчас с книгой, для экрана книги. [uri] null - книга не открыта. [offset], [wordEnd] - звучащее слово
  * (равны - слова нет), [sentence] - его предложение. [playing] - чтение включено, звук может еще готовиться.
@@ -298,14 +300,17 @@ class PlayerService : MediaSessionService() {
         loading = io.submit {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
-                val uri = b.uri.toString()
-                // тот же файл под другим uri (выбрали снова, скачали еще раз): запись переезжает со своим местом
-                val moved = if (store.get(uri) != null) null else store.all().firstOrNull { it.content == b.content }
-                val e = PlayerRules.entry(moved ?: store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content)
-                    .copy(uri = uri, length = b.doc.length)
-                store.put(e.copy(playing = false))
-                if (moved != null) { store.remove(moved.uri); BookFiles.delete(app, Uri.parse(moved.uri)) }
-                Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
+                try {
+                    val uri = b.uri.toString()
+                    // тот же файл под другим uri (выбрали снова, скачали еще раз): запись переезжает со своим местом
+                    val moved = if (store.get(uri) != null) null else store.all().firstOrNull { it.content == b.content }
+                    val e = PlayerRules.rebase(PlayerRules.entry(moved ?: store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content), b.doc)
+                        .copy(uri = uri, length = b.doc.length)
+                    // читать можно и без записи: место кончилось
+                    try { store.edit { l -> l.filter { it.uri != uri && it.uri != moved?.uri } + e.copy(playing = false) }; if (moved != null) BookFiles.delete(app, Uri.parse(moved.uri)) }
+                    catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
+                    Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
+                } catch (x: Throwable) { b.close(); throw x }
             }
             main.post {
                 if (id != loadId || self !== this) loaded.getOrNull()?.first?.close()
@@ -622,8 +627,9 @@ class PlayerService : MediaSessionService() {
                 val go = playWhenLoaded; playWhenLoaded = false
                 if (position != at) changed()   // ушли назад кнопкой
                 else if (next == null || stopped) { ended = !stopped; hold(false); changed() }
-                // дальше есть файл, и книга не кончилась: "играть" дочитает последнюю фразу и пойдет к нему
-                else if (timerSet == CHAPTER_END || timerSet > 0 && timer.remainingMs == 0L) timerStopped()   // время вышло на последней фразе, а тика еще не было
+                // дальше есть файл, и книга не кончилась: "играть" продолжит с последней фразы, а после таймера, если так настроено,
+                // с последней отметки бодрствования, и дойдет до него. Уже поставили паузу или сняли наушники - встряхивания не ждать
+                else if (timerSet == CHAPTER_END || timerSet > 0 && timer.remainingMs == 0L) timerStopped(shake = go)   // время вышло на последней фразе, а тика еще не было
                 else if (!go) changed()
                 else openBook(Request(Uri.parse(next.uri), null, true, queued = next.title))
             }
@@ -1109,6 +1115,7 @@ class PlayerService : MediaSessionService() {
         /** Открыть книгу: [fromOffset] null - с сохраненного места; [play] false - только открыть. Ошибка придет
          * контроллеру как Player.playerError, она же - [failure]. [pick] - какую книгу открыть из архива [uri] ([BookChoice]). */
         fun open(ctx: Context, uri: Uri, fromOffset: Int?, play: Boolean, pick: String? = null) {
+            dropPack()
             pending = Request(uri, fromOffset, play, pick = pick)
             try { ctx.startService(Intent(ctx, PlayerService::class.java)) }
             catch (e: IllegalStateException) { pending = null; SileroTtsService.note("плеер: сервис из фона не поднять") }
@@ -1131,7 +1138,8 @@ class PlayerService : MediaSessionService() {
         fun remove(ctx: Context, uri: Uri) = onMain {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
-            io.execute { store.remove(uri.toString()); BookFiles.delete(app, uri) }
+            // сначала файл: на полном диске список без него не записать
+            io.execute { try { BookFiles.delete(app, uri); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
         /** Влить места и закладки из файла [f], с [settings] - и настройки из него. Открытая книга сперва записывает свое место;
@@ -1163,7 +1171,7 @@ class PlayerService : MediaSessionService() {
          * uri и откуда читать (null - с сохраненного места, дочитанный раньше - с начала). На том же потоке, что [remove]
          * и уборка времянок; книга, которую еще открывают, уступает: ее разбор держал бы текст в очереди. Главный поток. */
         fun addText(ctx: Context, text: String, title: String, done: (Result<Pair<Uri, Int?>>) -> Unit) {
-            pending = null
+            pending = null; dropPack()
             self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } }
             val app = ctx.applicationContext; val store = store(app)
             io.execute {
@@ -1181,31 +1189,40 @@ class PlayerService : MediaSessionService() {
         /** [first] - что открыть; [over] файлов не вошло, [failed] не прочиталось. */
         class Added(val first: Uri, val over: Int, val failed: Int)
 
-        /** Добавить в список книг пачку файлов, которые читаются подряд; книги не разбираются. [done] - на главном потоке.
-         * Очередь та же и порядок с открываемой книгой тот же, что у [addText]. Главный поток. */
+        /** Пачка, файлы которой читаются. Поток у каждой свой: облачный файл может не отдаваться минутами или никогда. */
+        private class Pack(val done: (Result<Added>) -> Unit) { @Volatile var off = false; var thread: Thread? = null }
+        private var pack: Pack? = null
+        /** Просят другую книгу: пачку не добавлять. */
+        private fun dropPack() = onMain { pack?.let { pack = null; it.off = true; it.thread?.interrupt(); it.done(Result.failure(InterruptedException())) } }
+
+        /** Добавить в список книг пачку файлов, которые читаются подряд; книги не разбираются. [done] - на главном потоке;
+         * InterruptedException - раньше попросили другую книгу. Книга, которую еще открывают, уступает, как у [addText]. Главный поток. */
         fun addAll(ctx: Context, uris: List<Uri>, done: (Result<Added>) -> Unit) {
-            pending = null
+            pending = null; dropPack()
             self?.run { if (book == null && bookUri != null && error == null) { closeBook(); changed() } else save() }
             val app = ctx.applicationContext; val store = store(app)
-            io.execute {
-                var gone = emptyList<String>()   // эти книги теперь под другим uri
-                val r = runCatching {
+            val p = Pack(done); pack = p
+            p.thread = thread(name = "player-pack") {
+                val held = BookFiles.held(app); val kept = ArrayList<PlayerRules.Picked>()
+                val read = runCatching {
                     val files = uris.map { it to BookFiles.name(app, it) }.sortedWith(compareBy(PlayerRules.naturalOrder) { it.second })
                     val take = files.take(PlayerRules.MAX_QUEUE)
-                    val kept = take.mapNotNull { (uri, name) -> try { BookFiles.keep(app, uri, name) }
-                        catch (e: Exception) { SileroTtsService.note("плеер: файл пачки: ${e.javaClass.simpleName}"); null } }
-                    if (kept.isNotEmpty()) {
-                        val before = store.all().map { it.uri }
-                        store.edit { PlayerRules.addQueue(it, kept, System.currentTimeMillis()) }
-                        gone = before - store.all().map { it.uri }.toSet()
-                        gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
-                    }
+                    for ((uri, name) in take) if (!p.off) try { kept += BookFiles.keep(app, uri, name) }
+                        catch (e: Exception) { SileroTtsService.note("плеер: файл пачки: ${e.javaClass.simpleName}") }
                     // не прочитался ни один - почему, скажет открытие первого
                     Added(kept.firstOrNull()?.let { Uri.parse(it.uri) } ?: files.first().first, files.size - take.size, take.size - kept.size)
                 }
-                onMain {
-                    self?.run { if (bookUri?.toString() in gone) { closeBook(); changed() } }   // иначе место писалось бы по прежнему uri
-                    done(r)
+                io.execute {
+                    val before = store.all().map { it.uri }
+                    val r = read.mapCatching { a -> if (kept.isNotEmpty() && !p.off) store.edit { PlayerRules.addQueue(it, kept, System.currentTimeMillis()) }; a }
+                    val listed = store.all().mapTo(HashSet()) { it.uri }
+                    val gone = before.filter { it !in listed }   // эти книги теперь под другим uri
+                    // и взятое сейчас, что в список не вошло: второй такой же файл, отмена, список не записался
+                    (gone + kept.map { it.uri }.filter { it !in listed && it !in held }).forEach { BookFiles.delete(app, Uri.parse(it)) }
+                    onMain {
+                        self?.run { if (bookUri?.toString() in gone) { closeBook(); changed() } }   // иначе место писалось бы по прежнему uri
+                        if (pack === p) { pack = null; done(r) }
+                    }
                 }
             }
         }

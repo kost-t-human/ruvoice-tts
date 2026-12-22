@@ -128,6 +128,25 @@ class OwnTextDeviceTest : BookScreen() {
         assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, top<ReaderActivity>()!!.kept.adding)
     }
 
+    /** Передумали слушать, пока выделенный текст записывается: он открывается, но молчит. */
+    @Test fun pauseBeforeTextOpens() {
+        val gate = CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, TimeUnit.SECONDS) }
+        try {
+            ctx.startActivity(process(text))
+            waitFor("пишется") { top<ReaderActivity>()?.kept?.adding == 1 }
+            main {
+                val b = top<ReaderActivity>()!!.findViewById<View>(R.id.play)
+                assertEquals(ctx.getString(R.string.player_pause), b.contentDescription)
+                b.performClick()
+                assertEquals(ctx.getString(R.string.player_play), b.contentDescription)
+            }
+        } finally { gate.countDown() }
+        opened()
+        Thread.sleep(1500)
+        assertTrue("зазвучало", states.none { it.playing }); assertEquals(1, store.all().size)
+    }
+
     @Test fun fileBeatsCaption() {
         val i = Intent(Intent.ACTION_SEND).setType("application/x-fictionbook+xml").setClass(ctx, ReaderActivity::class.java)
             .putExtra(Intent.EXTRA_STREAM, file("a.fb2", fb2("Старый мост", listOf(paras(3))))).putExtra(Intent.EXTRA_TEXT, "Подпись к файлу")

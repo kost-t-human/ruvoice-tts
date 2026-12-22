@@ -135,6 +135,23 @@ class PlayerRulesTest {
         return BookDoc("", "", "ru", paras.map { c -> Chapter("", c.map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }) }, emptyMap(), null)
     }
 
+    /** Обновление разбирает книгу иначе, перед текстом появилась строка: места идут за своими словами, остальное - за ними. */
+    @Test fun placesFollowWordsAfterParserChange() {
+        val text = listOf("Он встал.", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")   // начала: 0, 10, 27, 37
+        val lost = Place(5, 1, "Таких слов нет")
+        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"),
+            marks = listOf(AwakeMark(0, 1), AwakeMark(37, 1)), slept = 27..37, parser = 14)
+        val now = ru.kost.ruvoice.book.BookParser.VERSION
+        assertEquals("текст тот же", e.copy(parser = now), PlayerRules.rebase(e, chapters(text)))
+        val d = chapters(listOf("Ну.") + text)   // все на 4 дальше
+        val got = PlayerRules.rebase(e, d)
+        assertEquals(e.copy(position = 44, places = listOf(Place(14, 1, "Над рекой туман."), lost), bookmarks = listOf(Place(31, 1, "Он встал.")), sessionStart = Place(41, 1, "Дальше пошел"),
+            marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
+        assertEquals("второй раз не двигать", got, PlayerRules.rebase(got, chapters(listOf("Еще.") + text)))
+        val bare = book("a", 40).copy(places = listOf(lost), parser = 14)
+        assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))
+    }
+
     /** Продолжение длинной главы не глава: номер, переход, остановка таймером, пауза и строка в оглавлении только у первого куска. */
     @Test fun chaptersSkipParts() {
         val all = chapters(listOf("аб"), listOf("вг"), listOf("де"), listOf("жз"), listOf("ик"))   // начала: 0, 3, 6, 9, 12

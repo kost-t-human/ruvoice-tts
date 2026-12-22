@@ -117,6 +117,10 @@ class ReaderActivity : AppCompatActivity() {
         var turn = 0
         /** Просьба, чей текст еще пишется в файл, 0 - никакая: ничего другого пока не открывать. Допишется и после поворота. */
         var adding = 0
+        /** Читать ли вслух то, что добавляется: "Играть" и "Пауза" до его открытия относятся к нему. */
+        var aloud = false
+        /** Последняя просьба - та, что добавляется. */
+        val waits get() = adding != 0 && adding == turn
         var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
         /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
         var toPause = false
@@ -211,14 +215,15 @@ class ReaderActivity : AppCompatActivity() {
         val k = kept; val turn = ++k.turn; val app = applicationContext
         again = false
         if (files.size == 1) { open(files[0]); return }
-        k.adding = turn
+        k.adding = turn; k.aloud = false; controls()
         PlayerService.addAll(this, files) { r ->
             if (k.adding == turn) k.adding = 0
+            if (r.exceptionOrNull() is InterruptedException) return@addAll   // попросили другую книгу
             r.onSuccess { a ->
                 val left = listOfNotNull(if (a.over > 0) getString(R.string.books_over, files.size - a.over, a.over) else null, if (a.failed > 0) getString(R.string.books_unread, a.failed) else null)
                 if (left.isNotEmpty()) Toast.makeText(app, left.joinToString("\n"), Toast.LENGTH_LONG).show()
             }
-            if (k.turn == turn) k.added(r.map { it.first to null }, false)   // как у текста: более новую просьбу не перебивать
+            if (k.turn == turn) k.added(r.map { it.first to null }, k.aloud)   // как у текста: более новую просьбу не перебивать
         }
     }
 
@@ -239,11 +244,11 @@ class ReaderActivity : AppCompatActivity() {
         if (text.isEmpty()) { Toast.makeText(this, if (play || !raw.isNullOrBlank()) R.string.reader_no_text else R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
         val at = Date(); val k = kept; val turn = ++k.turn
         val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
-        again = false; k.adding = turn
+        again = false; k.adding = turn; k.aloud = play; controls()
         val wait = if (play) calmMs() else 0
         PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({
             if (k.adding == turn) k.adding = 0
-            if (k.turn == turn) k.added(it, play)   // иначе текст просто остается в списке
+            if (k.turn == turn) k.added(it, k.aloud)   // иначе текст просто остается в списке
         }, wait) }
     }
 
@@ -361,7 +366,10 @@ class ReaderActivity : AppCompatActivity() {
         }
         step(back, R.plurals.player_back, { it.seekToPrevious() }, { it.seekBack() }, -1, R.string.reader_prev_chapter)
         step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
-        play.setOnClickListener { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
+        play.setOnClickListener {
+            if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
+            else { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
+        }
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
@@ -513,17 +521,20 @@ class ReaderActivity : AppCompatActivity() {
     /** По чему нарисованы шапка и панель: состояние приходит на каждое слово, а меняется в них что то редко. */
     private var drawn: Any? = null
 
+    /** На кнопке "Пауза": читает или начнет, как только добавится то, что просили. */
+    private fun on() = now.playing || kept.waits && kept.aloud
+
     /** Кнопки, шапка и плашка о сбое по [now] и состоянию контроллера. */
     private fun controls() {
         val s = now; val c = link.controller
         val left = ReaderRules.minutes(s.timerLeftMs)
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
         if (key == drawn && !refused) return
         drawn = key
 
-        play.setIconResource(if (s.playing) R.drawable.ic_pause else R.drawable.ic_play)
-        play.contentDescription = getString(if (s.playing) R.string.player_pause else R.string.player_play)
+        play.setIconResource(if (on()) R.drawable.ic_pause else R.drawable.ic_play)
+        play.contentDescription = getString(if (on()) R.string.player_pause else R.string.player_play)
         val waits = s.playing && c?.playbackState == Player.STATE_BUFFERING
         findViewById<View>(R.id.preparing).visibility = if (waits) View.VISIBLE else View.INVISIBLE
         if (!waits) play.say(null)
@@ -910,7 +921,7 @@ class ReaderActivity : AppCompatActivity() {
             // запись и ее отмена; файлы - не на главном потоке
             fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
             write({
-                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say)) else emptyList()
+                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
                 val line = if (edit.isEmpty()) p.line(scope, say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
                 var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка

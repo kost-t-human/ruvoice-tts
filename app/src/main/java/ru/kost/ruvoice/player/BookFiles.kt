@@ -110,8 +110,13 @@ object BookFiles {
         return Uri.fromFile(f)
     }
 
-    /** Снимки, оставшиеся после смерти процесса. Пока книга не открыта. */
-    fun cleanup(ctx: Context) { dir(ctx).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(TMP) }?.forEach { it.delete() } }
+    /** Снимки, оставшиеся после смерти процесса. Нынешние не трогать: в это время может копироваться пачка. */
+    fun cleanup(ctx: Context) { dir(ctx).listFiles { f -> f.name.startsWith("book") && f.name.endsWith(TMP) && f.lastModified() < born }?.forEach { it.delete() } }
+    private val born = System.currentTimeMillis() - 2000   // время файла бывает с точностью до секунд
+
+    /** Что уже за нами: uri с постоянным правом и свои копии. */
+    fun held(ctx: Context): Set<String> = ctx.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet() +
+        dir(ctx).listFiles().orEmpty().map { Uri.fromFile(it).toString() }
 
     /** Право читать uri и после перезапуска; false - не дали. */
     private fun persist(ctx: Context, uri: Uri): Boolean = uri.scheme == "content" && try {
