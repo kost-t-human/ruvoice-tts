@@ -48,12 +48,15 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import ru.kost.ruvoice.DictLines
+import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.patient
@@ -245,7 +248,7 @@ class ReaderActivity : AppCompatActivity() {
     private var popup: PopupMenu? = null
     private var whereBar: Snackbar? = null
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; return this }
-    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); whereBar?.dismiss(); whereBar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
+    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); whereBar?.dismiss(); whereBar = null; savedBar?.dismiss(); savedBar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. */
     private fun paint() {
@@ -304,6 +307,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
+        pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onEdgeSwipe = ::brighten
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         bright()
@@ -736,8 +740,8 @@ class ReaderActivity : AppCompatActivity() {
             now.back?.let { to -> menu.add(fits(backLabel(to.offset))).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
             // фраза та, что звучит при выборе пункта, а не когда открыли меню: чтецом до него идут долго
-            item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, ReaderRules.text(doc, s.sentence ?: s.offset..s.offset), s.sentence?.first ?: s.offset, repeat = true) }
-            pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, ReaderRules.text(doc, it.start..it.start + it.text.length), at) } } }
+            item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
+            pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
         }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
@@ -748,20 +752,70 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Кусок книги обычным выделяемым текстом: чтец проходит его по словам и буквам своими средствами. Держит то, на чем
      * открыт; закрытие ничего не перематывает. */
-    private fun textWindow(title: Int, text: String, at: Int, repeat: Boolean = false) {
+    private fun textWindow(title: Int, range: IntRange, at: Int, repeat: Boolean = false) {
+        val doc = kept.doc ?: return
         val focused = pv.returnNode
-        MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text.ifEmpty { getString(R.string.book_illustration) })
+        val para = ReaderRules.para(doc, range.first)
+        val words = if (para.kind == ParaKind.IMAGE) emptyList() else Pronounce.WORD.findAll(para.text).map { para.start + it.range.first..para.start + it.range.last }.filter { it.first in range }.toList()
+        lateinit var window: Dialog
+        val fix = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.pron_menu); minHeight = (48 * resources.displayMetrics.density).roundToInt()
+            setOnClickListener { window.dismiss(); pickWord(para.start, words) }
+        }
+        MaterialAlertDialogBuilder(this).setTitle(title).setMessage(ReaderRules.text(doc, range).ifEmpty { getString(R.string.book_illustration) })
+            .apply { if (words.isNotEmpty()) setView(fix) }
             .setPositiveButton(R.string.reader_read_from_here) { _, _ -> jump(at, play = true) }
             .apply { if (repeat) setNeutralButton(R.string.reader_retry) { _, _ ->
                 if (now.playing) { follow(); command(PlayerService.REPEAT, at) } else jump(at, play = true)   // не вышло и теперь - скажут почему
             } }
             .setNegativeButton(R.string.close, null)
             .setOnDismissListener { refocus(focused) }
-            .show().own().findViewById<TextView>(android.R.id.message)?.run {
+            .show().own().also { window = it }.findViewById<TextView>(android.R.id.message)?.run {
                 setTextIsSelectable(true)   // стало целью касания: одна строка ниже 48 dp
                 minHeight = (48 * resources.displayMetrics.density).roundToInt(); gravity = Gravity.CENTER_VERTICAL
             }
     }
+
+    /** Слова куска книги списком (места в книге): какое исправить. */
+    private fun pickWord(paraStart: Int, words: List<IntRange>) {
+        val doc = kept.doc ?: return
+        val p = ReaderRules.para(doc, paraStart)
+        val all = words.map { Pronounce(p, it.first - p.start..it.last - p.start) }
+        if (all.size == 1) { pronounce(all[0]); return }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { it.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
+            .setNegativeButton(R.string.cancel, null).show().own()
+    }
+
+    /** Окно "как читать слово". После записи плеер считает остаток книги заново: правка слышна сразу. */
+    private fun pronounce(p: Pronounce) {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        val store = PlayerService.store(this); val focused = pv.returnNode
+        val w = PronounceDialog(this, doc, p, { store.get(uri)?.edits.orEmpty() }, { if (now.playing) link.run { it.pause() } }) { scope, say ->
+            // запись и ее отмена; файлы - не на главном потоке
+            fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
+            write({
+                if (scope == Pronounce.Scope.PARA) {
+                    val before = store.get(uri)?.edits.orEmpty()
+                    store.update(uri) { it.copy(edits = Pronounce.with(it.edits, p.edit(say))) };
+                    { store.update(uri) { it.copy(edits = before) } }
+                } else {
+                    val (kind, line) = p.line(scope, say)
+                    val before = Dicts.appendLine(filesDir, kind, Dicts.MAIN, line); val f = Dicts.file(filesDir, kind, Dicts.MAIN);
+                    { if (before == null) f.delete() else f.writeText(before) }
+                }
+            }) { undo ->
+                val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, DictLines.accentDisplay(say))
+                savedBar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).patient()
+                    .setAction(R.string.undo) { write({ undo(); {} }) {} }.also { it.show() }
+            }
+        }
+        w.dialog.own()
+        w.dialog.window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) = refocus(focused)
+        })
+    }
+    private var savedBar: Snackbar? = null
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return
@@ -788,6 +842,12 @@ class ReaderActivity : AppCompatActivity() {
         PopupMenu(this, at).run {
             popup = this
             menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { jump(offset, play = true); true }
+            kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }?.let { p ->
+                Pronounce.wordAt(p.text, offset - p.start)?.let { w ->
+                    val word = Pronounce(p, w)
+                    menu.add(getString(R.string.pron_word, word.word)).setOnMenuItemClickListener { pronounce(word); true }
+                }
+            }
             setOnDismissListener { host.removeView(at) }
             show()
         }

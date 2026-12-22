@@ -525,7 +525,7 @@ class PageView(ctx: Context) : View(ctx) {
         val c = chapterLayout ?: return emptyList()
         val para = c.paras[n.seg.para]
         val (a, b) = c.lineRange(n.seg)
-        return WORD.findAll(para.text).filter { it.range.first in a until b }
+        return Pronounce.WORD.findAll(para.text).filter { it.range.first in a until b }
             .map { para.start + it.range.first..para.start + it.range.last }.toList()
     }
 
@@ -615,7 +615,4 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
-    private companion object {
-        val WORD = Regex("[\\p{L}\\p{M}]+(?:[-'\u2019][\\p{L}\\p{M}]+)*")
-    }
 }

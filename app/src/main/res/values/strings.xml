@@ -810,6 +810,23 @@
     <string name="reader_killed">Телефон остановил чтение в %s</string>
     <string name="reader_broken">Чтение прервалось в %s</string>
     <string name="reader_battery">Настройки батареи</string>
+    <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="pron_menu">Исправить произношение</string>
+    <string name="pron_word">Исправить "%s"</string>
+    <string name="pron_pick">Какое слово исправить?</string>
+    <string name="pron_title">Как читать "%s"</string>
+    <string name="pron_in_dict">В словаре: %s</string>
+    <string name="pron_read_as">Читать как</string>
+    <string name="pron_skip">Не читать</string>
+    <string name="pron_where">Где действует</string>
+    <string name="pron_para">Только здесь</string>
+    <string name="pron_pair">В сочетании "%s"</string>
+    <string name="pron_all">Во всех книгах</string>
+    <string name="pron_stop">Остановить</string>
+    <string name="pron_main_off">Список "%s" выключен, правка не будет слышна</string>
+    <string name="pron_blocked">Правку не будет слышно: это слово уже есть в списке "%s"</string>
+    <string name="pron_saved">Сохранено, читается: %s</string>
+    <string name="pron_saved_skip">Сохранено, "%s" не читается</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

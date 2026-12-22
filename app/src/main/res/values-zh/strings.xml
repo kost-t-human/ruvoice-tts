@@ -796,6 +796,23 @@
     <string name="reader_killed">手机在 %s 停止了朗读</string>
     <string name="reader_broken">朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
+    <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="pron_menu">修正发音</string>
+    <string name="pron_word">修正"%s"</string>
+    <string name="pron_pick">修正哪个词？</string>
+    <string name="pron_title">如何朗读"%s"</string>
+    <string name="pron_in_dict">词典中：%s</string>
+    <string name="pron_read_as">读作</string>
+    <string name="pron_skip">不朗读</string>
+    <string name="pron_where">适用范围</string>
+    <string name="pron_para">仅此处</string>
+    <string name="pron_pair">在"%s"中</string>
+    <string name="pron_all">所有书籍</string>
+    <string name="pron_stop">停止</string>
+    <string name="pron_main_off">"%s"列表已关闭，修正不会生效</string>
+    <string name="pron_blocked">修正不会生效：该词已在"%s"列表中</string>
+    <string name="pron_saved">已保存，读作：%s</string>
+    <string name="pron_saved_skip">已保存，"%s"不朗读</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

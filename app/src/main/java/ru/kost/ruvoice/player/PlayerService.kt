@@ -1095,7 +1095,7 @@ class PlayerService : MediaSessionService() {
         /** Ответ на запрос фокуса вместо системы. */
         @VisibleForTesting @Volatile var testFocus: (() -> Boolean)? = null
         @VisibleForTesting @Volatile var testHoldMs: Long? = null
-        private const val TEST_GAIN = 1e-4f   // не слышно, но смену громкости видно
+        internal const val TEST_GAIN = 1e-4f   // не слышно, но смену громкости видно
         @VisibleForTesting internal val selfForTest get() = self
         /** Занять поток файлов. */
         @VisibleForTesting fun ioForTest(f: () -> Unit) { io.execute(f) }
