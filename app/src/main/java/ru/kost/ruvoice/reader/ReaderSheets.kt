@@ -19,6 +19,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
@@ -36,6 +37,9 @@ object ReaderSheets {
         slider.setLabelFormatter { format(it) }
         slider.value = ReaderRules.snapTempo(from)
         value.text = "×${format(slider.value)}"
+        val total = d.findViewById<TextView>(R.id.tempoTotal)!!
+        fun sum() { total.text = total(ctx, slider.value); total.visibility = if (total.text.isEmpty()) View.GONE else View.VISIBLE }
+        sum()
         value.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // то же говорит ползунок
         var sent = slider.value
         val apply = Runnable { if (slider.value != sent) { sent = slider.value; set(sent) } }
@@ -46,7 +50,7 @@ object ReaderSheets {
             b.setOnClickListener { slider.value = TEMPOS[i]; mark() }   // лист открыт: послушать и подправить
         }
         mark()
-        slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; mark(); slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
+        slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; mark(); sum(); slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
         fun step(id: Int, by: Float) = d.findViewById<View>(id)!!.setOnClickListener {
             slider.value = ReaderRules.snapTempo(slider.value + by)
             it.announceForAccessibility(format(slider.value))
@@ -56,6 +60,13 @@ object ReaderSheets {
         d.setOnDismissListener { slider.removeCallbacks(apply); apply.run() }
         d.show()
         return d
+    }
+
+    /** Каким выйдет темп вместе с ползунком RuVoice; "" - там ×1. */
+    fun total(ctx: Context, tempo: Float): String {
+        val engine = Prefs(ctx).rate
+        fun f(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
+        return if (engine == 1f) "" else ctx.getString(R.string.reader_tempo_total, f(engine), f(PlayerRules.pace(tempo, engine)))
     }
 
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или -1. */

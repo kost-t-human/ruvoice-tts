@@ -28,6 +28,7 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
     private var samples = 0L    // впереди
     private var behind = 0L     // позади
     private var waiting = 0     // put ждут места: очередь полна, даже если звука меньше запаса
+    private var writer: Any? = null   // чьи куски берем: [swapTail] отдает ленту другому синтезу
     @Volatile var closed = false; private set
 
     /** Сэмплов речи, поставленных за жизнь очереди (замер "накоплено 3000 мс"). */
@@ -41,12 +42,14 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
     fun isFull(): Boolean = lock.withLock { full() }
     private fun full() = waiting > 0 || samples * 1000 >= capacityMs.toLong() * sampleRate
 
-    fun put(c: Chunk): Boolean = lock.withLock {
-        while (!closed && samples > 0 && (samples + c.pcm.size) * 1000 > capacityMs.toLong() * sampleRate) {
+    /** [by] - синтез, который кладет: после [swapTail] прежнему false. */
+    fun put(c: Chunk, by: Any? = null): Boolean = lock.withLock {
+        fun mine() = !closed && (by == null || writer == null || writer === by)
+        while (mine() && samples > 0 && (samples + c.pcm.size) * 1000 > capacityMs.toLong() * sampleRate) {
             waiting++
             try { changed.await() } finally { waiting-- }
         }
-        if (closed) return false
+        if (!mine()) return false
         items.addLast(c); samples += c.pcm.size
         if (c.speech) speechPut += c.pcm.size
         changed.signalAll()
@@ -73,6 +76,21 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
         floor = pos
         behind = items.subList(0, pos).sumOf { it.pcm.size.toLong() }; samples = items.sumOf { it.pcm.size.toLong() } - behind
         trim(); changed.signalAll()
+        true
+    }
+
+    /** Меняет хвост ленты: [find] (куски, место чтения) говорит, с какого куска держать сыгранное (раньше оно тоже устарело), с
+     * какого места выбросить готовое и от кого брать куски дальше. Null - все как было, false. */
+    fun swapTail(find: (List<Chunk>, Int) -> Triple<Int, Spot, Any>?): Boolean = lock.withLock {
+        val (from, s, by) = find(items, pos) ?: return false
+        if (closed) return false
+        if (s.at > 0) { val (a, b) = Tape.split(items[s.i], minOf(s.at, items[s.i].pcm.size), sampleRate); items[s.i] = a; items.add(s.i + 1, b) }
+        val end = if (s.at > 0) s.i + 1 else s.i
+        while (items.size > end) items.removeLast()
+        repeat(from) { items.removeFirst() }
+        pos -= from; floor = maxOf(0, floor - from); writer = by
+        behind = items.subList(0, pos).sumOf { it.pcm.size.toLong() }; samples = items.sumOf { it.pcm.size.toLong() } - behind
+        changed.signalAll()
         true
     }
 
@@ -143,7 +161,8 @@ object ChunkTiming {
  * [toBook]: смещение в тексте задачи -> смещение в книге. Очередь у каждой сессии плеера своя: закрыта (seek, stop) -
  * put вернет false, задача остановится, ее слова в новую очередь не попадут. [delayFactor] - отладка: ждать долю
  * длины куска перед put (синтез медленнее). */
-class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f, private val para: Int = -1) : Sink {
+class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f, private val para: Int = -1,
+                 private val by: Any? = null) : Sink {
     private var written = 0L        // сэмплов задачи до текущего куска
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
@@ -168,11 +187,11 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         written += pcm.size
         val start = if (at >= 0) at else r.firstOrNull()?.second ?: -1
         spoke = true; if (start >= 0) sounded = start
-        return queue.put(Chunk(pcm, true, r, start, para = para))
+        return queue.put(Chunk(pcm, true, r, start, para = para), by)
     }
     override fun silence(samples: Int): Boolean {
         written += samples
-        return queue.put(Chunk(ShortArray(samples), false, emptyList(), -1, para = para))
+        return queue.put(Chunk(ShortArray(samples), false, emptyList(), -1, para = para), by)
     }
     override fun done() {}
     override fun error(code: Int) { failed = true; errorCode = code; Log.e(SileroModels.TAG, "плеер: задача синтеза, ошибка $code") }

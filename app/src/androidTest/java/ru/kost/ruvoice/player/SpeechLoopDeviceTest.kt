@@ -1359,6 +1359,27 @@ class SpeechLoopDeviceTest {
         "медленно обошел весь двор, запер тяжелые ворота, проверил замок и еще долго стоял у калитки, глядя на темную дорогу."
     private fun out(line: String) { Log.i(TAG, line); InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
 
+    /** Галку "читать сноски" сняли или поставили на ходу: звучащее предложение не прерывается, следующие уже по-новому. */
+    @Test fun notesToggleKeepsSentence() {
+        val text = "$long Потом сторож ушел. Кошка спала."; val a = long.length + 1; val mark = text.indexOf("сторож") + 6
+        val note = Para(ParaKind.TEXT, "Имя старого сторожа.", emptyList(), emptyList(), 0)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), listOf(NoteRef(mark, "n1", "")), 0)))), mapOf("n1" to listOf(note)), null)
+        val p = PlayerPrefs(ctx)
+        for (on in listOf(false, true)) {
+            p.footnotes = !on
+            readyTape(d) { l, r ->
+                assertTrue("уже второе предложение", r.starts().last() < a)
+                val g = l.generation; val m = mels
+                p.footnotes = on; l.notesChanged(); r.await()
+                val s = r.starts()
+                assertEquals("чтение не начинали заново", g, l.generation); assertTrue("дальше посчитано заново", mels > m)
+                assertEquals("слова подряд, без повторов: $s", s.sorted(), s)
+                assertEquals("сноска: $on", on, s.count { it == mark } > 0); assertEquals(1, s.count { it == 0 })
+                assertEquals(text.indexOf("спала"), s.last())
+            }
+        }
+    }
+
     /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */
     @Test fun moveAfterNoteBeforeSign() {
         PlayerPrefs(ctx).footnotes = true

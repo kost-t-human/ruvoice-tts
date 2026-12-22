@@ -147,8 +147,10 @@ class PlayerRulesTest {
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
     }
 
-    @Test fun timerReturnsBeforeMorning() {
-        assertTrue(PlayerRules.timerReturns(0)); assertTrue(PlayerRules.timerReturns(300 * min - 1)); assertFalse(PlayerRules.timerReturns(300 * min))
+    /** Ползунок плеера умножается на ползунок RuVoice, вместе не дальше ×6. */
+    @Test fun paceMultiplies() {
+        assertEquals(1.5f, PlayerRules.pace(1.5f, 1f)); assertEquals(3f, PlayerRules.pace(1.5f, 2f))
+        assertEquals(6f, PlayerRules.pace(3f, 4f)); assertEquals(0.5f, PlayerRules.pace(0.5f, 0.5f))
     }
 
     /** Недавние места: не чаще одного в минуту, последние десять. */

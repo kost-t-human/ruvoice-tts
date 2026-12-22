@@ -768,6 +768,7 @@
     <string name="reader_chapter_n">Chapter %1$d</string>
     <string name="reader_tempo">Speed</string>
     <string name="reader_tempo_desc">Speed %s</string>
+    <string name="reader_tempo_total">Together with the speed in RuVoice settings (×%1$s) this makes ×%2$s</string>
     <string name="reader_slower">Slower by 0.05</string>
     <string name="reader_faster">Faster by 0.05</string>
     <string name="reader_timer">Sleep timer</string>
@@ -958,7 +959,6 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
-    <string name="ps_timer_every_hint">Even without this, after the timer stops the book it starts again if less than five hours have passed</string>
     <string name="ps_from">Where to continue after the timer</string>
     <string name="ps_from_touch">From the last touch</string>
     <string name="ps_from_touch_shake">From the last touch or shake</string>
@@ -1035,7 +1035,7 @@
     <string name="ps_top">Top margin</string>
     <string name="ps_bottom">Bottom margin</string>
     <string name="ps_bright_system">System brightness</string>
-    <string name="ps_bright">Page brightness</string>
+    <string name="ps_bright">Brightness</string>
     <string name="ps_bright_value">%1$d%%</string>
     <string name="ps_bright_dim">%1$d%% darker than minimum</string>
     <string name="ps_para">Space between paragraphs</string>

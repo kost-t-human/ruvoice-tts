@@ -90,7 +90,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else build(0, false).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
-                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start)
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this)
                         val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
@@ -109,7 +109,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                             SileroTtsService.note("плеер: пропущено место $s")
                             val end = if (known) sentenceEnd(s) - p.start else p.text.length
                             skipped += startsOf(i).count { it >= s && it < p.start + end }
-                            if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true))) return
+                            if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true), this)) return
                             if (++row == FAILS_MAX) { giveUp(IllegalStateException("не прочитано подряд: $row"), p.start, aloud = true); return }
                             off = end
                             if (off < p.text.length) continue
@@ -118,11 +118,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     val next = paras.getOrNull(i + 1)
                     val pause = PlayerRules.pauseFactor(p.kind, next != null && next.start in chapterStarts)
                     if ((tts.text.isNotBlank() || pause > 1) &&
-                        !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start))) return
+                        !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
                     i++; off = 0
                 }
             } catch (e: Throwable) { giveUp(e, paras[i].start, aloud = false); return }
-            if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
+            if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true), this)
         }
 
         /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
@@ -147,7 +147,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
 
         /** Дальше абзаца [para] не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом ошибка. */
         private fun giveUp(e: Throwable, para: Int, aloud: Boolean) {
-            if (aloud) say(failedPhrase)?.forEach { if (!queue.put(it)) return }
+            if (aloud) say(failedPhrase)?.forEach { if (!queue.put(it, this)) return }
             queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true, para = para, error = e))
         }
     }

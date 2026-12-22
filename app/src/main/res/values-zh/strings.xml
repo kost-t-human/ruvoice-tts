@@ -767,6 +767,7 @@
     <string name="reader_chapter_n">第%1$d章</string>
     <string name="reader_tempo">语速</string>
     <string name="reader_tempo_desc">语速 %s</string>
+    <string name="reader_tempo_total">与 RuVoice 设置中的语速（×%1$s）叠加后为 ×%2$s</string>
     <string name="reader_slower">减慢 0.05</string>
     <string name="reader_faster">加快 0.05</string>
     <string name="reader_timer">睡眠定时器</string>
@@ -953,7 +954,6 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
-    <string name="ps_timer_every_hint">即使关闭此项，定时器停止朗读后，若未满五小时，继续朗读时也会重新启动定时</string>
     <string name="ps_from">定时停止后从哪里继续</string>
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
@@ -1029,7 +1029,7 @@
     <string name="ps_top">上边距</string>
     <string name="ps_bottom">下边距</string>
     <string name="ps_bright_system">使用系统亮度</string>
-    <string name="ps_bright">页面亮度</string>
+    <string name="ps_bright">亮度</string>
     <string name="ps_bright_value">%1$d%%</string>
     <string name="ps_bright_dim">比最低亮度再暗 %1$d%%</string>
     <string name="ps_para">段落间距</string>

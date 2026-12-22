@@ -455,8 +455,6 @@ class PageView(ctx: Context) : View(ctx) {
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
         }
-        val dim = prefs.dimAlpha()  // яркость ниже минимума окна: черный слой поверх страницы
-        if (dim > 0) canvas.drawColor(Color.argb(dim, 0, 0, 0))
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
     }

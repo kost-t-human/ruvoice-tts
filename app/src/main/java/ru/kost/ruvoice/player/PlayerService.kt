@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -157,7 +158,7 @@ class PlayerService : MediaLibraryService() {
     /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
     private var jumpedAt: Long? = null
     private var killed: Killed? = null
-    private val speed by lazy { ReadSpeed(prefs.tempo) }
+    private val speed by lazy { ReadSpeed(prefs.pace) }
     private var bar = ShadeBar()
 
     // --- чтение ---
@@ -250,6 +251,7 @@ class PlayerService : MediaLibraryService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
+        getSharedPreferences("ruvoice", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(engineRate)
         SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
         thread(name = "record-clean") { BookRecorder.cleanStale(applicationContext) }   // не на io: сверка долгого файла задержала бы открытие книги
@@ -285,6 +287,7 @@ class PlayerService : MediaLibraryService() {
         val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.player(app).release() }
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
+        getSharedPreferences("ruvoice", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(engineRate)
         session.release(); player.release()
         self = null
         push()
@@ -366,7 +369,7 @@ class PlayerService : MediaLibraryService() {
         if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
         else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
         ownVoice = e.voice   // тоже до newLoop
-        speed.tempo = prefs.tempo   // и у книги без своего: темп для новых могли сменить мимо сервиса
+        speed.tempo = prefs.pace   // и у книги без своего: темп для новых могли сменить мимо сервиса
         imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
         val l = newLoop(b.doc)
         loop = l
@@ -450,11 +453,10 @@ class PlayerService : MediaLibraryService() {
         val l = loop!!
         val now = wall()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
-        val again = if (user && timerSet == 0 && PlayerRules.timerReturns(PlayerRules.pausedFor(pausedAt, now))) timerBack else 0
-        val set = if (again != 0) again else if (user && prefs.timerEveryStart && timerSet == 0) prefs.timerMinutes else 0
+        val set = if (user && prefs.timerEveryStart && timerSet == 0) prefs.timerMinutes else 0
         if (user && justStopped(now)) { chosen = true; slept = null }   // не уснул: с места остановки, как и по встряхиванию
         val asleep = slept?.first?.takeIf { !ended && !chosen && fromAsleep }
-        val last = again == CHAPTER_END && asleep == null && atEnd()
+        val last = set == CHAPTER_END && timerBack == CHAPTER_END && asleep == null && atEnd()
         val from = when {
             ended -> 0
             chosen -> position
@@ -837,8 +839,11 @@ class PlayerService : MediaLibraryService() {
     internal fun userPlay() { play(); awakeMark(); changed() }
     internal fun userPause() { awakeMark(); pause() }
     internal fun userStop() { awakeMark(); stop() }
+    private fun repace() { loop?.tempo = prefs.pace; speed.tempo = prefs.pace }
+    /** Темп в настройках RuVoice сменили при открытой книге. Поле: система держит слушателя слабой ссылкой. */
+    private val engineRate = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || key == "rate") { repace(); changed() } }
     internal fun userTempo(tempo: Float) {
-        awakeMark(); prefs.tempo = tempo; loop?.tempo = prefs.tempo; speed.tempo = prefs.tempo
+        awakeMark(); prefs.tempo = tempo; repace()
         val t = prefs.tempo
         if (book != null) write { it.copy(tempo = t) } else if (bookUri != null) askedTempo = t
         underruns = emptyList(); if (trouble == Trouble.SLOW) trouble = null
@@ -891,6 +896,14 @@ class PlayerService : MediaLibraryService() {
             val e = store.get(b.uri.toString())?.edits
             main.post { if (e != null && book === b) reread(e); done() }
         }
+    }
+    /** Чтение сносок включили или выключили: со следующего предложения. Выключили посреди сноски - она кончается сразу. */
+    private fun userNotes() {
+        val l = loop ?: return
+        if (book == null) return
+        awakeMark()
+        if (playing && !prefs.footnotes) l.inNote?.let { userMove(it, afterNote = true) }
+        l.notesChanged()
     }
     private fun reread(new: List<ParaEdit>) {
         edits = new
@@ -1380,6 +1393,9 @@ class PlayerService : MediaLibraryService() {
 
         /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
         fun refresh() = onMain { self?.userRefresh() }
+
+        /** Сменилось [PlayerPrefs.footnotes]. */
+        fun notesChanged() = onMain { self?.userNotes() }
 
         /** Сменились настройки плеера: датчик, картинка и подписи шторки - по новым сразу, а не со следующего запуска. */
         fun prefsChanged() = onMain { self?.run {

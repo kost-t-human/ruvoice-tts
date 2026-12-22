@@ -129,6 +129,24 @@ class AudioQueueTest {
         val (a, b) = tape(q); assertSame(c, b)
         assertEquals(at, a.pcm.size); assertEquals(listOf(Triple(10, 0, 3)), a.ranges); assertEquals(0, a.sourceStart); assertEquals(0, a.pcm.last().toInt())
     }
+
+    /** Хвост ленты считает заново другой синтез: прежний, даже ждавший места, ничего больше не положит. */
+    @Test fun swapTailChangesWriter() {
+        val q = AudioQueue(1000, sr, 60_000); val old = Any(); val new = Any()
+        fun at(n: Int, s: Int) = Chunk(ShortArray(sr * n / 1000), true, listOf(Triple(0, s, s + 1), Triple(sr / 10, s + 5, s + 6)), s)
+        for (s in listOf(0, 10, 20)) assertTrue(q.put(at(300, s), old))
+        q.take(); q.take()
+        val res = AtomicReference<Boolean>(); val done = CountDownLatch(1)
+        thread { res.set(q.put(at(900, 30), old)); done.countDown() }
+        assertFalse(done.await(200, TimeUnit.MILLISECONDS))
+        assertFalse("не время", q.swapTail { _, _ -> null })
+        assertTrue(q.swapTail { items, pos -> assertEquals(3, items.size); assertEquals(2, pos); Triple(1, Spot(2, sr / 10), new) })
+        assertTrue(done.await(1, TimeUnit.SECONDS)); assertFalse("прежний отстал", res.get())
+        assertEquals("начало куска осталось", 100, q.bufferedMs)
+        assertTrue(q.put(at(200, 25), new)); assertEquals(300, q.bufferedMs)
+        assertEquals(20, q.take()!!.sourceStart); assertEquals(25, q.take()!!.sourceStart); assertNull(q.take())
+        assertTrue(q.seek { items, floor, _ -> assertEquals(listOf(10, 20, 25), items.map { it.sourceStart }); assertEquals(0, floor); Spot(0) })
+    }
 }
 
 /** Поиск места на ленте по тексту книги. */

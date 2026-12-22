@@ -19,7 +19,6 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -111,6 +110,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private val syncs = ArrayList<() -> Unit>()
     private var syncing = false
     @VisibleForTesting internal var dialog: Dialog? = null
+        set(v) { field = v; v?.window?.decorView?.dim(look) }
     /** Датчик открытой пробы или измерения силы. */
     @VisibleForTesting internal var probe: MotionListener? = null
 
@@ -168,7 +168,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         rows.removeAllViews(); syncs.clear(); into = rows
         findViewById<View>(R.id.sample).visibility = if (tab == 1) View.VISIBLE else View.GONE
         if (tab == 0) reading() else text()
-        sync(); bright()
+        sync(); window.bright(look)
         if (tab == 1) relayout()
     }
 
@@ -180,7 +180,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         set(); sync(); apply()
     }
     private fun apply() {
-        if (tab == 0) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) } else { relayout(); bright() }
+        if (tab == 0) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) } else { relayout(); window.bright(look) }
     }
 
     /** Чтению - через 300 мс после последней правки: ползунок шлет их на каждый шаг, а датчик и речь пришлось бы начинать заново. */
@@ -285,16 +285,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 setOnClickListener { change { setTempo(v) }; announceForAccessibility(contentDescription) }
             })
         })
+        into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
+            syncs += { text = ReaderSheets.total(context, tempo ?: p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
+        })
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!look.highlight) 0 else if (p.highlightWord) 2 else 1 }) { look.highlight = it > 0; p.highlightWord = it == 2 }
-        toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.refresh() }
+        toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.notesChanged() }
         pick(R.string.ps_timer, { ReaderSheets.term(this, p.timerMinutes) }) {
             val terms = p.timerTerms + -1
             choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) }, terms.indexOf(p.timerMinutes), { p.timerMinutes = terms[it] }) {
                 setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
             }
         }
-        toggle(R.string.ps_timer_every, R.string.ps_timer_every_hint, p::timerEveryStart) { p.timerEveryStart = it }
+        toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
         val stirs = { sensor && p.stirThreshold > 0 }
@@ -574,12 +577,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         var at = 0
         val paras = getString(R.string.ps_sample).split('\n').map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }
         BookDoc("", "", "ru", listOf(Chapter("", paras)), emptyMap(), null)
-    }
-
-    /** Яркость окна как на экране книги, пока открыт вид текста. */
-    private fun bright() {
-        val b = if (tab == 1) look.brightness else -1f
-        window.attributes = window.attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
     }
 
     companion object {

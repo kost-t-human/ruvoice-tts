@@ -26,7 +26,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
@@ -372,7 +371,7 @@ class ReaderActivity : AppCompatActivity() {
     private val windows = ArrayList<Dialog>()
     private var popup: PopupMenu? = null
     private var bar: Snackbar? = null
-    private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; return this }
+    private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; window?.decorView?.dim(prefs); return this }
     @VisibleForTesting internal fun closeWindows() { bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. */
@@ -451,7 +450,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onMiddleSwipe = ::hidePanel
         bottom()
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
-        bright()
+        window.bright(prefs)
         requestedOrientation = when (prefs.orientation) {
             ScreenOrientation.SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             ScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -1021,10 +1020,10 @@ class ReaderActivity : AppCompatActivity() {
         val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
-        item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
+        item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
-        show()
+        show(); dimPopup(prefs)
     }
 
     /** Кусок книги обычным выделяемым текстом: чтец проходит его по словам и буквам своими средствами. Держит то, на чем
@@ -1126,7 +1125,7 @@ class ReaderActivity : AppCompatActivity() {
     @VisibleForTesting internal fun record() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning()
-        recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), now.tempo, refocus) { chapter, split, tempo ->
+        recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), PlayerPrefs(this).pace, refocus) { chapter, split, tempo ->
             asking = RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title); afterRecord = refocus
             try { if (split == RecordSplit.ONE) recordFile.launch(BookRecording.fileName(doc, chapter)) else recordFolder.launch(null) }
             catch (e: ActivityNotFoundException) { asking = null; recordBar(getString(R.string.books_no_picker)); refocus() }
@@ -1227,23 +1226,18 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
             setOnDismissListener { host.removeView(at) }
-            show()
+            show(); dimPopup(prefs)
         }
     }
 
     // --- яркость, касания, кнопки громкости ---
 
-    /** Палец ведет по левому или правому краю: яркость только этого окна; ниже минимума затемняется сама страница. */
+    /** Палец ведет по левому или правому краю: яркость только этого окна; ниже минимума затемняется все окно. */
     private fun brighten(dy: Float) {
         val from = level ?: prefs.brightness.takeIf { it > -1f } ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         level = (from - dy / pv.height).coerceIn(-0.6f, 1f)
         prefs.brightness = level!!
-        bright(); pv.invalidate()
-    }
-
-    private fun bright() {
-        val b = prefs.brightness
-        window.attributes = window.attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
+        window.bright(prefs)
     }
 
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */

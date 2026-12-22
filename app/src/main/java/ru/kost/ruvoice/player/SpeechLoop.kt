@@ -112,9 +112,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** false: запас очереди 120 с (реже просыпаться), true: [capacityMs]. */
     @Volatile var screenOn = true
         set(v) { field = v; synchronized(lock) { session?.applyCapacity(); lock.notifyAll() } }
-    /** Темп со следующего куска. */
-    @Volatile var tempo = prefs.tempo.coerceIn(0.5f, 3f)
-        set(v) { field = v.coerceIn(0.5f, 3f) }
+    /** Темп со следующего куска: [PlayerPrefs.pace]. */
+    @Volatile var tempo = prefs.pace
     /** Громкость вывода (приглушение, затухание по таймеру), сразу. */
     @Volatile var volume = 1f
         set(v) { field = v; synchronized(lock) { session?.track?.setVolume(v) } }
@@ -189,7 +188,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val at = heardOffset
         if (at < 0 || !bare(at, heardEnd)) return null
         val p = paras[paraIndex(at)]
-        return at.takeIf { p.notes.any { n -> p.start + n.at == at && reads(n) } }
+        return at.takeIf { p.notes.any { n -> p.start + n.at == at && doc.notes[n.id] != null } }
+    }
+    /** Чтение сносок включили или выключили: звучащее предложение доигрывает как начато, следующие уже по-новому. */
+    fun notesChanged() = synchronized(lock) {
+        val s = session
+        if (s == null || s.paused) { if (active) refresh() } else { s.swap = true; lock.notifyAll() }
     }
     private fun reads(n: NoteRef) = prefs.footnotes && doc.notes[n.id] != null
     /** Сноску [note] ([inNote]) не дочитывать: дальше с того, что стоит за меткой. */
@@ -374,7 +378,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private inner class Session(val from: Int, startPaused: Boolean, val afterNote: Boolean, val t0: Long) {
         val queue = AudioQueue(capacityMs, sr, keepMs)
         @Volatile var alive = true
-        private val synth = book.Run(queue, from, afterNote, { testSynthDelayFactor }) { keepAwake(this) }
+        private var synth = run(from, afterNote)
+        private fun run(from: Int, afterNote: Boolean = false) = book.Run(queue, from, afterNote, { testSynthDelayFactor }) { keepAwake(this) }
+        /** Впереди на ленте речь по старой настройке: заменить ее, как только видно начало следующего предложения. */
+        @Volatile var swap = false
         @Volatile var track: AudioTrack? = null   // null под lock до release()
         // меняются под lock
         @Volatile var paused = startPaused
@@ -459,6 +466,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
         }
 
+        /** Под lock, на потоке вывода. Первое предложение, которое еще не взято с ленты, и все за ним - заново новым синтезом. На
+         * ленте его еще нет - не сейчас. */
+        private fun swapTail() {
+            fun starts(c: Chunk) = if (c.sourceStart < 0) emptyList() else (c.ranges.map { it.second } + c.sourceStart).map(::sentenceStart)
+            var fresh: BookSynth.Run? = null
+            val done = queue.swapTail { items, pos ->
+                val now = items.subList(0, pos).lastOrNull { it.sourceStart >= 0 }?.let { starts(it).max() } ?: return@swapTail null
+                val s = items.subList(pos, items.size).firstNotNullOfOrNull { c -> starts(c).filter { it > now }.minOrNull() } ?: return@swapTail null
+                val at = Tape.sentence(items, s, ::bare)?.takeIf { it.i >= pos } ?: return@swapTail null
+                Triple(items.indexOfFirst { now in starts(it) }, at, run(s).also { fresh = it })
+            }
+            if (!done) return
+            swap = false; edge = true   // запаса впереди больше нет: ждать его - не недобор
+            synth.cancel(); synth = fresh!!; synthesize()
+        }
+
         /** Ошибка синтеза или вывода: сессия закрыта, модели и замок отпущены, хозяину onError. */
         fun fail(e: Throwable) = synchronized(lock) {
             Log.e(SileroModels.TAG, failure("чтение", e))
@@ -470,9 +493,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         fun start() {
             applyCapacity()
-            Thread({ synthThreadId = Process.myTid(); synth.run() }, "player-synth").apply { isDaemon = true }.start()
+            synthesize()
             Thread(::output, "player-out").apply { isDaemon = true }.start()
         }
+        private fun synthesize() { val s = synth; Thread({ synthThreadId = Process.myTid(); s.run() }, "player-synth").apply { isDaemon = true }.start() }
         /** Под lock. Трек сразу на паузу: записанное в его буфер не доигрывает, пока вывод спит (flush и release - в
          * потоке вывода). */
         fun close() { alive = false; queue.close(); synth.cancel(); runCatching { track?.let(::hush) }; lock.notifyAll() }
@@ -525,6 +549,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 }
                 val playing = started && head(t) < frames
                 if (edge && queue.bufferedMs >= START_MS) edge = false
+                if (swap) synchronized(lock) { if (alive && !interrupted()) swapTail() }
                 // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
                 val q = synchronized(lock) { if (interrupted()) null else queue.take() }
                 if (q == null) {
