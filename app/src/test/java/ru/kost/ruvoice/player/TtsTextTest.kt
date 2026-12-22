@@ -122,7 +122,7 @@ class TtsTextTest {
         val d = doc(mapOf("a" to listOf(para("А.")), "b" to listOf(para("Б."))))
         val p = para("Раз[1] два[2]", listOf(NoteRef(6, "a", "[1]"), NoteRef(13, "b", "[2]")))
         val t = TtsTexts.build(p, 6, d, true, emptyList(), "Сноска.", "Конец сноски.", "Иллюстрация.", afterNote = true)
-        assertEquals(" два[2] Сноска. Б. Конец сноски.", t.text)
+        assertEquals(" два Сноска. Б. Конец сноски.", t.text)
         assertEquals(7, t.toSource(1))
     }
 
