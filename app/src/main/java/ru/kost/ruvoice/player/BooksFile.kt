@@ -30,7 +30,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
     companion object {
         private const val APP = "ruvoice-books"
         private const val VERSION = 1
-        private const val MAX_BYTES = 16 shl 20
+        private const val MAX_BYTES = 4 shl 20
 
         // Больше у живых книг не бывает, а чужой файл с миллионом мест остался бы в books.json, который пишется каждые 10 секунд чтения.
         private const val MAX_BOOKS = 5000
@@ -51,8 +51,11 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it.copy(uri = "")) }))
             .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get))).toString()
 
-        fun build(ctx: Context): String = build(PlayerService.store(ctx).all(),
-            ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all)
+        fun build(ctx: Context): ByteArray = bytes(build(PlayerService.store(ctx).all(),
+            ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all))
+
+        /** Файл, который [read] потом не возьмет, не записывать. */
+        internal fun bytes(text: String): ByteArray = text.toByteArray().also { if (it.size > MAX_BYTES) throw UserError("файл мест ${it.size} байт", R.string.books_save_big) }
 
         /** Не наш или битый файл - [UserError]; битые записи среди целых пропускаются. */
         fun parse(text: String): BooksFile {
@@ -65,7 +68,8 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             val books = (0 until minOf(list.length(), MAX_BOOKS)).mapNotNull { try { limit(BookStore.fromJson(list.getJSONObject(it))) } catch (e: Exception) { null } }
             if (list.length() > 0 && books.isEmpty()) throw alien()
             fun prefs(name: String, keys: Map<String, (Any) -> Any?>) = o.optJSONObject(name)?.let { known(keys, it::opt) }.orEmpty()
-            return BooksFile(books.filter { it.content.length in 1..64 }, prefs("player", PLAYER), prefs("reading", READING))
+            val once = books.filter { it.content.length in 1..64 }.groupBy { it.content }.values.map { it.maxBy(PlayerRules::readAt) }
+            return BooksFile(once, prefs("player", PLAYER), prefs("reading", READING))
         }
 
         /** Выбрать могли и фильм: столько мест и закладок не бывает, дальше [MAX_BYTES] не читать. */

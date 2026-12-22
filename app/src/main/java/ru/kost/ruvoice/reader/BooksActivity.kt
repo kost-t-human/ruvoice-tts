@@ -118,8 +118,8 @@ class BooksActivity : AppCompatActivity() {
     }
 
     private fun savePlaces(uri: Uri) = disk({
-        val text = BooksFile.build(applicationContext)
-        contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: throw UserError("файл не открылся", R.string.err_write_file)
+        val file = BooksFile.build(applicationContext)
+        contentResolver.openOutputStream(uri, "wt")?.use { it.write(file) } ?: throw UserError("файл не открылся", R.string.err_write_file)
     }) { snack(getString(R.string.books_saved)) }
 
     private fun readPlaces(uri: Uri) = disk({

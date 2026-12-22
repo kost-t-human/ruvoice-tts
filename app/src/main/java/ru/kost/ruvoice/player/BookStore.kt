@@ -53,8 +53,11 @@ class BookStore(private val file: File) {
         val new = PlayerRules.merge(old, list)
         (new - old.toSet()).size.also { if (it > 0) save(new) }
     }
-    /** Какие записи (uri) сменит [merge]. */
-    fun touched(list: List<BookEntry>): Set<String> { val old = all(); return (PlayerRules.merge(old, list) - old.toSet()).mapTo(HashSet()) { it.uri } }
+    /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места и закладки он не держит. */
+    fun touched(list: List<BookEntry>): Set<String> {
+        val old = all()
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks) }.mapTo(HashSet()) { it.first.uri }
+    }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun load(): List<BookEntry>? {

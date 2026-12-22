@@ -78,31 +78,31 @@ object PlayerRules {
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
-    fun merge(local: List<BookEntry>, file: List<BookEntry>): List<BookEntry> {
-        val there = LinkedHashMap<String, BookEntry>()
-        for (f in file) if (f.content.isNotEmpty()) there[f.content] = there[f.content]?.let { merge(it, f) } ?: f.copy(uri = LOST + f.content, playing = false)
+    fun merge(local: List<BookEntry>, file: List<BookEntry>, now: Long = System.currentTimeMillis()): List<BookEntry> {
+        val there = file.filter { it.content.isNotEmpty() }.associate { it.content to it.copy(uri = LOST + it.content, playing = false) }
         val here = local.mapTo(HashSet()) { it.content }
-        return local.map { e -> there[e.content]?.let { merge(e, it) } ?: e } + there.values.filter { it.content !in here }
+        return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
     }
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 
-    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, здешнее тогда остается в недавних;
+    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
      * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
-    private fun merge(here: BookEntry, there: BookEntry): BookEntry {
+    private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
         val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
-        // слова пустые: список возьмет их из книги
-        val left = Place(here.position, readAt(here), "").takeIf { later && here.position > 0 && here.position != there.position }
+        // слова пустые: список возьмет их из книги; время нынешнее, иначе десять более поздних мест его бы вытеснили
+        val left = Place((if (later) here else there).position, now, "").takeIf { l -> l.offset > 0 && l.offset != place.position && (later || here.places.none { it.offset == l.offset }) }
         return place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
-            places = places(here.places, there.places + listOfNotNull(left)),
+            places = places(if (left == null) here.places else (here.places.filter { it.offset != left.offset } + left).takeLast(PLACES), there.places),
             edits = (here.edits + there.edits).distinctBy { Triple(it.paraStart, it.from, it.to) })
     }
 
-    /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). */
-    private fun readAt(e: BookEntry) = maxOf(e.openedAt, e.pausedAt)
+    /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее
+     * только выбрали и еще не начинали - 0: пустое место не важнее прочитанного на другом телефоне. */
+    fun readAt(e: BookEntry) = if (e.position == 0 && e.pausedAt == 0L && e.view <= 0) 0 else maxOf(e.openedAt, e.pausedAt)
 
     /** Последние [PLACES] из обоих списков, на одном месте более поздняя. Повторное слияние ничего не меняет. */
     private fun places(here: List<Place>, there: List<Place>): List<Place> {

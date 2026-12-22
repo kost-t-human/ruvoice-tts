@@ -705,6 +705,7 @@
     <string name="books_save">Save places and bookmarks to a file</string>
     <string name="books_save_ask">The file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves are not in it.</string>
     <string name="books_saved">Places and bookmarks saved</string>
+    <string name="books_save_big">There are too many places and bookmarks, the file was not saved</string>
     <string name="books_load">Load places and bookmarks</string>
     <string name="books_load_ask">Books in the file: %1$d. They will be added to the list. Books already in it keep the bookmarks from both phones and the place where you read last.</string>
     <string name="books_load_prefs">Also take the player settings from the file</string>

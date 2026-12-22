@@ -705,6 +705,7 @@
     <string name="books_save">将阅读位置和书签保存到文件</string>
     <string name="books_save_ask">文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身。</string>
     <string name="books_saved">阅读位置和书签已保存</string>
+    <string name="books_save_big">阅读位置和书签过多，文件未保存</string>
     <string name="books_load">加载阅读位置和书签</string>
     <string name="books_load_ask">文件中的图书：%1$d 本。它们将添加到列表中；列表中已有的图书会保留两部手机上的书签，以及最近一次阅读的位置。</string>
     <string name="books_load_prefs">同时使用文件中的播放器设置</string>

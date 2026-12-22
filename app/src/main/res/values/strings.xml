@@ -716,6 +716,7 @@
     <string name="books_save">Сохранить места и закладки в файл</string>
     <string name="books_save_ask">В файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг в нем нет.</string>
     <string name="books_saved">Места и закладки сохранены</string>
+    <string name="books_save_big">Мест и закладок слишком много, файл не записан</string>
     <string name="books_load">Загрузить места и закладки</string>
     <string name="books_load_ask">Книг в файле: %1$d. Они добавятся к списку, а у книг, которые в нем уже есть, останутся закладки с обоих телефонов и место, где вы читали позже.</string>
     <string name="books_load_prefs">Взять из файла и настройки плеера</string>
