@@ -861,6 +861,21 @@ class PageViewDeviceTest {
         assertEquals(paras.indices.map { "n$it" }, seen)
     }
 
+    /** Метки вплотную: касание середины каждой открывает ее, хотя места касания у них общие. Одна сноска под двумя номерами стоит внизу с каждым. */
+    @Test fun closeMarksAndTwoNumbers() {
+        prefs.pageNotes = true; prefs.fontSizeSp = 14f
+        val text = "Вспомнил[1][2] и пошел[7] дальше."
+        fun ref(l: String, id: String) = NoteRef(text.indexOf(l) + 3, id, l)
+        val doc = book(ParaKind.TEXT to text, notes = mapOf(0 to listOf(ref("[1]", "n1"), ref("[2]", "n2"), ref("[7]", "n1"))))
+        withView(doc.copy(notes = listOf("n1", "n2").associateWith { listOf(Para(ParaKind.TEXT, tale, emptyList(), emptyList(), 0)) })) { pv, _ ->
+            assertEquals(listOf("[1]", "[2]", "[7]"), main { pv.feet }.map { it.ref.label })
+            assertEquals(listOf("[1]", "[2]", "[7]"), main { pv.feet }.map { it.layout.text.toString().take(3) })
+            val got = ArrayList<String>(); main { pv.onNote = { got += it } }
+            for (i in 1..3) bounds(pv, i).let { tap(pv, it.exactCenterX(), it.exactCenterY()) }
+            assertEquals(listOf("n1", "n2", "n1"), got)
+        }
+    }
+
     @Test fun pageNoteOpensByTouchAndReader() {
         prefs.pageNotes = true
         withView(noted()) { pv, _ ->

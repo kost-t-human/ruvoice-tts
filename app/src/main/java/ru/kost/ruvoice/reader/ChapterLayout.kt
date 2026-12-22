@@ -102,11 +102,11 @@ class ChapterLayout(
     }
 
     private fun findNotes() {
-        val known = HashMap<String, Int>()
+        val known = HashMap<Pair<String, String>, Int>()   // на одну сноску ссылаются и под разными номерами
         for ((i, para) in paras.withIndex()) if (!para.kind.stub) for (n in para.notes) {
             val body = doc.notes[n.id]?.joinToString("\n") { it.text }?.trim().orEmpty()
             if (body.isEmpty()) continue
-            val k = known.getOrPut(n.id) {
+            val k = known.getOrPut(n.id to n.label) {
                 val label = n.label.trim().takeIf { !ReaderRules.numbered(body, it) }.orEmpty()
                 val text = SpannableString(if (label.isEmpty()) body else "$label $body")
                 if (label.isNotEmpty()) text.setSpan(NoteColorSpan(), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

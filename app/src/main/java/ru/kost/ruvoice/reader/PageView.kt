@@ -38,6 +38,7 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -378,7 +379,7 @@ class PageView(ctx: Context) : View(ctx) {
         fill(sentence, sentencePath)
         val at = note ?: return; val c = chapterLayout ?: return
         val p = segs.firstOrNull { at - c.paras[it.para].start in 0..c.paras[it.para].text.length }?.let { c.paras[it.para] } ?: return
-        for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id }) sentencePath.addRect(rect(f), Path.Direction.CW)
+        for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id && it.label == f.ref.label }) sentencePath.addRect(rect(f), Path.Direction.CW)
     }
 
     private fun mutes() {
@@ -561,8 +562,9 @@ class PageView(ctx: Context) : View(ctx) {
         onDrawn?.invoke()
     }
 
-    /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней. */
-    private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n -> n.firstOrNull { it.foot > 0 } ?: n.firstOrNull() }
+    /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней и на соседнюю метку: из меток ближняя. */
+    private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
+        n.firstOrNull { it.foot > 0 } ?: n.minByOrNull { hypot(it.bounds.centerX() - x, it.bounds.centerY() - y) } }
 
     private fun tap(x: Float, y: Float) {
         noteAt(x, y)?.let { onNote?.invoke(it.note!!.id); return }
