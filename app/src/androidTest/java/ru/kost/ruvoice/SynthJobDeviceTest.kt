@@ -587,6 +587,27 @@ class SynthJobDeviceTest {
         assertFalse("fastStart не изменил звук", on.contentEquals(off))
     }
 
+    /** Голос книги из пака, а в общих настройках реплики у штатного: quoteVoice из пака меняет только реплику, слова автора
+     * байт в байт прежние. Голос другого пака не звучит. */
+    @Test fun playerQuoteVoiceFromBookPack() {
+        val packs = Packs.installed(ctx.filesDir); val speakers = packs.firstOrNull { it.id == "ru_voices" }?.speakers?.keys.orEmpty()
+        org.junit.Assume.assumeTrue("нет пака ru_voices на телефоне", "kazbek" in speakers)
+        Prefs(ctx).apply { quoteOn = true; quoteVoice = "aidar"; quoteRate = 1f; quotePitch = 1f }
+        fun pcm(quote: String?) = pcmOf(SynthRequest("Она долго молчала.\n— Куда ты теперь пойдёшь?\nОн закрыл дверь.", Speaker.ttsName("ru_voices/kazbek", packs), null,
+            100, 100, Process.myUid(), null, player = true, rateOverride = 1f, quoteVoice = quote))
+        val base = pcm(null)
+        assertTrue("зазвучал голос другого пака", base.contentEquals(pcm("aidar")))
+        val quoted = pcm("ru_voices/" + speakers.first { it != "kazbek" })
+        val n = minOf(base.size, quoted.size)
+        val head = (0 until n).firstOrNull { base[it] != quoted[it] } ?: n
+        val tail = (0 until n).firstOrNull { base[base.size - 1 - it] != quoted[quoted.size - 1 - it] } ?: n
+        assertTrue("реплика прежним голосом", head + tail < n)
+        fun loud(from: Int, to: Int) = (from until to).count { Math.abs(base[it].toInt()) > 300 }
+        val quarter = Prefs(ctx).sampleRate / 4
+        assertTrue("слова автора до реплики другие", loud(0, head) > quarter)
+        assertTrue("слова автора после реплики другие", loud(base.size - tail, base.size) > quarter)
+    }
+
     /** Пока задача плеера держит модели (hold), выгрузка по простою ничего не делает; после unhold выгружает. */
     @Test fun holdBlocksIdleRelease() {
         val m = SileroModels(ctx)

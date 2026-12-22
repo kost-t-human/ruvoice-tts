@@ -9,6 +9,10 @@ class PlayerPrefs(ctx: Context) {
     var voice: String
         get() = p.getString("voice", "") ?: ""
         set(v) { p.edit().putString("voice", v).apply() }
+    /** Голос прямой речи в книге, "" = из prefs "ruvoice". Из другого пака, чем голос книги, не звучит, но не стирается. */
+    var quoteVoice: String
+        get() = p.getString("quoteVoice", "") ?: ""
+        set(v) { p.edit().putString("quoteVoice", v).apply() }
     var tempo: Float
         get() = p.getFloat("tempo", 1f)
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }

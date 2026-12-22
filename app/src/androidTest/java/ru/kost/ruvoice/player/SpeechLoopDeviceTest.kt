@@ -196,6 +196,20 @@ class SpeechLoopDeviceTest {
         l.stop()
     }
 
+    /** Голос реплик книги доходит до синтеза: та же реплика другой длины. */
+    @Test fun quoteVoiceOfBook() {
+        Prefs(ctx).apply { quoteOn = true; quoteVoice = "" }
+        fun read(voice: String): Long {
+            PlayerPrefs(ctx).quoteVoice = voice
+            val r = Rec(); val l = loop(doc(listOf("— Куда же ты теперь пойдёшь, если все дороги давно закрыты?")), r)
+            l.play(0); r.await(60)
+            return l.stats.audioMs.also { l.stop() }
+        }
+        val own = read("")
+        assertEquals("тот же голос", own, read("xenia"))
+        assertNotEquals("реплика прежним голосом", own, read("aidar"))
+    }
+
     @Test fun tempoChangesNextChunk() {
         val want = reference()
         val r = Rec(); val l = loop(three, r)
