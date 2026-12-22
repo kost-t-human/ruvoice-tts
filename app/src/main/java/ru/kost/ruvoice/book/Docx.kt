@@ -15,6 +15,7 @@ internal class Docx(private val file: File) : HtmlConverter {
         var name = ""; var base: String? = null; var outline: Int? = null; var numId: String? = null; var ilvl: Int? = null
         var bold: Boolean? = null; var italic: Boolean? = null; var hidden: Boolean? = null
     }
+    private companion object { const val MANY = 70_000 }   // связей части, больше - порча или вредный файл
     private class Abstract { val levels = HashMap<Int, ListLevel>(); val byStyle = HashMap<String, Int>(); var link: String? = null }
     private class Num(val abstract: String) { val levels = HashMap<Int, ListLevel>(); val starts = HashMap<Int, Int>() }
 
@@ -43,7 +44,7 @@ internal class Docx(private val file: File) : HtmlConverter {
         return out.finish(title, author, lang, zip.damaged || !ok)
     }
 
-    fun names(): Pair<String, String> = about(rels("")).let { it.first to it.second }
+    fun names(): Pair<String, String> = zip.brief { about(rels("")) }
     /** Название, автор, язык. */
     private fun about(top: Map<String, Rel>): Triple<String, String, String> {
         var title = ""; var author = ""; var lang = ""
@@ -65,6 +66,7 @@ internal class Docx(private val file: File) : HtmlConverter {
         walk("$dir/_rels/${part.substringAfterLast('/')}.rels", object : XmlWalker() {
             override fun open(uri: String, name: String, a: Attributes): Boolean {
                 val id = a.v("Id"); val t = a.v("Target")
+                if (m.size >= MANY) return true
                 if (id != null && t != null) budget.mem(80 + id.length + t.length)
                 if (id != null && t != null) m[id] = Rel(a.v("Type")?.substringAfterLast('/') ?: "",
                     if (a.v("TargetMode") == "External") "" else Book.normalize(if (t.startsWith("/")) t else "$dir/$t"))

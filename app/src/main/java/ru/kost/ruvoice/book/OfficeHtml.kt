@@ -378,6 +378,9 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
     }
     /** Что то прочиталось не до конца. */
     var damaged = false; private set
+    private var torn = false; private var part = MAX_PART
+    /** Название и автор: распаковывается немного. Прочитанное не до конца описание не в счет, в нем может не быть автора. */
+    fun brief(about: () -> Triple<String, String, String>): Pair<String, String> { scanLeft = 64L shl 20; part = 4L shl 20; val (title, author) = about(); return if (torn) "" to "" else title to author }
     private val zip: ZipFile? = try { ZipFile(file) } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
     private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.take(MAX_NAMES)?.filter { !it.isDirectory }?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
 
@@ -415,12 +418,12 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
                 if (name == n) return z
                 val first = seen.add(name); if (first && !e.isDirectory) heads?.put(name, ByteArray(0))
                 while (true) {
-                    val k = z.read(buf); if (k < 0) break
+                    checkStop(); val k = z.read(buf); if (k < 0) break
                     if (first && heads != null) heads[name]?.let { if (it.size < HEAD) heads[name] = it + buf.copyOf(minOf(k, HEAD - it.size)) }
                     left -= k; scanLeft -= k; if (left < 0) { z.close(); return null }
                 }
             }
-        } catch (e: IOException) {} catch (e: IllegalArgumentException) {}
+        } catch (e: IOException) {} catch (e: IllegalArgumentException) {} catch (e: InterruptedException) { z.close(); throw e }
         scanned = seen; z.close(); return null
     }
 
@@ -436,11 +439,11 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
 
     /** Ошибка чтения - это конец данных: разборщик получит все, что было до нее. Заодно предел на распакованный размер. */
     private inner class Soft(private val s: InputStream) : InputStream() {
-        private var left = MAX_PART
+        private var left = part
         override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 1) -1 else b[0].toInt() and 255 }
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (left <= 0) { damaged = true; return -1 }
-            return try { s.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) left -= it } } catch (e: IOException) { damaged = true; left = 0; -1 }
+            if (left <= 0) { damaged = true; torn = true; return -1 }
+            return try { s.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) left -= it } } catch (e: IOException) { damaged = true; torn = true; left = 0; -1 }
         }
         override fun close() = try { s.close() } catch (e: IOException) {}
     }

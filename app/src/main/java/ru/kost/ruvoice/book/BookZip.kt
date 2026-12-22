@@ -93,7 +93,7 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
         m
     }
     /** Сколько еще байтов можно прочесть и разжать, вымеряя записи без размера: битых потоков бывает много. */
-    private var work = 1L shl 30
+    private var work = minOf(1L shl 30, limit * 4)
 
     /** Файлы архива, без папок, в порядке каталога. Имена с "/", без NUL в конце. */
     val entries: List<Entry> = try {
@@ -129,10 +129,12 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
     }
 
     /** Не больше [max] первых байтов, для картинок и распознавания: в предел и в [damaged] не идет. null - запись не прочесть. */
-    fun head(e: Entry, max: Int): ByteArray? = try { buffer(e, max.toLong()).also { unpack(e, it, max.toLong(), false) }.done() } catch (x: BookError) { null }
+    fun head(e: Entry, max: Int): ByteArray? = start(e, max)?.first
+    /** То же, true - запись вся, а не ее начало. */
+    internal fun start(e: Entry, max: Int): Pair<ByteArray, Boolean>? = try { buffer(e, max.toLong()).let { val r = unpack(e, it, max.toLong(), false); it.done() to r.whole } } catch (x: BookError) { null }
 
     /** Запись в поток, не больше limit. Возвращает число байтов. */
-    fun copy(e: Entry, to: OutputStream): Long = unpack(e, to, limit + 1, true).also { if (it > limit) throw tooBig(limit) }
+    fun copy(e: Entry, to: OutputStream): Long = unpack(e, to, limit + 1, true).size.also { if (it > limit) throw tooBig(limit) }
 
     /** Запись в новом временном файле, удаляет его тот, кто просил. Имя такое, что после смерти процесса его уберет BookImageSource.cleanupStale. */
     fun temp(e: Entry): File = toTemp(tmp) { copy(e, it) }
@@ -164,17 +166,17 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
         return found[e.name]?.let { start(it.header) } ?: -1
     }
 
-    private fun unpack(e: Entry, to: OutputStream, max: Long, mark: Boolean): Long {
+    private fun unpack(e: Entry, to: OutputStream, max: Long, mark: Boolean): Run {
         problem(e)?.let { throw it }
-        val from = data(e, mark); val crc = CRC32(); var n = 0L; var ok = from >= 0
-        if (ok) ok = if (e.method == 8) inflate(from, e.packed, max) { b, k -> to.write(b, 0, k); crc.update(b, 0, k); n += k }.let { it.whole || n >= max }
+        val from = data(e, mark); val crc = CRC32(); var n = 0L; var ok = from >= 0; var whole = false
+        if (ok) ok = if (e.method == 8) inflate(from, e.packed, max) { b, k -> to.write(b, 0, k); crc.update(b, 0, k); n += k }.let { whole = it.whole; whole || n >= max }
         else {
             val b = ByteArray(1 shl 16); val want = minOf(e.packed, max)
             while (n < want) { checkStop(); val k = at(from + n, b, 0, minOf(b.size.toLong(), want - n).toInt()); if (k <= 0) break; to.write(b, 0, k); crc.update(b, 0, k); n += k }
-            n == want
+            whole = n == e.packed; n == want
         }
         if (mark && n < max && (!ok || e.crc >= 0 && crc.value != e.crc)) damaged = true
-        return n
+        return Run(whole, 0, n)
     }
 
     /** [whole] - поток дошел до своего конца, [packed] и [size] - сколько прочитано и разжато. */
@@ -279,7 +281,8 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
     /** Длина данных записи, размеры которой стоят после нее. */
     private fun measure(from: Long, method: Int): Long {
         tails[from]?.let { return it - from }
-        if (method == 8 && work > 0) { val r = inflate(from, minOf(length - from, work), work) { _, _ -> }; work -= r.packed + r.size + 100; if (r.whole) return r.packed }
+        if (method == 8 && work > 0) { val r = inflate(from, minOf(length - from, work), work) { _, _ -> }; work -= r.packed + r.size + 100; if (r.whole) return r.packed
+            if (r.packed >= length - from) return length - from }   // файл кончился внутри записи: подписи дальше чужие, из вложенного архива
         if (method == 0) return length - from
         return (next(from, LOCAL, DIR).takeIf { it >= 0 } ?: length) - from
     }

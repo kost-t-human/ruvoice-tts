@@ -96,7 +96,100 @@ class BookHeadTest {
         val about = "<cp:coreProperties xmlns:cp=\"c\" xmlns:dc=\"d\"><dc:title>Лес</dc:title><dc:creator>И. Ким</dc:creator></cp:coreProperties>".toByteArray()
         val doc = "word/document.xml" to "<w/>".toByteArray(); val pic = "word/media/a.jpg" to noise(3_000_000)
         assertEquals("Лес|И. Ким", head(zip(doc, "docProps/core.xml" to about, pic, late = true), "a.docx")); assertNull(head(zip(doc, pic, "docProps/core.xml" to about, late = true), "a.docx"))
-        assertTrue(File(System.getProperty("java.io.tmpdir")!!).list()!!.none { it.startsWith(BookZip.MINE) })
+        assertEquals(emptyList<String>(), temps())
+    }
+
+    private fun temps() = File(System.getProperty("java.io.tmpdir")!!).list()!!.filter { it.startsWith(BookZip.MINE) }
+    /** Текст, который почти не сжимается: [n] знаков - это примерно 0,8 [n] байтов архива. */
+    private fun dense(n: Int): String { val r = Random(n.toLong()); return String(CharArray(n) { "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[r.nextInt(64)] }) }
+    private fun docx(core: String, vararg before: Pair<String, ByteArray>) = zip("word/document.xml" to "<w/>".toByteArray(), *before, "docProps/core.xml" to core.toByteArray())
+
+    /** Начало файла кончается между названием и автором: половину описания не отдаем, читаем дальше или молчим. */
+    @Test fun cutIsNotWhole() {
+        fun books(n: Int) = dense(n).let { gap -> listOf(
+            "docx" to docx("<c><title>Лес</title><x>$gap</x><creator>И. Ким</creator></c>"),
+            "odt" to zip("mimetype" to "application/vnd.oasis.opendocument.text".toByteArray(), "meta.xml" to "<c><title>Лес</title><x>$gap</x><creator>И. Ким</creator></c>".toByteArray()),
+            "fb3" to zip("fb3/body.xml" to "<b/>".toByteArray(), "fb3/description.xml" to "<d><title><main>Лес</main></title><x>$gap</x><fb3-relations><subject link=\"author\"><title><main>И. Ким</main></title></subject></fb3-relations></d>".toByteArray()),
+            "epub" to zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to "<package><metadata><dc:title>Лес</dc:title><x>$gap</x><dc:creator>И. Ким</dc:creator></metadata></package>".toByteArray())) }
+        for (n in listOf(30_000, 300_000)) for ((e, b) in books(n)) {
+            assertEquals("$e $n", "Лес|И. Ким", head(b, "a.$e")); assertEquals("$e $n в zip", "Лес|И. Ким", head(zip("a.$e" to b), "a.zip"))
+            assertEquals("$e $n в двух zip", "Лес|И. Ким", head(zip("a.zip" to zip("a.$e" to b)), "a.zip"))
+        }
+        for ((e, b) in books(3_000_000)) { assertNull(e, head(b, "a.$e")); assertNull("$e в zip", head(zip("a.$e" to b), "a.zip")) }
+        // заголовки вложенного архива видны в плохо сжатой записи, это не вторая книга
+        val inside = zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to opf(), "a.jpg" to noise(30_000), "1.html" to dense(20_000).toByteArray(), "2.html" to dense(20_000).toByteArray(), late = true)
+        assertEquals("Лес & поле|И. Ким", head(zip("b.jpg" to noise(3000), "a.epub" to inside, late = true), "a.zip"))
+        // нулевая запись mobi занимает байты 104-475: граница первых 16 КБ проходит по ней
+        for (pad in 15_700..16_300 step 50) assertEquals("mobi $pad", "Дом у реки|Анна Пробная", head(RawZip().add("a.jpg".toByteArray(), noise(pad), method = 0).add("a.mobi".toByteArray(), sample("mobi"), method = 0).build(), "a.zip"))
+        assertEquals(emptyList<String>(), temps())
+    }
+
+    /** Поток, где после [b] идет сколько угодно нулей, считает пропущенное. */
+    private class Endless(val b: ByteArray, val onSkip: () -> Unit = {}) : InputStream() {
+        var p = 0L; var most = 0L; var skips = 0
+        override fun read(): Int = if (p < b.size) b[p++.toInt()].toInt() and 255 else { p++; 0 }
+        override fun read(x: ByteArray, off: Int, len: Int): Int { for (i in 0 until len) x[off + i] = read().toByte(); return len }
+        override fun skip(n: Long): Long { p += n; most = maxOf(most, n); skips++; onSkip(); return n }
+    }
+
+    /** Размер картинки в заголовке врет: дальше предела не идем, большое пропускаем частями и прерываемся. */
+    @Test(timeout = 20_000) fun skipIsBounded() {
+        fun start(packed: Long) = zip("a.fb2" to fb2()).let { z -> z.copyOf(z.size - 22 - 51) } + RawZip.le(0x04034b50, 4) + RawZip.le(20, 2) + RawZip.le(0, 12) + RawZip.le(packed, 4) + RawZip.le(packed, 4) + RawZip.le(5, 2) + RawZip.le(0, 2) + "a.jpg".toByteArray()
+        Endless(start(0xFFFFFFF0L)).let { assertNull(BookHead.read({ it }, "a.zip")); assertTrue("${it.p}", it.p < 1 shl 20) }
+        Endless(start(50L shl 20)).let { assertNull(BookHead.read({ it }, "a.zip")); assertTrue("${it.most}", it.skips > 1 && it.most <= 1 shl 20) }
+        Endless(start(50L shl 20)) { Thread.currentThread().interrupt() }.let { assertNull(BookHead.read({ it }, "a.zip")); assertTrue(Thread.interrupted()); assertEquals(1, it.skips) }
+    }
+
+    /** Поток от чужого провайдера, который на запрос куска отвечает нулем, а по байту читает. */
+    @Test(timeout = 20_000) fun zeroRead() {
+        for ((n, b) in listOf("a.fb2" to fb2(), "a.fb2.gz" to gz(fb2()), "a.zip" to zip("a.fb2" to fb2()))) {
+            val s = b.inputStream()
+            assertEquals(n, "Дом у реки", BookHead.read({ object : InputStream() { override fun read() = s.read(); override fun read(b: ByteArray, off: Int, len: Int) = 0 } }, n)?.title)
+        }
+    }
+
+    /** Прежние выражения разбора: на них же сверяется быстрый поиск. */
+    @Test fun tagsAsBefore() {
+        fun tag(s: String, n: String) = Regex("<$n\\b[^>]*>([\\s\\S]*?)</$n>").find(s)?.groupValues?.get(1)
+        fun plain(s: String) = s.replace(Regex("<[^>]+>"), "").trim()
+        val r = Random(3); val parts = listOf("<dc:title>", "<dc:title", "<dc:titles>", "<dc:title-x a='1'>", "<dc:title_>", "</dc:title>", "</dc:title >", "<", ">", "<>", "</", "а", "b ", "<dc:creator id=\"a\">", "</dc:creator>")
+        var found = 0
+        repeat(50_000) {
+            val s = buildString { repeat(1 + r.nextInt(12)) { append(parts[r.nextInt(parts.size)]) } }
+            val old = listOf("dc:title", "dc:creator").map { n -> tag(s, n)?.let(::plain) ?: "" }; if (old[0].isNotEmpty()) found++
+            assertEquals(s, old, BookParser.epubNames(s).toList())
+        }
+        assertTrue("$found", found > 1000)
+    }
+
+    @Test(timeout = 5_000) fun unclosedTags() {
+        for (x in listOf("<dc:title>", "<dc:title ", "<")) {
+            val s = "<package><metadata><dc:title>" + x.repeat(600_000 / x.length) + (if (x == "<") "</dc:title>" else "") + "</metadata></package>"
+            head(zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to s.toByteArray()), "a.epub")
+        }
+        assertNull(head(("<FictionBook><description><title-info>" + "<author>".repeat(30_000) + "</title-info></description>").toByteArray(), "a.fb2"))
+    }
+
+    /** Для названия не разжимаем сотни мегабайт: описание docx за такой записью в обрезанном файле не ищем. */
+    @Test fun bombIsNotUnpacked() {
+        val mb = ByteArray(1 shl 20)
+        fun bomb(n: Int) = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z ->
+            z.putNextEntry(ZipEntry("word/document.xml")); z.write("<w/>".toByteArray()); z.putNextEntry(ZipEntry("a.bin")); repeat(n) { z.write(mb) }
+            z.putNextEntry(ZipEntry("docProps/core.xml")); z.write("<c><title>Лес</title></c>".toByteArray())
+        } }.toByteArray()
+        assertEquals("Лес|", head(bomb(20) + noise(3_000_000), "a.docx")); assertNull(head(bomb(100) + noise(3_000_000), "a.docx"))
+        assertNull(head(docx("<c><title>Лес</title>" + " ".repeat(5 shl 20) + "</c>"), "a.docx"))
+        val f = File.createTempFile("bomb", ".docx")
+        try { f.writeBytes(bomb(20).let { it.copyOf(it.size - 100) }); OfficeZip(f).use { z ->
+            Thread.currentThread().interrupt(); try { z.open("docProps/core.xml"); org.junit.Assert.fail() } catch (e: InterruptedException) {} finally { Thread.interrupted() }
+        } } finally { f.delete() }
+    }
+
+    @Test fun tooManyRels() {
+        fun rel(i: Int, type: String, to: String) = "<Relationship Id=\"r$i\" Type=\"$type\" Target=\"$to\"/>"
+        fun file(n: Int) = zip("_rels/.rels" to ("<R>" + (0 until n).joinToString("") { rel(it, "x", "y") } + rel(n, "core-properties", "b.xml") + "</R>").toByteArray(), "word/document.xml" to "<w/>".toByteArray(),
+            "b.xml" to "<c><title>По связи</title></c>".toByteArray(), "docProps/core.xml" to "<c><title>На обычном месте</title></c>".toByteArray())
+        assertEquals("По связи|", head(file(1000), "a.docx")); assertEquals("На обычном месте|", head(file(75_000), "a.docx"))
     }
 
     @Test fun brokenIsNull() {
@@ -109,9 +202,10 @@ class BookHeadTest {
         for (b in listOf(fb2(), gz(fb2()), zip("a.fb2" to fb2()), epub(late = true), epub(after = listOf("a.jpg" to noise(100_000))))) repeat(150) {
             head(b.copyOf(r.nextInt(b.size)), "a"); head(b.clone().also { x -> repeat(5) { x[r.nextInt(x.size)] = r.nextInt().toByte() } }, "a")
         }
+        assertEquals("временные файлы", emptyList<String>(), temps())
     }
 
     @Test fun interruptKept() {
-        for (b in listOf(epub(), fb2())) { Thread.currentThread().interrupt(); assertNull(head(b, "a")); assertTrue(Thread.interrupted()) }
+        for (b in listOf(epub(), fb2(), sample("docx"), sample("mobi"))) { Thread.currentThread().interrupt(); assertNull(head(b, "a")); assertTrue(Thread.interrupted()) }
     }
 }
