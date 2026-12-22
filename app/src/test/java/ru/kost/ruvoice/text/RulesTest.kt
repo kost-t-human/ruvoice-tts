@@ -9,6 +9,12 @@ class RulesTest {
     private fun n(s: String) = Normalizer.numbers(s)
     private fun p(s: String) = Normalizer.prepare(s, TestData.data().allowed)
 
+    /** U+034F после первой буквы: им помечают роли в книге, читалкам он не виден, голосу тоже. */
+    @Test fun roleMarkIsSilent() {
+        val bel = { t: String -> BelNormalizer.prepare(t, TestData.cisAllowed) }; val uk = { t: String -> UkNormalizer.prepare(t, TestData.cisAllowed) }
+        for ((lang, f) in listOf("ru" to ::p, "be" to bel, "uk" to uk)) assertEquals(lang, f("Входи, 5 минут."), f("В\u034F\u034Fходи, 5 м\u034Fинут."))
+    }
+
     @Test fun thousandsSeparators() {
         assertEquals("двенадцать миллионов триста сорок пять тысяч шестьсот семьдесят восемь человек",
             n("12 345 678 человек"))
