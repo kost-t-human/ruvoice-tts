@@ -885,6 +885,11 @@
     <string name="reader_back_page">Вернуться к стр.&#160;%1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
     <string name="reader_marked">Закладка. %1$s: %2$s</string>
+    <string name="reader_mark_failed">Закладка не сохранена</string>
+    <string name="reader_mark_full">Закладка не сохранена: память телефона заполнена</string>
+    <string name="reader_mark_many">Закладок слишком много, новая не поставлена</string>
+    <string name="player_unsaved">Место в книге не сохраняется</string>
+    <string name="player_unsaved_full">Память телефона заполнена, место в книге не сохраняется</string>
     <string name="reader_tab_chapters">Главы</string>
     <string name="reader_tab_marks">Закладки</string>
     <string name="reader_tab_places">Недавние</string>

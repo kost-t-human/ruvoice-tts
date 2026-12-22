@@ -153,6 +153,10 @@ class PlayerService : MediaLibraryService() {
     /** Место выбрал человек (переход на паузе): продолжать с него, без отмотки. */
     private var chosen = false
     private var pausedAt = 0L
+    /** Когда место сменили чтением или переходом ([BookEntry.readAt]). */
+    private var readAt = 0L
+    /** Запись книги, какой ее открыли. */
+    private lateinit var entry: BookEntry
     private var back: BackPoint? = null
     /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
     private var jumpedAt: Long? = null
@@ -320,8 +324,9 @@ class PlayerService : MediaLibraryService() {
                     // читать можно и без записи: место кончилось
                     try {
                         store.edit { l -> o = PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()); o.all }
+                        written()
                         o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
-                    } catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
+                    } catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
                     val e = o.entry
                     b.updated = o.updated
                     Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
@@ -357,8 +362,8 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
-        book = b; bookUri = b.uri
-        edits = e.edits; pausedAt = e.pausedAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
+        book = b; bookUri = b.uri; entry = e.copy(playing = false)
+        edits = e.edits; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer
         val asked = askedTempo; askedTempo = null
         if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
         else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
@@ -835,14 +840,20 @@ class PlayerService : MediaLibraryService() {
     private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
-    /** Закладка на предложение ([at] null - звучащее); еще одна на том же месте не заводится. Где поставлена, null - книги нет. */
-    private fun userBookmark(at: Int?): Int? {
+    /** Закладка на предложение ([at] null - звучащее); еще одна на том же месте не заводится. Место - на миг нажатия, а вибрация и
+     * ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. null - книги нет. */
+    private fun userBookmark(at: Int?): ListenableFuture<SessionResult>? {
         val b = book ?: return null
         val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here())
-        write { e -> e.copy(bookmarks = e.bookmarks.filter { it.offset != p.offset } + p) }
+        val e = entry; val store = store(this); val app = applicationContext; val f = SettableFuture.create<SessionResult>()
+        io.execute {
+            var code = SessionResult.RESULT_SUCCESS; var full = false
+            try { store.update(e) { PlayerRules.marked(it, p) ?: it.also { code = SessionResult.RESULT_ERROR_BAD_VALUE } } }
+            catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: закладка не записана", x); code = SessionResult.RESULT_ERROR_IO; full = full(app, x) }
+            onMain { Haptics.tick(app, twice = code != SessionResult.RESULT_SUCCESS); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
+        }
         awakeMark(); changed()
-        Haptics.tick(this)
-        return p.offset
+        return f
     }
     private fun userTimer(minutes: Int) {
         if (minutes != 0) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
@@ -924,9 +935,7 @@ class PlayerService : MediaLibraryService() {
                 REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
                 BACK -> userBack()
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
-                MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let {
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(ARG, it) }))
-                }
+                MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let { return it }
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -1139,7 +1148,8 @@ class PlayerService : MediaLibraryService() {
 
     // --- место в списке книг ---
 
-    /** [wait]: процесс могут убить сразу после возврата. Книгу, которую уже убрали из списка, не возвращает. */
+    /** [wait]: процесс могут убить сразу после возврата. Убирая книгу из списка, ее сначала закрывают ([remove]): запись открытой
+     * заводится снова. */
     private fun save(wait: Boolean = false) {
         if (book == null) return
         val now = System.currentTimeMillis()
@@ -1150,10 +1160,10 @@ class PlayerService : MediaLibraryService() {
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 
-    /** Поменять запись открытой книги на потоке файлов. */
+    /** Поменять запись открытой книги на потоке файлов ([PlayerRules.change]). */
     private fun write(change: (BookEntry) -> BookEntry): Future<*> {
-        val uri = book!!.uri.toString(); val store = store(this)
-        return io.submit { try { store.update(uri, change) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", e) } }
+        val e = entry; val store = store(this); val app = applicationContext
+        return io.submit { try { store.update(e, change); written() } catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", x); notWritten(app, x) } }
     }
 
     companion object {
@@ -1165,9 +1175,11 @@ class PlayerService : MediaLibraryService() {
         const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру
         const val BACK = "ru.kost.ruvoice.BACK"         // к LiveState.back, без значения
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
-        const val MARK = "ru.kost.ruvoice.MARK"         // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки
+        const val MARK = "ru.kost.ruvoice.MARK"         // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
         const val ARG = "value"
         private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
+        /** В отказе [MARK]: память телефона заполнена. */
+        const val FULL = "full"
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE)
         private const val CHAPTER_END = -1
@@ -1233,6 +1245,20 @@ class PlayerService : MediaLibraryService() {
         fun tellUpdated(): Boolean = self?.book?.run { updated.also { updated = false } } ?: false
 
         fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
+        /** Список книг не записывается: почему, строкой; [told] - уже сказано. */
+        private class Unsaved(val text: Int) { var told = false }
+        /** null - записывается. */
+        @Volatile private var unsaved: Unsaved? = null
+        private fun written() { unsaved = null }
+        private fun notWritten(ctx: Context, e: Throwable) {
+            if (unsaved != null) return
+            unsaved = Unsaved(if (full(ctx, e)) R.string.player_unsaved_full else R.string.player_unsaved)
+            onMain { self?.push() }
+        }
+        private fun full(ctx: Context, e: Throwable) = ctx.filesDir.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true
+        /** Место и закладки не сохраняются, и об этом еще не сказано: почему. До первой удачной записи - один раз. Главный поток. */
+        fun tellUnsaved(): Int? = unsaved?.takeIf { !it.told }?.run { told = true; text }
+
 
         /** Убрать книгу из списка вместе с ее копией; открытая закрывается. */
         fun remove(ctx: Context, uri: Uri) = onMain {

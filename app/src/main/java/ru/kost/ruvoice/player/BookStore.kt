@@ -72,6 +72,8 @@ class BookStore(private val file: File) {
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
     fun update(uri: String, change: (BookEntry) -> BookEntry) = edit { l -> l.firstOrNull { it.uri == uri }?.let { e -> l.filter { it.uri != uri } + change(e) } ?: l }
+    /** То же для книги, открытой как [open]: записи нет - заводится ([PlayerRules.change]). */
+    fun update(open: BookEntry, change: (BookEntry) -> BookEntry) = edit { PlayerRules.change(it, open, change) }
     fun remove(uri: String) = edit { l -> l.filter { it.uri != uri } }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
     fun edit(change: (List<BookEntry>) -> List<BookEntry>) = synchronized(lock) {
@@ -120,7 +122,7 @@ class BookStore(private val file: File) {
             .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement).put(it.word) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
-            .put("pages", e.pages).put("pagesFor", e.pagesFor)
+            .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -142,7 +144,7 @@ class BookStore(private val file: File) {
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
-            pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"),
+            pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"), readAt = o.optLong("readAt").coerceIn(0, now),
         )
     }
 }

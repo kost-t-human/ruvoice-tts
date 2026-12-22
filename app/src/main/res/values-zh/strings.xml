@@ -868,6 +868,11 @@
     <string name="reader_back_page">返回第 %1$d 页</string>
     <string name="reader_back_place">返回：%s</string>
     <string name="reader_marked">书签。%1$s：%2$s</string>
+    <string name="reader_mark_failed">书签未保存</string>
+    <string name="reader_mark_full">书签未保存：手机存储空间已满</string>
+    <string name="reader_mark_many">书签过多，未添加新书签</string>
+    <string name="player_unsaved">阅读位置无法保存</string>
+    <string name="player_unsaved_full">手机存储空间已满，阅读位置无法保存</string>
     <string name="reader_tab_chapters">章节</string>
     <string name="reader_tab_marks">书签</string>
     <string name="reader_tab_places">最近</string>

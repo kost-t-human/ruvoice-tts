@@ -169,6 +169,25 @@ class PlayerRulesTest {
         assertEquals("обе записи одной книги слились", listOf("h1", "h2"), twice.all.map { it.content }.sorted()); assertEquals(a.position, twice.entry.position); assertEquals(2, twice.entry.bookmarks.size)
     }
 
+    /** Место открытой книги пишется в ее запись, даже если по ее uri легла другая книга, а записи нет - заводится. Чужую не трогает никогда. */
+    @Test fun changeFindsOwnRecord() {
+        val a = book("u", 5, content = "h1"); val b = book("u", 7, content = "h2")
+        fun put(all: List<BookEntry>) = PlayerRules.change(all, a) { it.copy(position = 50) }
+        assertEquals(listOf(a.copy(position = 50), book("x")), put(listOf(a, book("x"))))
+        assertEquals("ждет файла", listOf(PlayerRules.LOST + "h1" to 50, "u" to 7), put(listOf(a.copy(uri = PlayerRules.LOST + "h1"), b)).map { it.uri to it.position })
+        assertEquals("не записалась при открытии", listOf(a.copy(position = 50)), put(emptyList()))
+        assertEquals("а место занято", setOf(PlayerRules.LOST + "h1" to 50, "u" to 7), put(listOf(b)).map { it.uri to it.position }.toSet())
+        val all = listOf(a); assertSame("писать нечего", all, PlayerRules.change(all, a) { it })
+    }
+
+    /** Открытие время места не трогает, и у старой записи без него тоже. */
+    @Test fun openingKeepsReadAt() {
+        val d = doc(story); val a = read("u", d, "h1")
+        assertEquals(20L, PlayerRules.readAt(open(listOf(a), "u", d, "h1").entry)); assertEquals(70L, open(listOf(a.copy(readAt = 70)), "u", d, "h1").entry.readAt)
+        assertEquals("читали глазами", 10L, PlayerRules.readAt(open(listOf(a.copy(pausedAt = 0, view = 60)), "u", d, "h1").entry))
+        assertEquals("не начинали", 0L, PlayerRules.readAt(open(open(emptyList(), "u", d, "h1").all, "u", d, "h1", 2000).entry))
+    }
+
     /** Спрятанных не больше ста; закладки и правки не выбрасываются. */
     @Test fun lostAreLimited() {
         val d = doc(story); var all = listOf(book("content://lost/чужая", 5, content = "чужая"))

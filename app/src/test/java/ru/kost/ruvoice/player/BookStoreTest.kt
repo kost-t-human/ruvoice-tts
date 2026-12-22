@@ -149,4 +149,23 @@ class BookStoreTest {
         s.update("content://нет") { it.copy(position = 5) }
         assertEquals("убранная из списка книга не возвращается", 1, s.all().size)
     }
+
+    /** Файл не переименовался: ошибка наружу, а повтор ставит закладку туда же. */
+    @Test fun bookmarkAfterFailedWrite() {
+        val f = File(tmp.root, "books.json"); val s = BookStore(f); val e = entry("content://a", 1); val p = Place(40, 9, "Дождь")
+        assertTrue(File(f, "x").mkdirs())
+        try { s.update(e) { PlayerRules.marked(it, p)!! }; fail() } catch (x: java.io.IOException) { }
+        assertEquals("времянок не осталось", 0, tmp.root.listFiles()!!.count { it.name.endsWith(".tmp") })
+        f.deleteRecursively()
+        s.update(e) { PlayerRules.marked(it, p)!! }
+        assertEquals("записи о книге не было - появилась", listOf(e.copy(bookmarks = e.bookmarks + p)), s.all())
+    }
+
+    @Test fun readAtKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        val e = entry("content://a", 1).copy(readAt = 77, content = "h"); s.put(e)
+        assertEquals(e, s.get("content://a"))
+        val o = org.json.JSONArray(f.readText()).getJSONObject(0); assertNotNull(o.remove("readAt")); f.writeText("[$o]")
+        assertEquals(e.copy(readAt = 0), s.get("content://a"))
+    }
 }

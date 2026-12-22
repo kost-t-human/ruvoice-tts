@@ -129,6 +129,28 @@ object PlayerRules {
     }
     private const val MAX_SHELVED = 100
 
+    /** Поменять запись книги, открытой как [open]. По ее uri в списке уже может быть другая книга, поэтому сверяется и содержимое.
+     * Записи нет (диск был полон, когда книгу открывали) - заводится, а uri занят - среди ждущих файла. */
+    fun change(all: List<BookEntry>, open: BookEntry, change: (BookEntry) -> BookEntry): List<BookEntry> {
+        val old = all.filter { it.content == open.content }.let { l -> l.firstOrNull { it.uri == open.uri } ?: l.firstOrNull() }
+        val new = change(old ?: open)
+        return when {
+            new === old -> all
+            old != null -> all.map { if (it === old) new else it }
+            all.none { it.uri == open.uri } -> all + new
+            else -> shelve(all, new, 0)
+        }
+    }
+
+    /** Запись с закладкой [p], на том же месте прежняя заменяется; null - закладок уже [MAX_MARKS]. */
+    fun marked(e: BookEntry, p: Place): BookEntry? =
+        e.bookmarks.filter { it.offset != p.offset }.let { if (it.size < MAX_MARKS) e.copy(bookmarks = it + p) else null }
+    /** Закладок в книге: при постановке, слиянии и в файле для другого телефона. */
+    const val MAX_MARKS = 1000
+
+    /** Книгу читали глазами, на экране страница с места [offset]. Та же, что и была, - книгу только открыли. */
+    fun viewed(e: BookEntry, offset: Int, now: Long): BookEntry = if (e.view == offset) e else e.copy(view = offset, readAt = now)
+
     /** Кто читает книгу: [own] - ее свой голос, за ним [books] - голос книг из настроек плеера; null - общий голос приложения.
      * Голос, которого больше нет (удалили пак), уступает следующему. */
     fun voice(own: String, books: String, known: (String) -> Boolean): String? =
@@ -219,7 +241,7 @@ object PlayerRules {
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt), readAt = readAt(there),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
-        val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
+        val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct().takeLast((MAX_MARKS - here.bookmarks.size).coerceAtLeast(0))
         val places = places(here.places, there.places)
         val lost = (if (later) here else there).position
         // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали
