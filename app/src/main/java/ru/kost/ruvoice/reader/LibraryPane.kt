@@ -17,6 +17,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.view.descendants
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -60,6 +61,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     /** Вошли в другую папку: ее назвать и поставить фокус чтеца. Гаснет, только когда строки показаны: просьбу перебивает каждая
      * новость от [Library]. */
     private var enter = false
+    /** Вошли не по касанию, а потому что обход закончился: фокус чтеца не отбирать, если человек уже в списке или в поиске. */
+    private var gently = false
     /** Строка папки, из которой вышли: список и фокус вернутся на нее. */
     private var left: String? = null
     /** Папку только что выбрали: когда книги найдутся, фокус чтеца на первую строку, нажатой кнопки уже нет. */
@@ -104,7 +107,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     fun added(uri: Uri) = Library.add(a, uri) { r ->
         if (a.isDestroyed) return@add
         r.fold({ holder ->
-            if (holder != null) say(a.getString(R.string.library_inside, holder)) else { waiting = true; landing = true; field.setText(""); place = LibPlace("") }
+            if (holder != null) say(a.getString(R.string.library_inside, holder)) else { waiting = true; landing = true; field.setText(""); hideKeys(); place = LibPlace("") }
         }) { say(a.getString(R.string.library_no_right)) }
         fill()
     }
@@ -118,7 +121,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         val lost = Library.index.folders.filter { it.lost }
         if (news && Library.index.folders.isNotEmpty()) root.announceForAccessibility(listOfNotNull(a.getString(R.string.library_done, books(Library.index.books.size)),
             if (lost.isEmpty()) null else a.getString(R.string.library_done_lost, lost.joinToString(", ") { it.name })).joinToString(". "))
-        if (landing && news) { landing = false; enter = true }
+        if (landing && news) { landing = false; gently = !enter; enter = true }
         fill()
     }
 
@@ -128,7 +131,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         go(to, if (from.dir.isEmpty()) from.tree else from.dir.substringAfterLast('/') + "/")
     }
 
-    private fun go(p: LibPlace, from: String? = null) { place = p; enter = true; left = from; hideKeys(); fill() }
+    private fun go(p: LibPlace, from: String? = null) { place = p; enter = true; gently = false; left = from; hideKeys(); fill() }
 
     private fun fill() {
         if (!Library.loaded) return   // иначе сохраненное место ушло бы наверх пустой библиотеки
@@ -146,9 +149,10 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
                 rows = new; view = p to q; place = p; sort = false; Library.near = p
                 if (diff != null) diff.dispatchUpdatesTo(adapter) else adapter.notifyDataSetChanged()
                 val key = left; val to = rows.indexOfFirst { it.key == key }.coerceAtLeast(0)
-                if (!same && shown != null) { list.scrollToPosition(to); root.findViewById<AppBarLayout>(R.id.libraryHead).setExpanded(true, false) }
+                // раскрытая шапка сдвигает список вниз, и строка ниже первого экрана ушла бы за край
+                if (!same && shown != null) { list.scrollToPosition(to); root.findViewById<AppBarLayout>(R.id.libraryHead).setExpanded(to == 0, false) }
                 around(p, q, enter)
-                if (enter) focus(rows.getOrNull(to)?.key)
+                if (enter) focus(rows.getOrNull(to)?.key, gently)
                 enter = false; left = null
             }
         }
@@ -187,7 +191,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         return had.count { it !in has } + has.count { it !in had } < 200 && old.filter { it.key in has }.map { it.key } == new.filter { it.key in had }.map { it.key }
     }
 
-    private fun focus(key: String?) = list.postDelayed({ list.findViewHolderForAdapterPosition(rows.indexOfFirst { it.key == key })?.itemView?.findViewById<View>(R.id.book)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+    private fun focus(key: String?, gently: Boolean) = list.postDelayed({ if (!gently || !busy()) list.findViewHolderForAdapterPosition(rows.indexOfFirst { it.key == key })?.itemView?.findViewById<View>(R.id.book)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+    private fun busy() = field.hasFocus() || (list.descendants + root.findViewById<ViewGroup>(R.id.librarySearch).descendants).any { it.isAccessibilityFocused }
     private fun hideKeys() { field.clearFocus(); a.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0) }
     private fun books(n: Int) = a.resources.getQuantityString(R.plurals.library_books, n, n)
 
