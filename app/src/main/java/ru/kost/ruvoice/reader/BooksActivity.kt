@@ -8,12 +8,15 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.LayoutInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.annotation.VisibleForTesting
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -25,12 +28,14 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.OwnText
@@ -40,7 +45,7 @@ import java.io.File
 import java.util.Date
 import java.util.concurrent.Executors
 
-/** "RuVoice Книги": последние книги и открытие файла. Книга, до которой больше не дотянуться, остается в списке со своим
+/** "RuVoice Книги": последние книги и открытие файла, вторая вкладка - библиотека ([LibraryPane]). Книга, до которой больше не дотянуться, остается в списке со своим
  * местом: файл можно выбрать снова, убирает ее только человек. */
 class BooksActivity : AppCompatActivity() {
     private class Row(val book: BookEntry, val lost: Boolean)
@@ -54,6 +59,14 @@ class BooksActivity : AppCompatActivity() {
     /** Файлов можно выбрать несколько, они читаются подряд. */
     private val many = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) ReaderActivity.open(this, it) }
 
+    /** Только память телефона и карта: в облачной папке каждое название пришлось бы скачивать. */
+    private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(object : ActivityResultContracts.OpenDocumentTree() {
+        override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
+    }) { if (it != null) library.added(it) }
+    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }) { count(1, R.string.library_tab, it) } }
+    private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
+
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
     private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
 
@@ -63,17 +76,27 @@ class BooksActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_books)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
         findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
+        val refresh: MenuItem
         findViewById<MaterialToolbar>(R.id.toolbar).menu.run {
+            refresh = add(R.string.library_refresh).setVisible(false).setOnMenuItemClickListener { library.refresh(); true }
+            add(R.string.library_folders).setOnMenuItemClickListener { tabs.selectTab(tabs.getTabAt(1)); library.folders(); true }
             add(R.string.books_save).setOnMenuItemClickListener { askSave(); true }
             add(R.string.books_load).setOnMenuItemClickListener { choose { loader.launch(arrayOf("application/json", "text/*", "*/*")) }; true }
         }
         findViewById<View>(R.id.paste).setOnClickListener { paste() }
+        fun tab(i: Int) { findViewById<View>(R.id.recent).visibility = if (i == 0) View.VISIBLE else View.GONE; refresh.isVisible = i == 1; library.show(i == 1) }
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(t: TabLayout.Tab) = tab(t.position)
+            override fun onTabUnselected(t: TabLayout.Tab) {}
+            override fun onTabReselected(t: TabLayout.Tab) {}
+        })
+        savedInstanceState?.let { library.restore(it); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
         if (savedInstanceState == null) onIntent(intent)
     }
 
@@ -83,21 +106,33 @@ class BooksActivity : AppCompatActivity() {
         if (i.getBooleanExtra(LINK, false)) { i.removeExtra(LINK); linkOnly() }
     }
 
-    override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load() }
-    override fun onStop() { now.stop(); super.onStop() }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState) }
+
+    override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load(); library.start() }
+    override fun onStop() { library.stop(); now.stop(); super.onStop() }
+
+    /** Чтецу вкладка [i] называется с числом книг. */
+    private fun count(i: Int, name: Int, n: Int) {
+        val say = getString(R.string.library_tab_count, getString(name), resources.getQuantityString(R.plurals.library_books, n, n))
+        tabs.getTabAt(i)?.run { if (contentDescription != say) contentDescription = say }
+    }
 
     private fun load() {
         val app = applicationContext
         io.execute {
             val granted = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
             val list = PlayerService.store(app).all().map { Row(it, BookRules.lost(it.uri, granted) { p -> File(p).exists() }) }
-            runOnUiThread { show(list) }
+            val read = list.mapNotNull { r -> val e = r.book
+                val n = if (BookRules.finished(e)) 100 else BookRules.percent(e)?.takeIf { it > 0 }
+                n?.let { Library.file(e.uri) }?.let { it to n } }.toMap()
+            runOnUiThread { show(list); library.progress = read }
         }
     }
 
     private fun show(list: List<Row>) {
         rows = list
         adapter.notifyDataSetChanged()
+        count(0, R.string.library_recent, list.size)
         findViewById<View>(R.id.empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
@@ -210,6 +245,7 @@ class BooksActivity : AppCompatActivity() {
     companion object {
         private const val PICK = "pick"
         private const val LINK = "link"
+        private const val TAB = "tab"
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
 
         /** День словами: сегодня, вчера или дата. */

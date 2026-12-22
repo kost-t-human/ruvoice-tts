@@ -42,6 +42,10 @@ class BookRulesTest {
         assertTrue("права на uri нет", lost("content://docs/2"))
         assertFalse(lost("file:///data/books/a.fb2"))
         assertTrue("копии больше нет", lost("file:///data/books/b.fb2"))
+        val folder = setOf("content://docs/tree/mem%3ABooks")
+        fun inFolder(uri: String) = !BookRules.lost(uri, folder) { false }
+        assertTrue("по праву на папку", inFolder("content://docs/tree/mem%3ABooks/document/mem%3ABooks%2Fa.fb2"))
+        assertFalse("папку убрали", inFolder("content://docs/tree/mem%3AOld/document/mem%3AOld%2Fa.fb2")); assertFalse("тот же файл без папки", inFolder("content://docs/document/mem%3ABooks%2Fa.fb2"))
     }
 
     /** Чужая ссылка на внутренний файл приложения не открывается, копии книг и файлы на карте - да. */

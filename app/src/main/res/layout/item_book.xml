@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content" />
             <TextView
                 android:id="@+id/author"
-                android:maxLines="1"
+                android:maxLines="3"
                 android:ellipsize="end"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="?attr/colorOnSurfaceVariant"

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Папки для тестов библиотеки: чужое приложение со своим uid, иначе право на папку не проверить. На Java: в процессе
+     тестового пакета нет библиотек Kotlin, они лежат в самом приложении. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider android:name="ru.kost.ruvoice.library.TestDocs" android:authorities="ru.kost.ruvoice.test.docs"
+            android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <provider android:name="ru.kost.ruvoice.library.TestDocsControl" android:authorities="ru.kost.ruvoice.test.control" android:exported="true" />
+    </application>
+</manifest>

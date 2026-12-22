@@ -1,0 +1,5 @@
+<!-- Папка в библиотеке на месте буквы-обложки -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_cover" />
+    <item android:drawable="@drawable/ic_folder" android:gravity="center" android:width="28dp" android:height="28dp" />
+</layer-list>
