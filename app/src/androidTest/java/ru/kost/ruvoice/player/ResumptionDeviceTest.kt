@@ -60,7 +60,8 @@ class ResumptionDeviceTest : BookScreen() {
         assertNull(recent(b)); assertNull(recent(b))
         assertTrue(PlayerService.runningForTest && main { b.isConnected })
         main { b.play() }; Thread.sleep(500)
-        assertFalse(main { b.playWhenReady })
+        // у самого контроллера playWhenReady после play остается true: сервису нечего менять, и ответа с состоянием нет
+        assertFalse(main { PlayerService.selfForTest!!.wantsPlay })
     }
 
     /** media3 пускает назвавшегося шторкой мимо onConnect: пока он подключен, карточка молчит. */
