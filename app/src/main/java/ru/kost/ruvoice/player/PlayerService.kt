@@ -58,6 +58,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
@@ -355,6 +356,7 @@ class PlayerService : MediaLibraryService() {
         val asked = askedTempo; askedTempo = null
         if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
         else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
+        ownVoice = e.voice   // тоже до newLoop
         speed.tempo = prefs.tempo   // и у книги без своего: темп для новых могли сменить мимо сервиса
         imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
         val l = newLoop(b.doc)
@@ -382,7 +384,7 @@ class PlayerService : MediaLibraryService() {
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate
         val ears = Ears().also { this.ears = it }
-        return SpeechLoop(this, doc, prefs, { edits }, ears).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
+        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
     }
 
     private fun closeBook(wait: Boolean = false) {
@@ -395,7 +397,7 @@ class PlayerService : MediaLibraryService() {
         loadId++; loading?.cancel(true); loading = null; reopening = null
         bookUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
-        edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
+        edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; ownVoice = ""
         back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null
         hold(false); keepLoading()
@@ -1284,6 +1286,18 @@ class PlayerService : MediaLibraryService() {
 
         /** Темп с экрана настроек: книге, которая открыта или открывается, а без нее - новым. */
         fun tempo(ctx: Context, v: Float) = onMain { self?.userTempo(v) ?: run { PlayerPrefs(ctx).tempo = v } }
+
+        /** Свой голос открытой книги; "" - нет его или книги. */
+        @Volatile var ownVoice = ""; private set
+        /** Каким голосом звучит открытая книга; null - голосом из общих настроек. С любого потока. */
+        fun bookVoice(ctx: Context): String? = PlayerRules.voice(ownVoice, PlayerPrefs(ctx).voice) { Voices.known(ctx, it) }
+        /** Дать открытой книге (и всей ее пачке) свой голос, "" - снять. Звучащее сменит [refresh]. */
+        fun setOwnVoice(voice: String) = onMain { self?.run {
+            val uri = book?.uri?.toString() ?: return@run
+            PlayerService.ownVoice = voice
+            val store = store(this)
+            io.execute { try { store.edit { PlayerRules.voiced(it, uri, voice) } } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: голос книги не записан", e) } }
+        } }
 
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }

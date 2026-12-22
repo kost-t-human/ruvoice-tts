@@ -95,6 +95,18 @@ object PlayerRules {
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
         else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content, queue = old?.queue.orEmpty(), order = old?.order ?: 0)
 
+    /** Кто читает книгу: [own] - ее свой голос, за ним [books] - голос книг из настроек плеера; null - общий голос приложения.
+     * Голос, которого больше нет (удалили пак), уступает следующему. */
+    fun voice(own: String, books: String, known: (String) -> Boolean): String? =
+        listOf(own, books).firstOrNull { it.isNotEmpty() && known(it) }
+
+    /** Книге [uri] - свой голос, "" - снять. Пачка файлов - одна книга, и голос у нее один. */
+    fun voiced(all: List<BookEntry>, uri: String, voice: String): List<BookEntry> {
+        val queue = all.firstOrNull { it.uri == uri }?.queue.orEmpty()
+        fun mine(e: BookEntry) = (e.uri == uri || queue.isNotEmpty() && e.queue == queue) && e.voice != voice
+        return if (all.none(::mine)) all else all.map { if (mine(it)) it.copy(voice = voice) else it }
+    }
+
     // --- несколько файлов подряд ---
 
     /** Больше за раз не берется: постоянных прав на файлы у приложения немного, и старые система отбирает молча. */
@@ -159,7 +171,7 @@ object PlayerRules {
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
-            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
+            length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice })
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
         val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)

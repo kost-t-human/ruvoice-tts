@@ -119,6 +119,23 @@ class PlayerRulesTest {
         assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
     }
 
+    /** Свой голос книги, голос книг, общий (null); удаленный пак - следующий по порядку. */
+    @Test fun voiceOrder() {
+        fun voice(own: String, books: String) = PlayerRules.voice(own, books) { it in setOf("xenia", "aidar") }
+        assertEquals("xenia", voice("xenia", "aidar")); assertEquals("aidar", voice("", "aidar")); assertNull(voice("", ""))
+        assertEquals("aidar", voice("net/paka", "aidar")); assertNull(voice("net/paka", "")); assertNull(voice("net/paka", "net/togo")); assertEquals("xenia", voice("xenia", "net/togo"))
+    }
+
+    @Test fun voiceForWholeQueue() {
+        val all = listOf(book("a", queue = "q"), book("b", queue = "q", order = 1), book("c", queue = "r"), book("one"), book("two"))
+        fun voices(l: List<BookEntry>) = l.map { it.voice }
+        val q = PlayerRules.voiced(all, "b", "xenia")
+        assertEquals(listOf("xenia", "xenia", "", "", ""), voices(q)); assertEquals(all, q.map { it.copy(voice = "") })
+        assertEquals("книги без пачки друг с другом не связаны", listOf("xenia", "xenia", "", "aidar", ""), voices(PlayerRules.voiced(q, "one", "aidar")))
+        assertEquals(all, PlayerRules.voiced(q, "a", "")); assertEquals(all, PlayerRules.voiced(all, "нет", "xenia"))
+        assertSame("нечего писать на диск", q, PlayerRules.voiced(q, "a", "xenia"))
+    }
+
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
     @Test fun shakeResumesForAMinuteAfterTimerStop() {
         assertTrue(PlayerRules.shakeResumes(1_000, 1_000))
