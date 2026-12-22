@@ -19,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -126,7 +127,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onStop() {
         if (probe != null) dialog?.dismiss()
-        if (unsent) { main.removeCallbacks(sendTempo); sendTempo.run() }
+        if (untold) { main.removeCallbacks(tell); tell.run() }
         main.postDelayed(link::release, 1000)   // не сразу: только что отданная команда у отключенного контроллера пропадет
         super.onStop()
     }
@@ -135,6 +136,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Кто настраивает, тот не спит. */
     override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) PlayerService.awake(); return super.dispatchTouchEvent(e) }
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {   // под чтецом вместо касания наведение
+        if (e.actionMasked == MotionEvent.ACTION_HOVER_ENTER) PlayerService.awake()
+        return super.dispatchGenericMotionEvent(e)
+    }
 
     // --- строки ---
 
@@ -151,9 +156,15 @@ class PlayerSettingsActivity : AppCompatActivity() {
     /** Человек сменил настройку: записать, показать и отдать чтению или образцу. */
     private fun change(set: () -> Unit) {
         if (syncing) return
-        set(); sync()
-        if (tab == 0) PlayerService.prefsChanged() else { relayout(); bright() }
+        set(); sync(); apply()
     }
+    private fun apply() {
+        if (tab == 0) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) } else { relayout(); bright() }
+    }
+
+    /** Чтению - через 300 мс после последней правки: ползунок шлет их на каждый шаг, а датчик и речь пришлось бы начинать заново. */
+    private var untold = false
+    private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged() }
 
     private fun row(layout: Int, title: Int, visible: () -> Boolean): View = layoutInflater.inflate(layout, into, false).also {
         it.findViewById<TextView>(R.id.title).setText(title)
@@ -190,7 +201,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null).apply(also).show()
     }
 
-    /** Ползунок: у TalkBack это один элемент "название, значение". [from] бывает разным: у темы "Крупно" свои нижние границы. */
+    /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
+     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у темы "Крупно" свои нижние границы. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float,
                        visible: () -> Boolean = { true }, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible)
@@ -203,7 +215,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             s.valueFrom = from(); s.value = at
             value.text = format(at)
         }
-        s.addOnChangeListener { _, x, _ -> change { set(x) } }
+        s.addOnChangeListener { _, x, _ -> if (!syncing) { set(x); value.text = format(x); apply() } }
+        for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -step), Triple(R.id.greater, R.string.ps_greater, step))) v.findViewById<View>(id).run {
+            contentDescription = getString(name, getString(title))
+            setOnClickListener { s.value = snap(s.value + by, s.valueFrom, to, step); announceForAccessibility(format(s.value)) }
+        }
     }
 
     private fun number(v: Float) = ReaderRules.tempo(v, uiLocale)
@@ -270,11 +286,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** Темп, который выбрали здесь: плееру он уходит через 300 мс после последнего движения, на каждое тот готовил бы речь заново. */
+    /** Темп, который выбрали здесь; плееру он уходит в [tell]. */
     private var tempo: Float? = null
     private var unsent = false
-    private fun setTempo(v: Float) { tempo = ReaderRules.snapTempo(v); unsent = true; main.removeCallbacks(sendTempo); main.postDelayed(sendTempo, 300) }
-    private val sendTempo: Runnable = Runnable {
+    private fun setTempo(v: Float) { tempo = ReaderRules.snapTempo(v); unsent = true }
+    private fun sendTempo() {
+        if (!unsent) return
         unsent = false
         val v = tempo!!; val c = link.controller
         if (c != null && PlayerService.doc != null) c.setPlaybackSpeed(v)
@@ -405,8 +422,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         Thread {
             val r = runCatching { (app.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException()).use { Fonts.add(fonts, BookFiles.name(app, uri), it) } }
             main.post {
+                // под этим именем раньше мог быть другой шрифт; экран за время копии могли повернуть, выбор все равно не теряется
+                r.onSuccess { look.forgetTypeface(it.path); look.typeface = it.path }
                 if (isDestroyed) return@post
-                r.onSuccess { f -> change { look.typeface = f.path }; snack(getString(R.string.ps_font_added, Fonts.name(f.path))) }.onFailure { snack(errorText(it)) }
+                r.onSuccess { f -> change {}; snack(getString(R.string.ps_font_added, Fonts.name(f.path))) }.onFailure { snack(errorText(it)) }
             }
         }.start()
     }
@@ -414,7 +433,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun askDeleteFont() {
         val path = look.typeface
         dialog = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.ps_font_delete_ask, Fonts.name(path)))
-            .setPositiveButton(R.string.delete) { _, _ -> File(path).delete(); look.forgetTypeface(path); change { look.typeface = "serif" } }
+            .setPositiveButton(R.string.delete) { _, _ ->
+                change { look.typeface = "serif" }; File(path).delete()
+                // кнопка удаления исчезла из-под фокуса чтеца
+                rows.findViewWithTag<View>(R.string.ps_font).run { postDelayed({ performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500) }
+            }
             .setNegativeButton(R.string.cancel, null).show()
     }
 
@@ -477,15 +500,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private const val MEASURE_MS = 10_000L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
 
-        /** Открыть с экрана книги [from]; вернулись с другими настройками - он строится заново и берет их. */
+        /** Открыть с экрана книги [from]. Сменилось то, что он читает один раз при создании, - он строится заново; остальное
+         * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
         fun open(from: ComponentActivity) {
-            fun all(): List<Map<String, *>> = listOf("reading", "player").map { HashMap(from.getSharedPreferences(it, Context.MODE_PRIVATE).all) }
-            val before = all()
+            val look = ReadingPrefs(from); val player = PlayerPrefs(from)
+            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong)
+            val before = seen()
             var l: ActivityResultLauncher<Intent>? = null
             // имя каждый раз новое: под прежним мог остаться ответ, которого не дождался пересозданный экран
             l = from.activityResultRegistry.register("player-settings-${SystemClock.elapsedRealtimeNanos()}", ActivityResultContracts.StartActivityForResult()) {
                 l?.unregister()
-                if (all() != before) from.recreate()
+                if (seen() != before) from.recreate()
             }
             l.launch(Intent(from, PlayerSettingsActivity::class.java))
         }

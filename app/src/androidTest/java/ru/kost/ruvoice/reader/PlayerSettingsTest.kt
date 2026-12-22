@@ -24,6 +24,8 @@ import org.hamcrest.Matchers.anything
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
@@ -52,6 +54,7 @@ class PlayerSettingsTest : BookScreen() {
     private fun shown(title: Int) = main { row(title).isShown }
     private fun flip(title: Int) = main { row(title).performClick() }
     private fun slide(title: Int, v: Float) = main { row(title).findViewById<Slider>(R.id.slider).value = v }
+    private fun step(title: Int, button: Int) = main { row(title).findViewById<View>(button).performClick() }
     private fun value(title: Int) = main { row(title).findViewById<TextView>(R.id.hint).text.toString() }
     private fun pick(title: Int, i: Int) {
         main { row(title).performClick() }
@@ -71,6 +74,10 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
         flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
         slide(R.string.ps_skip_short, 5f); assertEquals(5, p.skipShort); slide(R.string.ps_skip_long, 50f); assertEquals(50, p.skipLong)
+        // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
+        step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
+        step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
+        step(R.string.reader_tempo, R.id.less); waitFor("темп на шаг") { p.tempo == 1.4f }
         pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning)
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)
         assertFalse("датчик выключен, а строки силы видны", shown(R.string.ps_power))
@@ -160,8 +167,8 @@ class PlayerSettingsTest : BookScreen() {
         settings(more = true) {
             slide(R.string.reader_tempo, 1.5f)
             waitFor("темп у плеера") { now.tempo == 1.5f }
-            flip(R.string.ps_shake); assertTrue("датчик не включился на ходу", main { PlayerService.motionForTest() })
-            flip(R.string.ps_shake); assertFalse("датчик не выключился на ходу", main { PlayerService.motionForTest() })
+            flip(R.string.ps_shake); waitFor("датчик включился на ходу") { main { PlayerService.motionForTest() } }
+            flip(R.string.ps_shake); waitFor("датчик выключился на ходу") { !main { PlayerService.motionForTest() } }
             pick(R.string.ps_voice, 1)
             val n = states.size
             waitFor("читает новым голосом", 90_000) { now.playing && states.drop(n).map { it.offset }.distinct().size > 5 }
@@ -188,13 +195,31 @@ class PlayerSettingsTest : BookScreen() {
         } finally { (Fonts.list(dir) - before).forEach { it.delete() } }
     }
 
-    /** Экран книги, вернувшись из настроек, показывает страницу по новым. */
+    /** Книга начинает фразу заново только из-за того, что слышно в ней. */
+    @Test fun bookStampFollowsOnlySound() {
+        val q = Prefs(ctx); val was = q.bookStamp()
+        q.previewText = "проба"; q.dictPreviewText = "проба"; q.setCurrent(Dicts.Kind.STRESS, Dicts.NAMES); q.setSearchScope(Dicts.Kind.STRESS, Dicts.Scope.CURRENT)
+        q.auditSortAlpha = !q.auditSortAlpha; q.accentBookTxt = !q.accentBookTxt; q.srRate = 1.7f
+        q.commaPauseMs = q.commaPauseMs; q.pitch = q.pitch; q.quoteRate = q.quoteRate   // умолчания впервые записаны в файл
+        assertEquals(was, q.bookStamp())
+        for (change in listOf<() -> Unit>({ q.voice = "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS) + Dicts.MAIN + "нет такого") })) {
+            val old = q.bookStamp(); change(); assertNotEquals(old, q.bookStamp())
+        }
+    }
+
+    /** Экран книги, вернувшись из настроек, показывает страницу по новым, а без нужды не перестраивается. */
     @Test fun readerTakesNewLook() {
         lateinit var book: ReaderActivity
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use { sc ->
             sc.onActivity { book = it }
             waitFor("страница") { main { book.pv.page } != null }
             val was = main { book.pv.page }
+            main { PlayerSettingsActivity.open(book) }
+            waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
+            flip(R.string.ps_timer_every)
+            main { a.finish() }
+            waitFor("снова книга") { resumed() is ReaderActivity }; Thread.sleep(500)
+            assertSame("экран книги перестроен зря", book, resumed())
             main { PlayerSettingsActivity.open(book) }
             waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
             tab(1); slide(R.string.ps_size, 36f)
@@ -243,7 +268,7 @@ class PlayerSettingsTest : BookScreen() {
             if (v.layout.getLineTop(v.lineCount) > v.height - v.compoundPaddingTop - v.compoundPaddingBottom + 1) bad += "обрезано: ${v.text}"
         for (s in all(rows, Slider::class.java)) if (s.isShown) {
             if (s.contentDescription.isNullOrEmpty()) bad += "ползунок без названия"
-            val head = (s.parent as ViewGroup).getChildAt(0)
+            val head = (s.parent.parent as ViewGroup).getChildAt(0)
             if (all(head, TextView::class.java).any { it.isImportantForAccessibility }) bad += "у ползунка второй узел: ${s.contentDescription}"
         }
         for (s in all(rows, MaterialSwitch::class.java)) if (s.isShown && (s.isImportantForAccessibility || (s.parent as View).createAccessibilityNodeInfo().className != Switch::class.java.name)) bad += "тумблер отдельно от строки"

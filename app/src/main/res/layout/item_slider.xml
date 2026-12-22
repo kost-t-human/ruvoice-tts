@@ -25,11 +25,30 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>
-    <com.google.android.material.slider.Slider
-        android:id="@+id/slider"
-        android:saveEnabled="false"
-        app:tickVisible="false"
-        app:labelBehavior="gone"
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/less"
+            style="@style/ReaderIcon"
+            app:icon="@drawable/ic_remove"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.slider.Slider
+            android:id="@+id/slider"
+            android:saveEnabled="false"
+            app:tickVisible="false"
+            app:labelBehavior="gone"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/greater"
+            style="@style/ReaderIcon"
+            app:icon="@drawable/ic_add"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 </LinearLayout>

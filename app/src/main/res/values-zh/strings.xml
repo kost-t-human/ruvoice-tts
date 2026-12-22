@@ -821,6 +821,9 @@
     <string name="ps_tab_voice">朗读</string>
     <string name="ps_tab_look">文字外观</string>
     <string name="ps_more">更多</string>
+    <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
+    <string name="ps_less">%s：减小</string>
+    <string name="ps_greater">%s：增大</string>
     <string name="ps_change">更改</string>
     <string name="ps_done">完成</string>
     <string name="ps_voice">图书语音</string>
