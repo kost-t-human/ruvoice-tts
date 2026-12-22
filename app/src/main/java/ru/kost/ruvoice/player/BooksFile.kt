@@ -21,6 +21,8 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
     /** Настройки из файла поверх здешних. [tempo] false - открыта книга, и темп сейчас ее. */
     fun applyPrefs(ctx: Context, tempo: Boolean) {
         put(ctx.getSharedPreferences("player", Context.MODE_PRIVATE), if (tempo) player else player - "tempo")
+        // срок и список могли прийти порознь: в старом файле списка нет
+        if ("timerMinutes" in player || "timerTerms" in player) PlayerPrefs(ctx).run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), look(Fonts.dir(ctx)))
     }
 
@@ -99,10 +101,11 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private val bool = { v: Any -> v as? Boolean }
         private val str = { v: Any -> v as? String }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
-            "voice" to str, "quoteVoice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
+            "voice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-1, 24 * 60), "timerEveryStart" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10))
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10),
+            "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "widows" to bool, "hyphenation" to str,

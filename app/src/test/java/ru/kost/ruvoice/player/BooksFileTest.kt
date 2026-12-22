@@ -223,6 +223,16 @@ class BooksFileTest {
         assertEquals(1f, BooksFile.PLAYER["tempo"]!!(1)); assertEquals(3f, BooksFile.PLAYER["tempo"]!!(1e300)); assertNull(BooksFile.PLAYER["tempo"]!!("1"))
         assertFalse(BooksFile.parse(file()).hasPrefs)
         assertTrue(BooksFile.parse(file(player = mapOf("tempo" to 1f))).hasPrefs)
+        // своего голоса реплик у книги больше нет: старая копия читается, а он в настройки не попадает
+        val old = JSONObject(file(book("a", 1))).put("player", JSONObject("""{"quoteVoice":"aidar"}""")).toString()
+        assertEquals(1, BooksFile.parse(old).books.size); assertFalse(BooksFile.parse(old).hasPrefs)
+    }
+
+    /** Список сроков таймера из чужого файла - только годный, иначе здешний остается. */
+    @Test fun timerTermsChecked() {
+        val take = BooksFile.PLAYER["timerTerms"]!!
+        assertEquals("5,25", take("25, 5, 5")); assertNull(take("0,5")); assertNull(take("")); assertNull(take(15))
+        assertEquals("5,25", JSONObject(file(player = mapOf("timerTerms" to "5,25"))).getJSONObject("player").getString("timerTerms"))
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */

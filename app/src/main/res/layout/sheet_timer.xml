@@ -16,16 +16,12 @@
             android:textAppearance="?attr/textAppearanceTitleLarge"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
+        <!-- Сроки рядами: сколько помещается в ряд, решает ReaderSheets. -->
         <LinearLayout
             android:id="@+id/minutes"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <com.google.android.material.button.MaterialButton style="@style/ReaderMinutes" android:tag="15" android:text="15" />
-            <com.google.android.material.button.MaterialButton style="@style/ReaderMinutes" android:tag="30" android:text="30" />
-            <com.google.android.material.button.MaterialButton style="@style/ReaderMinutes" android:tag="45" android:text="45" />
-            <com.google.android.material.button.MaterialButton style="@style/ReaderMinutes" android:tag="60" android:text="60" />
-        </LinearLayout>
+            android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/toChapterEnd"
             style="@style/ReaderChoice"
@@ -51,6 +47,13 @@
             android:paddingHorizontal="4dp"
             android:text="@string/reader_timer_every"
             android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/editTerms"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="56dp"
+            android:text="@string/ps_terms_edit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </LinearLayout>

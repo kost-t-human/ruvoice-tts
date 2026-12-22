@@ -9,10 +9,6 @@ class PlayerPrefs(ctx: Context) {
     var voice: String
         get() = p.getString("voice", "") ?: ""
         set(v) { p.edit().putString("voice", v).apply() }
-    /** Голос прямой речи в книге, "" = из prefs "ruvoice". Из другого пака, чем голос книги, не звучит, но не стирается. */
-    var quoteVoice: String
-        get() = p.getString("quoteVoice", "") ?: ""
-        set(v) { p.edit().putString("quoteVoice", v).apply() }
     var tempo: Float
         get() = p.getFloat("tempo", 1f)
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
@@ -32,6 +28,10 @@ class PlayerPrefs(ctx: Context) {
     var timerMinutes: Int
         get() = p.getInt("timerMinutes", 30)
         set(v) { p.edit().putInt("timerMinutes", v).apply() }
+    /** Сроки, из которых выбирают [timerMinutes], по возрастанию. Срок, которого в новом списке нет, меняется на ближайший. */
+    var timerTerms: List<Int>
+        get() = p.getString("timerTerms", null)?.let(PlayerRules::timerTerms) ?: PlayerRules.TIMER_TERMS
+        set(v) { p.edit().putString("timerTerms", v.joinToString(",")).apply(); timerMinutes = PlayerRules.nearestTerm(timerMinutes, v) }
     var timerEveryStart: Boolean
         get() = p.getBoolean("timerEveryStart", false)
         set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }

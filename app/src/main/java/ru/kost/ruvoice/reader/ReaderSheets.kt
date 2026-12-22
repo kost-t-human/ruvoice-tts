@@ -2,17 +2,26 @@ package ru.kost.ruvoice.reader
 
 import android.app.Dialog
 import android.content.Context
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Space
 import android.widget.TextView
-import androidx.core.view.children
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.uiLocale
 
 /** Листы экрана книги: темп и таймер сна. */
@@ -47,13 +56,28 @@ object ReaderSheets {
         val d = sheet(ctx, R.layout.sheet_timer)
         val min = ReaderRules.minutes(left)
         d.findViewById<TextView>(R.id.timerTitle)!!.text = ctx.getString(when { left < 0 -> R.string.reader_timer_desc_chapter; min > 0 -> R.string.reader_timer_desc_left; else -> R.string.reader_timer }, min)
-        val now = if (left < 0) -1 else if (left == 0L) 0 else prefs.timerMinutes
-        fun choice(b: MaterialButton, minutes: Int) { b.isCheckable = true; b.isChecked = now == minutes; b.setOnClickListener { set(minutes); d.dismiss() } }
-        for (b in d.findViewById<ViewGroup>(R.id.minutes)!!.children) (b as MaterialButton).let {
-            val m = (it.tag as String).toInt()
-            it.contentDescription = ctx.getString(R.string.reader_timer_min, m)
-            choice(it, m)
+        fun choice(b: MaterialButton, minutes: Int) {
+            b.isCheckable = true; b.isChecked = minutes == if (left < 0) -1 else if (left == 0L) 0 else prefs.timerMinutes
+            b.setOnClickListener { set(minutes); d.dismiss() }
         }
+        val grid = d.findViewById<ViewGroup>(R.id.minutes)!!
+        fun fill() {
+            grid.removeAllViews()
+            fun newRow() = LinearLayout(ctx).also(grid::addView)
+            var row = newRow()
+            val all = prefs.timerTerms.map { m ->
+                (d.layoutInflater.inflate(R.layout.item_minutes, row, false) as MaterialButton).also { it.text = "$m"; it.contentDescription = term(ctx, m); choice(it, m) }
+            }
+            // лист не шире 640 dp, поля по 16 dp; в ряду столько, сколько цифр помещается целиком и чтобы не промахнуться спросонья
+            val dp = ctx.resources.displayMetrics.density
+            val n = ((minOf(ctx.resources.configuration.screenWidthDp, 640) - 32) / maxOf(72f, all.maxOf { it.paint.measureText(it.text.toString()) } / dp + 24)).toInt().coerceIn(1, all.size)
+            all.forEachIndexed { i, b -> if (i > 0 && i % n == 0) row = newRow(); row.addView(b) }
+            repeat((n - all.size % n) % n) { row.addView(Space(ctx), LinearLayout.LayoutParams(all[0].layoutParams as LinearLayout.LayoutParams)) }   // короткий ряд той же сеткой
+        }
+        fill()
+        var edit: Dialog? = null
+        d.findViewById<View>(R.id.editTerms)!!.setOnClickListener { edit = terms(ctx, prefs, ::fill) }
+        d.setOnDismissListener { edit?.dismiss() }
         choice(d.findViewById(R.id.toChapterEnd)!!, -1)
         d.findViewById<MaterialButton>(R.id.timerMore)!!.apply {
             text = ctx.getString(R.string.player_timer_more, 10)
@@ -63,6 +87,43 @@ object ReaderSheets {
         d.findViewById<View>(R.id.timerOff)!!.apply { visibility = if (left != 0L) View.VISIBLE else View.GONE; setOnClickListener { set(0); d.dismiss() } }
         d.findViewById<MaterialSwitch>(R.id.everyStart)!!.apply { isChecked = prefs.timerEveryStart; setOnCheckedChangeListener { _, on -> prefs.timerEveryStart = on } }
         d.show()
+        // на Samsung кнопки окна после show() однострочные, что бы ни стояло в разметке, и крупным шрифтом обрывались многоточием
+        for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
+        return d
+    }
+
+    /** Срок таймера словами. */
+    fun term(ctx: Context, minutes: Int): String =
+        if (minutes <= 0) ctx.getString(if (minutes < 0) R.string.reader_timer_chapter else R.string.reader_timer_desc_off) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
+
+    /** Свой список сроков, один на лист и настройки; [done] - сохранили. Ошибка у поля, окно с набранным остается. */
+    fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog {
+        val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            hint = ctx.getString(R.string.ps_terms_hint)
+            val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 3, pad, 0)
+        }
+        val field = TextInputEditText(box.context).apply {
+            // в несколько строк: длинный список крупным шрифтом виден целиком
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            doAfterTextChanged { box.error = null }
+        }
+        fun show(all: List<Int>) { field.setText(all.joinToString(", ")); field.setSelection(field.length()) }
+        box.addView(field); show(prefs.timerTerms)
+        // под полем, а не третьей кнопкой окна: крупным шрифтом три встают столбиком и лежа не помещаются
+        val usual = MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.ps_terms_default)
+            setOnClickListener { show(PlayerRules.TIMER_TERMS); announceForAccessibility(field.text) }
+        }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL; addView(box)
+            addView(usual, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
+        }
+        val d = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_terms).setView(ScrollView(ctx).apply { addView(body) })
+            .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val all = PlayerRules.timerTerms(field.text.toString())
+            if (all == null) { box.error = ctx.getString(R.string.ps_terms_bad); field.requestFocus() } else { prefs.timerTerms = all; d.dismiss(); done() }
+        }
         return d
     }
 

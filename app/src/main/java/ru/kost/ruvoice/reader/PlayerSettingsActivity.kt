@@ -200,10 +200,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sw.setOnCheckedChangeListener { _, on -> change { set(on) } }
     }
 
-    private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, click: () -> Unit) {
+    /** [note] - пояснение под значением, чтец говорит его вместе со строкой. */
+    private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, note: (() -> String)? = null, click: () -> Unit) {
         val v = row(R.layout.item_picker, title, visible)
         v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
-        syncs += { v.findViewById<TextView>(R.id.hint).text = value() }
+        val hint = v.findViewById<TextView>(R.id.hint)
+        syncs += { hint.text = value() }
+        if (note != null) TextView(this, null, 0, R.style.SectionHint).let { (hint.parent as ViewGroup).addView(it); syncs += { it.text = note() } }
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
@@ -234,7 +237,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             s.valueFrom = from(); s.value = at
             value.text = format(at)
         }
-        s.addOnChangeListener { _, x, _ -> if (!syncing) { set(x); value.text = format(x); apply() } }
+        s.addOnChangeListener { _, x, _ -> if (!syncing) { set(x); sync(); apply() } }
         for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -step), Triple(R.id.greater, R.string.ps_greater, step))) v.findViewById<View>(id).run {
             contentDescription = getString(name, getString(title))
             setOnClickListener { s.value = snap(s.value + by, s.valueFrom, to, step); announceForAccessibility(format(s.value)) }
@@ -264,7 +267,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    private fun snack(text: String) = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+    // Material держит плашку слабой ссылкой: пока прежняя уезжает, следующую мог убрать сборщик мусора, и сообщение пропадало
+    private var bar: Snackbar? = null
+    private fun snack(text: String) { bar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).also { it.show() } }
 
     // --- чтение вслух ---
 
@@ -272,7 +277,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName) { pickVoice() }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
-        quoteRow()
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, { tempo ?: p.tempo }, set = ::setTempo)
         into.addView(ChipGroup(this).apply {
             for (v in TEMPOS) addView(Chip(context).apply {
@@ -283,12 +287,21 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!look.highlight) 0 else if (p.highlightWord) 2 else 1 }) { look.highlight = it > 0; p.highlightWord = it == 2 }
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.refresh() }
-        val terms = (TERMS + p.timerMinutes).filter { it > 0 }.distinct().sorted() + -1
-        choice(R.string.ps_timer, terms.map { if (it < 0) getString(R.string.reader_timer_chapter) else getString(R.string.reader_timer_min, it) },
-            { terms.indexOf(p.timerMinutes).coerceAtLeast(0) }) { p.timerMinutes = terms[it] }
+        pick(R.string.ps_timer, { ReaderSheets.term(this, p.timerMinutes) }) {
+            val terms = p.timerTerms + -1
+            choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) }, terms.indexOf(p.timerMinutes), { p.timerMinutes = terms[it] }) {
+                setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
+            }
+        }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
+        val from = { listOf(getString(if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
+        pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
+            val back = if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
+            (if (p.resumeFromAsleep) getString(if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
+                "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
+        }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }
         rare {
@@ -299,7 +312,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
             toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
             pick(R.string.ps_tune, { getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
-            toggle(R.string.ps_asleep, 0, p::resumeFromAsleep) { p.resumeFromAsleep = it }
             slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             pick(R.string.ps_synth, { getString(R.string.ps_synth_hint) }) { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -334,52 +346,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val all = listOf("") + voices()
         choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, all.indexOf(player.voice),
             { player.voice = all[it]; PlayerService.refresh() })
-    }
-
-    /** Голос прямой речи. Правило общее с читалками (Prefs.quoteOn): выключено - строка неактивна, под ней "Включить". */
-    private fun quoteRow() {
-        val common = Prefs(this)
-        into = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(rows::addView)
-        pick(R.string.quote_voice, ::quoteName) { pickQuote() }
-        val row = into.getChildAt(0) as ViewGroup
-        syncs += {
-            val on = common.quoteOn && mainVoice() != null
-            row.isEnabled = on
-            // бледнеют название и стрелка, подпись с причиной остается четкой
-            for (v in listOf(row.findViewById<View>(R.id.title), row.getChildAt(1))) { v.isEnabled = on; v.alpha = if (on) 1f else 0.5f }
-        }
-        into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-            setText(R.string.en_proxy_enable)
-            contentDescription = "$text: ${getString(R.string.quote_voice)}"
-            setOnClickListener { change { common.quoteOn = true; PlayerService.refresh() }; focusRow(R.string.quote_voice) }
-            syncs += { visibility = if (common.quoteOn) View.GONE else View.VISIBLE }
-        })
-        into = rows
-    }
-
-    private fun exists(voice: String) = Speaker.exists(voice, SileroModels.speakers(this), packs())
-    private fun bookVoice() = player.voice.takeIf(::exists) ?: mainVoice()
-
-    /** Чьим голосом звучат реплики, а если выбранный не подходит - почему. */
-    private fun quoteName(): String {
-        val common = Prefs(this)
-        if (!common.quoteOn) return getString(R.string.ps_quote_off)
-        val book = bookVoice() ?: return getString(R.string.reader_no_voice)
-        val own = player.quoteVoice; val v = own.ifEmpty { common.quoteVoice }.ifEmpty { book }
-        return when {
-            !exists(v) -> getString(R.string.ps_quote_missing, Speaker.label(v))
-            !Speaker.sameEngine(v, book) -> getString(R.string.ps_quote_other)
-            own.isEmpty() -> getString(R.string.ps_quote_main, Speaker.label(v))
-            else -> Speaker.label(v)
-        }
-    }
-
-    private fun pickQuote() {
-        val book = bookVoice() ?: return
-        val main = Prefs(this).quoteVoice.ifEmpty { book }   // общий голос, даже если не из пака книги: тогда причину скажет строка
-        val all = listOf("") + voices().filter { Speaker.sameEngine(it, book) }
-        choose(R.string.quote_voice, all.map { if (it.isEmpty()) getString(R.string.ps_quote_main, Speaker.label(main)) else Speaker.label(it) }, all.indexOf(player.quoteVoice),
-            { player.quoteVoice = all[it]; PlayerService.refresh() })
     }
 
     /** Кнопка исчезла из-под фокуса чтеца - поставить его на строку [title]. */
@@ -562,7 +528,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     companion object {
         private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
-        private val TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
         private const val MIN_POWER = 0.2f

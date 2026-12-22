@@ -201,16 +201,6 @@ class SpeakerTest {
         assertEquals(names.drop(n), Speaker.sameEngine(Speaker.resolve("cis_ru/ru_vika", d, listOf(pack))!!, d, listOf(pack)))
     }
 
-    /** Плеер строит список по одним именам: те же голоса, что sameEngine от разобранного голоса. */
-    @Test fun sameEngineByName() {
-        val packs = listOf(pack, ruPack)
-        fun check() { for (v in Speaker.names(d, packs))
-            assertEquals(v, Speaker.sameEngine(Speaker.resolve(v, d, packs)!!, d, packs), Speaker.names(d, packs).filter { Speaker.sameEngine(it, v) }) }
-        check()
-        assertFalse("встроенный и из пака ru - разные движки", Speaker.sameEngine("xenia", "ru/xenia"))
-        lite { check(); assertTrue(Speaker.sameEngine("xenia", "ru/aidar")) }
-    }
-
     @Test fun labels() {
         assertEquals("xenia", Speaker.label("xenia"))
         assertEquals("ru_alexandr (cis_ru)", Speaker.label("cis_ru/ru_alexandr"))

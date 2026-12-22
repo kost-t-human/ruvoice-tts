@@ -13,6 +13,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onData
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.*
@@ -22,7 +24,6 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
 import org.hamcrest.Matchers.anything
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.json.JSONObject
@@ -30,9 +31,8 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
-import ru.kost.ruvoice.SileroModels
-import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -69,6 +69,7 @@ class PlayerSettingsTest : BookScreen() {
     }
 
     @Test fun voiceSettingsPersist() = settings(more = true) {
+        assertNull("реплики книга читает по общему правилу", main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.quote_voice) })
         pick(R.string.ps_voice, 1); assertTrue(p.voice.isNotEmpty()); pick(R.string.ps_voice, 0); assertEquals("", p.voice)
         slide(R.string.reader_tempo, 1.45f); waitFor("темп") { p.tempo == 1.45f }
         pick(R.string.ps_highlight, 0); assertFalse(r.highlight)
@@ -89,36 +90,19 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_shake); assertTrue(p.motion); assertTrue(shown(R.string.ps_power))
         pick(R.string.ps_mode, 1); assertEquals(1, p.motionMode)
         flip(R.string.ps_vibrate); assertFalse(p.motionVibrate)
-        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack)
-        flip(R.string.ps_asleep); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
+        // с датчиком в строке есть и встряхивание, без него - только касание; на сколько раньше - живое число из ползунка
+        fun spoken() = main { all(row(R.string.ps_from), TextView::class.java).joinToString("\n") { it.text } }
+        fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
+        assertTrue(str(R.string.ps_from_shake_hint, earlier(2)) in spoken())
+        slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
+        slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, "") in spoken())
+        assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from))
+        flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_touch_hint, "") in spoken())
+        assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
+        pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
+        assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
+        pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
-    }
-
-    /** Голос прямой речи: общий переключатель, голоса только из пака книги, чужой выбор не стирается. */
-    @Test fun quoteVoiceFollowsBookPack() {
-        val q = Prefs(ctx).apply { quoteOn = false; quoteVoice = "" }
-        val names = Speaker.names(SileroModels.speakers(ctx), Packs.installed(ctx.filesDir))
-        assumeTrue("нужен пак голосов", !Speaker.sameEngine(names.first(), names.last()))
-        settings {
-            fun enabled() = main { row(R.string.quote_voice).isEnabled }
-            val on = main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.en_proxy_enable) } }
-            assertFalse("правило выключено", enabled()); assertEquals(str(R.string.ps_quote_off), value(R.string.quote_voice)); assertTrue(main { on.isShown })
-            waitFor("экран в фокусе") { main { a.hasWindowFocus() } }
-            flip(R.string.quote_voice); Thread.sleep(500); assertTrue("неактивная строка открыла список", main { a.hasWindowFocus() })
-            main { on.performClick() }
-            assertTrue(q.quoteOn); assertTrue(enabled()); assertFalse(main { on.isShown })
-            assertEquals(str(R.string.ps_quote_main, "xenia"), value(R.string.quote_voice))
-            pick(R.string.quote_voice, 1); assertEquals(names.first(), p.quoteVoice); assertEquals(names.first(), value(R.string.quote_voice))
-            pick(R.string.ps_voice, names.size); assertEquals(names.last(), p.voice)
-            assertEquals(str(R.string.ps_quote_other), value(R.string.quote_voice)); assertEquals("выбор стерт", names.first(), p.quoteVoice)
-            pick(R.string.quote_voice, 1); assertTrue("не из пака книги: ${p.quoteVoice}", Speaker.sameEngine(p.quoteVoice, names.last()))
-            pick(R.string.quote_voice, 0); assertEquals("", p.quoteVoice)
-            assertEquals(str(R.string.ps_quote_main, Speaker.label(names.last())), value(R.string.quote_voice))
-            q.quoteVoice = "xenia"; main { a.recreate() }; ins.waitForIdleSync(); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
-            assertEquals("общий голос не подходит", str(R.string.ps_quote_other), value(R.string.quote_voice))
-            flip(R.string.quote_voice)   // первый пункт называет общий голос, а не голос книги
-            tapOn(withText(str(R.string.ps_quote_main, "xenia")), isDialog())
-        }
     }
 
     @Test fun lookSettingsPersist() = settings(1, more = true) {
@@ -148,6 +132,34 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(28f, main { row(R.string.ps_size).findViewById<Slider>(R.id.slider).run { assertEquals(28f, valueFrom); value } })
         assertFalse(shown(R.string.ps_bold)); assertEquals("тема поменяла размер", 14f, r.fontSizeSp)
         pick(R.string.ps_theme, ReaderTheme.SEPIA.ordinal); assertTrue(shown(R.string.ps_bold))
+    }
+
+    private fun minutes(n: Int) = ctx.resources.getQuantityString(R.plurals.ps_minutes, n, n)
+    private fun type(s: String) = onView(isAssignableFrom(EditText::class.java)).inRoot(isDialog()).perform(replaceText(s), closeSoftKeyboard())
+
+    /** Свой список сроков: ошибка у поля, выбранный срок остается ближайшим, список один на настройки и лист в книге. */
+    @Test fun ownTimerTerms() = settings {
+        main { row(R.string.ps_timer).performClick() }; tapOn(withText(R.string.ps_terms_edit), isDialog())
+        type("10, пять"); tapOn(withText(R.string.save), isDialog())
+        onView(withText(R.string.ps_terms_bad)).inRoot(isDialog()).check(matches(isDisplayed()))
+        assertEquals("негодный список записан", PlayerRules.TIMER_TERMS, p.timerTerms)
+        type("50 21; 1"); tapOn(withText(R.string.save), isDialog())
+        assertEquals(listOf(1, 21, 50), p.timerTerms); assertEquals("ближайший к 30", 21, p.timerMinutes); assertEquals(minutes(21), value(R.string.ps_timer))
+        pick(R.string.ps_timer, 3); assertEquals("до конца главы", -1, p.timerMinutes)
+
+        // лист из книги: те же сроки, правка списка оттуда же и сразу видна
+        var set = 0
+        val sheet = main { ReaderSheets.timer(a, 60_000, p, { set = it }, {}) }
+        try {
+            fun shown() = main { all(sheet.findViewById(R.id.minutes), Button::class.java).map { it.contentDescription.toString() } }
+            assertEquals(listOf(1, 21, 50).map(::minutes), shown())
+            tapOn(withId(R.id.editTerms), isDialog())
+            tapOn(withText(R.string.ps_terms_default), isDialog()); assertEquals("записано до \"Сохранить\"", listOf(1, 21, 50), p.timerTerms)
+            tapOn(withText(R.string.save), isDialog())
+            assertEquals(PlayerRules.TIMER_TERMS, p.timerTerms); assertEquals(PlayerRules.TIMER_TERMS.map(::minutes), shown())
+            assertEquals("до конца главы осталось", -1, p.timerMinutes)
+            tapOn(withContentDescription(minutes(90)), isDialog()); assertEquals(90, set)
+        } finally { main { sheet.dismiss() } }
     }
 
     /** Образец верстается заново при каждой правке. */
@@ -218,7 +230,8 @@ class PlayerSettingsTest : BookScreen() {
                 assertTrue(f.exists() && f.parentFile == dir)
                 waitFor("строка") { value(R.string.ps_font) == Fonts.name(f.path) }
                 main { a.addFont(file("bad.ttf", "это не шрифт")) }
-                waitFor("отказ") { main { all(a.window.decorView, TextView::class.java).any { it.text == str(R.string.ps_font_bad) } } }
+                // отказ ждет, пока уедет "шрифт добавлен": сборка мусора в эту минуту не должна его терять
+                waitFor("отказ") { Runtime.getRuntime().gc(); main { all(a.window.decorView, TextView::class.java).any { it.text == str(R.string.ps_font_bad) } } }
                 assertEquals(f.path, r.typeface)
                 main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.ps_font_delete) }.performClick() }
                 tapOn(withText(R.string.delete), isDialog())
@@ -284,20 +297,50 @@ class PlayerSettingsTest : BookScreen() {
             for (s in listOf("1.0", "2.0")) {
                 sh("settings put system font_scale $s"); waitFor("шрифт") { ctx.resources.configuration.fontScale == s.toFloat() }
                 for (land in listOf(false, true)) for (t in 0..1) settings(t) { sc ->
-                    if (land) {
-                        sc.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-                        waitFor("лежа") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }?.also { a = it } != null }
-                        assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
-                    }
+                    // и стоя явно: после прохода лежа экран так и остается на боку
+                    val turn = if (land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                    sc.onActivity { it.requestedOrientation = if (land) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                    waitFor("поворот") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == turn }?.also { a = it } != null }
+                    assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
                     main { a.findViewById<View>(R.id.more_settings).let { (it.parent as ViewGroup).childCount.let { n -> assertTrue("строк на первом экране $n", n <= 12) } } }
                     // касание прокручивает к кнопке и запускает проверки доступности всего окна
                     onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
                     ins.waitForIdleSync()
                     main { check("шрифт $s, лежа $land, вкладка $t") }
-                    if (t == 0) { main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog()) }   // обрезанную кнопку Espresso не нажмет
+                    if (t == 0) {
+                        main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog())   // обрезанную кнопку Espresso не нажмет
+                        main { row(R.string.ps_timer).performClick() }
+                        onView(withText(R.string.ps_terms_edit)).inRoot(isDialog()).check(matches(isCompletelyDisplayed())); tapOn(withText(R.string.cancel), isDialog())
+                        timerSheet("шрифт $s, лежа $land")
+                    }
                 }
             }
         } finally { if (scale == "null" || scale.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $scale") }
+    }
+
+    /** Лист таймера с самым длинным списком: цифры целиком, кнопки крупные и не за краем, до нижней строки можно дойти. */
+    private fun timerSheet(where: String) {
+        val was = p.timerTerms; p.timerTerms = (1429..1440).toList()
+        val sheet = main { ReaderSheets.timer(a, 60_000, p, {}, {}) }
+        try {
+            onView(withId(R.id.editTerms)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo())
+            main {
+                val grid = sheet.findViewById<ViewGroup>(R.id.minutes)!!; val min = 48 * a.resources.displayMetrics.density - 1
+                val all = all(grid, Button::class.java)
+                assertEquals(where, 12, all.size)
+                for (b in all) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}", b.width >= min && b.height >= min && b.lineCount == 1 &&
+                    b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
+                assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
+                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                    assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
+                }
+            }
+            // окно списка: кнопки целиком и не прокручены, до "Вернуть обычный" можно дойти
+            tapOn(withId(R.id.editTerms), isDialog())
+            onView(withText(R.string.ps_terms_default)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo())
+            onView(withText(R.string.save)).inRoot(isDialog()).check(matches(isCompletelyDisplayed()))
+            tapOn(withText(R.string.cancel), isDialog())
+        } finally { main { sheet.dismiss() }; p.timerTerms = was }
     }
 
     private fun check(where: String) {

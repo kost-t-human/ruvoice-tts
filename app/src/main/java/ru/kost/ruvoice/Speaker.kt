@@ -72,9 +72,6 @@ class Speaker(val name: String, val pack: Pack?, val id: Int, val sym: Symbols, 
          * перегружать 90 МБ на каждую реплику нельзя. */
         fun sameEngine(main: Speaker, d: SileroData, packs: List<Pack>): List<String> =
             main.pack?.let { p -> p.speakers.keys.sorted().map { packName(p, it) } } ?: d.speakers.keys.sorted()
-        /** То же по одним именам, без SileroData: один ли движок у голосов [a] и [b]. */
-        fun sameEngine(a: String, b: String): Boolean = packId(a) == packId(b)
-        private fun packId(name: String) = name.substringBefore('/', if (builtin) "" else RU_PACK)
 
         /** Имя для TTS API читалок: «xenia-ru», «marat-ru-cis», «larisa-be-cis». Без «/» и «_» (AlReaderX такие
          * не опознаёт), код языка — из пака один раз: голос, язык, пак; в lite «ru/xenia» — «xenia-ru», как в full.

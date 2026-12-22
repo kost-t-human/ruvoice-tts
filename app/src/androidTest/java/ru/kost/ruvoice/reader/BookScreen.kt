@@ -2,9 +2,14 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.SystemClock
+import android.view.Display
+import android.view.Surface
 import androidx.core.content.FileProvider
+import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.accessibility.AccessibilityChecks
 import androidx.test.espresso.action.ViewActions.click
@@ -46,7 +51,19 @@ abstract class BookScreen {
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
         unwatch = main { PlayerService.watch { states += it } }   // на главном: первое состояние есть сразу
+        upright()
         ScreenReaderSettle.await()
+    }
+
+    /** Прошлый тест мог оставить экран на боку: первое же окно, которому нужен портрет, система построила бы дважды, и у теста
+     * в руках остался бы уже закрытый экран. Поэтому повернуть заранее. */
+    private fun upright() {
+        val display = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        if (display.rotation == Surface.ROTATION_0) return
+        ActivityScenario.launch(PlayerSettingsActivity::class.java).use { sc ->
+            sc.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            waitFor("экран стоя") { display.rotation == Surface.ROTATION_0 }
+        }
     }
 
     @After fun tearDownScreen() {
