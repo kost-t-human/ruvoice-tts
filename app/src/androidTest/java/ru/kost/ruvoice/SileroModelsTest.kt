@@ -116,8 +116,8 @@ class SileroModelsTest {
         runCatching { tid.toInt() to java.io.File("/proc/self/task/$tid/stat").readText().substringAfterLast(')').trim().split(' ')[16].toInt() }.getOrNull()
     }.toMap()
 
-    /** Рабочие потоки пулов наследуют nice создавшего потока, а пул один на процесс: созданный задачей книги (nice 9)
-     * не должен замедлить фразы чтеца. */
+    /** Рабочие потоки пулов наследуют nice создавшего потока: созданные задачей книги (nice 9) не должны замедлить фразы
+     * чтеца (пулы PyTorch Lite и ExecuTorch общие) и саму книгу (пул XNNPACK у каждой модели свой). */
     @Test fun threadPoolNotCreatedAtPlayerNice() {
         val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
         s.ensureLoaded(); p.ensureLoaded()
@@ -141,9 +141,9 @@ class SileroModelsTest {
         } finally { SileroModels.useThreads(ctx, was); s.release(); p.release() }
     }
 
-    /** Смена числа потоков, когда бэкбон одной тройки не грузится: вторая тройка обязана перейти на новый пул (старый удален),
-     * а сломанная - выгрузиться целиком, чтобы следующий запрос загрузил ее заново. Сбой - пропавший файл: на битом .pte
-     * процесс падает в нативном коде, исключение ExecuTorch до Java не доходит. */
+    /** Смена числа потоков, когда бэкбон одной тройки не грузится: вторая тройка обязана перейти на новое число,
+     * а сломанная - выгрузиться целиком, чтобы следующий запрос загрузил ее заново. Сбой - пропавший файл: на .pte с
+     * битым заголовком процесс падает в нативном коде, исключение ExecuTorch до Java не доходит. */
     @Test fun threadChangeSurvivesBrokenBackbone() {
         val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
         s.release(); p.release()
@@ -166,6 +166,70 @@ class SileroModelsTest {
                 assertTrue(java.io.File(dir, "gone").renameTo(java.io.File(dir, "backbone.pte")))
             }
         } finally { SileroModels.useThreads(ctx, was); s.release(); p.release(); dir.deleteRecursively() }
+    }
+
+    /** Пак штатного голоса, у которого затерта сигнатура делегата XNNPACK номер [delegate] (их 10): бэкбон читается, но не собирается. */
+    private fun brokenPack(delegate: Int): Pack {
+        val dir = java.io.File(ctx.cacheDir, "broken_pack").apply { deleteRecursively(); mkdirs() }
+        for (n in Packs.MODEL_FILES) ctx.assets.open("silero/$n").use { i -> java.io.File(dir, n).outputStream().use { i.copyTo(it) } }
+        java.io.RandomAccessFile(java.io.File(dir, "backbone.pte"), "rw").use { f ->
+            val b = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, f.length())
+            val magic = "XH00".toByteArray()
+            val at = (0..b.limit() - 4).asSequence().filter { i -> magic.indices.all { b.get(i + it) == magic[it] } }.elementAt(delegate)
+            for (i in magic.indices) b.put(at + i, 0)
+        }
+        val json = JSONObject(testCtx.assets.open("golden_pack.json").bufferedReader().readText()).getJSONObject("pack").put("id", "broken_pack")
+        return Pack(json.toString(), dir)
+    }
+
+    private fun assertBroken(m: SileroModels, pack: Pack) {
+        val e = runCatching { m.ensureLoaded(pack) }.exceptionOrNull()
+        android.util.Log.i("RuVoiceTest", "битый делегат: $e")
+        assertNotNull("бэкбон с битым делегатом загрузился", e)
+        assertFalse(m.loaded)
+    }
+
+    /** Делегат бэкбона не собирается: загрузка бросает исключение, а не роняет процесс из forward, и следующая загрузка
+     * штатного голоса работает. */
+    @Test fun brokenDelegateIsException() {
+        val m = SileroModels.player(ctx); m.release()
+        val pack = brokenPack(0)
+        try {
+            assertBroken(m, pack)
+            m.ensureLoaded(); assertTrue(synth(m).isNotEmpty())
+        } finally { m.release(); pack.dir.deleteRecursively() }
+    }
+
+    /** Загрузка бэкбона плеера сорвалась на первом, среднем или последнем делегате, а чтец загружен: его следующий forward
+     * дает тот же звук. Кэш весов XNNPACK у троек общий, и сбой оставлял его незавершенным: forward чтеца ронял процесс. */
+    @Test fun brokenLoadKeepsNeighbour() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        p.release(); s.release()
+        try {
+            s.ensureLoaded(); val ref = synth(s)
+            for (k in listOf(0, 5, 9)) { assertBroken(p, brokenPack(k)); assertArrayEquals("делегат $k", ref, synth(s), 0f) }
+            p.ensureLoaded(); assertArrayEquals(ref, synth(p), 0f)
+        } finally { p.release(); s.release(); java.io.File(ctx.cacheDir, "broken_pack").deleteRecursively() }
+    }
+
+    /** То же, но сбой приходит, пока чтец считает: forward идут подряд, загрузки плеера срываются поверх них. */
+    @Test fun brokenLoadDuringNeighbourForward() {
+        val s = SileroModels.shared(ctx); val p = SileroModels.player(ctx)
+        p.release(); s.release()
+        val text = "п+оздним в+ечером ст+арый смотр+итель з+апер вор+ота, над рек+ой поднимался тум+ан."
+        val pack = brokenPack(5)
+        val runs = java.util.Collections.synchronizedList(ArrayList<LongRange>())
+        val fails = ArrayList<Long>()
+        var stop = false; var bad: Throwable? = null
+        try {
+            s.ensureLoaded(); val ref = synth(s, text)
+            val sr = Thread { try { while (!stop) { assertArrayEquals(ref, synth(s, text), 0f); runs += s.lastBackbone } } catch (e: Throwable) { bad = e } }.apply { start() }
+            try { for (n in 0 until 12) { Thread.sleep(50L + n * 37); assertBroken(p, pack); fails += System.nanoTime() } }
+            finally { Thread.sleep(500); stop = true; sr.join(60_000) }
+            val hits = fails.count { f -> runs.any { f in it } }
+            android.util.Log.i("RuVoiceTest", "сбой загрузки поверх forward соседа: фраз ${runs.size}, сбоев внутри бэкбона $hits из 12")
+            assertNull(bad); assertTrue("ни один сбой не попал внутрь бэкбона", hits > 0)
+        } finally { p.release(); s.release(); pack.dir.deleteRecursively() }
     }
 
     /** Сервис ушел в простой, пока плеер держал свою тройку: акцентор и BERT остались книге. Плеер отпустил свою, и они

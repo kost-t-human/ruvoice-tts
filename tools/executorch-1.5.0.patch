@@ -1,0 +1,246 @@
+diff --git a/backends/xnnpack/runtime/XNNCompiler.cpp b/backends/xnnpack/runtime/XNNCompiler.cpp
+index 2b8ab9b..8d9ad35 100644
+--- a/backends/xnnpack/runtime/XNNCompiler.cpp
++++ b/backends/xnnpack/runtime/XNNCompiler.cpp
+@@ -2297,7 +2297,9 @@ ET_NODISCARD Error XNNCompiler::compileModel(
+       subgraph.get(),
+       weights_cache_ptr,
+       workspace,
+-      ::executorch::extension::threadpool::get_pthreadpool(),
++      executor->get_workspace()->threadpool(
++          ::executorch::extension::threadpool::get_threadpool()
++              ->get_thread_count()),
+       runtime_flags,
+       &runtime_ptr);
+   // NOLINTEND(facebook-hte-NullableDereference)
+diff --git a/backends/xnnpack/runtime/XNNPACKBackend.cpp b/backends/xnnpack/runtime/XNNPACKBackend.cpp
+index b9b4e82..aee2a55 100644
+--- a/backends/xnnpack/runtime/XNNPACKBackend.cpp
++++ b/backends/xnnpack/runtime/XNNPACKBackend.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include <memory>
+ #include <mutex>
++#include <shared_mutex>
+ 
+ #pragma clang diagnostic ignored "-Wglobal-constructors"
+ 
+@@ -94,7 +95,7 @@ class XnnpackBackend final
+     // Per-path weights cache: same-path PTEs share an instance and
+     // serialize on its mutex; different paths run in parallel.
+     std::shared_ptr<xnnpack::delegate::XNNWeightsCache> weights_cache;
+-    std::unique_lock<std::mutex> lock_weights_cache;
++    std::unique_lock<std::shared_mutex> lock_weights_cache;
+     if (use_weight_cache) {
+       // Only honor a path coming through runtime_spec (per-PTE opt-in).
+       // Reading the backend-singleton global would let a non-opt-in PTE
+@@ -110,7 +111,8 @@ class XnnpackBackend final
+         return wc_result.error();
+       }
+       weights_cache = wc_result.get();
+-      lock_weights_cache = std::unique_lock<std::mutex>(weights_cache->mutex());
++      lock_weights_cache =
++          std::unique_lock<std::shared_mutex>(weights_cache->mutex());
+ 
+       weights_cache->initialize_for_runtime(
+           context.get_runtime_allocator(), named_data_map);
+@@ -140,6 +142,17 @@ class XnnpackBackend final
+       // now.
+       executor->~XNNExecutor();
+ 
++      // RuVoice: the weights cache is shared with other loaded models and
++      // initialize_for_runtime() has marked it not finalized. Leaving it that
++      // way fails every forward of those models and keeps the entries packed
++      // for this one. The cache lock is still held here.
++      if (use_weight_cache) {
++        auto names = weights_cache->finalize_for_runtime();
++        if (names.ok()) {
++          (void)weights_cache->delete_packed_data(names.get());
++        }
++      }
++
+       ET_LOG(
+           Error, "XNNCompiler::compileModel failed: 0x%x", (unsigned int)err);
+       return err;
+@@ -165,9 +178,9 @@ class XnnpackBackend final
+     // Lock the cache shared with sibling executors at the same path.
+     // Empty cache → PTE didn't opt into file-backed mode.
+     auto cache = executor->get_weights_cache();
+-    std::unique_lock<std::mutex> lock_weights_cache;
++    std::shared_lock<std::shared_mutex> lock_weights_cache;
+     if (cache) {
+-      lock_weights_cache = std::unique_lock<std::mutex>(cache->mutex());
++      lock_weights_cache = std::shared_lock<std::shared_mutex>(cache->mutex());
+     }
+ 
+     auto [raii_lock, _] = workspace->acquire();
+@@ -198,9 +211,9 @@ class XnnpackBackend final
+ 
+       // Local shared_ptr keeps the instance alive through
+       // delete_packed_data even if the executor was the last holder.
+-      std::unique_lock<std::mutex> lock_weights_cache;
++      std::unique_lock<std::shared_mutex> lock_weights_cache;
+       if (cache) {
+-        lock_weights_cache = std::unique_lock<std::mutex>(cache->mutex());
++        lock_weights_cache = std::unique_lock<std::shared_mutex>(cache->mutex());
+       }
+ 
+ #ifdef ENABLE_XNNPACK_PROFILING
+diff --git a/backends/xnnpack/runtime/XNNWeightsCache.h b/backends/xnnpack/runtime/XNNWeightsCache.h
+index f584199..feb128f 100644
+--- a/backends/xnnpack/runtime/XNNWeightsCache.h
++++ b/backends/xnnpack/runtime/XNNWeightsCache.h
+@@ -15,6 +15,7 @@
+ #include <executorch/runtime/core/result.h>
+ #include <executorch/runtime/executor/pte_data_map.h>
+ #include <mutex>
++#include <shared_mutex>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -157,8 +158,9 @@ class XNNWeightsCache {
+    * Per-instance mutex. The cache has no internal synchronization;
+    * callers must hold this around every method call and every
+    * XNNPACK callback that touches the cache during xnn_create_runtime.
++   * RuVoice: running a runtime only reads (offset_to_addr), shared is enough.
+    */
+-  std::mutex& mutex() noexcept {
++  std::shared_mutex& mutex() noexcept {
+     return instance_mutex_;
+   }
+ 
+@@ -248,7 +250,7 @@ class XNNWeightsCache {
+ 
+   // See mutex() for the locking contract — caller-owned, no internal
+   // use within this class.
+-  std::mutex instance_mutex_;
++  std::shared_mutex instance_mutex_;
+ 
+   // Function pointers to override XNNPACK's default xnn_weights_cache_provider
+   // functions.
+diff --git a/backends/xnnpack/runtime/XNNWeightsCacheManager.cpp b/backends/xnnpack/runtime/XNNWeightsCacheManager.cpp
+index 0f122aa..0dece20 100644
+--- a/backends/xnnpack/runtime/XNNWeightsCacheManager.cpp
++++ b/backends/xnnpack/runtime/XNNWeightsCacheManager.cpp
+@@ -68,7 +68,7 @@ Error XNNWeightsCacheManager::save_all() {
+ 
+   Error first_err = Error::Ok;
+   for (auto& cache : live) {
+-    std::lock_guard<std::mutex> lock(cache->mutex());
++    std::lock_guard<std::shared_mutex> lock(cache->mutex());
+     Error err = cache->save_packed_index();
+     if (err != Error::Ok && first_err == Error::Ok) {
+       first_err = err;
+diff --git a/backends/xnnpack/runtime/XNNWorkspace.h b/backends/xnnpack/runtime/XNNWorkspace.h
+index e1b452a..29ede61 100644
+--- a/backends/xnnpack/runtime/XNNWorkspace.h
++++ b/backends/xnnpack/runtime/XNNWorkspace.h
+@@ -9,6 +9,7 @@
+ #pragma once
+ 
+ #include <executorch/runtime/core/result.h>
++#include <pthreadpool.h>
+ #include <xnnpack.h>
+ 
+ #include <atomic>
+@@ -67,6 +68,15 @@ class XNNWorkspace {
+     return uses_weight_cache_.load(std::memory_order_acquire);
+   }
+ 
++  // RuVoice: own thread pool, so that two models do not queue for one pool on
++  // every operator. Call under the workspace lock.
++  pthreadpool_t threadpool(size_t threads) {
++    if (!threadpool_) {
++      threadpool_.reset(pthreadpool_create(threads));
++    }
++    return threadpool_.get();
++  }
++
+   static runtime::Result<std::shared_ptr<XNNWorkspace>> create() {
+     // Because this class can't be moved, we need to construct it in-place.
+     xnn_workspace_t workspace = nullptr;
+@@ -90,6 +100,9 @@ class XNNWorkspace {
+   bool lock_required_ = true;
+   std::atomic<bool> uses_weight_cache_{false};
+   WorkspacePtr workspace_;
++  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool_{
++      nullptr,
++      &pthreadpool_destroy};
+ };
+ 
+ } // namespace executorch::backends::xnnpack
+diff --git a/backends/xnnpack/runtime/XnnpackBackendOptions.h b/backends/xnnpack/runtime/XnnpackBackendOptions.h
+index 52ba71b..cc79193 100644
+--- a/backends/xnnpack/runtime/XnnpackBackendOptions.h
++++ b/backends/xnnpack/runtime/XnnpackBackendOptions.h
+@@ -86,7 +86,7 @@ class XnnpackBackendOptions {
+   std::atomic<WorkspaceSharingMode> sharing_mode_{WorkspaceSharingMode::Global};
+ #else
+   std::atomic<WorkspaceSharingMode> sharing_mode_{
+-      WorkspaceSharingMode::Disabled};
++      WorkspaceSharingMode::PerModel};
+ #endif
+ 
+ #ifdef ENABLE_XNNPACK_WEIGHTS_CACHE
+diff --git a/backends/xnnpack/third-party/XNNPACK/src/runtime.c b/backends/xnnpack/third-party/XNNPACK/src/runtime.c
+index efd52d0c..828d2bd9 100644
+--- a/backends/xnnpack/third-party/XNNPACK/src/runtime.c
++++ b/backends/xnnpack/third-party/XNNPACK/src/runtime.c
+@@ -10,6 +10,7 @@
+ #include <stdio.h>  // For snprintf.
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/mman.h>
+ 
+ #if defined(__EMSCRIPTEN__)
+ #include <emscripten/emscripten.h>
+@@ -109,6 +110,21 @@ xnn_get_external_value_shape(xnn_runtime_t runtime, uint32_t external_id, size_t
+   return xnn_status_success;
+ }
+ 
++// RuVoice: the workspace is planned for the upper bound of the dynamic shape
++// (6000 frames, ~50 MB in our backbone), a real phrase uses a part of it.
++// Zeroing malloc memory would make every page resident, mmap gives lazy zeros.
++static void* allocate_workspace_data(size_t size) {
++  void* data = mmap(NULL, size, PROT_READ | PROT_WRITE,
++                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++  return data == MAP_FAILED ? NULL : data;
++}
++
++static void release_workspace_data(void* data, size_t size) {
++  if (data != NULL) {
++    munmap(data, size);
++  }
++}
++
+ enum xnn_status xnn_create_workspace(xnn_workspace_t* workspace_out)
+ {
+   if ((xnn_params.init_flags & XNN_INIT_FLAG_XNNPACK) == 0) {
+@@ -136,7 +152,7 @@ enum xnn_status xnn_release_workspace(xnn_workspace_t workspace)
+ {
+   assert(workspace->ref_count != 0);
+   if (--workspace->ref_count == 0) {
+-    xnn_release_simd_memory(workspace->data);
++    release_workspace_data(workspace->data, workspace->size);
+     xnn_release_memory(workspace);
+   }
+   return xnn_status_success;
+@@ -254,7 +270,8 @@ static enum xnn_status initialize_workspace_values(
+   // Allocates larger workspace here if needed.
+   if (runtime->workspace->size < mem_arena_size) {
+     void* old_workspace_data = runtime->workspace->data;
+-    void* new_workspace_data = xnn_allocate_zero_simd_memory(mem_arena_size);
++    const size_t old_workspace_size = runtime->workspace->size;
++    void* new_workspace_data = allocate_workspace_data(mem_arena_size);
+     if (new_workspace_data == NULL) {
+       xnn_log_error("failed to allocate %zu bytes for runtime workspace", mem_arena_size);
+       return xnn_status_out_of_memory;
+@@ -264,7 +281,7 @@ static enum xnn_status initialize_workspace_values(
+     // Keep track of how much the workspace data moved.
+     if (old_workspace_data != NULL) {
+       workspace_data_delta = (uintptr_t) new_workspace_data - (uintptr_t) old_workspace_data;
+-      xnn_release_simd_memory(old_workspace_data);
++      release_workspace_data(old_workspace_data, old_workspace_size);
+     }
+     xnn_log_debug("created workspace of size %zu, old workspace %p, new workspace %p, delta %td",
+                   mem_arena_size, old_workspace_data, new_workspace_data, workspace_data_delta);
