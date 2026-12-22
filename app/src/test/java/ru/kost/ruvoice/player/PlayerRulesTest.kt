@@ -230,6 +230,13 @@ class PlayerRulesTest {
         assertEquals(610L * 60 / 121, s.perMin.toLong())
     }
 
+    @Test fun buttonWaitsForOtherReader() {
+        assertTrue("говорит", PlayerRules.buttonOverSpeech(Long.MAX_VALUE, 50_000))
+        assertTrue("только замолчала", PlayerRules.buttonOverSpeech(50_000, 52_999))
+        assertFalse(PlayerRules.buttonOverSpeech(50_000, 53_000))
+        assertFalse("никто не говорил", PlayerRules.buttonOverSpeech(0, 50_000))
+    }
+
     /** Срок отодвигается, пока голова движется: медленный или поздно проснувшийся вывод не встал. */
     @Test fun stallOnlyWhenHeadStands() {
         val s = Stall(10_000)

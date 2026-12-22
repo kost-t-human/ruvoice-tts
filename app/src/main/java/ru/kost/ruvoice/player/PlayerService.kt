@@ -896,6 +896,7 @@ class PlayerService : MediaSessionService() {
             if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
             if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
                 controllerInfo.packageName == packageName) return false
+            if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
@@ -1016,11 +1017,10 @@ class PlayerService : MediaSessionService() {
         main.removeCallbacks(release)
         if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    /** Книга не читается - сервиса не остается, и сессии тоже. Кнопку гарнитуры система отдает сессии того uid, чей звук
-     * начался последним, а речь движка для читалок и TalkBack идет от нашего: кнопка включала бы книгу поверх них.
-     * Дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее срока: без сервиса возврат фокуса слушать некому. */
-    private fun leave() { if (!wantsPlay && !focusPaused && !stopped) stop() }
-    private val release = Runnable(::leave)
+    /** Срок без чтения вышел: сервиса не остается, и сессии тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает
+     * длиннее: без сервиса возврат фокуса слушать некому. Открытый экран сервис держит, и дочитанная книга на нем
+     * по-прежнему начнется сначала. */
+    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e } }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
@@ -1239,10 +1239,6 @@ class PlayerService : MediaSessionService() {
         /** Темп с экрана настроек: книге, которая открыта или открывается, а без нее - новым. */
         fun tempo(ctx: Context, v: Float) = onMain { self?.userTempo(v) ?: run { PlayerPrefs(ctx).tempo = v } }
 
-        /** Через движок говорит чужая читалка: книга на паузе отпускает кнопку гарнитуры ([leave]). Не ждет, из любого потока.
-         * Экрану книги сервис нужен, а чтецу после паузы уступать рано: кнопка до [HOLD_MS] продолжает книгу. */
-        fun otherReads() = onMain { self?.run { if (book != null && watchers.isEmpty()) leave() } }
-
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }
 
@@ -1322,11 +1318,16 @@ class PlayerService : MediaSessionService() {
 @OptIn(UnstableApi::class)
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (PlayerService.store(context).last() == null) return
+        if (overSpeech() || PlayerService.store(context).last() == null) return
         // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,
             KeyEvent(key.downTime, key.eventTime, key.action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, key.repeatCount))
         androidx.media3.session.MediaButtonReceiver().onReceive(context, i)
+    }
+
+    internal companion object {
+        fun overSpeech() = PlayerRules.buttonOverSpeech(SileroTtsService.otherSpokeAt, SystemClock.elapsedRealtime())
+            .also { if (it) SileroTtsService.note("плеер: кнопка пропущена, говорит другая программа") }
     }
 }

@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.restorePrefs
 import java.io.ByteArrayOutputStream
@@ -82,7 +83,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -759,30 +760,36 @@ class PlayerServiceDeviceTest {
         comeBack()
     }
 
-    /** Дочитанная книга кнопку тоже не держит. */
+    /** Дочитанная книга сервис тоже не держит, а на открытом экране и после срока начинается сначала. */
     @Test fun endOfBookEndsService() {
         PlayerService.testHoldMs = 700
-        open(file("end.fb2", "Конец", p("Раз и два."))); playTo()
-        leaveScreen()
+        open(file("end.fb2", "Конец", p("Раз и два. Три и четыре. Пять и шесть."))); val s = starts(1)
+        send(PlayerService.SEEK, s[2]); playTo(s[2])
+        waitFor("срок после конца вышел") { onMain { controller.playbackState } == Player.STATE_IDLE }
+        val n = states.size
+        playTo()
+        assertEquals("с начала", 0, states.drop(n).first { it.wordEnd > it.offset }.offset)
+        send(PlayerService.SEEK, s[2]); leaveScreen()
         waitFor("сервиса нет", 30_000) { !PlayerService.runningForTest }
         comeBack()
     }
 
-    /** Чужая читалка заговорила нашим голосом: книга на паузе уходит. Играющая, ждущая конца звонка и открытая на экране - нет. */
-    @Test fun otherReaderEndsPausedService() {
+    /** Кнопка гарнитуры достается нам, пока чужая читалка говорит нашим голосом: книга на паузе молчит, играющая встает. */
+    @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
+        fun press() = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK))) }
         open(); playTo()
-        fun other() { PlayerService.otherReads(); onMain {}; Thread.sleep(700) }
-        unwatch!!()
-        other(); assertTrue("играет", onMain { svc.wantsPlay })
-        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        other(); assertTrue("звонок", onMain { svc.focusPaused })
-        focus(AudioManager.AUDIOFOCUS_GAIN)
-        unwatch = PlayerService.watch { states += it }
+        SileroTtsService.otherSpokeAt = Long.MAX_VALUE
+        assertFalse("играет: пауза как всегда", press())
         onMain { controller.pause() }
-        other(); assertEquals("экран открыт", Player.STATE_READY, onMain { controller.playbackState })
-        leaveScreen(); assertTrue(PlayerService.runningForTest)
-        other(); assertFalse("сервиса нет", PlayerService.runningForTest)
-        comeBack()
+        assertTrue("говорит", press())
+        SileroTtsService.otherSpokeAt = SystemClock.elapsedRealtime() - 1000
+        assertTrue("между кусками", press())
+        SileroTtsService.otherSpokeAt = SystemClock.elapsedRealtime() - 3000
+        assertFalse("замолчала", press())
+        SileroTtsService.otherSpokeAt = Long.MAX_VALUE
+        playTo()   // кнопка экрана и уведомления
     }
 
     /** Звонок кончился, а фокус не вернули: это обычная пауза, передний план не дольше ее срока. */

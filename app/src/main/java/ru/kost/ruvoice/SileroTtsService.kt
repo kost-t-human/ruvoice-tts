@@ -25,7 +25,6 @@ import android.speech.tts.Voice
 import android.text.TextUtils
 import android.util.Log
 import ru.kost.ruvoice.audio.Pcm
-import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.text.*
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -486,7 +485,7 @@ class SileroTtsService : TextToSpeechService() {
             // голос и вызывающий — один раз на запрос, их же получит SynthJob.run: обход каталога паков на каждый жест чтеца
             val asked = Voices.asked(this, request.voiceName)
             val caller = ScreenReaders.caller(this, request.callerUid)
-            if (request.callerUid != android.os.Process.myUid() && (caller == null || !ScreenReaders.isScreenReader(prefs, caller))) PlayerService.otherReads()
+            if (request.callerUid != android.os.Process.myUid() && (caller == null || !ScreenReaders.isScreenReader(prefs, caller))) otherSpokeAt = Long.MAX_VALUE
             // читалка сменила голос на привязанный к профилю — профиль включается до чтения настроек в SynthJob.run.
             // «Прослушать» в самом приложении не в счёт: голос там меняют на вкладке «Голос» (VoiceFragment).
             // Пакеты обычных читалок с Android 11 нам не видны (caller null) — тогда читалка по uid, иначе все они
@@ -512,6 +511,7 @@ class SileroTtsService : TextToSpeechService() {
             Log.e(SileroModels.TAG, "onSynthesizeText", e)
             callback.error()
         } finally {
+            if (otherSpokeAt == Long.MAX_VALUE) otherSpokeAt = android.os.SystemClock.elapsedRealtime()
             scheduleUnload()
             keepCpu(this, CPU_TAIL_MS) // до следующего куска читалки; не пришёл — замок снимется сам
         }
@@ -550,6 +550,9 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     companion object {
+        /** Когда договорила чужая программа, не экранный чтец (elapsedRealtime): MAX_VALUE - говорит сейчас, 0 - не говорила. */
+        @Volatile internal var otherSpokeAt = 0L
+
         /** Одно и то же в журнал — не чаще раза в минуту: TalkBack шлёт запрос на каждый жест. */
         private var lastOnce = ""; private var lastOnceAt = 0L
         internal fun noteOnce(line: String) {

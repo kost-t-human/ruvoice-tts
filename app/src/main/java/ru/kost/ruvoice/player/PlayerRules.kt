@@ -27,6 +27,10 @@ object PlayerRules {
     fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
         pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
 
+    /** Кнопка гарнитуры не включает книгу поверх чужой читалки: система отдает кнопку сессии того uid, чей звук начался
+     * последним, а речь движка идет от нашего. Между кусками читалки бывают паузы, отсюда 3 с. [spokeAt] - SileroTtsService.otherSpokeAt. */
+    fun buttonOverSpeech(spokeAt: Long, now: Long): Boolean = now - spokeAt < 3_000
+
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
     /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса. */
