@@ -727,6 +727,8 @@
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
+    <string name="reader_to_voice">回到朗读处</string>
+    <string name="reader_from_page">从本页开始朗读</string>
     <string name="reader_to_reading">回到朗读处</string>
     <string name="reader_to_reading_gone">屏幕上又是正在朗读的位置</string>
     <string name="reader_preparing">正在准备语音</string>
@@ -764,6 +766,32 @@
     <string name="reader_zoom_in">放大</string>
     <string name="reader_zoom_out">缩小</string>
     <string name="reader_image_failed">无法显示此插图</string>
+    <!-- Возврат, закладки, недавние места, время до конца, сбои -->
+    <string name="reader_back_page">返回第 %1$d 页</string>
+    <string name="reader_back_place">返回：%s</string>
+    <string name="reader_marked">书签：%s</string>
+    <string name="reader_tab_chapters">章节</string>
+    <string name="reader_tab_marks">书签</string>
+    <string name="reader_tab_places">最近</string>
+    <string name="reader_no_marks">还没有书签。添加方法：书籍菜单中的“添加书签”</string>
+    <string name="reader_no_places">您跳转前的位置会显示在这里</string>
+    <string name="reader_mark_remove">删除书签</string>
+    <string name="reader_session_start">上次开始之前，%s</string>
+    <plurals name="reader_skipped">
+        <item quantity="other">跳过了 %1$d 句</item>
+    </plurals>
+    <string name="reader_show_first">显示第一句</string>
+    <string name="reader_left_chapter">本章剩余 %s</string>
+    <string name="reader_left_book">全书剩余 %s</string>
+    <string name="reader_min">%1$d 分钟</string>
+    <string name="reader_hours">%1$d 小时</string>
+    <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
+    <string name="reader_trouble_voice">书籍语音加载失败</string>
+    <string name="reader_trouble_failed">无法朗读</string>
+    <string name="reader_trouble_slow">手机来不及准备语音，放慢语速会有帮助</string>
+    <string name="reader_pick_voice">选择语音</string>
+    <string name="reader_killed">手机在 %s 停止了朗读</string>
+    <string name="reader_battery">电池设置</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->

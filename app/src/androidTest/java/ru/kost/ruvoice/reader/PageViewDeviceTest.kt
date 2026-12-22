@@ -2,6 +2,8 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
 import android.text.TextPaint
@@ -54,13 +56,23 @@ class PageViewDeviceTest {
         fail("страница $off не сверстана"); throw IllegalStateException()
     }
 
+    /** PageView во весь экран, стоймя: телефон с тестами может лежать на боку. */
+    private fun place(sc: ActivityScenario<TestHostActivity>): PageView {
+        sc.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        var upright = false
+        val end = System.currentTimeMillis() + 5000
+        while (!upright && System.currentTimeMillis() < end) { sc.onActivity { upright = it.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT }; Thread.sleep(20) }
+        lateinit var pv: PageView
+        sc.onActivity { pv = PageView(it); it.setContentView(pv) }
+        return pv
+    }
+
     /** Активити с PageView во весь экран; [size] - ширина и высота страницы для BookPages, по умолчанию область текста View. */
     /** [before] - после верстки первой страницы, до показа. */
     private fun withView(doc: BookDoc, size: ((PageView) -> Pair<Int, Int>)? = null, images: BookImageSource? = null,
                          before: () -> Unit = {}, test: (PageView, BookPages) -> Unit) {
         ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
-            lateinit var pv: PageView
-            sc.onActivity { pv = PageView(it); it.setContentView(pv) }
+            val pv = place(sc)
             val end = System.currentTimeMillis() + 5000
             while (main { pv.width } == 0 && System.currentTimeMillis() < end) Thread.sleep(20)
             val bp = main { val (w, h) = size?.invoke(pv) ?: (pv.textWidth to pv.textHeight); BookPages(doc, w, h, prefs, TextPaint(), {}, images) }
@@ -258,6 +270,18 @@ class PageViewDeviceTest {
             assertEquals("второй вход уже без подмены", starts[0], focus(0))
             main { pv.entry = starts[3] }
             assertEquals("не с края: чтец ведет сам", starts[1], focus(1))
+        }
+    }
+
+    /** Прямой переход чтеца к сноске в конце страницы не подменяется читаемым абзацем; узлы с действием нажимаются. */
+    @Test fun entryLeavesNotesAlone() {
+        val text = "Короткий текст[1]"
+        val doc = book(ParaKind.TEXT to "Первый абзац.", ParaKind.TEXT to text, notes = mapOf(1 to listOf(NoteRef(text.length, "n1", "[1]"))))
+        withView(doc) { pv, _ ->
+            val note = main { pv.nodeIds.last() }; assertEquals(1, note % 2)
+            main { pv.entry = 0; provider(pv).performAction(note, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+            assertNull("фокус увели со сноски на абзац", main { pv.examined })
+            for (i in 0..2) assertTrue("узел $i не нажимается", node(pv, i).isClickable)
         }
     }
 
@@ -633,8 +657,7 @@ class PageViewDeviceTest {
         val cf = BookCache.file(File(ctx.cacheDir, "books"), f.path, "${f.length()}-${f.lastModified()}")
         if (BookCache.read(cf) == null) BookCache.write(BookParser.parse(f.readBytes(), f.name), cf)
         ActivityScenario.launch(TestHostActivity::class.java).use { sc ->
-            lateinit var pv: PageView
-            sc.onActivity { pv = PageView(it); it.setContentView(pv) }
+            val pv = place(sc)
             while (main { pv.width } == 0) Thread.sleep(20)
             val w = main { pv.textWidth }; val h = main { pv.textHeight }
 

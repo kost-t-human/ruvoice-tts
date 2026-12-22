@@ -42,6 +42,7 @@ abstract class BookScreen {
         for (n in listOf("player", "reading")) ctx.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false); setupShown = true }
         PlayerPrefs(ctx).motion = false
+        ReadingPrefs(ctx).orientation = ScreenOrientation.PORTRAIT   // телефон может лежать на боку
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
         unwatch = PlayerService.watch { states += it }

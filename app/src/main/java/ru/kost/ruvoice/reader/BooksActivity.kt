@@ -39,7 +39,7 @@ class BooksActivity : AppCompatActivity() {
 
     private var rows = emptyList<Row>()
     private val adapter = Adapter()
-    private val trouble by lazy { Trouble(findViewById(R.id.trouble)) }
+    private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
     /** Файл потерянной книги выбирают тем же путем: место к новому uri переносит плеер, узнав книгу по содержимому. */
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) ReaderActivity.open(this, it) }
@@ -91,7 +91,7 @@ class BooksActivity : AppCompatActivity() {
             .setMessage(R.string.books_remove_text)
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
-                show(rows - r)
+                show(rows.filter { it.book.uri != r.book.uri })
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
@@ -101,13 +101,8 @@ class BooksActivity : AppCompatActivity() {
     private fun meta(r: Row): String {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
-        val day = when (BookRules.day(e.openedAt, System.currentTimeMillis())) {
-            BookRules.Day.TODAY -> getString(R.string.books_today)
-            BookRules.Day.YESTERDAY -> getString(R.string.books_yesterday)
-            BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "d MMM yyyy"), Date(e.openedAt)).toString()
-        }
         val read = if (BookRules.finished(e)) getString(R.string.books_finished) else BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
-        return listOfNotNull(read, day).joinToString(" · ")
+        return listOfNotNull(read, day(this, e.openedAt)).joinToString(" · ")
     }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
@@ -146,6 +141,13 @@ class BooksActivity : AppCompatActivity() {
     companion object {
         private const val PICK = "pick"
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
+
+        /** День словами: сегодня, вчера или дата. */
+        fun day(ctx: Context, at: Long): String = when (BookRules.day(at, System.currentTimeMillis())) {
+            BookRules.Day.TODAY -> ctx.getString(R.string.books_today)
+            BookRules.Day.YESTERDAY -> ctx.getString(R.string.books_yesterday)
+            BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
+        }
 
         /** Список книг; [pick] - сразу выбрать файл. */
         fun open(ctx: Context, pick: Boolean = false) =

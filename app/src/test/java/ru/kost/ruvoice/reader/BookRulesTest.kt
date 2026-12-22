@@ -39,4 +39,13 @@ class BookRulesTest {
         assertFalse(lost("file:///data/books/a.fb2"))
         assertTrue("копии больше нет", lost("file:///data/books/b.fb2"))
     }
+
+    /** Чужая ссылка на внутренний файл приложения не открывается, копии книг и файлы на карте - да. */
+    @Test fun insideFilesRefused() {
+        val books = "/data/data/ru.kost.ruvoice/files/books"
+        fun inside(p: String) = BookRules.inside(p, "ru.kost.ruvoice", books)
+        assertTrue(inside("/data/data/ru.kost.ruvoice/shared_prefs/ruvoice.xml")); assertTrue(inside("/data/user/0/ru.kost.ruvoice/files/books.json"))
+        assertTrue(inside("/data/user_de/0/ru.kost.ruvoice/files/x.txt")); assertTrue(inside("$books-other/a.fb2"))
+        assertFalse(inside("$books/a.fb2")); assertFalse(inside("/storage/emulated/0/Android/data/ru.kost.ruvoice/files/a.fb2")); assertFalse(inside("/storage/emulated/0/Books/a.fb2"))
+    }
 }

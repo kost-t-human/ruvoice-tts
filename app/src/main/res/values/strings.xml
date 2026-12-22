@@ -693,16 +693,16 @@
     <!-- Плеер книг: список книг (reader/BooksActivity) -->
     <string name="books_app">RuVoice Книги</string>
     <string name="books_title">Книги</string>
-    <string name="books_empty">Здесь появятся книги. Откройте книгу и нажмите «Читать», большую кнопку внизу экрана</string>
+    <string name="books_empty">Здесь появятся книги. Откройте книгу и нажмите \"Читать\", большую кнопку внизу экрана</string>
     <string name="books_open">Открыть книгу</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>
     <string name="books_pick_again">Выбрать файл снова</string>
     <string name="books_remove">Убрать из списка</string>
-    <string name="books_remove_ask">Убрать «%s» из списка?</string>
+    <string name="books_remove_ask">Убрать \"%s\" из списка?</string>
     <string name="books_remove_text">Место чтения забудется. Сам файл книги останется на телефоне.</string>
-    <string name="books_more">Действия с книгой «%s»</string>
+    <string name="books_more">Действия с книгой \"%s\"</string>
     <string name="books_today">сегодня</string>
     <string name="books_yesterday">вчера</string>
     <string name="books_finished">дочитана</string>
@@ -737,7 +737,9 @@
     <string name="reader_asleep_title">Откуда читать?</string>
     <string name="reader_asleep_touch">После последнего касания: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
-    <string name="reader_asleep_gone">Кнопка «С места, где уснул» убрана</string>
+    <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
+    <string name="reader_to_voice">К месту голоса</string>
+    <string name="reader_from_page">Читать с этой страницы</string>
     <string name="reader_to_reading">К чтению</string>
     <string name="reader_to_reading_gone">На экране снова читаемое место</string>
     <string name="reader_preparing">готовлю речь</string>
@@ -775,6 +777,35 @@
     <string name="reader_zoom_in">Увеличить</string>
     <string name="reader_zoom_out">Уменьшить</string>
     <string name="reader_image_failed">Эту иллюстрацию показать не получилось</string>
+    <!-- Возврат, закладки, недавние места, время до конца, сбои -->
+    <string name="reader_back_page">Вернуться к стр. %1$d</string>
+    <string name="reader_back_place">Вернуться: %s</string>
+    <string name="reader_marked">Закладка: %s</string>
+    <string name="reader_tab_chapters">Главы</string>
+    <string name="reader_tab_marks">Закладки</string>
+    <string name="reader_tab_places">Недавние</string>
+    <string name="reader_no_marks">Закладок пока нет. Поставить: меню книги, \"Поставить закладку\"</string>
+    <string name="reader_no_places">Здесь появятся места, с которых вы переходили</string>
+    <string name="reader_mark_remove">Удалить закладку</string>
+    <string name="reader_session_start">До последнего запуска, %s</string>
+    <plurals name="reader_skipped">
+        <item quantity="one">Пропущена %1$d фраза</item>
+        <item quantity="few">Пропущены %1$d фразы</item>
+        <item quantity="many">Пропущено %1$d фраз</item>
+        <item quantity="other">Пропущено %1$d фразы</item>
+    </plurals>
+    <string name="reader_show_first">Показать первую</string>
+    <string name="reader_left_chapter">до конца главы %s</string>
+    <string name="reader_left_book">до конца книги %s</string>
+    <string name="reader_min">%1$d мин</string>
+    <string name="reader_hours">%1$d ч</string>
+    <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
+    <string name="reader_trouble_voice">Голос книги не загрузился</string>
+    <string name="reader_trouble_failed">Не получилось прочитать</string>
+    <string name="reader_trouble_slow">Телефон не успевает готовить речь. Поможет темп помедленнее</string>
+    <string name="reader_pick_voice">Выбрать голос</string>
+    <string name="reader_killed">Телефон остановил чтение в %s</string>
+    <string name="reader_battery">Настройки батареи</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->

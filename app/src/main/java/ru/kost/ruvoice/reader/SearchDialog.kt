@@ -9,6 +9,7 @@ import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -35,7 +36,7 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     private var rows = emptyList<Row>()
     /** Номер запроса: ответ на прежний не показывается, сам он бросает работу. */
     @Volatile private var id = 0
-    private val dialog: AlertDialog
+    val dialog: AlertDialog
 
     init {
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
@@ -47,8 +48,6 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show(); field.requestFocus()
     }
-
-    fun close() = dialog.dismiss()
 
     private fun search() {
         rows = emptyList(); list.adapter!!.notifyDataSetChanged()
@@ -74,7 +73,10 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
             if (rest) Row(null, R.string.reader_search_more) { more(ahead, hits.last().offset.let { if (ahead) it + 1 else it }) } else null,
             if (!ahead) Row(null, R.string.reader_search_ahead) { more(true, from) } else null)
         list.adapter!!.notifyDataSetChanged()
-        if (old.isNotEmpty()) list.scrollToPosition(old.size)
+        if (old.isNotEmpty() || ahead) {   // нажатой кнопки больше нет: фокус чтеца на первое новое
+            list.scrollToPosition(old.size)
+            list.postDelayed({ list.findViewHolderForAdapterPosition(old.size)?.itemView?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 200)
+        }
         found.text = when {
             hits.isEmpty() -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)
             ahead -> ctx.getString(R.string.reader_found_ahead, hits.size)

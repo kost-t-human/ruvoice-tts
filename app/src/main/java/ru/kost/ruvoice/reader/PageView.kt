@@ -242,6 +242,8 @@ class PageView(ctx: Context) : View(ctx) {
      *  После входа сбрасывается. */
     var entry: Int? = null
     private var hoverAt = 0L
+    /** Чтец перешел по просьбе человека на другой узел страницы. */
+    var onExamine: (() -> Unit)? = null
 
     /** Куда просили перевести фокус ([focusAt]), даже если чтеца нет. */
     @VisibleForTesting internal var focusTarget: Int? = null
@@ -549,6 +551,7 @@ class PageView(ctx: Context) : View(ctx) {
                 if (action != AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS || node(id) == null) return nodesOf?.performAction(id, action, args) == true
                 val to = enter(id)
                 entry = null; lastFocused = to
+                onExamine?.invoke()
                 return nodesOf?.performAction(to, action, args) == true
             }
         }
@@ -557,6 +560,8 @@ class PageView(ctx: Context) : View(ctx) {
         /** Чтец входит в текст смахиванием (с края страницы, фокус был не на тексте, палец по ней не водил) - на [entry]. */
         private fun enter(id: Int): Int {
             val at = entry ?: return id
+            // к сноске или картинке обычно ведет прямой переход чтеца по кнопкам: их не подменять
+            if (node(id)?.let { it.note != null || imageOf(it) != null } != false) return id
             val edge = id == nodes.first().id || id == nodes.last().id
             return if (!edge || focusedNode != null || SystemClock.uptimeMillis() - hoverAt < 1000) id else paraNode(at)?.id ?: id
         }
@@ -587,6 +592,7 @@ class PageView(ctx: Context) : View(ctx) {
             val n = node(id)
             if (n == null) { node.contentDescription = ""; node.setBoundsInParent(Rect(0, 0, 1, 1)); return }
             node.setBoundsInParent(Rect().also { n.bounds.roundOut(it) })
+            node.isClickable = true
             if (n.note != null) {
                 node.contentDescription = n.text
                 node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)

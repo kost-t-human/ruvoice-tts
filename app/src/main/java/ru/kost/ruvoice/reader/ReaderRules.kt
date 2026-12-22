@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.app.ApplicationExitInfo
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
@@ -35,6 +36,17 @@ object ReaderRules {
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
+
+    /** Сколько минут читать до конца главы или книги: неполная - целая, дольше получаса - до пяти минут, точнее не угадать. */
+    fun leftMin(ms: Long): Int = minutes(ms).let { if (it <= 30) it else Math.round(it / 5f) * 5 }
+
+    /** Чтение оборвал телефон, а не человек, обновление, смена прав или наше падение ([reason] - ApplicationExitInfo). */
+    fun killedByPhone(reason: Int): Boolean = when (reason) {
+        ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR,
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE, ApplicationExitInfo.REASON_PERMISSION_CHANGE, ApplicationExitInfo.REASON_USER_REQUESTED,
+        ApplicationExitInfo.REASON_USER_STOPPED, ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE, ApplicationExitInfo.REASON_PACKAGE_UPDATED -> false
+        else -> true
+    }
 
     /** 1.25 -> "1,25", 1.0 -> "1". */
     fun tempo(v: Float, locale: Locale): String = DecimalFormat("0.##", DecimalFormatSymbols(locale)).format(v.toDouble())

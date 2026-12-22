@@ -386,6 +386,7 @@ class PlayerService : MediaSessionService() {
         endShake()
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
+        write { it.copy(view = -1) }
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -986,6 +987,12 @@ class PlayerService : MediaSessionService() {
 
         /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */
         fun timeLeft(offset: Int, end: Int): Long = self?.let { (end - offset).coerceAtLeast(0) * 60_000L / it.speed.perMin } ?: 0
+
+        /** Начало первого предложения не раньше [offset]: "читать с этой страницы". Главный поток. */
+        fun sentenceFrom(offset: Int): Int = self?.loop?.run { if (sentenceStart(offset) == offset) offset else skipFrom(offset, 1) } ?: offset
+
+        /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
+        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.write { it.copy(view = offset) } }
 
         fun watch(w: Watcher): () -> Unit {
             // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее

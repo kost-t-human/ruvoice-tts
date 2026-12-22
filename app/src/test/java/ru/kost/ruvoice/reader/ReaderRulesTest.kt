@@ -39,6 +39,16 @@ class ReaderRulesTest {
         assertEquals(listOf(0.5f, 1.25f, 3f), listOf(0.1f, 1.2600001f, 9f).map(ReaderRules::snapTempo))
     }
 
+    @Test fun timeLeftIsRoundedAfterHalfAnHour() {
+        assertEquals(listOf(1, 1, 12, 30, 30, 35, 60, 305), listOf(1L, 60_000L, 11 * 60_000L + 1, 30 * 60_000L, 31 * 60_000L, 33 * 60_000L, 59 * 60_000L, 304 * 60_000L).map(ReaderRules::leftMin))
+    }
+
+    /** "Телефон остановил чтение" - только когда это он, а не человек, обновление или наше падение. */
+    @Test fun killedByPhoneOnly() {
+        for (r in listOf(0, 2, 3, 9, 13)) assertTrue("$r", ReaderRules.killedByPhone(r))
+        for (r in listOf(1, 4, 5, 6, 10, 11, 16)) assertFalse("$r", ReaderRules.killedByPhone(r))
+    }
+
     private val doc = run {
         var off = 0
         fun p(t: String, k: ParaKind = ParaKind.TEXT) = Para(k, t, emptyList(), emptyList(), off).also { off += t.length + 1 }

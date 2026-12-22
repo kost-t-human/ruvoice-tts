@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Почему не читается и кнопка, которая это исправит (reader/Trouble): над панелью книги и в списке книг. -->
+<!-- Почему не читается и кнопка, которая это исправит (reader/TroubleRow): над панелью книги и в списке книг. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/trouble"
     android:orientation="vertical"

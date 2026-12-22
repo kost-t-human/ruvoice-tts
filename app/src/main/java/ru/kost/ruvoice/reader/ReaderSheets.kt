@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.app.Dialog
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
@@ -17,7 +18,7 @@ import ru.kost.ruvoice.uiLocale
 /** Листы экрана книги: темп и таймер сна. */
 object ReaderSheets {
     /** Темп. Плееру [set] уходит через 300 мс после последнего движения: на каждое он готовил бы речь заново. */
-    fun tempo(ctx: Context, from: Float, set: (Float) -> Unit) {
+    fun tempo(ctx: Context, from: Float, set: (Float) -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_tempo)
         val slider = d.findViewById<Slider>(R.id.tempoSlider)!!
         val value = d.findViewById<TextView>(R.id.tempoValue)!!
@@ -27,7 +28,8 @@ object ReaderSheets {
         slider.value = ReaderRules.snapTempo(from)
         value.text = "×${format(slider.value)}"
         value.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // то же говорит ползунок
-        val apply = Runnable { set(slider.value) }
+        var sent = slider.value
+        val apply = Runnable { if (slider.value != sent) { sent = slider.value; set(sent) } }
         slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
         fun step(id: Int, by: Float) = d.findViewById<View>(id)!!.setOnClickListener {
             slider.value = ReaderRules.snapTempo(slider.value + by)
@@ -35,12 +37,13 @@ object ReaderSheets {
         }
         step(R.id.slower, -0.05f); step(R.id.faster, 0.05f)
         // лист закрыли раньше, чем прошли 300 мс: выбранное не теряется
-        d.setOnDismissListener { slider.removeCallbacks(apply); if (slider.value != ReaderRules.snapTempo(from)) set(slider.value) }
+        d.setOnDismissListener { slider.removeCallbacks(apply); apply.run() }
         d.show()
+        return d
     }
 
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или -1. */
-    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit) {
+    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer)
         val min = ReaderRules.minutes(left)
         d.findViewById<TextView>(R.id.timerTitle)!!.text = ctx.getString(when { left < 0 -> R.string.reader_timer_desc_chapter; min > 0 -> R.string.reader_timer_desc_left; else -> R.string.reader_timer }, min)
@@ -60,6 +63,7 @@ object ReaderSheets {
         d.findViewById<View>(R.id.timerOff)!!.apply { visibility = if (left != 0L) View.VISIBLE else View.GONE; setOnClickListener { set(0); d.dismiss() } }
         d.findViewById<MaterialSwitch>(R.id.everyStart)!!.apply { isChecked = prefs.timerEveryStart; setOnCheckedChangeListener { _, on -> prefs.timerEveryStart = on } }
         d.show()
+        return d
     }
 
     /** Лист сразу раскрыт целиком: в альбомной ориентации наполовину открытый прятал бы кнопки. */

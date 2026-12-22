@@ -24,6 +24,10 @@ object BookRules {
         return when { at >= now || days(at) == days(now) -> Day.TODAY; days(at) == days(yesterday) -> Day.YESTERDAY; else -> Day.EARLIER }
     }
 
+    /** Файл [path] (канонический) из внутренней папки приложения [pkg], кроме копий книг [books]: присланная извне ссылка
+     * на него прочлась бы с нашими правами. */
+    fun inside(path: String, pkg: String, books: String): Boolean = path.startsWith("/data/") && "/$pkg/" in path && !path.startsWith("$books/")
+
     /** Книгу не открыть: права на uri больше нет ([granted] - uri с постоянным правом) или пропала копия. Удаленный файл с
      * действующим правом виден только при открытии. */
     fun lost(uri: String, granted: Set<String>, exists: (path: String) -> Boolean): Boolean =

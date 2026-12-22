@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Оглавление (reader/TocDialog): где я, соседние главы, переход к странице, список глав. -->
+<!-- Оглавление (reader/TocDialog): где я, соседние главы, переход к странице, главы, закладки, недавние места. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:orientation="vertical"
@@ -43,8 +43,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:background="@android:color/transparent"
+        app:tabMode="auto"
+        app:tabGravity="center"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_chapters"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_marks"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_places"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </com.google.android.material.tabs.TabLayout>
     <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/chapters"
+        android:id="@+id/lines"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 </LinearLayout>

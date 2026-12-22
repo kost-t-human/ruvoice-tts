@@ -25,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
+import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.player.PlayerService
 import java.util.concurrent.Executors
@@ -43,7 +44,10 @@ class ImageActivity : AppCompatActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        val ref = ImageRef(intent.getStringExtra(KEY).orEmpty(), intent.getStringExtra(ALT).orEmpty())
+        // книга уже другая или процесс новый - показывать нечего
+        val doc = PlayerService.doc?.takeIf { System.identityHashCode(it) == intent.getIntExtra(BOOK, 0) }
+        val ref = doc?.images?.get(intent.getIntExtra(AT, -1))
+        if (ref == null) { finish(); return }
         val alt = ref.spokenAlt()
         picture = ZoomView(this)
         picture.contentDescription = if (alt.isEmpty()) getString(R.string.book_illustration) else getString(R.string.reader_image_alt, alt)
@@ -98,11 +102,13 @@ class ImageActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val KEY = "key"
-        private const val ALT = "alt"
+        private const val BOOK = "book"
+        private const val AT = "at"
         private val io = Executors.newSingleThreadExecutor { Thread(it, "picture") }
 
-        fun open(ctx: Context, ref: ImageRef) = ctx.startActivity(Intent(ctx, ImageActivity::class.java).putExtra(KEY, ref.key).putExtra(ALT, ref.alt))
+        /** Картинка книги [doc] на месте [at]. */
+        fun open(ctx: Context, doc: BookDoc, at: Int) =
+            ctx.startActivity(Intent(ctx, ImageActivity::class.java).putExtra(BOOK, System.identityHashCode(doc)).putExtra(AT, at))
 
         /** Картинка под экран, целиком огромная не декодируется; null - не вышло. */
         @VisibleForTesting internal fun load(images: BookImageSource, ref: ImageRef, vw: Int, vh: Int): Bitmap? = try {

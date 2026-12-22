@@ -141,6 +141,8 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- По бокам по две кнопки на одном месте: шаги, а когда молчащую книгу листают глазами - "К месту голоса" и "Читать с этой
+         страницы". Невидимая держит высоту: появись лишняя строка, страница переверсталась бы. -->
     <LinearLayout
         android:id="@+id/panel"
         android:orientation="horizontal"
@@ -150,14 +152,23 @@
         android:accessibilityTraversalBefore="@id/over"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <TextView
-            android:id="@+id/back"
-            style="@style/ReaderStep"
-            android:text="@string/reader_back"
-            app:drawableTopCompat="@drawable/ic_step_back" />
         <FrameLayout
             android:layout_width="0dp"
             android:layout_weight="1"
+            android:layout_height="wrap_content">
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/back"
+                style="@style/ReaderStep"
+                android:text="@string/reader_back"
+                app:drawableTopCompat="@drawable/ic_step_back" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/toVoice"
+                style="@style/ReaderStep"
+                android:text="@string/reader_to_voice"
+                android:visibility="invisible" />
+        </FrameLayout>
+        <FrameLayout
+            android:layout_width="100dp"
             android:layout_height="wrap_content">
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/preparing"
@@ -185,10 +196,20 @@
                 android:layout_width="68dp"
                 android:layout_height="68dp" />
         </FrameLayout>
-        <TextView
-            android:id="@+id/forward"
-            style="@style/ReaderStep"
-            android:text="@string/reader_forward"
-            app:drawableTopCompat="@drawable/ic_step_forward" />
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content">
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/forward"
+                style="@style/ReaderStep"
+                android:text="@string/reader_forward"
+                app:drawableTopCompat="@drawable/ic_step_forward" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/fromPage"
+                style="@style/ReaderStep"
+                android:text="@string/reader_from_page"
+                android:visibility="invisible" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

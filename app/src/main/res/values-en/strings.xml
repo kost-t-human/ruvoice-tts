@@ -689,9 +689,9 @@
     <string name="books_reopen">No access to the file. Open it again, your place is kept</string>
     <string name="books_pick_again">Pick the file again</string>
     <string name="books_remove">Remove from the list</string>
-    <string name="books_remove_ask">Remove “%s” from the list?</string>
+    <string name="books_remove_ask">Remove \"%s\" from the list?</string>
     <string name="books_remove_text">The reading place will be forgotten. The book file itself stays on the phone.</string>
-    <string name="books_more">Actions for “%s”</string>
+    <string name="books_more">Actions for \"%s\"</string>
     <string name="books_today">today</string>
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
@@ -726,7 +726,9 @@
     <string name="reader_asleep_title">Where to read from?</string>
     <string name="reader_asleep_touch">After the last touch: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
-    <string name="reader_asleep_gone">The “From where I fell asleep” button is gone</string>
+    <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
+    <string name="reader_to_voice">To the voice</string>
+    <string name="reader_from_page">Read from this page</string>
     <string name="reader_to_reading">Back to reading</string>
     <string name="reader_to_reading_gone">The place being read is on screen again</string>
     <string name="reader_preparing">preparing speech</string>
@@ -764,6 +766,33 @@
     <string name="reader_zoom_in">Zoom in</string>
     <string name="reader_zoom_out">Zoom out</string>
     <string name="reader_image_failed">This illustration could not be shown</string>
+    <!-- Возврат, закладки, недавние места, время до конца, сбои -->
+    <string name="reader_back_page">Back to p. %1$d</string>
+    <string name="reader_back_place">Back to: %s</string>
+    <string name="reader_marked">Bookmark: %s</string>
+    <string name="reader_tab_chapters">Chapters</string>
+    <string name="reader_tab_marks">Bookmarks</string>
+    <string name="reader_tab_places">Recent</string>
+    <string name="reader_no_marks">No bookmarks yet. To add one: book menu, Add bookmark</string>
+    <string name="reader_no_places">Places you jumped from will appear here</string>
+    <string name="reader_mark_remove">Delete bookmark</string>
+    <string name="reader_session_start">Before the last start, %s</string>
+    <plurals name="reader_skipped">
+        <item quantity="one">%1$d phrase skipped</item>
+        <item quantity="other">%1$d phrases skipped</item>
+    </plurals>
+    <string name="reader_show_first">Show the first one</string>
+    <string name="reader_left_chapter">%s left in the chapter</string>
+    <string name="reader_left_book">%s left in the book</string>
+    <string name="reader_min">%1$d min</string>
+    <string name="reader_hours">%1$d h</string>
+    <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
+    <string name="reader_trouble_voice">The book voice did not load</string>
+    <string name="reader_trouble_failed">Could not read this</string>
+    <string name="reader_trouble_slow">The phone cannot prepare speech fast enough. A slower tempo will help</string>
+    <string name="reader_pick_voice">Choose a voice</string>
+    <string name="reader_killed">The phone stopped reading at %s</string>
+    <string name="reader_battery">Battery settings</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
