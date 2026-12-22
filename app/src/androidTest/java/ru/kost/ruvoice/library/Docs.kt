@@ -18,7 +18,8 @@ class Docs(private val ctx: Context) {
     fun start() { call("clear"); index.writeText(LibIndex().text()); Library.resetForTest(index) }
     fun finish() {
         Library.resetForTest(null)
-        granted.forEach { ctx.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        for (f in listOf(Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+            granted.forEach { try { ctx.contentResolver.releasePersistableUriPermission(it, f) } catch (e: SecurityException) { } }
         call("clear"); index.delete()
     }
     /** Процесс умер и поднялся: индекс с диска. */
@@ -31,6 +32,10 @@ class Docs(private val ctx: Context) {
     fun card(there: Boolean) { call("down", null, Bundle().apply { putBoolean("on", !there) }) }
     /** Списки папок пусты и помечены как неполные. */
     fun loading(on: Boolean) { call("loading", null, Bundle().apply { putBoolean("on", on) }) }
+    /** Провайдер без переименования. */
+    fun plain(on: Boolean) { call("plain", null, Bundle().apply { putBoolean("on", on) }) }
+    fun files(dir: String): List<String> = call("files", dir).getStringArray("names").orEmpty().sorted()
+    fun read(path: String) = String(call("read", path).getByteArray("bytes")!!)
     fun revoke(id: String) { call("revoke", id) }
     val queries get() = call("queries").getInt("n")
     /** Что вернуло бы системное окно, когда выбрали папку [id]. */

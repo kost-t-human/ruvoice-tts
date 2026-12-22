@@ -319,6 +319,7 @@ class PlayerService : MediaLibraryService() {
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
+        io.execute { PlacesFolder.pullFirst(app) }   // отдельно от разбора: отмена прервала бы ожидание, а не чтение папки
         loading = io.submit {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
@@ -525,6 +526,7 @@ class PlayerService : MediaLibraryService() {
         moveTo(at)
         hold(true)
         save()
+        PlacesFolder.push(this)
     }
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */

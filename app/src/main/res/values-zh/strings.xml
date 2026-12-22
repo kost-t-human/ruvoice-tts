@@ -723,6 +723,15 @@
     <string name="books_loaded">已加载。新增和更新的图书：%1$d 本</string>
     <string name="books_load_bad">这不是 RuVoice 的阅读位置和书签文件，或文件已损坏</string>
     <string name="books_load_newer">此文件由更新版本的 RuVoice 保存。请更新应用</string>
+    <string name="places_folder">阅读位置和书签的共享文件夹</string>
+    <string name="places_folder_ask">RuVoice 会自动将阅读位置和书签保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件夹的共享不由 RuVoice 完成，而是由 Syncthing、Nextcloud 或类似程序完成。\n\n文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身和粘贴的文本。\n\n系统不允许选择“下载”文件夹或整个存储空间：请在其中新建一个文件夹。</string>
+    <string name="places_folder_pick">选择文件夹</string>
+    <string name="places_folder_on">阅读位置和书签会保存到文件夹 \"%1$s\"，并从中读取。</string>
+    <string name="places_folder_other">其他文件夹</string>
+    <string name="places_folder_off">关闭</string>
+    <string name="places_folder_set">阅读位置文件夹现在是 \"%1$s\"</string>
+    <string name="places_folder_stopped">阅读位置不再保存到文件夹。其中的文件仍然保留</string>
+    <string name="places_folder_lost">阅读位置的共享文件夹不可用：它已被删除、断开或无法写入。本手机上的阅读位置完好</string>
     <plurals name="library_books">
         <item quantity="other">%1$d 本书</item>
     </plurals>

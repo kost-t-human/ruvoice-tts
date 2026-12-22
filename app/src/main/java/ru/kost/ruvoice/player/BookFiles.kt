@@ -170,6 +170,7 @@ object BookFiles {
 
     private fun sha1() = MessageDigest.getInstance("SHA-1")
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    internal fun hash(b: ByteArray) = hex(sha1().digest(b))
     /** Хеш потока, заодно пишет его в [out]. Прерывается через Thread.interrupt. */
     private fun hash(i: InputStream, out: OutputStream?): String {
         val md = sha1(); val buf = ByteArray(1 shl 16)

@@ -51,6 +51,10 @@ data class BookEntry(
      * Только для этого телефона. */
     val pages: Int = 0,
     val pagesFor: Int = 0,
+    /** Снятые закладки и когда сняли ([PlayerRules.unmark]): без этого закладку вернул бы файл другого телефона из общей папки. */
+    val removed: List<Place> = emptyList(),
+    /** Когда человек снял отметку "дочитана", 0 - не снимал: отметка старше этого с другого телефона не берется. */
+    val unfinishedAt: Long = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -61,53 +65,72 @@ data class Place(val offset: Int, val at: Long, val words: String)
 class BookStore(private val file: File) {
     private val lock = locks.getOrPut(file.canonicalPath) { Any() }
 
-    fun all(): List<BookEntry> = synchronized(lock) { (load() ?: emptyList()).sortedByDescending { it.openedAt } }
+    /** [gone] - хеши убранных книг и когда убрали: общая папка ([PlacesFolder]) их не вернет. В файле это еще один элемент массива, прежняя
+     * версия пропускает его как битую запись. */
+    private class Kept(val books: List<BookEntry> = emptyList(), val gone: Map<String, Long> = emptyMap())
+
+    fun all(): List<BookEntry> = synchronized(lock) { load()?.books.orEmpty().sortedByDescending { it.openedAt } }
     /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет,
      * и отмеченных дочитанными без открытия. */
     fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 }
-    fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
+    fun get(uri: String): BookEntry? = synchronized(lock) { load()?.books?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
     fun update(uri: String, change: (BookEntry) -> BookEntry) = edit { l -> l.firstOrNull { it.uri == uri }?.let { e -> l.filter { it.uri != uri } + change(e) } ?: l }
-    fun remove(uri: String) = edit { l -> l.filter { it.uri != uri } }
+    /** Человек убрал книгу из списка. */
+    fun remove(uri: String, now: Long = System.currentTimeMillis()) = rewrite { k ->
+        val hash = k.books.firstOrNull { it.uri == uri }?.content.orEmpty()
+        Kept(k.books.filter { it.uri != uri }, if (hash.isEmpty()) k.gone else k.gone.filterValues { now - it < PlayerRules.GONE_MS } + (hash to now))
+    }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
-    fun edit(change: (List<BookEntry>) -> List<BookEntry>) = synchronized(lock) {
-        val read = load(); val old = read ?: emptyList(); val new = change(old)
+    fun edit(change: (List<BookEntry>) -> List<BookEntry>) = rewrite { k -> change(k.books).let { if (it === k.books) k else Kept(it, k.gone) } }
+    private fun rewrite(change: (Kept) -> Kept) = synchronized(lock) {
+        val read = load(); val old = read ?: Kept(); val new = change(old)
         if (new !== old) save(new, bad = read == null)
     }
-    /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. */
-    fun merge(list: List<BookEntry>): Int {
+    /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. [auto] - из общей папки, а не
+     * рукой: убранное остается убранным, а у книги [open], которая открыта в плеере, место не меняется. */
+    fun merge(list: List<BookEntry>, auto: Boolean = false, open: String? = null): Int {
         var n = 0
-        edit { old -> val new = PlayerRules.merge(old, list); n = (new - old.toSet()).size; if (n > 0) new else old }
+        rewrite { k ->
+            val new = PlayerRules.merge(k.books, list, auto = if (auto) PlayerRules.Auto(k.gone, open) else null)
+            n = (new - k.books.toSet()).size; if (n > 0) Kept(new, k.gone) else k
+        }
         return n
     }
     /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места, закладки и отметку "дочитана" он не держит. */
     fun touched(list: List<BookEntry>): Set<String> {
         val old = all()
-        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt) }.mapTo(HashSet()) { it.first.uri }
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt) }.mapTo(HashSet()) { it.first.uri }
     }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
-    private fun load(): List<BookEntry>? {
-        if (!file.exists()) return emptyList()
+    private fun load(): Kept? {
+        if (!file.exists()) return Kept()
         val a = try { JSONArray(file.readText(Charsets.UTF_8)) } catch (e: Exception) { return null }
-        val list = (0 until a.length()).mapNotNull { try { fromJson(a.getJSONObject(it)) } catch (e: Exception) { null } }
-        return if (a.length() > 0 && list.isEmpty()) null else list // записи есть, но ни одна не разобралась (формат новее)
+        val gone = HashMap<String, Long>()
+        val list = (0 until a.length()).mapNotNull { try {
+            val o = a.getJSONObject(it); val g = o.optJSONObject(GONE)
+            if (g == null) fromJson(o) else { for (k in g.keys()) gone[k] = g.getLong(k); null }
+        } catch (e: Exception) { null } }
+        return if (a.length() > 0 && list.isEmpty() && gone.isEmpty()) null else Kept(list, gone) // записи есть, но ни одна не разобралась (формат новее)
     }
 
     /** [bad]: прежний файл не разобрался. */
-    private fun save(list: List<BookEntry>, bad: Boolean) {
+    private fun save(k: Kept, bad: Boolean) {
         file.parentFile?.mkdirs()
         if (bad) file.copyTo(File(file.path + ".bak"), overwrite = true)
         val tmp = File.createTempFile(file.name, ".tmp", file.absoluteFile.parentFile)
         try {
-            tmp.writeText(JSONArray(list.map(::toJson)).toString(), Charsets.UTF_8)
+            val gone = if (k.gone.isEmpty()) emptyList() else listOf(JSONObject().put(GONE, JSONObject(k.gone)))
+            tmp.writeText(JSONArray(k.books.map(::toJson) + gone).toString(), Charsets.UTF_8)
             if (!tmp.renameTo(file)) throw IOException("rename ${tmp.path}")
         } catch (e: Exception) { tmp.delete(); throw e }
     }
 
     internal companion object {
         private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        private const val GONE = "gone"
 
         fun toJson(e: BookEntry): JSONObject = JSONObject()
             .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
@@ -118,6 +141,7 @@ class BookStore(private val file: File) {
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
             .put("pages", e.pages).put("pagesFor", e.pagesFor)
+            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt) }
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -140,6 +164,7 @@ class BookStore(private val file: File) {
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
             pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"),
+            removed = places(o.optJSONArray("removed"), now), unfinishedAt = o.optLong("unfinishedAt", 0).coerceIn(0, now),
         )
     }
 }

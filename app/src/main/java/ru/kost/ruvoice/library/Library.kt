@@ -20,6 +20,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.book.checkStop
 import ru.kost.ruvoice.player.BookRecorder
+import ru.kost.ruvoice.player.PlacesFolder
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FilterInputStream
@@ -107,7 +108,7 @@ object Library {
             // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги.
             // Право папки, добавленной отдельно, остается у нее
             for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
-                if (t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
+                if ("$t" != PlacesFolder.tree(app) && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
                 try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
             }
             tell(); main.post { refresh(app) }
@@ -117,7 +118,7 @@ object Library {
     /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. */
     fun giveBack(app: Context, tree: Uri) = synchronized(rights) {
         val i = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
-        if (i?.folders.orEmpty().none { it.tree == "$tree" }) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+        if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" }) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 
     /** Папки, которые есть постоянное право читать. isTreeUri только с Android 7. */
@@ -215,7 +216,7 @@ object Library {
         } finally { if (dirty) save(app) }
     }
 
-    private fun name(r: ContentResolver, tree: Uri, id: String): String = try {
+    internal fun name(r: ContentResolver, tree: Uri, id: String = DocumentsContract.getTreeDocumentId(tree)): String = try {
         r.query(DocumentsContract.buildDocumentUriUsingTree(tree, id), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
             c.getColumnIndex(Document.COLUMN_DISPLAY_NAME).takeIf { it >= 0 && c.moveToFirst() }?.let(c::getString) }
     } catch (e: RuntimeException) { null } ?: id.substringAfterLast('/').substringAfterLast(':').ifEmpty { id }
@@ -229,7 +230,7 @@ object Library {
         // файл пропал или испорчен: папки остались в правах, книги найдет обход. Право, взятое на время записи книги, не в счет;
         // о нем записано раньше, чем оно взято, поэтому сначала права, потом запись
         index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null }
-            ?: granted(app).let { all -> all - setOfNotNull(BookRecorder.borrowed(app)) }.fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
+            ?: granted(app).let { all -> all - setOfNotNull(BookRecorder.borrowed(app), Uri.parse(PlacesFolder.tree(app))) }.fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
         loaded = true
     } }
 

@@ -19,6 +19,8 @@ public class TestDocs extends DocumentsProvider {
     /** Список папки еще не пришел. */
     static volatile boolean loading;
     static volatile int queries;
+    /** Провайдер не умеет переименовывать. */
+    static volatile boolean plain;
 
     static File base(Context c) { return new File(c.getCacheDir(), "docs"); }
     private File file(String id) throws FileNotFoundException {
@@ -29,7 +31,7 @@ public class TestDocs extends DocumentsProvider {
 
     private static final String[] COLS = {Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID, Document.COLUMN_FLAGS};
     private static void row(MatrixCursor c, String id, File f) {
-        c.newRow().add(Document.COLUMN_DOCUMENT_ID, id).add(Document.COLUMN_DISPLAY_NAME, f.getName()).add(Document.COLUMN_FLAGS, 0)
+        c.newRow().add(Document.COLUMN_DOCUMENT_ID, id).add(Document.COLUMN_DISPLAY_NAME, f.getName()).add(Document.COLUMN_FLAGS, plain ? 0 : Document.FLAG_SUPPORTS_RENAME)
             .add(Document.COLUMN_MIME_TYPE, f.isDirectory() ? Document.MIME_TYPE_DIR : "application/octet-stream")
             .add(Document.COLUMN_SIZE, f.length()).add(Document.COLUMN_LAST_MODIFIED, f.lastModified());
     }
@@ -59,6 +61,12 @@ public class TestDocs extends DocumentsProvider {
         try { if (!(Document.MIME_TYPE_DIR.equals(mime) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException(name); }
         catch (java.io.IOException e) { throw new FileNotFoundException(e.toString()); }
         return parent.endsWith(":") ? parent + f.getName() : parent + "/" + f.getName();
+    }
+    @Override public String renameDocument(String id, String name) throws FileNotFoundException {
+        if (plain) throw new UnsupportedOperationException();
+        File f = file(id), to = new File(f.getParentFile(), name);
+        if (to.exists() || !f.renameTo(to)) throw new FileNotFoundException(name);
+        return id.substring(0, Math.max(id.lastIndexOf('/'), id.indexOf(':')) + 1) + name;
     }
     @Override public void deleteDocument(String id) throws FileNotFoundException { TestDocsControl.delete(file(id)); }
 }

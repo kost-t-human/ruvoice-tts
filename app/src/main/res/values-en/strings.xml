@@ -723,6 +723,15 @@
     <string name="books_loaded">Loaded. New and updated books: %1$d</string>
     <string name="books_load_bad">This is not a RuVoice file with places and bookmarks, or it is damaged</string>
     <string name="books_load_newer">This file was saved by a newer version of RuVoice. Update the app</string>
+    <string name="places_folder">Shared folder for places and bookmarks</string>
+    <string name="places_folder_ask">RuVoice will save your places and bookmarks to the folder you choose and take places from other phones from it. The folder is shared not by RuVoice but by Syncthing, Nextcloud or a similar app.\n\nThe file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves and pasted texts are not in it.\n\nThe system does not let you choose Downloads or the whole storage: create your own folder inside them.</string>
+    <string name="places_folder_pick">Choose folder</string>
+    <string name="places_folder_on">Places and bookmarks are saved to the folder \"%1$s\" and taken from it.</string>
+    <string name="places_folder_other">Another folder</string>
+    <string name="places_folder_off">Turn off</string>
+    <string name="places_folder_set">The folder for places is now \"%1$s\"</string>
+    <string name="places_folder_stopped">Places are no longer saved to the folder. The file is still there</string>
+    <string name="places_folder_lost">The shared folder for places is not available: it was deleted, disconnected or cannot be written to. Places on this phone are safe</string>
     <plurals name="library_books">
         <item quantity="one">%1$d book</item>
         <item quantity="other">%1$d books</item>

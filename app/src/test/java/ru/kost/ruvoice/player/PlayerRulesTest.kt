@@ -152,7 +152,7 @@ class PlayerRulesTest {
         assertEquals("отметка после открытия", want, PlayerRules.marked(PlayerRules.opened(listOf(lost), opening, lost.uri), "lib", fresh, 77, null))
         assertEquals("открытие после отметки", want, PlayerRules.opened(PlayerRules.marked(listOf(lost), "lib", fresh, 77, null), opening, lost.uri))
         assertEquals("отметку сняли, пока открывалась", listOf(opening), PlayerRules.opened(listOf(opening), opening.copy(finishedAt = 77), null))
-        assertEquals("сняли с неоткрытой: записи не стало", listOf(fresh), PlayerRules.opened(emptyList(), fresh.copy(finishedAt = 77), null))
+        assertEquals("и когда сняли", 90L, PlayerRules.opened(listOf(opening.copy(unfinishedAt = 90)), opening.copy(finishedAt = 77), null).single().unfinishedAt)
         assertEquals("файл заменили - это другая книга", listOf(fresh), PlayerRules.opened(listOf(book("lib", content = "old").copy(finishedAt = 5)), fresh, null))
         assertEquals("прочие целы", setOf("z", "lib"), PlayerRules.opened(listOf(book("z"), lost), opening, lost.uri).mapTo(HashSet()) { it.uri })
     }

@@ -103,7 +103,7 @@ object PlayerRules {
     fun opened(all: List<BookEntry>, e: BookEntry, moved: String?): List<BookEntry> {
         val (old, rest) = all.partition { it.uri == e.uri || it.uri == moved }
         val now = old.filter { it.content == e.content }.let { l -> l.firstOrNull { it.uri == e.uri } ?: l.firstOrNull() }
-        return rest + e.copy(finishedAt = now?.finishedAt ?: 0)   // записи уже нет - отметку сняли, другой у нее ничего не было
+        return rest + if (now == null) e else e.copy(finishedAt = now.finishedAt, unfinishedAt = now.unfinishedAt)
     }
 
     /** Список после отметки "дочитана" у файла [uri]. Записи нет - книга с тем же содержимым, загруженная с другого телефона или
@@ -194,31 +194,56 @@ object PlayerRules {
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
-    fun merge(local: List<BookEntry>, file: List<BookEntry>, now: Long = System.currentTimeMillis()): List<BookEntry> {
+    fun merge(local: List<BookEntry>, file: List<BookEntry>, now: Long = System.currentTimeMillis(), auto: Auto? = null): List<BookEntry> {
         val there = file.filter { it.content.isNotEmpty() }.associate { it.content to it.copy(uri = LOST + it.content, playing = false) }
         val here = local.mapTo(HashSet()) { it.content }
-        return local.map { e -> there[e.content]?.let { merge(e, it, now) } ?: e } + there.values.filter { it.content !in here }
+        return local.map { e -> there[e.content]?.let { merge(e, it, now, auto) } ?: e } +
+            there.values.filter { e -> e.content !in here && auto?.gone?.get(e.content).let { it == null || touchedAt(e) > it } }
     }
+    /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
+     * открытой в плеере: место и правки у нее держит он. */
+    class Auto(val gone: Map<String, Long>, val open: String?)
+    private fun touchedAt(e: BookEntry) = maxOf(e.openedAt, e.pausedAt, e.finishedAt, e.bookmarks.maxOfOrNull { it.at } ?: 0)
+
+    /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
+    const val GONE_MS = 180 * 24 * 60 * MIN
+    fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks - p, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + p.copy(at = now))
+    private fun same(a: Place, b: Place) = a.offset == b.offset && sameWords(a, b)
+    private fun sameWords(a: Place, b: Place) = a.words == b.words || a.words.isEmpty() || b.words.isEmpty()
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 
     /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
-     * недавние места, закладки и правки обоих, одна и та же - здешняя. */
-    private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
+     * недавние места, закладки и правки обоих, одна и та же - здешняя. Снятые закладки [auto] держит снятыми, а загруженные рукой ставит
+     * заново; правки он не складывает: удаленная возвращалась бы. */
+    private fun merge(here: BookEntry, there: BookEntry, now: Long, auto: Auto?): BookEntry {
+        val mixed = here.parser != there.parser
+        if (mixed && here.uri == auto?.open) return here   // чужие смещения открытой книге пересчитать некому
+        // по другому разбору та же закладка стоит на другом смещении
+        fun twin(a: Place, b: Place) = if (auto != null && mixed && a.words.isNotEmpty()) a.words == b.words else same(a, b)
+        val removed = here.removed.filter { a -> there.removed.none { twin(it, a) && it.at > a.at } }
+            .let { mine -> mine + there.removed.filter { b -> mine.none { twin(it, b) } } }.filter { now - it.at < GONE_MS }
+        fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= p.at }) p else if (auto != null) null else p.copy(at = now) }
+        val mine = kept(here.bookmarks)
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
-        val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
+        val marks = kept(there.bookmarks).filter { t -> mine.none { twin(it, t) } }.distinct()
+        val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
+        if (here.uri == auto?.open) return here.copy(bookmarks = bookmarks, removed = removed, places = places)
         val lost = (if (later) here else there).position
-        // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали
-        val ended = if (place.finishedAt > 0) place.finishedAt else (if (later) here else there).finishedAt.takeIf { it > readAt(place) } ?: 0
-        val got = place.copy(finishedAt = ended, bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
-            // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
-            places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
-            edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })
-        return if (here.parser == there.parser || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
+        // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали или где то ее потом сняли
+        val unfinished = maxOf(here.unfinishedAt, there.unfinishedAt)
+        val ended = (if (place.finishedAt > 0) place.finishedAt else (if (later) here else there).finishedAt.takeIf { it > readAt(place) } ?: 0).takeIf { it > unfinished } ?: 0
+        val got = place.copy(finishedAt = ended, unfinishedAt = unfinished, bookmarks = bookmarks, removed = removed,
+            // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги.
+            // Чужое из общей папки приходит снова и снова, и время у него свое: нынешнее каждый раз вытесняло бы здешнее
+            places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
+                else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
+            edits = if (auto != null) here.edits else (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })
+        return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 
     /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Опора - место (недавнее, закладка,
@@ -241,7 +266,7 @@ object PlayerRules {
         fun at(p: Place) = p.copy(offset = found[p] ?: by(p.offset))
         return now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
             slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d },
-            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), sessionStart = e.sessionStart?.let(::at))
+            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at))
     }
 
     /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее
