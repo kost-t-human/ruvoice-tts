@@ -136,6 +136,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         look(p, first = before == null && p.parts.size == 1)
         // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
         loop(one(p.word), emptyList()) {}.preload()
+        phrase.requestFocus()   // без касаний система отдала бы фокус "Прослушать", и низкое окно открылось бы с середины
     }
 
     private fun inColumn(modes: List<Button>) {
