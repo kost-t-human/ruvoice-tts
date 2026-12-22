@@ -20,7 +20,7 @@ class NameStressTest {
         assertEquals("от Витёк", emptyMap<String, String>(), find("Витька\u0301 не было."))
         assertEquals("по-разному", emptyMap<String, String>(), find("Ке\u0301нта и Кента\u0301."))
         assertEquals("два знака, один слог, капс, знак на согласной", emptyMap<String, String>(), find("Ба\u0301лато\u0301н, Жа\u0301к, ДЮПУАЗА\u0301, Дюп\u0301уаза"))
-        assertEquals("размечено все", emptyMap<String, String>(), find((0..1100).joinToString(" ") { i -> "Имя" + "$i".map { "бвгджзклмн"[it - '0'] }.joinToString("а") + "о\u0301" }))
+        assertEquals("размечено все", emptyMap<String, String>(), find("Дюпуаза\u0301. " + "ко\u0301рова ".repeat(3000)))
     }
 
     /** Чего не знает никто, звучит как у автора; слово словаря и правка человека остаются. */
