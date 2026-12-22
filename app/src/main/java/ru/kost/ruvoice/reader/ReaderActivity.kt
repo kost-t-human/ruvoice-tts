@@ -110,7 +110,7 @@ class ReaderActivity : AppCompatActivity() {
         var doc: BookDoc? = null
         var pages: BookPages? = null
         /** Под что сверстаны [pages]: размер, шрифт, поля. */
-        var look: Any? = null
+        var look: String? = null
         /** Число страниц, записанное в книге, и вид, для которого оно верно (BookEntry.pagesFor). */
         var known: Pair<Int, Int>? = null
         var ready: () -> Unit = {}
@@ -767,7 +767,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun fit() {
         val doc = kept.doc ?: return
         if (pv.width == 0 || pv.height == 0 || kept.view == null) return
-        val look = listOf(prefs.layoutKey, resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
+        val look = prefs.look(resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
         val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
         val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images, known).also {
             it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look

@@ -49,6 +49,14 @@ class ReadingPrefsTest {
         assertTrue(p.justify); assertTrue(p.widows)
     }
 
+    /** Хеш вида лежит в books.json: в новом процессе он должен выйти тем же, поэтому число записано здесь. */
+    @Test fun lookHashSameInEveryProcess() {
+        val s = prefs().look(1f, 2.625f, 996, 1800, 50000)
+        assertEquals("20.0|serif|0|1.15|0.3|16|16|16|1.5|true|false|true|NORMAL|1.0|2.625|996|1800|50000", s)
+        assertEquals(2138700988, s.hashCode())
+        assertNotEquals(s, prefs(mapOf("hyphenation" to "NONE")).look(1f, 2.625f, 996, 1800, 50000))
+    }
+
     @Test fun rangesClampedOnWrite() {
         val p = prefs()
         p.fontSizeSp = 5f; assertEquals(12f, p.fontSizeSp); p.fontSizeSp = 100f; assertEquals(64f, p.fontSizeSp)

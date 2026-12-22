@@ -96,6 +96,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation)
 
+    /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
+     *  он в каждом запуске один (у enum - разный). */
+    fun look(vararg page: Any): String = (layoutKey + page).joinToString("|")
+
     /** Подсвечивать читаемое предложение; слово внутри него - PlayerPrefs.highlightWord. */
     var highlight: Boolean get() = sp.getBoolean("highlight", true); set(v) = putB("highlight", v)
     /** Индекс в [HIGHLIGHT_COLORS]. */
