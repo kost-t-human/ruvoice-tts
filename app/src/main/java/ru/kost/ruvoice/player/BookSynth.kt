@@ -64,10 +64,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
 
     /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
-     * меткой в [from] уже прочитана. [fast] - первый абзац ждут: его начало считать коротким куском. [onJob] - перед каждой
-     * задачей синтеза, [onSegment] - перед каждым предложением ([SynthJob]), [delay] - отладка ([PlayerSink]). */
+     * меткой в [from] уже прочитана. [fast] - первый абзац ждут: его начало считать коротким куском. [strict] - не загрузился
+     * пак голоса, так это сбой, а не штатный голос. [onJob] - перед каждой задачей синтеза, [onSegment] - перед загрузкой голоса
+     * и каждым предложением ([SynthJob]), [delay] - отладка ([PlayerSink]). */
     inner class Run(private val queue: AudioQueue, private val from: Int, private val afterNote: Boolean = false,
-                    private val delay: () -> Float = { 0f }, private val until: Int = Int.MAX_VALUE, private val fast: Boolean = true,
+                    private val delay: () -> Float = { 0f }, private val until: Int = Int.MAX_VALUE, private val fast: Boolean = true, private val strict: Boolean = false,
                     private val onSegment: () -> Unit = {}, private val onJob: () -> Unit = {}) {
         @Volatile private var alive = true
         @Volatile private var job: SynthJob? = null
@@ -128,7 +129,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

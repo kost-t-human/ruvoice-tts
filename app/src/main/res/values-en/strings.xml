@@ -885,6 +885,7 @@
     <string name="rec_tempo">At the book speed (%s)</string>
     <string name="rec_estimate_file">About %1$s of audio, the file is about %2$s</string>
     <string name="rec_estimate_files">About %1$s of audio, the files are about %2$s</string>
+    <string name="rec_long">The book is long, recording by chapter is safer</string>
     <string name="rec_license_silero">You may record Silero voices for yourself, but not sell the recordings (CC BY-NC-SA 4.0)</string>
     <string name="rec_license">Voice license: %s</string>
     <string name="rec_start">Record</string>
@@ -903,6 +904,7 @@
     <string name="rec_no_space">The phone ran out of space</string>
     <string name="rec_no_voice">The voice did not load</string>
     <string name="rec_no_access">Could not save to the chosen place</string>
+    <string name="rec_time">Android stops a recording after 6 hours. It is better to record a long book by chapter</string>
     <string name="rec_other">An error happened during recording</string>
     <string name="rec_ready">Finished chapters in the folder: %1$d</string>
     <plurals name="rec_done_files">

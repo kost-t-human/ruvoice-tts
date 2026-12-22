@@ -27,7 +27,7 @@ public class TestDocsControl extends ContentProvider {
                 case "down": TestDocs.down = x.getBoolean("on"); break;
                 case "grant": getContext().grantUriPermission(APP, tree(arg), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION); break;
                 // как окно выбора папки или нового файла: и на запись
-                case "grantWrite": getContext().grantUriPermission(APP, x.<Uri>getParcelable("uri"), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (x.getBoolean("tree") ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0)); break;
+                case "grantWrite": getContext().grantUriPermission(APP, x.<Uri>getParcelable("uri"), (x.getBoolean("read") ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0) | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (x.getBoolean("tree") ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0)); break;
                 case "revoke": getContext().revokeUriPermission(tree(arg), Intent.FLAG_GRANT_READ_URI_PERMISSION); break;
                 case "queries": out.putInt("n", TestDocs.queries); TestDocs.queries = 0; break;
                 default: throw new IllegalArgumentException(method);

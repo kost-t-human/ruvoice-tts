@@ -43,10 +43,12 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
     private val files: RadioGroup = view.findViewById(R.id.files)
     private val row: View = view.findViewById(R.id.chapter)
     private val atTempo: CheckBox = view.findViewById(R.id.bookTempo)
+    private val tooLong: View = view.findViewById(R.id.tooLong)
     private var list: AlertDialog? = null
     val dialog: AlertDialog
 
     init {
+        if (chapters.size > 1 && BookRecording.estimate(doc, doc.toc.indices, minOf(1f, tempo)).first > LONG_MS) tooLong.visibility = View.INVISIBLE
         if (chapters.size < 2) {
             what.check(R.id.wholeBook)
             what.visibility = View.GONE; view.findViewById<View>(R.id.more).visibility = View.GONE
@@ -82,6 +84,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         val (ms, bytes) = BookRecording.estimate(doc, range(doc, one), speed())
         view.findViewById<TextView>(R.id.estimate).text = ctx.getString(if (split() == RecordSplit.ONE) R.string.rec_estimate_file else R.string.rec_estimate_files,
             ctx.hours(ReaderRules.leftMin(ms)), Formatter.formatShortFileSize(ctx, bytes))
+        if (tooLong.visibility != View.GONE) tooLong.visibility = if (one == null && split() == RecordSplit.ONE && ms > LONG_MS) View.VISIBLE else View.INVISIBLE
     }
 
     private fun pick() {
@@ -101,6 +104,9 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
     private fun voice() = PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty()
 
     companion object {
+        /** Дольше - советуем по главам: Android 15 дает службе в фоне шесть часов, а в mp4 старых телефонов длительность в сэмплах
+         * 32-битная, на 48 кГц это 12,4 часа. */
+        private const val LONG_MS = 12 * 60 * 60_000L
         /** Главы записи: [chapter] - индекс doc.toc, null - вся книга. */
         internal fun range(doc: BookDoc, chapter: Int?): IntRange = chapter?.let { it..it } ?: doc.toc.indices
     }

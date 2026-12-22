@@ -14,6 +14,8 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookError
+import ru.kost.ruvoice.library.Library
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -26,7 +28,7 @@ import kotlin.concurrent.thread
 class BookRecorder(private val app: Context, private val r: RecordRequest, private val open: BookDoc?, private val voice: String?,
                    private val onState: (RecordState) -> Unit) {
     @Volatile private var stopped = false
-    @Volatile private var expired = false
+    @Volatile private var expired: RecordError? = null
     /** Название для уведомления; "" - книга еще открывается или без названия. */
     @Volatile var title = r.title; private set
     private var files = 0
@@ -35,21 +37,24 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     /** Свой: предложение, ждущее в нем конца чтения ([record]), не держит предложения книги. */
     private val pool = Executors.newSingleThreadExecutor { Thread(it, "record-pool").apply { isDaemon = true } }
 
-    fun cancel() { stopped = true }
-    /** Время службы вышло: готовые главы остаются, это сбой, а не отмена. */
-    fun expire() { expired = true; stopped = true }
+    /** Поток, который разбирает закрытую книгу: его отмена прерывает. */
+    private var opening: Thread? = null
+
+    @Synchronized fun cancel() { stopped = true; opening?.interrupt() }
+    /** Служба дальше не может ([why]): готовые главы остаются, это сбой, а не отмена. */
+    fun expire(why: RecordError) { expired = why; cancel() }
 
     /** Все до конца, на своем потоке. Возвращает [RecordState.Done], [RecordState.Failed] или, после [cancel], [RecordState.Idle]. */
     fun run(): RecordState {
         val models = SileroModels.player(app); val engine = Prefs(app)
-        val t = SystemClock.elapsedRealtime()
+        val t = SystemClock.elapsedRealtime(); val place = Place(app, r)
         models.hold()
         try {
             tell(0, "", false)
-            val place = Place(app, r)
+            place.begin()
             check()
             val old = PlayerService.store(app).get(r.uri)
-            val doc = open ?: BookFiles.load(app, Uri.parse(r.uri), old?.title).run { close(); doc }
+            val doc = open ?: load(old?.title)
             title = title.ifBlank { doc.title }
             check()
             val spans = BookRecording.spans(doc, r.chapters)
@@ -71,16 +76,25 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             if (files == 0) throw IOException("звука нет")
             return RecordState.Done(r, files)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
-            if (stopped) return if (expired) RecordState.Failed(r, RecordError.OTHER, files) else RecordState.Idle
+            if (stopped) return expired?.let { RecordState.Failed(r, it, files) } ?: RecordState.Idle
             Log.e(SileroModels.TAG, BookSynth.failure("запись", e))
             return RecordState.Failed(r, reason(e), files)
         } finally {
-            clean(app); pool.shutdown()
+            place.clean(); pool.shutdown()
             models.unhold(); SpeechLoop.unloadLater(app, engine)
             if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
             SileroTtsService.note("запись: файлов $files, звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс, всего ${SystemClock.elapsedRealtime() - t} мс")
         }
     }
+
+    private fun load(title: String?): BookDoc {
+        synchronized(this) { check(); opening = Thread.currentThread() }
+        try { return BookFiles.load(app, Uri.parse(r.uri), title).run { close(); doc } }
+        catch (e: Exception) { throw NoBook(e) }
+        finally { synchronized(this) { opening = null; Thread.interrupted() } }   // дальше прерывание помешало бы уборке
+    }
+    /** Не открылась книга: место записи ни при чем. */
+    private class NoBook(e: Exception) : IOException(e)
 
     private fun check() { if (stopped) throw CancellationException() }
     private fun size(s: BookRecording.Span) = BookRecording.bytes(s.until - s.from, r.tempo)
@@ -90,7 +104,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
     private fun reason(e: Throwable): RecordError = when {
         e is NoVoiceException -> RecordError.NO_VOICE
-        e is NoSpace || free() < LOW_BYTES || generateSequence(e) { it.cause }.any { it.message?.contains("ENOSPC") == true } -> RecordError.NO_SPACE
+        e is NoSpace || free() < LOW_BYTES || generateSequence(e) { it.cause }.any { it is BookError && it.reason == BookError.Reason.NO_SPACE || it.message?.contains("ENOSPC") == true } -> RecordError.NO_SPACE
         e is SecurityException || e is FileNotFoundException -> RecordError.NO_ACCESS
         else -> RecordError.OTHER
     }
@@ -104,8 +118,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     private fun record(book: BookSynth, doc: BookDoc, sr: Int, p: BookRecording.Span, f: File, before: Long, total: Long): Boolean {
         // запаса не копить: записи он ни к чему
         val queue = AudioQueue(1, sr)
-        // синтез уступает книге перед каждым предложением, дальше его не пускает и очередь
-        val synth = book.Run(queue, p.from, until = p.until, fast = false, onSegment = { while (PlayerService.reading && !stopped && !queue.closed) Thread.sleep(POLL_MS) })
+        // синтез уступает книге перед загрузкой голоса и перед каждым предложением, дальше его не пускает и очередь
+        val synth = book.Run(queue, p.from, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !stopped && !queue.closed) Thread.sleep(POLL_MS) })
         var at = p.from
         fun report(waiting: Boolean) = tell(((before + at - p.from) * 100 / total).toInt().coerceAtMost(99),
             doc.toc.lastOrNull { it.paras.isNotEmpty() && it.start <= at }?.title?.replace(Regex("\\s+"), " ")?.trim().orEmpty(), waiting)
@@ -132,7 +146,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         } finally { queue.close(); synth.cancel() }
     }
 
-    /** Куда идет готовое. Все, что в месте пользователя еще не готово, записано в [JOB]: после смерти процесса уберет [clean]. */
+    /** Куда идет готовое. Все, что в месте пользователя еще не готово, записано и в [JOB]: после смерти процесса уберет [cleanStale]. */
     private class Place(private val app: Context, private val r: RecordRequest) {
         private val cr = app.contentResolver
         private val tree = r.split == RecordSplit.CHAPTERS
@@ -142,18 +156,30 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private var folder: Uri? = null
         /** В [folder] еще нет готовых глав. */
         private var empty = true
-        /** Право взяли мы, нам и отдавать. */
-        private val ours: Boolean
+        /** Права, которые взяли мы, нам и отдавать. */
+        private var write = false
+        private var read = false
 
-        init {
-            synchronized(BookRecording) { clean(app); dir(app).mkdirs() }   // cleanStale могла начать раньше
-            // право от системного окна живет, пока жив экран, а запись дольше. Чтение не берем: оно может понадобиться библиотеке
-            ours = cr.persistedUriPermissions.none { it.uri == r.target && it.isWritePermission } &&
-                try { cr.takePersistableUriPermission(r.target, Intent.FLAG_GRANT_WRITE_URI_PERMISSION); true } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
+        fun begin() {
+            synchronized(BookRecording) { cleanJob(app); dir(app).mkdirs() }   // cleanStale могла начать раньше
+            // право от системного окна живет, пока жив экран, а запись дольше. Читать надо папку: пуста ли она
+            val held = cr.persistedUriPermissions.filter { it.uri == r.target }
+            write = held.none { it.isWritePermission }; read = tree && held.none { it.isReadPermission }
+            save()   // раньше самих прав: процесс могут убить и здесь
+            write = write && take(Intent.FLAG_GRANT_WRITE_URI_PERMISSION); read = read && take(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (!tree && (cr.openAssetFileDescriptor(r.target, "r") ?: throw FileNotFoundException()).use { it.length } == 0L) file = r.target
             save()
-            if (!tree && (cr.openAssetFileDescriptor(r.target, "r") ?: throw FileNotFoundException()).use { it.length } == 0L) { file = r.target; save() }
         }
-        private fun save() = File(dir(app), JOB).writeText(listOf(if (ours) r.target else "", file ?: "", folder?.takeIf { empty } ?: "").joinToString("\n"))
+        private fun take(flag: Int) = try { cr.takePersistableUriPermission(r.target, flag); true } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
+
+        private fun left() = listOf(r.target.takeIf { write }, r.target.takeIf { read }, file, folder.takeIf { empty })
+        private fun save() {
+            val job = File(dir(app), JOB); val tmp = File(dir(app), "$JOB.tmp")
+            tmp.writeText(left().joinToString("\n") { it?.toString().orEmpty() })
+            if (!tmp.renameTo(job)) throw IOException("rename")
+        }
+        /** По памяти, а не по файлу: его могло не выйти записать. */
+        fun clean() = clean(app, left())
 
         /** Папка книги, до синтеза: заодно видно, что писать дают. */
         fun folder(doc: BookDoc) {
@@ -163,14 +189,17 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             save()
         }
 
-        /** Готовый файл [from] на место; имя [name] - в папке. [check] прерывает. */
+        /** Готовый файл [from] на место; имя [name] - в папке. [check] прерывает, а файл, выбранный человеком, - только пока не
+         * открыт: прежнего в нем уже нет, и лучше дописать новый. */
         fun put(from: File, name: String, check: () -> Unit) {
+            check()
             val to = if (tree) DocumentsContract.createDocument(cr, folder!!, "audio/mp4", name) ?: throw FileNotFoundException() else r.target
             if (tree) { file = to; save() }
             from.inputStream().use { i -> (cr.openOutputStream(to, "wt") ?: throw FileNotFoundException()).use { o ->
                 file = to; save()   // прежний файл человека удалять можно, только когда он уже затерт
+                testCopy?.invoke()
                 val buf = ByteArray(1 shl 16)
-                while (true) { check(); val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }
+                while (true) { if (tree) check(); val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }
             } }
             file = null; empty = false; save()
         }
@@ -184,32 +213,37 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         /** Мимо облачной копии. */
         private fun dir(app: Context) = File(app.noBackupFilesDir, "record")
 
-        /** Убрать недописанное: временный файл, начатый файл и пустую папку в месте пользователя, право на него. */
-        private fun clean(app: Context) {
-            val job = File(dir(app), JOB)
-            if (job.exists()) {
-                val (target, file, folder) = (job.readLines() + listOf("", "", "")).map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
-                file?.let { delete(app, it) }
-                folder?.let { if (empty(app, it)) delete(app, it) }
-                target?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
-            }
+        /** Убрать недописанное: временный файл, начатый файл и пустую папку в месте пользователя, права на него. [left] - право
+         * писать, право читать, файл, папка ([Place.left]). */
+        private fun clean(app: Context, left: List<Uri?>) {
+            val (write, read, file, folder) = left
+            file?.let { delete(app, it) }
+            folder?.let { if (empty(app, it)) delete(app, it) }
+            read?.let { Library.giveBack(app, it) }
+            write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             dir(app).deleteRecursively()
+        }
+        private fun cleanJob(app: Context) {
+            val job = File(dir(app), JOB)
+            clean(app, ((if (job.exists()) job.readLines() else emptyList()) + List(4) { "" }).map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) })
         }
         private fun delete(app: Context, uri: Uri) {
             runCatching { if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, uri) }
                 .onFailure { SileroTtsService.note("запись: недописанный файл не удален: ${it.javaClass.simpleName}") }
         }
-        /** Права читать папку после смерти процесса нет: в ней все равно только наше. */
+        /** Не узнать - не пустая: человек мог положить в нее свое. */
         private fun empty(app: Context, folder: Uri): Boolean = runCatching {
             app.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder)), null, null, null, null)!!.use { it.count == 0 }
-        }.getOrDefault(true)
+        }.getOrDefault(false)
 
         /** То же после смерти процесса посреди записи. */
-        fun cleanStale(app: Context) = synchronized(BookRecording) { if (!BookRecording.running) clean(app) }
+        fun cleanStale(app: Context) = synchronized(BookRecording) { if (!BookRecording.running) cleanJob(app) }
 
         /** Сколько места свободно, вместо настоящего. */
         @VisibleForTesting @Volatile var testFree: Long? = null
         /** Каждый кусок перед темпом и кодировщиком. */
         @VisibleForTesting @Volatile var testPcm: ((Chunk) -> Unit)? = null
+        /** Готовый файл начали копировать на место: прежнего там уже нет. */
+        @VisibleForTesting @Volatile var testCopy: (() -> Unit)? = null
     }
 }

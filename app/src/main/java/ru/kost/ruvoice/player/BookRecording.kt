@@ -26,7 +26,8 @@ sealed interface RecordState {
     /** [files] - сколько готовых глав осталось в папке. */
     data class Failed(val request: RecordRequest, val reason: RecordError, val files: Int) : RecordState
 }
-enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, OTHER }
+/** [TIME] - вышло время, которое Android 15 дает службе в фоне. */
+enum class RecordError { NO_SPACE, NO_VOICE, NO_ACCESS, TIME, OTHER }
 
 /** Запись книги в аудиофайл (m4a), одна за раз. [start] и [cancel] - с главного потока. */
 object BookRecording {
@@ -41,7 +42,7 @@ object BookRecording {
         live.value = RecordState.Running(r, 0, "", false)
         job = BookRecorder(app, r, PlayerService.doc(r.uri), voice(app, r.uri)) { live.postValue(it) }
         try { ContextCompat.startForegroundService(app, Intent(app, RecordService::class.java)) }
-        catch (e: IllegalStateException) { job!!.expire(); run {} }   // из фона не поднять, но пустой файл убрать
+        catch (e: IllegalStateException) { job!!.expire(RecordError.OTHER); run {} }   // из фона не поднять, но пустой файл убрать
     }
     fun cancel(ctx: Context) { job?.cancel() }
 
@@ -55,7 +56,7 @@ object BookRecording {
     }
 
     /** Голос книги [uri] на начало записи: посреди нее не меняется. */
-    private fun voice(app: Context, uri: String): String? {
+    internal fun voice(app: Context, uri: String): String? {
         // у открытой - из памяти: на диск выбранный голос пишется в фоне
         val own = if (PlayerService.doc(uri) != null) PlayerService.ownVoice else PlayerService.store(app).get(uri)?.voice.orEmpty()
         return PlayerRules.voice(own, PlayerPrefs(app).voice) { Voices.known(app, it) } ?: Voices.currentName(app)

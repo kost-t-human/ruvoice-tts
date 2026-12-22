@@ -883,6 +883,7 @@
     <string name="rec_tempo">使用本书语速（%s）</string>
     <string name="rec_estimate_file">音频约 %1$s，文件约 %2$s</string>
     <string name="rec_estimate_files">音频约 %1$s，文件共约 %2$s</string>
+    <string name="rec_long">本书较长，按章节录制更稳妥</string>
     <string name="rec_license_silero">Silero 语音可录制供自己使用，但不得出售（CC BY-NC-SA 4.0）</string>
     <string name="rec_license">语音许可证：%s</string>
     <string name="rec_start">录制</string>
@@ -901,6 +902,7 @@
     <string name="rec_no_space">手机存储空间不足</string>
     <string name="rec_no_voice">语音加载失败</string>
     <string name="rec_no_access">无法保存到所选位置</string>
+    <string name="rec_time">Android 会在 6 小时后停止录制。较长的书最好按章节录制</string>
     <string name="rec_other">录制时出错</string>
     <string name="rec_ready">文件夹中已完成的章节：%1$d</string>
     <plurals name="rec_done_files">

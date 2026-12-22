@@ -39,7 +39,7 @@ class RecordService : Service() {
         try { ServiceCompat.startForeground(this, ID, progress(s), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) }
         catch (e: RuntimeException) {   // шесть часов за сутки уже вышли (Android 15) или мы уже в фоне
             SileroTtsService.note("запись: startForeground не дали: ${e.javaClass.simpleName}")
-            j.expire()
+            j.expire(RecordError.OTHER)
         }
         notes.cancel(END_ID)
         wake.acquire(WAKE_MS)
@@ -59,10 +59,11 @@ class RecordService : Service() {
         BookRecording.state.removeObserver(show)
         if (wake.isHeld) wake.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        notes.cancel(ID)   // передний план не дали: уведомление о ходе само не уйдет
     }
 
     /** Android 15: службе dataSync дают шесть часов в сутки, и уйти надо за секунды. Конец объявит поток записи. */
-    override fun onTimeout(startId: Int, fgsType: Int) { job?.expire(); release(); stopSelf() }
+    override fun onTimeout(startId: Int, fgsType: Int) { job?.expire(RecordError.TIME); release(); stopSelf() }
 
     override fun onDestroy() { job?.cancel(); release(); super.onDestroy() }
 
@@ -96,6 +97,7 @@ class RecordService : Service() {
                 RecordError.NO_SPACE -> R.string.rec_no_space
                 RecordError.NO_VOICE -> R.string.rec_no_voice
                 RecordError.NO_ACCESS -> R.string.rec_no_access
+                RecordError.TIME -> R.string.rec_time
                 RecordError.OTHER -> R.string.rec_other
             }), if (s.files > 0) ctx.getString(R.string.rec_ready, s.files) else null).joinToString("\n")
         }

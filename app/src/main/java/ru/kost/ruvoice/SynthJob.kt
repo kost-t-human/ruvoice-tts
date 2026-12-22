@@ -58,7 +58,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** частота звука; null: из настроек (у плеера вывод уже открыт на своей, настройку могут сменить посреди книги) */
                    val sampleRate: Int? = null,
                    /** начало абзаца до [text], если читаем не с начала: по нему видно, открыта ли реплика (Pipeline.replyOpen) */
-                   val before: String? = null)
+                   val before: String? = null,
+                   /** пак голоса не загрузился - исключение, а не штатный голос (запись книги) */
+                   val strictVoice: Boolean = false)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -73,10 +75,11 @@ internal object Voices {
     fun packs(c: Context) = Packs.installed(c.filesDir)
 
     /** Тройка моделей голоса; пак, который не грузится (битый файл, чужой рантайм) — читаем штатным
-     * голосом этот запрос, в prefs ничего не меняем. [models] — чья тройка: сервиса или плеера ([SileroModels.player]). */
-    fun load(c: Context, s: Speaker, models: SileroModels = SileroModels.shared(c)): Speaker {
+     * голосом этот запрос, в prefs ничего не меняем; [strict] — исключение. [models] — чья тройка: сервиса или плеера
+     * ([SileroModels.player]). */
+    fun load(c: Context, s: Speaker, models: SileroModels = SileroModels.shared(c), strict: Boolean = false): Speaker {
         try { models.ensureLoaded(s.pack); return s } catch (e: Exception) {
-            if (s.pack == null) throw e
+            if (s.pack == null || strict) throw e
             Log.e(SileroModels.TAG, "пак ${s.pack.id} не загрузился, читаю штатным голосом", e)
             // lite: без встроенной модели читать нечем
             return Speaker.default(models.data, packs(c))?.also { models.ensureLoaded(it.pack) } ?: throw e
@@ -103,7 +106,8 @@ internal object Voices {
 
 /** Один запрос синтеза: текст → звук и подсветка в [Sink]. Создаётся на каждый запрос, отменяется только своим [cancel]. */
 class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: ExecutorService, val clock: AudioClock,
-               /** Перед каждым сегментом, на потоке [pool]: здесь можно ждать, моделей задача еще не держит. */
+               /** Перед загрузкой голоса, на потоке [run], и перед каждым сегментом, на потоке [pool]: здесь можно ждать, моделей
+                * задача еще не держит. */
                private val onSegment: () -> Unit = {}) {
     /** Отменена: клиент ушёл, onStop сервиса или следующий запрос сервиса. Её сегменты, ещё стоящие в пуле, видят это. */
     @Volatile private var stopped = false
@@ -224,7 +228,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val wanted = Speaker.resolve(wantedName, d, Voices.packs(context)) ?: run { sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null }
             // у плеера своя тройка: forward книги не прерывается, и фраза чтеца на общей тройке ждала бы его досчета
             val tts = if (req.player) SileroModels.player(context) else models
-            val voice = Voices.load(context, wanted, tts)
+            onSegment()
+            if (gone()) return null
+            val voice = Voices.load(context, wanted, tts, req.strictVoice)
             val speakerId = voice.id
             val sym = voice.sym
             SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())

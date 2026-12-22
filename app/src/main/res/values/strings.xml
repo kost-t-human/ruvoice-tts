@@ -900,6 +900,7 @@
     <string name="rec_tempo">С темпом книги (%s)</string>
     <string name="rec_estimate_file">Около %1$s звука, файл около %2$s</string>
     <string name="rec_estimate_files">Около %1$s звука, файлы около %2$s</string>
+    <string name="rec_long">Книга длинная, надёжнее записать по главам</string>
     <string name="rec_license_silero">Голоса Silero можно записывать для себя, но не продавать (CC BY-NC-SA 4.0)</string>
     <string name="rec_license">Лицензия голоса: %s</string>
     <string name="rec_start">Записать</string>
@@ -918,6 +919,7 @@
     <string name="rec_no_space">На телефоне не хватило места</string>
     <string name="rec_no_voice">Голос не загрузился</string>
     <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
+    <string name="rec_time">Android останавливает запись через 6 часов. Длинную книгу лучше записывать по главам</string>
     <string name="rec_other">Во время записи случилась ошибка</string>
     <string name="rec_ready">Готовых глав в папке: %1$d</string>
     <plurals name="rec_done_files">

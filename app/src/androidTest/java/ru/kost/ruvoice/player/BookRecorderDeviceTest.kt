@@ -25,8 +25,11 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
+import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
@@ -35,6 +38,7 @@ import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.Library
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -57,7 +61,8 @@ class BookRecorderDeviceTest {
 
     @Before fun setUp() { docs.start(); PlayerService.storeFileForTest = storeFile.also { it.delete() }; BookRecorder.testPcm = { chunks += it } }
     @After fun tearDown() {
-        BookRecorder.testPcm = null; BookRecorder.testFree = null
+        BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null
+        packDir.deleteRecursively()
         PlayerService.storeFileForTest = null; storeFile.delete(); books.deleteRecursively()
         ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY && it.isWritePermission }.forEach { ctx.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         docs.finish()
@@ -106,7 +111,7 @@ class BookRecorderDeviceTest {
     private fun ms(samples: Long) = samples * 1000 / sr
     private fun clean() {
         assertFalse("временное осталось", work.exists())
-        assertTrue("право не отдано", ctx.contentResolver.persistedUriPermissions.none { it.uri.authority == Docs.AUTHORITY && it.isWritePermission })
+        assertTrue("право не отдано", ctx.contentResolver.persistedUriPermissions.none { it.uri.authority == Docs.AUTHORITY })
     }
     private fun waitFor(what: String, ms: Long = 60_000, ok: () -> Boolean) {
         val t = SystemClock.elapsedRealtime()
@@ -180,8 +185,8 @@ class BookRecorderDeviceTest {
         assertEquals(RecordState.Idle, rec.run())
         assertEquals(setOf(".keep", "Туман"), list(tree, "mem:out").keys)
         // время службы вышло: готовое остается, но это сбой
-        rec = recorder(r) { if (it.chapter == "Утро") rec!!.expire() }
-        assertEquals(RecordState.Failed(r, RecordError.OTHER, 1), rec.run())
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.expire(RecordError.TIME) }
+        assertEquals(RecordState.Failed(r, RecordError.TIME, 1), rec.run())
         assertEquals(setOf("01 Вечер.m4a"), list(tree, "mem:out/Туман (1)").keys)
         clean()
     }
@@ -212,10 +217,10 @@ class BookRecorderDeviceTest {
         assertEquals("пака нет", RecordState.Failed(r, RecordError.NO_VOICE, 0), recorder(r, voice = "net_takogo/paka").run())
         assertFalse(exists(again)); clean()
         val lost = newFile(); val gone = request(lost, RecordSplit.ONE).copy(uri = Uri.fromFile(File(ctx.cacheDir, "net.fb2")).toString())
-        assertEquals("книги нет", RecordState.Failed(gone, RecordError.NO_ACCESS, 0), BookRecorder(ctx, gone, null, voice) {}.run())
+        assertEquals("книги нет", RecordState.Failed(gone, RecordError.OTHER, 0), BookRecorder(ctx, gone, null, voice) {}.run())
         assertFalse(exists(lost)); clean()
         val late = newFile()
-        assertEquals("передний план не дали", RecordState.Failed(r, RecordError.OTHER, 0), recorder(r).also { it.expire() }.run())
+        assertEquals("передний план не дали", RecordState.Failed(r, RecordError.OTHER, 0), recorder(r).also { it.expire(RecordError.OTHER) }.run())
         assertFalse(exists(late)); clean()
         docs.delete("out")
         assertEquals("папку удалили", RecordState.Failed(c, RecordError.NO_ACCESS, 0), recorder(c).run()); clean()
@@ -229,21 +234,124 @@ class BookRecorderDeviceTest {
         for (name in listOf("Туман/01 Вечер.m4a" to "Туман", "Мост/01.m4a" to "Мост")) {
             work.mkdirs(); File(work, "part.m4a").writeText("x")
             ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            File(work, "job").writeText("$tree\n${uri(name.first)}\n${uri(name.second)}")
+            ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            File(work, "job").writeText("$tree\n$tree\n${uri(name.first)}\n${uri(name.second)}")
             BookRecorder.cleanStale(ctx); clean()
         }
         assertEquals(setOf(".keep", "Мост"), list(tree, "mem:out").keys); assertEquals(setOf("чужое.txt"), list(tree, "mem:out/Мост").keys)
+    }
+
+    /** Заглянуть в папку нельзя - не удаляем: в ней может быть чужое. */
+    @Test fun unknownFolderStays() {
+        docs.write("blind/Мост/чужое.txt", "x")
+        val blind = docs.pickToWrite("mem:blind", tree = true, read = false)
+        ctx.contentResolver.takePersistableUriPermission(blind, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        work.mkdirs(); File(work, "job").writeText("$blind\n\n\n${DocumentsContract.buildDocumentUriUsingTree(blind, "mem:blind/Мост")}")
+        BookRecorder.cleanStale(ctx); clean()
+        docs.pickToWrite("mem:blind", tree = true); assertEquals(setOf("чужое.txt"), list(blind, "mem:blind/Мост").keys)
+    }
+
+    /** Право читать папку на время записи: в библиотеку она из-за него не попадает, а взятое не нами остается. */
+    @Test fun readRightIsBorrowed() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS)
+        fun right() = ctx.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+        fun library() = Library.index.folders.filter { it.tree == "$tree" }.map { it.id }
+        var looked = false
+        // индекса у того, кто библиотеку не открывал, нет: папки собираются из прав
+        assertTrue(recorder(r) { if (it.chapter == "Вечер" && !looked) {
+            looked = true; assertTrue("право взято", right())
+            docs.loseIndex(); onMain { Library.load(ctx) }; waitFor("с диска") { Library.loaded }; assertEquals(emptyList<String>(), library())
+        } }.run() is RecordState.Done)
+        assertTrue(looked); clean()
+        // папку добавили в библиотеку посреди записи
+        var added = false
+        assertTrue(recorder(r) { if (it.chapter == "Вечер" && !added) { added = true; onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { library() == listOf("mem:out") } } }.run() is RecordState.Done)
+        assertTrue("право библиотеки отдано", right())
+        // право было до записи
+        assertTrue(recorder(r).run() is RecordState.Done); assertTrue(right())
+    }
+
+    /** Журнал уборки потерян посреди записи: убирается и так. */
+    @Test fun cleansWithoutJobFile() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); var broken = false
+        assertTrue(recorder(r) { if (it.chapter == "Вечер" && !broken) { broken = true; work.deleteRecursively(); work.writeText("x") } }.run() is RecordState.Failed)
+        assertTrue(broken); assertEquals(setOf(".keep"), list(tree, "mem:out").keys); clean()
+    }
+
+    /** Отмена, когда прежний файл человека уже затерт: новый дописывается. В папке недописанная глава удаляется. */
+    @Test fun cancelWhileCopying() {
+        val target = newFile("прежняя запись"); val r = request(target, RecordSplit.ONE); var rec: BookRecorder? = null
+        BookRecorder.testCopy = { rec!!.cancel() }
+        rec = recorder(r)
+        assertEquals(RecordState.Done(r, 1), rec.run()); assertTrue(duration(target) > 3000); clean()
+        val tree = newFolder(); rec = recorder(request(tree, RecordSplit.CHAPTERS))
+        assertEquals(RecordState.Idle, rec.run()); assertFalse("Туман" in list(tree, "mem:out")); clean()
+    }
+
+    /** Отмена, пока разбирается закрытая книга. */
+    @Test fun cancelWhileOpening() {
+        val uri = bookFile("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман. ".repeat(20), 3000)
+        val rec = BookRecorder(ctx, request(newFile(), RecordSplit.ONE).copy(uri = "$uri"), null, voice) {}
+        var end: RecordState? = null; val th = kotlin.concurrent.thread { end = rec.run() }
+        Thread.sleep(1500); assertNull("книга успела открыться", end)
+        val t = SystemClock.elapsedRealtime(); rec.cancel(); th.join(60_000); val ms = SystemClock.elapsedRealtime() - t
+        out("отмена при открытии книги: $ms мс"); assertEquals(RecordState.Idle, end); assertTrue("$ms мс", ms < 1000); clean()
+    }
+
+    /** Свой голос у записи книги, а без него - голос книг из настроек. */
+    @Test fun voiceOfRecordedBook() {
+        val usual = voice; val own = Voices.voiceNames(ctx).first { it != usual }
+        fun entry(uri: String, voice: String) = BookEntry(uri, "Туман", "", 0, 1, emptyList(), null, false, emptyList(), voice = voice)
+        PlayerService.store(ctx).run { put(entry("test:own", own)); put(entry("test:plain", "")); put(entry("test:lost", "net_takogo/paka")) }
+        assertEquals(own, onMain { BookRecording.voice(ctx, "test:own") })
+        for (uri in listOf("test:plain", "test:lost", "test:none")) assertEquals(uri, usual, onMain { BookRecording.voice(ctx, uri) })
+    }
+
+    private val packDir = File(ctx.filesDir, "packs/zz_record")
+    /** Свой пак с голосом "zz_record/ru_aigul": [good] - модели штатные, иначе не загрузятся. */
+    private fun pack(good: Boolean): String {
+        packDir.deleteRecursively(); packDir.mkdirs()
+        for (n in Packs.MODEL_FILES) File(packDir, n).outputStream().use { o -> if (good) ctx.assets.open("silero/$n").use { it.copyTo(o) } }
+        File(packDir, "pack.json").writeText(JSONObject(ins.context.assets.open("golden_pack.json").bufferedReader().readText()).getJSONObject("pack").put("id", packDir.name).toString())
+        return "zz_record/ru_aigul".also { assertTrue(Voices.known(ctx, it)) }
+    }
+
+    /** Пак есть, а не грузится: чужим голосом книгу не пишем. */
+    @Test fun brokenPackIsNoVoice() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE)
+        assertEquals(RecordState.Failed(r, RecordError.NO_VOICE, 0), recorder(r, voice = pack(good = false)).run())
+        assertFalse(exists(target)); clean()
+    }
+
+    /** Книгу читают одним паком, а запись другим: тройку книги запись не трогает, пока чтение не встанет. */
+    @Test fun otherPackWaitsForReading() {
+        val other = pack(good = true); val models = SileroModels.player(ctx)
+        // книга недолгая: досчитается раньше, чем дозвучит, и монитор тройки будет свободен
+        inPlayer("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман.") { controller, live ->
+            firstWord(live) { controller.play() }
+            val mine = models.loadedPack; assertNotEquals(packDir.name, mine)
+            val rec = recorder(request(newFile(), RecordSplit.ONE), voice = other); val th = kotlin.concurrent.thread { rec.run() }
+            try {
+                waitFor("ждет") { states.lastOrNull()?.waiting == true }
+                val t = SystemClock.elapsedRealtime()
+                while (SystemClock.elapsedRealtime() - t < 15_000) { assertEquals("тройка книги выгружена", mine, models.loadedPack); Thread.sleep(20) }
+                assertTrue("книга дочитана раньше", PlayerService.reading)
+                onMain { controller.pause() }
+                waitFor("пак записи") { models.loadedPack == packDir.name }
+            } finally { rec.cancel(); th.join(30_000) }
+        }
+        clean()
     }
 
     @Suppress("DEPRECATION")   // свои сервисы отдает и сейчас
     private val foreground: Boolean get() = ctx.getSystemService(ActivityManager::class.java).getRunningServices(100)
         .any { it.service.className == RecordService::class.java.name && it.foreground }
 
-    /** Книга из трех глав по два абзаца [text]. */
-    private fun bookFile(text: String): Uri {
+    /** Книга из трех глав, в каждой абзац [text] [n] раз. */
+    private fun bookFile(text: String, n: Int = 2): Uri {
         books.mkdirs()
         File(books, "a.fb2").writeText("<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info><book-title>Туман</book-title><lang>ru</lang></title-info></description><body>" +
-            (1..3).joinToString("") { "<section><title><p>Глава $it</p></title><p>$text</p><p>$text</p></section>" } + "</body></FictionBook>")
+            (1..3).joinToString("") { "<section><title><p>Глава $it</p></title>${"<p>$text</p>".repeat(n)}</section>" } + "</body></FictionBook>")
         return FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", File(books, "a.fb2"))
     }
 
@@ -327,6 +435,7 @@ class BookRecorderDeviceTest {
             RecordState.Done(one, 1) to s(R.string.rec_done),
             RecordState.Done(many, 2) to ctx.resources.getQuantityString(R.plurals.rec_done_files, 2, 2),
             RecordState.Failed(one, RecordError.NO_VOICE, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_voice),
+            RecordState.Failed(one, RecordError.TIME, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_time),
             RecordState.Failed(many, RecordError.NO_SPACE, 2) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_space) + "\n" + s(R.string.rec_ready, 2)))
             assertEquals(want, RecordService.message(ctx, state))
     }

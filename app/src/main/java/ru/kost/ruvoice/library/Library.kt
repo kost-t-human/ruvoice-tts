@@ -106,6 +106,12 @@ object Library {
         }
     }
 
+    /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. */
+    fun giveBack(app: Context, tree: Uri) {
+        val i = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
+        if (i?.folders.orEmpty().none { it.tree == "$tree" }) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+    }
+
     /** Папки, на которые есть постоянное право. isTreeUri только с Android 7. */
     private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.map { it.uri }.filter { it.pathSegments.run { size == 2 && get(0) == "tree" } }
 
@@ -209,9 +215,10 @@ object Library {
     private fun read(app: Context) {
         if (loaded) return
         val f = disk(app)
-        // файл пропал или испорчен: папки остались в правах, книги найдет обход
+        // файл пропал или испорчен: папки остались в правах, книги найдет обход. Где есть и право писать, туда идет запись книги
+        val recorded = app.contentResolver.persistedUriPermissions.filter { it.isWritePermission }.map { it.uri }
         index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null }
-            ?: granted(app).fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
+            ?: (granted(app) - recorded.toSet()).fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
         loaded = true
     }
 

@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.PlayerService
@@ -142,6 +143,26 @@ class RecordDialogTest : BookScreen() {
         assertEquals("Рассказ.m4a", asked[0].getStringExtra(Intent.EXTRA_TITLE)); assertEquals(PlayerService.doc!!.toc.indices to RecordSplit.ONE, started[0].chapters to started[0].split)
     }
 
+    /** Книга на полсуток звука одним файлом - совет делить по главам; от выбора окно не прыгает. */
+    @Test fun longBook() = reader {
+        val doc = PlayerService.doc!!; val p = doc.chapters[0].paras[0]
+        fun long(hours: Int, chapters: Int = 2) = (hours * 60 * 800 / chapters).let { n -> doc.copy(chapters = List(chapters) { Chapter("Глава $it", listOf(p.copy(text = "а".repeat(n - 1), start = n * it))) }) }
+        fun open(doc: BookDoc, tempo: Float = 1f, test: (AlertDialog, () -> Boolean) -> Unit) {
+            val w = main { RecordDialog(a, doc, 0, tempo, {}) { _, _, _ -> } }.dialog
+            test(w) { main { w.findViewById<View>(R.id.tooLong)!!.isShown } }; main { w.dismiss() }
+        }
+        open(long(13)) { w, shown ->
+            fun place() = main { w.window!!.decorView.let { v -> IntArray(2).also(v::getLocationOnScreen).toList() + v.height } }
+            Thread.sleep(500); val was = place()
+            assertFalse("глава", shown()); tap(R.id.wholeBook); assertTrue(shown()); tap(R.id.byChapter); assertFalse(shown()); tap(R.id.oneFile); assertTrue(shown())
+            assertEquals(was, place())
+        }
+        open(long(11)) { _, shown -> tap(R.id.wholeBook); assertFalse("короче", shown()) }
+        // быстрее - короче
+        open(long(13), 1.3f) { _, shown -> tap(R.id.wholeBook); assertFalse(shown()); tap(R.id.bookTempo); assertTrue(shown()) }
+        open(long(13, chapters = 1)) { _, shown -> assertFalse("делить не на что", shown()) }
+    }
+
     @Test fun changedMind() = reader {
         target = null; open(); write(); Thread.sleep(700)
         assertTrue(started.isEmpty()); assertNull(main { a.recording })
@@ -254,7 +275,7 @@ class RecordDialogTest : BookScreen() {
             tapOn(withText(R.string.close), isDialog()); Thread.sleep(400)
             sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertTrue("закрыто насовсем", main { a.hasWindowFocus() })
         }
-        for ((e, id) in listOf(RecordError.NO_VOICE to R.string.rec_no_voice, RecordError.NO_ACCESS to R.string.rec_no_access, RecordError.OTHER to R.string.rec_other)) reader {
+        for ((e, id) in listOf(RecordError.NO_VOICE to R.string.rec_no_voice, RecordError.NO_ACCESS to R.string.rec_no_access, RecordError.TIME to R.string.rec_time, RecordError.OTHER to R.string.rec_other)) reader {
             set(RecordState.Failed(r, e, 0)); onView(withText("Другая книга\n" + str(id))).inRoot(isDialog()).check(matches(isDisplayed())); tapOn(withText(R.string.close), isDialog())
         }
     }
