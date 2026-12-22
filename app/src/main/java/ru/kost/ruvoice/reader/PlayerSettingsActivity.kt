@@ -1,0 +1,493 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Dialog
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.TextPaint
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.VisibleForTesting
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.tabs.TabLayout
+import ru.kost.ruvoice.Packs
+import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.ScreenReaders
+import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.Speaker
+import ru.kost.ruvoice.asButton
+import ru.kost.ruvoice.asSwitchRow
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.player.BookFiles
+import ru.kost.ruvoice.player.Haptics
+import ru.kost.ruvoice.player.MotionListener
+import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.say
+import ru.kost.ruvoice.uiLocale
+import java.io.File
+import kotlin.math.roundToInt
+
+/** Ближайшее к [v] значение, на которое ползунок может встать: с чужим он падает при разметке. */
+internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from + ((v - from) / step).roundToInt() * step).coerceIn(from, to)
+
+/**
+ * Настройки плеера книг: "Чтение вслух" и "Вид текста" с живым образцом страницы. Кнопки "Сохранить" нет, каждая строка пишет
+ * свое значение сразу, и книга, которую сейчас читают вслух, берет его на ходу. Редкое - под "Дополнительно".
+ */
+class PlayerSettingsActivity : AppCompatActivity() {
+    private val player by lazy { PlayerPrefs(this) }
+    private val look by lazy { ReadingPrefs(this) }
+    private val link by lazy { PlayerLink(applicationContext) }
+    private val rows: LinearLayout by lazy { findViewById(R.id.rows) }
+    private val main = Handler(Looper.getMainLooper())
+
+    private var tab = 0
+    /** Раскрыто ли "Дополнительно". */
+    private var more = false
+    /** Куда добавляются строки: сам список или блок "Дополнительно" под ним. */
+    private lateinit var into: LinearLayout
+    /** По одному на строку: показать нынешнее значение. Строки зависят друг от друга, поэтому после каждой правки все. */
+    private val syncs = ArrayList<() -> Unit>()
+    private var syncing = false
+    private var dialog: Dialog? = null
+    /** Датчик открытой пробы или измерения силы. */
+    @VisibleForTesting internal var probe: MotionListener? = null
+
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        DynamicColors.applyToActivityIfAvailable(this)
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_player_settings)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+        savedInstanceState?.let { tab = it.getInt("tab"); more = it.getBoolean("more") }
+        layOutSample()
+        findViewById<TabLayout>(R.id.tabs).run {
+            for ((i, t) in listOf(R.string.ps_tab_voice, R.string.ps_tab_look).withIndex()) addTab(newTab().setText(t), i == tab)
+            addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(t: TabLayout.Tab) { tab = t.position; more = false; fill(); this@PlayerSettingsActivity.findViewById<View>(R.id.scroll).scrollTo(0, 0) }
+                override fun onTabUnselected(t: TabLayout.Tab) {}
+                override fun onTabReselected(t: TabLayout.Tab) {}
+            })
+        }
+        fill()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putBoolean("more", more) }
+
+    override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
+    /** Пока нас не было, голос могли сменить в настройках RuVoice, а темп на экране книги или в шторке. */
+    override fun onRestart() { super.onRestart(); tempo = null; sync() }
+
+    override fun onStop() {
+        if (probe != null) dialog?.dismiss()
+        if (unsent) { main.removeCallbacks(sendTempo); sendTempo.run() }
+        main.postDelayed(link::release, 1000)   // не сразу: только что отданная команда у отключенного контроллера пропадет
+        super.onStop()
+    }
+
+    override fun onDestroy() { dialog?.dismiss(); pages?.close(); super.onDestroy() }
+
+    /** Кто настраивает, тот не спит. */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) PlayerService.awake(); return super.dispatchTouchEvent(e) }
+
+    // --- строки ---
+
+    private fun fill() {
+        rows.removeAllViews(); syncs.clear(); into = rows
+        findViewById<View>(R.id.sample).visibility = if (tab == 1) View.VISIBLE else View.GONE
+        if (tab == 0) reading() else text()
+        sync(); bright()
+        if (tab == 1) relayout()
+    }
+
+    private fun sync() { syncing = true; syncs.forEach { it() }; syncing = false }
+
+    /** Человек сменил настройку: записать, показать и отдать чтению или образцу. */
+    private fun change(set: () -> Unit) {
+        if (syncing) return
+        set(); sync()
+        if (tab == 0) PlayerService.prefsChanged() else { relayout(); bright() }
+    }
+
+    private fun row(layout: Int, title: Int, visible: () -> Boolean): View = layoutInflater.inflate(layout, into, false).also {
+        it.findViewById<TextView>(R.id.title).setText(title)
+        it.tag = title
+        syncs += { it.visibility = if (visible()) View.VISIBLE else View.GONE }
+        into.addView(it)
+    }
+
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, set: (Boolean) -> Unit) {
+        val v = row(R.layout.item_rule, title, visible)
+        v.findViewById<TextView>(R.id.hint).run { if (hint == 0) visibility = View.GONE else setText(hint) }
+        val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
+        v.asSwitchRow(sw)
+        syncs += { sw.isChecked = get() }
+        sw.setOnCheckedChangeListener { _, on -> change { set(on) } }
+    }
+
+    private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, click: () -> Unit) {
+        val v = row(R.layout.item_picker, title, visible)
+        v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { click() }
+        syncs += { v.findViewById<TextView>(R.id.hint).text = value() }
+    }
+
+    /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
+    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: () -> Boolean = { true }, set: (Int) -> Unit) =
+        pick(title, { names[at()] }, visible) { choose(title, names, at(), set) }
+
+    private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
+        choice(title, names.map { getString(it) }, { get().ordinal }) { set(enumValues<E>()[it]) }
+
+    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
+        dialog = MaterialAlertDialogBuilder(this).setTitle(title)
+            .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
+            .setNegativeButton(R.string.cancel, null).apply(also).show()
+    }
+
+    /** Ползунок: у TalkBack это один элемент "название, значение". [from] бывает разным: у темы "Крупно" свои нижние границы. */
+    private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float,
+                       visible: () -> Boolean = { true }, set: (Float) -> Unit) {
+        val v = row(R.layout.item_slider, title, visible)
+        val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
+        s.contentDescription = getString(title)
+        s.setLabelFormatter { format(it) }
+        s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
+        syncs += {
+            val at = snap(get(), from(), to, step)
+            s.valueFrom = from(); s.value = at
+            value.text = format(at)
+        }
+        s.addOnChangeListener { _, x, _ -> change { set(x) } }
+    }
+
+    private fun number(v: Float) = ReaderRules.tempo(v, uiLocale)
+    private fun sentences(n: Float) = n.toInt().let { resources.getQuantityString(R.plurals.ps_sentences, it, it) }
+
+    /** Все строки из [add] - под кнопкой "Дополнительно". */
+    private fun rare(add: () -> Unit) {
+        val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.ps_more); setIconResource(R.drawable.ic_arrow_drop_down)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_END
+            id = R.id.more_settings
+        }
+        fun show() {
+            block.visibility = if (more) View.VISIBLE else View.GONE
+            b.say(getString(if (more) R.string.state_expanded else R.string.state_collapsed))
+        }
+        b.setOnClickListener { more = !more; show() }
+        rows.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        rows.addView(block)
+        into = block; add(); into = rows
+        show()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
+    private fun snack(text: String) = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).show()
+
+    // --- чтение вслух ---
+
+    private fun reading() {
+        val p = player
+        pick(R.string.ps_voice, ::voiceName) { pickVoice() }
+        if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
+        slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, { tempo ?: p.tempo }, set = ::setTempo)
+        into.addView(ChipGroup(this).apply {
+            for (v in TEMPOS) addView(Chip(context).apply {
+                text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
+                setOnClickListener { change { setTempo(v) }; announceForAccessibility(contentDescription) }
+            })
+        })
+        choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
+            { if (!look.highlight) 0 else if (p.highlightWord) 2 else 1 }) { look.highlight = it > 0; p.highlightWord = it == 2 }
+        toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.refresh() }
+        val terms = (TERMS + p.timerMinutes).filter { it > 0 }.distinct().sorted() + -1
+        choice(R.string.ps_timer, terms.map { if (it < 0) getString(R.string.reader_timer_chapter) else getString(R.string.reader_timer_min, it) },
+            { terms.indexOf(p.timerMinutes).coerceAtLeast(0) }) { p.timerMinutes = terms[it] }
+        toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
+        val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        val shakes = { sensor && p.motion }
+        toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
+        pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }
+        rare {
+            slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
+            slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
+            choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }) { p.timerWarning = it }
+            choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }
+            choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
+            toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
+            pick(R.string.ps_tune, { getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
+            toggle(R.string.ps_asleep, 0, p::resumeFromAsleep) { p.resumeFromAsleep = it }
+            slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
+            toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
+            pick(R.string.ps_synth, { getString(R.string.ps_synth_hint) }) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        }
+    }
+
+    /** Темп, который выбрали здесь: плееру он уходит через 300 мс после последнего движения, на каждое тот готовил бы речь заново. */
+    private var tempo: Float? = null
+    private var unsent = false
+    private fun setTempo(v: Float) { tempo = ReaderRules.snapTempo(v); unsent = true; main.removeCallbacks(sendTempo); main.postDelayed(sendTempo, 300) }
+    private val sendTempo: Runnable = Runnable {
+        unsent = false
+        val v = tempo!!; val c = link.controller
+        if (c != null && PlayerService.doc != null) c.setPlaybackSpeed(v)
+        else { player.tempo = v; if (PlayerService.doc != null) link.run { it.setPlaybackSpeed(v) } }
+    }
+
+    // пак могли поставить, пока экран стоял в фоне
+    private fun packs() = Packs.installed(filesDir)
+    private fun voices() = Speaker.names(SileroModels.speakers(this), packs())
+    private fun mainVoice() = Speaker.currentName(Prefs(this).voice, SileroModels.speakers(this), packs())
+
+    private fun voiceName(): String {
+        val base = Speaker.label(mainVoice() ?: return getString(R.string.reader_no_voice))
+        val v = player.voice
+        return if (v.isEmpty()) getString(R.string.ps_voice_main, base)
+            else if (Speaker.exists(v, SileroModels.speakers(this), packs())) Speaker.label(v)
+            else getString(R.string.ps_voice_missing, Speaker.label(v), base)
+    }
+
+    private fun pickVoice() {
+        val base = mainVoice() ?: run { startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SHOW_PACKS, true)); return }
+        val all = listOf("") + voices()
+        choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, all.indexOf(player.voice),
+            { player.voice = all[it]; PlayerService.refresh() })
+    }
+
+    /** Датчик для окна: [hit] - движение сильнее [threshold], [size] - сила каждого. Режим тот же, что при чтении: от него зависит
+     * частота датчика, а от нее и числа. */
+    private fun listen(threshold: Float, hit: () -> Unit, size: ((Float) -> Unit)? = null) {
+        probe?.stop()
+        probe = MotionListener(this, threshold, hit, size, window = player.motionMode == 1).also { it.start() }
+    }
+
+    /** Три силы словами; выбранную тут же можно попробовать. */
+    private fun tryPower() {
+        val say = TextView(this, null, 0, R.style.SectionHint).apply {
+            setPadding(dp(24), dp(12), dp(24), 0); setText(R.string.ps_power_try)
+            ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        }
+        val back = Runnable { say.setText(R.string.ps_power_try) }
+        fun attempt() = listen(player.motionThreshold, { Haptics.tick(this); say.setText(R.string.ps_power_hit); say.removeCallbacks(back); say.postDelayed(back, 2000) })
+        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_power)
+            .setSingleChoiceItems(POWERS.map { getString(it.first) }.toTypedArray(), POWERS.indexOfFirst { it.second == player.motionThreshold }) { _, i ->
+                change { player.motionThreshold = POWERS[i].second }; attempt()
+            }
+            .setView(say).setPositiveButton(R.string.ps_done, null)
+            .setOnDismissListener { probe?.stop(); probe = null }.show()
+        attempt()
+    }
+
+    /** Порог числом: самое сильное движение за 10 секунд, когда ворочаются в кровати. */
+    private fun measure() {
+        var max = 0f
+        val say = TextView(this, null, 0, R.style.SectionHint).apply { setPadding(dp(24), dp(12), dp(24), 0); setText(R.string.ps_tune_text) }
+        val end = Runnable {
+            probe?.stop()
+            ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)   // сами числа чтец не бубнит, только итог
+            say.text = getString(R.string.ps_tune_end, number(max))
+        }
+        fun run() {
+            max = 0f
+            ViewCompat.setAccessibilityLiveRegion(say, ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE)
+            listen(Float.MAX_VALUE, {}) { m -> if (m > max) max = m; say.text = getString(R.string.ps_tune_text) + "\n\n" + getString(R.string.ps_tune_now, number(m), number(max)) }
+            main.removeCallbacks(end); main.postDelayed(end, MEASURE_MS)
+        }
+        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_tune).setView(say)
+            // лежащий телефон тоже чуть шумит: порог на уровне шума заводил бы таймер сам
+            .setPositiveButton(R.string.save) { _, _ -> if (max > 0) change { player.motionThreshold = max.coerceAtLeast(MIN_POWER) } }
+            .setNeutralButton(R.string.ps_tune_again, null).setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { main.removeCallbacks(end); probe?.stop(); probe = null }.show()
+            .also { it.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { run() } }
+        run()
+    }
+
+    // --- вид текста ---
+
+    private fun text() {
+        val r = look
+        val large = { r.theme == ReaderTheme.LARGE }   // тема "Крупно" сама держит размер, интервал и жирность не ниже своих
+        choice(R.string.ps_theme, ReaderTheme.entries.map { it.label }, r::theme) { r.theme = it }
+        slider(R.string.ps_size, { if (large()) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp) { r.fontSizeSp = it }
+        pick(R.string.ps_font, { BUILT_IN[r.typeface]?.let { getString(it) } ?: Fonts.name(r.typeface) }) { pickFont() }
+        val own = { r.typeface !in BUILT_IN }
+        into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.ps_font_delete)
+            setOnClickListener { askDeleteFont() }
+            syncs += { visibility = if (own()) View.VISIBLE else View.GONE }
+        })
+        toggle(R.string.ps_bold, 0, r::bold, { !large() }) { r.bold = it }
+        slider(R.string.ps_lines, { if (large()) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing) { r.lineSpacing = it }
+        slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }) { r.marginDp = it.toInt() }
+        toggle(R.string.ps_bright_system, 0, { r.brightness <= -1f }) {
+            r.brightness = if (it) -1f else (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+        }
+        slider(R.string.ps_bright, { -60f }, 100f, 5f, { if (it < 0) getString(R.string.ps_bright_dim, -it.toInt()) else getString(R.string.ps_bright_value, it.toInt().coerceAtLeast(1)) },
+            { r.brightness * 100 }, { r.brightness > -1f }) { r.brightness = it / 100 }
+        rare {
+            slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
+            slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
+            slider(R.string.ps_top, { 0f }, 64f, 2f, ::number, { r.marginTopDp.toFloat() }) { r.marginTopDp = it.toInt() }
+            slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }) { r.marginBottomDp = it.toInt() }
+            toggle(R.string.ps_justify, 0, r::justify, { Build.VERSION.SDK_INT >= 26 }) { r.justify = it }
+            choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
+            choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, r::highlight) { r.highlightColor = it }
+            toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
+            choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
+            choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
+            toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
+            toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
+            toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
+        }
+    }
+
+    private val fonts by lazy { File(filesDir, "fonts") }
+
+    private fun pickFont() {
+        val all = BUILT_IN.entries.map { it.key to getString(it.value) } + Fonts.list(fonts).map { it.path to Fonts.name(it.path) }
+        choose(R.string.ps_font, all.map { it.second }, all.indexOfFirst { it.first == look.typeface }, { look.typeface = all[it].first }) {
+            setNeutralButton(R.string.ps_font_add) { _, _ ->
+                // шрифтам файловые менеджеры дают какой угодно тип
+                try { fontPicker.launch(arrayOf("*/*")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
+            }
+        }
+    }
+
+    @VisibleForTesting internal fun addFont(uri: Uri) {
+        val app = applicationContext
+        Thread {
+            val r = runCatching { (app.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException()).use { Fonts.add(fonts, BookFiles.name(app, uri), it) } }
+            main.post {
+                if (isDestroyed) return@post
+                r.onSuccess { f -> change { look.typeface = f.path }; snack(getString(R.string.ps_font_added, Fonts.name(f.path))) }.onFailure { snack(errorText(it)) }
+            }
+        }.start()
+    }
+
+    private fun askDeleteFont() {
+        val path = look.typeface
+        dialog = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.ps_font_delete_ask, Fonts.name(path)))
+            .setPositiveButton(R.string.delete) { _, _ -> File(path).delete(); look.forgetTypeface(path); change { look.typeface = "serif" } }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    // --- образец ---
+
+    private val pv by lazy { PageView(this) }
+    private var pages: BookPages? = null
+
+    /** Стоя образец над списком, лежа рядом: сверху он съел бы половину экрана. */
+    private fun layOutSample() {
+        val box = findViewById<FrameLayout>(R.id.sample)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            findViewById<LinearLayout>(R.id.body).orientation = LinearLayout.HORIZONTAL
+            for (v in listOf(box, findViewById(R.id.scroll))) v.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        } else {
+            box.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(resources.configuration.screenHeightDp * 28 / 100))
+            findViewById<View>(R.id.scroll).layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        pv.isFocusable = false; pv.isClickable = false   // только смотреть
+        pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post(::relayout) }
+        box.addView(pv)
+    }
+
+    /** Сверстать образец по нынешним настройкам тем же кодом, что страницы книги. */
+    private fun relayout() {
+        if (pv.width == 0 || isDestroyed) return
+        val b = pages
+        if (b != null) b.relayout(pv.textWidth, pv.textHeight)
+        else pages = BookPages(sample, pv.textWidth, pv.textHeight, look, TextPaint(), ::shown).also { it.pageAt(0) }
+        pv.invalidate()
+    }
+
+    private fun shown() {
+        val b = pages ?: return
+        if (pv.book !== b) pv.book = b
+        pv.turn(b.pageAt(0), byVoice = true)
+        val t = sample.chapters[0].paras[0].text
+        val from = t.indexOf(". ") + 2; val word = t.indexOf(' ', from) + 1
+        pv.highlight(from..t.indexOf('.', from), if (look.highlight && player.highlightWord) word until t.indexOf(' ', word) else null)
+    }
+
+    private val sample: BookDoc by lazy {
+        var at = 0
+        val paras = getString(R.string.ps_sample).split('\n').map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }
+        BookDoc("", "", "ru", listOf(Chapter("", paras)), emptyMap(), null)
+    }
+
+    /** Яркость окна как на экране книги, пока открыт вид текста. */
+    private fun bright() {
+        val b = if (tab == 1) look.brightness else -1f
+        window.attributes = window.attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
+    }
+
+    companion object {
+        private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
+        private val TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
+        /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
+        private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
+        private const val MIN_POWER = 0.2f
+        private const val MEASURE_MS = 10_000L
+        private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
+
+        /** Открыть с экрана книги [from]; вернулись с другими настройками - он строится заново и берет их. */
+        fun open(from: ComponentActivity) {
+            fun all(): List<Map<String, *>> = listOf("reading", "player").map { HashMap(from.getSharedPreferences(it, Context.MODE_PRIVATE).all) }
+            val before = all()
+            var l: ActivityResultLauncher<Intent>? = null
+            // имя каждый раз новое: под прежним мог остаться ответ, которого не дождался пересозданный экран
+            l = from.activityResultRegistry.register("player-settings-${SystemClock.elapsedRealtimeNanos()}", ActivityResultContracts.StartActivityForResult()) {
+                l?.unregister()
+                if (all() != before) from.recreate()
+            }
+            l.launch(Intent(from, PlayerSettingsActivity::class.java))
+        }
+    }
+}

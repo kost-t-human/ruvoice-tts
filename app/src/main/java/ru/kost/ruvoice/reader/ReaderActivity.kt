@@ -516,7 +516,7 @@ class ReaderActivity : AppCompatActivity() {
         if (t != null && s.playing) tellAgain()
         val dead = kept.killed
         when (t) {
-            Trouble.VOICE, Trouble.OTHER_VOICE -> trouble.show(words(t, s.playing), R.string.reader_pick_voice, again) { startActivity(Intent(this, SettingsActivity::class.java)) }
+            Trouble.VOICE, Trouble.OTHER_VOICE -> trouble.show(words(t, s.playing), R.string.reader_pick_voice, again) { PlayerSettingsActivity.open(this) }
             Trouble.SLOW -> trouble.show(words(t, s.playing), R.string.reader_tempo, again) { tempo.performClick() }
             Trouble.FOCUS -> trouble.show(words(t, s.playing), again = again, run = ::read)
             Trouble.FAILED -> trouble.show(error ?: words(t, s.playing), again = again, run = ::read)
@@ -752,6 +752,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
+        item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
         show()
     }

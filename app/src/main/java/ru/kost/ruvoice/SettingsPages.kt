@@ -15,9 +15,7 @@ import java.util.Locale
 import androidx.core.os.ConfigurationCompat
 import androidx.fragment.app.Fragment
 import androidx.core.widget.doAfterTextChanged
-import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -547,13 +545,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         inflater.inflate(R.layout.item_picker, parent, false).apply {
             findViewById<TextView>(R.id.title).setText(title)
             ViewCompat.setAccessibilityLiveRegion(findViewById(R.id.hint), ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
-            isFocusable = true
-            ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = Button::class.java.name
-                }
-            })
+            asButton()
             clickLabel(getString(pickLabel))
         }
 

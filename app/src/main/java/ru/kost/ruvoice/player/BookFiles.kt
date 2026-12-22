@@ -95,7 +95,8 @@ object BookFiles {
         uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.canonicalFile.parentFile == dir(ctx).canonicalFile }
 
     private fun input(ctx: Context, uri: Uri): InputStream = ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri")
-    private fun name(ctx: Context, uri: Uri): String = column(ctx, uri, OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment ?: ""
+    /** Имя файла, как его показывает телефон. */
+    fun name(ctx: Context, uri: Uri): String = column(ctx, uri, OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment ?: ""
     private fun column(ctx: Context, uri: Uri, name: String): String? = if (uri.scheme != "content") null else try {
         ctx.contentResolver.query(uri, null, null, null, null)?.use { c -> c.getColumnIndex(name).takeIf { it >= 0 && c.moveToFirst() }?.let(c::getString) }
     } catch (e: Exception) { null }

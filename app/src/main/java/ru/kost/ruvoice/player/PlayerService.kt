@@ -1072,6 +1072,16 @@ class PlayerService : MediaSessionService() {
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }
 
+        /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
+        fun refresh() = onMain { self?.userRefresh() }
+
+        /** Сменились настройки плеера: датчик, картинка и подписи шторки - по новым сразу, а не со следующего запуска. */
+        fun prefsChanged() = onMain { self?.run {
+            motion?.stop(); motion = null; updateMotion()
+            if (book != null) loadArt()
+            changed()
+        } }
+
         /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */
         fun timeLeft(offset: Int, end: Int): Long = self?.let { (end - offset).coerceAtLeast(0) * 60_000L / it.speed.perMin } ?: 0
 

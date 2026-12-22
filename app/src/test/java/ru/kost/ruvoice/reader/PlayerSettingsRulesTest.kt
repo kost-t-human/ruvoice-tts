@@ -1,0 +1,85 @@
+package ru.kost.ruvoice.reader
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.TestData
+import ru.kost.ruvoice.UserError
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import javax.xml.parsers.DocumentBuilderFactory
+
+class PlayerSettingsRulesTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    /** Заголовок шрифта с таблицами [tags] по 16 байт; [fill] отличает содержимое. */
+    private fun font(vararg tags: String, magic: Int = 0x00010000, fill: Byte = 1): ByteArray {
+        val head = 12 + 16 * tags.size
+        val b = ByteBuffer.allocate(head + 16 * tags.size)
+        b.putInt(magic).putShort(tags.size.toShort()).putShort(0).putInt(0)
+        tags.forEachIndexed { i, t -> b.put(t.toByteArray()).putInt(0).putInt(head + 16 * i).putInt(16) }
+        while (b.hasRemaining()) b.put(fill)
+        return b.array()
+    }
+    private val good = font("cmap", "glyf")
+    private fun add(name: String, bytes: ByteArray, ok: (File) -> Boolean = { true }) = Fonts.add(tmp.root, name, ByteArrayInputStream(bytes), ok)
+    private fun refused(bytes: ByteArray, ok: (File) -> Boolean = { true }): Int {
+        val e = assertThrows(UserError::class.java) { add("a.ttf", bytes, ok) }
+        assertEquals("после отказа остался файл", emptyList<File>(), tmp.root.listFiles()!!.toList())
+        return e.res
+    }
+
+    @Test fun fontIsCopiedUnderItsName() {
+        val f = add("Мой шрифт.TTF", good)
+        assertEquals("Мой шрифт.ttf", f.name); assertArrayEquals(good, f.readBytes())
+        assertEquals("OpenType по содержимому, а не по имени", "b.otf", add("b.ttf", font("cmap", "CFF ", magic = 0x4F54544F)).name)
+        assertEquals(listOf(f.name, "b.otf").sorted(), Fonts.list(tmp.root).map { it.name })
+        assertEquals("Мой шрифт", Fonts.name(f.path))
+    }
+
+    @Test fun nameCannotLeaveFolder() {
+        for (n in listOf("../../x.ttf", "/etc/passwd", "..", "")) assertEquals(n, tmp.root, add(n, font("cmap", "glyf", fill = n.length.toByte())).parentFile)
+    }
+
+    @Test fun sameFontOnceOtherUnderNewName() {
+        val f = add("a.ttf", good)
+        assertEquals(f, add("a.ttf", good))
+        assertEquals("a (2).ttf", add("a.ttf", font("cmap", "glyf", fill = 2)).name)
+        assertArrayEquals("прежний шрифт затерт", good, f.readBytes())
+    }
+
+    @Test fun brokenIsRefused() {
+        assertEquals(R.string.ps_font_bad, refused("не шрифт, а текст подлиннее".toByteArray()))
+        assertEquals(R.string.ps_font_bad, refused(ByteArray(0)))
+        assertEquals("оборван", R.string.ps_font_bad, refused(good.copyOf(good.size - 1)))
+        assertEquals("нет букв", R.string.ps_font_bad, refused(font("cmap", "head")))
+        assertEquals("система не взяла", R.string.ps_font_bad, refused(good) { false })
+        assertEquals(R.string.ps_font_big, refused(good + ByteArray(Fonts.MAX)))
+    }
+
+    @Test fun snapsToSliderGrid() {
+        assertEquals(1.15f, snap(1.1499f, 0.9f, 2f, 0.05f), 1e-5f)
+        assertEquals(0.5f, snap(0.1f, 0.5f, 3f, 0.05f), 0f); assertEquals(64f, snap(99f, 12f, 64f, 1f), 0f)
+        assertEquals("нижняя граница крупной темы", 28f, snap(28f, 28f, 64f, 1f), 0f)
+    }
+
+    @Test fun highlightIsOnByDefault() {
+        val p = ReadingPrefs(null, FakePrefs())
+        assertTrue(p.highlight); p.highlight = false; assertFalse(p.highlight)
+    }
+
+    /** Строки экрана есть на всех языках, без елочек и длинных тире. */
+    @Test fun stringsInAllLocales() {
+        val all = listOf("values", "values-en", "values-zh").map { loc ->
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(TestData.root(), "app/src/main/res/$loc/strings.xml"))
+            listOf("string", "plurals").flatMap { t -> doc.getElementsByTagName(t).let { l -> (0 until l.length).map { l.item(it) } } }
+                .filter { it.attributes.getNamedItem("name").nodeValue.startsWith("ps_") && it.attributes.getNamedItem("translatable") == null }
+                .associate { it.attributes.getNamedItem("name").nodeValue to it.textContent }
+        }
+        assertTrue(all[0].size > 40)
+        for (m in all) { assertEquals(all[0].keys, m.keys); for ((k, v) in m) assertFalse("$k: $v", v.any { it in "«»—–" }) }
+    }
+}
