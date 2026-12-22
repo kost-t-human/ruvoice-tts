@@ -366,7 +366,7 @@ class PlayerService : MediaLibraryService() {
             moveTo(to)
             chosen = true; stoppedByTimer = false
         }
-        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0) setTimer(set, ms) }
+        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && System.currentTimeMillis() - pausedAt < LEFT_TIMER_MS) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
@@ -1144,6 +1144,8 @@ class PlayerService : MediaLibraryService() {
         private const val SLOW_MS = 2 * 60_000L
         private const val TICK_MS = 10_000L
         private const val HOLD_MS = 10 * 60_000L
+        /** Вечерний таймер не должен остановить книгу утром. */
+        private const val LEFT_TIMER_MS = 60 * 60_000L
         private const val LOAD_MS = 5 * 60_000L
         private const val IDLE_CHECK_MS = 2_000L
 
