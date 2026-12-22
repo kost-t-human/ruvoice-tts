@@ -109,6 +109,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <!-- "Открыть с помощью" и "Поделиться": файл принимает сам экран книги, пока он жив, живо и право на чужой uri.
              octet-stream целиком: fb2 у многих файловых менеджеров без своего типа, а имени файла в content-uri нет. -->

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Долгое нажатие на значок "RuVoice Книги" (Android 7.1+) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="continue" android:icon="@mipmap/ic_books"
+        android:shortcutShortLabel="@string/books_continue" android:shortcutLongLabel="@string/books_continue">
+        <intent android:action="ru.kost.ruvoice.CONTINUE" android:targetPackage="ru.kost.ruvoice"
+            android:targetClass="ru.kost.ruvoice.reader.ReaderActivity" />
+    </shortcut>
+</shortcuts>

@@ -697,6 +697,7 @@
     <string name="books_open">Открыть книгу</string>
     <string name="books_over">За раз добавляется не больше %1$d файлов. Не вошло: %2$d</string>
     <string name="books_unread">Не удалось прочитать файлов: %1$d</string>
+    <string name="books_continue">Продолжить книгу</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>
