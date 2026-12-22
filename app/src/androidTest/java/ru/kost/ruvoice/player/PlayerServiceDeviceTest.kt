@@ -628,7 +628,9 @@ class PlayerServiceDeviceTest {
         waitFor("слово после сноски") { states.drop(n).any { it.wordEnd > it.offset } }
         assertEquals("дальше по тому же предложению", para.start + para.text.indexOf("лаяла"), states.drop(n).first { it.wordEnd > it.offset }.offset)
         waitFor("второе предложение") { now.offset >= para.start + para.text.indexOf("Потом") }
-        assertTrue("сноска не вернулась", states.drop(n).none { it.playing && it.offset == at })
+        // inNote цикл чтения ставит раньше, чем состояние доходит до главного потока: оно попадает после n, но до команды
+        val after = states.drop(n).dropWhile { it.offset == at }
+        assertTrue("сноска не вернулась: ${after.map { it.offset }}", after.none { it.playing && it.offset == at })
     }
 
     /** Приглушение снимается не только возвратом фокуса: play, переход, другое устройство. Звонок громкость и темп не меняет. */
