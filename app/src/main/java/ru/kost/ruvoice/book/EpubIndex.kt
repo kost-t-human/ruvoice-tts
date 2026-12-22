@@ -66,13 +66,14 @@ internal object EpubToc {
 internal class NoteMarks {
     val refs = HashMap<Int, String>()
     val blocks = HashMap<Int, Block>()
-    /** [end] - последний токен сноски. */
-    class Block(val key: String, val end: Int)
+    /** [end] - последний токен сноски, [lead] - последний из ее обратных ссылок в начале ([EpubNotes.wikiLead]) или -1. */
+    class Block(val key: String, val end: Int, val lead: Int)
 }
 
 /**
  * Сноски без noteref. Размеченной (epub:type или role сноски) верим: это весь ее элемент. Остальные узнаем по номеру, для всех
- * одно правило ([cands]): метка стоит внутри текста, цель дальше нее, начинается с того же номера и не глава. Обратная
+ * одно правило ([cands]): метка стоит внутри текста, цель дальше нее, начинается с того же номера и не глава. Вместо номера
+ * годится начало MediaWiki ([wikiLead]). Обратная
  * ссылка и имя (note, fn) его не заменяют. Из текста уходит только сам блок, больше - только в файле сносок ([noteFile]).
  * Потерять текст книги хуже, чем прочитать сноску вслух: сомнение - остается в книге.
  */
@@ -93,7 +94,7 @@ internal object EpubNotes {
     /** Возможная сноска: токены [start]..[end] файла, [mark] пуст у размеченной. [first] - место первой метки, [alone] - в блоке один номер,
      *  [follow] - за ней обычный текст, а не следующая цель, заголовок или конец, [inText] - метка внутри текста: в абзаце не меньше 20 букв вне ссылок. */
     private class Cand(val key: String, val start: Int, var end: Int, val mark: String, val first: Long, val refs: MutableList<Ref>, val size: Int = 0,
-                       val alone: Boolean = false, val back: Boolean = false, val named: Boolean = false, val follow: Boolean = false, val inText: Boolean = true) {
+                       val alone: Boolean = false, val back: Boolean = false, val named: Boolean = false, val follow: Boolean = false, val inText: Boolean = true, val lead: Int = -1) {
         val number = mark.toIntOrNull()
     }
 
@@ -119,7 +120,7 @@ internal object EpubNotes {
         if (size > 0 && size * 4L > files.sumOf { f -> tokenize(f.second).let { size(it, 0, it.size - 1) }.toLong() }) found.clear()
         val out = HashMap<String, NoteMarks>()
         for ((file, c) in sure + found) {
-            out.getOrPut(file, ::NoteMarks).blocks[c.start] = NoteMarks.Block(c.key, c.end)
+            out.getOrPut(file, ::NoteMarks).blocks[c.start] = NoteMarks.Block(c.key, c.end, c.lead)
             for (r in c.refs) out.getOrPut(r.file, ::NoteMarks).refs[r.tok] = c.key
         }
         return out
@@ -226,19 +227,38 @@ internal object EpubNotes {
             if (inside.any { it in chapters || opens(toks[it]).let { t -> t in picTags || t in headTags && mark(text(toks, it, elemEnd(toks, it))) == null } }) continue
             val ids = inside.filter { opens(toks[it]) == "a" }.mapNotNull { j -> hrefRe.find(toks[j])?.let { noteKey(file, it.groupValues[1]) } }
             val back = refs.any { r -> ids.any { it in r.place.ids } }
-            val near = refs.filter { it.pos < base + start && startsWith(text, it.mark) }
+            val lead = wikiLead(file, toks, start, end, refs)
+            val near = refs.filter { it.pos < base + start && (lead >= 0 || startsWith(text, it.mark)) }
             val follow = plainTextAfter(toks, end, stops)
             // слабой нужны 20 букв до нее, а не вокруг: "Задача 5. Поезд вышел..." - номер задачи
             val good = near.firstOrNull { if (it.weak) back && !follow && it.lead >= 20 else it.place.letters >= 20 }; val r = good ?: near.firstOrNull { !it.weak } ?: continue
             val named = nameRe.containsMatchIn(key.substringAfter('#')) || nameRe.containsMatchIn(Book.attr(toks[start], "class").orEmpty())
             // "см. прим. 5" - не метка, хотя ведет на настоящую сноску
             val marks = if (back) refs else refs.filter { !it.weak }
-            out += Cand(key, start, end, r.mark, r.pos, marks.toMutableList(), size(toks, start, end), mark(text) != null, back, named, follow, good != null)
+            out += Cand(key, start, end, r.mark, r.pos, marks.toMutableList(), size(toks, start, end), mark(text) != null, back, named, follow, good != null, lead)
         }
         // "Глава [1]", "[1]" отдельной строкой и "на 46" - не метки, но "- Да[5]." среди настоящих меток того же ряда - метка
         val (sure, short) = out.partition { it.inText }
         return (if (sure.size >= short.size * 3) sure + short else sure).sortedBy { it.start }
     }
+
+    /** Начало сноски MediaWiki: "↑" или "^" ссылкой на свою метку, а если меток несколько - "↑ 1,0 1,1", "^ a b" или просто "1 2",
+     *  где на них ведут номера и буквы. Токен, где кончилась последняя такая ссылка; -1 - начало другое или дальше пусто. */
+    private fun wikiLead(file: String, toks: BookParser.Tokens, start: Int, end: Int, refs: List<Ref>): Int {
+        var arrow = false; var links = 0; var last = -1; var j = start
+        while (j <= end) {
+            val t = toks[j]; val href = if (opens(t) == "a") hrefRe.find(t) else null
+            if (href != null) {
+                val e = elemEnd(toks, j); val key = noteKey(file, href.groupValues[1]); val s = if (e < 0) "" else text(toks, j, e)
+                if (!backRe.matches(s) || refs.none { key in it.place.ids }) break
+                arrow = arrow || s in ARROWS; links++; last = e; j = e
+            } else if (!t.startsWith("<") && !blank(t)) { if (links == 0 && !arrow && unent(t).trim() in ARROWS) arrow = true else break }
+            j++
+        }
+        return if ((arrow && links > 0 || links > 1) && (last..end).any { !toks[it].startsWith("<") && !blank(toks[it]) }) last else -1
+    }
+    private val ARROWS = setOf("↑", "^")
+    private val backRe = Regex("[↑^]|\\d{1,3}([.,]\\d{1,3})?|\\p{L}{1,2}")
 
     /** Пустой текст, "&#160;" тоже. */
     private fun blank(t: String) = t.isBlank() || unent(t).isBlank()
