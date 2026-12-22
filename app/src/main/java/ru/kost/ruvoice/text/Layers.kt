@@ -89,7 +89,9 @@ object RuLayer : TextLayer {
     override fun keepHyphen(before: String, after: String) = before in hyphenPrefixes || after in hyphenParticles
     // «согласно прил. 2», «20 тыс. чел. и», «(ум. 1945)», «(род. 1890)», «в род. падеже» — не конец фразы перед строчной или
     // цифрой («Пришли 300 чел. Потом…» — конец)
-    private val abbrStopsBeforeLowerOrDigit = setOf("прил", "чел", "ум", "род")
+    private val abbrStopsBeforeLowerOrDigit = setOf("прил", "чел", "ум", "род",
+        // по books: почти всегда с точкой и перед числом («соч. 16», «обр. 99 мод. 1», «No. 5»)
+        "соч", "обр", "вып", "мод", "доп", "кс", "no", "vol")
     private val yearNomAheadRe = Regex("""^\d+\s+год(?![\p{L}])""")
     // «пос.» перед заглавной — название посёлка («в пос. Лесной»), как однобуквенное «г. Москва», которое не режет sentenceEnd;
     // но перед словом, которым начинают фразу, — конец («Мы приехали в пос. Он был пуст.»)

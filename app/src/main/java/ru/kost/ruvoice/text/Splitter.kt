@@ -9,7 +9,7 @@ object Splitter {
     // «ок» намеренно не в списке — совпадает с разговорным «Ок.» в диалогах (review t17 п.6).
     private val abbrevStopWords = setOf("оз", "гр", "гг", "вв", "стр", "св", "см", "др", "пр", "рис", "табл", "ср",
         "им", "ул", "корп", "кв", "проф", "акад", "чл", "мл", "ст", "изд", "тыс", "руб", "коп", "напр", "англ",
-        "нем", "фр", "лат", "греч", "букв", "прим", "примеч", "перев", "мин", "макс", "обл",
+        "нем", "фр", "лат", "греч", "букв", "прим", "примеч", "перев", "мин", "макс", "обл", "дж",
         // белорусское «на вул. Леніна»: русского слова «вул» нет; «гл. 3», «Гл. рыс. 4»
         "вул", "гл", "рыс")
     // белорусские «г. зн. у панядзелак», «і інш. выданні», «т. зв. рэжым» — только строчными: русские «0,25 Зв.» (зиверт),
@@ -27,12 +27,24 @@ object Splitter {
     // куска. Иначе на длинной цепочке «род. род. …» без конца фразы каждый find шёл с начала — квадрат (повторное ревью M-c)
     private const val ABBR_TAIL = 64
     private fun endsWithAbbrev(piece: String, next: String, layer: TextLayer): Boolean {
+        if (goesOn(piece, next)) return true
         val from = maxOf(0, piece.length - ABBR_TAIL)
         return abbrevWordAtEndRe.find(piece, from)?.groups?.get(1)
         ?.let { g -> val w = g.value
             w.lowercase() in abbrevStopWords || w in abbrevStopWordsLower || layer.keepsSentence(w, next, piece.substring(0, g.range.first)) } == true ||
         numberAbbrevAtEndRe.find(piece, from)?.groups?.get(1)?.let { g -> layer.keepsSentence(g.value, next, piece.substring(0, g.range.first)) } == true
     }
+    /** Точка не кончает фразу, и список сокращений для этого не нужен: дальше строчная («указ. соч.», «21 млн. человек»; «д'Артаньян» - имя) или перед
+     * точкой одна буква, пусть и слитно с прошлой или за скобкой: «т.е. 360», «И.И. Иванов», «Ж.-Ж. Руссо», «(т. е.». «До н.э. Потом» и «P.S. Привет» - конец. */
+    private fun goesOn(piece: String, next: String): Boolean {
+        val n = piece.length
+        if (n < 2 || piece[n - 1] != '.' || !piece[n - 2].isLetter()) return false
+        val c = next.firstOrNull() ?: return false
+        if (c.isLowerCase() && next.getOrNull(1).let { it == null || it !in "'’ʼ`" }) return true
+        val b = piece.getOrNull(n - 3) ?: return false
+        return b in "([«„“\"" || alwaysOn.containsMatchIn(piece.takeLast(5)) || (b == '.' || b == '-') && piece[n - 2].isUpperCase() && c.isUpperCase() && !piece.endsWith("P.S.") || b == '.' && c.isDigit()
+    }
+    private val alwaysOn = Regex("(?<!\\p{L})[Тт]\\.[екн]\\.$")   // «т.е. Иван»: эти фразу не кончают и перед заглавной
     /** Сокращение за числом через дефис («в 16-пов. будинку») — только сокращения слоя. */
     private val numberAbbrevAtEndRe = Regex("""\d-([а-яёіўєїґ]+)\.$""", RegexOption.IGNORE_CASE)
 
