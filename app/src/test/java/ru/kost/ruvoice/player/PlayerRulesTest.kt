@@ -56,6 +56,21 @@ class PlayerRulesTest {
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
     }
 
+    /** Свой список сроков таймера: что набрали пальцем, то и понятно, а негодное не берется целиком. */
+    @Test fun ownTimerTerms() {
+        assertEquals(listOf(5, 25, 40), PlayerRules.timerTerms("40, 5;25"))
+        assertEquals("пробелы, строки, лишние знаки и повторы", listOf(1, 7, 1440), PlayerRules.timerTerms(" 7 1\n1440,, 7， 1; "))
+        assertEquals((1..12).toList(), PlayerRules.timerTerms((12 downTo 1).joinToString(",") + ",12"))
+        for (bad in listOf("", " , ;", "0", "1441", "-5", "10, пять", "10.5", "10мин", "99999999999", (1..13).joinToString())) assertNull(bad, PlayerRules.timerTerms(bad))
+        assertEquals("обычный список сам годится", PlayerRules.TIMER_TERMS, PlayerRules.timerTerms(PlayerRules.TIMER_TERMS.joinToString(", ")))
+    }
+
+    @Test fun termStaysNearest() {
+        val terms = listOf(10, 20, 60)
+        assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(0, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })
+        assertEquals("до конца главы есть всегда", -1, PlayerRules.nearestTerm(-1, terms))
+    }
+
     @Test fun pausedForUnknownIsZero() {
         assertEquals(0, PlayerRules.pausedFor(0, 5_000_000))
         assertEquals(5 * min, PlayerRules.pausedFor(min, 6 * min))

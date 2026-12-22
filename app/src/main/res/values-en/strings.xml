@@ -857,7 +857,23 @@
     <string name="ps_highlight_sentence">Sentence</string>
     <string name="ps_highlight_word">Sentence and word</string>
     <string name="ps_timer">Sleep timer length</string>
+    <string name="ps_terms">Sleep timer lengths</string>
+    <string name="ps_terms_edit">Edit the list</string>
+    <string name="ps_terms_hint">Minutes, separated by commas</string>
+    <string name="ps_terms_default">Restore the default</string>
+    <string name="ps_terms_bad">Enter numbers from 1 to 1440, 12 at most</string>
+    <plurals name="ps_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
+    <string name="ps_from">Where to continue after the timer</string>
+    <string name="ps_from_touch">From the last touch</string>
+    <string name="ps_from_touch_shake">From the last touch or shake</string>
+    <string name="ps_from_stop">From where it stopped</string>
+    <string name="ps_from_touch_hint">The last touch is the last time, while the book was being read, that you touched the page or a button of the player or the headset. After that you were probably asleep. If you touched nothing, it is the place where reading started. Another place can be chosen in the book with the \"%s\" button.</string>
+    <string name="ps_from_shake_hint">A shake that restarted the timer counts as a touch too. And in the first minute after the stop, a shake always continues from where it stopped.</string>
+    <string name="ps_from_stop_hint">Where the book went silent. If more than a minute has passed since then, reading starts one to three sentences earlier. The place of the last touch can be chosen in the book with the \"%s\" button.</string>
     <string name="ps_shake">Shaking</string>
     <string name="ps_shake_hint">Moving the phone restarts the sleep timer, and for a minute after it stops, resumes reading</string>
     <string name="ps_power">Shake strength</string>
@@ -890,8 +906,7 @@
     <string name="ps_tune_now">Now %1$s, strongest %2$s</string>
     <string name="ps_tune_end">Done. Strongest movement %s</string>
     <string name="ps_tune_again">Again</string>
-    <string name="ps_asleep">After the timer, continue from where you fell asleep</string>
-    <string name="ps_asleep_back">Step back from that place</string>
+    <string name="ps_asleep_back">Step back from the last touch</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_synth">RuVoice settings</string>

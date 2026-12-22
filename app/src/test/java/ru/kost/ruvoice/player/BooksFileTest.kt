@@ -228,6 +228,13 @@ class BooksFileTest {
         assertEquals(1, BooksFile.parse(old).books.size); assertFalse(BooksFile.parse(old).hasPrefs)
     }
 
+    /** Список сроков таймера из чужого файла - только годный, иначе здешний остается. */
+    @Test fun timerTermsChecked() {
+        val take = BooksFile.PLAYER["timerTerms"]!!
+        assertEquals("5,25", take("25, 5, 5")); assertNull(take("0,5")); assertNull(take("")); assertNull(take(15))
+        assertEquals("5,25", JSONObject(file(player = mapOf("timerTerms" to "5,25"))).getJSONObject("player").getString("timerTerms"))
+    }
+
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
     @Test fun allPrefsListed() {
         fun keys(src: String) = Regex("(?:edit\\(\\)\\.put\\w+|putF|putI|putB|enumOf)\\(\"(\\w+)\"")

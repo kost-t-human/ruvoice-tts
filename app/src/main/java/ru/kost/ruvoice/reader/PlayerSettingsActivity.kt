@@ -200,10 +200,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sw.setOnCheckedChangeListener { _, on -> change { set(on) } }
     }
 
-    private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, click: () -> Unit) {
+    /** [note] - пояснение под значением, чтец говорит его вместе со строкой. */
+    private fun pick(title: Int, value: () -> String, visible: () -> Boolean = { true }, note: (() -> String)? = null, click: () -> Unit) {
         val v = row(R.layout.item_picker, title, visible)
         v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
-        syncs += { v.findViewById<TextView>(R.id.hint).text = value() }
+        val hint = v.findViewById<TextView>(R.id.hint)
+        syncs += { hint.text = value() }
+        if (note != null) TextView(this, null, 0, R.style.SectionHint).let { (hint.parent as ViewGroup).addView(it); syncs += { it.text = note() } }
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
@@ -282,12 +285,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!look.highlight) 0 else if (p.highlightWord) 2 else 1 }) { look.highlight = it > 0; p.highlightWord = it == 2 }
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.refresh() }
-        val terms = (TERMS + p.timerMinutes).filter { it > 0 }.distinct().sorted() + -1
-        choice(R.string.ps_timer, terms.map { if (it < 0) getString(R.string.reader_timer_chapter) else getString(R.string.reader_timer_min, it) },
-            { terms.indexOf(p.timerMinutes).coerceAtLeast(0) }) { p.timerMinutes = terms[it] }
+        pick(R.string.ps_timer, { ReaderSheets.term(this, p.timerMinutes) }) {
+            val terms = p.timerTerms + -1
+            choose(R.string.ps_timer, terms.map { ReaderSheets.term(this, it) } + getString(R.string.ps_terms_edit), terms.indexOf(p.timerMinutes),
+                { if (it < terms.size) p.timerMinutes = terms[it] else dialog = ReaderSheets.terms(this, p, ::sync) })
+        }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
+        val from = { listOf(getString(if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
+        pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
+            val hint = getString(if (p.resumeFromAsleep) R.string.ps_from_touch_hint else R.string.ps_from_stop_hint, getString(R.string.reader_asleep))
+            if (p.resumeFromAsleep && shakes()) "$hint ${getString(R.string.ps_from_shake_hint)}" else hint
+        }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { POWERS.indexOfFirst { it.second == p.motionThreshold }.let { if (it < 0) getString(R.string.ps_power_own, number(p.motionThreshold)) else getString(POWERS[it].first) } }, shakes) { tryPower() }
         rare {
@@ -298,7 +308,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
             toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
             pick(R.string.ps_tune, { getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
-            toggle(R.string.ps_asleep, 0, p::resumeFromAsleep) { p.resumeFromAsleep = it }
             slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             pick(R.string.ps_synth, { getString(R.string.ps_synth_hint) }) { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -515,7 +524,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     companion object {
         private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
-        private val TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
         private const val MIN_POWER = 0.2f

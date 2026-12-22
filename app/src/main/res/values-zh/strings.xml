@@ -856,7 +856,22 @@
     <string name="ps_highlight_sentence">句子</string>
     <string name="ps_highlight_word">句子和单词</string>
     <string name="ps_timer">睡眠定时器时长</string>
+    <string name="ps_terms">睡眠定时器时长列表</string>
+    <string name="ps_terms_edit">编辑列表</string>
+    <string name="ps_terms_hint">分钟数，用逗号分隔</string>
+    <string name="ps_terms_default">恢复默认</string>
+    <string name="ps_terms_bad">请输入 1 到 1440 的数字，最多 12 个</string>
+    <plurals name="ps_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_from">定时停止后从哪里继续</string>
+    <string name="ps_from_touch">从最后一次触摸处</string>
+    <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
+    <string name="ps_from_stop">从停止处</string>
+    <string name="ps_from_touch_hint">最后一次触摸是指朗读过程中，您最后一次触摸页面、播放器按钮或耳机按钮的时刻。之后您大概已经睡着了。如果什么都没碰过，就是开始朗读的位置。也可以在书中用“%s”按钮选择其他位置。</string>
+    <string name="ps_from_shake_hint">使定时器重新计时的摇动也算作触摸。而在停止后的第一分钟内摇动，始终从停止处继续。</string>
+    <string name="ps_from_stop_hint">即朗读停下的位置。如果已过去一分钟以上，会提前一到三句开始朗读。最后一次触摸的位置可以在书中用“%s”按钮选择。</string>
     <string name="ps_shake">摇动</string>
     <string name="ps_shake_hint">移动手机会重新开始睡眠定时，停止后一分钟内则继续朗读</string>
     <string name="ps_power">摇动力度</string>
@@ -888,8 +903,7 @@
     <string name="ps_tune_now">当前 %1$s，最强 %2$s</string>
     <string name="ps_tune_end">完成。最强的移动 %s</string>
     <string name="ps_tune_again">再试一次</string>
-    <string name="ps_asleep">定时停止后从入睡处继续</string>
-    <string name="ps_asleep_back">从该处后退</string>
+    <string name="ps_asleep_back">从最后一次触摸处后退</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_synth">RuVoice 设置</string>

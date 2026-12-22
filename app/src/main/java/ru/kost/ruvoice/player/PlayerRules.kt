@@ -54,6 +54,19 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Обычные сроки таймера сна, минуты. */
+    val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
+    private val TERM_GAP = Regex("[,;\\s，；、]+")
+
+    /** Список сроков, который набрал человек или прислал файл настроек: 1-1440 минут, до 12 разных, по возрастанию; null - не годится. */
+    fun timerTerms(text: String): List<Int>? {
+        val all = text.split(TERM_GAP).filter { it.isNotEmpty() }.map { t -> t.toIntOrNull()?.takeIf { it in 1..24 * 60 } ?: return null }
+        return all.distinct().sorted().takeIf { it.size in 1..12 }
+    }
+
+    /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. До конца главы (-1) есть всегда. */
+    fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes < 0) minutes else terms.minBy { abs(it - minutes) }
+
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
 

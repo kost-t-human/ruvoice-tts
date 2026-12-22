@@ -870,7 +870,25 @@
     <string name="ps_highlight_sentence">Предложение</string>
     <string name="ps_highlight_word">Предложение и слово</string>
     <string name="ps_timer">Срок таймера сна</string>
+    <string name="ps_terms">Сроки таймера сна</string>
+    <string name="ps_terms_edit">Изменить список</string>
+    <string name="ps_terms_hint">Минуты через запятую</string>
+    <string name="ps_terms_default">Вернуть обычный</string>
+    <string name="ps_terms_bad">Нужны числа от 1 до 1440, не больше 12</string>
+    <plurals name="ps_minutes">
+        <item quantity="one">%1$d минута</item>
+        <item quantity="few">%1$d минуты</item>
+        <item quantity="many">%1$d минут</item>
+        <item quantity="other">%1$d минуты</item>
+    </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_from">Откуда продолжать после таймера</string>
+    <string name="ps_from_touch">С последнего касания</string>
+    <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>
+    <string name="ps_from_stop">С места остановки</string>
+    <string name="ps_from_touch_hint">Последнее касание - это когда вы, пока книга читала, в последний раз трогали страницу, кнопку плеера или гарнитуры. Дальше вы, видимо, уже спали. Если ничего не трогали, это место, с которого началось чтение. Другое место можно выбрать в книге кнопкой \"%s\".</string>
+    <string name="ps_from_shake_hint">Встряхивание, от которого таймер пошёл заново, тоже считается касанием. А в первую минуту после остановки оно всегда продолжает с места остановки.</string>
+    <string name="ps_from_stop_hint">Там, где книга замолчала. Если с тех пор прошло больше минуты, чтение начнётся на одно-три предложения раньше. Место последнего касания можно выбрать в книге кнопкой \"%s\".</string>
     <string name="ps_shake">Встряхивание</string>
     <string name="ps_shake_hint">Движение телефона заводит таймер сна заново, а минуту после остановки продолжает чтение</string>
     <string name="ps_power">Сила встряхивания</string>
@@ -905,8 +923,7 @@
     <string name="ps_tune_now">Сейчас %1$s, самое сильное %2$s</string>
     <string name="ps_tune_end">Готово. Самое сильное движение %s</string>
     <string name="ps_tune_again">Ещё раз</string>
-    <string name="ps_asleep">После таймера продолжать с места, где уснул</string>
-    <string name="ps_asleep_back">Отступить назад от этого места</string>
+    <string name="ps_asleep_back">Отступить назад от последнего касания</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_synth">Настройки RuVoice</string>
