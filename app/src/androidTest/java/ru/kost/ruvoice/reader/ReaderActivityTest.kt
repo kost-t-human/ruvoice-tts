@@ -327,14 +327,57 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Минут на кнопке таймера; на ней "19:42", а в тесноте минуты. */
+    private fun left(): Int = text(R.id.timer).split(":").map { it.toIntOrNull() ?: return -1 }.let { it[0] + if (it.getOrElse(1) { 0 } > 0) 1 else 0 }
+
+    /** Счет ведет экран: плеер молчит, а секунды идут; пауза его держит, полный срок возвращается сразу; чтецу - по минутам. */
+    @Test fun timerCountsDownByItself() = reader {
+        waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
+        val on = now.copy(playing = true, timerLeftMs = 20 * 60_000L); val desc = str(R.string.reader_timer_desc_left, 20)
+        main { a.onState(on) }
+        assertEquals("20:00", text(R.id.timer)); val width = main { v<View>(R.id.timer).width }
+        val n = states.size; Thread.sleep(3300)
+        assertEquals("плеер молчал", n, states.size)
+        assertTrue(text(R.id.timer), text(R.id.timer) in listOf("19:57", "19:56")); assertEquals(desc, said(R.id.timer))
+        main { a.onState(on.copy(playing = false, timerLeftMs = 19 * 60_000L + 42_000)) }
+        Thread.sleep(1500); assertEquals("на паузе стоит", "19:42", text(R.id.timer))
+        main { a.onState(on.copy()) }; assertEquals("20:00", text(R.id.timer))
+        Thread.sleep(300); val w = main { v<View>(R.id.timer).width }; Thread.sleep(2100); assertEquals("ширина пляшет", w, main { v<View>(R.id.timer).width })
+        main { a.onState(on.copy(timerLeftMs = 19 * 60_000L + 1500)) }; assertEquals(desc, said(R.id.timer))
+        Thread.sleep(1800); assertEquals(str(R.string.reader_timer_desc_left, 19), said(R.id.timer))
+        // тот же счет в окне таймера
+        press(R.id.timer)
+        inWindow(withId(R.id.timerTitle)).check(matches(withText(containsString("18:5"))))
+        val was = dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } }; Thread.sleep(1500)
+        assertNotEquals(was, dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } })
+        inWindow(withId(R.id.timerResets)).check(matches(withText(R.string.reader_timer_resets)))   // датчик в тестах выключен
+        pressBack()
+        main { a.onState(on.copy(playing = false, timerLeftMs = 0)) }; assertEquals("", text(R.id.timer))
+    }
+
+    /** Касание страницы возвращает полный срок, и это видно. */
+    @Test fun touchReturnsFullTime() {
+        var shift = 0L
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        reader {
+            press(R.id.play); playing()
+            press(R.id.timer); tapOn(withContentDescription(ReaderSheets.term(ctx, 20)), isDialog())
+            waitFor("заведен") { left() == 20 }
+            shift += 5 * 60_000L
+            waitFor("прошло 5") { left() == 15 }
+            tap(0.95f)
+            waitFor("снова 20", 2000) { left() == 20 }
+        }
+    }
+
     @Test fun timerSheetSetsAndExtends() = reader {
         press(R.id.timer)
         onView(withId(R.id.timerOff)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
         tapOn(withContentDescription(ReaderSheets.term(ctx, 45)), isDialog())
         waitFor("таймер заведен") { now.timerLeftMs > 0 }
-        waitFor("остаток в шапке") { text(R.id.timer) == "45" }
+        waitFor("остаток в шапке") { left() == 45 }
         assertTrue(action(R.id.timer, str(R.string.player_timer_more, 10)))
-        waitFor("+10") { text(R.id.timer) == "55" }
+        waitFor("+10") { left() == 55 }
         press(R.id.timer)
         onView(withContentDescription(ReaderSheets.term(ctx, 45))).inRoot(isDialog()).check(matches(isChecked()))
         tapOn(withId(R.id.everyStart), isDialog())
@@ -350,13 +393,13 @@ class ReaderActivityTest : BookScreen() {
         reader {
             tap(0.5f); playing()
             press(R.id.timer); tapOn(withContentDescription(ReaderSheets.term(ctx, 45)), isDialog())
-            waitFor("таймер заведен") { text(R.id.timer) == "45" }
+            waitFor("таймер заведен") { left() == 45 }
             shift += 40 * 60_000L
-            waitFor("осталось 5") { text(R.id.timer) == "5" }
+            waitFor("осталось 5") { left() == 5 }
             onView(withId(R.id.timer)).perform(click())
             shift += 2_000   // вне окна, в котором сервис прощает касание перед "+10"
             tapOn(withId(R.id.timerMore), isDialog())
-            waitFor("5 + 10") { text(R.id.timer) == "15" }
+            waitFor("5 + 10") { left() == 15 }
         }
     }
 

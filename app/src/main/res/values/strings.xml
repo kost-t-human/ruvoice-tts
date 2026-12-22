@@ -780,6 +780,9 @@
     <string name="reader_timer">Таймер сна</string>
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
+    <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
+    <string name="reader_timer_resets">Коснулись страницы - отсчёт начинается заново</string>
+    <string name="reader_timer_resets_move">Коснулись страницы или двинули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_ch">гл.</string>
     <string name="reader_timer_chapter">До конца главы</string>

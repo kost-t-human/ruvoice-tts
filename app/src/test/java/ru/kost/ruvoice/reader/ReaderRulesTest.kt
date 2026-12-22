@@ -126,6 +126,9 @@ class ReaderRulesTest {
         for (bad in listOf("", ",", "101", "100,1", "-1", "1e1", "4 3", "NaN", "1,2,3")) assertNull(bad, ReaderRules.percentTyped(bad))
     }
 
+    @Test fun timerClock() = assertEquals(listOf("20:00", "19:42", "0:01", "0:00", "65:00"),
+        listOf(1_200_000L, 1_181_001L, 1L, 0L, 3_900_000L).map(ReaderRules::clock))
+
     /** Два места в одном предложении - одно место для списка недавних. */
     @Test fun sameSentence() {
         val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)

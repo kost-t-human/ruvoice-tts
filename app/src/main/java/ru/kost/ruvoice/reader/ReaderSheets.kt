@@ -54,8 +54,11 @@ object ReaderSheets {
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или -1. */
     fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer)
-        val min = ReaderRules.minutes(left)
-        d.findViewById<TextView>(R.id.timerTitle)!!.text = ctx.getString(when { left < 0 -> R.string.reader_timer_desc_chapter; min > 0 -> R.string.reader_timer_desc_left; else -> R.string.reader_timer }, min)
+        timerTitle(d, left)
+        d.findViewById<TextView>(R.id.timerResets)!!.run {
+            visibility = if (left > 0) View.VISIBLE else View.GONE
+            setText(if (prefs.motion && prefs.motionMode == 0) R.string.reader_timer_resets_move else R.string.reader_timer_resets)   // в режиме 1 движение считается только в последнюю минуту
+        }
         fun choice(b: MaterialButton, minutes: Int) {
             b.isCheckable = true; b.isChecked = minutes == if (left < 0) -1 else if (left == 0L) 0 else prefs.timerMinutes
             b.setOnClickListener { set(minutes); d.dismiss() }
@@ -90,6 +93,14 @@ object ReaderSheets {
         // на Samsung кнопки окна после show() однострочные, что бы ни стояло в разметке, и крупным шрифтом обрывались многоточием
         for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
         return d
+    }
+
+    /** Заголовок листа таймера с живым остатком; чтецу - минутами, чтобы не говорил каждую секунду. */
+    fun timerTitle(d: Dialog, left: Long) = d.findViewById<TextView>(R.id.timerTitle)!!.run {
+        val min = ReaderRules.minutes(left)
+        val words = context.getString(when { left < 0 -> R.string.reader_timer_desc_chapter; min > 0 -> R.string.reader_timer_desc_left; else -> R.string.reader_timer }, min)
+        text = if (left > 0) context.getString(R.string.reader_timer_left, ReaderRules.clock(left)) else words
+        contentDescription = words
     }
 
     /** Срок таймера словами. */

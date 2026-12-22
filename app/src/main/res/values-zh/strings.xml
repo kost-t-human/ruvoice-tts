@@ -766,6 +766,9 @@
     <string name="reader_timer">睡眠定时器</string>
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
+    <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
+    <string name="reader_timer_resets">触摸页面后，倒计时会重新开始</string>
+    <string name="reader_timer_resets_move">触摸页面或移动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_ch">章</string>
     <string name="reader_timer_chapter">到本章结束</string>

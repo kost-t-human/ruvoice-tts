@@ -767,6 +767,9 @@
     <string name="reader_timer">Sleep timer</string>
     <string name="reader_timer_desc_off">Sleep timer is off</string>
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
+    <string name="reader_timer_left">Sleep timer, %1$s left</string>
+    <string name="reader_timer_resets">Touch the page and the countdown starts over</string>
+    <string name="reader_timer_resets_move">Touch the page or move the phone and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_ch">ch.</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>

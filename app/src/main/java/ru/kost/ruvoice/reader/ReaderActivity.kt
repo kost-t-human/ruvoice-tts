@@ -323,6 +323,7 @@ class ReaderActivity : AppCompatActivity() {
             }
         }
         again = false
+        countdown.run()
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
         link.run { if (unwatch != null) { it.removeListener(events); it.addListener(events); controls() } }
     }
@@ -342,6 +343,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
+        timer.removeCallbacks(countdown)
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
@@ -384,6 +386,7 @@ class ReaderActivity : AppCompatActivity() {
         // шапка в одну строку при любом шрифте: крупнее 21 dp ее текст не растет, целиком он есть в окнах за этими кнопками
         val top = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 21f, resources.displayMetrics)
         for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
+        timer.fontFeatureSettings = "tnum"   // цифры одной ширины: от счета шапка не дергается
         // процент и страница - в две строки, а если и так тесно, мельче
         val small = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, resources.displayMetrics)
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(pageNumber, small.toInt(), minOf(pageNumber.textSize, top).toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
@@ -534,7 +537,9 @@ class ReaderActivity : AppCompatActivity() {
             if (doc != null && s.uri != null) { kept.asked = null; kept.before = null }
         }
         val old = now
+        if (s !== now) nowAt = SystemClock.elapsedRealtime()   // свое прежнее состояние экран показывает себе и сам
         now = s
+        countdown.run()
         if (doc != null && s.uri != null && doc === kept.doc) {   // вернулись: за голосом, только если без нас он ушел
             kept.left?.let { if (s.playing || ReaderRules.place(s) != it) kept.follow = true }
             kept.left = null
@@ -589,9 +594,8 @@ class ReaderActivity : AppCompatActivity() {
     private fun controls() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
-        val left = ReaderRules.minutes(s.timerLeftMs)
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -603,9 +607,6 @@ class ReaderActivity : AppCompatActivity() {
 
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
-        timer.text = if (s.timerLeftMs < 0) getString(R.string.reader_timer_ch) else if (left > 0) "$left" else ""
-        timer.contentDescription = if (s.timerLeftMs < 0) getString(R.string.reader_timer_desc_chapter) else if (left > 0) getString(R.string.reader_timer_desc_left, left)
-            else getString(R.string.reader_timer_desc_off)
         val on = s.timerLeftMs.compareTo(0)
         if (timer.tag != on) {
             timer.tag = on; timer.clearActions()
@@ -636,6 +637,32 @@ class ReaderActivity : AppCompatActivity() {
             if (many) choose()
         } else chooser?.dismiss()
         if (s.uri == null) trouble.show(null) else fault(s, error?.message)
+    }
+
+    /** Когда пришло [now]. */
+    private var nowAt = 0L
+    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, -1 - до конца главы. */
+    private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
+    private var timerSheet: Dialog? = null
+
+    /** Обратный счет таймера, раз в секунду, пока экран виден и чтение идет. Чтецу - по минутам: иначе он говорил бы без умолку. */
+    private val countdown = object : Runnable {
+        override fun run() {
+            timer.removeCallbacks(this)
+            val left = timerLeft(); val min = ReaderRules.minutes(left)
+            val text = if (left < 0) getString(R.string.reader_timer_ch) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            if (timer.text.toString() != text) timer.text = text
+            timer.contentDescription = if (left < 0) getString(R.string.reader_timer_desc_chapter) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
+            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
+            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
+        }
+    }
+
+    /** Помещается ли [text] на кнопке таймера, чтобы и номер страницы остался в свою строку обычным шрифтом. */
+    private fun roomy(text: String): Boolean {
+        val all = kept.pages?.number(0)?.second ?: return false
+        fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
+        return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= wide("≈$all / $all")
     }
 
     /** Сбой, о котором уже сказали: строка лежит поверх текста и долго его не закрывает. Во время чтения уходит сама, на
@@ -919,7 +946,7 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, p, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
