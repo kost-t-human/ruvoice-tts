@@ -251,4 +251,18 @@ class CorpusRulesTest {
         assertEquals("пять – два.", full("5 – 2."))
         assertEquals("пяць мінус два.", full("5 − 2.", layer = BeLayer))
     }
+
+    @Test fun comparisonsWithoutSpaces() {
+        assertEquals("семь меньше пяти", full("7<5"))
+        assertEquals("семь больше пяти", full("7>5"))
+        assertEquals(full("170 > 370"), full("170>370"))
+        assertEquals("а не равно б.", full("А ≠ Б."))
+        assertEquals("коллектив не равно команда.", full("Коллектив ≠ команда."))
+        assertEquals("a больше или равно b", n("a ≥ b"))
+        assertEquals("сем менш за пяць. а не роўна б.", full("7<5. А ≠ Б.", layer = BeLayer).replace(" |", ""))
+        assertEquals("сім менше за пъять.", full("7<5.", layer = UkLayer))
+        // сердце, стрелки, теги и вставки издателя в угловых скобках: "<18>70-х годов"
+        for (t in listOf("Люблю <3", "2 <3", "1->5", "2 -> 5", "Bells≥ и песня", "в <18>70-х годах", "1877–<18>78 гг.", "27 окт<ября 18>79 г.", "5<b>7</b>", "10>>12"))
+            assertFalse(t, full(t).let { "больше" in it || "меньше" in it })
+    }
 }

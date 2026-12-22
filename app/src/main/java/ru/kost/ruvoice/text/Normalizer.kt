@@ -1322,8 +1322,11 @@ object Normalizer {
     }
     // «12,5 × 8 м», «2560 × 1440 пикселей» — размер, «на»; «2×3» и «4×200 метров» — умножение, как было
     private val timesSizeRe by lazy { Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*(?:(?:$unitAltPattern)(?![\p{L}\d/])|пиксел|точ[екк]|px))""") }
-    // «x ≥ 5», «x < 10» — сравнение словами; «<» и «>» только в пробелах («<3» — сердце, «->» — стрелка)
-    private val compareRe = Regex("""\s*([≥≤≠])\s*(?=[-−]?\d)|(?<=[\p{L}\d)])\s+([<>])\s+(?=[-−]?\d)""")
+    // «x ≥ 5», «А ≠ Б», «p ≥ pc», «x < 10», «7<5» — сравнение словами; «<» и «>» без пробелов только между цифрами («<3» — сердце,
+    // «->» — стрелка) и не парой: «<18>70-х годов» — вставка издателя
+    private val compareRe = Regex("""\s*≠\s*(?=[-−]?[\p{L}\d])|\s*[≥≤]\s*(?=[-−]?\d)|\s+[≥≤]\s+(?=\p{L})|(?<=[\p{L}\d)])\s+[<>]\s+(?=[-−]?\d)|(?<=\d)(?:<(?![^<>]{1,30}>)|(?<!<[^<>]{1,30})>)(?=\d)""")
+    /** Знаки сравнения словами [words]; у белорусского и украинского слоёв слова свои. */
+    internal fun compareSigns(s: String, words: Map<String, String>) = compareRe.replace(s) { " " + words.getValue(it.value.trim()) + " " }
     private val compareWords = mapOf("≥" to "больше или равно", "≤" to "меньше или равно", "≠" to "не равно", "<" to "меньше", ">" to "больше")
     // «√–1», «√2» — «корень из минус одного», «корень из двух»
     private val sqrtRe = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")
@@ -1335,7 +1338,7 @@ object Normalizer {
     private val ratioRe = Regex("""(?<=(?:пропорци|масштаб|соотношени|отношени)\p{L}{0,3}\s)(\d+)\s?:\s?(\d{1,3}(?: \d{3})*|\d+)(?![\d:])""", RegexOption.IGNORE_CASE)
     private fun arithmetic(text: String): String {
         var s = timesSizeRe.replace(text, " на ")
-        s = compareRe.replace(s) { m -> " " + compareWords.getValue(m.groupValues[1].ifEmpty { m.groupValues[2] }) + " " }
+        s = compareSigns(s, compareWords)
         s = sqrtRe.replace(s) { m ->
             val n = m.groupValues[2].toLongOrNull() ?: return@replace m.value
             "корень из " + (if (m.groupValues[1].isNotEmpty()) "минус " else "") + Declension.cardinal(n, Case.GEN)
