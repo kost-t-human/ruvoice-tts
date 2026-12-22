@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -219,9 +220,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }) { set(enumValues<E>()[it]) }
 
-    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
+    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}): Unit = choose(title, names.toTypedArray(), at, set, also)
+    /** [names] окно держит у себя: сменить подпись - записать в них и сказать списку. */
+    private fun choose(title: Int, names: Array<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
-            .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
+            .setSingleChoiceItems(names, at) { d, i -> d.dismiss(); change { set(i) } }
             .setNegativeButton(R.string.cancel, null).apply(also).show()
     }
 
@@ -361,14 +364,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         fun at() = all.indexOf(if (only?.isChecked == true) PlayerService.ownVoice.ifEmpty { player.voice } else player.voice)
-        choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, at(), {
+        // с галкой первая строка ведет себя иначе: дает книге нынешний голос насовсем, и дальше он от общего не зависит
+        fun first() = getString(if (only?.isChecked == true) R.string.ps_voice_pin else R.string.ps_voice_main, Speaker.label(base))
+        val names = all.map { if (it.isEmpty()) first() else Speaker.label(it) }.toTypedArray()
+        choose(R.string.ps_voice, names, at(), {
             if (only?.isChecked == true) PlayerService.setOwnVoice(all[it].ifEmpty { base })
             else { player.voice = all[it]; PlayerService.setOwnVoice("") }
             PlayerService.refresh()
         }) { if (only != null) setCustomTitle(titled(context, R.string.ps_voice, only)) }
         if (only == null) return
         dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
-        only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
+        only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
     }
 
     /** Заголовок окна, а под ним [under]: в самом списке строка сдвинула бы номера. */

@@ -122,6 +122,8 @@ class ReaderActivity : AppCompatActivity() {
         var look: String? = null
         /** Число страниц, записанное в книге, и вид, для которого оно верно (BookEntry.pagesFor). */
         var known: Pair<Int, Int>? = null
+        /** Место книги в пачке файлов, если она оттуда. */
+        var part: PlayerRules.Part? = null
         var ready: () -> Unit = {}
         /** Страница идет за голосом. */
         var follow = true
@@ -592,7 +594,7 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
-            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
+            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null
             controls()
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
             if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
@@ -600,8 +602,8 @@ class ReaderActivity : AppCompatActivity() {
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
-            disk({ PlayerService.store(this).get(s.uri) }) { e ->
-                if (kept.doc === doc) { val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
+            disk({ PlayerService.store(this).all().let { all -> all.firstOrNull { it.uri == s.uri } to PlayerRules.part(all, s.uri) } }) { (e, part) ->
+                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
             }
         }
         if (pv.book == null) fit()
@@ -1028,11 +1030,14 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.doc == null || now.uri == null) return null
         val away = pv.page?.takeIf { want == null && !ReaderRules.partly(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
         val at = ReaderRules.place(now); val doc = kept.doc!!
-        val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), R.string.reader_left_book to doc.length)
+        val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), (if (kept.part == null) R.string.reader_left_book else R.string.reader_left_file) to doc.length)
             .mapNotNull { (s, end) -> left(at, end).ifEmpty { null }?.let { getString(s, it) } }
+        val part = kept.part?.let { p ->
+            listOfNotNull(getString(R.string.reader_part, p.n, p.of), p.ahead.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.reader_part_ahead, it, it) }).joinToString(", ")
+        }
         val lost = now.skipped?.let { resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) }
         val wrong = ReaderRules.trouble(now)?.let { words(it, now.playing) }
-        return listOfNotNull((listOf(placeText(at)) + time).joinToString(", "), away, lost, wrong).joinToString("\n")
+        return listOfNotNull((listOf(placeText(at)) + time).joinToString(", "), part, away, lost, wrong).joinToString("\n")
     }
 
     private fun chapterNow() = ReaderRules.tocIndex(ReaderRules.toc(kept.doc!!), ReaderRules.place(now))
@@ -1066,6 +1071,8 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
+            // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую
+            if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }

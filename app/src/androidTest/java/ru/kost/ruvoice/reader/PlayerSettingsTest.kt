@@ -134,7 +134,11 @@ class PlayerSettingsTest : BookScreen() {
             openBook()
             pick(R.string.ps_voice, 1); assertEquals(names[0], p.voice); assertEquals("", PlayerService.ownVoice); assertEquals(label(1), value(R.string.ps_voice))
 
-            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked())); tapOn(only, isDialog()); choice(2)
+            voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isNotChecked()))
+            fun first() = main { (a.dialog as AlertDialog).listView.run { (getChildAt(0) as TextView).text.toString() to checkedItemPosition } }
+            assertEquals(str(R.string.ps_voice_main, Speaker.label("xenia")) to 1, first())
+            tapOn(only, isDialog()); waitFor("галка меняет первую строку", 2000) { first() == str(R.string.ps_voice_pin, Speaker.label("xenia")) to 1 }
+            choice(2)
             assertEquals("голос книг прежний", names[0], p.voice); waitFor("записан книге") { own() == names[1] }
             assertEquals(str(R.string.ps_voice_own, label(2)), value(R.string.ps_voice))
 

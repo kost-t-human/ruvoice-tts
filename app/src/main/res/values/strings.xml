@@ -961,6 +961,15 @@
     <string name="reader_show_first">Показать первую</string>
     <string name="reader_left_chapter">до конца главы %s</string>
     <string name="reader_left_book">до конца книги %s</string>
+    <string name="reader_left_file">до конца файла %s</string>
+    <string name="reader_part">Часть %1$d из %2$d</string>
+    <plurals name="reader_part_ahead">
+        <item quantity="one">впереди %1$d файл</item>
+        <item quantity="few">впереди %1$d файла</item>
+        <item quantity="many">впереди %1$d файлов</item>
+        <item quantity="other">впереди %1$d файла</item>
+    </plurals>
+    <string name="reader_last_note">Последняя сноска</string>
     <string name="reader_min">%1$d мин</string>
     <string name="reader_hours">%1$d ч</string>
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
@@ -1105,6 +1114,7 @@
     <string name="ps_done">Готово</string>
     <string name="ps_voice">Голос книги</string>
     <string name="ps_voice_main">Как в RuVoice: %s</string>
+    <string name="ps_voice_pin">Закрепить нынешний: %s</string>
     <string name="ps_voice_own">%s, только у этой книги</string>
     <string name="ps_voice_only">Только для этой книги</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>

@@ -249,6 +249,14 @@ object PlayerRules {
         return all.filter { it.uri in uris && it.content !in contents }.fold(all.filter { it.uri !in uris && it.content !in contents } + new) { l, e -> shelve(l, e, now) }
     }
 
+    /** Какой по счету файл пачки [uri] и сколько непрочитанных после него; null - книга сама по себе. */
+    class Part(val n: Int, val of: Int, val ahead: Int)
+    fun part(all: List<BookEntry>, uri: String): Part? {
+        val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
+        val pack = all.filter { it.queue == e.queue }
+        return if (pack.size < 2) null else Part(pack.count { it.order <= e.order }, pack.size, pack.count { it.order > e.order && !BookRules.finished(it) })
+    }
+
     /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
     fun next(all: List<BookEntry>, uri: String): BookEntry? {
         val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null

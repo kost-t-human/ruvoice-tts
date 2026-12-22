@@ -132,6 +132,15 @@ class ReaderRulesTest {
         assertEquals(0, ReaderRules.tocIndex(toc, 0)); assertEquals(0, ReaderRules.tocIndex(toc, toc[1].start - 1)); assertEquals(1, ReaderRules.tocIndex(toc, toc[1].start))
     }
 
+    /** Последняя пройденная в этой главе: продолжение длинной главы - та же глава, метка без текста сноски не в счет. */
+    @Test fun lastNotePassed() {
+        var off = 0
+        fun p(t: String, vararg n: Pair<Int, String>) = Para(ParaKind.TEXT, t, emptyList(), n.map { NoteRef(it.first, it.second, "[1]") }, off).also { off += t.length + 1 }
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("1", listOf(p("Раз два", 3 to "a", 7 to "b"))), Chapter("", listOf(p("Три", 3 to "нет")), part = true), Chapter("2", listOf(p("Шесть семь", 5 to "a")))),
+            mapOf("a" to listOf(Para(ParaKind.TEXT, "А", emptyList(), emptyList(), 0)), "b" to emptyList()), null)
+        assertEquals(listOf(null, "a", "b", "b", null, "a"), listOf(0, 4, 8, 11, 12, 18).map { ReaderRules.lastNote(d, it) })
+    }
+
     @Test fun wordsAtPlace() {
         assertEquals("Раз, два, три — четыре, пять…", ReaderRules.firstWords(doc, 6))
         assertEquals("два, три…", ReaderRules.firstWords(doc, 11, 2))

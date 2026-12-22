@@ -929,6 +929,12 @@
     <string name="reader_show_first">显示第一句</string>
     <string name="reader_left_chapter">本章剩余 %s</string>
     <string name="reader_left_book">全书剩余 %s</string>
+    <string name="reader_left_file">本文件剩余 %s</string>
+    <string name="reader_part">第 %1$d 部分，共 %2$d 部分</string>
+    <plurals name="reader_part_ahead">
+        <item quantity="other">后面还有 %1$d 个文件</item>
+    </plurals>
+    <string name="reader_last_note">最近的脚注</string>
     <string name="reader_min">%1$d 分钟</string>
     <string name="reader_hours">%1$d 小时</string>
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
@@ -1058,6 +1064,7 @@
     <string name="ps_done">完成</string>
     <string name="ps_voice">图书语音</string>
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>
+    <string name="ps_voice_pin">固定当前语音：%s</string>
     <string name="ps_voice_own">%s，仅用于本书</string>
     <string name="ps_voice_only">仅用于本书</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>

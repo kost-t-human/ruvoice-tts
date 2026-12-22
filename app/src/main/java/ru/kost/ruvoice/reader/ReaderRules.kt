@@ -6,6 +6,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.Trouble
@@ -21,6 +22,12 @@ object ReaderRules {
 
     /** Место, за которым следит экран: читаемое слово, а если play после таймера вернется назад - начало проспанного. */
     fun place(s: LiveState): Int = s.slept?.takeIf { s.asleep }?.first ?: s.offset
+
+    /** Последняя сноска этой главы, мимо которой голос уже прошел к [at]; null - нет такой. */
+    fun lastNote(doc: BookDoc, at: Int): String? {
+        val from = doc.chapters.getOrNull(Chapters.at(doc, at))?.start ?: return null
+        return doc.chapters.filter { it.start in from..at }.flatMap { it.paras }.flatMap { p -> p.notes.filter { p.start + it.at <= at && it.id in doc.notes } }.lastOrNull()?.id
+    }
 
     /** Почему тихо или не так, как просили. Пока чтение идет, старая причина тишины не в счет: сервис держит ее до первого
      * звука. */

@@ -241,6 +241,9 @@ class PlayerRulesTest {
         val all = listOf(book("d", 0, "q", 3), book("a", 990, "q", 0), book("b", 900, "q", 1), book("c", 400, "q", 2), book("x", 0, "r", 5), book("one"), book("two"))
         assertEquals("b дочитана", "c", PlayerRules.next(all, "a")!!.uri); assertEquals("d", PlayerRules.next(all, "c")!!.uri)
         assertNull("конец пачки", PlayerRules.next(all, "d")); assertNull("обычные книги друг за другом не идут", PlayerRules.next(all, "one"))
+        fun part(uri: String) = PlayerRules.part(all, uri)?.run { listOf(n, of, ahead) }
+        assertEquals("b дочитана, впереди c и d", listOf(1, 4, 2), part("a")); assertEquals(listOf(4, 4, 0), part("d"))
+        assertNull("пачка из одного", part("x")); assertNull(part("one")); assertNull(part("нет"))
         assertNull(PlayerRules.next(all, "нет")); assertEquals("убранный из списка выпал", "d", PlayerRules.next(all.filter { it.uri != "c" }, "a")!!.uri)
     }
 

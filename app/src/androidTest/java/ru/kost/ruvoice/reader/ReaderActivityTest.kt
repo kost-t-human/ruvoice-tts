@@ -1002,6 +1002,36 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Файл из пачки: какой он по счету и сколько еще впереди; время - до конца файла, а не книги. */
+    @Test fun whereTellsPartOfPack() {
+        val files = (1..3).map { file("$it.fb2", fb2("Файл $it", listOf(paras(8, seed = it)))) }
+        var r: Result<PlayerService.Companion.Added>? = null
+        main { PlayerService.addAll(ctx, files) { r = it } }; waitFor("пачка") { r != null }
+        reader(r!!.getOrThrow().first) {
+            waitFor("место в пачке") { main { a.kept.part } != null }
+            press(R.id.pageNumber)
+            inWindow(withId(R.id.where)).check { v, _ ->
+                val t = (v as TextView).text.toString()
+                assertTrue(t, str(R.string.reader_part, 1, 3) + ", " + ctx.resources.getQuantityString(R.plurals.reader_part_ahead, 2, 2) in t.lines())
+                assertTrue(t, str(R.string.reader_left_file, "") in t && str(R.string.reader_left_book, "") !in t)
+            }
+        }
+    }
+
+    /** Сноски вслух не читаются: последняя пройденная голосом открывается из меню; до первой и с чтением сносок пункта нет. */
+    @Test fun lastNoteFromMenu() {
+        val ps = listOf("Начало главы. Короткий текст со сноской<a l:href=\"#n1\" type=\"note\">[1]</a> в начале. Дальше без них.") + paras(6)
+        reader(file("n.fb2", fb2("Сноски", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение слова.</p></section></body>"))) {
+            val note = withText(R.string.reader_last_note)
+            fun none(why: String) { press(R.id.menu); onView(withText(R.string.reader_search)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); onView(note).inRoot(isPlatformPopup()).check { v, _ -> assertNull(why, v) }; pressBack() }
+            none("до сноски")
+            seek(doc.chapters[0].paras.first { it.notes.isNotEmpty() }.run { start + text.indexOf("Дальше") })
+            press(R.id.menu); tapOn(note, isPlatformPopup())
+            inWindow(withText("Объяснение слова.")).check(matches(isDisplayed())); tapOn(withText(R.string.close), isDialog())
+            PlayerPrefs(ctx).footnotes = true; none("сноски читаются")
+        }
+    }
+
     /** Другая книга в открытый экран, поворот и смена темы: страницы не верстаются заново, место на месте. */
     @Test fun nightToggleKeepsPagesNewIntentReplacesBook() = reader { sc ->
         val first = a.intent
