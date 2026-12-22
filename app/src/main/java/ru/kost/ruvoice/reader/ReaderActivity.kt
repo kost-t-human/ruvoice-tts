@@ -503,7 +503,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Закладка: пока книгу читают глазами - на видимой странице, иначе у голоса. Место называет ответ плеера. */
     private fun mark() {
-        val at = if (now.playing || pv.page?.let { ReaderRules.onPage(it, now.copy(asleep = false)) } != false) null else pageStart()
+        val at = if (now.playing || pv.page?.let { ReaderRules.partly(it, now.copy(asleep = false)) } != false) null else pageStart()
         sameBook { c ->
             val done = c.sendCustomCommand(SessionCommand(PlayerService.MARK, Bundle.EMPTY), Bundle().apply { at?.let { putInt(PlayerService.ARG, it) } })
             val doc = kept.doc
@@ -971,7 +971,7 @@ class ReaderActivity : AppCompatActivity() {
     /** "Где я": глава, страница и время до конца; если экран от чтения ушел, то и что на экране; сколько пропущено. */
     private fun where(): String? {
         if (kept.doc == null || now.uri == null) return null
-        val away = pv.page?.takeIf { want == null && !ReaderRules.onPage(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
+        val away = pv.page?.takeIf { want == null && !ReaderRules.partly(it, now) }?.let { getString(R.string.reader_on_screen, placeText(it.startOffset)) }
         val at = ReaderRules.place(now); val doc = kept.doc!!
         val time = listOf(R.string.reader_left_chapter to (Chapters.near(doc, at, 1) ?: doc.length), R.string.reader_left_book to doc.length)
             .mapNotNull { (s, end) -> left(at, end).ifEmpty { null }?.let { getString(s, it) } }

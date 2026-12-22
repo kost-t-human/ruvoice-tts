@@ -230,6 +230,27 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(str(R.string.player_pause), said(R.id.play))
     }
 
+    /** Шаг назад на паузе к предложению, которое началось на прошлой странице, показывает его начало, а не хвост. */
+    @Test fun stepBackShowsSentenceStart() = reader {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        var edge = page!!.endOffset
+        while (true) { seek(edge); if (now.sentence!!.first < edge) break; edge = main { pv.book!!.pageAt(edge)!!.endOffset } }
+        val r = now.sentence!!
+        seek(r.last + 2); waitFor("страница с хвостом") { now.offset in page!!.run { startOffset until endOffset } }
+        assertTrue("$r не на двух страницах: $page", r.last >= page!!.startOffset && r.first < page!!.startOffset)
+        press(R.id.back)
+        waitFor("шаг назад") { now.offset == r.first }
+        fun start() = waitFor("начало предложения не на экране: $page, $r", 3000) { r.first in page!!.run { startOffset until endOffset } }
+        start()
+        // и сама пауза на хвосте возвращает к началу
+        press(R.id.play); waitFor("голос на хвосте", 120_000) { now.playing && now.offset in page!!.run { startOffset until endOffset } && page!!.startOffset in r }
+        press(R.id.play); waitFor("пауза") { !now.playing }
+        start()
+        // пролистнули к хвосту руками: страницу назад не тянет, "Играть" - про то же предложение
+        val head = page!!; tap(0.95f); waitFor("листание") { page != head }
+        Thread.sleep(500); assertNotEquals(head, page); assertEquals(str(R.string.player_play), said(R.id.play))
+    }
+
     @Test fun sleptShownAfterTimer() {
         PlayerService.open(ctx, threeChapters, null, false)
         waitFor("открыта") { now.uri != null }

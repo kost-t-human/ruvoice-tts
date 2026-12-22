@@ -97,6 +97,23 @@ class BooksActivityTest : BookScreen() {
         engine(SettingsActivity::class.java) { a -> assertEquals("ru.kost.ruvoice.Books", main { BooksActivity.fromSettings(a).component!!.className }) }
     }
 
+    /** Значок открывает последнюю книгу, "Назад" - список, еще раз - выход, и значок снова ведет в книгу. Дочитанная остается в списке. */
+    @Test fun iconOpensLastBook() {
+        val b = opened("a.fb2", "Старый мост")
+        fun icon() = ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(ctx, "ru.kost.ruvoice.Books").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun back() = ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        fun leave() { waitFor("список") { resumed() is BooksActivity }; val list = resumed()!!; back(); waitFor("список закрыт") { list.isDestroyed } }
+        repeat(2) {
+            icon(); waitFor("книга") { resumed() is ReaderActivity }
+            waitFor("та самая") { states.lastOrNull()?.uri == b.uri }
+            back(); leave()
+        }
+        store.update(b.uri) { it.copy(position = it.length) }
+        icon(); waitFor("список") { resumed() is BooksActivity }
+        Thread.sleep(1500); assertTrue("дочитанная открылась сама", resumed() is BooksActivity)
+        leave()
+    }
+
     /** Права на файл больше нет: запись цела, строка предлагает выбрать файл снова, у той же книги место остается. */
     @Test fun lostFilePickedAgainKeepsPlace() {
         val b = opened("a.fb2", "Старый мост")
