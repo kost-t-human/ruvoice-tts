@@ -148,4 +148,11 @@ class TtsTextTest {
         assertEquals(0, t.toSource(-3))
         assertEquals(3, t.toSource(99))
     }
+
+    /** Мягкий перенос до правил не доходит, а место в книге считается с ним. */
+    @Test fun softHyphenDropped() {
+        val t = build(para("за\u00ADмок стоит", emptyList()))
+        assertEquals("замок стоит", t.text)
+        assertEquals(3, t.toSource(2)); assertEquals(7, t.toSource(6))
+    }
 }

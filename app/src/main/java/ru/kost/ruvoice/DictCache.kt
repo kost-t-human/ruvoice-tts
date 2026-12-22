@@ -66,14 +66,22 @@ object DictCache {
     private val compoundRe = Regex("[\\p{L}\\d]+(?:-[\\p{L}\\d]+)+")
 
     /** Слова, о которых пользователь сказал сам: ключи своих списков ударений и однословные ключи своих замен. */
-    private fun userWords(replace: List<File>, stress: List<File>): Set<String> {
+    fun userWords(replace: List<File>, stress: List<File>): Set<String> {
         val out = HashSet<String>()
         for (f in stress) if (!Dicts.isSystem(Dicts.name(f))) f.forEachLine { l -> DictLines.parseStress(l)?.let { out += it.first.lowercase() } }
         for (f in replace) if (!Dicts.isSystem(Dicts.name(f))) f.forEachLine { l ->
-            val k = Replacements.split(l)?.first?.removePrefix("$")?.lowercase() ?: return@forEachLine
-            if (!k.startsWith("~") && (wordRe.matches(k) || compoundRe.matches(k))) out += k
+            Replacements.split(l)?.let { oneWord(it.first) }?.let { out += it }
         }
         return out
+    }
+
+    /** Ключ своей замены, если он из одного слова. */
+    fun oneWord(key: String): String? = key.removePrefix("$").lowercase().takeIf { !it.startsWith("~") && (wordRe.matches(it) || compoundRe.matches(it)) }
+
+    /** Остается ли строка системных замен [line], когда о словах [user] пользователь сказал сам. */
+    fun keeps(line: String, user: Set<String>): Boolean {
+        val k = Replacements.split(line)?.first?.lowercase() ?: return true
+        return k.startsWith("~") || (wordRe.findAll(k).none { it.value in user } && ('-' !in k || compoundRe.findAll(k).none { it.value in user }))
     }
 
     /** Слияние включённых списков замен: строки всех файлов подряд, дальше Replacements.parse.
@@ -88,10 +96,7 @@ object DictCache {
         val user = userWords(files, stress)
         val lines = files.flatMap { f ->
             if (user.isEmpty() || Dicts.name(f) != Dicts.SYSTEM) f.readLines()
-            else f.readLines().filter { l ->
-                val k = Replacements.split(l)?.first?.lowercase() ?: return@filter true
-                k.startsWith("~") || (wordRe.findAll(k).none { it.value in user } && ('-' !in k || compoundRe.findAll(k).none { it.value in user }))
-            }
+            else f.readLines().filter { keeps(it, user) }
         }
         val r = Replacements.parse(lines, onProgress?.let { cb -> { done -> cb(if (lines.isEmpty()) 100 else done * 100 / lines.size) } })
         android.util.Log.i("RuVoice", "словари замен: ${lines.size} строк, ${(System.nanoTime() - t) / 1_000_000} мс")

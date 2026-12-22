@@ -14,7 +14,6 @@ import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.not
-import org.hamcrest.Matchers.startsWith
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -25,28 +24,36 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.player.PlayerService
+import java.io.File
 
-/** Поправка произношения из книги. Списки "Основной" пользователя на время теста пустые, потом возвращаются как были. */
+/** Поправка произношения из книги. Списки у теста свои ([Dicts.testRoot]). */
 @RunWith(AndroidJUnit4::class)
 class PronounceDialogTest : BookScreen() {
     private lateinit var a: ReaderActivity
     private val pv get() = a.pv
     private val paras get() = PlayerService.doc!!.chapters[0].paras.filter { "амок" in it.text || "лка" in it.text }.takeLast(3)
-    private val lists = Dicts.Kind.values().associateWith { Dicts.file(ctx.filesDir, it, Dicts.MAIN) }
-    private val was = lists.mapValues { (_, f) -> f.takeIf { it.exists() }?.readBytes() }
-    private val stress get() = lists.getValue(Dicts.Kind.STRESS)
-    private val replace get() = lists.getValue(Dicts.Kind.REPLACE)
+    /** Корень списков теста: к файлам пользователя он не прикасается, системные списки только читает. */
+    private val root = File(ctx.cacheDir, "test-dicts")
+    private val stress get() = Dicts.file(root, Dicts.Kind.STRESS, Dicts.MAIN)
+    private val replace get() = Dicts.file(root, Dicts.Kind.REPLACE, Dicts.MAIN)
 
-    @Before fun emptyLists() {
-        for (f in lists.values) { f.parentFile!!.mkdirs(); f.writeText("") }
-        for (k in Dicts.Kind.values()) assertTrue("Основной выключен", Prefs(ctx).enabledDictFiles(k).any { Dicts.name(it) == Dicts.MAIN })
+    @Before fun ownLists() {
+        root.deleteRecursively()
+        Prefs(ctx)   // системные списки ставит само приложение, на свое место
+        for (k in Dicts.Kind.values()) {
+            val to = File(root, "dicts/${k.dir}").apply { mkdirs() }
+            Dicts.file(ctx.filesDir, k, Dicts.SYSTEM).copyTo(File(to, "${Dicts.SYSTEM}.txt"))
+            File(to, "${Dicts.MAIN}.txt").writeText("")
+        }
+        Dicts.testRoot = root
+        for (k in Dicts.Kind.values()) Prefs(ctx).setOff(k, emptySet())
         Prefs(ctx).setRule("verbose_log", true)
     }
-    @After fun returnLists() { for ((k, f) in lists) was[k]?.let { f.writeBytes(it) } ?: f.delete() }
+    @After fun dropLists() { Dicts.testRoot = null; PronounceDialog.testOldFocus = false; root.deleteRecursively() }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
-    private fun reader(test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
-        .setData(file("p.fb2", fb2("Книга", listOf(listOf("Старый замок стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка, вот так.")))))).use { sc ->
+    private fun reader(vararg book: String = arrayOf("Старый замок стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка, вот так."), test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
+        .setData(file("p.fb2", fb2("Книга", listOf(book.toList()))))).use { sc ->
         sc.onActivity { a = it }
         waitFor("страница") { main { pv.page } != null }
         test()
@@ -109,7 +116,8 @@ class PronounceDialogTest : BookScreen() {
         fix("замок", 0); tapVowel(3); tapOn(withId(R.id.scopeAll), isDialog()); save()
         waitFor("строка") { bar()?.startsWith(str(R.string.pron_saved, "").trim()) == true }
         assertEquals("берег б+ерег\nзамок зам+ок\n", stress.readText())
-        undo(); waitFor("список как был") { stress.readText() == "берег б+ерег" }
+        stress.appendText("мука мук+а\n")   // дописали, пока видна "Отменить"
+        undo(); waitFor("убрана только своя") { stress.readText() == "берег б+ерег\nмука мук+а\n" }
         waitFor("строка ушла") { bar() == null }
         fix("замок", 0); tapOn(withId(R.id.skip), isDialog()); save()
         waitFor("строка") { bar() == str(R.string.pron_saved_skip, "замок") }
@@ -151,13 +159,58 @@ class PronounceDialogTest : BookScreen() {
         assertTrue(store.all().single().edits.isEmpty()); assertEquals("", stress.readText() + replace.readText())
     }
 
-    /** Правило, которого не будет слышно, говорит об этом до записи. */
-    @Test fun blockedRuleIsTold() = reader {
+    private fun warned(text: String?) = tryFor { onView(withId(R.id.warn)).inRoot(isDialog())
+        .check(matches(if (text == null) withEffectiveVisibility(Visibility.GONE) else withText(text))) }
+
+    /** Правило, которого не будет слышно, говорит об этом до записи: свое и системное, которое длиннее. */
+    @Test fun blockedRuleIsTold() {
         replace.writeText("замок = крепость\n")
+        reader("Старый замок стоял на горе.", "Щелкнет замок на двери.", "Кто-то нарядил ёлка.") {
+            fix("замок", 0); tapVowel(3)
+            tapOn(withId(R.id.scopeAll), isDialog()); warned(str(R.string.pron_blocked, "замок"))
+            tapOn(withId(R.id.scopePara), isDialog()); warned(null)
+            tapOn(withText(R.string.cancel), isDialog())
+            replace.writeText("")
+            fix("замок", 1); tapVowel(1)
+            tapOn(withId(R.id.scopePair), isDialog()); warned(str(R.string.pron_blocked, "щелкнет замок"))
+        }
+    }
+
+    /** Действует последнее, что сделал человек: чип стирает поле, буквы снимают чип. */
+    @Test fun lastChoiceWins() = reader {
+        fun field(t: String) = tryFor { onView(withId(R.id.readAs)).inRoot(isDialog()).check(matches(withText(t))) }
         fix("замок", 0); tapVowel(3)
-        tapOn(withId(R.id.scopeAll), isDialog())
-        tryFor { onView(withId(R.id.warn)).inRoot(isDialog()).check(matches(withText(startsWith(str(R.string.pron_blocked, "").take(20))))) }
         onView(withId(R.id.readAs)).inRoot(isDialog()).perform(replaceText("крепость"))
-        tryFor { onView(withId(R.id.warn)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE))) }
+        vowel(3).check(matches(isNotChecked())); save()
+        waitFor("поле") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        fix("замок", 0); field("крепость")
+        tapVowel(1); field(""); save()
+        waitFor("чип") { store.all().single().edits.singleOrNull()?.replacement == "з+амок" }
+    }
+
+    /** Список пропал, пока открывали окно: подсказки нет, а выбрать и записать можно. */
+    @Test fun lostListLeavesManualInput() = reader {
+        File(root, "dicts/stress/Чужой.txt").mkdirs()   // каталог вместо файла: чтение бросит IOException
+        File(root, "dicts/stress/${Dicts.SYSTEM}.txt").run { delete(); mkdirs() }
+        fix("замок", 0); tapVowel(3); save()
+        waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "зам+ок" }
+    }
+
+    /** Android 6-7: фокус просится по-старому. Настоящий запрос, звук выключен. */
+    @Test fun previewWithOldFocus() {
+        PronounceDialog.testOldFocus = true
+        val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+        var lost = 0
+        val other = android.media.AudioManager.OnAudioFocusChangeListener { lost = it }
+        reader {
+            fix("замок", 0); tapVowel(3); tapOn(withId(R.id.listen), isDialog())
+            waitFor("звучит") { runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(R.string.pron_stop))) }.isSuccess }
+            // фокус забрали - прослушивание встало
+            @Suppress("DEPRECATION") main { audio.requestAudioFocus(other, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) }
+            try { waitFor("остановлено", 5000) { runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(R.string.preview))) }.isSuccess } }
+            finally { @Suppress("DEPRECATION") main { audio.abandonAudioFocus(other) } }
+        }
+        assertEquals(0, lost)
     }
 }

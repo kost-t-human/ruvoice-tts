@@ -18,5 +18,11 @@ class DictsAppendTest {
         f.writeText("берег б+ерег")
         assertEquals("берег б+ерег", Dicts.appendLine(tmp.root, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок"))
         assertEquals("берег б+ерег\nзамок зам+ок\n", f.readText())
+        // отмена: только своя строка, дописанное после нее цело; строку уже поправили - ничего не трогать
+        f.appendText("мука мук+а\n")
+        Dicts.removeLine(tmp.root, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок")
+        assertEquals("берег б+ерег\nмука мук+а\n", f.readText())
+        Dicts.removeLine(tmp.root, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок")
+        assertEquals("берег б+ерег\nмука мук+а\n", f.readText())
     }
 }

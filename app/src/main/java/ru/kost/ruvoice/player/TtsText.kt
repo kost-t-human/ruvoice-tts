@@ -40,7 +40,7 @@ object TtsTexts {
                 // ponytail: метка внутри правки читается после замены; стык правок не обрабатываем
                 for (r in refs) if (r.at > i && r.at < e.to) note(r.at)
                 i = e.to.coerceAtLeast(i + 1)
-            } else { put(src[i].toString(), i); i++ }
+            } else { if (src[i] != '\u00AD') put(src[i].toString(), i); i++ }   // мягкий перенос прятал бы слово от замен
         }
         note(src.length)
         map.add(src.length)

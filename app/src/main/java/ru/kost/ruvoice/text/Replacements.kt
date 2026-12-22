@@ -40,12 +40,12 @@ class Replacements private constructor(private val rules: List<Rule>, private va
                        var re: Regex? = null, val caseSensitive: Boolean = false) {
         var anchor: String? = null
         /** Замена — тот же ключ с ударениями («старый замок = старый з+амок»): «+» ставится в текст как есть, регистр не трогаем. */
-        val stressOnly = kind == LITERAL && '+' in value && value.replace("+", "") == key
+        val stressOnly = kind == LITERAL && '+' in value && value.replace("+", "").replace('\u2019', '\'') == key
     }
 
     fun apply(text: String): String {
         var result = text
-        // неразрывный и узкие пробелы — как обычный: в книгах и во вставленном в «Разбор» тексте «в\u00a0кому»
+        // апостроф книги (U+2019) — как прямой, неразрывный и узкие пробелы — как обычный: в книгах и во вставленном в «Разбор» тексте «в\u00a0кому»
         // не находил «в кому»; длина та же, в результат идут символы исходного текста
         var lower = spaced(text.lowercase())
         // lowercase у редких букв меняет длину строки — тогда индексы lower и text разъедутся,
@@ -152,8 +152,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         private fun uSpace(c: Char) = c == '\u00a0' || c == '\u202f' || c in '\u2000'..'\u200a'
         private const val SPACE_CLASS = "[ \\u00a0\\u202f\\u2000-\\u200a]"
         private fun spaced(s: String): String {
-            if (s.none(::uSpace)) return s
-            val a = s.toCharArray(); for (i in a.indices) if (uSpace(a[i])) a[i] = ' '
+            if (s.none { uSpace(it) || it == '\u2019' }) return s
+            val a = s.toCharArray(); for (i in a.indices) if (uSpace(a[i])) a[i] = ' ' else if (a[i] == '\u2019') a[i] = '\''
             return String(a)
         }
         private val token = Regex("[\\p{L}\\d]+")
@@ -246,7 +246,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
                         Rule(rawKey, value, REGEX, false, emptyArray(), re) to emptyArray<Tok>()
                     } else {
                         val cs = rawKey.length > 1 && rawKey[0] == '$' && rawKey[1] != '$'
-                        val raw = if (cs || rawKey.startsWith("$$") || rawKey.startsWith("##")) rawKey.substring(1) else rawKey
+                        val raw = (if (cs || rawKey.startsWith("$$") || rawKey.startsWith("##")) rawKey.substring(1) else rawKey).replace('\u2019', '\'')
                         val key = raw.lowercase()
                         val mask = hasMask(key)
                         val toks = keyTokens(key, mask, canon)
@@ -331,7 +331,9 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             val mask = hasMask(k)
             val body = (if (mask) k.split('*') else listOf(k)).joinToString("([\\p{L}\\d-]*)") { part ->
                 part.split(',').joinToString(",(?:\\s|$SPACE_CLASS)*") { seg ->
-                    seg.split(' ').joinToString(SPACE_CLASS) { if (it.isEmpty()) "" else Regex.escape(it) }
+                    seg.split(' ').joinToString(SPACE_CLASS) { w ->
+                        w.split('\'').joinToString("['\u2019]") { if (it.isEmpty()) "" else Regex.escape(it) }
+                    }
                 }
             }
             val src = if (isWord(k, mask)) "(?<![\\p{L}\\d])$body(?![\\p{L}\\d])" else body

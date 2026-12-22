@@ -1,5 +1,6 @@
 package ru.kost.ruvoice
 
+import androidx.annotation.VisibleForTesting
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -39,7 +40,9 @@ object Dicts {
     val COLLATOR: Collator = Collator.getInstance(Locale("ru"))
     private val CP1251: Charset = Charset.forName("windows-1251")
 
-    fun dir(root: File, kind: Kind): File = File(root, "dicts/${kind.dir}")
+    /** Подмена корня списков в тестах: файлы пользователя тест не читает и не пишет. */
+    @Volatile @VisibleForTesting var testRoot: File? = null
+    fun dir(root: File, kind: Kind): File = File(testRoot ?: root, "dicts/${kind.dir}")
     fun file(root: File, kind: Kind, name: String): File = File(dir(root, kind), "$name.txt")
     fun name(file: File): String = file.name.removeSuffix(".txt")
     /** Системный, его удалённые и системные паков: не правятся, не переименовываются, в «Проверку» не предлагаются. */
@@ -83,6 +86,14 @@ object Dicts {
         f.parentFile!!.mkdirs()
         f.appendText((if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + line + "\n")
         return before
+    }
+
+    /** Убрать последнюю строку, равную [line], остальные как есть: «Отменить» для [appendLine]. Ее уже поправили - ничего не делать. */
+    fun removeLine(root: File, kind: Kind, name: String, line: String) {
+        val f = file(root, kind, name).takeIf { it.exists() } ?: return
+        val l = f.readText().split('\n').toMutableList()
+        val i = l.lastIndexOf(line); if (i < 0) return
+        l.removeAt(i); f.writeText(l.joinToString("\n"))
     }
 
     /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
