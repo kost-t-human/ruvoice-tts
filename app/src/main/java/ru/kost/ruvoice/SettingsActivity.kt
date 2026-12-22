@@ -153,9 +153,9 @@ class SettingsActivity : AppCompatActivity() {
 
     /** С какими настройками открыли окно. Изменились здесь или на экранах, открытых отсюда, - книга, которая сейчас читается
      * вслух, дальше идет уже по новым. */
-    private var voiced: String? = null
+    private var voiced: List<Any>? = null
     private fun toBook() {
-        val s = "${prefs.stamp()} ${prefs.dictStamp()}"
+        val s = prefs.bookStamp()
         if (voiced != null && voiced != s) PlayerService.refresh()
         voiced = s
     }

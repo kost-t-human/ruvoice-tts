@@ -73,6 +73,12 @@ class Prefs(private val context: Context) {
     fun dictStamp(): String = Dicts.Kind.values().flatMap { enabledDictFiles(it) }
         .joinToString("|") { "${it.path}:${it.lastModified()}:${it.length()}" }
 
+    /** От чего зависит звук книги в плеере (SynthJob при req.player). Не [stamp]: там и тексты проб, и открытые списки, и
+     * записанные впервые умолчания. Общий темп не здесь, у плеера он свой. */
+    fun bookStamp(): List<Any> = listOf(voice, sampleRate, sentencePauseMs, paragraphPauseMs, commaPauseMs, dashPauseMs, pitch, volume,
+        rules().let { listOf(it.off, it.maxLen, it.focus) }, quoteVoice, quoteRate, quotePitch,
+        enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp())
+
     /** Справка «Как включить» показана при первом запуске. */
     var setupShown: Boolean get() = p.getBoolean("setup_shown", false); set(v) = p.edit().putBoolean("setup_shown", v).apply()
     /** Множители темпа/высоты поверх того, что просит читалка; 1 — без изменений. */

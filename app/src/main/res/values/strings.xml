@@ -811,6 +811,9 @@
     <string name="ps_tab_voice">Чтение вслух</string>
     <string name="ps_tab_look">Вид текста</string>
     <string name="ps_more">Дополнительно</string>
+    <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
+    <string name="ps_less">%s: меньше</string>
+    <string name="ps_greater">%s: больше</string>
     <string name="ps_change">изменить</string>
     <string name="ps_done">Готово</string>
     <string name="ps_voice">Голос книги</string>

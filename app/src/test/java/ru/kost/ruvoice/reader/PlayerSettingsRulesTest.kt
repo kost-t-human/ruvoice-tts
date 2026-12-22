@@ -71,6 +71,15 @@ class PlayerSettingsRulesTest {
         assertTrue(p.highlight); p.highlight = false; assertFalse(p.highlight)
     }
 
+    /** Шрифт удалили и добавили другой с тем же именем: путь прежний, а верстать надо заново. */
+    @Test fun otherFontUnderSameNameIsNewLayout() {
+        val p = ReadingPrefs(null, FakePrefs()); val f = add("a.ttf", good).also { it.setLastModified(1_000_000) }
+        p.typeface = f.path; val was = p.layoutKey
+        assertEquals(was, p.layoutKey)
+        f.delete(); assertEquals(f, add("a.ttf", font("cmap", "glyf", fill = 2)))
+        assertNotEquals(was, p.layoutKey)
+    }
+
     /** Строки экрана есть на всех языках, без елочек и длинных тире. */
     @Test fun stringsInAllLocales() {
         val all = listOf("values", "values-en", "values-zh").map { loc ->
