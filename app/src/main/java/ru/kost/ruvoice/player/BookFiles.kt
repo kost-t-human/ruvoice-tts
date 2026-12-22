@@ -50,7 +50,7 @@ object BookFiles {
             val uri = if (stays) source else Uri.fromFile(dst)
             val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
             val cached = BookCache.read(cache)
-            val doc = cached ?: BookParser.parse(snap.readBytes(), name)
+            val doc = cached ?: if (OwnText.mine(uri.toString())) OwnText.doc(snap.readBytes(), title.orEmpty()) else BookParser.parse(snap.readBytes(), name)
             if (doc.length == 0) throw UserError("в файле нет текста", R.string.player_empty_book)
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
@@ -64,6 +64,18 @@ object BookFiles {
             if (own == null && stays && !had) release(ctx, source)
             throw e
         }
+    }
+
+    /** Положить свой текст к копиям книг; тот же текст - тот же файл. */
+    fun addText(ctx: Context, text: String): Uri {
+        val bytes = text.toByteArray()
+        val f = File(dir(ctx).apply { mkdirs() }, OwnText.name(hex(sha1().digest(bytes))))
+        if (!f.exists()) {
+            val tmp = File.createTempFile("book", TMP, f.parentFile)
+            try { tmp.writeBytes(bytes); if (!tmp.renameTo(f)) throw IOException("rename ${tmp.path}") }
+            catch (e: IOException) { tmp.delete(); throw e }
+        }
+        return Uri.fromFile(f)
     }
 
     /** Снимки, оставшиеся после смерти процесса. Пока книга не открыта. */

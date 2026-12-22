@@ -1,0 +1,139 @@
+package ru.kost.ruvoice.reader
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import androidx.media3.session.SessionCommand
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.*
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.OwnText
+import ru.kost.ruvoice.player.PlayerService
+import java.io.File
+
+/** Текст из "Поделиться", из меню выделения и из буфера. */
+@RunWith(AndroidJUnit4::class)
+class OwnTextDeviceTest : BookScreen() {
+    private val text = paras(12).joinToString("\n")
+    private val json get() = File(ctx.cacheDir, "test-books.json").readText()
+    private fun send(t: String) = Intent(Intent.ACTION_SEND).setType("text/plain").setClass(ctx, ReaderActivity::class.java).putExtra(Intent.EXTRA_TEXT, t)
+    private fun process(t: String) = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setComponent(ComponentName(ctx, "ru.kost.ruvoice.Listen"))
+        .putExtra(Intent.EXTRA_PROCESS_TEXT, t as CharSequence).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private inline fun <reified A> top(): A? = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<A>().firstOrNull() }
+    private fun opened() = waitFor("открыт текст") { now.uri?.let(OwnText::mine) == true && top<ReaderActivity>()?.pv?.page != null }
+
+    /** Активность, поднятую не сценарием, закрыть: она держит сервис. */
+    @After fun close() {
+        main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } }
+        ins.waitForIdleSync()
+    }
+
+    @Test fun sharedTextOpensSilentlyOnceAndLeavesNoWords() {
+        ActivityScenario.launch<ReaderActivity>(send("\"$text\"\n https://site.ru/a")).use { sc ->
+            opened()
+            assertTrue("заиграло само", states.none { it.playing })
+            val e = store.all().single()
+            assertEquals(text, File(Uri.parse(e.uri).path!!).readText())
+            assertTrue(e.title, Regex(ctx.getString(R.string.own_text_title, "\\d\\d?\\D\\d\\d?, \\d+:\\d\\d.*")).matches(e.title))
+            // закладка и место начала чтения: слов нет в записи, но они есть в окне
+            sc.onActivity { it.findViewById<View>(R.id.play).performClick() }
+            waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset }
+            seek(500); waitFor("место") { now.offset >= 450 }
+            command(PlayerService.MARK)
+            waitFor("закладка") { store.all().single().run { bookmarks.size == 1 && places.isNotEmpty() && sessionStart != null } }
+            sc.onActivity { it.findViewById<View>(R.id.play).performClick() }
+            waitFor("пауза") { !now.playing }
+            for (w in text.split(Regex("[^\\p{L}]+")).filter { it.length > 3 }) assertFalse("в записи слово $w", w in json)
+            sc.onActivity { it.findViewById<View>(R.id.contents).performClick() }
+            val at = store.all().single().bookmarks[0].offset
+            tapOn(withText(R.string.reader_tab_marks), isDialog())
+            onView(withSubstring(ReaderRules.firstWords(PlayerService.doc!!, at, 3).trimEnd('…', '.'))).inRoot(isDialog()).check(matches(isDisplayed()))
+            sc.onActivity { it.closeWindows() }
+            // тот же текст снова: та же запись, то же место
+            val place = now.offset
+            sc.onActivity { it.startActivity(send(text)) }
+            Thread.sleep(1500); opened()
+            assertEquals(place, now.offset); assertEquals(1, store.all().size)
+            // дочитанный - с начала
+            seek(text.length - 5); waitFor("конец") { BookRules.finished(store.all().single()) }
+            sc.onActivity { it.startActivity(send(text)) }
+            waitFor("сначала") { now.offset == 0 }
+            assertFalse(now.playing); assertEquals(1, store.all().size)
+        }
+    }
+
+    @Test fun selectedTextReadsAndRotationKeepsOneEntry() {
+        ctx.startActivity(process(text))
+        opened()
+        waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        val a = top<ReaderActivity>()!!
+        main { a.recreate() }
+        waitFor("новое окно") { top<ReaderActivity>().let { it != null && it !== a && it.pv.page != null } }
+        assertTrue(now.playing); assertEquals(1, store.all().size)
+        val n = states.size; Thread.sleep(1500)
+        assertTrue("чтение началось заново", states.drop(n).none { it.offset == 0 } && now.offset > 0)
+        // другой текст поверх играющего без просьбы не звучит
+        ctx.startActivity(send("Другой текст. Он молчит.").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("второй") { store.all().size == 2 && now.uri == store.all()[0].uri }
+        assertFalse(now.playing)
+    }
+
+    @Test fun fileBeatsCaption() {
+        val i = Intent(Intent.ACTION_SEND).setType("application/x-fictionbook+xml").setClass(ctx, ReaderActivity::class.java)
+            .putExtra(Intent.EXTRA_STREAM, file("a.fb2", fb2("Старый мост", listOf(paras(3))))).putExtra(Intent.EXTRA_TEXT, "Подпись к файлу")
+        ActivityScenario.launch<ReaderActivity>(i).use {
+            waitFor("книга") { now.uri != null }
+            assertEquals(listOf("Старый мост"), store.all().map { it.title }); assertFalse(now.playing)
+        }
+    }
+
+    @Test fun linkAloneMakesNoBook() {
+        ctx.startActivity(process("https://site.ru/a"))
+        waitFor("список") { top<BooksActivity>() != null }
+        onView(withText(R.string.books_link_only)).inRoot(isDialog()).check(matches(isDisplayed()))
+        assertEquals(0, store.all().size)
+    }
+
+    @Test fun pasteReadsAndRemoveDeletesText() {
+        ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+            sc.moveToState(Lifecycle.State.RESUMED)
+            val clip = ctx.getSystemService(ClipboardManager::class.java)
+            waitFor("окно в фокусе") { var f = false; sc.onActivity { f = it.hasWindowFocus() }; f }
+            val had = main { clip.primaryClip }
+            try {
+                main { clip.setPrimaryClip(ClipData.newPlainText("", " \n ")) }
+                sc.onActivity { it.findViewById<View>(R.id.paste).performClick() }
+                waitFor("отказ") { runCatching { onView(withId(com.google.android.material.R.id.snackbar_text)).check { v, _ -> assertEquals(ctx.getString(R.string.books_no_text), (v as TextView).text.toString()) } }.isSuccess }
+                assertEquals(0, store.all().size)
+                main { clip.setPrimaryClip(ClipData.newPlainText("", text)) }
+                sc.onActivity { it.findViewById<View>(R.id.paste).performClick() }
+                waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+            } finally { main { if (had != null) clip.setPrimaryClip(had) else clip.setPrimaryClip(ClipData.newPlainText("", "")) } }
+            val uri = Uri.parse(store.all().single().uri); val f = File(uri.path!!)
+            assertTrue(f.exists())
+            PlayerService.remove(ctx, uri)
+            waitFor("удален") { !f.exists() && store.all().isEmpty() }
+        }
+    }
+
+    private fun seek(offset: Int) = PlayerService.open(ctx, Uri.parse(store.all().first().uri), offset, false)
+    private fun command(name: String) {
+        val link = main { PlayerLink(ctx) }
+        try { main { link.run { it.sendCustomCommand(SessionCommand(name, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY) } }; Thread.sleep(500) } finally { main { link.release() } }
+    }
+}

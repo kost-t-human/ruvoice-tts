@@ -691,6 +691,12 @@
     <string name="books_remove">Remove from the list</string>
     <string name="books_remove_ask">Remove \"%s\" from the list?</string>
     <string name="books_remove_text">The reading place will be forgotten. The book file itself stays on the phone.</string>
+    <string name="books_paste">Paste text</string>
+    <string name="books_no_text">There is no text in the clipboard</string>
+    <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
+    <string name="books_remove_own">The reading place will be forgotten and the text itself will be deleted from the phone.</string>
+    <string name="listen_here">Listen in RuVoice</string>
+    <string name="own_text_title">Text from %s</string>
     <string name="books_more">Actions for \"%s\"</string>
     <string name="books_today">today</string>
     <string name="books_yesterday">yesterday</string>

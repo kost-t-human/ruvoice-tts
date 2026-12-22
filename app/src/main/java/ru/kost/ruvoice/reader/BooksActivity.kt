@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -26,6 +27,7 @@ import ru.kost.ruvoice.action
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.uiLocale
 import java.io.File
@@ -56,11 +58,15 @@ class BooksActivity : AppCompatActivity() {
         }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
         findViewById<View>(R.id.open).setOnClickListener { pick() }
+        findViewById<View>(R.id.paste).setOnClickListener { paste() }
         if (savedInstanceState == null) onIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); onIntent(intent) }
-    private fun onIntent(i: Intent) { if (i.getBooleanExtra(PICK, false)) { i.removeExtra(PICK); pick() } }
+    private fun onIntent(i: Intent) {
+        if (i.getBooleanExtra(PICK, false)) { i.removeExtra(PICK); pick() }
+        if (i.getBooleanExtra(LINK, false)) { i.removeExtra(LINK); linkOnly() }
+    }
 
     override fun onStart() { super.onStart(); now.start(); trouble.run { check(); show(null) }; load() }
     override fun onStop() { now.stop(); super.onStop() }
@@ -85,10 +91,23 @@ class BooksActivity : AppCompatActivity() {
         catch (e: ActivityNotFoundException) { Snackbar.make(findViewById(R.id.root), R.string.books_no_picker, Snackbar.LENGTH_LONG).show() }
     }
 
+    /** Буфер читается только по нажатию: система показывает человеку, кто в него заглянул. */
+    private fun paste() {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clip?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).text }.joinToString("\n") }.orEmpty()
+        when (OwnText.prepare(text)) {
+            null -> linkOnly()
+            "" -> Snackbar.make(findViewById(R.id.root), R.string.books_no_text, Snackbar.LENGTH_LONG).show()
+            else -> ReaderActivity.paste(this, text)
+        }
+    }
+
+    private fun linkOnly() { MaterialAlertDialogBuilder(this).setMessage(R.string.books_link_only).setPositiveButton(R.string.close, null).show() }
+
     private fun askRemove(r: Row) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.books_remove_ask, title(r.book)))
-            .setMessage(R.string.books_remove_text)
+            .setMessage(if (OwnText.mine(r.book.uri)) R.string.books_remove_own else R.string.books_remove_text)
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
                 show(rows.filter { it.book.uri != r.book.uri })
@@ -140,6 +159,7 @@ class BooksActivity : AppCompatActivity() {
 
     companion object {
         private const val PICK = "pick"
+        private const val LINK = "link"
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
 
         /** День словами: сегодня, вчера или дата. */
@@ -149,8 +169,8 @@ class BooksActivity : AppCompatActivity() {
             BookRules.Day.EARLIER -> DateFormat.format(DateFormat.getBestDateTimePattern(ctx.uiLocale, "d MMM yyyy"), Date(at)).toString()
         }
 
-        /** Список книг; [pick] - сразу выбрать файл. */
-        fun open(ctx: Context, pick: Boolean = false) =
-            ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        /** Список книг; [pick] - сразу выбрать файл, [link] - сказать, что вместо текста пришла ссылка. */
+        fun open(ctx: Context, pick: Boolean = false, link: Boolean = false) =
+            ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).putExtra(LINK, link).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 }

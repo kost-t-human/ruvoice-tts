@@ -23,6 +23,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Skipped
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.submits
@@ -96,7 +97,9 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         list.adapter!!.notifyDataSetChanged()
     }
 
-    private fun words(p: Place) = p.words.ifEmpty { ctx.getString(R.string.book_illustration) }
+    /** Слов нет в записи о своем тексте (OwnText): они берутся из него самого. */
+    private fun words(p: Place) = p.words.ifEmpty { ReaderRules.para(doc, p.offset).let { PlayerRules.words(it.text, p.offset - it.start) } }
+        .ifEmpty { ctx.getString(R.string.book_illustration) }
     private fun line(p: Place, mark: Place? = null) = Line(words(p) + "\n" + name(p.offset) + " · " + BooksActivity.day(ctx, p.at) + ", " + time(p.at), p.offset, mark)
     private fun time(at: Long) = DateFormat.getTimeFormat(ctx).format(Date(at))
 

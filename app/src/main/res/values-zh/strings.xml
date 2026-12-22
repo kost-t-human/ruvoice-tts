@@ -691,6 +691,12 @@
     <string name="books_remove">从列表中移除</string>
     <string name="books_remove_ask">从列表中移除“%s”？</string>
     <string name="books_remove_text">阅读位置将被删除。图书文件仍保留在手机上。</string>
+    <string name="books_paste">粘贴文本</string>
+    <string name="books_no_text">剪贴板中没有文本</string>
+    <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
+    <string name="books_remove_own">阅读位置将被删除，文本本身也会从手机上删除。</string>
+    <string name="listen_here">用 RuVoice 朗读</string>
+    <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>
     <string name="books_today">今天</string>
     <string name="books_yesterday">昨天</string>
