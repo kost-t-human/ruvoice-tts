@@ -133,15 +133,16 @@ object PlayerRules {
     const val LOST = "content://lost/"
 
     /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
-     * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
+     * недавние места, закладки и правки обоих, одна и та же - здешняя. */
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
-        val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
+        // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
+        val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)
         val lost = (if (later) here else there).position
-        val got = place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+        val got = place.copy(bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
             // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })

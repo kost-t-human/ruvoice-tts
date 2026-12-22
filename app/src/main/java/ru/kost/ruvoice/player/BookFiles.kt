@@ -89,8 +89,8 @@ object BookFiles {
         try {
             val content = hash(input(ctx, source), snap.outputStream()); val dst = File(dir(ctx), "$content.${extension(name)}")
             val uri = Uri.fromFile(dst).toString()
-            took(uri)
             if (!dst.exists() && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            took(uri)   // после rename: до него уборка другой пачки нашла бы пустое место и забыла о копии
             return PlayerRules.Picked(uri, name, content)
         } finally { snap.delete() }
     }
