@@ -28,12 +28,11 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private const val APP = "ruvoice-books"
         private const val VERSION = 1
         private const val MAX_BYTES = 16 shl 20
-        /** Присланный или вставленный текст: файла, к которому привязать место, на другом телефоне не будет. */
-        private val OWN_TEXT = Regex("file:.*/books/text-[0-9a-f]{40}\\.txt")
 
+        /** Без записей, которые не к чему привязать: без хеша и своих текстов, их файла на другом телефоне не будет. */
         fun build(books: List<BookEntry>, player: Map<String, *>, reading: Map<String, *>): String = JSONObject()
             .put("app", APP).put("version", VERSION).put("parser", BookParser.VERSION)
-            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OWN_TEXT.matches(it.uri) }.map { BookStore.toJson(it) }))
+            .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it) }))
             .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get))).toString()
 
         fun build(ctx: Context): String = build(PlayerService.store(ctx).all(),

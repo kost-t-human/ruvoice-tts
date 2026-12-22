@@ -18,6 +18,7 @@ import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.errorText
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -137,6 +138,57 @@ class BookFilesDeviceTest {
             dirs[1].listFiles()!!.filter { it !in before }.forEach { it.delete() }   // система почистила кэш
             assertEquals("Моя книга", BookFiles.load(ctx, r.uri, "Моя книга").doc.title)
         } finally { txt.delete() }
+    }
+
+    private fun asset(name: String) = InstrumentationRegistry.getInstrumentation().context.assets.open("books/$name").use { it.readBytes() }
+    private fun zip(vararg files: Pair<String, ByteArray>) = java.io.ByteArrayOutputStream().also { o ->
+        java.util.zip.ZipOutputStream(o).use { z -> for ((n, b) in files) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b); z.closeEntry() } }
+    }.toByteArray()
+    private fun failed(f: () -> Unit): Throwable = try { f(); throw AssertionError("открылась") } catch (e: Exception) { e }
+
+    /** Другие форматы через тот же вход, второй раз из кэша тем же текстом. */
+    @Test fun otherFormats() {
+        for (n in listOf("kniga.txt", "kniga.epub", "kniga.docx", "kniga.mobi")) {
+            val f = File(src.parentFile, n)
+            try {
+                f.parentFile!!.mkdirs(); f.writeBytes(asset(n))
+                val b = BookFiles.load(ctx, FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", f), null)
+                assertTrue(n, b.doc.chapters.flatMap { it.paras }.any { it.text.startsWith("Старый дом стоял на самом краю деревни") })
+                assertFalse(n, b.damaged)
+                assertEquals(n, b.doc, BookFiles.load(ctx, b.uri, b.doc.title).also { it.close() }.doc)
+                b.close()
+            } finally { f.delete() }
+        }
+    }
+
+    /** Архив с двумя книгами: вопрос, выбранная становится своей копией под своим именем, выбор второй раз ведет к ней же. */
+    @Test fun pickFromArchive() {
+        src.parentFile!!.mkdirs()
+        src.writeBytes(zip("Том/Первая.txt" to asset("kniga.txt"), "Вторая.fb2" to book("Книга Б", "Вторая.").toByteArray(), "pics.pdf" to "%PDF-1.4 ".toByteArray()))
+        val e = failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookChoice
+        assertEquals(listOf("Том/Первая.txt", "Вторая.fb2"), e.books.items.map { it.path }); assertEquals(1, e.books.skipped.size)
+        assertEquals("после вопроса ничего не осталось", before, files())
+        val a = BookFiles.load(ctx, uri(), null, "Том/Первая.txt"); val b = BookFiles.load(ctx, uri(), null, "Вторая.fb2")
+        assertEquals("Книга Б", b.doc.title); assertNotEquals(a.uri, b.uri)
+        assertArrayEquals(asset("kniga.txt"), File(a.uri.path!!).readBytes())
+        assertTrue(a.doc.title, a.doc.title.isNotEmpty() && a.doc.title != File(a.uri.path!!).nameWithoutExtension)
+        val again = BookFiles.load(ctx, uri(), null, "Том/Первая.txt")
+        assertEquals(a.uri, again.uri); assertEquals(a.content, again.content); assertEquals(a.doc, again.doc)
+        src.delete()
+        assertEquals("архив больше не нужен", a.doc, BookFiles.load(ctx, a.uri, a.doc.title).doc)
+        assertEquals("две копии и два кэша, времянок нет", 4, (files() - before).size)
+    }
+
+    /** Обрезанный файл открывается, о порче сказано только в первый раз. Нечитаемый - причина словами. */
+    @Test fun damagedAndRefused() {
+        src.parentFile!!.mkdirs(); src.writeBytes(asset("krivoy.fb2"))
+        val a = BookFiles.load(ctx, uri(), null); assertTrue(a.damaged); a.close()
+        assertFalse("из кэша", BookFiles.load(ctx, a.uri, a.doc.title).also { it.close() }.damaged)
+        for ((bytes, res) in listOf("%PDF-1.4 ".toByteArray() to ctx.getString(ru.kost.ruvoice.R.string.book_err_format, "PDF"),
+            asset("kniga.docx").copyOf(3000) to ctx.getString(ru.kost.ruvoice.R.string.book_err_damaged))) {
+            src.writeBytes(bytes)
+            assertEquals(res, ctx.errorText(failed { BookFiles.load(ctx, uri(), null) }))
+        }
     }
 
     @Test fun deleteRemovesCopyAndCache() {

@@ -934,6 +934,43 @@ class SpeechLoopDeviceTest {
         assertEquals(1, r.starts().count { it == last }); assertEquals(last, r.starts().last())
     }
 
+    /** Пауза на последней короткой фразе: после нее звука меньше буфера трека, а книга все равно договаривает и кончается. */
+    @Test fun shortTailAfterResumeEnds() {
+        val r = Rec(); val l = loop(doc(listOf("Да.")), r); tap(l, 3000)
+        val first = CountDownLatch(1); r.onWordHook = { first.countDown() }
+        l.play(0)
+        assertTrue("звучит сразу", first.await(30, TimeUnit.SECONDS))
+        l.pause(); l.resume()
+        r.await(30)
+        assertEquals(listOf(0, 0), r.starts()); assertEquals(1, r.ends)
+    }
+
+    /** Последняя короткая фраза посчитана через полторы секунды после недобора: трек снова ждет полного буфера, а она звучит. */
+    @Test fun shortTailAfterUnderrunEnds() {
+        val d = doc(listOf(P[0], "Да.")); val last = d.chapters[0].paras[1].start
+        val r = Rec(); val l = loop(d, r); tap(l, 3000)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        SynthJob.beforePrepare = {
+            if (calls.incrementAndGet() == 4) { waitFor("недобор", 60_000) { l.stats.underruns > 0 }; Thread.sleep(1500) }
+        }
+        try {
+            l.play(0); r.await(90)
+        } finally { SynthJob.beforePrepare = null }
+        assertEquals("недобор перед последней фразой", 1, l.stats.underruns)
+        assertEquals("последняя фраза прозвучала", last, r.starts().last()); assertEquals(1, r.ends)
+    }
+
+    /** Голова трека встала насовсем: книга не висит, конец приходит. */
+    @Test fun stuckTrackStillEnds() {
+        val r = Rec(); val l = loop(doc(listOf("Да.")), r)
+        l.trackFactory = { sr -> object : AudioTrack(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
+            AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            sr, MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) { override fun getPlaybackHeadPosition() = 0 } }
+        l.play(0); r.await(30)
+        assertEquals(1, r.ends)
+    }
+
     /** На темпе 3.0 звучит каждая короткая фраза, отдельным абзацем и подряд. */
     @Test fun shortPhrasesAtTripleTempo() {
         val d = doc(listOf("Да.", "Нет.", "Вы.", "Да. Нет. Вы."))

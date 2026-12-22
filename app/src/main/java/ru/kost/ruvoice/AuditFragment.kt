@@ -205,7 +205,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     }
                 }
                 res.getString(R.string.audit_scan_done, audit.entries(kind).size - before)
-            } catch (e: Exception) { e.message ?: e.toString() } finally { audit.flush(); models.releaseIfIdle() }
+            } catch (e: Exception) { res.errorText(e) } finally { audit.flush(); models.releaseIfIdle() }
             activity?.runOnUiThread {
                 dialog.dismiss()
                 if (view != null) { refresh(); Snackbar.make(requireView(), result, Snackbar.LENGTH_LONG).show() }
@@ -339,7 +339,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     ok = true
                     res.getString(R.string.accent_book_done)
                 }
-            } catch (e: Exception) { e.message ?: e.toString() }
+            } catch (e: Exception) { res.errorText(e) }
             if (!ok) runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, out) }
             runCatching { ctx.contentResolver.releasePersistableUriPermission(src, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             activity?.runOnUiThread {

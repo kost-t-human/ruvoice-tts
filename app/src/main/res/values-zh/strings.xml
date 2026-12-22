@@ -691,6 +691,12 @@
     <string name="books_remove">从列表中移除</string>
     <string name="books_remove_ask">从列表中移除“%s”？</string>
     <string name="books_remove_text">阅读位置将被删除。图书文件仍保留在手机上。</string>
+    <string name="books_paste">粘贴文本</string>
+    <string name="books_no_text">剪贴板中没有文本</string>
+    <string name="books_link_only">只收到链接，没有文本。请选中文章的文字，然后选择“用 RuVoice 朗读”</string>
+    <string name="books_remove_own">阅读位置将被删除，文本本身也会从手机上删除。</string>
+    <string name="listen_here">用 RuVoice 朗读</string>
+    <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>
     <string name="books_today">今天</string>
     <string name="books_yesterday">昨天</string>
@@ -942,5 +948,16 @@
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_no_title">无标题</string>
-    <string name="player_empty_book">此文件中没有文字</string>
+    <string name="book_err_drm">该书受版权保护，无法打开</string>
+    <string name="book_err_password">文件有密码保护</string>
+    <string name="book_err_format">不支持 %s 格式</string>
+    <string name="book_err_unknown">不是图书，或格式不受支持</string>
+    <string name="book_err_damaged">文件已损坏</string>
+    <string name="book_err_empty">书中没有文字</string>
+    <string name="book_err_no_books">压缩包中没有图书</string>
+    <string name="book_err_too_big">文件过大，此手机无法打开</string>
+    <string name="book_err_no_space">存储空间不足，无法解压图书</string>
+    <string name="book_err_many">压缩包中有多本书</string>
+    <string name="book_skipped">无法读取：%1$d</string>
+    <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
 </resources>

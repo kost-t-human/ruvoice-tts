@@ -16,6 +16,7 @@ import android.text.SpannableString
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.text.style.RelativeSizeSpan
+import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -25,7 +26,9 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ArrayAdapter
 import android.widget.FrameLayout
+import android.widget.ListView
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
@@ -54,16 +57,19 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.action
+import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.patient
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
@@ -106,7 +112,10 @@ class ReaderActivity : AppCompatActivity() {
         var view: Int? = -1
         /** Телефон убил прошлое чтение: плеер говорит об этом один раз, строка видна до запуска. */
         var killed: Killed? = null
-        override fun onCleared() { pages?.close(); link?.release() }
+        /** Присланный текст еще пишется в файл: ничего другого пока не открывать. Допишется и после поворота. */
+        var adding = false
+        var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
+        override fun onCleared() { added = { _, _ -> }; pages?.close(); link?.release() }
     }
 
     @VisibleForTesting internal val kept: Kept by lazy { ViewModelProvider(this)[Kept::class.java] }
@@ -167,7 +176,7 @@ class ReaderActivity : AppCompatActivity() {
         pv = PageView(this)
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
         paint(); wire()
-        kept.ready = ::pagesReady
+        kept.ready = ::pagesReady; kept.added = ::added
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         if (savedInstanceState == null) take(intent)
     }
@@ -180,23 +189,48 @@ class ReaderActivity : AppCompatActivity() {
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
         else if (uri != null) { again = false; open(uri) }
-        else if (i.action == Intent.ACTION_SEND) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
+        else when (i.action) {
+            Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
+            Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
+            PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
+        }
     }
+
+    private fun takeText(raw: CharSequence?, play: Boolean) {
+        val text = OwnText.prepare(raw?.toString().orEmpty())
+        if (text == null) { toBooks(link = true); return }
+        if (text.isEmpty()) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
+        val at = Date(); val k = kept
+        val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
+        again = false; k.adding = true
+        PlayerService.addText(this, text, title) { k.adding = false; k.added(it, play) }
+    }
+
+    private fun added(r: Result<Pair<Uri, Int?>>, play: Boolean) {
+        if (isFinishing) return
+        r.fold({ (uri, from) -> toPause = play; if (play) tried = true; open(uri, from, play) }) {
+            Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show()
+            if (now.uri == null) toBooks()
+        }
+    }
+    /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
+    private var toPause = false
 
     /** Ссылка на внутренний файл самого приложения: свои копии книг открывать можно, остальное прислали чужие. */
     private fun foreign(uri: Uri) = try { BookRules.inside(File(uri.path.orEmpty()).canonicalPath, packageName, File(filesDir, "books").canonicalPath) }
         catch (e: IOException) { true }   // file:///x%00
 
-    private fun open(uri: Uri) {
+    /** [pick] - какую книгу взять из архива [uri]. */
+    private fun open(uri: Uri, from: Int? = null, play: Boolean = false, pick: String? = null) {
         if (uri.toString() != kept.uri) { forget(); kept.killed = null }
         kept.asked = uri; kept.before = PlayerService.doc
-        PlayerService.open(this, uri, null, false)
+        PlayerService.open(this, uri, from, play, pick)
     }
 
     /** Книга на экране сменяется: окна и недоделанные переходы прежней к новой не относятся. */
     private fun forget() { closeWindows(); keepFocus(); landing = false; backUntil = 0 }
 
-    private fun toBooks(pick: Boolean = false) { BooksActivity.open(this, pick); finish() }
+    private fun toBooks(pick: Boolean = false, link: Boolean = false) { BooksActivity.open(this, pick, link); finish() }
 
     override fun onStart() {
         super.onStart()
@@ -207,10 +241,10 @@ class ReaderActivity : AppCompatActivity() {
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
         // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз)
-        if (now.uri == null && (kept.asked == null || again)) {
+        if (now.uri == null && !kept.adding && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
-            else disk({ PlayerService.store(this).last()?.uri }) { if (it != null) open(Uri.parse(it)) else toBooks() }
+            else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
         }
         again = false
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
@@ -412,6 +446,7 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null
             controls()
+            if (PlayerService.tellDamaged()) whereBar = Snackbar.make(findViewById(R.id.root), R.string.book_damaged, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).setTextMaxLines(8).patient().also { it.show() }
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
@@ -429,6 +464,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
         land(); pill()
+        if (toPause && s.playing) { toPause = false; play.postDelayed({ if (now.playing) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }
         toc?.update(::where, chapterNow())
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
@@ -481,10 +517,12 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.state).visibility = if (hidden) View.VISIBLE else View.GONE
         if (hidden) {
             findViewById<View>(R.id.opening).visibility = if (error == null) View.VISIBLE else View.GONE
-            findViewById<TextView>(R.id.stateText).text = if (error == null) getString(R.string.player_opening) else why(error)
+            val many = error != null && choice() != null
+            findViewById<TextView>(R.id.stateText).text = if (error == null) getString(R.string.player_opening) else if (many) "" else why(error)
             // без книги "Читать" взялось бы за последнюю из списка, а просили эту
-            for (id in listOf(R.id.pickAgain, R.id.toBooks)) findViewById<View>(id).visibility = if (error == null) View.GONE else View.VISIBLE
-        }
+            for (id in listOf(R.id.pickAgain, R.id.toBooks)) findViewById<View>(id).visibility = if (error == null || many) View.GONE else View.VISIBLE
+            if (many) choose()
+        } else chooser?.dismiss()
         if (s.uri == null) trouble.show(null) else fault(s, error?.message)
     }
 
@@ -533,7 +571,35 @@ class ReaderActivity : AppCompatActivity() {
     private fun why(e: PlaybackException) = when (e.cause) {
         is FileNotFoundException -> getString(R.string.reader_lost)
         is SecurityException -> getString(R.string.reader_denied)
-        else -> getString(R.string.reader_failed, e.message ?: "")
+        // слова плеера - на языке системы, у экрана он может быть свой
+        else -> getString(R.string.reader_failed, PlayerService.failure(kept.asked)?.let(::errorText) ?: e.message ?: "")
+    }
+
+    /** Просили архив, а книг в нем несколько. */
+    private fun choice() = (PlayerService.failure(kept.asked) as? BookChoice)?.books
+    private var chooser: Dialog? = null
+    /** По этому списку книгу уже выбрали: плеер вот-вот начнет ее открывать. */
+    private var chosen: Any? = null
+
+    /** Какую книгу архива открыть: список поверх заставки. Закрыли без выбора - назад, откуда пришли. */
+    private fun choose() {
+        val uri = kept.asked ?: return; val books = choice() ?: return
+        if (books === chosen || chooser?.isShowing == true) return
+        val names = BookRules.names(books.items.map { it.path })
+        val b = MaterialAlertDialogBuilder(this); val list = ListView(b.context)
+        if (books.skipped.isNotEmpty()) list.addFooterView(TextView(b.context).apply {
+            text = getString(R.string.book_skipped, books.skipped.size)
+            (16 * resources.displayMetrics.density).roundToInt().let { setPadding(it, it, it, it) }
+        }, null, false)
+        list.adapter = object : ArrayAdapter<String>(b.context, android.R.layout.simple_list_item_2, android.R.id.text1, names) {
+            override fun getView(i: Int, old: View?, parent: ViewGroup) = super.getView(i, old, parent).also { row ->
+                val about = listOfNotNull(books.items[i].format.name, books.items[i].size.takeIf { it >= 0 }?.let { Formatter.formatShortFileSize(context, it) }).joinToString(", ")
+                row.findViewById<TextView>(android.R.id.text2).text = about
+                row.contentDescription = "${names[i]}, $about"
+            }
+        }
+        list.setOnItemClickListener { _, _, i, _ -> chosen = choice(); chooser?.dismiss(); open(uri, pick = books.items[i].path) }
+        chooser = b.setTitle(R.string.book_err_many).setView(list).setNegativeButton(R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show().own()
     }
 
     /** Для какой книги читается с диска [Kept.view]. */
@@ -915,5 +981,11 @@ class ReaderActivity : AppCompatActivity() {
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
+
+        private const val PASTE = "ru.kost.ruvoice.PASTE"
+        /** Не в Intent: длинный текст через binder не пролезет. */
+        private var pasted: String? = null
+        /** Читать вставленный текст. */
+        fun paste(ctx: Context, text: String) { pasted = text; ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setAction(PASTE)) }
     }
 }

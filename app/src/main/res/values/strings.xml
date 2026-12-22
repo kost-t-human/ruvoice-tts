@@ -702,6 +702,12 @@
     <string name="books_remove">Убрать из списка</string>
     <string name="books_remove_ask">Убрать \"%s\" из списка?</string>
     <string name="books_remove_text">Место чтения забудется. Сам файл книги останется на телефоне.</string>
+    <string name="books_paste">Вставить текст</string>
+    <string name="books_no_text">В буфере нет текста</string>
+    <string name="books_link_only">Пришла только ссылка, без текста. Выделите текст статьи и выберите \"Слушать в RuVoice\"</string>
+    <string name="books_remove_own">Место чтения забудется, а сам текст удалится с телефона.</string>
+    <string name="listen_here">Слушать в RuVoice</string>
+    <string name="own_text_title">Текст от %s</string>
     <string name="books_more">Действия с книгой \"%s\"</string>
     <string name="books_today">сегодня</string>
     <string name="books_yesterday">вчера</string>
@@ -966,5 +972,16 @@
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_no_title">Без названия</string>
-    <string name="player_empty_book">В этом файле нет текста</string>
+    <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
+    <string name="book_err_password">Файл закрыт паролем</string>
+    <string name="book_err_format">Формат %s не поддерживается</string>
+    <string name="book_err_unknown">Это не книга или формат не поддерживается</string>
+    <string name="book_err_damaged">Файл повреждён</string>
+    <string name="book_err_empty">В книге нет текста</string>
+    <string name="book_err_no_books">В архиве нет книг</string>
+    <string name="book_err_too_big">Файл слишком большой для этого телефона</string>
+    <string name="book_err_no_space">На телефоне не хватает места, чтобы распаковать книгу</string>
+    <string name="book_err_many">В архиве несколько книг</string>
+    <string name="book_skipped">Не читаются: %1$d</string>
+    <string name="book_damaged">Файл повреждён, часть книги могла не прочитаться</string>
 </resources>

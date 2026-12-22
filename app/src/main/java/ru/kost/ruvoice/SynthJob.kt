@@ -346,6 +346,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             when (segVoice.base) { "aidar" -> stress.yaOnset(it); "kseniya", "eugene" -> stress.clusterOnset(it); else -> it }
                         }
                         val forModel = stress.forModel(spoken)
+                        if (req.player && !screenReader) toModel?.invoke(forModel)   // чтец и другие программы в это время говорят свое
                         if (!screenReader && !req.player && rules.on("verbose_log")) note("в модель: «${visible(forModel)}»")
                         val seq = sym.sequence(forModel)
                         // Тип предложения один раз: у модели с types он уходит в type_ids (v5_5_ru умеет сама),
@@ -562,6 +563,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             if (noDict || auditNames) null else parts.joinToString("\u0001")
         /** Подмена сбоя подготовки текста в тестах: зовется перед каждым сегментом. */
         @androidx.annotation.VisibleForTesting @Volatile var beforePrepare: (() -> Unit)? = null
+        /** Что ушло в модель: текст книги в журнал не пишется, тесту больше неоткуда узнать. */
+        @androidx.annotation.VisibleForTesting @Volatile var toModel: ((String) -> Unit)? = null
         private val nonSpace = Regex("\\S+")
         // TtsSpan → короткие имена SpanSay (без префиксов android.type./android.arg.)
         private val spanTypes = mapOf(TtsSpan.TYPE_TEXT to "text", TtsSpan.TYPE_CARDINAL to "cardinal",

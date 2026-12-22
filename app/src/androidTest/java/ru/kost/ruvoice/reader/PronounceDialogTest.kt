@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
-import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -47,9 +47,8 @@ class PronounceDialogTest : BookScreen() {
         }
         Dicts.testRoot = root
         for (k in Dicts.Kind.values()) Prefs(ctx).setOff(k, emptySet())
-        Prefs(ctx).setRule("verbose_log", true)
     }
-    @After fun dropLists() { Dicts.testRoot = null; PronounceDialog.testOldFocus = false; root.deleteRecursively() }
+    @After fun dropLists() { SynthJob.toModel = null; Dicts.testRoot = null; PronounceDialog.testOldFocus = false; root.deleteRecursively() }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
     private fun reader(vararg book: String = arrayOf("Старый замок стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка, вот так."), test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
@@ -72,13 +71,13 @@ class PronounceDialogTest : BookScreen() {
     private fun save() = tapOn(withText(R.string.save), isDialog())
     private fun bar() = main { a.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString() }
     private fun undo() = main { a.findViewById<Button>(com.google.android.material.R.id.snackbar_action).performClick() }
-    private fun sent(from: Long) = SileroTtsService.journalSince(from).filter { "в модель: " in it }.joinToString(" ") { it.substringAfter("в модель: ").lowercase() }
+    private val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** Прочитать книгу до третьего абзаца: что ушло в модель. */
     private fun model(): String {
-        val from = SileroTtsService.journalSeq()
+        sent.clear(); SynthJob.toModel = { sent += it.lowercase() }
         main { a.findViewById<View>(R.id.play).performClick() }
         waitFor("третий абзац", 120_000) { now.offset >= paras[2].start }
-        return sent(from)
+        return sent.joinToString(" ")
     }
 
     @Test fun hyphenWordVowels() = reader {
@@ -146,14 +145,14 @@ class PronounceDialogTest : BookScreen() {
         waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset }
         fix("замок", 0)
         tapVowel(3)
-        val from = SileroTtsService.journalSeq()
+        sent.clear(); SynthJob.toModel = { sent += it.lowercase() }
         tapOn(withId(R.id.listen), isDialog())
         waitFor("пауза") { !now.playing }
         val at = now.offset
         fun label(t: Int) = runCatching { onView(withId(R.id.listen)).inRoot(isDialog()).check(matches(withText(t))) }.isSuccess
         waitFor("звучит") { label(R.string.pron_stop) }
         waitFor("дочитано", 90_000) { label(R.string.preview) }
-        val m = sent(from)
+        val m = sent.joinToString(" ")
         assertTrue(m, "зам+ок" in m)
         assertEquals(at, now.offset); assertFalse(now.playing)
         assertTrue(store.all().single().edits.isEmpty()); assertEquals("", stress.readText() + replace.readText())
