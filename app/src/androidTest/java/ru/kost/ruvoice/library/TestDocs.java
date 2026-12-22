@@ -47,6 +47,15 @@ public class TestDocs extends DocumentsProvider {
         return id.startsWith(parent.endsWith(":") ? parent : parent + "/");
     }
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal s) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.MODE_READ_ONLY);
+        return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode));
     }
+    /** Занятое имя получает " (1)", как в памяти телефона. */
+    @Override public String createDocument(String parent, String mime, String name) throws FileNotFoundException {
+        File dir = file(parent), f = new File(dir, name); int dot = Document.MIME_TYPE_DIR.equals(mime) ? -1 : name.lastIndexOf('.');
+        for (int i = 1; f.exists(); i++) f = new File(dir, dot < 0 ? name + " (" + i + ")" : name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
+        try { if (!(Document.MIME_TYPE_DIR.equals(mime) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException(name); }
+        catch (java.io.IOException e) { throw new FileNotFoundException(e.toString()); }
+        return parent.endsWith(":") ? parent + f.getName() : parent + "/" + f.getName();
+    }
+    @Override public void deleteDocument(String id) throws FileNotFoundException { TestDocsControl.delete(file(id)); }
 }

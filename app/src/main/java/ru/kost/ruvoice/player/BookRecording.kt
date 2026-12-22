@@ -1,15 +1,21 @@
 package ru.kost.ruvoice.player
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
+import kotlin.concurrent.thread
 
 enum class RecordSplit { ONE, CHAPTERS }
 /** Что записать. [chapters] - индексы doc.toc, пустые главы (заголовок части без текста) пропускаются. [target] - файл из
  * CreateDocument ([RecordSplit.ONE], и для одной главы) или папка из OpenDocumentTree ([RecordSplit.CHAPTERS]: внутри
- * создается папка с названием книги). [title] - название книги для человека. */
+ * создается папка с названием книги). [title] - название для уведомления, "" - взять из книги. */
 data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri, val title: String = "")
 sealed interface RecordState {
     object Idle : RecordState
@@ -29,8 +35,31 @@ object BookRecording {
     val state: LiveData<RecordState> get() = live
 
     /** Идет запись - ничего не делает. Право на target берет себе само. */
-    fun start(ctx: Context, r: RecordRequest) {}
-    fun cancel(ctx: Context) {}
+    fun start(ctx: Context, r: RecordRequest) {
+        if (running) return
+        val app = ctx.applicationContext
+        live.value = RecordState.Running(r, 0, "", false)
+        job = BookRecorder(app, r, PlayerService.doc(r.uri), voice(app, r.uri)) { live.postValue(it) }
+        try { ContextCompat.startForegroundService(app, Intent(app, RecordService::class.java)) }
+        catch (e: IllegalStateException) { job!!.expire(); run {} }   // из фона не поднять, но пустой файл убрать
+    }
+    fun cancel(ctx: Context) { job?.cancel() }
+
+    /** Главный поток. */
+    internal var job: BookRecorder? = null; private set
+    internal val running get() = live.value is RecordState.Running
+    /** Запись на своем потоке; [done] - на главном, когда [state] уже сменилось. */
+    internal fun run(done: (RecordState) -> Unit) {
+        val j = job!!
+        thread(name = "record") { val end = j.run(); Handler(Looper.getMainLooper()).post { job = null; live.value = end; done(end) } }
+    }
+
+    /** Голос книги [uri] на начало записи: посреди нее не меняется. */
+    private fun voice(app: Context, uri: String): String? {
+        // у открытой - из памяти: на диск выбранный голос пишется в фоне
+        val own = if (PlayerService.doc(uri) != null) PlayerService.ownVoice else PlayerService.store(app).get(uri)?.voice.orEmpty()
+        return PlayerRules.voice(own, PlayerPrefs(app).voice) { Voices.known(app, it) } ?: Voices.currentName(app)
+    }
 
     /** Имя файла с ".m4a": глава [chapter] (индекс doc.toc) с номером впереди, null - вся книга. */
     fun fileName(doc: BookDoc, chapter: Int?): String {
@@ -48,9 +77,11 @@ object BookRecording {
 
     /** Сколько выйдет: мс звука и байт файлов. Прикидка по числу знаков. */
     fun estimate(doc: BookDoc, chapters: IntRange, tempo: Float): Pair<Long, Long> {
-        val ms = (spans(doc, chapters).sumOf { it.until - it.from } * 60_000L / (ReadSpeed.GUESS * tempo)).toLong()
-        return ms to ms * BYTES_PER_S / 1000
+        val chars = spans(doc, chapters).sumOf { it.until - it.from }
+        return ms(chars, tempo) to bytes(chars, tempo)
     }
+    private fun ms(chars: Int, tempo: Float) = (chars * 60_000L / (ReadSpeed.GUESS * tempo)).toLong()
+    internal fun bytes(chars: Int, tempo: Float) = ms(chars, tempo) * BYTES_PER_S / 1000
 
     /** Глава [chapter] (индекс doc.toc) в книге: с [from] до [until]. */
     internal class Span(val chapter: Int, val from: Int, val until: Int)

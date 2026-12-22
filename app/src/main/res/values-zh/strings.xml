@@ -1053,4 +1053,5 @@
     <string name="book_err_many">压缩包中有多本书</string>
     <string name="book_skipped">无法读取：%1$d</string>
     <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
+    <string name="record_channel">图书录制</string>
 </resources>

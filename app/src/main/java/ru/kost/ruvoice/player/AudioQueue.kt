@@ -28,7 +28,7 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
     private var samples = 0L    // впереди
     private var behind = 0L     // позади
     private var waiting = 0     // put ждут места: очередь полна, даже если звука меньше запаса
-    private var closed = false
+    @Volatile var closed = false; private set
 
     /** Сэмплов речи, поставленных за жизнь очереди (замер "накоплено 3000 мс"). */
     @Volatile var speechPut = 0L; private set

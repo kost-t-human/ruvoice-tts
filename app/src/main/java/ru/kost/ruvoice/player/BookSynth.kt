@@ -1,0 +1,157 @@
+package ru.kost.ruvoice.player
+
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Process
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import ru.kost.ruvoice.AudioClock
+import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.SynthRequest
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.text.Layers
+import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
+ * [footnotes], [edits] и [voice] читаются на каждый абзац. */
+class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
+                private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
+                private val stats: LoopStats, private val pool: ExecutorService = playerPool) {
+    private val models = SileroModels.player(app)
+    val paras = doc.chapters.flatMap { it.paras }
+    private val layer = Layers.of(doc.lang)
+    private val rules by lazy { engine.rules() }
+    private val starts = HashMap<Int, IntArray>()
+    private val clock = AudioClock()
+    /** Слова сносок и картинок по языку книги, не интерфейса. */
+    val res: Resources = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(doc.lang)) }).resources
+    private val noteStart = res.getString(R.string.tts_note_start)
+    private val noteEnd = res.getString(R.string.tts_note_end)
+    private val image = res.getString(R.string.tts_illustration)
+    private val failedPhrase = res.getString(R.string.tts_failed)
+    private val chapterStarts = Chapters.starts(doc)
+
+    // --- предложения: начала по Sentences.starts, сквозные смещения ---
+    fun paraIndex(offset: Int): Int {
+        val i = paras.binarySearchBy(offset) { it.start }
+        return (if (i >= 0) i else -i - 2).coerceIn(0, paras.lastIndex)
+    }
+    fun startsOf(i: Int): IntArray = synchronized(starts) {
+        starts.getOrPut(i) { Sentences.starts(paras[i].text, rules, layer).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
+    }
+    fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
+    fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
+
+    /** Своя фраза (не текст книги) голосом книги с паузой после нее; null - не вышло. */
+    fun say(text: String): List<Chunk>? {
+        val q = AudioQueue(60_000, sr)
+        val sink = PlayerSink(q, { -1 })
+        try {
+            SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
+        } catch (e: Throwable) { Log.e(SileroModels.TAG, "плеер: своя фраза", e); return null }   // и нехватка памяти: из-за фразы процесс не падает
+        if (sink.failed) return null
+        return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
+            Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
+    }
+
+    /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
+     * меткой в [from] уже прочитана. [fast] - первый абзац ждут: его начало считать коротким куском. [onJob] - перед каждой
+     * задачей синтеза, [onSegment] - перед каждым предложением ([SynthJob]), [delay] - отладка ([PlayerSink]). */
+    inner class Run(private val queue: AudioQueue, private val from: Int, private val afterNote: Boolean = false,
+                    private val delay: () -> Float = { 0f }, private val until: Int = Int.MAX_VALUE, private val fast: Boolean = true,
+                    private val onSegment: () -> Unit = {}, private val onJob: () -> Unit = {}) {
+        @Volatile private var alive = true
+        @Volatile private var job: SynthJob? = null
+        /** Очередь закрывает хозяин, и раньше: [run] может ждать в ней места. */
+        fun cancel() { alive = false; job?.cancel() }
+
+        /** Весь цикл, на потоке хозяина. */
+        fun run() {
+            var i = paraIndex(from); var off = from - paras[i].start; var first = fast
+            var failed = -1   // предложение, которое не вышло: второй раз - пропуск
+            var row = 0       // пропусков подряд, между которыми ничего не прозвучало
+            try {
+                while (alive && i < paras.size && paras[i].start < until) {
+                    val p = paras[i]
+                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote)
+                    val tts = build(off, afterNote && p.start + off == from)
+                    if (tts.text.isNotBlank()) {
+                        // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
+                        val before = if (off == 0) null else build(0, false).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start)
+                        val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
+                        first = false
+                        if (!alive) return
+                        if (sink.spoke) row = 0
+                        if (e != null) {
+                            if (e is Error || e is NoVoiceException) { giveUp(e, p.start, aloud = false); return }
+                            // место упавшего: начало его предложения, а если часть предложения уже прозвучала - с нее дальше
+                            val known = sink.at >= 0
+                            val at = if (known) sink.at else maxOf(sink.sounded, p.start + off)
+                            val s = sentenceStart(at)
+                            if (s != failed) {
+                                failed = s
+                                off = (if (sink.sounded >= 0 && sentenceStart(sink.sounded) == s) at else maxOf(s, p.start + off)) - p.start
+                                continue
+                            }
+                            SileroTtsService.note("плеер: пропущено место $s")
+                            if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true))) return
+                            if (++row == FAILS_MAX) { giveUp(IllegalStateException("не прочитано подряд: $row"), p.start, aloud = true); return }
+                            off = if (known) sentenceEnd(s) - p.start else p.text.length
+                            if (off < p.text.length) continue
+                        }
+                    }
+                    val next = paras.getOrNull(i + 1)
+                    val pause = PlayerRules.pauseFactor(p.kind, next != null && next.start in chapterStarts)
+                    if ((tts.text.isNotBlank() || pause > 1) &&
+                        !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start))) return
+                    i++; off = 0
+                }
+            } catch (e: Throwable) { giveUp(e, paras[i].start, aloud = false); return }
+            if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
+        }
+
+        /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
+        private fun speak(text: String, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
+            val j = SynthJob(app, null, pool, clock, onSegment).also { job = it }
+            if (!alive) return null
+            onJob()
+            clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
+            val e = try {
+                val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before), sink, who = voice to null)
+                if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
+                if (!sink.failed) return null
+                when (sink.errorCode) {
+                    TextToSpeech.ERROR_NOT_INSTALLED_YET -> NoVoiceException()
+                    TextToSpeech.ERROR_SERVICE -> OutOfMemoryError()
+                    else -> IllegalStateException("ошибка ${sink.errorCode}")
+                }
+            } catch (e: Throwable) { ((e as? ExecutionException)?.cause ?: e).also { Log.e(SileroModels.TAG, failure("задача синтеза", it)) } }
+            return if (e is Exception && !models.loaded) NoVoiceException(e) else e
+        }
+
+        /** Дальше абзаца [para] не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом ошибка. */
+        private fun giveUp(e: Throwable, para: Int, aloud: Boolean) {
+            if (aloud) say(failedPhrase)?.forEach { if (!queue.put(it)) return }
+            queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true, para = para, error = e))
+        }
+    }
+
+    companion object {
+        private const val FAILS_MAX = 3
+        /** Строка журнала: в сообщении исключения бывает текст книги, его не пишем. */
+        internal fun failure(stage: String, e: Throwable) = SynthJob.playerFailure(stage, e, "", emptyList(), null)
+        /** Пул задач синтеза плеера: другой, чем поток, который зовет run (run ставит следующий сегмент в пул и ждет). */
+        private val playerPool by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "player-pool").apply { isDaemon = true } } }
+    }
+}

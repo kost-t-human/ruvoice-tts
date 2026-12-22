@@ -102,7 +102,9 @@ internal object Voices {
 }
 
 /** Один запрос синтеза: текст → звук и подсветка в [Sink]. Создаётся на каждый запрос, отменяется только своим [cancel]. */
-class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: ExecutorService, val clock: AudioClock) {
+class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: ExecutorService, val clock: AudioClock,
+               /** Перед каждым сегментом, на потоке [pool]: здесь можно ждать, моделей задача еще не держит. */
+               private val onSegment: () -> Unit = {}) {
     /** Отменена: клиент ушёл, onStop сервиса или следующий запрос сервиса. Её сегменты, ещё стоящие в пуле, видят это. */
     @Volatile private var stopped = false
     fun cancel() { stopped = true }
@@ -399,6 +401,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // пока непроигранного звука больше 500 мс (SynthesisPlaybackQueueItem), и без опережения
             // перед каждым куском была бы пауза в его время счёта.
             fun unit(seg: Segment): SegOut? {
+                onSegment()
                 if (gone()) return null
                 if (seg.en && enEngine != null) {
                     val t = System.currentTimeMillis()

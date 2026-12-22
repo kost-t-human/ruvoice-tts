@@ -245,7 +245,7 @@ class PlayerService : MediaLibraryService() {
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
         SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
-        io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
+        io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this); BookRecorder.cleanStale(this) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -273,7 +273,7 @@ class PlayerService : MediaLibraryService() {
         if (left && timerSet != 0) { leftTimer = Triple(bookUri, timerSet, timerLeft); leftAt = SystemClock.elapsedRealtime() }
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
-        val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
+        val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.player(app).release() }
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         session.release(); player.release()
@@ -1161,7 +1161,13 @@ class PlayerService : MediaLibraryService() {
         /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
         @Volatile private var pending: Request? = null
         private val watchers = ArrayList<Watcher>()
-        private var state = LiveState(null, 0, 0, null, 0, false, 1f)
+        @Volatile private var state = LiveState(null, 0, 0, null, 0, false, 1f)
+
+        /** Для записи в файл ([BookRecorder]), с любого потока: книгу читают или вот-вот начнут; книга открыта. */
+        val reading: Boolean get() = state.playing
+        val opened: Boolean get() = state.uri != null
+        /** Книга [uri], если открыта она. Главный поток. */
+        fun doc(uri: String): BookDoc? = self?.book?.takeIf { it.uri.toString() == uri }?.doc
 
         /** Открыть книгу: [fromOffset] null - с сохраненного места; [play] false - только открыть. Ошибка придет
          * контроллеру как Player.playerError, она же - [failure]. [pick] - какую книгу открыть из архива [uri] ([BookChoice]). */
