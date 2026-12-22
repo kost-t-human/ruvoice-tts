@@ -113,8 +113,10 @@ class ReaderActivity : AppCompatActivity() {
         var view: Int? = -1
         /** Телефон убил прошлое чтение: плеер говорит об этом один раз, строка видна до запуска. */
         var killed: Killed? = null
-        /** Присланный текст еще пишется в файл: ничего другого пока не открывать. Допишется и после поворота. */
-        var adding = false
+        /** Номер последней просьбы человека: открыть, читать, пауза. Текст, который писался или ждал чтеца, более новую не перебивает. */
+        var turn = 0
+        /** Просьба, чей текст еще пишется в файл, 0 - никакая: ничего другого пока не открывать. Допишется и после поворота. */
+        var adding = 0
         var added: (Result<Pair<Uri, Int?>>, Boolean) -> Unit = { _, _ -> }
         /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
         var toPause = false
@@ -191,7 +193,7 @@ class ReaderActivity : AppCompatActivity() {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
-        else if (uri != null) { again = false; open(uri) }
+        else if (uri != null) { again = false; kept.turn++; open(uri) }
         else when (i.action) {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
@@ -203,12 +205,15 @@ class ReaderActivity : AppCompatActivity() {
         val text = OwnText.prepare(raw?.toString().orEmpty())
         if (text == null) { toBooks(link = true); return }
         if (text.isEmpty()) { Toast.makeText(this, if (play || !raw.isNullOrBlank()) R.string.reader_no_text else R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
-        val at = Date(); val k = kept
+        val at = Date(); val k = kept; val turn = ++k.turn
         val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
-        again = false; k.adding = true
+        again = false; k.adding = turn
         // чтец называет открывшийся экран: первая фраза не должна лечь на его голос
         val wait = if (play && getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
-        PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({ k.adding = false; k.added(it, play) }, wait) }
+        PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({
+            if (k.adding == turn) k.adding = 0
+            if (k.turn == turn) k.added(it, play)   // иначе текст просто остается в списке
+        }, wait) }
     }
 
     private fun added(r: Result<Pair<Uri, Int?>>, play: Boolean) {
@@ -244,10 +249,10 @@ class ReaderActivity : AppCompatActivity() {
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
         // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз)
-        if (now.uri == null && !kept.adding && (kept.asked == null || again) && choice() == null) {
+        if (now.uri == null && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
-            else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
+            else disk({ PlayerService.store(this).last()?.uri }) { if (kept.asked != null || kept.adding != 0) return@disk; if (it != null) open(Uri.parse(it)) else toBooks() }
         }
         again = false
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
@@ -324,7 +329,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         step(back, R.plurals.player_back, { it.seekToPrevious() }, { it.seekBack() }, -1, R.string.reader_prev_chapter)
         step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
-        play.setOnClickListener { if (now.playing) link.run { it.pause() } else read() }
+        play.setOnClickListener { kept.turn++; if (now.playing) link.run { it.pause() } else read() }
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }

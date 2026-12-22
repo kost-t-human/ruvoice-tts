@@ -27,6 +27,8 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Текст из "Поделиться", из меню выделения и из буфера. */
 @RunWith(AndroidJUnit4::class)
@@ -107,6 +109,23 @@ class OwnTextDeviceTest : BookScreen() {
         ctx.startActivity(send(text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         opened()
         assertEquals(listOf(now.uri), store.all().map { it.uri }); assertFalse(now.playing)
+    }
+
+    /** Пока выделенный текст записывается, прислали другой: первый поверх него не открывается и не звучит. */
+    @Test fun newerRequestWins() {
+        val gate = CountDownLatch(1)
+        PlayerService.ioForTest { gate.await(30, TimeUnit.SECONDS) }
+        try {
+            ctx.startActivity(process(text))
+            waitFor("первый") { top<ReaderActivity>()?.kept?.adding == 1 }
+            ctx.startActivity(send("Другой текст. Он молчит.").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            waitFor("второй") { top<ReaderActivity>()?.kept?.adding == 2 }
+        } finally { gate.countDown() }
+        opened()
+        Thread.sleep(1000)
+        assertEquals("оба в списке", 2, store.all().size)
+        assertEquals("Другой текст. Он молчит.", File(Uri.parse(now.uri).path!!).readText())
+        assertTrue("зазвучало", states.none { it.playing }); assertEquals(0, main { top<ReaderActivity>()!!.kept.adding })
     }
 
     @Test fun fileBeatsCaption() {
