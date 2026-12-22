@@ -44,6 +44,9 @@ data class BookEntry(
     val parser: Int = 0,
     /** Свой голос книги; "" - голос книг из настроек плеера ([PlayerRules.voice]). */
     val voice: String = "",
+    /** Когда книга дочитана: дошла до конца или ее отметил человек; 0 - нет. Начало чтения сначала стирает. Отмеченная, но ни разу
+     * не открытая - запись без места, [openedAt] у нее 0. */
+    val finishedAt: Long = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -55,8 +58,9 @@ class BookStore(private val file: File) {
     private val lock = locks.getOrPut(file.canonicalPath) { Any() }
 
     fun all(): List<BookEntry> = synchronized(lock) { (load() ?: emptyList()).sortedByDescending { it.openedAt } }
-    /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет. */
-    fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) }
+    /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет,
+     * и отмеченных дочитанными без открытия. */
+    fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
@@ -73,10 +77,10 @@ class BookStore(private val file: File) {
         edit { old -> val new = PlayerRules.merge(old, list); n = (new - old.toSet()).size; if (n > 0) new else old }
         return n
     }
-    /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места и закладки он не держит. */
+    /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места, закладки и отметку "дочитана" он не держит. */
     fun touched(list: List<BookEntry>): Set<String> {
         val old = all()
-        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks) }.mapTo(HashSet()) { it.first.uri }
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt) }.mapTo(HashSet()) { it.first.uri }
     }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
@@ -108,7 +112,7 @@ class BookStore(private val file: File) {
             .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
             .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement).put(it.word) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
-            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice)
+            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -129,6 +133,7 @@ class BookStore(private val file: File) {
             sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
+            finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
         )
     }
 }

@@ -594,9 +594,11 @@ class PlayerServiceDeviceTest {
         playTo()
         waitFor("конец книги") { !now.playing }
         assertEquals(Player.STATE_ENDED, onMain { controller.playbackState })
+        assertTrue("отмечена дочитанной", PlayerService.store(ctx).all().single().finishedAt > 0)
         val n = states.size
         onMain { controller.play() }
         waitFor("снова") { states.size > n && now.wordEnd > now.offset }
+        assertEquals("читают заново", 0L, PlayerService.store(ctx).all().single().finishedAt)
         assertEquals("с начала", 0, states.drop(n).first { it.wordEnd > it.offset }.chapter)
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
     }

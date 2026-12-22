@@ -36,6 +36,30 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
             </com.google.android.material.textfield.TextInputLayout>
+            <!-- Не чипы: у чипа подпись в одну строку. Группа переносит кнопки, которым не хватило ширины -->
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/libraryTools"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone"
+                app:chipSpacingVertical="0dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/libraryStage"
+                    style="@style/LibraryTool"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/libraryBy"
+                    style="@style/LibraryTool"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/librarySort"
+                    style="@style/LibraryTool"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </com.google.android.material.chip.ChipGroup>
             <LinearLayout
                 android:id="@+id/libraryPath"
                 android:orientation="horizontal"

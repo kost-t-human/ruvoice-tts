@@ -107,6 +107,22 @@ class PlayerRulesTest {
         assertNull(PlayerRules.next(all, "нет")); assertEquals("убранный из списка выпал", "d", PlayerRules.next(all.filter { it.uri != "c" }, "a")!!.uri)
     }
 
+    /** Отмеченная дочитанной пропускается, где бы ни стояло ее место. */
+    @Test fun nextSkipsMarked() {
+        val all = listOf(book("a", 990, "q", 0), book("b", 100, "q", 1).copy(finishedAt = 5), book("c", 400, "q", 2))
+        assertEquals("c", PlayerRules.next(all, "a")!!.uri)
+    }
+
+    /** "Начать сначала": место в начале, прежнее осталось в недавних, закладки, правки и темп целы. */
+    @Test fun restartForgetsPlaceOnly() {
+        val mark = Place(9, 90, "Он встал")
+        val e = book("a", 700).copy(finishedAt = 5, view = 710, marks = listOf(AwakeMark(5, 1)), slept = 10..20, stoppedByTimer = true, sessionStart = mark, bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark))
+        val r = PlayerRules.restart(e, 1000)
+        assertEquals(book("a", 0).copy(bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark, Place(700, 1000, "")), pausedAt = 1000), r)
+        assertEquals("нового места в недавних не появилось", listOf(mark), PlayerRules.restart(e.copy(position = 0), 1000).places)
+        assertEquals("позже чужого места", 1000L, PlayerRules.readAt(r))
+    }
+
     /** Знакомая книга входит в пачку со своим местом, под каким бы uri ни лежала; один и тот же файл - один раз. */
     @Test fun addQueueKeepsPlaces() {
         fun f(uri: String, content: String) = PlayerRules.Picked(uri, "$uri.txt", content)
@@ -252,6 +268,15 @@ class PlayerRulesTest {
         assertEquals("повтор", 600, s.perMin)
         s.tempo = 2f
         assertEquals("темп сменили", 1200, s.perMin)
+    }
+
+    /** Измеренная скорость хранится приведенной к темпу 1, следующая книга считает от нее. */
+    @Test fun readSpeedAtTempoOne() {
+        val s = ReadSpeed(2f)
+        s.word(0, 0); assertNull("минуты звука нет", s.base)
+        for (i in 1..61) s.word(i * 20, i * 1000L)
+        assertEquals(1200, s.perMin); assertEquals(600, s.base)
+        assertEquals(900, ReadSpeed(1.5f, s.base!!).perMin)
     }
 
     /** Сноска звучит на месте своей метки: ее время тоже идет в счет, иначе остаток книги занижен. */

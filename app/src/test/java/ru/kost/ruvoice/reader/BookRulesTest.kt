@@ -2,6 +2,8 @@ package ru.kost.ruvoice.reader
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.library.LibStage
+import ru.kost.ruvoice.library.LibState
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.reader.BookRules.Day
 import java.util.TimeZone
@@ -20,6 +22,26 @@ class BookRulesTest {
         assertFalse(BookRules.finished(entry("a", 999_000, 1_000_000)))
         assertFalse("короткая книга, еще не начата", BookRules.finished(entry("a", 0, 100)))
         assertFalse(BookRules.finished(entry("a", 10, 0)))
+    }
+
+    /** Дочитана - дошла до конца или отмечена рукой, где бы ни стояло место. */
+    @Test fun stages() {
+        assertEquals(LibStage.NEW, BookRules.stage(entry("a", 0, 1000))); assertEquals(LibStage.STARTED, BookRules.stage(entry("a", 10, 1_000_000)))
+        assertEquals("запись старой версии", LibStage.STARTED, BookRules.stage(entry("a", 10, 0)))
+        assertEquals(LibStage.FINISHED, BookRules.stage(entry("a", 999_800, 1_000_000)))
+        for (e in listOf(entry("a", 430_000, 1_000_000), entry("a"))) assertEquals(LibStage.FINISHED, BookRules.stage(e.copy(finishedAt = 5)))
+        assertFalse("отметка рукой", BookRules.atEnd(entry("a", 430_000, 1_000_000).copy(finishedAt = 5)))
+    }
+
+    /** Остаток в минутах, до десяти: по скорости на темпе 1 и темпу книги. */
+    @Test fun timeLeft() {
+        fun left(position: Int, tempo: Float, length: Int = 1_000_000) = BookRules.left(entry("a", position, length).copy(tempo = tempo), 1000)
+        assertEquals(570, left(430_000, 1f)); assertEquals(290, left(430_000, 2f)); assertEquals("5 ч 26 мин", 330, left(674_000, 1f))
+        assertEquals("меньше десяти минут", 10, left(998_000, 1f))
+        assertEquals("не слушали", 0, left(430_000, 0f)); assertEquals("не начинали", 0, left(0, 1f)); assertEquals("длины нет", 0, left(10, 1f, 0)); assertEquals("дочитана", 0, left(999_900, 1f))
+        assertEquals(LibState(LibStage.STARTED, 43, 570), BookRules.state(entry("a", 430_000, 1_000_000).copy(tempo = 1f), 1000))
+        assertEquals("у дочитанной только это", LibState(LibStage.FINISHED), BookRules.state(entry("a", 430_000, 1_000_000).copy(tempo = 1f, finishedAt = 5), 1000))
+        assertEquals(LibState(), BookRules.state(entry("a", 0, 1000), 1000))
     }
 
     @Test fun dayNames() {

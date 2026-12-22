@@ -705,6 +705,13 @@
     <string name="books_yesterday">昨天</string>
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_percent_left">%1$d%%，剩余 %2$s</string>
+    <string name="books_mark">标记为已读完</string>
+    <string name="books_unmark">取消“已读完”标记</string>
+    <string name="books_restart">从头开始</string>
+    <string name="books_marked">已标记为读完</string>
+    <string name="books_unmarked">已取消标记</string>
+    <string name="books_restarted">本书将从头开始。原来的位置保留在最近位置中</string>
     <string name="books_save">将阅读位置和书签保存到文件</string>
     <string name="books_save_ask">文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身。</string>
     <string name="books_saved">阅读位置和书签已保存</string>
@@ -747,6 +754,33 @@
     <string name="library_up">返回，离开文件夹“%s”</string>
     <string name="library_folder">文件夹</string>
     <string name="library_open_folder">打开文件夹</string>
+    <string name="library_series">系列</string>
+    <string name="library_author">作者</string>
+    <string name="library_up_stack">返回，离开“%s”</string>
+    <string name="library_open_stack">显示书籍</string>
+    <string name="library_in_series">%1$s，第 %2$s 本</string>
+    <!-- Кнопки над библиотекой: отбор, вид и порядок. Чтец слышит, что выбирают и что выбрано сейчас -->
+    <string name="library_show">显示：%s</string>
+    <string name="library_by">分组：%s</string>
+    <string name="library_sort">排序：%s</string>
+    <string name="library_choose">选择</string>
+    <string name="library_shown">%1$s：%2$s</string>
+    <string-array name="library_stages">
+        <item>全部</item>
+        <item>未读</item>
+        <item>在读</item>
+        <item>已读完</item>
+    </string-array>
+    <string-array name="library_bys">
+        <item>文件夹</item>
+        <item>系列</item>
+        <item>作者</item>
+    </string-array>
+    <string-array name="library_sorts">
+        <item>按书名</item>
+        <item>按作者</item>
+        <item>最近添加</item>
+    </string-array>
     <string name="now_reading">正在朗读：%s</string>
     <string name="now_paused">已暂停：%s</string>
     <string name="now_open">打开图书</string>

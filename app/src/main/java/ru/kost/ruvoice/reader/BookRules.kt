@@ -1,9 +1,12 @@
 package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.library.LibRules
+import ru.kost.ruvoice.library.LibStage
+import ru.kost.ruvoice.library.LibState
 import ru.kost.ruvoice.player.BookEntry
 import java.util.Calendar
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /** Список последних книг: решения без Android. */
 object BookRules {
@@ -16,8 +19,17 @@ object BookRules {
         else -> (100L * e.position / e.length).toInt().coerceIn(1, 99)
     }
 
-    /** Место в последних строках: у дочитанной книги это начало последнего предложения. */
-    fun finished(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= 300
+    /** Место в последних строках: у книги, дошедшей до конца, это начало последнего предложения. */
+    fun atEnd(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= 300
+    /** Дошла до конца или отмечена человеком: после конца бывают примечания и реклама. */
+    fun finished(e: BookEntry): Boolean = e.finishedAt > 0 || atEnd(e)
+    fun stage(e: BookEntry): LibStage = if (finished(e)) LibStage.FINISHED else if (e.position > 0) LibStage.STARTED else LibStage.NEW
+
+    /** Сколько минут слушать до конца, до десяти: точнее не угадать. [perMin] - знаков в минуту на темпе 1 (PlayerPrefs.charsPerMin).
+     * 0 - книгу не слушали, дослушали или длина неизвестна. */
+    fun left(e: BookEntry, perMin: Int): Int = if (e.length <= 0 || e.tempo <= 0 || stage(e) != LibStage.STARTED) 0
+        else ((e.length - e.position) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10
+    fun state(e: BookEntry, perMin: Int): LibState = stage(e).let { if (it == LibStage.STARTED) LibState(it, percent(e), left(e, perMin)) else LibState(it) }
 
     /** Как назвать книги архива с путями [paths]: имя файла, а если такое же у другой - путь целиком. */
     fun names(paths: List<String>): List<String> {

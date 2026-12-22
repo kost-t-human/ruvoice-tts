@@ -156,7 +156,7 @@ class PlayerService : MediaLibraryService() {
     /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
     private var jumpedAt: Long? = null
     private var killed: Killed? = null
-    private val speed by lazy { ReadSpeed(prefs.tempo) }
+    private val speed by lazy { ReadSpeed(prefs.tempo, prefs.charsPerMin) }
 
     // --- чтение ---
     private var skipped: Skipped? = null
@@ -458,7 +458,7 @@ class PlayerService : MediaLibraryService() {
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false
         playing = true; sounding = false; duck = 1f
         val tempo = prefs.tempo
-        write { it.copy(view = -1, tempo = tempo) }
+        write { it.copy(view = -1, tempo = tempo, finishedAt = if (from == 0) 0 else it.finishedAt) }   // с начала - книгу читают заново
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -510,7 +510,7 @@ class PlayerService : MediaLibraryService() {
         timerLeft = timer.remainingMs
         updateMotion()
         pausedAt = System.currentTimeMillis()
-        speed.jump()
+        speed.jump(); speed.base?.let { prefs.charsPerMin = it }
         moveTo(at)
         hold(true)
         save()
@@ -632,6 +632,7 @@ class PlayerService : MediaLibraryService() {
      * читается, плеер по-прежнему хочет играть. */
     private fun finished() {
         halt()
+        pausedAt.let { now -> write { if (it.finishedAt > 0) it else it.copy(finishedAt = now) } }
         playWhenLoaded = true; keepLoading()
         val b = book!!; val at = position; val store = store(this)
         io.execute {
@@ -1204,6 +1205,14 @@ class PlayerService : MediaLibraryService() {
             io.execute { try { BookFiles.delete(app, uri); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
+        /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.
+         * [done] на главном потоке, когда запись сменилась. */
+        fun restart(ctx: Context, uri: Uri, done: (Result<Unit>) -> Unit) = onMain {
+            self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
+            val store = store(ctx.applicationContext)
+            io.execute { val r = runCatching { store.update(uri.toString()) { PlayerRules.restart(it, System.currentTimeMillis()) } }; onMain { done(r) } }
+        }
+
         /** Влить места и закладки из файла [f], с [settings] - и настройки из него. Открытая книга сперва записывает свое место;
          * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. Настройки - когда список книг записан.
          * [done] на главном потоке: сколько записей добавилось и сменилось. */
@@ -1241,7 +1250,7 @@ class PlayerService : MediaLibraryService() {
                     val uri = BookFiles.addText(app, text); val now = System.currentTimeMillis()
                     val old = store.get(uri.toString()); val again = old != null && BookRules.finished(old)
                     if (old == null) store.put(BookEntry(uri.toString(), title, "", 0, now, emptyList(), null, false, emptyList(), content = BookFiles.content(app, uri)))
-                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1) else it.copy(openedAt = now) }
+                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1, finishedAt = 0) else it.copy(openedAt = now) }
                     uri to if (again) 0 else null
                 }
                 onMain { done(r) }

@@ -705,6 +705,13 @@
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_percent_left">%1$d%%, %2$s left</string>
+    <string name="books_mark">Mark as finished</string>
+    <string name="books_unmark">Remove the \"finished\" mark</string>
+    <string name="books_restart">Start over</string>
+    <string name="books_marked">Marked as finished</string>
+    <string name="books_unmarked">Mark removed</string>
+    <string name="books_restarted">The book will start from the beginning. The old place is in the recent ones</string>
     <string name="books_save">Save places and bookmarks to a file</string>
     <string name="books_save_ask">The file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves are not in it.</string>
     <string name="books_saved">Places and bookmarks saved</string>
@@ -748,6 +755,33 @@
     <string name="library_up">Back, leave the folder \"%s\"</string>
     <string name="library_folder">Folder</string>
     <string name="library_open_folder">open the folder</string>
+    <string name="library_series">Series</string>
+    <string name="library_author">Author</string>
+    <string name="library_up_stack">Back, leave \"%s\"</string>
+    <string name="library_open_stack">show the books</string>
+    <string name="library_in_series">%1$s, book %2$s</string>
+    <!-- Кнопки над библиотекой: отбор, вид и порядок. Чтец слышит, что выбирают и что выбрано сейчас -->
+    <string name="library_show">Show: %s</string>
+    <string name="library_by">Group: %s</string>
+    <string name="library_sort">Order: %s</string>
+    <string name="library_choose">choose</string>
+    <string name="library_shown">%1$s: %2$s</string>
+    <string-array name="library_stages">
+        <item>All</item>
+        <item>New</item>
+        <item>Started</item>
+        <item>Finished</item>
+    </string-array>
+    <string-array name="library_bys">
+        <item>Folders</item>
+        <item>Series</item>
+        <item>Authors</item>
+    </string-array>
+    <string-array name="library_sorts">
+        <item>By title</item>
+        <item>By author</item>
+        <item>Recently added</item>
+    </string-array>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
     <string name="now_open">open the book</string>

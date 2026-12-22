@@ -37,6 +37,20 @@ class BooksFileTest {
         assertEquals("c", s.last()!!.content)
     }
 
+    /** Отметка "дочитана" приходит с другого телефона, если здесь книгу после нее не читали и не начинали сначала. */
+    @Test fun finishedFromOtherPhone() {
+        fun merged(here: BookEntry, there: BookEntry) = store().run { put(here); merge(books(there)); all().single() }
+        val here = book("a", 1000); val done = book("a", 500, 4900).copy(finishedAt = 3000)
+        merged(here, done).let { assertEquals("место здешнее, отметка оттуда", 100 to 3000L, it.position to it.finishedAt) }
+        assertEquals("здесь читали позже", 0L, merged(book("a", 4000), done).finishedAt)
+        assertEquals("здесь начали сначала", 0L, merged(PlayerRules.restart(done, 5000), done).finishedAt)
+        assertEquals("здешняя отметка цела", 3000L, merged(done, here).finishedAt)
+        // отмечена там, не открывалась: у нас записи не было
+        val s = store(); s.merge(books(book("a", 0, 0).copy(pausedAt = 0, view = -1, finishedAt = 3000)))
+        assertEquals(3000L, s.all().single().finishedAt); assertNull(s.last())
+        val t = store(); t.put(here); assertEquals("открытая книга от этого не закроется", emptySet<String>(), t.touched(books(done)))
+    }
+
     @Test fun laterPlaceAndAllBookmarks() {
         val here = book("a", 1000, 100, "content://here").copy(title = "Свое имя", bookmarks = listOf(Place(9, 90, "мое"), Place(30, 300, "позже")),
             edits = listOf(ParaEdit(40, 1, 4, "мое"), ParaEdit(40, 8, 9, "и это")))

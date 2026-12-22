@@ -61,6 +61,22 @@ class BooksActivityTest : BookScreen() {
         }
     }
 
+    /** Книга открыта в плеере: отметка его не трогает, "Начать сначала" закрывает, и старое место он поверх не запишет. */
+    @Test fun openBookMarkedAndRestarted() {
+        val b = opened("a.fb2", "Старый мост"); PlayerService.open(ctx, Uri.parse(b.uri), 200, false)
+        waitFor("место записано") { now.uri == b.uri && store.get(b.uri)!!.position > 0 }
+        val at = store.get(b.uri)!!.position
+        ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+            waitFor("строка") { rows(sc).size == 1 }
+            fun choose(item: Int) { onView(withContentDescription(ctx.getString(R.string.books_more, "Старый мост"))).perform(click()); tapOn(withText(item), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()) }
+            choose(R.string.books_mark); waitFor("дочитана") { rows(sc)[0].second.startsWith(ctx.getString(R.string.books_finished)) }
+            assertEquals("книга не закрыта", b.uri, now.uri); assertEquals(at, store.get(b.uri)!!.position)
+            choose(R.string.books_restart); waitFor("сначала") { store.get(b.uri)!!.position == 0 && now.uri == null }
+            Thread.sleep(500)
+            store.get(b.uri)!!.run { assertEquals(0, position); assertEquals(0L, finishedAt); assertTrue(places.any { it.offset == at }) }
+        }
+    }
+
     @Test fun emptyListInvites() {
         ActivityScenario.launch(BooksActivity::class.java).use {
             waitFor("пусто") { runCatching { onView(withId(R.id.empty)).check(matches(isDisplayed())) }.isSuccess }

@@ -107,6 +107,11 @@ object PlayerRules {
         return if (all.none(::mine)) all else all.map { if (mine(it)) it.copy(voice = voice) else it }
     }
 
+    /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
+     * книги). [now] в pausedAt: иначе слияние с другим телефоном сочло бы книгу неначатой и вернуло старое место. */
+    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, finishedAt = 0, marks = emptyList(), slept = null,
+        stoppedByTimer = false, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
+
     // --- несколько файлов подряд ---
 
     /** Больше за раз не берется: постоянных прав на файлы у приложения немного, и старые система отбирает молча. */
@@ -178,7 +183,9 @@ object PlayerRules {
         val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
         val places = places(here.places, there.places)
         val lost = (if (later) here else there).position
-        val got = place.copy(bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
+        // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали
+        val ended = if (place.finishedAt > 0) place.finishedAt else (if (later) here else there).finishedAt.takeIf { it > readAt(place) } ?: 0
+        val got = place.copy(finishedAt = ended, bookmarks = if (marks.isEmpty()) here.bookmarks else (here.bookmarks + marks).sortedBy { it.at },
             // уступившее место остается в списке, даже если десять более поздних его вытеснили: время тогда нынешнее. Слова пустые, список возьмет их из книги
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) })
@@ -231,8 +238,8 @@ object Chapters {
 }
 
 /** Сколько знаков книги звучит за минуту, для оценки оставшегося времени: по словам, которые прошли подряд, вместе с
- * паузами между ними. До минуты звука - прикидка из темпа. */
-class ReadSpeed(tempo: Float) {
+ * паузами между ними. До минуты звука - прикидка из темпа и [guess], скорости прошлых книг на темпе 1. */
+class ReadSpeed(tempo: Float, private val guess: Int = GUESS) {
     private var chars = 0L
     private var ms = 0L
     private var last = 0
@@ -249,7 +256,9 @@ class ReadSpeed(tempo: Float) {
     /** Дальше не подряд: пауза, переход, пропуск. */
     fun jump() { lastAt = -1 }
 
-    val perMin: Int get() = (if (ms < 60_000) (GUESS * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
+    val perMin: Int get() = (if (ms < 60_000) (guess * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
+    /** Измеренная скорость, приведенная к темпу 1; null - минуты звука еще не было. */
+    val base: Int? get() = if (ms < 60_000) null else (perMin / tempo).toInt()
     /** Знаков в минуту на темпе 1. */
     internal companion object { const val GUESS = 800 }
 }

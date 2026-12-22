@@ -74,6 +74,21 @@ class BookStoreTest {
         assertEquals("запись без поля", 0L, s.get("content://a")!!.pausedAt)
     }
 
+    @Test fun finishedAtKeptAndOldFilesRead() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f)
+        s.put(entry("content://a", 1).copy(finishedAt = 777L))
+        assertEquals(777L, s.get("content://a")!!.finishedAt)
+        f.writeText(f.readText().replace(Regex(",?\"finishedAt\":777"), ""))
+        assertEquals("запись без поля", 0L, s.get("content://a")!!.finishedAt)
+    }
+
+    /** Книгу отметили дочитанной, не открывая: продолжать ее кнопка гарнитуры не должна. */
+    @Test fun markedNotLast() {
+        val s = BookStore(tmp.newFile("books.json"))
+        s.put(entry("content://a", 0).copy(position = 0, finishedAt = 9)); assertNull(s.last())
+        s.put(entry("content://b", 5)); assertEquals("content://b", s.last()!!.uri)
+    }
+
     @Test fun viewKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         s.put(entry("content://a", 1).copy(view = 500))
