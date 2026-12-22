@@ -147,7 +147,8 @@ class MenuFitTest : BookScreen() {
             main { state.value = RecordState.Running(RecordRequest("x", 0..0, RecordSplit.ONE, 1f, uri), 34, "", false) }
             check("меню книги, запись", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
-            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 2) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
+            // такой абзац в книге не один раз, поэтому есть и "Не читать такое"
+            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 5) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
         }
     }
 

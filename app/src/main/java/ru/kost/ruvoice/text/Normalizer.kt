@@ -3328,11 +3328,17 @@ object Normalizer {
      * один раз, как повтор эмодзи. [tr] — имя на языке слоя (у белорусского «усміхаецца»), [repeat] — повтор этих имён. */
     internal fun smileys(text: String, tr: (String) -> String = { it }, repeat: Regex = smileyRepeatRe): String {
         var s = shortcodeRe.replace(text) { m ->
-            ", " + (shortcodes[m.groupValues[1]]?.let(tr) ?: m.groupValues[1].replace('_', ' ').replace('-', ' ')) + ", "
+            ", " + tr(shortcodes[m.groupValues[1]] ?: m.groupValues[1].replace('_', ' ').replace('-', ' ')) + ", "
         }
         s = asciiSmileyRe.replace(s) { m -> ", " + tr(asciiSmiley(m)) + ", " }
         return repeat.replace(parenSmileys(s, tr("улыбается"), tr("грустит")), "$1")
     }
+
+    private const val MUTE = ", \uE000, "
+    private val muteRe = Regex("""(?:\s*, \uE000, )+\s*([.,!?…;:]|$)?""")
+    /** Без эмодзи и смайлов (правило emoji_off): молчат и знаки, из которых смайл набран. */
+    internal fun noSmileys(text: String, emoji: Emoji?): String =
+        muteRe.replace(smileys(emoji?.mark(text, MUTE) ?: text, { "\uE000" })) { m -> m.groups[1]?.value ?: " " }
 
     // Скобка-смайл, как пишут в рунете: «спасибо))», «ладно)))))» — «улыбается» (один раз), «жаль((» — «грустит».
     // Смайл — две и больше скобки без пары: «(см. рис.)», «(спасибо :))» — обычные скобки, пауза, как было. Одна «)» без
@@ -3617,7 +3623,8 @@ object Normalizer {
         // Комбинированное ударение (U+0301) → «+» перед гласной, как ждёт модель; невидимые
         // соединители (U+200B–U+200D, U+2060, U+FEFF) и мягкий перенос книг (U+00AD) выкидываем — иначе слово рвётся на куски.
         // Эмодзи — до выкидывания соединителей: «👨‍👩‍👧» держится на U+200D, а «1️⃣» ушёл бы в числа.
-        var s = Emoji.shared?.takeIf { rules.on("emoji") }?.apply(text) ?: text
+        var s = if (rules.on("emoji_off")) noSmileys(text, Emoji.shared) else text
+        if (rules.on("emoji")) s = Emoji.shared?.apply(s) ?: s
         s = namedReadings(s)
         if (rules.on("emoji")) s = smileys(s)
         s = precomposedStressRe.replace(s) { "" + precomposedBase.getValue(it.value[0]) + '\u0301' }

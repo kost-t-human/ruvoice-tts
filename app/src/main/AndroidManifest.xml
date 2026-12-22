@@ -27,6 +27,11 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Словари и переводчики: слово из книги (ReaderActivity.lookup) -->
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
         <!-- Шторка: плеер узнает ее по uid -->
         <package android:name="com.android.systemui" />
     </queries>

@@ -1,0 +1,118 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.view.View
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** "Не читать такое", слово, фраза и закладки в другие программы: то, чего не видно без экрана и голоса. */
+@RunWith(AndroidJUnit4::class)
+class SkipAndSendTest : BookScreen() {
+    private lateinit var a: ReaderActivity
+    private val pv get() = a.pv
+    private val paras get() = PlayerService.doc!!.chapters[0].paras.drop(1)   // без заголовка
+    private val site = "Сайт хороших книг"
+
+    private fun reader(test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
+        .setData(file("s.fb2", fb2("Книга", listOf(listOf(site, "Старик (тихо) сел у печи. Кот уснул.", site, "Она ушла в сад.", site, "Стало темно.")))))).use { sc ->
+        sc.onActivity { a = it }
+        waitFor("страница") { main { pv.page } != null }
+        test()
+    }
+    private fun press(para: Int, word: String) = main { pv.onLongPress!!(paras[para].start + paras[para].text.indexOf(word) + 1, pv.width / 2f, pv.height / 3f) }
+    private fun node(text: String) = main { pv.nodeIds.first { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.text?.toString()?.contains(text) == true } }
+    private fun info(id: Int) = main { AccessibilityNodeInfoCompat.wrap(pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(id)!!) }
+    private fun act(id: Int, action: Int) = assertTrue(main { pv.accessibilityNodeProvider!!.performAction(id, action, null) })
+    private fun skips() = store.all().single().skips
+    @After fun dropHook() { SynthJob.toModel = null }
+
+    @Test fun mutedLineAndBrackets() = reader {
+        press(0, "хороших")
+        tapOn(withText(R.string.reader_skip), isPlatformPopup())
+        tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skip_line, 3, 3)), isDialog())
+        waitFor("правило записано") { skips() == listOf(SkipRule.Line(site)) }
+        waitFor("строка бледнее") { main { !pv.mutePath.isEmpty } }
+        assertEquals(ctx.getString(R.string.reader_muted), info(node(site)).stateDescription?.toString())
+        val kot = node("Старик")
+        assertTrue("чтецу", info(kot).actionList.any { it.id == R.id.reader_skip }); assertFalse(info(node("Она")).actionList.any { it.id == R.id.reader_skip })
+        act(kot, R.id.reader_skip)
+        tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skip_round, 1, 1)), isDialog())
+        waitFor("второе") { skips().size == 2 && PlayerService.mute.size == 2 }
+
+        // шаг назад не застревает на молчащей строке, вперед проходит мимо нее
+        main { a.findViewById<View>(R.id.forward).performClick() }
+        waitFor("вперед мимо строки") { now.offset == paras[1].start }
+        repeat(2) { main { a.findViewById<View>(R.id.forward).performClick() } }
+        waitFor("вперед через строку") { now.offset == paras[3].start }
+        main { a.findViewById<View>(R.id.back).performClick() }
+        waitFor("назад через строку") { now.offset == paras[1].start + paras[1].text.indexOf("Кот") }
+
+        val sent = CopyOnWriteArrayList<String>(); SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
+        main { a.findViewById<View>(R.id.back).performClick(); a.findViewById<View>(R.id.play).performClick() }
+        waitFor("дочитано до конца", 120_000) { now.offset >= paras[5].start }
+        val said = sent.joinToString(" ")
+        assertTrue(said, "старик" in said && "ушла" in said && "темно" in said); assertFalse(said, "сайт" in said || "тихо" in said)
+
+        main { a.findViewById<View>(R.id.menu).performClick() }
+        tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skips, 2, 2)), isPlatformPopup())
+        tapOn(withText(ctx.getString(R.string.reader_skipped_line, site)), isDialog())
+        tapOn(withText(R.string.reader_skips_ok), isDialog())
+        waitFor("строка вернулась") { skips() == listOf(SkipRule.Brackets(false)) && PlayerService.mute.size == 1 }
+    }
+
+    @Test fun wordPhraseAndMarksGoOut() = reader {
+        val asked = CopyOnWriteArrayList<Intent>()
+        val stop = object : Instrumentation.ActivityMonitor() {   // наружу ничего не открывается
+            override fun onStartActivity(i: Intent): Instrumentation.ActivityResult { asked += i; return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null) }
+        }
+        ins.addMonitor(stop)
+        try {
+            press(3, "сад")
+            tapOn(withText(R.string.reader_lookup), isPlatformPopup())
+            // программ для слова на телефоне может не быть, тогда об этом сказано, а наружу ничего не ушло
+            Thread.sleep(500)
+            asked.firstOrNull()?.let { i ->
+                val inner = @Suppress("DEPRECATION") i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: i
+                assertEquals("сад", inner.getStringExtra(Intent.EXTRA_PROCESS_TEXT)); assertFalse(inner.component?.packageName == ctx.packageName)
+            }
+            println("программ для слова: ${asked.size}")
+            asked.clear()
+
+            act(node("Старик"), R.id.reader_copy)   // фраз две: чтец выбирает
+            tapUntil("Кот уснул.")
+            tapOn(withText(R.string.cancel), isDialog())
+
+            store.update(store.all().single().uri) { it.copy(bookmarks = listOf(Place(paras[1].start + paras[1].text.indexOf("Кот"), 1, "Кот уснул."))) }
+            main { a.findViewById<View>(R.id.contents).performClick() }
+            waitFor("закладки прочитаны") { main { a.toc?.entry?.bookmarks?.size == 1 } }
+            tapOn(withText(R.string.reader_tab_marks), isDialog())
+            tapOn(withText(R.string.reader_marks_send), isDialog())
+            waitFor("отправка") { asked.isNotEmpty() }
+            val send = @Suppress("DEPRECATION") asked.single().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            assertEquals("Петров. Книга\n\nГлава 1\n\nСтарик (тихо) сел у печи.\nКот уснул.", send.getStringExtra(Intent.EXTRA_TEXT))
+        } finally { ins.removeMonitor(stop) }
+    }
+
+    private fun tapUntil(text: String) { waitFor("в окне '$text'") { runCatching { onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess } }
+}

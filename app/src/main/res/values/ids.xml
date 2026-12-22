@@ -8,6 +8,10 @@
     <item name="reader_pronounce" type="id" />
     <!-- Действие TalkBack "Читать отсюда" на узле картинки (клик там открывает картинку). -->
     <item name="reader_read_here" type="id" />
+    <!-- Действия TalkBack на абзаце: слово в другую программу, скопировать фразу, не читать такое. -->
+    <item name="reader_lookup" type="id" />
+    <item name="reader_copy" type="id" />
+    <item name="reader_skip" type="id" />
     <!-- Кнопка "Дополнительно" в настройках плеера. -->
     <item name="more_settings" type="id" />
     <!-- Последняя плашка внизу экрана, тег корня окна (Snack.kt). -->

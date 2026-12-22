@@ -33,6 +33,8 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.player.SkipRule
+import ru.kost.ruvoice.player.SkipRules
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -104,6 +106,11 @@ class PageView(ctx: Context) : View(ctx) {
     var onImage: ((ImageRef) -> Unit)? = null
     /** Действие TalkBack "Произношение" на абзаце: начало абзаца и сквозные диапазоны его слов на странице. */
     var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    /** Действия TalkBack на абзаце: место начала абзаца на странице и конец его куска. [onSkip] предлагается там, где [skips] не пуст. */
+    var onLookup: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    var onCopy: ((from: Int, to: Int) -> Unit)? = null
+    var onSkip: ((from: Int, to: Int) -> Unit)? = null
+    var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
     /** Вертикальный свайп по левой кромке (10 % ширины): dy в px, вниз положительно. */
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
 
@@ -115,6 +122,8 @@ class PageView(ctx: Context) : View(ctx) {
     @VisibleForTesting internal var focusMoves = 0
     @VisibleForTesting internal val wordPath = Path()
     private val sentencePath = Path()
+    @VisibleForTesting internal val mutePath = Path()
+    private var mute = emptyList<SkipRule>()
     private var sentence: IntRange? = null
     private var word: IntRange? = null
     private var sleptRange: IntRange? = null
@@ -178,6 +187,9 @@ class PageView(ctx: Context) : View(ctx) {
         this.word = word; fill(word, wordPath)
         invalidate()
     }
+
+    /** Что не читается вслух: на странице бледнее. */
+    fun muted(rules: List<SkipRule>) { if (rules != mute) { mute = rules; mutes(); invalidate() } }
 
     /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. */
     fun slept(range: IntRange?) {
@@ -296,7 +308,13 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private fun paths() {
-        fill(sentence, sentencePath); fill(word, wordPath)
+        fill(sentence, sentencePath); fill(word, wordPath); mutes()
+    }
+
+    private fun mutes() {
+        mutePath.reset()
+        val c = chapterLayout ?: return; val one = Path()
+        for (s in segs) for (r in SkipRules.spans(c.paras[s.para], mute)) c.paras[s.para].start.let { fill(it + r.first..it + r.last, one); mutePath.addPath(one) }
     }
 
     /** Выделение диапазона только по строкам этой страницы (слово, перенесенное через край, - по куску на каждой). */
@@ -437,8 +455,9 @@ class PageView(ctx: Context) : View(ctx) {
         val p = page
         if (c != null && p != null) {
             val acc = accent(t)
+            fun pale() { if (!mutePath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(t.bg, 115); canvas.drawPath(mutePath, fill) } }   // 45 %: текст еще разборчив
             if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
-                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
+                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
                 fill.style = Paint.Style.STROKE; fill.color = mark(t)
                 fill.strokeWidth = 1.5f * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
@@ -449,7 +468,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.style = Paint.Style.FILL
                 fill.color = ColorUtils.setAlphaComponent(acc, 38); if (prefs.highlight) canvas.drawPath(sentencePath, fill)   // 15 %
                 fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
-                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t)
+                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
         }
@@ -531,6 +550,9 @@ class PageView(ctx: Context) : View(ctx) {
             .map { para.start + it.range.first..para.start + it.range.last }.toList()
     }
 
+    /** Конец куска абзаца на странице. */
+    private fun end(n: Node): Int = chapterLayout?.let { c -> val p = c.paras[n.seg.para]; p.start + min(c.lineRange(n.seg).second, p.text.length) } ?: n.offset
+
     /** Картинка узла абзаца, если она есть в книге (иначе клик - "Читать отсюда"). */
     private fun imageOf(n: Node): ImageRef? = if (n.note != null) null else chapterLayout?.ref(n.seg.para)?.takeIf { it.key.isNotEmpty() }
 
@@ -597,7 +619,15 @@ class PageView(ctx: Context) : View(ctx) {
             node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK,
                 context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
             val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
-            if (kind != ParaKind.IMAGE) { if (onPronounce != null) node.addAction(AccessibilityActionCompat(R.id.reader_pronounce, context.getString(R.string.reader_pronounce))) }
+            if (kind != ParaKind.IMAGE) {
+                fun act(id: Int, name: Int, on: Boolean) { if (on) node.addAction(AccessibilityActionCompat(id, context.getString(name))) }
+                act(R.id.reader_pronounce, R.string.reader_pronounce, onPronounce != null)
+                act(R.id.reader_lookup, R.string.reader_lookup, onLookup != null)
+                act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
+                act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
+                val p = chapterLayout!!.paras[n.seg.para]
+                if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) node.stateDescription = context.getString(R.string.reader_muted)
+            }
             else if (imageOf(n) != null) node.addAction(AccessibilityActionCompat(R.id.reader_read_here, context.getString(R.string.reader_read_from_here)))
             node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
         }
@@ -611,6 +641,9 @@ class PageView(ctx: Context) : View(ctx) {
                     onReadHere?.invoke(n.offset) ?: onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                action == R.id.reader_copy && n.note == null -> onCopy?.invoke(n.offset, end(n))
+                action == R.id.reader_skip && n.note == null -> onSkip?.invoke(n.offset, end(n))
                 else -> return false
             }
             return true

@@ -66,9 +66,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             // временный файл и он же на месте; главы копятся на месте, а временный за раз один
             parts.maxOfOrNull { size(it) }?.let(::room)
             place.folder(doc)
-            val footnotes = PlayerPrefs(app).footnotes; val edits = old?.edits.orEmpty()
+            val footnotes = PlayerPrefs(app).footnotes; val edits = old?.edits.orEmpty(); val skips = old?.skips.orEmpty()
             val sr = engine.sampleRate
-            val book = BookSynth(app, doc, engine, sr, { footnotes }, { edits }, { voice }, stats, pool)
+            val book = BookSynth(app, doc, engine, sr, { footnotes }, { edits }, { voice }, stats, pool) { skips }
             val total = parts.sumOf { (it.until - it.from).toLong() }; var before = 0L
             for (p in parts) {
                 room(size(p))

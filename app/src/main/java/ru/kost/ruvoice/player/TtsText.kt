@@ -13,13 +13,17 @@ object TtsTexts {
     // Метка сноски, а не слова ссылки: "[1]", "2", "*", "{IV}", "[а]", "note 5". "здесь" и "главе 5" читаются. Ссылки на разделы ("1.2") разбор в NoteRef не кладет.
     private val markRe = Regex("[^\\p{L}]+|[^\\p{L}\\p{N}]+(?:[IVXLCivxlc]+|\\p{L})[^\\p{L}\\p{N}]*|(?:note|прим\\.?|примечание|сноска)\\s*[0-9]+", RegexOption.IGNORE_CASE)
 
+    /** Метки сносок, которые не читаются. */
+    internal fun labels(p: Para) = p.notes.filter { it.label.isNotEmpty() && p.text.startsWith(it.label, it.at - it.label.length) && markRe.matches(it.label) }
+
     /** Текст абзаца с [from]: метки сносок пропускаются, сноски вставляются словами на их место, картинка читается как [image]
      *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
      *  украшение молчит, правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
-     *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана. */
+     *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана.
+     *  Куски по правилам [skips] пропускаются вместе со своими сносками; остались от абзаца одни знаки - пропускаются и они. */
     fun build(
         para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
-        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false,
+        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false, skips: List<SkipRule> = emptyList(),
     ): TtsText {
         if (para.kind == ParaKind.IMAGE) {
             val ref = doc.images[para.start]
@@ -32,14 +36,23 @@ object TtsTexts {
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text
         val mine = edits.filter { it.paraStart == para.start && it.fits(src) }
-        val labels = para.notes.filter { it.label.isNotEmpty() && src.startsWith(it.label, it.at - it.label.length) && markRe.matches(it.label) }
-        val refs = if (footnotes) para.notes.filter { doc.notes[it.id] != null } else emptyList()
+        val labels = labels(para)
+        val mute = SkipRules.spans(para, skips)
+        val refs = if (footnotes) para.notes.filter { r -> doc.notes[r.id] != null && mute.none { r.at - 1 in it } } else emptyList()
+        // "слово [1]." -> "слово.": пробел перед пропавшим не отрывает знак
+        fun close(i: Int) { if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) } }
         fun note(at: Int) {
             for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)
         }
         var i = from.coerceIn(0, src.length)
         while (i < src.length) {
             note(i)
+            val m = mute.firstOrNull { i in it }
+            if (m != null) {
+                i = m.last + 1; close(i)
+                if (src.getOrNull(i) == '.' && sb.isNotEmpty() && sb.last() in ".!?…") i++   // "Ушел. (Смех)."
+                continue
+            }
             val e = mine.firstOrNull { it.from == i || (i == from && it.from < i && i < it.to) }
             if (e != null) {
                 put(e.replacement, i)
@@ -50,11 +63,10 @@ object TtsTexts {
             }
             val l = labels.firstOrNull { i >= it.at - it.label.length && i < it.at }
             if (l == null) { if (src[i] != '\u00AD') put(src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
-            i = l.at
-            // "слово [1]." -> "слово.": пробел перед пропавшей меткой не отрывает знак
-            if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) }
+            i = l.at; close(i)
         }
         note(src.length)
+        if (mute.isNotEmpty() && sb.none { it.isLetterOrDigit() }) return TtsText("", intArrayOf(src.length))
         map.add(src.length)
         return TtsText(sb.toString(), map.toIntArray())
     }

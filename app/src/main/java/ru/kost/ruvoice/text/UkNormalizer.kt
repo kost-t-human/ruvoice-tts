@@ -626,6 +626,7 @@ object UkNormalizer {
         var s = text
         fun step(key: String, f: (String) -> String) { if (rules.on(key)) s = f(s) }
         // эмодзи — до снятия соединителей: «👨‍👩‍👧» держится на U+200D; смайлы «:)», «))» — общим разбором, украинскими словами
+        step("emoji_off") { Normalizer.noSmileys(it, Emoji.uk) }
         step("emoji") { Normalizer.smileys(Emoji.uk?.apply(it) ?: it, { w -> SMILEYS[w] ?: w }, SMILEY_REPEAT_RE) }
         s = COMBINING_ACUTE_RE.replace(s) { "+" + it.groupValues[1] }.replace(ZERO_WIDTH_RE, "").replace(PRIVATE_USE_RE, " ")
         s = IMAGE_MARK_RE.replace(s, if (rules.on("drop_images")) "" else "ілюстрація.")

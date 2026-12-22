@@ -350,6 +350,8 @@
     <string name="rule_emoji_hint">«Привет 😀» → «Привет, широко улыбается», «👍» → «большой палец вверх», «🐱» → «морда кошки». Имена — Unicode CLDR, как у Android; тон кожи не читается, повтор подряд — один раз. Смайлы тоже: «:)» и «спасибо))» — «улыбается», «:D» — «смеётся», «жаль((» — «грустит», «:blush:» — «краснеет». Выключено: эмодзи пропускаются, смайлы читаются знаками.</string>
     <string name="rule_emoji_hint_be">«Прывітанне 😀» → «прывітанне, шырока ўсміхаецца», «👍» → «вялікі палец уверх». Имена — Unicode CLDR; тон кожи не читается, повтор подряд — один раз. Смайлы тоже: «:)» и «дзякуй))» — «усміхаецца», «:D» — «смяецца», «шкада((» — «сумуе». Выключено: эмодзи пропускаются, смайлы читаются знаками.</string>
     <string name="rule_emoji_hint_uk">«Привіт 😀» → «привіт, широко всміхнене обличчя», «👍» → «великі пальці вгору». Имена — Unicode CLDR; тон кожи не читается, повтор подряд — один раз. Смайлы тоже: «:)» и «дякую))» — «усміхається», «:D» — «сміється», «шкода((» — «сумує». Выключено: эмодзи пропускаются, смайлы читаются знаками.</string>
+    <string name="rule_emoji_off">Эмодзи и смайлы не читать</string>
+    <string name="rule_emoji_off_hint">Молчат и эмодзи, и смайлы из знаков: «Привет 😀», «спасибо :)», «ладно)))», «:blush:» читаются без них. Правило «Эмодзи и смайлы словами» тогда не действует.</string>
     <string name="rule_letter_echo_all">Эхо ввода и удаления везде</string>
     <string name="rule_letter_echo_all_hint">Фраза из одной буквы и слов вроде «удаление», «заглавная», которые присылают клавиатура и экранный чтец («Удаление заглавная Р», «р удалено»), читается с именем буквы: «удаление, эр, заглавная», а не «ррр». У экранного чтеца это работает всегда; тумблер включает то же для книг и других приложений. Срабатывает, только если во фразе больше нет других слов. Выключите «Одиночная буква или знак по имени» — не будет нигде.</string>
     <string name="rule_letter_name">Одиночная буква или знак по имени</string>
@@ -865,6 +867,45 @@
     <string name="reader_killed">Телефон остановил чтение в %s</string>
     <string name="reader_broken">Чтение прервалось в %s</string>
     <string name="reader_battery">Настройки батареи</string>
+    <!-- Что не читать, слово и закладки в другие программы -->
+    <string name="reader_skip">Не читать такое</string>
+    <plurals name="reader_skip_line">
+        <item quantity="one">Эту строку везде, в книге она %1$d раз</item>
+        <item quantity="few">Эту строку везде, в книге она %1$d раза</item>
+        <item quantity="many">Эту строку везде, в книге она %1$d раз</item>
+        <item quantity="other">Эту строку везде, в книге она %1$d раза</item>
+    </plurals>
+    <plurals name="reader_skip_round">
+        <item quantity="one">Всё в круглых скобках, %1$d место</item>
+        <item quantity="few">Всё в круглых скобках, %1$d места</item>
+        <item quantity="many">Всё в круглых скобках, %1$d мест</item>
+        <item quantity="other">Всё в круглых скобках, %1$d места</item>
+    </plurals>
+    <plurals name="reader_skip_square">
+        <item quantity="one">Всё в квадратных скобках, %1$d место</item>
+        <item quantity="few">Всё в квадратных скобках, %1$d места</item>
+        <item quantity="many">Всё в квадратных скобках, %1$d мест</item>
+        <item quantity="other">Всё в квадратных скобках, %1$d места</item>
+    </plurals>
+    <string name="reader_skip_done">Это больше не читается. Вернуть можно в меню книги</string>
+    <plurals name="reader_skips">
+        <item quantity="one">Не читается: %1$d правило</item>
+        <item quantity="few">Не читается: %1$d правила</item>
+        <item quantity="many">Не читается: %1$d правил</item>
+        <item quantity="other">Не читается: %1$d правила</item>
+    </plurals>
+    <string name="reader_skips_title">Не читать вслух</string>
+    <string name="reader_skips_ok">Готово</string>
+    <string name="reader_skipped_line">Строка: %s</string>
+    <string name="reader_skipped_round">Всё в круглых скобках</string>
+    <string name="reader_skipped_square">Всё в квадратных скобках</string>
+    <string name="reader_muted">не читается</string>
+    <string name="reader_lookup">Найти или перевести</string>
+    <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
+    <string name="reader_copy">Скопировать фразу</string>
+    <string name="reader_copied">Фраза скопирована</string>
+    <string name="reader_marks_send">Отправить текстом</string>
+    <string name="reader_marks_cut">Закладки вошли не все: %1$d из %2$d</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
     <string name="pron_menu">Исправить произношение</string>
     <string name="pron_word">Исправить \"%s\"</string>

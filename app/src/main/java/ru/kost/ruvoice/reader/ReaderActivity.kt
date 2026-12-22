@@ -3,6 +3,9 @@ package ru.kost.ruvoice.reader
 import android.Manifest
 import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -78,6 +81,7 @@ import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
@@ -85,6 +89,8 @@ import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordService
 import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
+import ru.kost.ruvoice.player.SkipRule
+import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.player.Trouble
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
@@ -435,6 +441,10 @@ class ReaderActivity : AppCompatActivity() {
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
         pv.onPronounce = { at, words -> pickWord(at, words) }
+        pv.onLookup = { at, words -> pickWord(at, words, R.string.reader_lookup) { lookup(it.word) } }
+        pv.onCopy = ::copyPhrase
+        pv.onSkip = ::askSkip
+        pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         bright()
@@ -544,6 +554,7 @@ class ReaderActivity : AppCompatActivity() {
         if (old.uri == s.uri && s.back != null && s.back !== old.back) offerBack()
         controls()
         if (doc == null || s.uri == null) { if (hidden) pill(); return }
+        pv.muted(PlayerService.mute)
         if (doc !== kept.doc) {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
@@ -871,8 +882,9 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- где я, окна и меню ---
 
-    private fun chapterName(offset: Int): String {
-        val toc = ReaderRules.toc(kept.doc!!)
+    private fun chapterName(offset: Int) = chapterName(kept.doc!!, offset)
+    private fun chapterName(doc: BookDoc, offset: Int): String {
+        val toc = ReaderRules.toc(doc)
         return ReaderRules.chapterName(toc, ReaderRules.tocIndex(toc, offset)) { getString(R.string.reader_chapter_n, it) }
     }
 
@@ -906,7 +918,7 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
@@ -927,6 +939,7 @@ class ReaderActivity : AppCompatActivity() {
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         else if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record)
+        PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
@@ -960,14 +973,14 @@ class ReaderActivity : AppCompatActivity() {
             }
     }
 
-    /** Слова куска книги списком (места в книге): какое исправить. */
-    private fun pickWord(paraStart: Int, words: List<IntRange>) {
+    /** Слова куска книги списком (места в книге): какое исправить или, с [use], отдать дальше. */
+    private fun pickWord(paraStart: Int, words: List<IntRange>, title: Int = R.string.pron_pick, use: (Pronounce) -> Unit = ::pronounce) {
         val doc = kept.doc ?: return
         val p = ReaderRules.para(doc, paraStart)
         val refocus = returning()
         val all = words.map { Pronounce(p, it.first - p.start..it.last - p.start) }
-        if (all.size == 1) { pronounce(all[0]); return }
-        MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { w -> if (all.count { it.word == w.word } > 1) (w.next(true)?.let { w + it } ?: w.next(false)?.let { w + it } ?: w).word else w.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
+        if (all.size == 1) { use(all[0]); return }
+        MaterialAlertDialogBuilder(this).setTitle(title).setItems(all.map { w -> if (all.count { it.word == w.word } > 1) (w.next(true)?.let { w + it } ?: w.next(false)?.let { w + it } ?: w).word else w.word }.toTypedArray()) { _, i -> use(all[i]) }
             .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
@@ -1131,10 +1144,84 @@ class ReaderActivity : AppCompatActivity() {
                 Pronounce.wordAt(p.text, offset - p.start)?.let { w ->
                     val word = Pronounce(p, w)
                     menu.add(getString(R.string.pron_word, word.word)).setOnMenuItemClickListener { pronounce(word); true }
+                    menu.add(R.string.reader_lookup).setOnMenuItemClickListener { lookup(word.word); true }
                 }
+                menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
+                if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
             }
             setOnDismissListener { host.removeView(at) }
             show()
+        }
+    }
+
+    // --- слово и фраза наружу, что не читать ---
+
+    /** Отдать слово словарю или переводчику, который есть на телефоне. */
+    private fun lookup(word: String) {
+        val ask = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+        val (own, others) = packageManager.queryIntentActivities(ask, 0).map { it.activityInfo }.filter { it.exported }.partition { it.packageName == packageName }
+        ask.putExtra(Intent.EXTRA_PROCESS_TEXT, word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+        // ponytail: на Android 6 исключить себя из списка нельзя, там среди программ будет и RuVoice
+        val go = if (others.size == 1) ask.setClassName(others[0].packageName, others[0].name) else Intent.createChooser(ask, null)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.map { ComponentName(it.packageName, it.name) }.toTypedArray())
+        try { if (others.isEmpty()) throw ActivityNotFoundException(); startActivity(go) }
+        catch (e: ActivityNotFoundException) { Toast.makeText(this, R.string.reader_no_lookup, Toast.LENGTH_LONG).show() }
+        catch (e: SecurityException) { Toast.makeText(this, R.string.reader_no_lookup, Toast.LENGTH_LONG).show() }   // чужое окно закрыто разрешением
+    }
+
+    /** Скопировать предложение; если в куске с [from] до [to] их несколько - спросить, какое. */
+    private fun copyPhrase(from: Int, to: Int) {
+        val doc = kept.doc ?: return
+        val all = PlayerService.phrases(from, to).ifEmpty { ReaderRules.para(doc, from).let { listOf(it.start until it.start + it.text.length) } }.map { ReaderRules.text(doc, it) }.filter { it.isNotEmpty() }
+        fun copy(s: String) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(doc.title, s))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.reader_copied, Toast.LENGTH_SHORT).show()   // новее говорит сама система
+        }
+        if (all.size < 2) { all.firstOrNull()?.let(::copy); return }
+        val refocus = returning()
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_copy).setItems(all.toTypedArray()) { _, i -> copy(all[i]); refocus() }
+            .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+    }
+
+    /** Правила еще нет; строку своего текста в книги не записать: их список уходит в облачную копию. */
+    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
+
+    /** Чего не читать: что нашлось в этом месте и сколько такого в книге. */
+    private fun askSkip(from: Int, to: Int) {
+        val doc = kept.doc ?: return
+        val all = SkipRules.offer(doc, from, to - 1).filter { canSkip(it.rule) }
+        if (all.isEmpty()) return
+        val refocus = returning()
+        val names = all.map { o -> resources.getQuantityString(when (o.rule) { is SkipRule.Line -> R.plurals.reader_skip_line; is SkipRule.Brackets -> if (o.rule.square) R.plurals.reader_skip_square else R.plurals.reader_skip_round }, o.count, o.count) }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_skip).setItems(names.toTypedArray()) { _, i ->
+            val rule = all[i].rule
+            skips({ it - rule + rule }) { bar = snack(findViewById(R.id.root), getString(R.string.reader_skip_done)) { setAnchorView(R.id.panel).setTextMaxLines(8).patient().setAction(R.string.undo) { skips({ it - rule }) } } }
+            refocus()
+        }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+    }
+
+    /** Сменить правила книги; остаток ее плеер считает заново. */
+    private fun skips(change: (List<SkipRule>) -> List<SkipRule>, then: () -> Unit = {}) {
+        val uri = kept.uri ?: return; val store = PlayerService.store(this)
+        disk({ store.update(uri) { it.copy(skips = change(it.skips)) } }, { command(PlayerService.REFRESH, 0) }) { then() }
+    }
+
+    /** Чего книга не читает: снятая отметка возвращает. */
+    private fun skipList() {
+        val all = PlayerService.mute; val on = BooleanArray(all.size) { true }
+        val refocus = returning()
+        val names = all.map { when (it) { is SkipRule.Line -> getString(R.string.reader_skipped_line, it.text); is SkipRule.Brackets -> getString(if (it.square) R.string.reader_skipped_square else R.string.reader_skipped_round) } }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_skips_title).setMultiChoiceItems(names.toTypedArray(), on) { _, i, yes -> on[i] = yes }
+            .setPositiveButton(R.string.reader_skips_ok) { _, _ -> all.filterIndexed { i, _ -> !on[i] }.toSet().let { gone -> if (gone.isNotEmpty()) skips({ it - gone }) } }
+            .setNegativeButton(R.string.cancel, null).setOnDismissListener { refocus() }.show().own()
+    }
+
+    /** Закладки простым текстом в любую программу. */
+    private fun sendMarks(doc: BookDoc, marks: List<Place>) {
+        val image = getString(R.string.book_illustration)
+        disk({ MarksText.build(doc, marks, { at -> PlayerService.phrases(at).firstOrNull() ?: ReaderRules.para(doc, at).let { it.start..it.start + it.text.length } }, { chapterName(doc, it) }, image) { n, of -> getString(R.string.reader_marks_cut, n, of) } }) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it).putExtra(Intent.EXTRA_SUBJECT, doc.title)
+            startActivity(Intent.createChooser(send, null))
         }
     }
 

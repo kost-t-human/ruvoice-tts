@@ -73,18 +73,19 @@ class LoopStats {
  * Очередь - лента с местом чтения: пауза и переход к тому, что на ней есть, только переставляют его, синтез идет дальше.
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
- * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет. */
+ * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет.
+ * [skips]: что не читать. */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
                  private val capacityMs: Int = 45000,
-                 private val ownVoice: () -> String = { "" }) {
+                 private val ownVoice: () -> String = { "" }, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
     /** Своя тройка книги; ударения считает общая с сервисом (SileroModels.player). */
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats)
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, skips = skips)
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()
@@ -146,10 +147,19 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private fun paraIndex(offset: Int) = book.paraIndex(offset)
     private fun startsOf(i: Int) = book.startsOf(i)
     fun sentenceStart(offset: Int): Int = book.sentenceStart(offset)
-    private fun nextSentence(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
+    private fun nextSentence(s: Int) = walk(s, ::after)
+    private fun prevSentence(s: Int) = walk(s, ::before)
+    /** Следующее предложение по [step] мимо тех, что молчат: шаг назад на такое вернул бы к тому же. Дальше ничего - [s]. */
+    private fun walk(s: Int, step: (Int) -> Int): Int { var t = s; while (true) { val n = step(t); if (n == t) return s; t = n; if (!muted(t)) return t } }
+    /** Предложение [s] молчит целиком по правилам [skips]. */
+    fun muted(s: Int): Boolean {
+        val p = paras[paraIndex(s)]; val off = SkipRules.spans(p, skips())
+        return off.isNotEmpty() && (s - p.start until sentenceEnd(s) - p.start).none { k -> p.text[k].isLetterOrDigit() && off.none { k in it } }
+    }
+    private fun after(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
     /** Смена сцены беззвучна: шаг назад на нее вернул бы к тому же предложению. */
     private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE && doc.images[paras[i].start]?.decorative != true
-    private fun prevSentence(s: Int): Int {
+    private fun before(s: Int): Int {
         val i = paraIndex(s); val a = startsOf(i)
         return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s
     }
@@ -158,9 +168,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private fun bare(a: Int, b: Int): Boolean {
         val j = paraIndex(b)
         return a <= b && (paraIndex(a)..j).all { i ->
-            val p = paras[i]; val n = p.text.length
+            val p = paras[i]; val n = p.text.length; val off = SkipRules.spans(p, skips())
             (i == j || p.kind != ParaKind.IMAGE) && ((a - p.start).coerceIn(0, n) until (b - p.start).coerceIn(0, n)).none { k ->
-                p.text[k].isLetterOrDigit() && p.notes.none { k in it.at - it.label.length until it.at && it.label.none(Char::isLetter) }
+                p.text[k].isLetterOrDigit() && p.notes.none { k in it.at - it.label.length until it.at && it.label.none(Char::isLetter) } && off.none { k in it }
             }
         }
     }

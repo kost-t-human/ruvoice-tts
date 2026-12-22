@@ -121,6 +121,19 @@ class BookRecorderDeviceTest {
     private fun <T> onMain(f: () -> T): T { var r: T? = null; ins.runOnMainSync { r = f() }; @Suppress("UNCHECKED_CAST") return r as T }
     private fun out(line: String) { Log.i("BookRecorderTest", line); ins.sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
 
+    /** Что просили не читать, в файл не попадает, и между соседями молчащей строки одна обычная пауза. */
+    @Test fun mutedIsNotRecorded() {
+        val d = doc("Туман", "" to listOf("Она ушла в сад.", "Сайт книг", "Он (тихо) остался дома."))
+        PlayerService.store(ctx).put(BookEntry("test:book", "Туман", "", 0, 1, emptyList(), null, false, emptyList(), skips = listOf(SkipRule.Line("Сайт книг"), SkipRule.Brackets(false))))
+        val said = CopyOnWriteArrayList<String>(); SynthJob.toModel = { said += it.lowercase().replace("+", "") }
+        try { recorder(request(newFile(), RecordSplit.ONE, d), d).run() } finally { SynthJob.toModel = null }
+        val text = said.joinToString(" ")
+        assertTrue(text, "ушла" in text && "остался" in text); assertFalse(text, "сайт" in text || "тихо" in text)
+        val paras = d.chapters[0].paras
+        assertEquals("паузы", listOf(paras[0].start, paras[2].start), chunks.filter { it.paraEnd }.map { it.para })
+        assertEquals("обычной длины", sr * Prefs(ctx).paragraphPauseMs / 1000, chunks.first { it.paraEnd }.pcm.size)
+    }
+
     /** Те же сэмплы речи, что уходят в AudioTrack при чтении, в том же порядке, и ничего кроме. */
     @Test fun samePcmAsReading() {
         val target = newFile()
