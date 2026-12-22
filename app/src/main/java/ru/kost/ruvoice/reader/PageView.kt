@@ -76,13 +76,17 @@ class PageView(ctx: Context) : View(ctx) {
         contentDescription = p?.let { b?.number(it) }?.let { (n, t) ->
             context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
         } ?: context.getString(R.string.reader_page)
-        val asked = scrolling
+        val asked = scrolling; val focused = focusedNode ?: passing
         if (p != old) scrolling = null
         val scrolled = asked != null && !byVoice && p != null && p != old
         refresh(moveFocus = !byVoice && (p != old || chapterLayout !== oldLayout), last = scrolled && asked == Zone.PREV)
-        if (scrolled) tellScrolled()
+        // на странице одно украшение: чтецу не на что встать, и "читать далее" кончилось бы на ней
+        if (scrolled) { if (nodes.isEmpty() && canTurn(asked!!)) { passing = focused; post { a11y.scroll(asked) } } else tellScrolled() }
+        if (byVoice) magnify()
     }
 
+    /** Узел, с которого чтец ушел на страницу без текста: фокус поставит следующая. */
+    private var passing: Int? = null
     /** Куда просил листать чтец, пока новая страница не пришла: глава бывает еще не сверстана. */
     private var scrolling: Zone? = null
     /** Когда листал чтец (uptimeMillis), 0 - еще ни разу. */
@@ -199,10 +203,25 @@ class PageView(ctx: Context) : View(ctx) {
     /** Подсветка: сквозные смещения, IntRange включительно; null - убрать. Текст страницы при этом не перерисовывается
      *  (лежит готовой картинкой), меняются только пути подсветки. */
     fun highlight(sentence: IntRange?, word: IntRange?) {
-        if (sentence != this.sentence) { this.sentence = sentence; fill(sentence, sentencePath) }
+        val next = sentence != this.sentence
+        if (next) { this.sentence = sentence; fill(sentence, sentencePath) }
         this.word = word; fill(word, wordPath)
         invalidate()
+        if (next) magnify()
     }
+
+    /** Системная лупа идет за голосом: попросить показать первую строку читаемого. Только что трогали экран - смотрят сами. */
+    private fun magnify() {
+        val c = chapterLayout ?: return; val r = sentence ?: return
+        if (SystemClock.uptimeMillis() - touchedAt < 2000) return
+        val s = segs.firstOrNull { c.cover(it, r) != null } ?: return
+        val (a, b) = c.cover(s, r)!!; val line = c.layouts[s.para].getLineForOffset(a)
+        val rect = RectF(c.x(s.para, line, a), c.lineTop(s.para, line).toFloat(), c.x(s.para, line, min(b, c.layouts[s.para].getLineEnd(line))), c.lineBottom(s.para, line).toFloat())
+        rect.offset(textLeft.toFloat(), s.origin)
+        requestRectangleOnScreen(Rect().also(rect::roundOut))
+    }
+    private var touchedAt = -2000L
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { touchedAt = SystemClock.uptimeMillis(); return super.dispatchTouchEvent(e) }
 
     /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. */
     fun slept(range: IntRange?) {
@@ -284,7 +303,7 @@ class PageView(ctx: Context) : View(ctx) {
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
         nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) }
         paths(); sleptBar()
-        val focused = focusedNode
+        val focused = focusedNode ?: passing; passing = null
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
         if (focused != null && node(focused) == null) {  // узла больше нет
@@ -597,7 +616,7 @@ class PageView(ctx: Context) : View(ctx) {
             if (canTurn(Zone.PREV)) node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD)
         }
 
-        private fun scroll(z: Zone): Boolean {
+        fun scroll(z: Zone): Boolean {
             if (!canTurn(z)) return false
             scrolling = z; scrolledAt = SystemClock.uptimeMillis()
             onZone?.invoke(z)

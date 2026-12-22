@@ -2,7 +2,9 @@ package ru.kost.ruvoice.reader
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Base64
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -15,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerService
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Страница глазами экранного чтеца: его место занимает UiAutomation с исследованием касанием. */
@@ -94,6 +97,25 @@ class PageA11yTest : BookScreen() {
             android.util.Log.i("PageA11yTest", "стык глав ${(System.nanoTime() - t) / 1_000_000} мс, глава ${was.chapter} -> ${page.chapter}")
         }
         assertEquals(2, page.chapter)
+    }
+
+    /** Страница начинается с картинки или со сноски: фокус на них. Страницы с одними украшениями чтец пролистывает. */
+    @Test fun pagesOfPicturesAndNotes() {
+        val png = ByteArrayOutputStream().also { Bitmap.createBitmap(900, 4000, Bitmap.Config.RGB_565).compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        val bin = listOf("p", "o").joinToString("") { "<binary id=\"$it.png\" content-type=\"image/png\">${Base64.encodeToString(png, Base64.NO_WRAP)}</binary>" }
+        val o = "<image l:href=\"#o.png\"/>"
+        val ps = listOf("Начало.", "<image l:href=\"#p.png\" alt=\"Карта\"/>", "<a l:href=\"#n1\" type=\"note\">[1]</a> Слово и дело.", o, o, "После украшений.", o, o, o, o, "Конец.")
+        reader(file("o.fb2", fb2("Картинки", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение.</p></section></body>", extra = bin))) {
+            val landed = ArrayList<String>()
+            while (page.endOffset < pages.length) {
+                paras().last().let { if (main { a.pv.focusedNode } != it) focus(it) }; quiet(); seen.clear()
+                assertTrue(act(HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                waitFor("событие", 1000) { turns().isNotEmpty() }
+                assertEquals(paras().first(), main { a.pv.focusedNode })
+                landed += info(paras().first()).text.toString(); quiet(); assertEquals(1, turns().size)
+            }
+            assertEquals(listOf(ctx.getString(R.string.reader_image_alt, "Карта"), "[1] Слово и дело.", "После украшений.", "Конец."), landed)
+        }
     }
 
     @Test fun backwardLandsOnLastParagraph() = reader(file("b.fb2", fb2("Назад", chapters))) {

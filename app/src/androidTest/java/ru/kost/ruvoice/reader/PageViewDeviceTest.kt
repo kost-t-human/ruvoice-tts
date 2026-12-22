@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
@@ -10,8 +11,11 @@ import android.os.SystemClock
 import android.text.TextPaint
 import android.util.Log
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.accessibility.AccessibilityChecks
@@ -165,6 +169,27 @@ class PageViewDeviceTest {
                 for (x in pv.textLeft until pv.textLeft + pv.textWidth) if (ink(x))
                     assertTrue("строка $line: буква в $x мимо подсветки $boxes", boxes.any { x >= it.left - 3 && x <= it.right + 3 })
             }
+        }
+    }
+
+    /** Системную лупу зовет новая фраза, а не каждое слово, к своей первой строке; после касания две секунды молчим. */
+    @Test fun magnifierCalledToNewPhrase() {
+        withView(book(ParaKind.TEXT to "$long. ".repeat(4).trim())) { pv, _ ->
+            val asked = ArrayList<Rect>()
+            main {
+                (pv.parent as ViewGroup).removeView(pv)
+                (pv.context as Activity).setContentView(object : FrameLayout(pv.context) {
+                    override fun requestChildRectangleOnScreen(child: View, r: Rect, now: Boolean): Boolean { asked += Rect(r); return true }
+                }.apply { addView(pv) })
+            }
+            ins.waitForIdleSync(); asked.clear()
+            val second = long.length + 2; val l = main { pv.chapterLayout }!!.layouts[0]; val line = l.getLineForOffset(second)
+            main { pv.highlight(second..second + long.length, second..second + 10); pv.highlight(second..second + long.length, second + 12..second + 20) }
+            val r = asked.single(); val y = pv.textTop + l.getLineTop(line)..pv.textTop + l.getLineBottom(line)
+            assertTrue("$r не строка $y", r.top in y && r.bottom in y && r.width() > 0)
+            tap(pv, pv.width / 2f, pv.height / 2f)
+            main { pv.highlight(0..long.length, null) }
+            assertEquals(1, asked.size)
         }
     }
 
