@@ -198,6 +198,7 @@ class ReaderActivity : AppCompatActivity() {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
             PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
+            CONTINUE -> goOn()
             PICKED -> picked?.let { picked = null; takeAll(it) }
             Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>())   // прислать могут что угодно
         }
@@ -221,6 +222,17 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
+    /** Ярлык "Продолжить книгу": какую, решает плеер - открытую, а без нее последнюю. Пока спрашивали список, могли уйти с экрана. */
+    private fun goOn() {
+        val turn = ++kept.turn
+        disk({ PlayerService.store(this).last() == null }) { none ->
+            if (none) toBooks() else pv.postDelayed({ if (kept.turn == turn && unwatch != null) { kept.toPause = true; read() } }, calmMs())
+        }
+    }
+
+    /** Чтец называет открывшийся экран: первая фраза не должна лечь на его голос. */
+    private fun calmMs() = if (getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
+
     private fun takeText(raw: CharSequence?, play: Boolean) {
         val text = OwnText.prepare(raw?.toString().orEmpty())
         if (text == null) { toBooks(link = true); return }
@@ -228,8 +240,7 @@ class ReaderActivity : AppCompatActivity() {
         val at = Date(); val k = kept; val turn = ++k.turn
         val title = getString(R.string.own_text_title, "${DateFormat.format(DateFormat.getBestDateTimePattern(uiLocale, "ddMM"), at)}, ${DateFormat.getTimeFormat(this).format(at)}")
         again = false; k.adding = turn
-        // чтец называет открывшийся экран: первая фраза не должна лечь на его голос
-        val wait = if (play && getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) 700L else 0
+        val wait = if (play) calmMs() else 0
         PlayerService.addText(this, text, title) { Handler(Looper.getMainLooper()).postDelayed({
             if (k.adding == turn) k.adding = 0
             if (k.turn == turn) k.added(it, play)   // иначе текст просто остается в списке
@@ -1011,6 +1022,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
 
+        /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
+        private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
         private const val PASTE = "ru.kost.ruvoice.PASTE"
         private const val PICKED = "ru.kost.ruvoice.PICKED"
         /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */
