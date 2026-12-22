@@ -602,9 +602,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return true
         }
 
-        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. */
+        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
         private fun frames(t: AudioTrack, pcm: ShortArray): Boolean {
             var off = 0
+            val stall = Stall(STALL_MS)
             while (off < pcm.size) {
                 synchronized(lock) {
                     if (!alive || interrupted()) return false
@@ -614,6 +615,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 if (n < 0) throw IllegalStateException("AudioTrack.write $n")
                 off += n; frames += n
                 tick(t)
+                if (stall.stuck(head(t), SystemClock.elapsedRealtime()) && n == 0) throw IllegalStateException("вывод встал")
                 if (n == 0) nap(t)
             }
             return true
@@ -686,16 +688,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
         }
 
-        /** Доиграть записанное; true: прервано паузой. Голова встала совсем - не дольше оставшегося звука, буфера и секунды. */
+        /** Доиграть записанное; true: прервано паузой. Вывод встал совсем ([Stall]) - дальше не ждет. */
         private fun drain(t: AudioTrack): Boolean {
             // после play, flush или простоя без данных трек молчит, пока не наберет полный буфер: короткий хвост ("Да." после
             // паузы или недобора) не зазвучал бы никогда, добить тишиной
             val buf = t.bufferSizeInFrames
             if (started && head(t) < frames && frames < fillFrom + buf) frames(t, ShortArray((fillFrom + buf - frames).toInt()))
-            val until = SystemClock.elapsedRealtime() + (frames - head(t) + buf) * 1000 / sr + 1000
+            val stall = Stall(STALL_MS)
             while (alive && started && head(t) < frames) {
                 if (interrupted()) return true
-                if (SystemClock.elapsedRealtime() > until) { Log.w(SileroModels.TAG, "плеер: вывод встал, конец без доигрывания"); break }
+                if (stall.stuck(head(t), SystemClock.elapsedRealtime())) { Log.w(SileroModels.TAG, "плеер: вывод встал, конец без доигрывания"); break }
                 tick(t); nap(t)
             }
             tick(t)
@@ -765,6 +767,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private const val HISTORY_MAX = 64
         private const val FAILS_MAX = 3
         private const val FADE_MS = 10L
+        /** Голова трека стоит столько - вывод не проснется. С запасом: Bluetooth просыпается секунды. */
+        private const val STALL_MS = 10_000L
 
         /** Строка журнала: в сообщении исключения бывает текст книги, его не пишем. */
         private fun failure(stage: String, e: Throwable) = SynthJob.playerFailure(stage, e, "", emptyList(), null)

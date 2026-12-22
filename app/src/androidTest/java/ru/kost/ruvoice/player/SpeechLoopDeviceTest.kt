@@ -945,15 +945,32 @@ class SpeechLoopDeviceTest {
         assertEquals("последняя фраза прозвучала", last, r.starts().last()); assertEquals(1, r.ends)
     }
 
-    /** Голова трека встала насовсем: книга не висит, конец приходит. */
+    /** Вывод встал: голова стоит, буфер на [bufMs] заполняется и больше не берет. */
+    private class Stuck(sr: Int, bufMs: Int) : AudioTrack(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
+        AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+        sr * 2 * bufMs / 1000, MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) {
+        private var free = bufferSizeInFrames
+        override fun getPlaybackHeadPosition() = 0
+        override fun write(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, writeMode: Int) = minOf(free, sizeInShorts).also { free -= it }
+    }
+
+    /** Вывод встал на последнем хвосте: книга не висит, конец приходит. */
     @Test fun stuckTrackStillEnds() {
         val r = Rec(); val l = loop(doc(listOf("Да.")), r)
-        l.trackFactory = { sr -> object : AudioTrack(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
-            AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-            sr, MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE) { override fun getPlaybackHeadPosition() = 0 } }
-        l.play(0); r.await(30)
-        assertEquals(1, r.ends)
+        l.trackFactory = { Stuck(it, 5000) }
+        l.play(0); r.await(40)
+        assertEquals(1, r.ends); assertEquals(0, r.errors)
+    }
+
+    /** Вывод встал посреди книги: ошибка, а не вечное ожидание с занятыми моделями и WakeLock. */
+    @Test fun stuckTrackMidBookFails() {
+        val r = Rec(); val l = loop(three, r)
+        l.trackFactory = { Stuck(it, 500) }
+        l.play(0)
+        assertTrue("ошибка не пришла", r.error.await(40, TimeUnit.SECONDS))
+        waitFor("модели отпущены", 5000) { !l.holdsModels }
+        assertEquals(0, r.ends)
     }
 
     /** На темпе 3.0 звучит каждая короткая фраза, отдельным абзацем и подряд. */
