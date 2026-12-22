@@ -80,6 +80,6 @@ object ReaderRules {
     fun firstWords(doc: BookDoc, offset: Int, n: Int = 6): String {
         val p = para(doc, offset)
         val words = text(doc, offset..(p.start + p.text.length)).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return if (words.size <= n) words.joinToString(" ") else words.take(n).joinToString(" ").trimEnd(',', ';', ':', '-', '—', '–', ' ') + "…"
+        return if (words.size <= n) words.joinToString(" ") else words.take(n).joinToString(" ").trimEnd('.', ',', ';', ':', '-', '—', '–', ' ') + "…"
     }
 }

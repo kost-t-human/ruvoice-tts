@@ -98,8 +98,9 @@ class PlayerServiceDeviceTest {
         while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; ${states.lastOrNull()}"); Thread.sleep(10) }
     }
     private val now get() = states.last()
-    private fun send(cmd: String, value: Int = 0): Int = onMain {
-        controller.sendCustomCommand(SessionCommand(cmd, Bundle.EMPTY), Bundle().apply { putInt(PlayerService.ARG, value) })
+    /** [value] null - команда без места, как из шторки. */
+    private fun send(cmd: String, value: Int? = 0): Int = onMain {
+        controller.sendCustomCommand(SessionCommand(cmd, Bundle.EMPTY), Bundle().apply { value?.let { putInt(PlayerService.ARG, it) } })
     }.get(10, TimeUnit.SECONDS).resultCode
 
     private val svc get() = PlayerService.selfForTest!!
@@ -366,8 +367,8 @@ class PlayerServiceDeviceTest {
         waitFor("+10 второй", 2000) { onMain { controller.mediaButtonPreferences.map { it.sessionCommand!!.customAction } } == listOf(PlayerService.MARK, PlayerService.TIMER_MORE) }
         val s = starts(2)[1]
         send(PlayerService.SEEK, s)
-        repeat(2) { send(PlayerService.MARK) }
-        send(PlayerService.SEEK, chapter(1)); send(PlayerService.MARK)
+        repeat(2) { send(PlayerService.MARK, null) }
+        send(PlayerService.SEEK, chapter(1)); send(PlayerService.MARK, null)
         waitFor("закладки", 5000) { entry().bookmarks.map { it.offset } == listOf(s, chapter(1)) }
         assertEquals("Сосед прошел мимо с ведром. Часы на стене пробили девять.", entry().bookmarks[0].words)
         assertTrue(entry().bookmarks[0].at > 0)

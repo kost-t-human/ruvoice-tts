@@ -60,6 +60,7 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.patient
+import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
@@ -114,7 +115,7 @@ class ReaderActivity : AppCompatActivity() {
     @VisibleForTesting internal lateinit var pv: PageView
     private var unwatch: (() -> Unit)? = null
     private var now = NOTHING
-    private var toc: TocDialog? = null
+    @VisibleForTesting internal var toc: TocDialog? = null; private set
 
     /** Ждем верстки страницы с местом pages.anchor; значение - голос ли ее просил. */
     private var want: Boolean? = null
@@ -623,7 +624,8 @@ class ReaderActivity : AppCompatActivity() {
         focusing = Runnable { if (kept.doc === doc && pv.page?.startOffset == at) f() }.also { pv.postDelayed(it, 400) }
     }
     /** Отложенный фокус больше не нужен: человек уже делает другое. */
-    private fun keepFocus() { focusing?.let(pv::removeCallbacks); focusing = null }
+    private fun keepFocus() { deeds++; focusing?.let(pv::removeCallbacks); focusing = null }
+    private var deeds = 0
 
     /** К месту голоса, без звука. */
     private fun toVoice() { follow(land = true); show(ReaderRules.place(now), byVoice = now.playing); land(); pill() }
@@ -718,10 +720,13 @@ class ReaderActivity : AppCompatActivity() {
     private fun contents() {
         val doc = kept.doc ?: return; val b = kept.pages ?: return
         val uri = now.uri ?: return; val store = PlayerService.store(this)
-        val t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }) { toc?.entry = it } }, { toc = null })
+        // ответ диска и закрытие приходят позже: к тому времени открытым может быть уже другое оглавление
+        lateinit var t: TocDialog
+        val show = { e: BookEntry? -> if (toc === t) t.entry = e }
+        t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
+            { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, show) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
-        disk({ store.get(uri) }) { t.entry = it }
+        disk({ store.get(uri) }, show)
     }
 
     private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()
@@ -754,13 +759,13 @@ class ReaderActivity : AppCompatActivity() {
      * открыт; закрытие ничего не перематывает. */
     private fun textWindow(title: Int, range: IntRange, at: Int, repeat: Boolean = false) {
         val doc = kept.doc ?: return
-        val focused = pv.returnNode
+        val refocus = returning()
         val para = ReaderRules.para(doc, range.first)
         val words = if (para.kind == ParaKind.IMAGE) emptyList() else Pronounce.WORD.findAll(para.text).map { para.start + it.range.first..para.start + it.range.last }.filter { it.first in range }.toList()
         lateinit var window: Dialog
         val fix = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             setText(R.string.pron_menu); minHeight = (48 * resources.displayMetrics.density).roundToInt()
-            setOnClickListener { window.dismiss(); pickWord(para.start, words) }
+            setOnClickListener { keepFocus(); window.dismiss(); pickWord(para.start, words) }   // фокус уходит в следующее окно
         }
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(ReaderRules.text(doc, range).ifEmpty { getString(R.string.book_illustration) })
             .apply { if (words.isNotEmpty()) setView(fix) }
@@ -769,7 +774,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (now.playing) { follow(); command(PlayerService.REPEAT, at) } else jump(at, play = true)   // не вышло и теперь - скажут почему
             } }
             .setNegativeButton(R.string.close, null)
-            .setOnDismissListener { refocus(focused) }
+            .setOnDismissListener { refocus() }
             .show().own().also { window = it }.findViewById<TextView>(android.R.id.message)?.run {
                 setTextIsSelectable(true)   // стало целью касания: одна строка ниже 48 dp
                 minHeight = (48 * resources.displayMetrics.density).roundToInt(); gravity = Gravity.CENTER_VERTICAL
@@ -780,16 +785,17 @@ class ReaderActivity : AppCompatActivity() {
     private fun pickWord(paraStart: Int, words: List<IntRange>) {
         val doc = kept.doc ?: return
         val p = ReaderRules.para(doc, paraStart)
+        val refocus = returning()
         val all = words.map { Pronounce(p, it.first - p.start..it.last - p.start) }
         if (all.size == 1) { pronounce(all[0]); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.pron_pick).setItems(all.map { it.word }.toTypedArray()) { _, i -> pronounce(all[i]) }
-            .setNegativeButton(R.string.cancel, null).show().own()
+            .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
     /** Окно "как читать слово". После записи плеер считает остаток книги заново: правка слышна сразу. */
     private fun pronounce(p: Pronounce) {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
-        val store = PlayerService.store(this); val focused = pv.returnNode
+        val store = PlayerService.store(this); val refocus = returning()
         val w = PronounceDialog(this, doc, p, { store.get(uri)?.edits.orEmpty() }, { if (now.playing) link.run { it.pause() } }) { scope, say ->
             // запись и ее отмена; файлы - не на главном потоке
             fun write(work: () -> (() -> Unit), then: (() -> Unit) -> Unit) = disk(work) { undo -> command(PlayerService.REFRESH, 0); then(undo) }
@@ -812,7 +818,7 @@ class ReaderActivity : AppCompatActivity() {
         w.dialog.own()
         w.dialog.window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
-            override fun onViewDetachedFromWindow(v: View) = refocus(focused)
+            override fun onViewDetachedFromWindow(v: View) = refocus()
         })
     }
     private var savedBar: Snackbar? = null
@@ -820,13 +826,14 @@ class ReaderActivity : AppCompatActivity() {
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return
         PlayerService.awake()
-        val focused = pv.returnNode
+        val refocus = returning()
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_note_title).setMessage(note.joinToString("\n") { it.text })
-            .setPositiveButton(R.string.close, null).setOnDismissListener { refocus(focused) }.show().own()
+            .setPositiveButton(R.string.close, null).setOnDismissListener { refocus() }.show().own()
     }
 
-    /** Окно закрылось: фокус чтеца туда, где был. С задержкой, как в [land]. */
-    private fun refocus(id: Int?) { if (id != null) focusLater { pv.refocus(id) } }
+    /** Куда вернуть фокус чтеца, когда закроется окно, которое сейчас откроют. О закрытии узнаем позже самого закрытия: если
+     * человек уже перешел, листает или открыта другая книга, фокус не трогать. С задержкой, как в [land]. */
+    private fun returning(): () -> Unit { val id = pv.returnNode; val at = deeds; return { if (id != null && deeds == at) focusLater { pv.refocus(id) } } }
 
     private fun showPicture(ref: ImageRef) {
         val doc = kept.doc ?: return

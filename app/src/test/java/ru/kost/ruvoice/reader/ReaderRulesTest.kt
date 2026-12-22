@@ -91,6 +91,7 @@ class ReaderRulesTest {
     @Test fun sameSentence() {
         val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)
         val d = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(a, Para(ParaKind.TEXT, "Ночь.", emptyList(), emptyList(), 133)))), emptyMap(), null)
+        assertEquals("обрыв после точки", "Ну что, две полосочки…", ReaderRules.firstWords(d, 100, 4))
         assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
         assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
     }

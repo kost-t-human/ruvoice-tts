@@ -77,6 +77,7 @@ class ReaderActivityTest : BookScreen() {
     @Test fun centerTapTogglesPlay() = reader {
         assertFalse("книга заиграла сама", now.playing)
         assertEquals(str(R.string.player_play), said(R.id.play))
+        assertEquals("подписи шагов на одной высоте", main { v<View>(R.id.back).height }, main { v<View>(R.id.forward).height })
         tap(0.5f)
         waitFor("читает") { now.playing }
         waitFor("кнопка") { said(R.id.play) == str(R.string.player_pause) }
@@ -352,6 +353,21 @@ class ReaderActivityTest : BookScreen() {
         tapOn(withText(R.string.reader_retry), isDialog())
         playing()
         assertTrue("повтор: ${now.offset}, фразы $a1 $b $c", now.offset in b until c)
+    }
+
+    /** Отложенный фокус на текущую главу не достается строке другого списка. */
+    @Test fun contentsFocusStaysInItsList() = reader {
+        val tabs = main { v<View>(R.id.contents).performClick(); a.toc!!.run { assertNotNull(focusing); dialog.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!! } }
+        main { tabs.selectTab(tabs.getTabAt(1)); assertNull(a.toc!!.focusing) }
+    }
+
+    /** Оглавление закрыли и открыли снова: о закрытии прежнего узнают позже, новое остается на связи. */
+    @Test fun closedContentsLeavesNewOne() = reader {
+        val (old, new) = main { v<View>(R.id.contents).performClick(); val t = a.toc!!; a.closeWindows(); v<View>(R.id.contents).performClick(); t to a.toc!! }
+        ins.waitForIdleSync()
+        assertNotSame(old, new); assertSame(new, main { a.toc })
+        waitFor("закладки") { main { new.entry } != null }
+        assertNull("ответ прежнему окну", main { old.entry })
     }
 
     /** Окно открыли из меню: фокус чтеца вернулся на осмотренный абзац, а после ручного листания его никто не дергает. */
