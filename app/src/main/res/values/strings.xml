@@ -874,6 +874,7 @@
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
     <string name="reader_trouble_voice">Голос книги не загрузился</string>
     <string name="reader_trouble_other_voice">Голос книги не загрузился, читает другой</string>
+    <string name="reader_trouble_service">Телефон не дал начать чтение. Откройте RuVoice и нажмите «Читать»</string>
     <string name="reader_trouble_no_voice">Выбранного для книг голоса больше нет, читает %s</string>
     <string name="reader_trouble_failed">Не получилось прочитать</string>
     <string name="reader_trouble_slow">Телефон не успевает готовить речь. Поможет темп помедленнее</string>
@@ -882,7 +883,16 @@
     <string name="reader_broken">Чтение прервалось в %s</string>
     <string name="reader_battery">Настройки батареи</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="reader_no_memory">Телефону не хватило памяти, чтение прервалось в %s</string>
     <string name="pron_menu">Исправить произношение</string>
+    <string name="reader_battery_title">Чтобы книга не замолчала</string>
+    <string name="reader_battery_text">Телефон бережёт заряд и может остановить чтение или запись книги, когда экран погашен. Разрешите RuVoice работать без ограничений: в настройках приложения откройте «Батарея».</string>
+    <string name="reader_battery_samsung">Samsung: «Батарея» → «Не ограничено».</string>
+    <string name="reader_battery_xiaomi">Xiaomi, Redmi, POCO: «Контроль активности» → «Нет ограничений», и включите «Автозапуск».</string>
+    <string name="reader_battery_huawei">Huawei, Honor: в настройках телефона «Батарея» → «Запуск приложений», выключите переключатель у RuVoice и разрешите все три пункта.</string>
+    <string name="reader_battery_vivo">vivo: в настройках телефона «Аккумулятор» → «Управление энергопотреблением в фоновом режиме» → RuVoice → «Разрешить».</string>
+    <string name="reader_battery_oppo">OPPO, realme, OnePlus: «Использование батареи» → «Разрешить работу в фоновом режиме».</string>
+    <string name="reader_battery_no">Не показывать</string>
     <string name="pron_word">Исправить \"%s\"</string>
     <string name="pron_pick">Какое слово исправить?</string>
     <string name="pron_title">Как читать</string>

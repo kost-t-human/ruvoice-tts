@@ -857,6 +857,7 @@
     <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
     <string name="reader_trouble_voice">The book voice did not load</string>
     <string name="reader_trouble_other_voice">The book voice did not load, another one is reading</string>
+    <string name="reader_trouble_service">The phone did not let reading start. Open RuVoice and tap Play</string>
     <string name="reader_trouble_no_voice">The voice chosen for books is gone, %s is reading</string>
     <string name="reader_trouble_failed">Could not read this</string>
     <string name="reader_trouble_slow">The phone cannot prepare speech fast enough. A slower tempo will help</string>
@@ -865,7 +866,16 @@
     <string name="reader_broken">Reading was interrupted at %s</string>
     <string name="reader_battery">Battery settings</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="reader_no_memory">The phone ran out of memory, reading was interrupted at %s</string>
     <string name="pron_menu">Fix pronunciation</string>
+    <string name="reader_battery_title">Keep the book from going silent</string>
+    <string name="reader_battery_text">To save battery, the phone may stop reading or recording a book while the screen is off. Let RuVoice run without limits: open Battery in the app settings.</string>
+    <string name="reader_battery_samsung">Samsung: Battery → Unrestricted.</string>
+    <string name="reader_battery_xiaomi">Xiaomi, Redmi, POCO: Battery saver → No restrictions, and turn on Autostart.</string>
+    <string name="reader_battery_huawei">Huawei, Honor: in the phone settings, Battery → App launch, turn off the switch for RuVoice and allow all three items.</string>
+    <string name="reader_battery_vivo">vivo: in the phone settings, Battery → Background power consumption management → RuVoice → Allow.</string>
+    <string name="reader_battery_oppo">OPPO, realme, OnePlus: Battery usage → Allow background activity.</string>
+    <string name="reader_battery_no">Do not show</string>
     <string name="pron_word">Fix \"%s\"</string>
     <string name="pron_pick">Which word to fix?</string>
     <string name="pron_title">How to read</string>

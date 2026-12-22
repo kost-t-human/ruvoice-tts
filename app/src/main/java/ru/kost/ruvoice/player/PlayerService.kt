@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -100,14 +101,15 @@ data class BackPoint(val offset: Int, val playing: Boolean)
 data class Skipped(val count: Int, val first: Int)
 enum class Trouble {
     /** Другой звук (звонок, плеер) не дает начать. */ FOCUS,
+    /** Из фона телефон начать не дал. */ SERVICE,
     /** Голоса книги нет или его модель не грузится. */ VOICE,
     /** Не удалось прочитать: синтез или вывод. */ FAILED,
     /** Телефон не успевает считать звук: убавить темп. */ SLOW,
     /** Не тишина: выбранного голоса книги больше нет (удалили пак), читает [LiveState.voice]. */ OTHER_VOICE,
 }
 /** [at]: когда в последний раз точно читали (обычные часы). [reason]: ApplicationExitInfo.getReason, на Android до 11 и
- * если система не помнит - 0. */
-data class Killed(val at: Long, val reason: Int)
+ * если система не помнит - 0; [why] - ее getDescription. */
+data class Killed(val at: Long, val reason: Int, val why: String = "")
 /** Зовется на главном потоке: сразу при подписке и на каждую смену. */
 fun interface Watcher { fun onState(s: LiveState) }
 
@@ -324,7 +326,7 @@ class PlayerService : MediaLibraryService() {
                     // читать можно и без записи: место кончилось
                     try { store.edit { l -> l.filter { it.uri != uri && it.uri != moved?.uri } + e.copy(playing = false) }; if (moved != null) BookFiles.delete(app, Uri.parse(moved.uri)) }
                     catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
-                    Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
+                    Triple(b, e, if (e.playing) exit(app).let { Killed(e.pausedAt, it?.reason ?: 0, it?.description.orEmpty()) } else null)
                 } catch (x: Throwable) { b.close(); throw x }
             }
             main.post {
@@ -335,8 +337,8 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Почему умер прошлый процесс (этот еще жив, его в списке нет). */
-    private fun exitReason(ctx: Context): Int = if (Build.VERSION.SDK_INT < 30) 0 else
-        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull()?.reason ?: 0 } catch (e: RuntimeException) { 0 }
+    private fun exit(ctx: Context): ApplicationExitInfo? = if (Build.VERSION.SDK_INT < 30) null else
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull() } catch (e: RuntimeException) { null }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
@@ -426,11 +428,13 @@ class PlayerService : MediaLibraryService() {
         }) } ?: errorText(e)
         error = PlaybackException(text, e.takeIf { !reading }, PlaybackException.ERROR_CODE_UNSPECIFIED)
         // экран погашен или звук ждали из другого приложения: почему тихо, видно в шторке
-        if (waited) getSystemService(NotificationManager::class.java).notify(FAILED_ID, NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification).setContentTitle(metadata.title).setContentText(text).setAutoCancel(true)
-            .setContentIntent(session.sessionActivity).build())
+        if (waited) tellShade(text)
         changed()
     }
+
+    private fun tellShade(text: String) = getSystemService(NotificationManager::class.java).notify(FAILED_ID, NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_notification).setContentTitle(metadata.title).setContentText(text).setAutoCancel(true)
+        .setContentIntent(session.sessionActivity).build())
 
     // --- чтение ---
 
@@ -441,8 +445,8 @@ class PlayerService : MediaLibraryService() {
         playWhenLoaded = false; reopening = null
         if (playing) { if (user) unduck(); return }
         // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
-        if (!isPlaybackOngoing) showTemporary()
-        if (!requestFocus()) { focusDenied(user); return }
+        if (!isPlaybackOngoing && !showTemporary()) { tellShade(getString(R.string.reader_trouble_service)); denied(user, Trouble.SERVICE); return }
+        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); denied(user, Trouble.FOCUS); return }
         renewLoop()
         val l = loop!!
         val now = System.currentTimeMillis()
@@ -475,9 +479,8 @@ class PlayerService : MediaLibraryService() {
 
     /** Начать не дали. На возврате после звонка ([user] false) это обычная пауза: фокус сам уже не вернется, и передний план
      * держится не дольше ее срока. Человек нажал play посреди звонка - продолжения после него ждем дальше. */
-    private fun focusDenied(user: Boolean) {
-        SileroTtsService.note("плеер: аудиофокус не дали")
-        trouble = Trouble.FOCUS
+    private fun denied(user: Boolean, why: Trouble) {
+        trouble = why
         if (focusPaused && !user) {
             focusPaused = false; timerLeft = timer.remainingMs
             main.removeCallbacks(tick); abandonFocus()
@@ -578,7 +581,7 @@ class PlayerService : MediaLibraryService() {
     private val tick = object : Runnable {
         override fun run() {
             timer.tick()
-            if (playing) save()
+            if (playing) { listenedMs += TICK_MS; save() }
             if (screenOn) retell()
             push()
             if (playing || focusPaused) main.postDelayed(this, TICK_MS)
@@ -1104,12 +1107,15 @@ class PlayerService : MediaLibraryService() {
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
 
-    private fun showTemporary() {
+    /** false: на передний план не пустили, без него система чтение оборвет. */
+    private fun showTemporary(): Boolean {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(metadata.title ?: getString(R.string.player_opening)).setSilent(true).build()
-        try {
+        return try {
+            testForeground?.invoke()
             ServiceCompat.startForeground(this, NOTIFICATION_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
-        } catch (e: RuntimeException) { SileroTtsService.note("плеер: startForeground не дали: ${e.javaClass.simpleName}") }
+            true
+        } catch (e: RuntimeException) { SileroTtsService.note("плеер: startForeground не дали: ${e.javaClass.simpleName}"); false }
     }
 
     /** Картинка сразу, а не в фоне: дождавшись ее, media3 обновляет уведомление мимо [onUpdateNotification] и снимает на
@@ -1185,6 +1191,8 @@ class PlayerService : MediaLibraryService() {
         private const val SLOW_COUNT = 3
         private const val SLOW_MS = 2 * 60_000L
         private const val TICK_MS = 10_000L
+        /** Сколько прочитано вслух, пока жив процесс. */
+        @Volatile var listenedMs = 0L; private set
         private const val HOLD_MS = 10 * 60_000L
         /** Вечерний таймер не должен остановить книгу утром. */
         private const val LEFT_TIMER_MS = 60 * 60_000L
@@ -1388,6 +1396,8 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting @Volatile var testMute = false
         /** Ответ на запрос фокуса вместо системы. */
         @VisibleForTesting @Volatile var testFocus: (() -> Boolean)? = null
+        /** Перед startForeground: бросает, как система. */
+        @VisibleForTesting @Volatile var testForeground: (() -> Unit)? = null
         @VisibleForTesting @Volatile var testHoldMs: Long? = null
         internal const val TEST_GAIN = 1e-4f   // не слышно, но смену громкости видно
         @VisibleForTesting internal val selfForTest get() = self

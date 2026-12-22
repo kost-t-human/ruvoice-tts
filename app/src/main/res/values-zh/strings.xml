@@ -854,6 +854,7 @@
     <string name="reader_trouble_focus">未能开始朗读：通话或其他应用正在使用声音</string>
     <string name="reader_trouble_voice">书籍语音加载失败</string>
     <string name="reader_trouble_other_voice">书籍语音加载失败，正在用其他语音朗读</string>
+    <string name="reader_trouble_service">手机未允许开始朗读。请打开 RuVoice 并点按“播放”</string>
     <string name="reader_trouble_no_voice">为图书选择的语音已不存在，正在由 %s 朗读</string>
     <string name="reader_trouble_failed">无法朗读</string>
     <string name="reader_trouble_slow">手机来不及准备语音，放慢语速会有帮助</string>
@@ -862,7 +863,16 @@
     <string name="reader_broken">朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
     <!-- Поправка произношения из книги (reader/PronounceDialog) -->
+    <string name="reader_no_memory">手机内存不足，朗读在 %s 中断</string>
     <string name="pron_menu">修正发音</string>
+    <string name="reader_battery_title">避免朗读中途停止</string>
+    <string name="reader_battery_text">为了省电，手机可能会在息屏时停止朗读或录制图书。请允许 RuVoice 不受限制地运行：在应用设置中打开“电池”。</string>
+    <string name="reader_battery_samsung">三星：“电池”→“不受限制”。</string>
+    <string name="reader_battery_xiaomi">小米、Redmi、POCO：“省电策略”→“无限制”，并开启“自启动”。</string>
+    <string name="reader_battery_huawei">华为、荣耀：在手机设置中打开“电池”→“应用启动管理”，关闭 RuVoice 的开关并允许全部三项。</string>
+    <string name="reader_battery_vivo">vivo：在手机设置中打开“电池”→“后台耗电管理”→ RuVoice →“允许”。</string>
+    <string name="reader_battery_oppo">OPPO、realme、一加：“耗电管理”→“允许后台活动”。</string>
+    <string name="reader_battery_no">不再显示</string>
     <string name="pron_word">修正\"%s\"</string>
     <string name="pron_pick">修正哪个词？</string>
     <string name="pron_title">如何朗读</string>

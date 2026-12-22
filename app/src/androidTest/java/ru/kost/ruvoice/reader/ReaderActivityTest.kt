@@ -762,6 +762,21 @@ class ReaderActivityTest : BookScreen() {
         assertFalse(shown(R.id.trouble))
     }
 
+    /** Памяти не хватило: про батарею ни слова, кнопка читает дальше. */
+    @Test fun outOfMemoryRowReadsOn() = reader {
+        main { a.onState(now.copy(killed = Killed(System.currentTimeMillis(), 13, "MemoryLimiter"))) }
+        assertTrue(text(R.id.troubleText).startsWith(str(R.string.reader_no_memory, "").trim()))
+        press(R.id.troubleFix); waitFor("читает") { now.playing }
+    }
+
+    /** Окно о батарее: общие слова и строка своей марки. Закрываем мимо кнопок: ответ пользователя не записан. */
+    @Test fun batteryHintNamesThePhone() = reader {
+        main { a.showBattery("samsung") }
+        inWindow(withText(containsString(str(R.string.reader_battery_samsung)))).check(matches(withText(containsString(str(R.string.reader_battery_text)))))
+        inWindow(withText(R.string.reader_battery_no)).check(matches(isCompletelyDisplayed()))
+        main { a.closeWindows() }
+    }
+
     @Test fun skippedToldInWhere() = reader {
         val s = doc.chapters[1].paras[1].start
         main { a.onState(now.copy(skipped = Skipped(2, s))) }

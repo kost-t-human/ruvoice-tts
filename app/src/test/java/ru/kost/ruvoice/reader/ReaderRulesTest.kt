@@ -2,7 +2,9 @@ package ru.kost.ruvoice.reader
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.*
+import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.Trouble
 import java.util.Locale
@@ -85,6 +87,33 @@ class ReaderRulesTest {
     @Test fun killedByPhoneOnly() {
         for (r in listOf(0, 2, 3, 9, 13)) assertTrue("$r", ReaderRules.killedByPhone(r))
         for (r in listOf(1, 4, 5, 6, 10, 11, 16)) assertFalse("$r", ReaderRules.killedByPhone(r))
+    }
+
+    /** Не хватило памяти - про батарею не говорим. */
+    @Test fun outOfMemoryIsNotBattery() {
+        for ((reason, why, memory) in listOf(
+            Triple(3, "", true), Triple(13, "MemoryLimiter: anon limit", true), Triple(13, "[TOO MANY CACHED]", false),
+            Triple(2, "", false), Triple(9, "excessive cpu", false), Triple(0, "", false),
+        )) {
+            assertEquals("$reason $why", memory, ReaderRules.outOfMemory(Killed(0, reason, why)))
+            assertTrue("$reason: оборвал телефон", ReaderRules.killedByPhone(reason))
+        }
+    }
+
+    @Test fun batteryToldOnce() {
+        fun tells(told: Boolean = false, free: Boolean = false, min: Int = 0, recording: Boolean = false, muted: Boolean = false) =
+            ReaderRules.tellsBattery(told, free, min * 60_000L, recording, muted)
+        assertFalse("только начали", tells(min = 9)); assertTrue(tells(min = 10)); assertTrue(tells(recording = true))
+        assertFalse("уже сказали", tells(told = true, min = 60, recording = true))
+        assertFalse("ограничений нет", tells(free = true, min = 60, recording = true))
+        assertFalse("тест", tells(muted = true, min = 60, recording = true))
+    }
+
+    @Test fun batteryPathByMaker() {
+        val s = R.string.reader_battery_samsung; val x = R.string.reader_battery_xiaomi; val h = R.string.reader_battery_huawei
+        val v = R.string.reader_battery_vivo; val o = R.string.reader_battery_oppo
+        for ((maker, path) in listOf("samsung" to s, "Xiaomi" to x, "Redmi" to x, "POCO" to x, "HUAWEI" to h, "HONOR" to h, "vivo" to v, "realme" to o, "OPPO" to o, "OnePlus" to o, "Google" to null, "" to null))
+            assertEquals(maker, path, ReaderRules.batteryPath(maker))
     }
 
     private val doc = run {

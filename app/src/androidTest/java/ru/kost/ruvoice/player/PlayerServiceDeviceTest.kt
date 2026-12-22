@@ -1,5 +1,7 @@
 package ru.kost.ruvoice.player
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
@@ -84,7 +86,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -796,6 +798,26 @@ class PlayerServiceDeviceTest {
         waitFor("отказали - передний план снят", 3000) { !foreground }
         PlayerService.testFocus = null
         playTo(); assertTrue(foreground)
+    }
+
+    /** На передний план не пустили (кнопка гарнитуры из фона): звук не занимаем, причина видна на экране и в шторке. */
+    @Test fun foregroundRefusalTold() {
+        open()
+        var asked = 0
+        PlayerService.testFocus = { asked++; true }
+        PlayerService.testForeground = { throw IllegalStateException("из фона нельзя") }
+        onMain { controller.play() }
+        waitFor("причина", 5000) { now.trouble == Trouble.SERVICE }
+        assertEquals("фокус не просили", 0, asked)
+        assertFalse(now.playing); assertFalse("играть не собирается", onMain { svc.wantsPlay })
+        waitFor("не на переднем плане", 3000) { !foreground }
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        fun told() = nm.activeNotifications.any { it.notification.extras.getString(Notification.EXTRA_TEXT) == ctx.getString(R.string.reader_trouble_service) }
+        if (nm.areNotificationsEnabled()) waitFor("в шторке", 5000) { told() }
+        PlayerService.testForeground = null; PlayerService.testFocus = null
+        playTo()
+        assertNull("зазвучало", now.trouble)
+        waitFor("из шторки ушло", 5000) { !told() }
     }
 
     /** Пауза держит передний план свой срок, звонок - сколько длится. */
