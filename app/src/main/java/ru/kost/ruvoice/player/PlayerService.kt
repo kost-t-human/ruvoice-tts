@@ -165,6 +165,8 @@ class PlayerService : MediaLibraryService() {
     private var back: BackPoint? = null
     /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
     private var jumpedAt: Long? = null
+    /** То же для больших шагов ([leaping]). */
+    private var leapedAt: Long? = null
     private var killed: Killed? = null
     private val speed by lazy { ReadSpeed(prefs.pace, prefs.charsPerMin) }
     private var bar = ShadeBar()
@@ -423,7 +425,7 @@ class PlayerService : MediaLibraryService() {
         bookUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
-        back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
+        back = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null; bar = ShadeBar()
         hold(false); keepLoading()
     }
@@ -602,6 +604,14 @@ class PlayerService : MediaLibraryService() {
             placeAt(from).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }
         }
         jumpedAt = now
+    }
+
+    /** Большой шаг на [to]. Точки возврата он не ставит: кнопка на экране закрывала бы текст при каждом. */
+    private fun leaping(to: Int) {
+        val from = here(); val now = clock()
+        if (from == to) return
+        if (leapedAt.let { it == null || now - it > JUMPS_MS }) placeAt(from).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p, always = true)) } }
+        leapedAt = now
     }
 
     private fun backFrom(l: SpeechLoop, offset: Int, sentences: Int) = AwakeMarks.resumeOffset(offset, l.startsBack(offset, sentences), sentences)
@@ -876,12 +886,15 @@ class PlayerService : MediaLibraryService() {
         underruns = emptyList(); if (trouble == Trouble.SLOW) trouble = null
         changed()
     }
-    /** По предложениям. Вперед из звучащей сноски - к тексту после ее метки; назад после конца книги считается от конца. */
-    internal fun userSkip(n: Int) {
+    /** По предложениям. Вперед из звучащей сноски - к тексту после ее метки; назад после конца книги считается от конца.
+     * [long] - большой шаг: жмут их сериями и в перчатках, поэтому откуда началась серия, остается в недавних местах. */
+    internal fun userSkip(n: Int, long: Boolean = false) {
         val l = loop ?: return
         val note = if (playing && n in 1..prefs.skipShort) l.inNote else null
-        if (note != null) userMove(note, afterNote = true)
-        else userMove(l.skipFrom(if (playing) l.heardOffset else position, if (ended && n < 0) n + 1 else n))
+        if (note != null) { userMove(note, afterNote = true); return }
+        val to = l.skipFrom(if (playing) l.heardOffset else position, if (ended && n < 0) n + 1 else n)
+        if (long) leaping(to)
+        userMove(to)
     }
     private fun userMove(offset: Int, afterNote: Boolean = false) { if (book != null) { endShake(); keepReading(); moveByUser(offset, afterNote); awakeMark(); changed() } }
     private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }

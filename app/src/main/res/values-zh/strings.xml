@@ -267,6 +267,8 @@
     <string name="pack_delete_named">删除“%s”</string>
     <string name="pack_delete_title">删除语音包？</string>
     <string name="pack_delete_confirm">删除语音包“%1$s”？模型文件将被清除；如果当前选中的是它的语音，语音选择会被重置。</string>
+    <string name="pack_delete_last">这是 RuVoice 的最后一个语音。如果它正在朗读屏幕，手机将不再出声。</string>
+    <string name="pack_keep">保留</string>
     <string name="pack_deleted">语音包已删除</string>
     <string name="about_pack">\n\n语音包“%1$s”：%2$s，许可证 %3$s。</string>
 
@@ -714,6 +716,9 @@
     <string name="listen_here">用 RuVoice 朗读</string>
     <string name="own_text_title">%s 的文本</string>
     <string name="books_more">“%s”的操作</string>
+    <!-- Чем отличить книги с одним названием. -->
+    <string name="books_in_folder">文件夹 %1$s</string>
+    <string name="books_opened">打开于%1$s %2$s</string>
     <string name="books_today">今天</string>
     <string name="books_yesterday">昨天</string>
     <string name="books_finished">已读完</string>

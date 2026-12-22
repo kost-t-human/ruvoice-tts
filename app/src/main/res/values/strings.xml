@@ -272,6 +272,8 @@
     <string name="pack_delete_named">Удалить «%s»</string>
     <string name="pack_delete_title">Удалить пак?</string>
     <string name="pack_delete_confirm">Удалить пак «%1$s»? Файлы модели будут стёрты; если его голос был выбран, голос сбросится.</string>
+    <string name="pack_delete_last">Это последний голос RuVoice. Если он читает экран, телефон замолчит.</string>
+    <string name="pack_keep">Оставить</string>
     <string name="pack_deleted">Пак удалён</string>
     <string name="about_pack">\n\nПак «%1$s»: %2$s, лицензия %3$s.</string>
 
@@ -731,6 +733,9 @@
     <string name="listen_here">Слушать в RuVoice</string>
     <string name="own_text_title">Текст от %s</string>
     <string name="books_more">Действия с книгой \"%s\"</string>
+    <!-- Чем отличить книги с одним названием. -->
+    <string name="books_in_folder">папка %1$s</string>
+    <string name="books_opened">открыта %1$s %2$s</string>
     <string name="books_today">сегодня</string>
     <string name="books_yesterday">вчера</string>
     <string name="books_finished">дочитана</string>

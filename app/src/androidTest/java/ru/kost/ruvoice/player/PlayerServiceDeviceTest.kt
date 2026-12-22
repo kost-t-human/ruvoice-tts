@@ -495,6 +495,26 @@ class PlayerServiceDeviceTest {
         assertTrue("чтение осталось", now.playing); assertEquals(chapter(1), now.offset)
     }
 
+    /** Серия больших шагов оставляет в недавних местах одно - откуда началась, и сразу после прыжка тоже; кнопки возврата от нее нет. */
+    @Test fun longStepsKeepWhereTheyBegan() {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        PlayerPrefs(ctx).skipLong = 2
+        open()
+        fun places() = entry().places.map { it.offset }
+        val a = starts(1); val b = starts(2)
+        send(PlayerService.SEEK, a[1]); send(PlayerService.SEEK, a[2]); val before = now.back
+        repeat(2) { onMain { controller.seekForward() }; shift += 5_000 }
+        waitFor("одно место", 5000) { places().lastOrNull() == a[2] }
+        assertEquals("точка возврата прежняя", before, now.back); assertEquals(starts(3)[0], now.offset)
+        shift += 11_000
+        onMain { controller.seekBack() }
+        waitFor("новая серия, хоть и в ту же минуту", 5000) { places().takeLast(2) == listOf(a[2], starts(3)[0]) }
+        assertEquals(b[1], now.offset)
+        shift += 11_000; onMain { controller.seekToNext() }
+        waitFor("шаг записан", 5000) { entry().position == b[2] }
+        assertEquals("короткий шаг не в счет", starts(3)[0], places().last())
+    }
+
     /** Прыжок и возврат на ходу, без единой паузы: чтение не прерывается и идет с прежнего предложения. */
     @Test fun backWhilePlaying() {
         open(); playTo(starts(1)[1])

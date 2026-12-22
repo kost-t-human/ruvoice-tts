@@ -61,7 +61,8 @@ import java.util.concurrent.Executors
 /** "RuVoice Книги": последние книги и открытие файла, вторая вкладка - библиотека ([LibraryPane]). Книга, до которой больше не дотянуться, остается в списке со своим
  * местом: файл можно выбрать снова, убирает ее только человек. */
 class BooksActivity : AppCompatActivity() {
-    private class Row(val book: BookEntry, val lost: Boolean)
+    /** [twin] - чем отличить от книги с тем же названием и автором ([BookRules.twins]), "" - такой нет. */
+    private class Row(val book: BookEntry, val lost: Boolean, val twin: String)
 
     private var rows = emptyList<Row>()
     private val adapter = Adapter()
@@ -165,11 +166,17 @@ class BooksActivity : AppCompatActivity() {
             val granted = granted(app)
             val all = PlayerService.store(app).all()
             // отмеченная дочитанной без открытия видна только в библиотеке
-            val list = all.filter { it.openedAt > 0 }.map { Row(it, lost(it.uri, granted)) }
+            val shown = all.filter { it.openedAt > 0 }; val twins = BookRules.twins(shown, ::about)
+            val list = shown.map { Row(it, lost(it.uri, granted), twins[it.uri].orEmpty()) }
             val read = all.asReversed().mapNotNull { e -> Library.file(e.uri)?.let { it to e } }.toMap()   // у одного файла две записи - верх за последней
             runOnUiThread { show(list); library.progress = read }
         }
     }
+
+    /** Формат, папка и когда открывали. Имя файла спрашивают у его программы, поэтому не на главном потоке. */
+    private fun about(e: BookEntry) = listOf(BookRules.format(BookFiles.name(applicationContext, Uri.parse(e.uri))),
+        Library.file(e.uri)?.let { BookRules.folder(it.substringAfter('\n')) }.orEmpty().let { if (it.isEmpty()) "" else getString(R.string.books_in_folder, it) },
+        getString(R.string.books_opened, day(this, e.openedAt), DateFormat.getTimeFormat(this).format(Date(e.openedAt))))
 
     private fun show(list: List<Row>) {
         rows = list
@@ -252,7 +259,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun askRemove(r: Row) {
         MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.books_remove_ask, title(r.book)))
+            .setTitle(getString(R.string.books_remove_ask, fullTitle(r)))
             .setMessage(loses(r.book))
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
@@ -296,6 +303,7 @@ class BooksActivity : AppCompatActivity() {
     }
 
     private fun title(e: BookEntry) = e.title.ifBlank { getString(R.string.player_no_title) }
+    private fun fullTitle(r: Row) = title(r.book) + if (r.twin.isEmpty()) "" else " (${r.twin})"
 
     private fun meta(r: Row): String {
         val e = r.book
@@ -319,7 +327,7 @@ class BooksActivity : AppCompatActivity() {
             val r = rows[i]; val name = title(r.book)
             h.cover.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
             h.title.text = name
-            h.author.text = r.book.author; h.author.visibility = if (r.book.author.isBlank()) View.GONE else View.VISIBLE
+            h.author.text = listOf(r.book.author, r.twin).filter { it.isNotBlank() }.joinToString(" · "); h.author.visibility = if (h.author.text.isEmpty()) View.GONE else View.VISIBLE
             h.meta.text = meta(r)
             h.book.setOnClickListener { if (r.lost) pick() else ReaderActivity.open(this@BooksActivity, Uri.parse(r.book.uri)) }
             h.book.clickLabel(getString(if (r.lost) R.string.books_pick_again else R.string.books_open_this))
@@ -327,7 +335,7 @@ class BooksActivity : AppCompatActivity() {
             h.book.clearActions()
             for ((name, run) in acts(r.book, lost = r.lost)) h.book.action(getString(name), run)
             h.book.action(getString(R.string.books_remove)) { askRemove(r) }
-            h.more.contentDescription = getString(R.string.books_more, name)
+            h.more.contentDescription = getString(R.string.books_more, fullTitle(r))
             h.more.setOnClickListener { menu(h.more, r) }
         }
     }

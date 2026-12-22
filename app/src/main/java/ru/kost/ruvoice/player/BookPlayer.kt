@@ -43,7 +43,7 @@ class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBas
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters) = done { service.userTempo(playbackParameters.speed) }
     override fun handleRelease() = done {}
 
-    fun skip(sentences: Int) { service.userSkip(sentences) }
+    fun skip(sentences: Int, long: Boolean = false) { service.userSkip(sentences, long) }
 
     private inline fun done(f: () -> Unit): ListenableFuture<*> { f(); return Futures.immediateVoidFuture() }
 
@@ -61,6 +61,6 @@ class BookPlayer(looper: Looper, private val service: PlayerService) : SimpleBas
 class BookControls(private val p: BookPlayer, private val prefs: PlayerPrefs) : ForwardingPlayer(p) {
     override fun seekToNext() = p.skip(prefs.skipShort)
     override fun seekToPrevious() = p.skip(-prefs.skipShort)
-    override fun seekForward() = p.skip(prefs.skipLong)
-    override fun seekBack() = p.skip(-prefs.skipLong)
+    override fun seekForward() = p.skip(prefs.skipLong, long = true)
+    override fun seekBack() = p.skip(-prefs.skipLong, long = true)
 }

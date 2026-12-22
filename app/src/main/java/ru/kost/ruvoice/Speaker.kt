@@ -49,6 +49,8 @@ class Speaker(val name: String, val pack: Pack?, val id: Int, val sym: Symbols, 
 
         /** Есть ли хоть один голос: встроенная модель или пак с голосами. Без разбора silero_ru.json. */
         fun hasVoices(packs: List<Pack>) = builtin || packs.any { it.speakers.isNotEmpty() }
+        /** Без пака [id] голосов не останется ни одного: удаляют тот, которым чтец, может быть, сейчас и говорит. */
+        fun lastVoice(id: String, packs: List<Pack>) = hasVoices(packs) && !hasVoices(packs.filter { it.id != id })
 
         /** Есть ли голос — то же, что resolve(...) != null, но по одним именам штатных голосов (SileroModels.speakers):
          * без разбора всего silero_ru.json. */

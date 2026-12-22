@@ -53,6 +53,23 @@ class BookRulesTest {
         assertFalse("книг нет", BookRules.resumes(null) { false })
     }
 
+    /** Одноименные книги отличает самое короткое, что у всех разное; книга без пары ничего не получает. */
+    @Test fun twinsToldApart() {
+        fun book(uri: String, title: String = "Мост", author: String = "Петров") = entry(uri).copy(title = title, author = author)
+        fun twins(vararg about: List<String>) = BookRules.twins(about.indices.map { book("$it", if (it % 2 == 0) "Мост" else "мост ") } + book("один", "Сад") + book("чужой", author = "Иванов")) { about[it.uri.toInt()] }
+        assertEquals("формата хватает", mapOf("0" to "FB2", "1" to "EPUB"), twins(listOf("FB2", "Дом", "вчера"), listOf("EPUB", "Дом", "вчера")))
+        assertEquals("формат один - папка", mapOf("0" to "Дом", "1" to "Лем"), twins(listOf("FB2", "Дом", "вчера"), listOf("FB2", "Лем", "вчера")))
+        assertEquals("порознь мало", mapOf("0" to "FB2, Дом", "1" to "FB2, Лем", "2" to "TXT, Дом"), twins(listOf("FB2", "Дом", "1"), listOf("FB2", "Лем", "2"), listOf("TXT", "Дом", "3")))
+        assertEquals("совпали и они", mapOf("0" to "FB2, вчера", "1" to "FB2, сегодня"), twins(listOf("FB2", "", "вчера"), listOf("FB2", "", "сегодня")))
+        assertEquals("у одной папка неизвестна", mapOf("0" to "FB2, Дом", "1" to "FB2"), twins(listOf("FB2", "Дом", "1"), listOf("FB2", "", "2")))
+        assertTrue(BookRules.twins(listOf(book("a"), book("b", "Сад"))) { error("без пары не спрашивают") }.isEmpty())
+    }
+
+    @Test fun formatAndFolder() {
+        assertEquals(listOf("FB2", "FB2", "EPUB", "", "", "TXT"), listOf("Мост.fb2", "Мост.fb2.zip", "a.b.EPUB", "Мост", "Глава 1. Начало", "dir/1.txt").map(BookRules::format))
+        assertEquals(listOf("Лем", "", "", "Download"), listOf("primary:Books/Лем/a.fb2", "primary:a.fb2", "msf:123", "raw:/storage/emulated/0/Download/a.fb2").map(BookRules::folder))
+    }
+
     @Test fun dayNames() {
         val z = TimeZone.getTimeZone("Europe/Moscow"); val h = 3_600_000L
         val now = 1_797_900_000_000L.let { it - (it + 3 * h) % (24 * h) + h }   // час ночи по Москве

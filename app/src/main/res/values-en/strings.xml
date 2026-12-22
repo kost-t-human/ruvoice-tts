@@ -266,6 +266,8 @@
     <string name="pack_delete_named">Delete “%s”</string>
     <string name="pack_delete_title">Delete pack?</string>
     <string name="pack_delete_confirm">Delete the pack “%1$s”? The model files will be erased. If one of its voices was selected, the default voice will be used instead.</string>
+    <string name="pack_delete_last">This is the last RuVoice voice. If it reads the screen, the phone will go silent.</string>
+    <string name="pack_keep">Keep</string>
     <string name="pack_deleted">Pack deleted</string>
     <string name="about_pack">\n\nPack “%1$s”: %2$s, license %3$s.</string>
 
@@ -716,6 +718,9 @@
     <string name="listen_here">Listen in RuVoice</string>
     <string name="own_text_title">Text from %s</string>
     <string name="books_more">Actions for \"%s\"</string>
+    <!-- Чем отличить книги с одним названием. -->
+    <string name="books_in_folder">folder %1$s</string>
+    <string name="books_opened">opened %1$s %2$s</string>
     <string name="books_today">today</string>
     <string name="books_yesterday">yesterday</string>
     <string name="books_finished">finished</string>
