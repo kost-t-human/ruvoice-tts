@@ -35,6 +35,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -42,7 +43,6 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
@@ -65,6 +65,7 @@ import ru.kost.ruvoice.player.MotionListener
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import kotlin.math.roundToInt
@@ -107,7 +108,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     /** По одному на строку: показать нынешнее значение. Строки зависят друг от друга, поэтому после каждой правки все. */
     private val syncs = ArrayList<() -> Unit>()
     private var syncing = false
-    private var dialog: Dialog? = null
+    @VisibleForTesting internal var dialog: Dialog? = null
     /** Датчик открытой пробы или измерения силы. */
     @VisibleForTesting internal var probe: MotionListener? = null
 
@@ -267,9 +268,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    // Material держит плашку слабой ссылкой: пока прежняя уезжает, следующую мог убрать сборщик мусора, и сообщение пропадало
-    private var bar: Snackbar? = null
-    private fun snack(text: String) { bar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).also { it.show() } }
+    private fun snack(text: String) { snack(findViewById(R.id.root), text) }
 
     // --- чтение вслух ---
 
@@ -335,17 +334,35 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun voiceName(): String {
         val base = Speaker.label(mainVoice() ?: return getString(R.string.reader_no_voice))
-        val v = player.voice
+        val own = PlayerService.ownVoice; val v = own.ifEmpty { player.voice }
         return if (v.isEmpty()) getString(R.string.ps_voice_main, base)
-            else if (Speaker.exists(v, SileroModels.speakers(this), packs())) Speaker.label(v)
-            else getString(R.string.ps_voice_missing, Speaker.label(v), base)
+            else if (!Speaker.exists(v, SileroModels.speakers(this), packs())) getString(R.string.ps_voice_missing, Speaker.label(v), PlayerService.bookVoice(this)?.let { Speaker.label(it) } ?: base)
+            else if (own.isEmpty()) Speaker.label(v) else getString(R.string.ps_voice_own, Speaker.label(v))
     }
 
     private fun pickVoice() {
         val base = mainVoice() ?: run { startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SHOW_PACKS, true)); return }
         val all = listOf("") + voices()
-        choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, all.indexOf(player.voice),
-            { player.voice = all[it]; PlayerService.refresh() })
+        val only = if (PlayerService.doc == null) null else MaterialCheckBox(this).apply {
+            setText(R.string.ps_voice_only); isChecked = PlayerService.ownVoice.isNotEmpty(); minHeight = dp(48)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        fun at() = all.indexOf(if (only?.isChecked == true) PlayerService.ownVoice.ifEmpty { player.voice } else player.voice)
+        choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, at(), {
+            if (only?.isChecked == true) PlayerService.setOwnVoice(all[it].ifEmpty { base })
+            else { player.voice = all[it]; PlayerService.setOwnVoice("") }
+            PlayerService.refresh()
+        }) { if (only != null) setCustomTitle(titled(context, R.string.ps_voice, only)) }
+        if (only == null) return
+        dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
+        only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
+    }
+
+    /** Заголовок окна, а под ним [under]: в самом списке строка сдвинула бы номера. */
+    private fun titled(ctx: Context, title: Int, under: View) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(20), dp(24), dp(4))
+        addView(TextView(context, null, com.google.android.material.R.attr.materialAlertDialogTitleTextStyle).apply { setText(title); ViewCompat.setAccessibilityHeading(this, true) })
+        addView(under)
     }
 
     /** Кнопка исчезла из-под фокуса чтеца - поставить его на строку [title]. */

@@ -261,7 +261,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     private fun <T> hint(f: () -> T): T? = try { f() } catch (e: IOException) { Log.w("RuVoice", "подсказка произношения", e); null }
 
-    private fun lang() = Speaker.lang(PlayerPrefs(ctx).voice.ifEmpty { Voices.currentName(ctx).orEmpty() }, Voices.packs(ctx))
+    private fun lang() = Speaker.lang(PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))
 
     /** Списки голоса книги по порядку чтения. "Основного" еще нет - его место все равно известно, строка его заведет. */
     private fun load(): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
@@ -397,7 +397,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         override fun onProgress(chars: Int, audioMs: Long) {}
         override fun onEnd() = over(null)
         override fun onError(e: Throwable) = over(e)
-    }, capacityMs = 10_000)
+    }, capacityMs = 10_000, ownVoice = { PlayerService.ownVoice })
 
     private fun start(book: BookDoc, para: Para, at: Int, all: List<ParaEdit>, whole: Boolean) {
         if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова

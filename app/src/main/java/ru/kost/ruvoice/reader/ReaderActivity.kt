@@ -88,6 +88,7 @@ import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.Trouble
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
@@ -365,9 +366,9 @@ class ReaderActivity : AppCompatActivity() {
     /** Открытые окна, листы и меню: поворот и другая книга их закрывают. */
     private val windows = ArrayList<Dialog>()
     private var popup: PopupMenu? = null
-    private var whereBar: Snackbar? = null
+    private var bar: Snackbar? = null
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; return this }
-    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); whereBar?.dismiss(); whereBar = null; savedBar?.dismiss(); savedBar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
+    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. */
     private fun paint() {
@@ -415,8 +416,9 @@ class ReaderActivity : AppCompatActivity() {
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
         pageNumber.setOnClickListener {
-            where()?.let { w -> whereBar = Snackbar.make(findViewById(R.id.root), w, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).setTextMaxLines(8).patient()
-                .apply { now.skipped?.let { s -> setAction(R.string.reader_show_first) { jump(s.first) } } }.also { it.show() } }
+            where()?.let { w -> bar = snack(findViewById(R.id.root), w) {
+                setAnchorView(R.id.panel).setTextMaxLines(8).patient(); now.skipped?.let { s -> setAction(R.string.reader_show_first) { jump(s.first) } }
+            } }
         }
         pageNumber.clickLabel(getString(R.string.reader_where))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
@@ -548,7 +550,7 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null
             controls()
-            if (PlayerService.tellDamaged()) whereBar = Snackbar.make(findViewById(R.id.root), R.string.book_damaged, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).setTextMaxLines(8).patient().also { it.show() }
+            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { setAnchorView(R.id.panel).setTextMaxLines(8).patient() }
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
@@ -1007,8 +1009,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }, done = w::goOn) { undo ->
                 val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
-                savedBar = Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG).setAnchorView(R.id.panel).patient()
-                    .setAction(R.string.undo) { write({ undo(); {} }) {} }.also { it.show() }
+                bar = snack(findViewById(R.id.root), text) { setAnchorView(R.id.panel).patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }
         w.dialog.own(); pronouncing = w
@@ -1017,7 +1018,6 @@ class ReaderActivity : AppCompatActivity() {
             override fun onViewDetachedFromWindow(v: View) = refocus()
         })
     }
-    private var savedBar: Snackbar? = null
     @VisibleForTesting internal var pronouncing: PronounceDialog? = null
 
     // --- запись в аудиофайл ---
