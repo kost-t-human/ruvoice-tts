@@ -268,7 +268,7 @@ class PlayerService : MediaLibraryService() {
 
     override fun onDestroy() {
         SileroTtsService.onOtherReads = null
-        if (left && timerSet != 0) leftTimer = Triple(bookUri, timerSet, timerLeft)
+        if (left && timerSet != 0) { leftTimer = Triple(bookUri, timerSet, timerLeft); leftAt = SystemClock.elapsedRealtime() }
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
         val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
@@ -366,7 +366,7 @@ class PlayerService : MediaLibraryService() {
             moveTo(to)
             chosen = true; stoppedByTimer = false
         }
-        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && System.currentTimeMillis() - pausedAt < LEFT_TIMER_MS) setTimer(set, ms) }
+        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && SystemClock.elapsedRealtime() - leftAt < LEFT_TIMER_MS) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
@@ -1154,6 +1154,7 @@ class PlayerService : MediaLibraryService() {
         private var self: PlayerService? = null
         /** Таймер ушедшего сервиса ([left]): книга, на сколько заведен, остаток. До открытия книги, на диск не идет. */
         private var leftTimer: Triple<Uri?, Int, Long>? = null
+        private var leftAt = 0L
         /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
         @Volatile private var pending: Request? = null
         private val watchers = ArrayList<Watcher>()
