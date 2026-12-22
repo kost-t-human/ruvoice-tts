@@ -1,6 +1,8 @@
 package ru.kost.ruvoice
 
+import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -47,11 +49,21 @@ class LargeTextTest {
             oldNight = sh("cmd uimode night").substringAfter(": ").trim()
             sh("settings put system font_scale 2.0")
             sh("cmd uimode night yes")
+            arrived(2f, "yes")
         }
 
         @AfterClass @JvmStatic fun restore() {
             if (oldScale == "null" || oldScale.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $oldScale")
             if (oldNight.isNotEmpty()) sh("cmd uimode night $oldNight")
+            arrived(oldScale.toFloatOrNull() ?: 1f, oldNight)
+        }
+
+        /** Шрифт и тема доходят до приложения позже команды: экран следующего класса, открытый до этого, пересоздался бы посреди теста. */
+        private fun arrived(scale: Float, night: String) {
+            val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+            val t = SystemClock.elapsedRealtime()
+            fun now() = app.resources.configuration.run { fontScale == scale && (night != "yes" && night != "no" || (night == "yes") == (uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)) }
+            while (!now() && SystemClock.elapsedRealtime() - t < 10_000) SystemClock.sleep(50)
         }
     }
 
