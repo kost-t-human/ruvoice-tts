@@ -311,7 +311,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         val w = dialog.window!!; val a = w.attributes
         if (a.gravity == Gravity.TOP || ViewCompat.getRootWindowInsets(w.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
         val free = Rect().also(w.decorView::getWindowVisibleDisplayFrame)
-        a.gravity = Gravity.TOP; a.y = (free.height() - w.decorView.height) / 2
+        a.gravity = Gravity.TOP; a.y = (minOf(free.height(), ctx.window.decorView.height) - w.decorView.height) / 2   // в половине экрана - ее высота
         w.attributes = a
     }
 

@@ -209,6 +209,7 @@ class PronounceTest {
         assertEquals("кот", blocker("Дом. Кот увидел дом.", all, "дом", r = beast, word = "Кот"))
         assertNull("то же чтение", blocker("Кот увидел дом.", all, "дом", r = listOf("Поздний" to listOf("кот = дом")), word = "Кот"))
         assertNull("то же чтение через другое слово рядом", blocker("Кот увидел избу.", all, "дом", r = listOf("Поздний" to listOf("кот = дом", "избу = дом")), word = "Кот"))
+        assertEquals("слово пришло из чужой замены рядом", "замок", blocker("Замок и дом.", all, r = listOf(Dicts.MAIN to listOf("замок = крепость", "дом = замок")), word = "Замок"))
         assertEquals("ударение другого такого же слова", "замок", blocker("Замок стоял. Зам+ок закрыт.", all, r = listOf(Dicts.MAIN to listOf("замок = крепость")), word = "Замок"))
     }
 }

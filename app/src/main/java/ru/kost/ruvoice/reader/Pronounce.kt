@@ -164,8 +164,10 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
         val mine = if (replaces) "$probe = $MARK" else null
         val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == Dicts.MAIN) listOfNotNull(mine) else emptyList()) }
         val rules = Replacements.parse(lines); val out = marks(rules.apply(text))
-        if (MARK in out || say.isNotEmpty() && count(out, say) > count(marks(rules.apply(rest)), say)) return null
-        if (!replaces && has(out, key)) return later?.takeIf { !DictLines.parseStress(it)?.second.equals(say, true) }
+        val apart = marks(rules.apply(rest))
+        fun here(w: String) = count(out, w) > count(apart, w)
+        if (MARK in out || say.isNotEmpty() && here(say)) return null
+        if (!replaces && here(key)) return later?.takeIf { !DictLines.parseStress(it)?.second.equals(say, true) }
         if (!has(marks(text), probe)) return ""
         return lines.filter { it != mine }.sortedByDescending { Replacements.split(it)?.first?.length ?: 0 }
             .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), probe) }?.let { Replacements.split(it)?.first } ?: probe
