@@ -53,6 +53,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
@@ -135,6 +136,8 @@ class PlayerService : MediaSessionService() {
 
     // --- чтение ---
     private var skipped: Skipped? = null
+    /** Пропущенные места по порядку: прочитанное снова второй раз не считается. */
+    private val skips = LinkedHashSet<Int>()
     private var trouble: Trouble? = null
     private var playing = false
     /** Речь после play или перехода пошла. */
@@ -338,18 +341,25 @@ class PlayerService : MediaSessionService() {
         bookUri = null; playWhenLoaded = false; error = null; stopped = false; ended = false; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false
-        back = null; jumpedAt = null; killed = null; skipped = null; trouble = null; speed.jump()
+        back = null; jumpedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null
         hold(false); keepLoading()
     }
 
-    private fun fail(e: Throwable) {
-        Log.e(SileroModels.TAG, "плеер", e)
-        SileroTtsService.note("плеер: ${e.message ?: e}")
+    /** Книга не открылась или, [reading], оборвалось чтение. В сообщении исключения бывает текст книги: в журнал оно не идет. */
+    private fun fail(e: Throwable, reading: Boolean = false) {
+        Log.e(SileroModels.TAG, SynthJob.playerFailure(if (reading) "чтение" else "открытие", e, "", emptyList(), null))
+        SileroTtsService.note("плеер: ${e.javaClass.simpleName}")
+        val waited = wantsPlay
         if (playing) halt()
         playWhenLoaded = false; hold(false)
         trouble = if (e is NoVoiceException) Trouble.VOICE else Trouble.FAILED
-        error = PlaybackException(errorText(e), e, PlaybackException.ERROR_CODE_UNSPECIFIED)
+        val text = if (reading) getString(R.string.tts_failed) else errorText(e)
+        error = PlaybackException(text, e.takeIf { !reading }, PlaybackException.ERROR_CODE_UNSPECIFIED)
+        // экран погашен или звук ждали из другого приложения: почему тихо, видно в шторке
+        if (waited) getSystemService(NotificationManager::class.java).notify(FAILED_ID, NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(metadata.title).setContentText(text).setAutoCancel(true)
+            .setContentIntent(session.sessionActivity).build())
         changed()
     }
 
@@ -363,8 +373,8 @@ class PlayerService : MediaSessionService() {
         if (playing) return
         // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
         if (!isPlaybackOngoing) showTemporary()
-        if (!requestFocus()) { SileroTtsService.note("плеер: аудиофокус не дали"); trouble = Trouble.FOCUS; changed(); onUpdateNotification(session, false); return }
-        if (loopRate != Prefs(this).sampleRate) { loop?.stop(); loop = newLoop(b.doc) }
+        if (!requestFocus()) { focusDenied(); return }
+        renewLoop()
         val l = loop!!
         val now = System.currentTimeMillis()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
@@ -387,7 +397,29 @@ class PlayerService : MediaSessionService() {
         if (user && prefs.timerEveryStart && timerSet == 0 && prefs.timerMinutes != 0) setTimer(prefs.timerMinutes)
         fade.run(); updateMotion()
         main.removeCallbacks(tick); main.postDelayed(tick, TICK_MS)
+        getSystemService(NotificationManager::class.java).cancel(FAILED_ID)
+        save()   // процесс может умереть раньше первого тика: на диске должно быть видно, что читали
         changed()
+    }
+
+    /** Начать не дали. После звонка это обычная пауза: фокус сам уже не вернется, и передний план держится не дольше ее срока. */
+    private fun focusDenied() {
+        SileroTtsService.note("плеер: аудиофокус не дали")
+        trouble = Trouble.FOCUS
+        if (focusPaused) {
+            focusPaused = false; timerLeft = timer.remainingMs
+            main.removeCallbacks(tick); abandonFocus()
+        }
+        if (holdForeground) hold(true) else onUpdateNotification(session, false)
+        changed()
+    }
+
+    /** Частоту в настройках сменили: у цикла чтения она своя на всю жизнь, нужен новый. true - заменен (стоит, играть с места). */
+    private fun renewLoop(): Boolean {
+        if (loopRate == Prefs(this).sampleRate) return false
+        loop!!.stop(); loop = newLoop(book!!.doc)
+        stopAfterChapter()
+        return true
     }
 
     /** Книга не открыта: дождаться ее, а если и не открывается - взять последнюю из списка. */
@@ -489,7 +521,15 @@ class PlayerService : MediaSessionService() {
         override fun onEnd() { if (Looper.myLooper() != main.looper) post { l ->
             if (playing) { if (firing || l.waiting) timerStopped() else if (!l.active) finished() }
         } }
-        override fun onError(e: Throwable) = post { if (!it.active) fail(e) }
+        override fun onError(e: Throwable) = post { if (!it.active) fail(e, reading = true) }
+        /** Не команда и чтения не меняет: в счет и после паузы. */
+        override fun onSkip(bookStart: Int) { val l = mine; main.post { if (loop === l) skippedAt(bookStart) } }
+    }
+
+    private fun skippedAt(offset: Int) {
+        skips += offset
+        skipped = Skipped(skips.size, skips.first())
+        speed.jump(); push()
     }
 
     private fun heard(start: Int, end: Int) {
@@ -597,10 +637,10 @@ class PlayerService : MediaSessionService() {
 
     /** Метка бодрствования там, где звучит, и таймер заново. На паузе меток нет: после остановки таймером последняя
      * метка - то место, где человек еще не спал. */
-    private fun awakeMark(reset: Boolean = true) {
+    private fun awakeMark(reset: Boolean = true, touch: Boolean = false) {
         endShake(); keepReading()
         if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, System.currentTimeMillis()))
-        if (reset) timer.reset()
+        if (reset) timer.reset(touch)
         stopAfterChapter()
     }
 
@@ -686,7 +726,7 @@ class PlayerService : MediaSessionService() {
         timerLeft += minutes * 60_000L
         changed()
     }
-    private fun touched() { endShake(); if (playing) { awakeMark(); push() } }
+    private fun touched() { endShake(); if (playing) { awakeMark(touch = true); push() } }
     private fun userChapter(step: Int) {
         book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
     }
@@ -702,12 +742,10 @@ class PlayerService : MediaSessionService() {
                 if (book !== b) return@post
                 edits = e
                 val l = loop!!
-                if (loopRate != Prefs(this).sampleRate) {
-                    val at = if (playing) l.sentenceStart(l.heardOffset.coerceAtLeast(0)) else position
-                    l.stop(); loop = newLoop(b.doc)
-                    stopAfterChapter()
-                    if (playing) { sounding = false; loop!!.play(at); player.refresh() }   // на паузе начнет play
-                } else if (l.active) l.refresh()
+                if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
+                val at = here()
+                if (renewLoop()) { if (playing) { sounding = false; loop!!.play(at); player.refresh() } }   // на паузе начнет play
+                else if (l.active) l.refresh()
                 if (firing) { firing = false; fire() }   // новое чтение просьбу дочитать не помнит
             }
         }
@@ -727,7 +765,7 @@ class PlayerService : MediaSessionService() {
             val v = (if (args.containsKey(ARG)) args else customCommand.customExtras).getInt(ARG)
             when (customCommand.customAction) {
                 TIMER -> userTimer(v)
-                TIMER_MORE -> userTimerMore(v)
+                TIMER_MORE -> userTimerMore(if (v > 0) v else MORE_MIN)   // часы шлют команду без аргумента
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
                 REFRESH -> userRefresh()
@@ -942,6 +980,7 @@ class PlayerService : MediaSessionService() {
         private const val SYSTEM_UI = "com.android.systemui"
         private const val CHANNEL = "player"
         private const val NOTIFICATION_ID = 2
+        private const val FAILED_ID = 3
         private const val TICK_MS = 10_000L
         private const val HOLD_MS = 10 * 60_000L
         private const val LOAD_MS = 5 * 60_000L

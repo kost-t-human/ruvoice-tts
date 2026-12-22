@@ -87,12 +87,22 @@ class SleepTimerTest {
     /** Один тап по "+10": касание экрана сбрасывает, кнопка продлевает. Прибавляется к тому, что оставалось до тапа. */
     @Test fun tapOnPlusTenExtendsRemainder() {
         timer.start(30); at(29, 40)
-        timer.reset(); t += 200; timer.extend(10)
+        timer.reset(touch = true); t += 200; timer.extend(10)
         assertEquals(10 * 60_000L + 20_000 - 200, timer.remainingMs)
-        t += 300; timer.reset(); t += 100; timer.extend(10)
+        t += 300; timer.reset(touch = true); t += 100; timer.extend(10)
         assertEquals("второй тап подряд", 20 * 60_000L + 20_000 - 600, timer.remainingMs)
-        t += 60_000; timer.reset(); t += 5_000; timer.extend(10)
+        t += 60_000; timer.reset(touch = true); t += 5_000; timer.extend(10)
         assertEquals("касание было раньше и отдельно", 40 * 60_000L - 5_000, timer.remainingMs)
+    }
+
+    /** Движение (или команда) сбросило таймер, сразу за ним "+10": сброс был сам по себе, прибавляется к полному сроку. */
+    @Test fun extendAfterMotionAddsToReset() {
+        timer.start(30); at(29, 40)
+        timer.reset(); t += 500; timer.extend(10)
+        assertEquals(40 * 60_000L - 500, timer.remainingMs)
+        timer.start(30); t += 29 * 60_000L + 40_000
+        timer.reset(); t += 300; timer.reset(touch = true); t += 200; timer.extend(10)
+        assertEquals("и касание той же кнопки после движения", 40 * 60_000L - 500, timer.remainingMs)
     }
 
     @Test fun lateExtendDoesNothing() {

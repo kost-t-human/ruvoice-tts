@@ -2,6 +2,7 @@ package ru.kost.ruvoice.player
 
 import android.media.AudioManager
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.ParaKind
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
@@ -48,6 +49,15 @@ object PlayerRules {
 
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
+
+    /** Во сколько раз пауза после абзаца длиннее обычной. SCENE (смена сцены, без текста) - по имени: вид появится со
+     * слиянием форматов. */
+    fun pauseFactor(kind: ParaKind, beforeChapter: Boolean): Int = when {
+        beforeChapter -> 4
+        kind.name == "SCENE" -> 3
+        kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE -> 2
+        else -> 1
+    }
 
     /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние десять. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =

@@ -681,6 +681,8 @@
     <string name="reader_hyph_full">更多断词</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
+    <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
+    <string name="tts_failed">无法朗读，请打开播放器。</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
     <string name="player_channel">图书朗读</string>
     <string name="player_play">播放</string>

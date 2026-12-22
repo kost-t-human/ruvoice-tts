@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
@@ -66,7 +67,12 @@ class SpeechLoopDeviceTest {
         @Volatile var end = CountDownLatch(1)
         var loop: SpeechLoop? = null
         @Volatile var onWordHook: ((Int) -> Unit)? = null
+        /** Места кусков без слов (чисел) и пропуски. */
+        val numbers = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val skips = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        override fun onSkip(bookStart: Int) { skips += bookStart }
         override fun onWord(bookStart: Int, bookEnd: Int) {
+            if (bookStart == bookEnd) { numbers += bookStart; return }
             synchronized(words) { words += Word(bookStart, bookEnd, SystemClock.elapsedRealtime()) }
             onWordHook?.invoke(bookStart)
         }
@@ -263,11 +269,12 @@ class SpeechLoopDeviceTest {
         fun gap(next: Int) = ws.first { it.start >= next }.at - ws.last { it.start < next }.at
         val inChapter = gap(d.chapters[0].paras[1].start)
         val atChapter = gap(d.chapters[1].start)
-        val pauses = Prefs(ctx).sentencePauseMs + Prefs(ctx).paragraphPauseMs
-        Log.i(TAG, "стык абзацев $inChapter мс, стык глав $atChapter мс, паузы $pauses мс, недоборов ${l.stats.underruns}, AudioTrack ${l.stats.tracks}")
+        val pause = Prefs(ctx).paragraphPauseMs
+        Log.i(TAG, "стык абзацев $inChapter мс, стык глав $atChapter мс, пауза абзаца $pause мс, недоборов ${l.stats.underruns}, AudioTrack ${l.stats.tracks}")
         assertEquals(0, l.stats.underruns)
         assertEquals("AudioTrack не перезапускался", 1, l.stats.tracks)
-        assertTrue("стык глав $atChapter мс против стыка абзацев $inChapter мс", atChapter <= inChapter + 300)
+        // перед главой пауза вчетверо длиннее
+        assertTrue("стык глав $atChapter мс против стыка абзацев $inChapter мс", atChapter - inChapter in 3 * pause - 300..3 * pause + 300)
     }
 
     /** Правка убрала точку: синтез читает два предложения одним куском, а Sentences видит два. Пауза во втором -
@@ -744,17 +751,121 @@ class SpeechLoopDeviceTest {
         assertFalse(m.loaded)
     }
 
-    /** Ошибка синтеза приходит как onError, не как onEnd; модели отпущены. */
+    /** Ничего не вышло прочитать: onError, не onEnd; модели отпущены. Текст книги из сообщения исключения в журнал не попал. */
     @Test fun synthErrorReportedNotEnd() {
         val r = Rec(); val l = loop(three, r)
-        SynthJob.beforePrepare = { throw IllegalStateException("test") }
+        val seq = SileroTtsService.journalSeq(); val secret = "смотрительзаперворота${SystemClock.elapsedRealtime()}"
+        SynthJob.beforePrepare = { throw IllegalStateException(secret) }
         try {
             l.play(0)
             assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
         } finally { SynthJob.beforePrepare = null }
         Thread.sleep(500)
         assertEquals("onEnd не было", 0, r.ends)
-        assertTrue(r.starts().isEmpty())
+        assertTrue(r.starts().isEmpty()); assertFalse(l.holdsModels)
+        assertTrue("журнал отчета", SileroTtsService.journalSince(seq).none { secret in it })
+        val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "--pid=${android.os.Process.myPid()}", "-s", "${SileroModels.TAG}:*")).inputStream.bufferedReader().readLines()
+        assertTrue("logcat пуст", log.any { "плеер: сбой" in it })
+        assertEquals("logcat", emptyList<String>(), log.filter { secret in it })
+    }
+
+    private val shortText = "Он встал. Над рекой поднимался туман. Собака лаяла у сарая."
+    /** Читать shortText и второй абзац; сбой [fault] на вызовах подготовки сегмента [bad] (с 1). [calls]: сколько их было. */
+    private fun faulty(bad: IntRange, calls: java.util.concurrent.atomic.AtomicInteger = java.util.concurrent.atomic.AtomicInteger(),
+                       fault: () -> Throwable = { IllegalStateException("test") }, run: (SpeechLoop, Rec, BookDoc, java.util.concurrent.atomic.AtomicReference<Tap>) -> Unit) {
+        val d = doc(listOf(shortText, "Потом пришел сосед."))
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() in bad) throw fault() }
+        try { l.play(0); run(l, r, d, made) } finally { SynthJob.beforePrepare = null; l.stop() }
+    }
+    private val shortWords by lazy {
+        val r = Rec(); loop(doc(listOf(shortText, "Потом пришел сосед.")), r).play(0); r.await(); r.starts()
+    }
+
+    /** Один сбой: предложение считается снова, все слова один раз. */
+    @Test fun failedSentenceRetriedOnce() {
+        val want = shortWords
+        faulty(2..2) { _, r, _, _ ->
+            r.await()
+            assertEquals(want, r.starts()); assertTrue(r.skips.isEmpty()); assertEquals(0, r.errors)
+        }
+    }
+
+    /** Дважды подряд: предложение пропущено, книга идет дальше до конца. */
+    @Test fun failedTwiceSkipsSentence() {
+        val s2 = shortText.indexOf("Над"); val s3 = shortText.indexOf("Собака")
+        val want = shortWords.filter { it !in s2 until s3 }
+        faulty(2..3) { _, r, _, _ ->
+            r.await()
+            assertEquals(want, r.starts()); assertEquals(listOf(s2), r.skips.toList())
+            assertEquals(0, r.errors); assertEquals(1, r.ends)
+        }
+    }
+
+    /** Три предложения подряд: посчитанное доигрывается, звучит фраза об ошибке, один onError и ни одного onEnd. */
+    @Test fun threeFailedInRowStop() {
+        val s3 = shortText.indexOf("Собака")
+        val want = shortWords.filter { it < s3 }
+        val d = doc(listOf(shortText, "Потом пришел сосед.", "Он принес газету.", "Больше ничего не было."))
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() in 3..8) throw IllegalStateException("test") }
+        try {
+            l.play(0)
+            assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+            Thread.sleep(500)
+            assertEquals("посчитанное доиграно", want, r.starts())
+            assertEquals(listOf(s3, d.chapters[0].paras[1].start, d.chapters[0].paras[2].start), r.skips.toList())
+            assertEquals(1, r.errors); assertEquals(0, r.ends)
+            assertTrue("фраза об ошибке: кусков речи ${made.get().speech.size}", made.get().speech.size > 2)
+            assertFalse(l.active)
+        } finally { SynthJob.beforePrepare = null }
+    }
+
+    /** Нехватка памяти (в подготовке и в forward): без повтора, посчитанное доиграно. */
+    @Test fun outOfMemoryStopsAtOnce() {
+        val want = shortWords.filter { it < shortText.indexOf("Над") }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        faulty(2..2, calls, { OutOfMemoryError("test") }) { _, r, _, _ ->
+            assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+            assertEquals(want, r.starts()); assertEquals("повторов нет", 2, calls.get()); assertEquals(0, r.ends); assertEquals(1, r.errors)
+        }
+        val mels = java.util.concurrent.atomic.AtomicInteger()
+        SileroModels.beforeMel = { if (mels.incrementAndGet() == 2) throw OutOfMemoryError("test") }
+        try {
+            val r = Rec(); loop(doc(listOf(shortText)), r).play(0)
+            assertTrue("onError из forward", r.error.await(60, TimeUnit.SECONDS))
+            assertEquals(want, r.starts()); assertEquals(2, mels.get())
+        } finally { SileroModels.beforeMel = null }
+    }
+
+    /** Число отдельным предложением: слов у него нет, а место есть. Таймер в первом предложении встает до числа, resume - с
+     * числа, пауза на числе - на нем же. */
+    @Test fun numberSentenceHasPlace() {
+        val text = "Собака лаяла у сарая. 12. Дальше было утро."
+        val d = doc(listOf(text)); val at = text.indexOf("12")
+        assertTrue("12 своим предложением", at in sentences(d, 0))
+        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        val first = CountDownLatch(1)
+        r.onWordHook = { first.countDown() }
+        l.play(0)
+        assertTrue(first.await(60, TimeUnit.SECONDS))
+        l.stopAtSentenceEnd()
+        assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+        Thread.sleep(300)
+        assertEquals("стоп перед числом", at, l.pause())
+        assertTrue("число не прозвучало", r.numbers.isEmpty())
+        l.resume()
+        waitFor("число") { r.numbers.isNotEmpty() }
+        assertEquals(at, r.numbers[0]); assertEquals(at, l.heardOffset)
+        assertEquals("пауза на числе", at, l.pause())
+        Thread.sleep(300)
+        val n = made.get().speech.size
+        r.end = CountDownLatch(1)
+        l.resume(); r.await()
+        assertEquals("число повторено", 2, r.numbers.size)
+        assertTrue(made.get().speech.size >= n + 2)
+        assertEquals(text.indexOf("Дальше"), r.starts().first { it > at })
     }
 
     @Test fun staleRangeIgnoredAfterSeek() {

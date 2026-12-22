@@ -681,6 +681,8 @@
     <string name="reader_hyph_full">More hyphenation</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
+    <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
+    <string name="tts_failed">Could not read the book, open the player.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
     <string name="player_channel">Book reading</string>
     <string name="player_play">Play</string>
