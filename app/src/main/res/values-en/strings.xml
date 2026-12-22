@@ -684,6 +684,8 @@
     <string name="books_title">Books</string>
     <string name="books_empty">Your books will appear here. Open a book and press Play, the large button at the bottom</string>
     <string name="books_open">Open a book</string>
+    <string name="books_over">No more than %1$d files can be added at once. Left out: %2$d</string>
+    <string name="books_unread">Files that could not be read: %1$d</string>
     <string name="books_open_this">open the book</string>
     <string name="books_no_picker">There is no app to pick files on this phone</string>
     <string name="books_reopen">No access to the file. Open it again, your place is kept</string>
@@ -953,6 +955,7 @@
     <string name="player_timer_more">Sleep timer: %1$d more minutes</string>
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>
+    <string name="player_next_failed">The file \"%1$s\" did not open. %2$s</string>
     <string name="player_no_title">Untitled</string>
     <string name="book_err_drm">The book is copy-protected and cannot be opened</string>
     <string name="book_err_password">The file is password-protected</string>

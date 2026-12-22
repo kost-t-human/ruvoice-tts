@@ -51,6 +51,8 @@ class BooksActivity : AppCompatActivity() {
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
     /** Файл потерянной книги выбирают тем же путем: место к новому uri переносит плеер, узнав книгу по содержимому. */
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) ReaderActivity.open(this, it) }
+    /** Файлов можно выбрать несколько, они читаются подряд. */
+    private val many = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) ReaderActivity.open(this, it) }
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
     private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
@@ -66,7 +68,7 @@ class BooksActivity : AppCompatActivity() {
             insets
         }
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter }
-        findViewById<View>(R.id.open).setOnClickListener { pick() }
+        findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
         findViewById<MaterialToolbar>(R.id.toolbar).menu.run {
             add(R.string.books_save).setOnMenuItemClickListener { askSave(); true }
             add(R.string.books_load).setOnMenuItemClickListener { choose { loader.launch(arrayOf("application/json", "text/*", "*/*")) }; true }

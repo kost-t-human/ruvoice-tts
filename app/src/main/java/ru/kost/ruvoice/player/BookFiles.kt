@@ -53,7 +53,7 @@ object BookFiles {
         try {
             val torn = pick != null && extract(ctx, source, pick, snap)
             val content = if (own != null || pick != null) hash(snap.inputStream(), null) else hash(input(ctx, source), snap.outputStream())
-            val dst = if (stays) snap else File(dir(ctx), "${hex(sha1().digest((source.toString() + pick?.let { "!/$it" }.orEmpty()).toByteArray()))}.${extension(name)}")
+            val dst = if (stays) snap else copy(ctx, source.toString() + pick?.let { "!/$it" }.orEmpty(), name)
             val uri = if (stays) source else Uri.fromFile(dst)
             val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
             val cached = BookCache.read(cache)
@@ -75,6 +75,21 @@ object BookFiles {
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
                 else if (e is IOException && e !is FileNotFoundException && dir(ctx).usableSpace < 1 shl 20) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }
+    }
+
+    private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")
+
+    /** Оставить файл [source] за собой, не разбирая: взять постоянное право, а не дали - скопировать. [name] - имя файла. */
+    fun keep(ctx: Context, source: Uri, name: String): PlayerRules.Picked {
+        val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
+        if (own(ctx, source) != null || persist(ctx, source)) try { return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
+            catch (e: Exception) { if (!had) release(ctx, source); throw e }
+        val snap = File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
+        try {
+            val content = hash(input(ctx, source), snap.outputStream()); val dst = copy(ctx, source.toString(), name)
+            if (!snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            return PlayerRules.Picked(Uri.fromFile(dst).toString(), name, content)
+        } finally { snap.delete() }
     }
 
     /** Книга [path] из архива [source] в файл [to]; true - запись в архиве испорчена. */

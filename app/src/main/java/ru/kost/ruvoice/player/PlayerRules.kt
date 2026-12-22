@@ -3,6 +3,7 @@ package ru.kost.ruvoice.player
 import android.media.AudioManager
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.reader.BookRules
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
@@ -73,7 +74,49 @@ object PlayerRules {
      * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */
     fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
-        else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content)
+        else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content, queue = old?.queue.orEmpty(), order = old?.order ?: 0)
+
+    // --- несколько файлов подряд ---
+
+    /** Больше за раз не берется: постоянных прав на файлы у приложения немного, и старые система отбирает молча. */
+    const val MAX_QUEUE = 100
+
+    /** Файл пачки: [name] - как его показывает телефон. */
+    data class Picked(val uri: String, val name: String, val content: String)
+
+    private val EXT = Regex("(?:\\.[A-Za-z]\\w{0,7}){1,2}$")
+    private val PIECE = Regex("\\d+|\\D+")
+    /** Имя файла без ".txt" и ".fb2.zip". */
+    fun stem(name: String): String = name.replace(EXT, "").ifBlank { name }
+
+    /** Имена файлов по порядку глав: числа по величине, регистр и "ё" не важны. */
+    val naturalOrder: Comparator<String> = Comparator { a, b ->
+        fun pieces(s: String) = PIECE.findAll(stem(s).lowercase().replace('ё', 'е')).map { it.value }.toList()
+        fun part(x: String, y: String): Int = if (!x[0].isDigit() || !y[0].isDigit()) x.compareTo(y) else {
+            val m = x.trimStart('0'); val n = y.trimStart('0')   // не toInt: в имени бывает и штрихкод
+            if (m.length != n.length) m.length - n.length else m.compareTo(n)
+        }
+        val p = pieces(a); val q = pieces(b)
+        p.zip(q, ::part).firstOrNull { it != 0 } ?: (p.size - q.size).takeIf { it != 0 } ?: a.compareTo(b)
+    }
+
+    /** Список книг, когда выбрали файлы [files] (уже по порядку): одна пачка, первый файл сверху. Книга, которая в списке
+     * есть под этим или другим uri, узнается по content и остается со своим местом. */
+    fun addQueue(all: List<BookEntry>, files: List<Picked>, now: Long): List<BookEntry> {
+        val known = all.associateBy { it.content }
+        val new = files.distinctBy { it.content }.mapIndexed { i, f ->
+            (known[f.content]?.copy(uri = f.uri) ?: BookEntry(f.uri, stem(f.name), "", 0, 0, emptyList(), null, false, emptyList(), content = f.content))
+                .copy(openedAt = now - i, playing = false, queue = "$now", order = i)
+        }
+        val uris = new.mapTo(HashSet()) { it.uri }; val contents = new.mapTo(HashSet()) { it.content }
+        return all.filter { it.uri !in uris && it.content !in contents } + new
+    }
+
+    /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
+    fun next(all: List<BookEntry>, uri: String): BookEntry? {
+        val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
+        return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
+    }
 
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
@@ -90,7 +133,7 @@ object PlayerRules {
      * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
-        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, openedAt = maxOf(here.openedAt, there.openedAt),
+        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
         val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
         // слова пустые: список возьмет их из книги; время нынешнее, иначе десять более поздних мест его бы вытеснили

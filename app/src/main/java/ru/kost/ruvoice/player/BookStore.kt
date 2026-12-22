@@ -29,6 +29,9 @@ data class BookEntry(
     val view: Int = -1,
     /** Темп, на котором слушали эту книгу; 0 - еще не слушали или запись старой версии. */
     val tempo: Float = 0f,
+    /** Пачка файлов, выбранных вместе: у них одно имя, читаются подряд по [order]. "" - книга сама по себе. */
+    val queue: String = "",
+    val order: Int = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -47,6 +50,8 @@ class BookStore(private val file: File) {
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
     fun update(uri: String, change: (BookEntry) -> BookEntry) = synchronized(lock) { get(uri)?.let { put(change(it)) }; Unit }
     fun remove(uri: String) = synchronized(lock) { save((load() ?: emptyList()).filter { it.uri != uri }) }
+    /** Сменить весь список за одну запись. */
+    fun edit(change: (List<BookEntry>) -> List<BookEntry>) = synchronized(lock) { save(change(load() ?: emptyList())) }
     /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. */
     fun merge(list: List<BookEntry>): Int = synchronized(lock) {
         val old = load() ?: emptyList()
@@ -87,7 +92,7 @@ class BookStore(private val file: File) {
             .put("slept", e.slept?.let { JSONArray().put(it.first).put(it.last) } ?: JSONObject.NULL)
             .put("edits", JSONArray(e.edits.map { JSONArray().put(it.paraStart).put(it.from).put(it.to).put(it.replacement) }))
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
-            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
+            .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -107,6 +112,7 @@ class BookStore(private val file: File) {
             length = o.optInt("length", 0).coerceAtLeast(0),
             sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
+            queue = o.optString("queue"), order = o.optInt("order", 0),
         )
     }
 }

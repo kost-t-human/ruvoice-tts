@@ -73,6 +73,16 @@ class BooksFileTest {
         assertEquals(900, n.all().single().position)
     }
 
+    /** Пачка - выбор файлов на своем телефоне: в файл не идет, из чужого не берется, здешнюю не портит. */
+    @Test fun queueStaysHere() {
+        val there = book("a", 2000, 700).copy(queue = "9", order = 5)
+        assertEquals("" to 0, books(there).single().let { it.queue to it.order })
+        val alien = JSONObject(file(there)).apply { getJSONArray("books").getJSONObject(0).put("queue", "9").put("order", 5) }
+        assertEquals("" to 0, BooksFile.parse(alien.toString()).books.single().let { it.queue to it.order })
+        val s = store(); s.put(book("a", 1000).copy(queue = "1", order = 2)); s.merge(books(there))
+        assertEquals(Triple(700, "1", 2), s.all().single().let { Triple(it.position, it.queue, it.order) })
+    }
+
     @Test fun oneRecordPerBook() {
         val got = books(book("a", 1000, 10), book("b", 1), book("a", 1000, 900).copy(pausedAt = 5000), book("a", 2000, 20))
         assertEquals(listOf("a" to 900, "b" to 100), got.map { it.content to it.position })

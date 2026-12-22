@@ -695,6 +695,8 @@
     <string name="books_title">Книги</string>
     <string name="books_empty">Здесь появятся книги. Откройте книгу и нажмите \"Читать\", большую кнопку внизу экрана</string>
     <string name="books_open">Открыть книгу</string>
+    <string name="books_over">За раз добавляется не больше %1$d файлов. Не вошло: %2$d</string>
+    <string name="books_unread">Не удалось прочитать файлов: %1$d</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>
@@ -973,6 +975,7 @@
     <string name="player_timer_more">Таймер: ещё %1$d минут</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
+    <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>
     <string name="player_no_title">Без названия</string>
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>
