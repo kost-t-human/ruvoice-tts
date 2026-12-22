@@ -22,7 +22,6 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
 import org.hamcrest.Matchers.anything
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.json.JSONObject
@@ -30,8 +29,6 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
-import ru.kost.ruvoice.SileroModels
-import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
@@ -69,6 +66,7 @@ class PlayerSettingsTest : BookScreen() {
     }
 
     @Test fun voiceSettingsPersist() = settings(more = true) {
+        assertNull("реплики книга читает по общему правилу", main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.quote_voice) })
         pick(R.string.ps_voice, 1); assertTrue(p.voice.isNotEmpty()); pick(R.string.ps_voice, 0); assertEquals("", p.voice)
         slide(R.string.reader_tempo, 1.45f); waitFor("темп") { p.tempo == 1.45f }
         pick(R.string.ps_highlight, 0); assertFalse(r.highlight)
@@ -92,33 +90,6 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack)
         flip(R.string.ps_asleep); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
-    }
-
-    /** Голос прямой речи: общий переключатель, голоса только из пака книги, чужой выбор не стирается. */
-    @Test fun quoteVoiceFollowsBookPack() {
-        val q = Prefs(ctx).apply { quoteOn = false; quoteVoice = "" }
-        val names = Speaker.names(SileroModels.speakers(ctx), Packs.installed(ctx.filesDir))
-        assumeTrue("нужен пак голосов", !Speaker.sameEngine(names.first(), names.last()))
-        settings {
-            fun enabled() = main { row(R.string.quote_voice).isEnabled }
-            val on = main { all(a.findViewById(R.id.rows), Button::class.java).single { it.text == str(R.string.en_proxy_enable) } }
-            assertFalse("правило выключено", enabled()); assertEquals(str(R.string.ps_quote_off), value(R.string.quote_voice)); assertTrue(main { on.isShown })
-            waitFor("экран в фокусе") { main { a.hasWindowFocus() } }
-            flip(R.string.quote_voice); Thread.sleep(500); assertTrue("неактивная строка открыла список", main { a.hasWindowFocus() })
-            main { on.performClick() }
-            assertTrue(q.quoteOn); assertTrue(enabled()); assertFalse(main { on.isShown })
-            assertEquals(str(R.string.ps_quote_main, "xenia"), value(R.string.quote_voice))
-            pick(R.string.quote_voice, 1); assertEquals(names.first(), p.quoteVoice); assertEquals(names.first(), value(R.string.quote_voice))
-            pick(R.string.ps_voice, names.size); assertEquals(names.last(), p.voice)
-            assertEquals(str(R.string.ps_quote_other), value(R.string.quote_voice)); assertEquals("выбор стерт", names.first(), p.quoteVoice)
-            pick(R.string.quote_voice, 1); assertTrue("не из пака книги: ${p.quoteVoice}", Speaker.sameEngine(p.quoteVoice, names.last()))
-            pick(R.string.quote_voice, 0); assertEquals("", p.quoteVoice)
-            assertEquals(str(R.string.ps_quote_main, Speaker.label(names.last())), value(R.string.quote_voice))
-            q.quoteVoice = "xenia"; main { a.recreate() }; ins.waitForIdleSync(); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
-            assertEquals("общий голос не подходит", str(R.string.ps_quote_other), value(R.string.quote_voice))
-            flip(R.string.quote_voice)   // первый пункт называет общий голос, а не голос книги
-            tapOn(withText(str(R.string.ps_quote_main, "xenia")), isDialog())
-        }
     }
 
     @Test fun lookSettingsPersist() = settings(1, more = true) {

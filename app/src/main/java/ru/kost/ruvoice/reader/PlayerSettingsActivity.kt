@@ -272,7 +272,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName) { pickVoice() }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
-        quoteRow()
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, { tempo ?: p.tempo }, set = ::setTempo)
         into.addView(ChipGroup(this).apply {
             for (v in TEMPOS) addView(Chip(context).apply {
@@ -334,52 +333,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val all = listOf("") + voices()
         choose(R.string.ps_voice, all.map { if (it.isEmpty()) getString(R.string.ps_voice_main, Speaker.label(base)) else Speaker.label(it) }, all.indexOf(player.voice),
             { player.voice = all[it]; PlayerService.refresh() })
-    }
-
-    /** Голос прямой речи. Правило общее с читалками (Prefs.quoteOn): выключено - строка неактивна, под ней "Включить". */
-    private fun quoteRow() {
-        val common = Prefs(this)
-        into = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(rows::addView)
-        pick(R.string.quote_voice, ::quoteName) { pickQuote() }
-        val row = into.getChildAt(0) as ViewGroup
-        syncs += {
-            val on = common.quoteOn && mainVoice() != null
-            row.isEnabled = on
-            // бледнеют название и стрелка, подпись с причиной остается четкой
-            for (v in listOf(row.findViewById<View>(R.id.title), row.getChildAt(1))) { v.isEnabled = on; v.alpha = if (on) 1f else 0.5f }
-        }
-        into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-            setText(R.string.en_proxy_enable)
-            contentDescription = "$text: ${getString(R.string.quote_voice)}"
-            setOnClickListener { change { common.quoteOn = true; PlayerService.refresh() }; focusRow(R.string.quote_voice) }
-            syncs += { visibility = if (common.quoteOn) View.GONE else View.VISIBLE }
-        })
-        into = rows
-    }
-
-    private fun exists(voice: String) = Speaker.exists(voice, SileroModels.speakers(this), packs())
-    private fun bookVoice() = player.voice.takeIf(::exists) ?: mainVoice()
-
-    /** Чьим голосом звучат реплики, а если выбранный не подходит - почему. */
-    private fun quoteName(): String {
-        val common = Prefs(this)
-        if (!common.quoteOn) return getString(R.string.ps_quote_off)
-        val book = bookVoice() ?: return getString(R.string.reader_no_voice)
-        val own = player.quoteVoice; val v = own.ifEmpty { common.quoteVoice }.ifEmpty { book }
-        return when {
-            !exists(v) -> getString(R.string.ps_quote_missing, Speaker.label(v))
-            !Speaker.sameEngine(v, book) -> getString(R.string.ps_quote_other)
-            own.isEmpty() -> getString(R.string.ps_quote_main, Speaker.label(v))
-            else -> Speaker.label(v)
-        }
-    }
-
-    private fun pickQuote() {
-        val book = bookVoice() ?: return
-        val main = Prefs(this).quoteVoice.ifEmpty { book }   // общий голос, даже если не из пака книги: тогда причину скажет строка
-        val all = listOf("") + voices().filter { Speaker.sameEngine(it, book) }
-        choose(R.string.quote_voice, all.map { if (it.isEmpty()) getString(R.string.ps_quote_main, Speaker.label(main)) else Speaker.label(it) }, all.indexOf(player.quoteVoice),
-            { player.quoteVoice = all[it]; PlayerService.refresh() })
     }
 
     /** Кнопка исчезла из-под фокуса чтеца - поставить его на строку [title]. */

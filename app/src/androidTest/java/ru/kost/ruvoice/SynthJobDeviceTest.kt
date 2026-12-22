@@ -586,15 +586,18 @@ class SynthJobDeviceTest {
         assertFalse("fastStart не изменил звук", on.contentEquals(off))
     }
 
-    /** Голос книги из пака, а в общих настройках реплики у штатного: quoteVoice из пака меняет только реплику, слова автора
-     * байт в байт прежние. Голос другого пака не звучит. */
+    /** Голос книги из пака, а реплики общими настройками отданы другому: голос из того же пака меняет только реплику, слова
+     * автора байт в байт прежние. Голос другого пака не звучит. */
     @Test fun playerQuoteVoiceFromBookPack() {
         val packs = Packs.installed(ctx.filesDir); val speakers = packs.firstOrNull { it.id == "ru_voices" }?.speakers?.keys.orEmpty()
         org.junit.Assume.assumeTrue("нет пака ru_voices на телефоне", "kazbek" in speakers)
-        Prefs(ctx).apply { quoteOn = true; quoteVoice = "aidar"; quoteRate = 1f; quotePitch = 1f }
-        fun pcm(quote: String?) = pcmOf(SynthRequest("Она долго молчала.\n— Куда ты теперь пойдёшь?\nОн закрыл дверь.", Speaker.ttsName("ru_voices/kazbek", packs), null,
-            100, 100, Process.myUid(), null, player = true, rateOverride = 1f, quoteVoice = quote))
-        val base = pcm(null)
+        val prefs = Prefs(ctx).apply { quoteOn = true; quoteRate = 1f; quotePitch = 1f }
+        fun pcm(quote: String): ShortArray {
+            prefs.quoteVoice = quote
+            return pcmOf(SynthRequest("Она долго молчала.\n— Куда ты теперь пойдёшь?\nОн закрыл дверь.", Speaker.ttsName("ru_voices/kazbek", packs), null,
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f))
+        }
+        val base = pcm("")
         assertTrue("зазвучал голос другого пака", base.contentEquals(pcm("aidar")))
         val quoted = pcm("ru_voices/" + speakers.first { it != "kazbek" })
         val n = minOf(base.size, quoted.size)

@@ -57,8 +57,6 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    val rateOverride: Float? = null,
                    /** частота звука; null: из настроек (у плеера вывод уже открыт на своей, настройку могут сменить посреди книги) */
                    val sampleRate: Int? = null,
-                   /** голос прямой речи; null: из настроек. Из другого пака, чем голос запроса, - реплики читает голос запроса */
-                   val quoteVoice: String? = null,
                    /** начало абзаца до [text], если читаем не с начала: по нему видно, открыта ли реплика (Pipeline.replyOpen) */
                    val before: String? = null)
 
@@ -235,7 +233,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val audit = prefs.audit; val known = Audit.known(d, if (noDict) emptyMap() else prefs.userDict(voice.lang))
             val replacements = prefs.replacements(voice.lang)
             // Голос/темп/питч прямой речи — читаем один раз на запрос, как replacements.
-            val quoteVoice = Speaker.resolve(req.quoteVoice ?: prefs.quoteVoice, d, Voices.packs(context))?.takeIf { it.pack?.id == voice.pack?.id }
+            val quoteVoice = Speaker.resolve(prefs.quoteVoice, d, Voices.packs(context))?.takeIf { it.pack?.id == voice.pack?.id }
             val quoteSpeakerId = quoteVoice?.id
             val quoteRate = prefs.quoteRate
             val quotePitch = prefs.quotePitch

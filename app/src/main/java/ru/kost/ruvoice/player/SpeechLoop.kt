@@ -468,7 +468,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, quoteVoice = prefs.quoteVoice.ifEmpty { null }, before = before), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

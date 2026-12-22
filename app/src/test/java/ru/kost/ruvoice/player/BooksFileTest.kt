@@ -223,6 +223,9 @@ class BooksFileTest {
         assertEquals(1f, BooksFile.PLAYER["tempo"]!!(1)); assertEquals(3f, BooksFile.PLAYER["tempo"]!!(1e300)); assertNull(BooksFile.PLAYER["tempo"]!!("1"))
         assertFalse(BooksFile.parse(file()).hasPrefs)
         assertTrue(BooksFile.parse(file(player = mapOf("tempo" to 1f))).hasPrefs)
+        // своего голоса реплик у книги больше нет: старая копия читается, а он в настройки не попадает
+        val old = JSONObject(file(book("a", 1))).put("player", JSONObject("""{"quoteVoice":"aidar"}""")).toString()
+        assertEquals(1, BooksFile.parse(old).books.size); assertFalse(BooksFile.parse(old).hasPrefs)
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */

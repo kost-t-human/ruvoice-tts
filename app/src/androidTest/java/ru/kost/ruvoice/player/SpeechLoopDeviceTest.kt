@@ -196,8 +196,8 @@ class SpeechLoopDeviceTest {
         l.stop()
     }
 
-    /** Голос реплик книги доходит до синтеза: та же реплика другой длины. */
-    @Test fun quoteVoiceOfBook() {
+    /** Книга читает реплики голосом из общих настроек: та же реплика другой длины. */
+    @Test fun quoteVoiceFromCommonPrefs() {
         val text = "— Куда же ты теперь пойдёшь, если все дороги давно закрыты?"
         val own = readQuote("", text)
         assertEquals("тот же голос", own, readQuote("xenia", text))
@@ -214,7 +214,7 @@ class SpeechLoopDeviceTest {
 
     /** Сколько мс звука у абзаца [text] с места [from], когда голос реплик [voice]. */
     private fun readQuote(voice: String, text: String, from: Int = 0): Long {
-        Prefs(ctx).apply { quoteOn = true; quoteVoice = "" }; PlayerPrefs(ctx).quoteVoice = voice
+        Prefs(ctx).apply { quoteOn = true; quoteVoice = voice }
         val r = Rec(); val l = loop(doc(listOf(text)), r)
         l.play(from); r.await(60)
         assertTrue("начали не с того места", r.starts().first() >= from)
