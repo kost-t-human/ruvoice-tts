@@ -69,7 +69,6 @@ import ru.kost.ruvoice.reader.ReaderActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -857,21 +856,27 @@ class PlayerService : MediaLibraryService() {
 
     /** uid системного интерфейса без номера пользователя: у второго пользователя телефона тот же остаток. null - не найден. */
     private val systemUi: Int? by lazy { try { packageManager.getApplicationInfo(SYSTEM_UI, 0).uid % PER_USER } catch (e: PackageManager.NameNotFoundException) { null } }
+    private fun isShade(uid: Int) = uid >= 0 && uid % PER_USER == systemUi
+
+    /** Есть ли назвавшийся шторкой с чужим uid. */
+    @VisibleForTesting internal fun impostor(all: List<MediaSession.ControllerInfo>) = all.any { it.packageName == SYSTEM_UI && !isShade(it.uid) }
 
     private inner class Commands : MediaLibrarySession.Callback {
         /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу; играть, паузу и две
          * кнопки ([showButtons]) может любой контроллер: часы, машина. Имя пакета и isTrusted не проверка: имя и pid контроллер
          * media3 присылает о себе сам, от системы только uid. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val mine = controller.uid == Process.myUid() || controller.uid >= 0 && controller.uid % PER_USER == systemUi
+            val mine = controller.uid == Process.myUid() || isShade(controller.uid)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands((if (mine) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
         }
 
         /** Книга для карточки в шторке, когда плеер не поднят (после перезагрузки). Только запись из списка: саму книгу откроет
-         * play, см. [playLater]. Список пуст - отказ, карточки не будет. */
+         * play, см. [playLater]. Список пуст - отказ, карточки не будет. Отказ и пока подключен кто-то, назвавшийся шторкой: ему
+         * media3 1.5.1 дает каталог, не спрашивая [onConnect] (MediaSessionImpl.onConnectOnHandler), а кто спросил, не говорит. */
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (impostor(session.connectedControllers)) return Futures.immediateFailedFuture(SecurityException())
             val app = applicationContext
             return Futures.submit(Callable {
                 val e = store(app).last() ?: throw NoSuchElementException()
@@ -979,7 +984,9 @@ class PlayerService : MediaLibraryService() {
                 val pic = ref?.let { b.images?.decode(it, ART_PX, ART_PX) } ?: b.doc.cover?.let { BookImages.decode(it, ART_PX, ART_PX) }
                 pic?.let(::jpeg)
             } catch (e: OutOfMemoryError) { null }
-            try { if (jpeg == null) file.delete() else File("$file.tmp").run { writeBytes(jpeg); renameTo(file) } } catch (e: IOException) { }   // карточка будет без картинки
+            val tmp = File("$file.tmp")
+            if (jpeg == null || !runCatching { tmp.writeBytes(jpeg); tmp.renameTo(file) }.getOrDefault(false)) file.delete()   // не вышло - карточка без картинки
+            tmp.delete()
             main.post { if (book === b && artKey == key) { art = jpeg; describe() } }
         }
     }

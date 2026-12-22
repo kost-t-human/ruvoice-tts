@@ -63,6 +63,16 @@ class ResumptionDeviceTest : BookScreen() {
         assertFalse(main { b.playWhenReady })
     }
 
+    /** media3 пускает назвавшегося шторкой мимо onConnect: пока он подключен, карточка молчит. */
+    @Test fun impostorIsNoticed() = browse { _ ->
+        val shade = "com.android.systemui"; val uid = ctx.packageManager.getApplicationInfo(shade, 0).uid; val app = android.os.Process.myUid()
+        fun c(pkg: String, uid: Int) = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, -1, uid, 0, 0, true, Bundle.EMPTY)
+        fun found(vararg l: MediaSession.ControllerInfo) = main { PlayerService.selfForTest!!.impostor(l.toList()) }
+        assertFalse(found()); assertFalse(found(c(shade, uid), c(ctx.packageName, app), c("com.android.bluetooth", 1002))); assertFalse(found(c(shade, 1_000_000 + uid)))
+        assertTrue(found(c(shade, app + 1))); assertTrue(found(c(shade, uid), c(shade, app + 1))); assertTrue(found(c(shade, -1)))
+        assertFalse("настоящие подключения этого телефона", main { PlayerService.selfForTest!!.run { impostor(onGetSession(c(ctx.packageName, app)).connectedControllers) } })
+    }
+
     /** Каталог - только своим и шторке; назваться шторкой мало, смотрим uid. */
     @Test fun strangersHaveNoLibrary() = browse { _ ->
         val shade = "com.android.systemui"; val uid = ctx.packageManager.getApplicationInfo(shade, 0).uid
