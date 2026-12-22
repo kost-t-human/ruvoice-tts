@@ -1023,4 +1023,19 @@
     <string name="book_err_many">Several books in the archive</string>
     <string name="book_skipped">Cannot be read: %1$d</string>
     <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
+    <string name="record_channel">Book recording</string>
+    <string name="rec_percent">%1$d%% recorded</string>
+    <string name="rec_waiting">Recording waits while the book is read aloud, then goes on by itself</string>
+    <string name="rec_cancel">Cancel recording</string>
+    <string name="rec_done">Audio file recorded</string>
+    <string name="rec_failed">Recording not finished</string>
+    <string name="rec_no_space">The phone ran out of space</string>
+    <string name="rec_no_voice">The voice did not load</string>
+    <string name="rec_no_access">Could not save to the chosen place</string>
+    <string name="rec_other">An error happened during recording</string>
+    <string name="rec_ready">Finished chapters in the folder: %1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="one">%d file recorded</item>
+        <item quantity="other">%d files recorded</item>
+    </plurals>
 </resources>

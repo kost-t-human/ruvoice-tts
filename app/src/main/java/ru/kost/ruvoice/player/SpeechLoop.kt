@@ -796,6 +796,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Зовется в [preload] перед загрузкой модели. */
         @VisibleForTesting @Volatile var testBeforeLoad: (() -> Unit)? = null
 
+        /** То же, что после stop: модели книги держали не для чтения ([BookRecorder]). */
+        internal fun unloadLater(app: Context, prefs: Prefs) {
+            if (prefs.idleOn) Handler(Looper.getMainLooper()).let { it.postDelayed(IdleUnload(app, prefs, it), idleMs(prefs)) }
+        }
+
         /** Выгрузка тройки книги и английского клиента книги по простою после stop. Модели сервиса здесь ни при чем, их
          * держит он сам. Окончательно (другая книга уже читает, недавняя проба) перепроверяет SileroModels под своим
          * монитором. Ссылок на SpeechLoop и книгу нет: отложенный Runnable их не держит. */

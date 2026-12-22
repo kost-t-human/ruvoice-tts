@@ -33,6 +33,9 @@ class Docs(private val ctx: Context) {
     val queries get() = call("queries").getInt("n")
     /** Что вернуло бы системное окно, когда выбрали папку [id]. */
     fun pick(id: String): Uri { call("grant", id); return DocumentsContract.buildTreeDocumentUri(AUTHORITY, id) }
+    /** То же для записи: папка [id] или новый файл [id]. */
+    fun pickToWrite(id: String, tree: Boolean): Uri = (if (tree) DocumentsContract.buildTreeDocumentUri(AUTHORITY, id) else DocumentsContract.buildDocumentUri(AUTHORITY, id))
+        .also { call("grantWrite", null, Bundle().apply { putParcelable("uri", it); putBoolean("tree", tree) }) }
 
     companion object {
         const val AUTHORITY = "ru.kost.ruvoice.test.docs"

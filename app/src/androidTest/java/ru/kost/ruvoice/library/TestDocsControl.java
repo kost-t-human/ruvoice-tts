@@ -26,6 +26,8 @@ public class TestDocsControl extends ContentProvider {
                 case "delete": delete(f); break;
                 case "down": TestDocs.down = x.getBoolean("on"); break;
                 case "grant": getContext().grantUriPermission(APP, tree(arg), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION); break;
+                // как окно выбора папки или нового файла: и на запись
+                case "grantWrite": getContext().grantUriPermission(APP, x.<Uri>getParcelable("uri"), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (x.getBoolean("tree") ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0)); break;
                 case "revoke": getContext().revokeUriPermission(tree(arg), Intent.FLAG_GRANT_READ_URI_PERMISSION); break;
                 case "queries": out.putInt("n", TestDocs.queries); TestDocs.queries = 0; break;
                 default: throw new IllegalArgumentException(method);
@@ -36,7 +38,7 @@ public class TestDocsControl extends ContentProvider {
 
     private static Uri tree(String id) { return DocumentsContract.buildTreeDocumentUri(TestDocs.AUTHORITY, id); }
     private static void write(File f, byte[] b) throws IOException { f.getParentFile().mkdirs(); try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); } }
-    private static void delete(File f) { File[] all = f.listFiles(); if (all != null) for (File c : all) delete(c); f.delete(); }
+    static void delete(File f) { File[] all = f.listFiles(); if (all != null) for (File c : all) delete(c); f.delete(); }
 
     @Override public boolean onCreate() { return true; }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }

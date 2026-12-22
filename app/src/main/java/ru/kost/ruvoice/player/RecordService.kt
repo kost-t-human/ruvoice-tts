@@ -1,0 +1,103 @@
+package ru.kost.ruvoice.player
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
+import androidx.annotation.VisibleForTesting
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.lifecycle.Observer
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.reader.ReaderActivity
+
+/** Держит процесс, процессор и уведомление, пока идет запись [BookRecording.job]. */
+class RecordService : Service() {
+    private val notes by lazy { getSystemService(NotificationManager::class.java) }
+    private val wake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:record").apply { setReferenceCounted(false) } }
+    private var job: BookRecorder? = null
+    private var lastId = 0
+    private val show = Observer<RecordState> { if (it is RecordState.Running) notes.notify(ID, progress(it)) }
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastId = startId
+        if (intent?.action == CANCEL) { job?.cancel() ?: stopSelf(startId); return START_NOT_STICKY }
+        val j = BookRecording.job
+        if (j == null || j === job) return START_NOT_STICKY
+        job = j
+        if (Build.VERSION.SDK_INT >= 26) notes.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.record_channel), NotificationManager.IMPORTANCE_LOW))
+        val s = BookRecording.state.value as RecordState.Running
+        try { ServiceCompat.startForeground(this, ID, progress(s), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) }
+        catch (e: RuntimeException) {   // шесть часов за сутки уже вышли (Android 15) или мы уже в фоне
+            SileroTtsService.note("запись: startForeground не дали: ${e.javaClass.simpleName}")
+            j.expire()
+        }
+        notes.cancel(END_ID)
+        wake.acquire(WAKE_MS)
+        BookRecording.state.observeForever(show)
+        BookRecording.run { finish(j, it) }
+        return START_NOT_STICKY
+    }
+
+    private fun finish(j: BookRecorder, end: RecordState) {
+        if (end !is RecordState.Idle) notes.notify(END_ID, note(j, end).setAutoCancel(true).build())
+        if (job === j) { release(); stopSelf(lastId) }
+    }
+
+    /** Все, что держали; можно не раз. */
+    private fun release() {
+        job = null
+        BookRecording.state.removeObserver(show)
+        if (wake.isHeld) wake.release()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    /** Android 15: службе dataSync дают шесть часов в сутки, и уйти надо за секунды. Конец объявит поток записи. */
+    override fun onTimeout(startId: Int, fgsType: Int) { job?.expire(); release(); stopSelf() }
+
+    override fun onDestroy() { job?.cancel(); release(); super.onDestroy() }
+
+    private fun note(j: BookRecorder?, s: RecordState): NotificationCompat.Builder = message(this, s).let { text ->
+        NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(j?.title.orEmpty().ifBlank { getString(R.string.record_channel) })
+            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, ReaderActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+    }
+
+    private fun progress(s: RecordState.Running): Notification = note(job, s).setProgress(100, s.percent, false)
+        .setOngoing(true).setSilent(true)
+        .addAction(R.drawable.ic_close, getString(R.string.rec_cancel),
+            PendingIntent.getService(this, 0, Intent(this, RecordService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)).build()
+
+    companion object {
+        private const val CANCEL = "cancel"
+        private const val CHANNEL = "record"
+        private const val ID = 4
+        private const val END_ID = 5
+        /** Страховка: дольше система службу не держит, а до Android 15 запись долгой книги идет и дольше. */
+        private const val WAKE_MS = 24 * 60 * 60_000L
+
+        /** Текст уведомления, теми же словами, что в окне записи; "" - записи нет. */
+        @VisibleForTesting fun message(ctx: Context, s: RecordState): String = when (s) {
+            is RecordState.Idle -> ""
+            is RecordState.Running -> if (s.waiting) ctx.getString(R.string.rec_waiting)
+                else listOf(ctx.getString(R.string.rec_percent, s.percent), s.chapter).filter { it.isNotEmpty() }.joinToString("\n")
+            is RecordState.Done -> if (s.request.split == RecordSplit.ONE) ctx.getString(R.string.rec_done) else ctx.resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files)
+            is RecordState.Failed -> listOfNotNull(ctx.getString(R.string.rec_failed), ctx.getString(when (s.reason) {
+                RecordError.NO_SPACE -> R.string.rec_no_space
+                RecordError.NO_VOICE -> R.string.rec_no_voice
+                RecordError.NO_ACCESS -> R.string.rec_no_access
+                RecordError.OTHER -> R.string.rec_other
+            }), if (s.files > 0) ctx.getString(R.string.rec_ready, s.files) else null).joinToString("\n")
+        }
+    }
+}

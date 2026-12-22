@@ -17,13 +17,14 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи.
+/** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
  * [footnotes], [edits] и [voice] читаются на каждый абзац. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
-                private val stats: LoopStats) {
+                private val stats: LoopStats, private val pool: ExecutorService = playerPool) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -62,10 +63,12 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
     }
 
-    /** Чтение подряд с [from] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с меткой в [from] уже
-     * прочитана. [onJob] - перед каждой задачей синтеза, [delay] - отладка ([PlayerSink]). */
-    inner class Run(private val queue: AudioQueue, private val from: Int, private val afterNote: Boolean,
-                    private val delay: () -> Float, private val onJob: () -> Unit) {
+    /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
+     * меткой в [from] уже прочитана. [fast] - первый абзац ждут: его начало считать коротким куском. [onJob] - перед каждой
+     * задачей синтеза, [onSegment] - перед каждым предложением ([SynthJob]), [delay] - отладка ([PlayerSink]). */
+    inner class Run(private val queue: AudioQueue, private val from: Int, private val afterNote: Boolean = false,
+                    private val delay: () -> Float = { 0f }, private val until: Int = Int.MAX_VALUE, private val fast: Boolean = true,
+                    private val onSegment: () -> Unit = {}, private val onJob: () -> Unit = {}) {
         @Volatile private var alive = true
         @Volatile private var job: SynthJob? = null
         /** Очередь закрывает хозяин, и раньше: [run] может ждать в ней места. */
@@ -73,11 +76,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
 
         /** Весь цикл, на потоке хозяина. */
         fun run() {
-            var i = paraIndex(from); var off = from - paras[i].start; var first = true
+            var i = paraIndex(from); var off = from - paras[i].start; var first = fast
             var failed = -1   // предложение, которое не вышло: второй раз - пропуск
             var row = 0       // пропусков подряд, между которыми ничего не прозвучало
             try {
-                while (alive && i < paras.size) {
+                while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
                     fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote)
                     val tts = build(off, afterNote && p.start + off == from)
@@ -119,7 +122,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
 
         /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
         private fun speak(text: String, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
-            val j = SynthJob(app, null, pool, clock).also { job = it }
+            val j = SynthJob(app, null, pool, clock, onSegment).also { job = it }
             if (!alive) return null
             onJob()
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
@@ -149,6 +152,6 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         /** Строка журнала: в сообщении исключения бывает текст книги, его не пишем. */
         internal fun failure(stage: String, e: Throwable) = SynthJob.playerFailure(stage, e, "", emptyList(), null)
         /** Пул задач синтеза плеера: другой, чем поток, который зовет run (run ставит следующий сегмент в пул и ждет). */
-        private val pool by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "player-pool").apply { isDaemon = true } } }
+        private val playerPool by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "player-pool").apply { isDaemon = true } } }
     }
 }

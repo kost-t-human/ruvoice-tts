@@ -1017,4 +1017,18 @@
     <string name="book_err_many">压缩包中有多本书</string>
     <string name="book_skipped">无法读取：%1$d</string>
     <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
+    <string name="record_channel">图书录制</string>
+    <string name="rec_percent">已录制 %1$d%%</string>
+    <string name="rec_waiting">朗读本书时录制会等待，之后自动继续</string>
+    <string name="rec_cancel">取消录制</string>
+    <string name="rec_done">音频文件已录制</string>
+    <string name="rec_failed">录制未完成</string>
+    <string name="rec_no_space">手机存储空间不足</string>
+    <string name="rec_no_voice">语音加载失败</string>
+    <string name="rec_no_access">无法保存到所选位置</string>
+    <string name="rec_other">录制时出错</string>
+    <string name="rec_ready">文件夹中已完成的章节：%1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="other">已录制 %d 个文件</item>
+    </plurals>
 </resources>

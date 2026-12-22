@@ -8,6 +8,8 @@
          система уводит процесс в sched group Restricted и синтез не успевает за воспроизведением. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Запись книги в аудиофайл (player/RecordService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Процессор не засыпает посреди счёта при погасшем экране (SileroTtsService.keepCpu) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -88,6 +90,8 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Запись книги в аудиофайл -->
+        <service android:name=".player.RecordService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Кнопка гарнитуры, когда сервиса плеера нет -->
         <receiver android:name=".player.PlayerButtonReceiver" android:exported="true">
             <intent-filter>

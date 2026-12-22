@@ -1047,4 +1047,22 @@
     <string name="book_err_many">В архиве несколько книг</string>
     <string name="book_skipped">Не читаются: %1$d</string>
     <string name="book_damaged">Файл повреждён, часть книги могла не прочитаться</string>
+    <!-- Запись книги в аудиофайл: канал уведомлений, уведомление и причины сбоя -->
+    <string name="record_channel">Запись книг</string>
+    <string name="rec_percent">Записано %1$d %%</string>
+    <string name="rec_waiting">Пока книгу читают вслух, запись ждёт. Потом продолжится сама</string>
+    <string name="rec_cancel">Отменить запись</string>
+    <string name="rec_done">Аудиофайл записан</string>
+    <string name="rec_failed">Запись не закончена</string>
+    <string name="rec_no_space">На телефоне не хватило места</string>
+    <string name="rec_no_voice">Голос не загрузился</string>
+    <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
+    <string name="rec_other">Во время записи случилась ошибка</string>
+    <string name="rec_ready">Готовых глав в папке: %1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="one">Записан %d файл</item>
+        <item quantity="few">Записано %d файла</item>
+        <item quantity="many">Записано %d файлов</item>
+        <item quantity="other">Записано %d файла</item>
+    </plurals>
 </resources>
