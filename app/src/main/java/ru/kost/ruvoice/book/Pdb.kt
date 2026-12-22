@@ -139,7 +139,7 @@ internal class PdbBook(file: File, private val decode: (ByteArray) -> String = B
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "pdb", e) }
 
     override fun image(key: String): ByteArray? = try {
-        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (pdb.len(i) < PICTURE_MAX && MobiPart.isPicture(pdb.read(i, 16))) pdb.read(i) else null }
+        key.removePrefix("rec").takeIf { it != key }?.toIntOrNull()?.takeIf { it > 0 }?.let { i -> val pdb = lazyPdb.value; if (pdb.len(i) < PICTURE_MAX && isImage(pdb.read(i, 16), 0)) pdb.read(i) else null }
     } catch (e: IOException) { null } catch (e: BookError) { null } catch (e: RuntimeException) { null }
     override fun close() { if (lazyPdb.isInitialized()) lazyPdb.value.close() }
 

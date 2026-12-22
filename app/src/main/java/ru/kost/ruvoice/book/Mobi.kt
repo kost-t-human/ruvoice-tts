@@ -265,7 +265,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         if (n == null) return ""
         val i = if (n < 1 || n > pdb.size - firstImage) -1 else firstImage + n - 1
         if (pdb.len(i) == 0) { lostPictures = true; return "" }
-        if (i !in shown) shown[i] = pdb.read(i, 16).let { if (isPicture(it)) "rec$i" else if (it.tag(0) in media) null else "" }
+        if (i !in shown) shown[i] = pdb.read(i, 16).let { if (isImage(it, 0)) "rec$i" else if (it.tag(0) in media) null else "" }
         return shown[i]
     }
 
@@ -328,11 +328,5 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         }
 
         private val media = setOf("FONT", "AUDI", "VIDE", "RESC", "SRCS", "DATP", "FDST", "FLIS", "FCIS", "INDX", "PAGE", "CMET", "CONT", "BOUN")
-
-        /** Типы, которые показывает BitmapFactory. */
-        fun isPicture(b: ByteArray): Boolean {
-            val s = String(b, 0, minOf(b.size, 12), Charsets.ISO_8859_1)
-            return s.startsWith("\u0089PNG") || s.startsWith("\u00FF\u00D8\u00FF") || s.startsWith("GIF8") || s.startsWith("BM") && s.startsWith("\u0000\u0000\u0000\u0000", 6) || s.startsWith("RIFF") && s.startsWith("WEBP", 8)
-        }
     }
 }

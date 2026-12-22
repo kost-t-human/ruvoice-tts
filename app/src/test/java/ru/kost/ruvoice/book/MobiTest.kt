@@ -449,7 +449,7 @@ class MobiTest {
 
     @Test fun kf8Sample() = PdbBook(PdbMake.file(MobiMake.res("tika-testMOBI_kf8.azw3"))).use { b ->
         val r = b.convert(); assertTrue(r.html, "<h1>Erstes Kapitel</h1>\n<p>Zwölf Bögen, grüne Türen." in r.html); assertFalse("margin" in r.html)
-        val key = Regex("src=\"([^\"]+)").find(r.html)!!.groupValues[1]; assertTrue(MobiPart.isPicture(b.image(key)!!)); assertEquals(key, r.coverKey)
+        val key = Regex("src=\"([^\"]+)").find(r.html)!!.groupValues[1]; assertTrue(isImage(b.image(key)!!, 0)); assertEquals(key, r.coverKey)
     }
 
     @Test(timeout = 120_000) fun damageKf8() {

@@ -31,11 +31,8 @@ internal class Fb3(private val file: File) : HtmlConverter {
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) }
 
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
-    private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::key)
-        ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)?.let(::key)
-
-    /** Ключ картинки: разборщик epub раскодирует проценты, поэтому свои в имени закрыты. */
-    private fun key(path: String) = path.map { if (it in "%+&\"'<>#") "%%%02X".format(it.code) else it.toString() }.joinToString("")
+    private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::srcKey)
+        ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)?.let(::srcKey)
 
     override fun image(key: String): ByteArray? = try { canon(key).takeIf(::picture)?.let { read(it, PICTURE_MAX) }?.takeIf { it.n < PICTURE_MAX }?.let { it.a.copyOf(it.n) } } catch (e: IOException) { null } catch (e: RuntimeException) { null }
     override fun close() { if (lazyZip.isInitialized()) lazyZip.value.close() }
@@ -55,7 +52,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
         return out
     }
 
-    private fun picture(name: String): Boolean = shown.getOrPut(name) { read(name, 16)?.let { MobiPart.isPicture(it.a.copyOf(it.n)) } ?: false }
+    private fun picture(name: String): Boolean = shown.getOrPut(name) { read(name, 16)?.let { isImage(it.a.copyOf(it.n), 0) } ?: false }
 
     private fun xml(name: String, max: Int): Xml? {
         val r = read(name, max) ?: return null; if (r.n >= max) damaged = true
@@ -204,7 +201,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
             val src = HtmlOut.plain(t["src"] ?: ""); val path = pics[src] ?: canon(if (src.startsWith("/")) src else "$dir/$src").takeIf { it in names } ?: canon(src)
             // Значок у врезки без описания это украшение.
             val alt = t["alt"] ?: if (inside("marker")) "" else null
-            if (picture(path)) out.img(key(path), alt)
+            if (picture(path)) out.img(srcKey(path), alt)
             else if (path in names || !alt.isNullOrBlank()) out.img("", alt)
         }
     }
