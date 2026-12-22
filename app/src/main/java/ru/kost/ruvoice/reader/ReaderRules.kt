@@ -39,7 +39,7 @@ object ReaderRules {
     }
 
     /** Главы для оглавления, номера глав и "Где я" - только отсюда. */
-    fun toc(doc: BookDoc): List<Chapter> = doc.chapters.filter { it.paras.isNotEmpty() }
+    fun toc(doc: BookDoc): List<Chapter> = doc.toc.filter { it.paras.isNotEmpty() }
     /** Номер главы из [toc] с местом [offset]. */
     fun tocIndex(toc: List<Chapter>, offset: Int): Int = toc.indexOfLast { it.start <= offset }.coerceAtLeast(0)
 

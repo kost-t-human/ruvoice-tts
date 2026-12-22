@@ -932,5 +932,16 @@
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_no_title">无标题</string>
-    <string name="player_empty_book">此文件中没有文字</string>
+    <string name="book_err_drm">该书受版权保护，无法打开</string>
+    <string name="book_err_password">文件有密码保护</string>
+    <string name="book_err_format">不支持 %s 格式</string>
+    <string name="book_err_unknown">不是图书，或格式不受支持</string>
+    <string name="book_err_damaged">文件已损坏</string>
+    <string name="book_err_empty">书中没有文字</string>
+    <string name="book_err_no_books">压缩包中没有图书</string>
+    <string name="book_err_too_big">文件过大，此手机无法打开</string>
+    <string name="book_err_no_space">存储空间不足，无法解压图书</string>
+    <string name="book_err_many">压缩包中有多本书</string>
+    <string name="book_skipped">无法读取：%1$d</string>
+    <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
 </resources>

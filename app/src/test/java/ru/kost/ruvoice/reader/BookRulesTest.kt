@@ -31,6 +31,10 @@ class BookRulesTest {
         assertEquals("часы перевели назад", Day.TODAY, BookRules.day(now + 5 * h, now, z))
     }
 
+    @Test fun archiveNames() {
+        assertEquals(listOf("a.fb2", "Том 1/книга.txt", "вложенный.zip!/книга.txt"), BookRules.names(listOf("Том 1/a.fb2", "Том 1/книга.txt", "вложенный.zip!/книга.txt")))
+    }
+
     @Test fun lostAccess() {
         val granted = setOf("content://docs/1")
         fun lost(uri: String) = BookRules.lost(uri, granted) { it == "/data/books/a.fb2" }
