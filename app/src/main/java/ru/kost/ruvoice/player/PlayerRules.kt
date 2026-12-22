@@ -138,12 +138,14 @@ object PlayerRules {
     }
 
     /** Список книг, когда выбрали файлы [files] (уже по порядку): одна пачка, первый файл сверху. Книга, которая в списке
-     * есть под этим или другим uri, узнается по content и остается со своим местом. */
+     * есть под этим или другим uri, узнается по content и остается со своим местом. Свой голос первой из таких книг получает
+     * вся пачка: иначе он сменился бы посреди чтения. */
     fun addQueue(all: List<BookEntry>, files: List<Picked>, now: Long): List<BookEntry> {
         val known = all.associateBy { it.content }
+        val voice = files.firstNotNullOfOrNull { f -> known[f.content]?.voice?.ifEmpty { null } }.orEmpty()
         val new = files.distinctBy { it.content }.mapIndexed { i, f ->
             (known[f.content]?.copy(uri = f.uri) ?: BookEntry(f.uri, stem(f.name), "", 0, 0, emptyList(), null, false, emptyList(), content = f.content))
-                .copy(openedAt = now - i, playing = false, queue = "$now", order = i)
+                .copy(openedAt = now - i, playing = false, queue = "$now", order = i, voice = voice)
         }
         val uris = new.mapTo(HashSet()) { it.uri }; val contents = new.mapTo(HashSet()) { it.content }
         return all.filter { it.uri !in uris && it.content !in contents } + new

@@ -117,6 +117,9 @@ class PlayerRulesTest {
         assertEquals(listOf(0, 1, 2, 3), got.drop(1).map { it.order }); assertEquals(1, got.drop(1).map { it.queue }.toSet().size)
         assertEquals("первый файл сверху списка", "u1", got.maxBy { it.openedAt }.uri)
         assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
+        assertEquals("голоса не было и не появился", setOf(""), got.map { it.voice }.toSet())
+        val more = PlayerRules.addQueue(got.map { if (it.uri == "u2") it.copy(voice = "xenia") else it }, listOf(f("u1", "h1"), f("u2", "h2"), f("u9", "h9")), 2000)
+        assertEquals("новая часть тем же голосом, чужие книги не тронуты", listOf("", "", "", "xenia", "xenia", "xenia"), more.map { it.voice })
     }
 
     /** Свой голос книги, голос книг, общий (null); удаленный пак - следующий по порядку. */
