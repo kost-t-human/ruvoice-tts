@@ -23,6 +23,7 @@ import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.restorePrefs
@@ -1087,6 +1088,260 @@ class SpeechLoopDeviceTest {
         val after = r.starts().drop(n)
         assertEquals("после seek первое слово - начало абзаца", want, after.first())
         assertTrue("слова старой задачи после seek: $after", after.all { it >= p3 })
+    }
+
+    private val mels get() = SileroModels.melCalls.get()
+
+    /** Книга [d] звучит с начала и посчитана до конца: дальше синтезу делать нечего. */
+    private fun readyTape(d: BookDoc = three, run: (SpeechLoop, Rec) -> Unit) {
+        val want = if (d === three) reference() else null
+        val r = Rec(); val l = loop(d, r)
+        l.play(0)
+        waitFor("звучит") { r.starts().isNotEmpty() }
+        waitFor("посчитано до конца") { Thread.getAllStackTraces().keys.none { it.name == "player-synth" && it.isAlive } }
+        assertTrue("книга не кончилась раньше", want == null || r.starts().size < want.size)
+        run(l, r)
+        l.stop()
+    }
+
+    /** Переход [go], который должен зазвучать с ленты: сразу и без единого mel. Сколько слов было до него. */
+    private fun fromTape(what: String, l: SpeechLoop, r: Rec, go: () -> Unit): Int {
+        val m = mels; val g = l.generation
+        go()
+        val n = r.starts().size
+        assertTrue("$what: поколение", l.generation > g)
+        waitFor("$what: звук", 5000) { l.stats.firstAudioMs >= 0 }
+        Log.i(TAG, "$what: звук через ${l.stats.firstAudioMs} мс, с ленты ${l.stats.fromTape}")
+        assertTrue("$what: с ленты", l.stats.fromTape); assertEquals("$what: mel", m, mels)
+        assertTrue("$what: звук через ${l.stats.firstAudioMs} мс", l.stats.firstAudioMs < 300)
+        return n
+    }
+
+    /** Назад на 1 и 3 предложения и вперед на готовое: без синтеза, сразу; дальше до конца книги без повторов и дыр. */
+    @Test fun movesAlongTape() = readyTape { l, r ->
+        val m = mels
+        for ((what, by) in listOf("вперед на 4" to 4, "назад на 1" to -1, "назад на 3" to -3, "вперед на 5" to 5, "назад на 2" to -2)) {
+            val to = l.skipFrom(l.heardOffset, by)
+            val n = fromTape(what, l, r) { l.play(to) }
+            waitFor("$what: слова") { r.starts().size >= n + 2 }
+            assertEquals(what, reference().filter { it >= to }.take(2), r.starts().drop(n).take(2))
+        }
+        val to = l.skipFrom(l.heardOffset, -2); val n = fromTape("последний", l, r) { l.play(to) }
+        r.await()
+        assertEquals("до конца без повторов и дыр", reference().filter { it >= to }, r.starts().drop(n))
+        assertEquals("ничего не считалось заново", m, mels); assertEquals(1, r.ends); assertEquals(0, l.stats.underruns)
+    }
+
+    /** Переход из onWord (поток вывода, под замком): событий прежнего места нет, прочитано с новой цели до конца. */
+    @Test fun moveFromOnWordAlongTape() = readyTape { l, r ->
+        val last = sentences(three, 2)[0]
+        val once = AtomicBoolean()
+        r.onWordHook = { if (it >= last && !once.getAndSet(true)) l.play(0) }
+        r.await()
+        assertEquals(reference().filter { it <= reference().first { w -> w >= last } } + reference(), r.starts())
+        assertTrue(l.stats.fromTape); assertEquals(1, r.ends)
+    }
+
+    /** На паузе (экран включен и погашен: запас ноль): переход без звука, resume с новой цели, без синтеза. */
+    @Test fun moveOnPauseThenResume() {
+        for (screen in listOf(true, false)) readyTape { l, r ->
+            l.play(l.skipFrom(l.heardOffset, 4)); waitFor("слово") { l.stats.firstAudioMs >= 0 }
+            l.screenOn = screen
+            l.pause()
+            val m = mels
+            val to = l.skipFrom(l.heardOffset, -2)
+            l.seekTo(to)
+            val n = r.starts().size
+            Thread.sleep(700)
+            assertEquals("звука нет", n, r.starts().size); assertTrue(l.waiting); assertEquals("место паузы", to, l.pause())
+            l.resume()
+            waitFor("звук") { l.stats.resumeAudioMs >= 0 }
+            Log.i(TAG, "переход на паузе, экран $screen: resume -> звук ${l.stats.resumeAudioMs} мс")
+            // экран погашен: вывод спит до 200 мс, на столько же позже замечает уже идущий звук
+            assertTrue("${l.stats.resumeAudioMs} мс", l.stats.resumeAudioMs < if (screen) 300 else 500)
+            r.await()
+            assertEquals(reference().filter { it >= to }, r.starts().drop(n)); assertEquals("mel", m, mels)
+        }
+    }
+
+    /** После перехода назад: пауза повторяет предложение, таймер дочитывает то, что звучит, и resume идет дальше. */
+    @Test fun pauseAndTimerAfterMoveBack() = readyTape { l, r ->
+        val s2 = sentences(three, 0)[1]; val s3 = sentences(three, 0)[2]
+        l.play(sentences(three, 1)[1]); waitFor("вперед") { l.stats.firstAudioMs >= 0 }
+        var n = fromTape("назад", l, r) { l.play(s2) }
+        waitFor("второе слово") { r.starts().size >= n + 2 }
+        assertEquals("пауза в том же предложении", s2, l.pause())
+        n = r.starts().size
+        l.resume(); waitFor("повтор") { r.starts().size > n }
+        l.stopAtSentenceEnd()
+        assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+        assertEquals("предложение с начала до конца", reference().filter { it in s2 until s3 }, r.starts().drop(n))
+        assertEquals(s3, l.pause())
+        resumesAt(l, r, s3, reference().last())
+    }
+
+    /** "До конца главы" после возврата из следующей главы: стоп на той же границе. */
+    @Test fun chapterEndAfterMoveBack() {
+        val d = doc(listOf("Раз и два. Три и четыре."), listOf("Дальше было утро. Потом пришел день."))
+        val next = d.chapters[1].start
+        readyTape(d) { l, r ->
+            l.play(next); waitFor("вторая глава") { l.heardOffset >= next && l.stats.firstAudioMs >= 0 }
+            l.stopAt = next
+            val n = fromTape("назад через главу", l, r) { l.play(d.chapters[0].paras[0].text.indexOf("Три")) }
+            assertTrue("onEnd", r.end.await(30, TimeUnit.SECONDS))
+            assertTrue("следующая глава не началась", r.starts().drop(n).all { it < next }); assertEquals(next, l.pause())
+        }
+    }
+
+    /** Цель за краем посчитанного: прежнее чтение отменено, звучит сразу она, пропущенного не слышно. */
+    @Test fun moveBeyondTapeStartsAnew() {
+        val d = doc(List(12) { P[it % 3] })
+        val r = Rec(); val l = loop(d, r, 3000)
+        l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+        val to = d.chapters[0].paras[8].start; val m = mels
+        l.play(to)
+        val n = r.starts().size
+        waitFor("слово цели") { r.starts().size > n }
+        Log.i(TAG, "за край: звук через ${l.stats.firstAudioMs} мс, mel ${mels - m}")
+        assertFalse(l.stats.fromTape)
+        assertEquals("первое слово цели", to, r.starts()[n])
+        assertTrue("промежуток не считался: mel ${mels - m}", mels - m <= 6)
+        l.stop()
+    }
+
+    /** Десять быстрых "вперед": звучит только последняя цель, на промежуточные синтез не тратится. */
+    @Test fun tenQuickForwards() {
+        val d = doc(List(12) { P[it % 3] })
+        val r = Rec(); val l = loop(d, r, 3000)
+        l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+        val to = l.skipFrom(l.heardOffset, 10); val m = mels
+        repeat(10) { l.play(l.skipFrom(l.heardOffset, 1)) }
+        val n = r.starts().size
+        assertEquals("цель", to, l.heardOffset)
+        waitFor("слово цели") { r.starts().size > n }
+        Log.i(TAG, "десять вперед: звук через ${l.stats.firstAudioMs} мс, mel ${mels - m}")
+        assertTrue("первое слово ${r.starts()[n]} не раньше $to", r.starts()[n] in to until l.skipFrom(to, 1))
+        assertTrue("лишний синтез: mel ${mels - m}", mels - m <= 6)
+        l.stop()
+    }
+
+    /** Третье предложение считается ([hold] держит его), второе готово, звучит первое. */
+    private fun thirdInWork(run: (SpeechLoop, Rec, java.util.concurrent.atomic.AtomicInteger, () -> Unit) -> Unit) {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val reached = CountDownLatch(1); val hold = CountDownLatch(1)
+        val r = Rec(); val l = loop(doc(listOf(shortText, "Потом пришел сосед.")), r)
+        SynthJob.beforePrepare = { if (calls.incrementAndGet() == 3) { reached.countDown(); hold.await(30, TimeUnit.SECONDS) } }
+        try {
+            l.play(0)
+            assertTrue(reached.await(60, TimeUnit.SECONDS)); Thread.sleep(300)
+            run(l, r, calls) { hold.countDown() }
+        } finally { hold.countDown(); SynthJob.beforePrepare = null; l.stop() }
+    }
+
+    /** Вперед на предложение, которое уже считается: его ждут, а не считают заново. */
+    @Test fun moveToSentenceInWorkWaits() {
+        val want = shortWords.filter { it >= shortText.indexOf("Собака") }
+        thirdInWork { l, r, calls, go ->
+            l.play(shortText.indexOf("Собака"))
+            val n = r.starts().size
+            Thread.sleep(300); assertEquals("ждет", n, r.starts().size)
+            go(); r.await()
+            assertEquals(want, r.starts().drop(n)); assertEquals("предложений посчитано", 4, calls.get())
+            assertFalse(l.stats.fromTape); assertEquals(1, r.ends)
+        }
+    }
+
+    /** Последний готовый кусок: звучит сразу, хотя следующего нет; ожидаемый недобор за медленный синтез не считается. */
+    @Test fun moveToLastReadyPlaysAtOnce() {
+        val s2 = shortText.indexOf("Над"); val want = shortWords.filter { it >= s2 }
+        thirdInWork { l, r, calls, go ->
+            val n = fromTape("на край", l, r) { l.play(s2) }
+            waitFor("предложение дочитано") { r.starts().size == n + 4 }; Thread.sleep(1500)
+            go(); r.await()
+            assertEquals(want, r.starts().drop(n)); assertEquals(4, calls.get()); assertEquals(0, l.stats.underruns)
+        }
+    }
+
+    /** Пропущенное после сбоев: переход на него пробует снова, и теперь оно звучит. */
+    @Test fun moveToSkippedTriesAgain() {
+        val s2 = shortText.indexOf("Над"); val want = shortWords.filter { it >= s2 }
+        faulty(2..3) { l, r, _, _ ->
+            waitFor("пропуск") { r.skips.isNotEmpty() }
+            l.play(s2)
+            val n = r.starts().size
+            r.await()
+            assertEquals(want, r.starts().drop(n)); assertFalse(l.stats.fromTape)
+        }
+    }
+
+    /** Правка склеила два предложения в один кусок: переход на второе - с его первого слова, без синтеза. После refresh с новой
+     * правкой лента не годится. */
+    @Test fun moveInsideChunkAndRefresh() {
+        val text = "Он встал. Поздним вечером старый смотритель запер ворота. Над рекой медленно поднимался густой белый туман. Собака спала."
+        val dot = text.indexOf(". Над"); val s2 = text.indexOf("Над")
+        val edits = java.util.concurrent.atomic.AtomicReference(listOf(ParaEdit(0, dot, dot + 1, ",")))
+        val r = Rec()
+        val l = SpeechLoop(ctx, doc(listOf(text)), PlayerPrefs(ctx), { edits.get() }, r).also { it.volume = 0f; r.loop = it; loops += it }
+        l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+        waitFor("посчитано") { Thread.getAllStackTraces().keys.none { it.name == "player-synth" && it.isAlive } }
+        val n = fromTape("внутрь куска", l, r) { l.play(s2) }
+        waitFor("слова") { r.starts().size >= n + 3 }
+        assertEquals(listOf(s2, text.indexOf("рекой"), text.indexOf("медленно")), r.starts().drop(n).take(3))
+        val m = mels
+        edits.set(emptyList()); l.refresh()
+        val k = r.starts().size
+        r.await()
+        assertTrue("посчитано заново", mels > m); assertFalse(l.stats.fromTape)
+        assertEquals("с того же предложения", s2, r.starts()[k]); assertEquals(text.indexOf("спала"), r.starts().last())
+    }
+
+    /** Из сноски к тексту за ней: с ленты, сноска не повторяется. */
+    @Test fun moveAfterNoteAlongTape() {
+        PlayerPrefs(ctx).footnotes = true
+        val text = "Собака лаяла у сарая. Потом ушла."; val at = "Собака".length
+        val note = Para(ParaKind.TEXT, "Очень длинная сноска про старого смотрителя. В ней много предложений.", emptyList(), emptyList(), 0)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), listOf(NoteRef(at, "n1", "")), 0)))), mapOf("n1" to listOf(note)), null)
+        readyTape(d) { l, r ->
+            waitFor("сноска звучит") { l.inNote == at }
+            val n = fromTape("за сноску", l, r) { l.playAfterNote(at) }
+            r.await()
+            assertEquals(listOf("лаяла", "у", "сарая", "Потом", "ушла").map { text.indexOf(it) }, r.starts().drop(n))
+        }
+    }
+
+    /** Замер переходов: команда -> первый звук, назад и вперед на 1, короткие и длинные предложения. Потом память: лента
+     * полна назад и вперед при screenOn = false. Идет и со сборкой без ленты (сравнение "до"). -e bench 1 */
+    @Test fun benchmarkMoves() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
+        fun out(line: String) { Log.i(TAG, line); InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "$line\n") }) }
+        val long = "Поздним вечером, когда над рекой уже поднимался густой белый туман и собаки в деревне наконец замолчали, старый смотритель " +
+            "медленно обошел весь двор, запер тяжелые ворота, проверил замок и еще долго стоял у калитки, глядя на темную дорогу."
+        for ((what, text) in listOf("короткие" to "Он встал. Над рекой поднимался туман. Собака спала. Часы пробили девять.", "длинные" to "$long $long")) {
+            val d = doc(List(20) { text })
+            val r = Rec(); val l = loop(d, r)
+            fun sounded(): Long { waitFor("звук") { l.stats.firstAudioMs >= 0 }; return l.stats.firstAudioMs }
+            l.play(0); sounded()
+            Thread.sleep(15_000)
+            // сначала вперед: сыгранное остается на ленте для "назад"
+            for (by in listOf(1, -1)) {
+                val seq = SileroTtsService.journalSeq()
+                val ms = List(5) { l.play(l.skipFrom(l.heardOffset, by)); sounded().also { Thread.sleep(3000) } }
+                val tape = SileroTtsService.journalSince(seq).count { "с ленты" in it }
+                out("BENCH переход $what ${if (by < 0) "назад" else "вперед"}: медиана ${ms.sorted()[2]} мс, $ms, с ленты $tape из 5")
+            }
+            l.stop()
+        }
+        fun heap(): Pair<Long, Int> { System.gc(); Thread.sleep(1000)
+            return Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 } to Debug.getPss().toInt() }
+        val r = Rec(); val l = loop(doc(List(60) { long }), r)
+        l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+        val (h0, p0) = heap()
+        l.screenOn = false
+        Thread.sleep(200_000)
+        val (h1, p1) = heap()
+        l.stop(); Thread.sleep(2000)
+        val (h2, p2) = heap()
+        out("BENCH память: куча $h0 -> $h1 -> после stop $h2 кБ, PSS $p0 -> $p1 -> $p2 кБ (частота $sr)")
     }
 
     /** Замер на A32: 30 абзацев, темп 1.0 и 2.0, экран включен (запас 45 с) и screenOn = false (запас 120 с). */

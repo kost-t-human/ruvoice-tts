@@ -14,15 +14,20 @@ import kotlin.concurrent.withLock
 class Chunk(val pcm: ShortArray, val speech: Boolean, val ranges: List<Triple<Int, Int, Int>>, val sourceStart: Int,
             val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null)
 
-/** Очередь звука между синтезом и выводом: put ждет, пока в очереди больше [capacityMs]; кусок длиннее запаса
- * в пустую очередь входит. */
-class AudioQueue(capacityMs: Int, val sampleRate: Int) {
+/** Место на ленте: кусок [i], в нем сэмпл [at]. */
+class Spot(val i: Int, val at: Int = 0)
+
+/** Лента звука между синтезом и выводом с местом чтения. Впереди него готовое: put ждет, пока его больше [capacityMs]; кусок
+ * длиннее запаса, когда впереди пусто, входит. Позади сыгранное, не больше [keepMs]: [seek] возвращает к нему без синтеза. */
+class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int = 0) {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private val items = ArrayDeque<Chunk>()
-    private var samples = 0L
+    private var pos = 0         // место чтения
+    private var floor = 0       // с него начато чтение подряд: сюда поставил последний seek
+    private var samples = 0L    // впереди
+    private var behind = 0L     // позади
     private var waiting = 0     // put ждут места: очередь полна, даже если звука меньше запаса
-    private var epoch = 0       // clear(): ждущие put возвращают false
     private var closed = false
 
     /** Сэмплов речи, поставленных за жизнь очереди (замер "накоплено 3000 мс"). */
@@ -37,12 +42,11 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int) {
     private fun full() = waiting > 0 || samples * 1000 >= capacityMs.toLong() * sampleRate
 
     fun put(c: Chunk): Boolean = lock.withLock {
-        val e = epoch
-        while (!closed && e == epoch && samples > 0 && (samples + c.pcm.size) * 1000 > capacityMs.toLong() * sampleRate) {
+        while (!closed && samples > 0 && (samples + c.pcm.size) * 1000 > capacityMs.toLong() * sampleRate) {
             waiting++
             try { changed.await() } finally { waiting-- }
         }
-        if (closed || e != epoch) return false
+        if (closed) return false
         items.addLast(c); samples += c.pcm.size
         if (c.speech) speechPut += c.pcm.size
         changed.signalAll()
@@ -51,16 +55,35 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int) {
 
     fun take(timeoutMs: Long): Chunk? = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (items.isEmpty() && !closed && left > 0) left = changed.awaitNanos(left)
-        items.removeFirstOrNull()?.also { samples -= it.pcm.size; changed.signalAll() }
+        while (pos == items.size && !closed && left > 0) left = changed.awaitNanos(left)
+        items.getOrNull(pos)?.also { pos++; samples -= it.pcm.size; behind += it.pcm.size; trim(); changed.signalAll() }
     }
 
-    /** Ждет готовности к выводу не дольше [timeoutMs]: в очереди конец абзаца или книги, [minSpeech] кусков речи,
+    /** Последний взятый остается всегда: к нему возвращаются пауза и таймер. */
+    private fun trim() {
+        while (pos > 1 && behind * 1000 > keepMs.toLong() * sampleRate) { behind -= items.removeFirst().pcm.size; pos--; floor = maxOf(0, floor - 1) }
+    }
+
+    /** Переставляет место чтения туда, что выберет [find] по ленте (в замке очереди: куски, начало чтения подряд, место чтения);
+     * место внутри куска делит его на два. Null или закрыта: все как было, false. */
+    fun seek(find: (List<Chunk>, Int, Int) -> Spot?): Boolean = lock.withLock {
+        val s = find(items, floor, pos)
+        if (s == null || closed) return false
+        pos = s.i
+        if (s.at > 0) { val (a, b) = Tape.split(items[pos], minOf(s.at, items[pos].pcm.size), sampleRate); items[pos] = a; items.add(++pos, b) }
+        floor = pos
+        behind = items.subList(0, pos).sumOf { it.pcm.size.toLong() }; samples = items.sumOf { it.pcm.size.toLong() } - behind
+        trim(); changed.signalAll()
+        true
+    }
+
+    /** Ждет готовности к выводу не дольше [timeoutMs]: впереди конец абзаца или книги, [minSpeech] кусков речи,
      * [minMs] звука (не больше запаса) или очередь полна. */
     fun awaitReady(minMs: Int, minSpeech: Int, timeoutMs: Long): Boolean = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (!closed) {
-            if (items.isNotEmpty() && (items.any { it.paraEnd || it.last } || items.count { it.speech } >= minSpeech ||
+            val ahead = items.subList(pos, items.size)
+            if (ahead.isNotEmpty() && (ahead.any { it.paraEnd || it.last } || ahead.count { it.speech } >= minSpeech ||
                     samples * 1000 >= minOf(minMs, capacityMs).toLong() * sampleRate || full())) return true
             if (left <= 0) return false
             left = changed.awaitNanos(left)
@@ -68,8 +91,47 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int) {
         false
     }
 
-    fun clear() = lock.withLock { items.clear(); samples = 0; epoch++; changed.signalAll() }
-    fun close() = lock.withLock { closed = true; items.clear(); samples = 0; changed.signalAll() }
+    fun close() = lock.withLock { closed = true; items.clear(); pos = 0; floor = 0; samples = 0; behind = 0; changed.signalAll() }
+}
+
+/** Где на ленте начинается то, к чему переходят. bare(a, b): в книге между a и b нечего читать (ни букв, ни цифр, ни картинок).
+ * Null - на ленте этого нет или начало не определить: считать заново. */
+object Tape {
+    private const val FADE_MS = 5
+
+    /** Начало предложения [s]: своим куском или с его первого слова внутри куска. Непрочитанное ([Chunk.skip]) готовым не считается. */
+    fun sentence(items: List<Chunk>, s: Int, bare: (Int, Int) -> Boolean): Spot? {
+        if (items.any { it.skip && it.sourceStart == s }) return null
+        for ((i, c) in items.withIndex()) {
+            if (c.sourceStart >= s) return Spot(i).takeIf { bare(s, c.sourceStart) }
+            val w = c.ranges.firstOrNull { it.second >= s } ?: continue
+            return Spot(i, w.first).takeIf { bare(s, w.second) }
+        }
+        return null
+    }
+
+    /** Первое, что звучит после сноски с меткой [note] (у ее слов начало и конец - сама метка). */
+    fun afterNote(items: List<Chunk>, note: Int, bare: (Int, Int) -> Boolean): Spot? {
+        fun mine(w: Triple<Int, Int, Int>) = w.second == note && w.third == note
+        val i = items.indexOfLast { it.ranges.any(::mine) }
+        if (i < 0) return null
+        items[i].ranges.let { it.getOrNull(it.indexOfLast(::mine) + 1) }?.let { w -> return Spot(i, w.first).takeIf { bare(note, w.second) } }
+        val k = (i + 1 until items.size).firstOrNull { items[it].sourceStart >= 0 } ?: return null
+        val c = items[k]
+        // место на самой метке без слов - число из сноски, она еще не кончилась
+        val at = if (c.sourceStart > note) c.sourceStart else c.ranges.firstOrNull()?.second ?: return null
+        return Spot(k).takeIf { !c.skip && bare(note, at) }
+    }
+
+    /** Кусок речи надвое по сэмплу [at]; стык сведен к нулю с обеих сторон. */
+    fun split(c: Chunk, at: Int, sampleRate: Int): Pair<Chunk, Chunk> {
+        val a = c.pcm.copyOfRange(0, at); val b = c.pcm.copyOfRange(at, c.pcm.size)
+        val n = minOf(sampleRate * FADE_MS / 1000, a.size, b.size)
+        for (k in 0 until n) { b[k] = (b[k] * k / n).toShort(); a[a.size - 1 - k] = (a[a.size - 1 - k] * k / n).toShort() }
+        val (x, y) = c.ranges.partition { it.first < at }
+        return Chunk(a, c.speech, x, c.sourceStart, para = c.para) to
+            Chunk(b, c.speech, y.map { (t, s, e) -> Triple(t - at, s, e) }, y.firstOrNull()?.second ?: -1, para = c.para)
+    }
 }
 
 object ChunkTiming {
