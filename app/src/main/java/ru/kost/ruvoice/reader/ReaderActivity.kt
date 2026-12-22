@@ -598,7 +598,7 @@ class ReaderActivity : AppCompatActivity() {
                 row.contentDescription = "${names[i]}, $about"
             }
         }
-        list.setOnItemClickListener { _, _, i, _ -> chosen = choice(); chooser?.dismiss(); open(uri, books.items[i].path) }
+        list.setOnItemClickListener { _, _, i, _ -> chosen = choice(); chooser?.dismiss(); open(uri, pick = books.items[i].path) }
         chooser = b.setTitle(R.string.book_err_many).setView(list).setNegativeButton(R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show().own()
     }
 

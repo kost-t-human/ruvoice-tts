@@ -60,7 +60,7 @@ object BookFiles {
             val mine = OwnText.mine(uri.toString())
             val opened = if (cached == null && !mine) BookOpen.open(snap, name, BookOpen.words(ctx)) else null
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
-            if (mine && doc.length == 0) throw UserError("в файле нет текста", R.string.player_empty_book)
+            if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
