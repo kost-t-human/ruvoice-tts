@@ -25,6 +25,13 @@ internal class Odt(file: File) : HtmlConverter {
         zip.open("META-INF/manifest.xml")?.use { i -> while (got < head.size) { val k = i.read(head, got, head.size - got); if (k < 0) break; got += k } }
         if ("encryption-data" in String(head, 0, got, Charsets.ISO_8859_1)) throw BookError(BookError.Reason.PASSWORD, "odt")
         val ok = (walk("styles.xml", Content()) != false) and (walk("content.xml", Content()) == true)
+        val (title, author, lang) = about()
+        return out.finish(title, author, lang, zip.damaged || !ok)
+    }
+
+    fun names(): Pair<String, String> = about().let { it.first to it.second }
+    /** Название, автор, язык. */
+    private fun about(): Triple<String, String, String> {
         var title = ""; var author = ""; var first = ""; var lang = ""
         walk("meta.xml", object : XmlWalker() {
             val sb = StringBuilder()
@@ -32,7 +39,7 @@ internal class Odt(file: File) : HtmlConverter {
             override fun text(s: String) { if (sb.length < 1000) sb.append(s) }
             override fun close(uri: String, name: String) { when (name) { "title" -> title = "$sb"; "initial-creator" -> first = "$sb"; "creator" -> author = "$sb"; "language" -> lang = "$sb" } }
         })
-        return out.finish(title, first.ifBlank { author }, lang, zip.damaged || !ok)
+        return Triple(title, first.ifBlank { author }, lang)
     }
 
     private fun walk(part: String, w: XmlWalker): Boolean? = zip.open(part)?.let(w::parse)

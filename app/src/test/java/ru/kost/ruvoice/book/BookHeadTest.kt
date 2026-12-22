@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.util.Random
 import java.util.zip.CRC32
@@ -81,8 +82,28 @@ class BookHeadTest {
             BookParser.parse(b, n).let { assertEquals(n, "${it.title}|${it.author}", head(b, n)) }
     }
 
+    private fun sample(ext: String) = File("src/androidTest/assets/books/kniga.$ext").readBytes()
+
+    @Test fun otherFormats() {
+        for (e in listOf("fb2", "fb2.zip", "epub", "fb3", "mobi", "azw3", "docx", "odt")) {
+            val b = sample(e); val d = BookParser.parse(b, "kniga.$e")
+            assertEquals(e, "Дом у реки|${d.author}", head(b, "kniga.$e"))
+        }
+        assertEquals("Дом у реки|Анна Пробная", head(sample("azw3"), "a")); assertEquals("Дом у реки|Анна Пробная", head(sample("mobi"), "a"))
+        for (e in listOf("txt", "md", "html", "rtf", "doc", "pdb")) assertNull(e, head(sample(e), "kniga.$e"))
+        // читается только нулевая запись; описание docx и fb3 в начале архива, за ним мегабайты картинок
+        assertEquals("Дом у реки", head(sample("mobi") + noise(3_000_000), "a.mobi")!!.substringBefore('|')); assertTrue("$read", read <= 20_000)
+        val about = "<cp:coreProperties xmlns:cp=\"c\" xmlns:dc=\"d\"><dc:title>Лес</dc:title><dc:creator>И. Ким</dc:creator></cp:coreProperties>".toByteArray()
+        val doc = "word/document.xml" to "<w/>".toByteArray(); val pic = "word/media/a.jpg" to noise(3_000_000)
+        assertEquals("Лес|И. Ким", head(zip(doc, "docProps/core.xml" to about, pic, late = true), "a.docx")); assertNull(head(zip(doc, pic, "docProps/core.xml" to about, late = true), "a.docx"))
+        assertTrue(File(System.getProperty("java.io.tmpdir")!!).list()!!.none { it.startsWith(BookZip.MINE) })
+    }
+
     @Test fun brokenIsNull() {
         val r = Random(5)
+        for (e in listOf("fb3", "mobi", "azw3", "docx", "odt")) sample(e).let { b -> repeat(60) {
+            head(b.copyOf(r.nextInt(b.size)), "a.$e"); head(b.clone().also { x -> repeat(5) { x[r.nextInt(minOf(x.size, 9000))] = r.nextInt().toByte() } }, "a.$e")
+        } }
         assertNull(head(ByteArray(0), "a.fb2")); assertNull(head("Просто текст.".toByteArray(), "a.txt")); assertNull(head(noise(50_000), "a.mobi"))
         assertNull(BookHead.read({ throw java.io.FileNotFoundException() }, "a.fb2")); assertNull(BookHead.read({ throw SecurityException() }, "a.fb2"))
         for (b in listOf(fb2(), gz(fb2()), zip("a.fb2" to fb2()), epub(late = true), epub(after = listOf("a.jpg" to noise(100_000))))) repeat(150) {
