@@ -547,7 +547,6 @@ class PlayerService : MediaLibraryService() {
         moveTo(at)
         hold(true)
         save()
-        PlacesFolder.push(this)
     }
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */
@@ -897,7 +896,7 @@ class PlayerService : MediaLibraryService() {
         val e = entry; val store = store(this); val app = applicationContext; val f = SettableFuture.create<SessionResult>()
         io.execute {
             var code = SessionResult.RESULT_SUCCESS; var full = false
-            try { store.update(e) { PlayerRules.marked(it, p) ?: it.also { code = SessionResult.RESULT_ERROR_BAD_VALUE } } }
+            try { store.update(e) { PlayerRules.marked(it, p) ?: it.also { code = SessionResult.RESULT_ERROR_BAD_VALUE } }; PlacesFolder.push(app) }
             catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: закладка не записана", x); code = SessionResult.RESULT_ERROR_IO; full = full(app, x) }
             onMain { Haptics.tick(app, twice = code != SessionResult.RESULT_SUCCESS); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
         }
@@ -1221,14 +1220,14 @@ class PlayerService : MediaLibraryService() {
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
         val paused = if (on) now else pausedAt; val read = if (on) now else readAt
         // более позднее время в записи - от страницы, которую листали глазами
-        val job = write { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on) }
+        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 
-    /** Поменять запись открытой книги на потоке файлов ([PlayerRules.change]). */
-    private fun write(change: (BookEntry) -> BookEntry): Future<*> {
+    /** Поменять запись открытой книги на потоке файлов ([PlayerRules.change]). [share] - и рассказать другим телефонам. */
+    private fun write(share: Boolean = false, change: (BookEntry) -> BookEntry): Future<*> {
         val e = entry; val store = store(this); val app = applicationContext
-        return io.submit { try { store.update(e, change); written() } catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", x); notWritten(app, x) } }
+        return io.submit { try { store.update(e, change); written(); if (share) PlacesFolder.push(app) } catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано", x); notWritten(app, x) } }
     }
 
     companion object {
