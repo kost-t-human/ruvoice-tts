@@ -156,7 +156,8 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         val b = keep.toByteArray(); val raw = BookCharset.decode(b, BookCharset.declared(b), charset).text
         var n = 0; val s = dataRe.replace(raw) { "data/${n++}" }
         fun one(re: Regex) = re.find(s.take(1 shl 16))?.groupValues?.get(1) ?: ""
-        val u = pre(BookParser.noJunk(s, scripts)).toByteArray()   // <pre> бывает и в тексте скрипта
+        // тегов <del> после чистки уже нет: вычеркнутое убирает tokenize до нее. <pre> бывает и в тексте скрипта
+        val u = pre(BookParser.noJunk(s, scripts).let { if (it.contains("</del", true)) BookParser.tokenize(it).joinToString("") else it }).toByteArray()
         val r = HtmlCleaner(u, u.size, { a, e -> String(u, a, e - a) }, { -1 }, { t -> (t["src"] ?: t["data-src"] ?: t["href"] ?: "").let { if (it.startsWith("data:") || it.length > 2000) "" else it } }).run()
         return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = one(langRe).lowercase(), damaged = r.cut, toc = r.toc)
     }
