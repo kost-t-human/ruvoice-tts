@@ -874,6 +874,37 @@
     <string name="pron_silent">Without this word there is nothing to read here</string>
     <string name="pron_saved">Saved, reads as: %s</string>
     <string name="pron_saved_skip">Saved, \"%s\" is not read</string>
+    <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
+    <string name="rec_menu">Record to an audio file</string>
+    <string name="rec_menu_percent">Recording: %1$d%%</string>
+    <string name="rec_chapter">One chapter</string>
+    <string name="rec_book">Whole book</string>
+    <string name="rec_which">Chapter to record</string>
+    <string name="rec_one_file">As one file</string>
+    <string name="rec_by_chapter">By chapter, each in its own file</string>
+    <string name="rec_tempo">At the book speed (%s)</string>
+    <string name="rec_estimate_file">About %1$s of audio, the file is about %2$s</string>
+    <string name="rec_estimate_files">About %1$s of audio, the files are about %2$s</string>
+    <string name="rec_license_silero">You may record Silero voices for yourself, but not sell the recordings (CC BY-NC-SA 4.0)</string>
+    <string name="rec_license">Voice license: %s</string>
+    <string name="rec_start">Record</string>
+    <string name="rec_running">Recording</string>
+    <string name="rec_percent">%1$d%% recorded</string>
+    <string name="rec_waiting">Recording waits while the book is read aloud, then goes on by itself</string>
+    <string name="rec_cancel">Cancel recording</string>
+    <string name="rec_hide">Hide</string>
+    <string name="rec_cancelled">Recording canceled</string>
+    <string name="rec_done">Audio file recorded</string>
+    <string name="rec_failed">Recording not finished</string>
+    <string name="rec_no_space">The phone ran out of space</string>
+    <string name="rec_no_voice">The voice did not load</string>
+    <string name="rec_no_access">Could not save to the chosen place</string>
+    <string name="rec_other">An error happened during recording</string>
+    <string name="rec_ready">Finished chapters in the folder: %1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="one">%d file recorded</item>
+        <item quantity="other">%d files recorded</item>
+    </plurals>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Settings</string>
     <string name="ps_tab_voice">Reading aloud</string>

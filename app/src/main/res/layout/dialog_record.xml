@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Что записать в аудиофайл: глава или вся книга (reader/RecordDialog). -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="8dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <RadioGroup
+            android:id="@+id/what"
+            android:checkedButton="@+id/oneChapter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@id/oneChapter"
+                android:minHeight="48dp"
+                android:text="@string/rec_chapter"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/wholeBook"
+                android:minHeight="48dp"
+                android:text="@string/rec_book"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </RadioGroup>
+        <!-- лежат друг на друге: при смене выбора окно не прыгает -->
+        <FrameLayout
+            android:id="@+id/more"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <include
+                android:id="@+id/chapter"
+                layout="@layout/item_picker" />
+            <RadioGroup
+                android:id="@+id/files"
+                android:layout_marginStart="32dp"
+                android:checkedButton="@+id/oneFile"
+                android:visibility="invisible"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@id/oneFile"
+                    android:minHeight="48dp"
+                    android:text="@string/rec_one_file"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@+id/byChapter"
+                    android:minHeight="48dp"
+                    android:text="@string/rec_by_chapter"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </RadioGroup>
+        </FrameLayout>
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/bookTempo"
+            android:checked="true"
+            android:minHeight="48dp"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/estimate"
+            android:minLines="2"
+            android:accessibilityLiveRegion="polite"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/license"
+            style="@style/SectionHint"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="0dp" />
+    </LinearLayout>
+</ScrollView>
