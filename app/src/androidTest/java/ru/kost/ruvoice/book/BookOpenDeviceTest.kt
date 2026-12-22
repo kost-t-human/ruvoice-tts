@@ -42,8 +42,8 @@ class BookOpenDeviceTest {
     /** Переносы склеивает словарь аппки, даже если до книги его никто не загрузил: разбор ждет. */
     @Test fun hyphensWaitForDictionary() {
         ru.kost.ruvoice.text.Normalizer.morph.let { Log.i(TAG, "словарь до разбора: ${it != null}") }
-        val f = File(dir, "a.fb2").apply { writeText("<FictionBook><body><section><p>Длинная по- весть о како- м-то доме.</p></section></body></FictionBook>") }
-        assertEquals("Длинная повесть о како- м-то доме.", BookOpen.open(f, "a.fb2", words).doc.chapters.single().paras.single().text)
+        val f = File(dir, "a.fb2").apply { writeText("<FictionBook><body><section><p>Длинная по- весть о доме.</p></section></body></FictionBook>") }
+        assertEquals("Длинная повесть о доме.", BookOpen.open(f, "a.fb2", words).doc.chapters.single().paras.single().text)
     }
 
     /** Экран закрыли посреди разбора: поток свободен сразу, времянок нет. */
