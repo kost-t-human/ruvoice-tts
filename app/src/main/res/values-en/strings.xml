@@ -834,5 +834,16 @@
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>
     <string name="player_no_title">Untitled</string>
-    <string name="player_empty_book">There is no text in this file</string>
+    <string name="book_err_drm">The book is copy-protected and cannot be opened</string>
+    <string name="book_err_password">The file is password-protected</string>
+    <string name="book_err_format">%s format is not supported</string>
+    <string name="book_err_unknown">Not a book, or the format is not supported</string>
+    <string name="book_err_damaged">The file is damaged</string>
+    <string name="book_err_empty">There is no text in the book</string>
+    <string name="book_err_no_books">No books in the archive</string>
+    <string name="book_err_too_big">The file is too big for this phone</string>
+    <string name="book_err_no_space">Not enough storage to unpack the book</string>
+    <string name="book_err_many">Several books in the archive</string>
+    <string name="book_skipped">Cannot be read: %1$d</string>
+    <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
 </resources>
