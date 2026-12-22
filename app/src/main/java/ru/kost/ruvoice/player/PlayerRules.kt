@@ -58,9 +58,10 @@ object PlayerRules {
         else -> 1
     }
 
-    /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние десять. */
+    /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
-        if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(10)
+        if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(PLACES)
+    const val PLACES = 10
 
     /** Первые слова [text] с [from], целиком и не длиннее [max]. */
     fun words(text: String, from: Int, max: Int = 60): String {
@@ -77,22 +78,36 @@ object PlayerRules {
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
-    fun merge(local: List<BookEntry>, file: List<BookEntry>): List<BookEntry> = file.fold(local) { all, f -> when {
-        f.content.isEmpty() -> all
-        all.none { it.content == f.content } -> all + f.copy(uri = LOST + f.content, playing = false)
-        else -> all.map { if (it.content == f.content) merge(it, f) else it }
-    } }
+    fun merge(local: List<BookEntry>, file: List<BookEntry>): List<BookEntry> {
+        val there = LinkedHashMap<String, BookEntry>()
+        for (f in file) if (f.content.isNotEmpty()) there[f.content] = there[f.content]?.let { merge(it, f) } ?: f.copy(uri = LOST + f.content, playing = false)
+        val here = local.mapTo(HashSet()) { it.content }
+        return local.map { e -> there[e.content]?.let { merge(e, it) } ?: e } + there.values.filter { it.content !in here }
+    }
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 
-    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже; закладки и правки обоих, на
-     * одном и том же месте здешняя. */
+    /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, здешнее тогда остается в недавних;
+     * недавние места, закладки и правки обоих, на одном и том же месте здешняя. */
     private fun merge(here: BookEntry, there: BookEntry): BookEntry {
-        val place = if (there.openedAt <= here.openedAt) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false,
+        val later = readAt(there) > readAt(here)
+        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, openedAt = maxOf(here.openedAt, there.openedAt),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo)
         val marks = (here.bookmarks + there.bookmarks).distinctBy { it.offset }
+        // слова пустые: список возьмет их из книги
+        val left = Place(here.position, readAt(here), "").takeIf { later && here.position > 0 && here.position != there.position }
         return place.copy(bookmarks = if (marks.size > here.bookmarks.size) marks.sortedBy { it.at } else here.bookmarks,
+            places = places(here.places, there.places + listOfNotNull(left)),
             edits = (here.edits + there.edits).distinctBy { Triple(it.paraStart, it.from, it.to) })
+    }
+
+    /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). */
+    private fun readAt(e: BookEntry) = maxOf(e.openedAt, e.pausedAt)
+
+    /** Последние [PLACES] из обоих списков, на одном месте более поздняя. Повторное слияние ничего не меняет. */
+    private fun places(here: List<Place>, there: List<Place>): List<Place> {
+        val new = there.filter { t -> here.none { it.offset == t.offset && it.at >= t.at } }
+        return if (new.isEmpty()) here else (here + new).sortedByDescending { it.at }.distinctBy { it.offset }.take(PLACES).sortedBy { it.at }
     }
 }
 

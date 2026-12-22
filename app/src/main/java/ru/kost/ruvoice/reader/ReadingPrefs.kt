@@ -41,7 +41,7 @@ enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 
 /** Настройки чтения (prefs "reading"). Значения читаются при каждой верстке, поэтому после смены нужен relayout.
  *  Диапазоны зажимаются при записи. Яркость окна, ориентацию, keepScreenOn и кнопки громкости применяет хозяин. */
-class ReadingPrefs internal constructor(private val appCtx: Context?, private val sp: SharedPreferences) {
+class ReadingPrefs internal constructor(private val appCtx: Context?, private val sp: SharedPreferences, private val fontDir: File? = appCtx?.let(Fonts::dir)) {
     constructor(ctx: Context) : this(ctx.applicationContext, ctx.applicationContext.getSharedPreferences("reading", Context.MODE_PRIVATE))
 
     val ctx: Context get() = appCtx!!  // null только в unit-тестах, где контекст не нужен
@@ -61,8 +61,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     private inline fun <reified E : Enum<E>> enumOf(k: String, d: E): E = sp.getString(k, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: d
 
     var fontSizeSp: Float get() = getF("fontSizeSp", 20f, 12f, 64f); set(v) = putF("fontSizeSp", v.coerceIn(12f, 64f))
-    /** "serif" | "sans" | "mono" | путь к ttf в filesDir/fonts */
-    var typeface: String get() = sp.getString("typeface", "serif") ?: "serif"; set(v) { sp.edit().putString("typeface", v).apply() }
+    /** "serif" | "sans" | "mono" | путь к ttf в filesDir/fonts; любой другой путь - "serif" */
+    var typeface: String get() = sp.getString("typeface", null)?.takeIf { Fonts.known(fontDir, it) } ?: "serif"; set(v) { sp.edit().putString("typeface", v).apply() }
     var lineSpacing: Float get() = getF("lineSpacing", 1.15f, 0.9f, 2f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
     var paraSpacingEm: Float get() = getF("paraSpacingEm", 0.3f, 0f, 1f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
     /** Боковые поля. */

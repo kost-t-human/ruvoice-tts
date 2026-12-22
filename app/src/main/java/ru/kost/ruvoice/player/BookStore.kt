@@ -53,6 +53,8 @@ class BookStore(private val file: File) {
         val new = PlayerRules.merge(old, list)
         (new - old.toSet()).size.also { if (it > 0) save(new) }
     }
+    /** Какие записи (uri) сменит [merge]. */
+    fun touched(list: List<BookEntry>): Set<String> { val old = all(); return (PlayerRules.merge(old, list) - old.toSet()).mapTo(HashSet()) { it.uri } }
 
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun load(): List<BookEntry>? {
@@ -84,21 +86,23 @@ class BookStore(private val file: File) {
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing)
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
-        private fun place(a: JSONArray) = Place(a.getInt(0), a.getLong(1), a.getString(2))
-        private fun places(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { place(a.getJSONArray(it)) }
+        private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
+        private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
 
-        fun fromJson(o: JSONObject) = BookEntry(
-            o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position"), o.getLong("openedAt"),
-            o.getJSONArray("marks").let { a -> List(a.length()) { AwakeMark(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getLong(1)) } },
-            o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) },
+        /** Мест раньше начала книги не бывает, их экран не переживет; время из будущего (часы другого телефона) - [now]: иначе
+         * такая запись навсегда осталась бы последней. */
+        fun fromJson(o: JSONObject, now: Long = System.currentTimeMillis()) = BookEntry(
+            o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position").coerceAtLeast(0), o.getLong("openedAt").coerceAtMost(now),
+            o.getJSONArray("marks").let { a -> List(a.length()) { AwakeMark(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getLong(1).coerceAtMost(now)) } }.filter { it.offset >= 0 },
+            o.optJSONArray("slept")?.let { it.getInt(0)..it.getInt(1) }?.takeIf { it.first in 0..it.last },
             o.getBoolean("stoppedByTimer"),
             o.getJSONArray("edits").let { a ->
                 List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3)) } }
-            },
-            o.optLong("pausedAt", 0), o.optString("content"),
-            places = places(o.optJSONArray("places")), bookmarks = places(o.optJSONArray("bookmarks")),
-            length = o.optInt("length", 0),
-            sessionStart = o.optJSONArray("sessionStart")?.let(::place), playing = o.optBoolean("playing"), view = o.optInt("view", -1),
+            }.filter { it.paraStart >= 0 && it.from in 0..it.to },
+            o.optLong("pausedAt", 0).coerceAtMost(now), o.optString("content"),
+            places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), now),
+            length = o.optInt("length", 0).coerceAtLeast(0),
+            sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
         )
     }

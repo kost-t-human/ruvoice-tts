@@ -7,6 +7,7 @@ import org.junit.rules.TemporaryFolder
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.TestData
 import ru.kost.ruvoice.UserError
+import ru.kost.ruvoice.player.BooksFile
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -82,11 +83,25 @@ class PlayerSettingsRulesTest {
 
     /** Шрифт удалили и добавили другой с тем же именем: путь прежний, а верстать надо заново. */
     @Test fun otherFontUnderSameNameIsNewLayout() {
-        val p = ReadingPrefs(null, FakePrefs()); val f = add("a.ttf", good).also { it.setLastModified(1_000_000) }
+        val p = ReadingPrefs(null, FakePrefs(), tmp.root); val f = add("a.ttf", good).also { it.setLastModified(1_000_000) }
         p.typeface = f.path; val was = p.layoutKey
         assertEquals(was, p.layoutKey)
         f.delete(); assertEquals(f, add("a.ttf", font("cmap", "glyf", fill = 2)))
         assertNotEquals(was, p.layoutKey)
+    }
+
+    /** Файл мест с чужим путем вместо шрифта: "Удалить шрифт" стерла бы книги или словари. */
+    @Test fun fontOnlyFromItsFolder() {
+        val fonts = tmp.newFolder("fonts"); val mine = Fonts.add(fonts, "a.ttf", ByteArrayInputStream(good)) { true }
+        val books = tmp.newFile("books.json"); val out = tmp.newFile("b.ttf"); val deep = File(tmp.newFolder("fonts", "x"), "c.ttf").apply { writeBytes(good) }
+        val link = File(fonts, "link.ttf"); java.nio.file.Files.createSymbolicLink(link.toPath(), books.toPath())
+        fun shown(v: String) = ReadingPrefs(null, FakePrefs(hashMapOf("typeface" to v)), fonts).typeface
+        fun loaded(v: String) = BooksFile.parse(BooksFile.build(emptyList(), emptyMap<String, Any>(), mapOf("typeface" to v))).look(fonts)["typeface"]
+        for (v in listOf("sans", mine.path)) { assertEquals(v, shown(v)); assertEquals(v, loaded(v)) }
+        for (v in listOf(books.path, out.path, deep.path, "${fonts.path}/../books.json", "${fonts.path}/../b.ttf", link.path, fonts.path, "a.ttf", "", "x\u0000.ttf")) {
+            assertEquals(v, "serif", shown(v)); assertNull(v, loaded(v)); assertFalse(v, Fonts.own(fonts, v))
+        }
+        assertNull("нет на этом телефоне", loaded("${fonts.path}/нет.ttf"))
     }
 
     /** Строки экрана есть на всех языках, без елочек и длинных тире. */

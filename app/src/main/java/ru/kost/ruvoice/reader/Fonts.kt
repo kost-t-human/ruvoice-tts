@@ -1,10 +1,12 @@
 package ru.kost.ruvoice.reader
 
+import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 
@@ -12,7 +14,17 @@ import java.nio.ByteBuffer
 object Fonts {
     const val MAX = 10 shl 20
 
+    fun dir(ctx: Context) = File(ctx.filesDir, "fonts")
+
     fun list(dir: File): List<File> = dir.listFiles().orEmpty().filter { it.extension == "ttf" || it.extension == "otf" }.sortedBy { it.name }
+
+    /** [path] - шрифт прямо в [dir]. Настройку приносит и чужой файл мест, а "Удалить шрифт" стирает файл по ней. */
+    fun own(dir: File, path: String): Boolean = try {
+        File(path).canonicalFile.let { it.parentFile == dir.canonicalFile && (it.extension == "ttf" || it.extension == "otf") }
+    } catch (e: IOException) { false }
+
+    /** Встроенный или свой, другого в ReadingPrefs.typeface быть не должно. */
+    fun known(dir: File?, v: String): Boolean = v == "serif" || v == "sans" || v == "mono" || dir != null && own(dir, v)
 
     /** Имя шрифта для человека по пути из ReadingPrefs.typeface. */
     fun name(path: String): String = File(path).nameWithoutExtension

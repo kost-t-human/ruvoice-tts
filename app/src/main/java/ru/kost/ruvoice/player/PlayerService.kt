@@ -1098,23 +1098,27 @@ class PlayerService : MediaSessionService() {
         }
 
         /** Влить места и закладки из файла [f], с [settings] - и настройки из него. Открытая книга сперва записывает свое место;
-         * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. [done] на главном потоке: сколько
-         * записей добавилось и сменилось. */
+         * если ее запись от файла сменится, книга закрывается, и экран откроет ее заново. Настройки - когда список книг записан.
+         * [done] на главном потоке: сколько записей добавилось и сменилось. */
         fun merge(ctx: Context, f: BooksFile, settings: Boolean, done: (Result<Int>) -> Unit) = onMain {
             val app = ctx.applicationContext; val store = store(app)
-            self?.run {
-                save(wait = true)
-                val open = book?.let { store.get(it.uri.toString()) }
-                // книга, которая еще открывается, могла прочесть прежнюю запись
-                if (book == null && bookUri != null || open != null && PlayerRules.merge(listOf(open), f.books)[0] != open) { closeBook(); changed() }
-            }
-            if (settings) {
-                f.applyPrefs(app, tempo = self?.book == null)
-                if (self?.book != null) { refresh(); prefsChanged() }
-            }
+            self?.save()
             io.execute {
-                val r = runCatching { store.merge(f.books) }
-                onMain { done(r) }
+                val touched = store.touched(f.books)
+                onMain {
+                    // книга, которая еще открывается, могла прочесть прежнюю запись. Открытая позже этой строки прочтет уже новую
+                    self?.run { val open = book; if (bookUri != null && (open == null || open.uri.toString() in touched)) { closeBook(); changed() } }
+                    io.execute {
+                        val r = runCatching { store.merge(f.books) }
+                        onMain {
+                            if (settings && r.isSuccess) {
+                                f.applyPrefs(app, tempo = self?.book == null)
+                                if (self?.book != null) { refresh(); prefsChanged() }
+                            }
+                            done(r)
+                        }
+                    }
+                }
             }
         }
 

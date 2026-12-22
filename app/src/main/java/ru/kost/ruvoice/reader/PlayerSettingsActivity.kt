@@ -404,7 +404,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val fonts by lazy { File(filesDir, "fonts") }
+    private val fonts by lazy { Fonts.dir(this) }
 
     private fun pickFont() {
         val all = BUILT_IN.entries.map { it.key to getString(it.value) } + Fonts.list(fonts).map { it.path to Fonts.name(it.path) }
@@ -433,7 +433,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val path = look.typeface
         dialog = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.ps_font_delete_ask, Fonts.name(path)))
             .setPositiveButton(R.string.delete) { _, _ ->
-                change { look.typeface = "serif" }; File(path).delete()
+                change { look.typeface = "serif" }; if (Fonts.own(fonts, path)) File(path).delete()
                 // кнопка удаления исчезла из-под фокуса чтеца
                 rows.findViewWithTag<View>(R.string.ps_font).run { postDelayed({ performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500) }
             }
