@@ -665,6 +665,7 @@
     <string name="reader_open_image">Open illustration</string>
     <string name="reader_pronounce">Pronunciation</string>
     <string name="reader_note">Footnote %s</string>
+    <string name="reader_note_text">%1$s: %2$s</string>
     <string name="reader_theme_white">White</string>
     <string name="reader_theme_paper">Paper</string>
     <string name="reader_theme_sepia">Sepia</string>
@@ -1174,6 +1175,8 @@
     <string name="ps_gestures">Gestures on the page</string>
     <string name="ps_gestures_hint">Tap the left or right side to turn pages, the middle to pause and read. Hold a word to fix it or to read from there. Slide up and down at the left or right edge to change brightness. Swipe down in the middle to hide the buttons below, swipe up to bring them back. The book menu does the same.</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
+    <string name="ps_page_notes">Footnotes at the page bottom</string>
+    <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

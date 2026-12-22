@@ -665,6 +665,7 @@
     <string name="reader_open_image">打开插图</string>
     <string name="reader_pronounce">发音</string>
     <string name="reader_note">脚注 %s</string>
+    <string name="reader_note_text">%1$s：%2$s</string>
     <string name="reader_theme_white">白色</string>
     <string name="reader_theme_paper">纸张</string>
     <string name="reader_theme_sepia">棕褐</string>
@@ -1162,6 +1163,8 @@
     <string name="ps_gestures">页面手势</string>
     <string name="ps_gestures_hint">点按左侧或右侧翻页，点按中间暂停或朗读。长按词语可修正读音或从这里朗读。沿左侧或右侧边缘上下滑动调节亮度。在中间向下滑动隐藏底部按钮，向上滑动恢复，图书菜单中也可操作。</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
+    <string name="ps_page_notes">脚注显示在页面底部</string>
+    <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

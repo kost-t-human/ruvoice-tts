@@ -120,6 +120,12 @@ class ReadingPrefsTest {
         p.letterSpacingEm = 1f; assertEquals(0.12f, p.letterSpacingEm); p.letterSpacingEm = -1f; assertEquals(before, p.layoutKey)
     }
 
+    @Test fun pageNotesInLayoutKey() {
+        val p = prefs(); assertFalse(p.pageNotes); val before = p.look()
+        p.pageNotes = true; assertEquals("$before|notes", p.look())
+        p.pageNotes = false; assertEquals(before, p.look())
+    }
+
     @Test fun largeThemeOverrides() {
         val p = prefs(); p.fontSizeSp = 18f; p.lineSpacing = 1.0f
         assertEquals(18f, p.effFontSizeSp); assertEquals(1.0f, p.effLineSpacing); assertFalse(p.effBold)

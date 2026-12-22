@@ -816,4 +816,82 @@ class PageViewDeviceTest {
             assertTrue(msg, (busy + prep).max() <= 50)
         }
     }
+
+    // --- сноски внизу страницы ---
+
+    private val words get() = long
+    private val tale = "Объяснение старинного слова, которого в нынешних словарях уже не найти, с примерами из писем."
+    /** Проза, стихи, эпиграф и подпись с метками; у третьей сноски [long] текста на полторы страницы. */
+    private fun noted(long: Boolean = true): BookDoc {
+        val kinds = listOf(ParaKind.EPIGRAPH, ParaKind.AUTHOR, ParaKind.TEXT, ParaKind.POEM, ParaKind.TEXT, ParaKind.TEXT, ParaKind.TEXT, ParaKind.TEXT)
+        val ps = kinds.mapIndexed { i, k -> k to if (k == ParaKind.AUTHOR) "Старый поэт[$i]" else "Раз слово[$i] и дальше. $words" }.toTypedArray()
+        val doc = book(*ps, notes = ps.indices.associateWith { i -> listOf(NoteRef(ps[i].second.indexOf("[$i]") + 3, "n$i", "[$i]")) })
+        return doc.copy(notes = ps.indices.associate { i -> "n$i" to listOf(Para(ParaKind.TEXT, if (long && i == 2) List(40) { tale }.joinToString(" ") else tale, emptyList(), emptyList(), 0)) })
+    }
+
+    /** Все страницы книги по очереди на экране. */
+    private fun eachPage(pv: PageView, bp: BookPages, test: (Page) -> Unit) {
+        var at = 0
+        while (at < bp.length) { val p = awaitPage(bp, at); assertEquals(at, p.startOffset); main { pv.page = p }; test(p); at = p.endOffset }
+    }
+
+    @Test fun pageNotesUnderText14() = notesUnderText(14f)
+    @Test fun pageNotesUnderText40() = notesUnderText(40f)
+    private fun notesUnderText(size: Float) {
+        prefs.pageNotes = true; prefs.fontSizeSp = size
+        val doc = noted(); val paras = doc.chapters[0].paras; val seen = ArrayList<String>()
+        withView(doc) { pv, bp -> eachPage(pv, bp) { p ->
+            val here = paras.filter { it.start + it.notes[0].at - 3 in p.startOffset until p.endOffset }.map { it.notes[0].id }
+            val feet = main { pv.feet }
+            assertEquals("$p", here, feet.map { it.ref.id }); seen += here
+            if (feet.isEmpty()) return@eachPage
+            val ids = main { pv.nodeIds }
+            val text = ids.indices.filter { ids[it] % 2 == 0 }.maxOf { bounds(pv, it).bottom }
+            val notes = ids.indices.toList().takeLast(feet.size).map { bounds(pv, it) }
+            assertTrue("сноски на тексте: $text и $notes", text < notes[0].top)
+            assertTrue("за нижним полем", notes.last().bottom <= pv.height - pv.textBottom + 2)
+            assertTrue("больше трети: $notes", feet.size > 1 || notes.last().bottom - notes[0].top <= pv.textHeight / 3)
+            val b = draw(pv); val bg = b.getPixel(1, 1)
+            fun ink(y0: Int, y1: Int) = (y0 until y1).sumOf { y -> (pv.textLeft until pv.width - pv.textRight step 2).count { b.getPixel(it, y) != bg } }
+            for (r in notes) assertTrue("пусто на месте сноски $r", ink(r.top, r.bottom) > 50)
+            val rule = notes[0].top - main { pv.chapterLayout!!.ruleUp }
+            val line = (rule - 4..rule + 1).maxOf { ink(it, it + 1) } * 2
+            assertEquals("черта в треть ширины", pv.textWidth / 3f, line.toFloat(), 4f)
+        } }
+        assertEquals(paras.indices.map { "n$it" }, seen)
+    }
+
+    @Test fun pageNoteOpensByTouchAndReader() {
+        prefs.pageNotes = true
+        withView(noted()) { pv, _ ->
+            val got = ArrayList<String>(); val zones = ArrayList<Zone>()
+            main { pv.onNote = { got += it }; pv.onZone = { zones += it } }
+            val feet = main { pv.feet }; val n = node(pv, AccessibilityNodeProvider.HOST_VIEW_ID).childCount
+            assertTrue(feet.size >= 3); assertEquals(n, main { pv.nodeIds }.toSet().size)
+            for ((k, f) in feet.withIndex()) {
+                val i = n - feet.size + k; val r = bounds(pv, i)
+                // узел читает сноску целиком, даже если внизу она с многоточием
+                assertEquals(ctx.getString(R.string.reader_note_text, ctx.getString(R.string.reader_note, "$k"), if (k == 2) List(40) { tale }.joinToString(" ") else tale), node(pv, i).contentDescription.toString())
+                got.clear(); tap(pv, r.left + 5f, r.exactCenterY()); assertEquals(listOf(f.ref.id), got)
+                got.clear(); main { provider(pv).performAction(pv.nodeIds[i], AccessibilityNodeInfo.ACTION_CLICK, null) }; assertEquals(listOf(f.ref.id), got)
+            }
+            assertTrue(zones.isEmpty()); assertTrue(main { feet[2].layout.run { getEllipsisCount(lineCount - 1) } } > 0)
+        }
+    }
+
+    /** Голос читает сноску: она подсвечена вместе с предложением, страница та же. */
+    @Test fun spokenPageNoteLit() {
+        prefs.pageNotes = true
+        val doc = noted()
+        withView(doc) { pv, _ ->
+            val p = doc.chapters[0].paras[0]; val was = main { pv.page }
+            fun lit() = main { android.graphics.RectF().also { pv.sentencePath.computeBounds(it, true) }.bottom }
+            main { pv.highlight(p.start..p.start + 5, null) }
+            val foot = pv.height - pv.textBottom + main { pv.feet[0].top }
+            assertTrue(lit() < foot)
+            main { pv.highlight(p.start..p.start + 5, null, p.start + p.notes[0].at) }
+            assertTrue(lit() > foot); assertEquals(was, main { pv.page })
+            main { pv.highlight(p.start..p.start + 5, null) }; assertTrue(lit() < foot)
+        }
+    }
 }

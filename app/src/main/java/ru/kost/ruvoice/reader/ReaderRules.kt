@@ -100,6 +100,19 @@ object ReaderRules {
     /** Темп на сетке 0.05, как у ползунка. */
     fun snapTempo(v: Float): Float = (Math.round(v * 20) / 20f).coerceIn(0.5f, 3f)
 
+    /** Номер метки [label] уже стоит в начале текста сноски: "[1] Слово", "1. Слово". */
+    fun numbered(note: String, label: String): Boolean {
+        val n = label.trim { it in "[](){} " }
+        val at = note.indexOfFirst { it !in "[({ " }
+        return n.isNotEmpty() && note.startsWith(n, at) && note.getOrNull(at + n.length)?.isLetterOrDigit() != true
+    }
+
+    /** Голос читает вставленную сноску: место ее метки (как SpeechLoop.inNote - у слов вставки букв книги нет). */
+    fun spokenNote(doc: BookDoc, s: LiveState): Int? {
+        val p = para(doc, s.offset)
+        return s.offset.takeIf { at -> p.notes.any { p.start + it.at == at } && p.text.substring(at - p.start, (s.wordEnd - p.start).coerceIn(at - p.start, p.text.length)).none(Char::isLetterOrDigit) }
+    }
+
     fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
     /** Текст куска книги внутри одного абзаца; у иллюстрации - ее описание. */

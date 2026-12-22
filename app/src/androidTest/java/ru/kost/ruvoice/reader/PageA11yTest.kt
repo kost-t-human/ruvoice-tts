@@ -171,4 +171,23 @@ class PageA11yTest : BookScreen() {
             assertEquals(listOf(gone), said())
         }
     }
+
+    /** Сноски внизу страницы - после ее абзацев, каждая один раз; с последней "читать далее" уходит на первый абзац следующей
+     * страницы, даже если та же сноска стоит и на ней. */
+    @Test fun pageNotesReadOnce() {
+        ReadingPrefs(ctx).pageNotes = true
+        val ps = paras(16, 6).map { "Слово<a l:href=\"#n1\" type=\"note\">[1]</a>. $it" }
+        reader(file("n.fb2", fb2("Сноски", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение.</p></section></body>"))) {
+            val said = ctx.getString(R.string.reader_note_text, ctx.getString(R.string.reader_note, "1"), "Объяснение.")
+            repeat(2) {
+                val ids = main { a.pv.nodeIds }
+                assertEquals(1, ids.count { info(it).contentDescription?.toString() == said })
+                assertEquals(said, info(ids.last()).contentDescription.toString())
+                focus(ids.last()); quiet(); seen.clear()
+                assertTrue(act(HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                waitFor("событие", 1000) { turns().isNotEmpty() }
+                assertEquals(paras().first(), main { a.pv.focusedNode }); quiet(); assertEquals(1, turns().size)
+            }
+        }
+    }
 }

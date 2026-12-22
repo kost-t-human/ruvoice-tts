@@ -175,6 +175,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         flip(R.string.ps_dim_images); assertFalse(r.dimImagesAtNight)
+        flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
         slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
         // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
         r.fontSizeSp = 14f; r.lineSpacing = 1f
@@ -346,6 +347,31 @@ class PlayerSettingsTest : BookScreen() {
             main { a.finish() }
             waitFor("экран заново") { (resumed() as? ReaderActivity)?.takeIf { it !== book }?.also { book = it } != null }
             waitFor("страница крупнее") { main { book.pv.page }.let { it != null && it != was } }
+        }
+    }
+
+    /** Сноски внизу страницы включили посреди книги: страницы другие, место то же; выключили - прежние. */
+    @Test fun pageNotesSwitchRelaysBook() {
+        val ps = paras(24).mapIndexed { i, t -> "Слово<a l:href=\"#n$i\" type=\"note\">[$i]</a>. $t" }
+        val notes = "<body name=\"notes\">${ps.indices.joinToString("") { "<section id=\"n$it\"><p>${paras(1, 2, it).single()}</p></section>" }}</body>"
+        lateinit var book: ReaderActivity
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("n.fb2", fb2("Сноски", listOf(ps), notes)))).use {
+            fun ready() = waitFor("страница") { (resumed() as? ReaderActivity)?.takeIf { b -> main { b.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT && b.pv.page != null } }?.also { book = it } != null }
+            ready(); waitFor("сверстано") { main { book.kept.pages?.estimated() == false } }
+            repeat(3) { main { book.pv.onZone!!(Zone.NEXT) } }
+            val was = main { book.pv.page!! }; assertTrue(was.startOffset > 0); assertTrue(main { book.pv.feet }.isEmpty())
+            fun switch() {
+                main { PlayerSettingsActivity.open(book) }
+                waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
+                tab(1); main { a.findViewById<View>(R.id.more_settings).performClick() }; flip(R.string.ps_page_notes)
+                val old = book; main { a.finish() }
+                waitFor("экран заново") { resumed().let { it is ReaderActivity && it !== old } }; ready()
+            }
+            switch(); assertTrue(r.pageNotes)
+            waitFor("сноски внизу") { main { book.pv.feet }.isNotEmpty() }
+            val now = main { book.pv.page!! }; assertNotEquals(was.span, now.span); assertTrue("$was -> $now", was.startOffset in now.startOffset until now.endOffset)
+            switch(); assertFalse(r.pageNotes)
+            waitFor("прежняя страница") { main { book.pv.page } == was }; assertTrue(main { book.pv.feet }.isEmpty())
         }
     }
     private fun resumed() = main { androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull() }

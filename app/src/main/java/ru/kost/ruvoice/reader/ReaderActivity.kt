@@ -600,7 +600,7 @@ class ReaderActivity : AppCompatActivity() {
         if (pv.book == null) fit()
         val b = pv.book ?: return   // View еще без размера, fit() придет из разметки
         if (b.playing != s.playing) b.playing = s.playing
-        pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null)
+        pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null, if (player.footnotes) ReaderRules.spokenNote(doc, s) else null)
         if (old.slept != s.slept) pv.slept(s.slept)
         val at = ReaderRules.place(s)
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at

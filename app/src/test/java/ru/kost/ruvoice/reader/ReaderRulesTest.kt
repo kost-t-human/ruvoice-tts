@@ -199,4 +199,19 @@ class ReaderRulesTest {
         repeat(9) { g.add(listOf(Page(it, PageSpan(0, 0, 0, 1), it * 100, it * 100 + 100))) }; assertEquals(0, g.total)
         g.add(listOf(Page(9, PageSpan(0, 0, 0, 1), 900, 1000))); assertEquals(40, g.total)
     }
+
+    @Test fun numberNotRepeated() {
+        for ((note, label) in listOf("[1] Слово." to "[1]", "1. Слово." to "[1]", "1 Слово." to "1", "* Слово." to "[*]", "(а) Слово." to "а")) assertTrue(note, ReaderRules.numbered(note, label))
+        for ((note, label) in listOf("Слово." to "[1]", "1812 год." to "1", "Слово." to "", "2. Слово." to "1", "аист." to "а")) assertFalse(note, ReaderRules.numbered(note, label))
+    }
+
+    /** Слова вставленной сноски стоят на ее метке, слова книги - нет. */
+    @Test fun spokenNoteByItsMark() {
+        val text = "Слово[1], дело.[2]"
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, "Начало.", emptyList(), emptyList(), 0),
+            Para(ParaKind.TEXT, text, emptyList(), listOf(NoteRef(8, "a", "[1]"), NoteRef(text.length, "b", "[2]")), 8)))), emptyMap(), null)
+        fun at(from: Int, to: Int) = ReaderRules.spokenNote(doc, state(8 + from, true).copy(wordEnd = 8 + to))
+        assertEquals(16, at(8, 8)); assertEquals("с приклеенной запятой", 16, at(8, 9)); assertEquals(8 + text.length, at(text.length, text.length))
+        assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
+    }
 }
