@@ -2,6 +2,9 @@ package ru.kost.ruvoice.book
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import java.io.ByteArrayOutputStream
 
 /** Декодирование картинок. Доступ к байтам книги - BookImageSource. */
 object BookImages {
@@ -22,6 +25,12 @@ object BookImages {
             inSampleSize = s; inPreferredConfig = if (isJpeg(bytes)) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         })
     } catch (e: Exception) { null }
+
+    /** На белом: у чертежей и гравюр в png бывает прозрачный фон, в JPEG он стал бы черным. */
+    fun jpeg(pic: Bitmap): ByteArray {
+        val b = if (!pic.hasAlpha()) pic else Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.RGB_565).also { c -> Canvas(c).apply { drawColor(Color.WHITE); drawBitmap(pic, 0f, 0f, null) } }
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
 
     /** JPEG декодируется в RGB_565 (2 байта на пиксель), остальное в ARGB_8888 (4). */
     fun isJpeg(bytes: ByteArray) = bytes.size > 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()

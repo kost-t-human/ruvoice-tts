@@ -135,7 +135,7 @@ class MenuFitTest : BookScreen() {
 
     @Test fun bookMenus() {
         val state = MutableLiveData<RecordState>(RecordState.Idle)
-        ReaderActivity.recorder = Recorder(state, { _, _ -> }, {})
+        ReaderActivity.recorder = Recorder(state, { _, _, _ -> }, {})
         val uri = file("m.fb2", fb2("Смотритель", listOf(paras(12), paras(12, seed = 3), paras(12, seed = 6))).replace("Глава 2", "Глава 2. О том, как старый смотритель запер ворота и вышел на крыльцо"))
         everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
             val r = a as ReaderActivity; val doc = PlayerService.doc!!

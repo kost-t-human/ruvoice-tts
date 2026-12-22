@@ -4,11 +4,14 @@ import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -33,7 +36,10 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.AdtsFile
+import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
@@ -60,8 +66,12 @@ class BookRecorderDeviceTest {
     private val sr get() = Prefs(ctx).sampleRate
     private val voice get() = PlayerPrefs(ctx).voice.takeIf { it.isNotEmpty() && Voices.known(ctx, it) } ?: Voices.currentName(ctx)
 
-    @Before fun setUp() { docs.start(); PlayerService.storeFileForTest = storeFile.also { it.delete() }; BookRecorder.testPcm = { chunks += it } }
+    @Before fun setUp() {
+        BookRecorder.left(ctx)?.let { check(it.head.uri == "test:book") { "на телефоне незаконченная запись человека, тест ее сотрет" } }
+        docs.start(); PlayerService.storeFileForTest = storeFile.also { it.delete() }; BookRecorder.testPcm = { chunks += it }
+    }
     @After fun tearDown() {
+        drop()
         BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null
         packDir.deleteRecursively()
         PlayerService.storeFileForTest = null; storeFile.delete(); books.deleteRecursively()
@@ -83,8 +93,8 @@ class BookRecorderDeviceTest {
         "Утро" to listOf("Утром туман ушел. Письмо пришло 15 мая."))
 
     private fun request(target: Uri, split: RecordSplit, d: BookDoc = two, tempo: Float = 1f) = RecordRequest("test:book", d.toc.indices, split, tempo, target)
-    private fun recorder(r: RecordRequest, d: BookDoc = two, voice: String? = this.voice, onState: (RecordState.Running) -> Unit = {}) =
-        BookRecorder(ctx, r, d, voice) { s -> states += s as RecordState.Running; onState(s) }
+    private fun recorder(r: RecordRequest, d: BookDoc = two, voice: String? = this.voice, mode: RecordMode = RecordMode.NEW, onState: (RecordState.Running) -> Unit = {}) =
+        BookRecorder(ctx, r, d, voice, mode) { s -> states += s as RecordState.Running; onState(s) }
 
     /** Новый пустой файл, как его создает системное окно. */
     private fun newFile(text: String = "") = docs.run { write("out/Книга.m4a", text); pickToWrite("mem:out/Книга.m4a", tree = false) }
@@ -100,7 +110,7 @@ class BookRecorderDeviceTest {
         val x = MediaExtractor()
         try {
             x.setDataSource(fd.fileDescriptor)
-            assertEquals(1, x.trackCount)
+            assertEquals("звук один", 1, (0 until x.trackCount).count { x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("audio/") })   // рядом бывает дорожка глав
             val f = x.getTrackFormat(0)
             assertEquals("audio/mp4a-latm", f.getString(MediaFormat.KEY_MIME)); assertEquals(sr, f.getInteger(MediaFormat.KEY_SAMPLE_RATE)); assertEquals(1, f.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
             x.selectTrack(0)
@@ -114,6 +124,8 @@ class BookRecorderDeviceTest {
         assertFalse("временное осталось", work.exists())
         assertTrue("право не отдано", ctx.contentResolver.persistedUriPermissions.none { it.uri.authority == Docs.AUTHORITY })
     }
+    private fun drop() = BookRecorder.discard(ctx)
+    private fun isStopped(end: RecordState, why: RecordError?, files: Int) { assertEquals("$end", why to files, (end as? RecordState.Stopped)?.run { reason to this.files }) }
     private fun waitFor(what: String, ms: Long = 60_000, ok: () -> Boolean) {
         val t = SystemClock.elapsedRealtime()
         while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; ${states.lastOrNull()}"); Thread.sleep(5) }
@@ -190,7 +202,9 @@ class BookRecorderDeviceTest {
         val tree = newFolder(); var rec: BookRecorder? = null
         val r = request(tree, RecordSplit.CHAPTERS)
         rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }
-        assertEquals(RecordState.Idle, rec.run())
+        rec.run().let { assertEquals(RecordState.Stopped(r.copy(title = "Туман"), (it as RecordState.Stopped).percent, "Утро", 1, null), it); assertTrue("$it", it.percent in 50..80) }
+        // пока не решили, право на папку у нас; удалили - готовая глава остается
+        assertTrue(ctx.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }); drop()
         assertEquals("готовая глава", listOf("01 Вечер.m4a"), list(tree, "mem:out/Туман").keys.toList())
         assertTrue(duration(DocumentsContract.buildDocumentUriUsingTree(tree, "mem:out/Туман/01 Вечер.m4a")) > 3000)
         clean()
@@ -200,7 +214,7 @@ class BookRecorderDeviceTest {
         assertEquals(setOf(".keep", "Туман"), list(tree, "mem:out").keys)
         // время службы вышло: готовое остается, но это сбой
         rec = recorder(r) { if (it.chapter == "Утро") rec!!.expire(RecordError.TIME) }
-        assertEquals(RecordState.Failed(r, RecordError.TIME, 1), rec.run())
+        isStopped(rec.run(), RecordError.TIME, 1); drop()
         assertEquals(setOf("01 Вечер.m4a"), list(tree, "mem:out/Туман (1)").keys)
         clean()
     }
@@ -224,9 +238,15 @@ class BookRecorderDeviceTest {
         // места хватило на первую главу
         val tree = newFolder(); val c = request(tree, RecordSplit.CHAPTERS)
         BookRecorder.testFree = Long.MAX_VALUE
-        assertEquals(RecordState.Failed(c, RecordError.NO_SPACE, 1), recorder(c) { if (it.chapter == "Вечер") BookRecorder.testFree = 1000 }.run().let { if (it is RecordState.Failed) it else error("$it") })
-        assertEquals(setOf("01 Вечер.m4a"), list(tree, "mem:out/Туман").keys); clean()
-        BookRecorder.testFree = null
+        // собрать первую главу негде: поток цел
+        isStopped(recorder(c) { if (it.chapter == "Вечер") BookRecorder.testFree = 1000 }.run(), RecordError.NO_SPACE, 0)
+        assertEquals(listOf("job", "log", "stream.aac"), work.list()!!.sorted()); assertEquals(emptySet<String>(), list(tree, "mem:out/Туман").keys)
+        // собрали, а на вторую нет
+        BookRecorder.testFree = Long.MAX_VALUE; BookRecorder.testCopy = { BookRecorder.testFree = 1000 }; val n = chunks.size
+        isStopped(recorder(c, mode = RecordMode.RESUME).run(), RecordError.NO_SPACE, 1)
+        assertEquals("первая уже была", n, chunks.size); assertEquals(setOf("01 Вечер.m4a"), list(tree, "mem:out/Туман").keys)
+        BookRecorder.testCopy = null; BookRecorder.testFree = null
+        assertEquals(RecordState.Done(c, 2), recorder(c, mode = RecordMode.RESUME).run()); assertEquals(setOf("01 Вечер.m4a", "02 Утро.m4a"), list(tree, "mem:out/Туман").keys); clean()
         val again = newFile()
         assertEquals("пака нет", RecordState.Failed(r, RecordError.NO_VOICE, 0), recorder(r, voice = "net_takogo/paka").run())
         assertFalse(exists(again)); clean()
@@ -267,6 +287,62 @@ class BookRecorderDeviceTest {
         }
     }
 
+    /** То же, но запись дошла до конца: чужое не затирается ни сразу, ни когда продолжают туда же, а выбрали другой файл - готовое
+     * уходит в него. */
+    @Test fun filledFileIsNotOverwritten() {
+        for (hidden in listOf(false, true)) {
+            val target = newFile(); val r = request(target, RecordSplit.ONE)
+            val end = recorder(r) { if (it.chapter == "Вечер") { if (hidden) docs.card(false) else docs.write("out/Книга.m4a", "чужое") } }.run()
+            docs.card(true)
+            isStopped(end, RecordError.BUSY, 0)
+            assertEquals(if (hidden) "" else "чужое", text(target)); chunks.clear()
+            fun kept() = work.list()!!.sorted() == listOf("job", "log", "part.m4a") && BookRecorder.cleanStale(ctx)!!.last.whole
+            assertTrue("запись осталась", kept())
+            if (hidden) assertEquals("файл снова виден, и он пуст", RecordState.Done(r, 1), recorder(r, mode = RecordMode.RESUME).run())
+            else {
+                isStopped(recorder(r, mode = RecordMode.RESUME).run(), RecordError.BUSY, 0); assertEquals("чужое", text(target)); assertTrue(kept())
+                docs.write("out/Другая.m4a", ""); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false)
+                assertEquals(RecordState.Done(r.copy(target = other), 1), recorder(r.copy(target = other), mode = RecordMode.MOVE).run())
+                assertTrue(duration(other) > 3000); assertEquals("чужое", text(target))
+            }
+            assertEquals("синтезировать нечего", 0, chunks.size); clean()
+        }
+        val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done); assertTrue(duration(target) > 3000); clean()
+    }
+
+    /** Продолжают в другом месте: непустой файл там человек выбрал сам, чтобы заменить. */
+    @Test fun moveReplacesPickedFile() {
+        val first = newFile(); val r = request(first, RecordSplit.ONE); var rec: BookRecorder? = null
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }
+        isStopped(rec.run(), null, 0); val n = chunks.size
+        docs.write("out/Другая.m4a", "прежняя запись"); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false)
+        assertEquals(RecordState.Done(r.copy(target = other), 1), recorder(r.copy(target = other), mode = RecordMode.MOVE).run())
+        assertTrue(duration(other) > 3000); assertTrue("$n ${chunks.size}", chunks.size - n in 1 until n); assertFalse("прежний пустой файл убран", exists(first)); clean()
+    }
+
+    /** Записанное сохраняют как есть: без синтеза и без самой книги. */
+    @Test fun savesAsIs() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE).copy(uri = Uri.fromFile(File(ctx.cacheDir, "net.fb2")).toString()); var rec: BookRecorder? = null
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }
+        isStopped(rec.run(), null, 0); val all = ms(chunks.sumOf { it.pcm.size.toLong() }); chunks.clear()
+        assertEquals(RecordState.Done(r, 1), BookRecorder(ctx, r, null, null, RecordMode.SAVE) {}.run())
+        assertEquals(0, chunks.size); duration(target).let { assertTrue("$it из $all", it in all / 2..all + 150) }; clean()
+    }
+
+    /** Название, автор, обложка и лицензия в самом файле; по главам - номер, а альбом - книга. Файл цел и для декодера. Главы
+     * сверяет ffprobe на компьютере: -e keep 1 оставляет файл в cache/test-tags.m4a. */
+    @Test fun tagsInFile() {
+        val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(); val d = two.copy(cover = png)
+        fun tags(uri: Uri, vararg keys: Int) = MediaMetadataRetriever().run { try { setDataSource(ctx, uri); keys.map(::extractMetadata) to embeddedPicture?.let { BookImages.isJpeg(it) to BookImages.size(it) } } finally { release() } }
+        val name = MediaMetadataRetriever.METADATA_KEY_TITLE; val author = MediaMetadataRetriever.METADATA_KEY_ARTIST; val album = MediaMetadataRetriever.METADATA_KEY_ALBUM; val track = MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER
+        val pic = true to (300 to 400)
+        val target = newFile(); val r = request(target, RecordSplit.ONE, d); assertEquals(RecordState.Done(r, 1), recorder(r, d).run())
+        assertEquals(listOf("Туман", "Петров", "Туман") to pic, tags(target, name, author, album)); checkSeam(target, chunks.toList(), "с метками")
+        if (InstrumentationRegistry.getArguments().getString("keep") != null) ctx.contentResolver.openInputStream(target)!!.use { i -> File(ctx.cacheDir, "test-tags.m4a").outputStream().use { i.copyTo(it) } }
+        val tree = newFolder(); val c = request(tree, RecordSplit.CHAPTERS, d); assertEquals(RecordState.Done(c, 2), recorder(c, d).run())
+        assertEquals(listOf("Утро", "Петров", "Туман", "2/2") to pic, tags(DocumentsContract.buildDocumentUriUsingTree(tree, "mem:out/Туман/02 Утро.m4a"), name, author, album, track)); clean()
+    }
+
     /** После смерти процесса под прежним uri может лежать другой файл: удаляется только пустой и начало нашего. Совпал целиком - запись готова. */
     @Test fun otherFileStaysAfterDeath() {
         for ((there, part, stays) in listOf(Triple("чужое", null, true), Triple("чужое", "наше", true), Triple("наше и чужое", "наше", true), Triple("на", "наше", false), Triple("наше", "наше", true),
@@ -280,10 +356,159 @@ class BookRecorderDeviceTest {
         }
     }
 
-    /** Копирование сорвалось, прежнее уже затерто: огрызок удаляется. */
+    /** Звук файла. */
+    private fun pcm(uri: Uri): ShortArray = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
+        val x = MediaExtractor(); x.setDataSource(fd.fileDescriptor); x.selectTrack(0)
+        val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC); val out = java.io.ByteArrayOutputStream(); val info = MediaCodec.BufferInfo()
+        try {
+            c.configure(x.getTrackFormat(0), null, null, 0); c.start()
+            var fed = false
+            while (true) {
+                if (!fed) c.dequeueInputBuffer(1000).let { i -> if (i >= 0) { val n = x.readSampleData(c.getInputBuffer(i)!!, 0); fed = n < 0
+                    c.queueInputBuffer(i, 0, maxOf(n, 0), maxOf(x.sampleTime, 0), if (fed) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0); x.advance() } }
+                val i = c.dequeueOutputBuffer(info, 1000); if (i < 0) continue
+                out.write(ByteArray(info.size).also { c.getOutputBuffer(i)!!.get(it) }); c.releaseOutputBuffer(i, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        } finally { c.release(); x.release() }
+        ShortArray(out.size() / 2).also { java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(it) }
+    }
+
+    /** На сколько сэмплов в записи [got] позже своего места каждый кусок речи из [want]: по самым громким 2048 сэмплам куска. Нет его
+     * там (пропущен, другой, повторен прежний) - сбой. */
+    private fun shifts(got: ShortArray, want: List<Chunk>, what: String): List<Int> {
+        var from = 0; val out = ArrayList<Int>()
+        for (c in want) {
+            if (c.speech && c.pcm.size >= WIN) {
+                val a = (0..c.pcm.size - WIN step WIN / 2).maxBy { s -> (s until s + WIN).sumOf { c.pcm[it].toDouble() * c.pcm[it] } }
+                val e = Math.sqrt((a until a + WIN).sumOf { c.pcm[it].toDouble() * c.pcm[it] })
+                val (lag, k) = (0..8192).filter { from + a + it + WIN <= got.size }.map { lag ->
+                    var xy = 0.0; var yy = 1.0
+                    for (i in 0 until WIN) { val y = got[from + a + lag + i].toDouble(); xy += y * c.pcm[a + i]; yy += y * y }
+                    lag to xy / e / Math.sqrt(yy)
+                }.maxByOrNull { it.second } ?: throw AssertionError("$what: запись кончилась раньше места ${c.sourceStart}")
+                assertTrue("$what: на месте ${c.sourceStart} не то, $lag $k", k > 0.9)
+                out += lag
+            }
+            from += c.pcm.size
+        }
+        return out
+    }
+
+    /** Запись оборвана и продолжена, вся речь [want] в ней по разу и по порядку. */
+    private fun checkSeam(target: Uri, want: List<Chunk>, what: String) {
+        val got = pcm(target); val s = shifts(got, want, what); val rest = got.size - want.sumOf { it.pcm.size }
+        // сдвиг стыка и самое громкое в паузе вокруг него
+        val i = (1 until s.size).firstOrNull { Math.abs(s[it] - s[it - 1]) > 2 }
+        var peak = 0; val speech = want.filter { it.speech && it.pcm.size >= WIN }
+        if (i != null) {
+            fun start(c: Chunk) = want.takeWhile { it !== c }.sumOf { it.pcm.size }
+            val a = start(speech[i - 1]) + speech[i - 1].pcm.let { it.size - Pcm.silentEdges(it).second } + s[i - 1]; val b = start(speech[i]) + Pcm.silentEdges(speech[i].pcm).first + s[i]
+            for (k in a + 64 until b - 64) peak = maxOf(peak, Math.abs(got[k].toInt()))
+        }
+        out("СТЫК $what: сдвиги ${s.distinct()}, на стыке ${if (i == null) 0 else s[i] - s[i - 1]} сэмплов, пик в паузе $peak, лишнего в конце ${rest - s.last()}")
+        assertTrue("$what: $s", s[0] in 1024..3000 && s.zipWithNext().count { (a, b) -> Math.abs(a - b) > 2 } <= 1 && s.all { it - s[0] in -2..4096 })
+        assertTrue("$what: щелчок $peak", peak < 1000); assertTrue("$what: хвост $rest", rest - s.last() in -1024..4096)
+    }
+
+    private val long = doc("Туман", "Вечер" to listOf("Поздним вечером старый смотритель[1] запер ворота. Над рекой поднимался туман.", "— Кто там? — спросил он, и никто не ответил. Собака забилась под крыльцо!"),
+        "Утро" to listOf("Утром туман ушел. Письмо пришло 15 мая.", "Хозяйка зажгла лампу на кухне, поставила чайник, села у окна и долго смотрела, как по дороге к мосту едут одна за другой тяжелые машины. Сосед прошел мимо с ведром."))
+
+    /** Все, что осталось бы на диске, умри процесс сейчас: файлы записи и начатый файл человека. */
+    private inner class Disk(private val target: Uri, private val path: String) {
+        private val files = work.listFiles()!!.associate { it.name to it.readBytes() }.toMutableMap()
+        var there: ByteArray? = try { ctx.contentResolver.openInputStream(target)!!.use { it.readBytes() } } catch (e: java.io.FileNotFoundException) { null } catch (e: IllegalArgumentException) { null }
+        fun change(name: String, f: (ByteArray) -> ByteArray) { files[name] = f(files[name]!!) }
+        fun file(name: String) = files[name]!!
+        fun back(tree: Uri? = null) {
+            work.deleteRecursively(); work.mkdirs(); for ((n, b) in files) File(work, n).writeBytes(b)
+            there?.let { b -> docs.write(path, ""); if (tree == null) docs.pickToWrite("mem:$path", tree = false); ctx.contentResolver.openOutputStream(target, "wt")!!.use { it.write(b) } }
+            for (flag in listOf(Intent.FLAG_GRANT_WRITE_URI_PERMISSION, Intent.FLAG_GRANT_READ_URI_PERMISSION)) ctx.contentResolver.takePersistableUriPermission(tree ?: target, flag)
+        }
+    }
+
+    /** Процесс убит в разных местах записи одним файлом: продолженная та же, что без обрыва. */
+    @Test fun resumesAfterDeath() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE, long)
+        assertEquals(RecordState.Done(r, 1), recorder(r, long).run()); clean()
+        val whole = chunks.toList(); checkSeam(target, whole, "без обрыва")
+        fun ends(b: ByteArray): List<Int> { val f = File(ctx.cacheDir, "test.aac").apply { writeBytes(b) }; var at = 0; return listOf(0) + ArrayList<Int>().also { l -> AdtsFile.read(f, sr) { _, n -> at += n; l += at; true } }.also { f.delete() } }
+        fun marked(d: Disk) = String(d.file("log")).trimEnd().lines().last().split('\t').let { it[0].toInt() to it[1].toInt() }
+        /** Умереть на куске речи [n] (или, без него, посреди копирования), испортить диск [harm] и продолжить. */
+        fun die(what: String, n: Int?, change: (RecordRequest) -> RecordRequest = { it }, harm: (Disk) -> Unit = {}): RecordState {
+            drop(); newFile(); chunks.clear(); var disk: Disk? = null; var rec: BookRecorder? = null
+            fun now() { if (disk == null) { disk = Disk(target, "out/Книга.m4a"); rec!!.cancel() } }
+            BookRecorder.testPcm = { c -> if (n != null && c.speech && chunks.count { it.speech } == n) now(); chunks += c }
+            if (n == null) BookRecorder.testCopy = { now() }
+            rec = recorder(r, long); rec.run(); BookRecorder.testCopy = null; BookRecorder.testPcm = { chunks += it }
+            val first = chunks.toList(); harm(disk!!); disk!!.back(); chunks.clear()
+            val left = BookRecorder.left(ctx)!!; val place = if (left.last.whole) left.last.place else left.at(ends(File(work, "stream.aac").readBytes()).size - 1L)!!.place
+            assertEquals(r, left.head.request().copy(title = ""))
+            val end = recorder(change(r), long, left.head.voice, mode = RecordMode.RESUME).run()
+            if (end is RecordState.Done && change(r) == r) {
+                val all = first.takeWhile { !(it.speech && it.sourceStart >= place) } + chunks
+                assertEquals("$what: куски", whole.map { it.sourceStart to it.speech }, all.map { it.sourceStart to it.speech })
+                for ((i, c) in whole.withIndex()) if (!c.pcm.contentEquals(all[i].pcm)) out("$what: кусок $i после продолжения другой: ${c.pcm.size} и ${all[i].pcm.size}")
+                checkSeam(target, all, "$what, место $place"); clean()
+            }
+            return end
+        }
+        val done = RecordState.Done(r, 1)
+        for (n in listOf(2, 4, 7)) assertEquals(done, die("звук дальше дневника, кусок $n", n))
+        assertEquals(done, die("посреди кадра", 5) { d -> val e = ends(d.file("stream.aac")); val k = marked(d).second; d.change("stream.aac") { it.copyOf((e[k] + e[k + 1]) / 2) } })
+        assertEquals(done, die("строка дневника не дописана", 6) { d -> d.change("log") { it + "999\t12".toByteArray() } })
+        assertEquals(done, die("звука меньше, чем в дневнике", 6) { d -> val e = ends(d.file("stream.aac")); val k = marked(d).second; d.change("stream.aac") { it.copyOf(e[k - 1] + 3) } })
+        assertEquals(done, die("до первого предложения", 0))
+        assertEquals(done, die("посреди копирования", null) { d -> d.there = d.file("part.m4a").let { it.copyOf(it.size / 2) } }); assertEquals("синтеза не было", 0, chunks.size)
+        assertEquals(done, die("сразу после копирования", null) { d -> d.there = d.file("part.m4a") }); assertEquals(0, chunks.size)
+        // пустой файл тем временем заполнили
+        isStopped(die("чужое", 3) { d -> d.there = "чужое".toByteArray() }, RecordError.BUSY, 0)
+        assertEquals("чужое", text(target)); assertNotNull(BookRecorder.left(ctx)); assertEquals(0, chunks.size)
+        // книга уже другая: дописывать нельзя, а записанное цело
+        isStopped(die("другой темп", 6, { it.copy(tempo = 2f) }), RecordError.CHANGED, 0)
+        assertEquals(0, chunks.size); assertTrue(BookRecorder.left(ctx)!!.worth); drop(); clean()
+    }
+
+    /** По главам: готовые не пишутся снова, недописанная продолжается в той же папке, скопированная второй раз не появляется. */
+    @Test fun resumesChapters() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); val dir = "mem:out/Туман"
+        fun doc(name: String) = DocumentsContract.buildDocumentUriUsingTree(tree, "$dir/$name")
+        fun bytes(name: String) = ctx.contentResolver.openInputStream(doc(name))!!.use { it.readBytes() }
+        for (what in listOf("посреди главы", "посреди копирования", "сразу после копирования")) {
+            drop(); docs.delete("out"); newFolder(); chunks.clear(); states.clear(); var disk: Disk? = null; var rec: BookRecorder? = null
+            fun now() { if (disk == null && states.last().chapter == "Утро") { disk = Disk(doc("02 Утро.m4a"), "out/Туман/02 Утро.m4a"); rec!!.cancel() } }
+            if (what == "посреди главы") BookRecorder.testPcm = { c -> if (c.speech && c.sourceStart > two.chapters[1].start + 10) now(); chunks += c } else BookRecorder.testCopy = { now() }
+            rec = recorder(r); isStopped(rec.run(), null, 1); BookRecorder.testCopy = null; BookRecorder.testPcm = { chunks += it }
+            val ready = bytes("01 Вечер.m4a"); val n = chunks.size
+            if (what != "посреди главы") disk!!.there = disk!!.file("part.m4a").let { if (what == "посреди копирования") it.copyOf(it.size / 3) else it }
+            disk!!.back(tree); chunks.clear(); assertEquals(1, BookRecorder.left(ctx)!!.last.files)
+            assertEquals(what, RecordState.Done(r, 2), recorder(r, mode = RecordMode.RESUME).run())
+            assertEquals(what, setOf("01 Вечер.m4a", "02 Утро.m4a"), list(tree, dir).keys); assertEquals(setOf(".keep", "Туман"), list(tree, "mem:out").keys)
+            assertArrayEquals(ready, bytes("01 Вечер.m4a")); assertTrue(duration(doc("02 Утро.m4a")) > 2000)
+            if (what == "посреди главы") assertTrue("$n ${chunks.size}", chunks.size in 1 until n) else assertEquals(0, chunks.size)
+            clean()
+        }
+    }
+
+    /** Настоящий kill -9, двумя запусками: -e kill die, потом -e kill go. */
+    @Test fun realDeath() {
+        val phase = InstrumentationRegistry.getArguments().getString("kill"); assumeTrue(phase != null)
+        val target = newFile(); val r = request(target, RecordSplit.ONE, long)
+        if (phase == "die") {
+            BookRecorder.testPcm = { c -> if (c.speech) { chunks += c; if (chunks.size == 1) kotlin.concurrent.thread { Thread.sleep((500..6000).random().toLong()); android.os.Process.killProcess(android.os.Process.myPid()) } } }
+            recorder(r, long).run(); fail("не умер")
+        }
+        val left = BookRecorder.left(ctx)!!; out("после смерти: ${left.last}, кадров ${AdtsFile(File(work, "stream.aac"), left.head.rate).use { it.frames }}")
+        assertEquals(RecordState.Done(r, 1), recorder(r, long, left.head.voice, mode = RecordMode.RESUME).run()); chunks.clear()
+        docs.write("out/Другая.m4a", ""); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false)
+        assertTrue(recorder(r.copy(target = other), long).run() is RecordState.Done)
+        checkSeam(target, chunks, "kill -9, место ${left.last.place}"); clean()
+    }
+
+    /** Копирование сорвалось, прежнее уже затерто: огрызок удаляется вместе с записью. */
     @Test fun tornCopyIsDeleted() {
         val target = newFile("прежняя запись"); BookRecorder.testCopy = { throw java.io.IOException("test") }
-        assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Failed); assertFalse(exists(target)); clean()
+        isStopped(recorder(request(target, RecordSplit.ONE)).run(), RecordError.OTHER, 0); drop(); assertFalse(exists(target)); clean()
     }
 
     /** Предложение не вышло и со второго раза: запись идет дальше, а в итоге о нем сказано. Все подряд - сбой. */
@@ -354,7 +579,7 @@ class BookRecorderDeviceTest {
         rec = recorder(r)
         assertEquals(RecordState.Done(r, 1), rec.run()); assertTrue(duration(target) > 3000); clean()
         val tree = newFolder(); rec = recorder(request(tree, RecordSplit.CHAPTERS))
-        assertEquals(RecordState.Idle, rec.run()); assertFalse("Туман" in list(tree, "mem:out")); clean()
+        isStopped(rec.run(), null, 0); drop(); assertFalse("Туман" in list(tree, "mem:out")); clean()
     }
 
     /** Отмена, пока разбирается закрытая книга. */
@@ -419,7 +644,7 @@ class BookRecorderDeviceTest {
                 assertTrue("книга дочитана раньше", PlayerService.reading)
                 onMain { controller.pause() }
                 waitFor("пак записи") { models.loadedPack == packDir.name }
-            } finally { rec.cancel(); th.join(30_000) }
+            } finally { rec.cancel(); th.join(30_000); drop() }
         }
         clean()
     }
@@ -500,7 +725,8 @@ class BookRecorderDeviceTest {
         waitFor("вторая запись") { chunks.size >= 2 }
         assertEquals("название от окна", "Свое название", onMain { BookRecording.job!!.title })
         onMain { ctx.startService(Intent(ctx, RecordService::class.java).setAction("cancel")) }
-        waitFor("отменена", 5000) { now() is RecordState.Idle }
+        waitFor("отменена", 5000) { now() !is RecordState.Running }
+        onMain { if (now() is RecordState.Stopped) BookRecording.discard(ctx) }; assertEquals(RecordState.Idle, now()); waitFor("удалена", 5000) { !work.exists() }
         assertFalse(exists(second)); clean()
     }
 
@@ -517,7 +743,11 @@ class BookRecorderDeviceTest {
             RecordState.Done(many, 2) to ctx.resources.getQuantityString(R.plurals.rec_done_files, 2, 2),
             RecordState.Done(one, 1, 3) to s(R.string.rec_done) + "\n" + s(R.string.rec_skipped, 3),
             RecordState.Failed(one, RecordError.NO_VOICE, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_voice),
+            RecordState.Failed(one, RecordError.BUSY, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_busy),
             RecordState.Failed(one, RecordError.TIME, 0) to s(R.string.rec_failed) + "\n" + s(R.string.rec_time),
+            RecordState.Stopped(one, 35, "Вечер", 0, null) to s(R.string.rec_failed) + "\n" + s(R.string.rec_until, 35, "Вечер"),
+            RecordState.Stopped(one, 35, "", 0, RecordError.CHANGED) to s(R.string.rec_failed) + "\n" + s(R.string.rec_changed) + "\n" + s(R.string.rec_percent, 35),
+            RecordState.Stopped(many, 35, "Утро", 1, RecordError.TIME) to s(R.string.rec_failed) + "\n" + s(R.string.rec_time) + "\n" + s(R.string.rec_until, 35, "Утро") + "\n" + s(R.string.rec_ready, 1),
             RecordState.Failed(many, RecordError.NO_SPACE, 2) to s(R.string.rec_failed) + "\n" + s(R.string.rec_no_space) + "\n" + s(R.string.rec_ready, 2)))
             assertEquals(want, RecordService.message(ctx, state))
     }
@@ -568,4 +798,6 @@ class BookRecorderDeviceTest {
         out("BENCH запись: звук $got мс за $wall мс, RTF %.3f, минут звука в минуту %.1f; файл $size байт (%.0f бит/с); оценка $ms мс и $bytes байт; знаков ${d.length}, в минуту ${d.length * 60_000L / got}; %s"
             .format(wall.toDouble() / got, got.toDouble() / wall, size * 8000.0 / got, SileroTtsService.journal().last { "запись:" in it }))
     }
+
+    private companion object { const val WIN = 2048 }
 }

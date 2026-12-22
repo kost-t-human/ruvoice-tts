@@ -1004,6 +1004,7 @@
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">Записать в аудиофайл</string>
     <string name="rec_menu_percent">Запись: %1$d %%</string>
+    <string name="rec_menu_left">Незаконченная запись: %1$d %%</string>
     <string name="rec_chapter">Одна глава</string>
     <string name="rec_book">Вся книга</string>
     <string name="rec_which">Глава для записи</string>
@@ -1018,12 +1019,16 @@
     <string name="rec_start">Записать</string>
     <string name="rec_running">Идёт запись</string>
     <string name="rec_percent">Записано %1$d %%</string>
+    <string name="rec_until">Записано %1$d %%, до главы «%2$s»</string>
     <string name="rec_waiting">Пока книгу читают вслух, запись ждёт. Потом продолжится сама</string>
-    <string name="rec_cancel">Отменить запись</string>
-    <string name="rec_cancel_ask">Отменить запись?</string>
+    <string name="rec_cancel">Остановить запись</string>
+    <string name="rec_delete_ask">Удалить запись?</string>
     <string name="rec_cancel_file">Записанное пропадёт</string>
     <string name="rec_cancel_files">Готовые главы останутся в папке, остальное пропадёт</string>
     <string name="rec_go_on">Продолжить</string>
+    <string name="rec_save">Сохранить как есть</string>
+    <string name="rec_other_file">Выбрать другой файл</string>
+    <string name="rec_other_folder">Выбрать другую папку</string>
     <string name="rec_hide">Скрыть</string>
     <string name="rec_cancelled">Запись отменена</string>
     <string name="rec_done">Аудиофайл записан</string>
@@ -1031,7 +1036,9 @@
     <string name="rec_no_space">На телефоне не хватило места</string>
     <string name="rec_no_voice">Голос не загрузился</string>
     <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
-    <string name="rec_time">Android останавливает запись через 6 часов. Длинную книгу лучше записывать по главам</string>
+    <string name="rec_busy">Файл занят другой программой, выберите другой</string>
+    <string name="rec_changed">Книга или программа с тех пор изменились, дописать запись нельзя</string>
+    <string name="rec_time">Android останавливает запись через 6 часов. Продолжить можно позже</string>
     <string name="rec_other">Во время записи случилась ошибка</string>
     <string name="rec_ready">Готовых глав в папке: %1$d</string>
     <plurals name="rec_done_files">

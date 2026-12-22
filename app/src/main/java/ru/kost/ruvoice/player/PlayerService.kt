@@ -13,8 +13,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -69,7 +67,6 @@ import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.ReaderActivity
 import ru.kost.ruvoice.reader.ReaderRules
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -256,7 +253,7 @@ class PlayerService : MediaLibraryService() {
         audio.registerAudioDeviceCallback(devices, main)
         SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
-        thread(name = "record-clean") { BookRecorder.cleanStale(applicationContext) }   // не на io: сверка долгого файла задержала бы открытие книги
+        thread(name = "record-clean") { BookRecording.recall(applicationContext) }   // не на io: сверка долгого файла задержала бы открытие книги
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -1072,19 +1069,13 @@ class PlayerService : MediaLibraryService() {
         io.execute {
             val jpeg = try {
                 val pic = ref?.let { b.images?.decode(it, ART_PX, ART_PX) } ?: b.doc.cover?.let { BookImages.decode(it, ART_PX, ART_PX) }
-                pic?.let(::jpeg)
+                pic?.let(BookImages::jpeg)
             } catch (e: OutOfMemoryError) { null }
             val tmp = File("$file.tmp")
             if (jpeg == null || !runCatching { tmp.writeBytes(jpeg); tmp.renameTo(file) }.getOrDefault(false)) file.delete()   // не вышло - карточка без картинки
             tmp.delete()
             main.post { if (book === b && artKey == key) { art = jpeg; describe() } }
         }
-    }
-
-    /** На белом: у чертежей и гравюр в png бывает прозрачный фон, в JPEG он стал бы черным. */
-    private fun jpeg(pic: Bitmap): ByteArray {
-        val b = if (!pic.hasAlpha()) pic else Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.RGB_565).also { c -> Canvas(c).apply { drawColor(Color.WHITE); drawBitmap(pic, 0f, 0f, null) } }
-        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */

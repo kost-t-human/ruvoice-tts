@@ -63,4 +63,7 @@ class BookRecordingTest {
         assertEquals(180_000L, ms); assertEquals(180L * 8200, bytes)
         assertEquals(60_000L, BookRecording.estimate(d, 1..1, 2f).first)
     }
+
+    /** Обработка звука своим типом - с Android 15, раньше его нет: 1 и 8192 из документации Android. */
+    @Test fun serviceType() = assertEquals(listOf(1, 1, 8192, 8192), listOf(29, 34, 35, 36).map(RecordService::type))
 }

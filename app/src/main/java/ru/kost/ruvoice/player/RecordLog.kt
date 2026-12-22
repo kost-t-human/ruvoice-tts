@@ -1,0 +1,76 @@
+package ru.kost.ruvoice.player
+
+import android.net.Uri
+import org.json.JSONException
+import org.json.JSONObject
+import ru.kost.ruvoice.audio.AdtsFile
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
+/** Дневник записи рядом с ее потоком: первой строкой - что пишется, дальше по строке на предложение, докуда дошло. Строка ложится
+ * после звука, о котором говорит, поэтому оборваться может только позади звука. Недописанная строка не в счет. */
+class RecordLog private constructor(private val file: File, val head: Head, private val marks: MutableList<Mark>) {
+    /** [first]..[last] - главы [RecordRequest.chapters]; [rate] - частота звука; [content] - хеш файла книги, [parser] -
+     * BookParser.VERSION: места в книге от разбора; [parts] - сколько файлов выйдет; [folder] - папка книги, когда по главам;
+     * [blank] - файл [target] выбрали пустым: непустой в нем уже чужой. */
+    data class Head(val uri: String, val first: Int, val last: Int, val split: RecordSplit, val tempo: Float, val target: String, val title: String, val author: String,
+                    val voice: String?, val rate: Int, val content: String, val parser: Int, val parts: Int, val folder: String? = null, val blank: Boolean = false) {
+        /** Звук той же книги, тех же глав, тем же голосом и темпом: можно дописывать. Частоту берут прежнюю, а место любое. */
+        fun fits(now: Head) = copy(target = now.target, title = now.title, rate = now.rate, folder = now.folder, blank = now.blank) == now
+        fun request() = RecordRequest(uri, first..last, split, tempo, Uri.parse(target), title)
+    }
+
+    /** Все до места [place] книги - в первых [frames] кадрах потока. [part] - который файл пишется, с нуля, [name] - его имя, если
+     * он не один; [files] и [skipped] - сколько файлов уже готово и предложений не прочитано. [toc] - глава места, индекс doc.toc,
+     * [percent] и [chapter] - как в [RecordState.Running]. [whole] - файл уже собран, потока больше нет. */
+    data class Mark(val place: Int, val frames: Long, val part: Int, val files: Int, val skipped: Int, val percent: Int, val toc: Int, val whole: Boolean, val name: String, val chapter: String)
+
+    val last: Mark get() = marks.last()
+    /** Есть что продолжать или сохранять. */
+    val worth: Boolean get() = last.run { frames > 0 || whole || part > 0 }
+
+    /** Последнее место, до которого звук цел, когда в потоке [frames] кадров; null - нет такого. */
+    fun at(frames: Long): Mark? = marks.lastOrNull { it.whole || it.frames <= frames }
+
+    /** Места файла, который пишется, до [m] включительно. */
+    fun upTo(m: Mark): List<Mark> = marks.subList(0, marks.indexOf(m) + 1).filter { it.part == m.part }
+
+    /** Главы файла, который пишется: с какой миллисекунды и название. */
+    fun chapters(): List<Pair<Long, String>> = upTo(last).distinctBy { it.toc }.map { it.frames * AdtsFile.FRAME * 1000 / head.rate to it.chapter }
+
+    /** Звук к этому времени уже на диске ([AdtsFile.sync]). */
+    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m)) }; marks += m }
+
+    companion object {
+        private const val NAME = "log"
+        private fun line(m: Mark) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter).joinToString("\t") + "\n").toByteArray()
+
+        /** Новый дневник вместо прежнего, с местами [marks]. */
+        fun start(dir: File, head: Head, marks: List<Mark>): RecordLog {
+            val f = File(dir, NAME); val tmp = File(dir, "$NAME.tmp")
+            val json = JSONObject().put("uri", head.uri).put("first", head.first).put("last", head.last).put("split", head.split.name).put("tempo", head.tempo.toDouble())
+                .put("target", head.target).put("title", head.title).put("author", head.author).put("voice", head.voice).put("rate", head.rate).put("content", head.content)
+                .put("parser", head.parser).put("parts", head.parts).put("folder", head.folder).put("blank", head.blank)
+            FileOutputStream(tmp).use { o -> o.write("$json\n".toByteArray()); marks.forEach { o.write(line(it)) }; o.fd.sync() }
+            if (!tmp.renameTo(f)) throw IOException("rename")
+            return RecordLog(f, head, marks.toMutableList())
+        }
+
+        /** Что осталось от прошлой записи; null - ничего или не разобрать. */
+        fun read(dir: File): RecordLog? {
+            val f = File(dir, NAME)
+            val lines = try { f.readText() } catch (e: IOException) { return null }.split('\n').dropLast(1)   // после последнего перевода строки - недописанное
+            val head = try { JSONObject(lines.firstOrNull() ?: return null).run {
+                Head(getString("uri"), getInt("first"), getInt("last"), RecordSplit.valueOf(getString("split")), getDouble("tempo").toFloat(), getString("target"), getString("title"), getString("author"),
+                    if (has("voice")) getString("voice") else null, getInt("rate"), getString("content"), getInt("parser"), getInt("parts"), if (has("folder")) getString("folder") else null, getBoolean("blank"))
+            } } catch (e: JSONException) { return null } catch (e: IllegalArgumentException) { return null }
+            val marks = lines.drop(1).map(::mark).takeWhile { it != null }.filterNotNull()
+            return if (marks.isEmpty()) null else RecordLog(f, head, marks.toMutableList())
+        }
+        private fun mark(s: String): Mark? {
+            val p = s.split('\t', limit = 10); val n = p.take(8).map { it.toLongOrNull() ?: return null }
+            return if (p.size < 10) null else Mark(n[0].toInt(), n[1], n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt(), n[7] == 1L, p[8], p[9])
+        }
+    }
+}

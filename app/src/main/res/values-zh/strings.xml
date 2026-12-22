@@ -966,6 +966,7 @@
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">录制为音频文件</string>
     <string name="rec_menu_percent">录制：%1$d%%</string>
+    <string name="rec_menu_left">未完成的录制：%1$d%%</string>
     <string name="rec_chapter">单个章节</string>
     <string name="rec_book">整本书</string>
     <string name="rec_which">要录制的章节</string>
@@ -980,12 +981,16 @@
     <string name="rec_start">录制</string>
     <string name="rec_running">正在录制</string>
     <string name="rec_percent">已录制 %1$d%%</string>
+    <string name="rec_until">已录制 %1$d%%，到章节“%2$s”</string>
     <string name="rec_waiting">有书正在朗读时录制会等待，之后自动继续</string>
-    <string name="rec_cancel">取消录制</string>
-    <string name="rec_cancel_ask">取消录制？</string>
+    <string name="rec_cancel">停止录制</string>
+    <string name="rec_delete_ask">删除录制内容？</string>
     <string name="rec_cancel_file">已录制的内容将丢失</string>
     <string name="rec_cancel_files">已完成的章节会留在文件夹中，其余将丢失</string>
     <string name="rec_go_on">继续</string>
+    <string name="rec_save">按现状保存</string>
+    <string name="rec_other_file">选择其他文件</string>
+    <string name="rec_other_folder">选择其他文件夹</string>
     <string name="rec_hide">隐藏</string>
     <string name="rec_cancelled">录制已取消</string>
     <string name="rec_done">音频文件已录制</string>
@@ -993,7 +998,9 @@
     <string name="rec_no_space">手机存储空间不足</string>
     <string name="rec_no_voice">语音加载失败</string>
     <string name="rec_no_access">无法保存到所选位置</string>
-    <string name="rec_time">Android 会在 6 小时后停止录制。较长的书最好按章节录制</string>
+    <string name="rec_busy">文件已被其他应用占用，请选择其他文件</string>
+    <string name="rec_changed">书籍或应用已更改，无法继续录制</string>
+    <string name="rec_time">Android 会在 6 小时后停止录制，之后可以继续</string>
     <string name="rec_other">录制时出错</string>
     <string name="rec_ready">文件夹中已完成的章节：%1$d</string>
     <plurals name="rec_done_files">

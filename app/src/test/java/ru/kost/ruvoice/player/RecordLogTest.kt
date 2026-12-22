@@ -1,0 +1,74 @@
+package ru.kost.ruvoice.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class RecordLogTest {
+    @get:Rule val dir = TemporaryFolder()
+    private val head = RecordLog.Head("content://a/книга", 1, 7, RecordSplit.CHAPTERS, 1.15f, "content://b/tree/1", "Туман: \"том\"\n1", "Петров\tИ.", "ru_xenia", 24000, "abc", 15, 9, "content://b/tree/1/document/2", true)
+    private fun mark(place: Int, frames: Long, part: Int = 0) = RecordLog.Mark(place, frames, part, part, 1, place / 10, place / 50, false, "0$part Глава.m4a", "Глава\u00A0«$place» \uD83D\uDE00")
+    private val file get() = File(dir.root, "log")
+    private fun read() = RecordLog.read(dir.root)
+
+    @Test fun roundTrip() {
+        assertNull(read())
+        val log = RecordLog.start(dir.root, head, listOf(mark(5, 0))); assertEquals(head, read()!!.head); assertEquals(mark(5, 0), read()!!.last)
+        log.add(mark(40, 12)); log.add(mark(90, 30).copy(name = "", chapter = "", toc = -1, whole = true))
+        assertEquals(mark(90, 30).copy(name = "", chapter = "", toc = -1, whole = true), read()!!.last)
+        val bare = head.copy(voice = null, folder = null, blank = false)
+        RecordLog.start(dir.root, bare, listOf(mark(5, 0), mark(90, 30))); assertEquals(bare, read()!!.head); assertEquals(mark(90, 30), read()!!.last)
+    }
+
+    /** Обрыв на любом байте: место - из последней целой строки, а без целого начала дневника нет. */
+    @Test fun tornAnywhere() {
+        val marks = listOf(mark(5, 0), mark(40, 12), mark(90, 30), mark(123, 456))
+        RecordLog.start(dir.root, head, marks.take(1)).let { l -> marks.drop(1).forEach(l::add) }
+        val whole = file.readBytes(); val ends = whole.indices.filter { whole[it] == '\n'.code.toByte() }.map { it + 1 }
+        assertEquals(5, ends.size)
+        for (size in 0..whole.size) {
+            file.writeBytes(whole.copyOf(size)); val n = ends.count { it <= size }
+            assertEquals("$size", if (n < 2) null else marks[n - 2], read()?.last)
+        }
+        // место на диске отвели, а строка не легла
+        file.writeBytes(whole.copyOf(ends[2]) + ByteArray(40) + '\n'.code.toByte() + whole.copyOfRange(ends[3], ends[4])); assertEquals(marks[1], read()!!.last)
+    }
+
+    /** Звука меньше, чем обещано, - место раньше; новая часть пишется с нуля, и к прошлой не вернуться. */
+    @Test fun placeBySound() {
+        val l = RecordLog.start(dir.root, head, listOf(mark(5, 0))); l.add(mark(40, 12)); l.add(mark(90, 30))
+        assertEquals(listOf(5, 5, 40, 40, 90, 90), listOf(0L, 11L, 12L, 29L, 30L, 99L).map { read()!!.at(it)!!.place })
+        l.add(mark(100, 0, 1)); l.add(mark(150, 20, 1)); assertEquals(listOf(100, 150), listOf(19L, 20L).map { read()!!.at(it)!!.place })
+        RecordLog.start(dir.root, head, listOf(mark(90, 30))); assertNull(read()!!.at(29))
+        // собранный файл потока не ждет
+        RecordLog.start(dir.root, head, listOf(mark(90, 30).copy(whole = true))); assertEquals(90, read()!!.at(0)!!.place)
+    }
+
+    /** Продолжать есть что, когда хоть кадр записан или хоть глава готова. */
+    @Test fun worth() {
+        for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))
+            assertEquals("$m", want, RecordLog.start(dir.root, head, listOf(m)).worth)
+    }
+
+    /** Главы файла - по первому месту каждой, и только этого файла, в том числе после обрыва. */
+    @Test fun chapters() {
+        val l = RecordLog.start(dir.root, head, listOf(mark(5, 0)))
+        for (m in listOf(mark(40, 12), mark(60, 30), mark(90, 40), mark(100, 75))) l.add(m)
+        fun name(at: Int) = mark(at, 0).chapter
+        val want = listOf(0L to name(5), 30 * 1024 * 1000L / 24000 to name(60), 75 * 1024 * 1000L / 24000 to name(100))
+        assertEquals(want, l.chapters()); assertEquals(want, read()!!.chapters())
+        assertEquals(want.take(2), RecordLog.start(dir.root, head, read()!!.let { it.upTo(it.at(50)!!) }).chapters())
+        RecordLog.start(dir.root, head, listOf(mark(5, 0))).run { add(mark(60, 30)); add(mark(110, 0, 1)); add(mark(150, 9, 1)); assertEquals(listOf(0L to name(110), 384L to name(150)), chapters()) }
+    }
+
+    @Test fun fits() {
+        assertTrue(head.fits(head.copy(target = "другое", title = "", rate = 48000, folder = null, blank = false)))
+        for (other in listOf(head.copy(voice = "ru_baya"), head.copy(voice = null), head.copy(tempo = 1.2f), head.copy(content = "abd"), head.copy(parser = 16), head.copy(uri = "x"), head.copy(last = 8), head.copy(first = 0), head.copy(split = RecordSplit.ONE)))
+            assertFalse("$other", head.fits(other))
+    }
+}

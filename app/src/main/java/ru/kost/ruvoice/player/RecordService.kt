@@ -35,7 +35,8 @@ class RecordService : Service() {
         job = j
         if (Build.VERSION.SDK_INT >= 26) notes.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.record_channel), NotificationManager.IMPORTANCE_LOW))
         val s = BookRecording.state.value as RecordState.Running
-        try { ServiceCompat.startForeground(this, ID, progress(s), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) }
+        // не ServiceCompat: он про mediaProcessing не знает и бит вырезает (core 1.13)
+        try { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, progress(s), type(Build.VERSION.SDK_INT)) else startForeground(ID, progress(s)) }
         catch (e: RuntimeException) {   // шесть часов за сутки уже вышли (Android 15) или мы уже в фоне
             SileroTtsService.note("запись: startForeground не дали: ${e.javaClass.simpleName}")
             j.expire(RecordError.OTHER)
@@ -61,7 +62,7 @@ class RecordService : Service() {
         notes.cancel(ID)   // передний план не дали: уведомление о ходе само не уйдет
     }
 
-    /** Android 15: службе dataSync дают шесть часов в сутки, и уйти надо за секунды. Конец объявит поток записи. */
+    /** Android 15: службе дают шесть часов в сутки, и уйти надо за секунды. Конец объявит поток записи. */
     override fun onTimeout(startId: Int, fgsType: Int) { job?.expire(RecordError.TIME); release(); stopSelf() }
 
     override fun onDestroy() { job?.cancel(); release(); super.onDestroy() }
@@ -86,6 +87,12 @@ class RecordService : Service() {
         /** Страховка: дольше система службу не держит, а до Android 15 запись долгой книги идет и дольше. */
         private const val WAKE_MS = 24 * 60 * 60_000L
 
+        /** Запись - обработка звука, а не обмен данными: свой тип для нее есть с Android 15. */
+        internal fun type(sdk: Int) = if (sdk >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+
+        /** Уведомление об итоге больше не про что. */
+        fun forget(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).cancel(END_ID)
+
         /** Текст уведомления и плашки об итоге, теми же словами, что в окне записи; "" - записи нет. */
         fun message(ctx: Context, s: RecordState): String = when (s) {
             is RecordState.Idle -> ""
@@ -93,13 +100,23 @@ class RecordService : Service() {
                 else listOf(ctx.getString(R.string.rec_percent, s.percent), s.chapter).filter { it.isNotEmpty() }.joinToString("\n")
             is RecordState.Done -> listOfNotNull(if (s.request.split == RecordSplit.ONE) ctx.getString(R.string.rec_done) else ctx.resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files),
                 if (s.skipped > 0) ctx.getString(R.string.rec_skipped, s.skipped) else null).joinToString("\n")
-            is RecordState.Failed -> listOfNotNull(ctx.getString(R.string.rec_failed), ctx.getString(when (s.reason) {
+            is RecordState.Stopped, is RecordState.Failed -> ctx.getString(R.string.rec_failed) + "\n" + unfinished(ctx, s)
+        }
+
+        /** Почему запись не закончена и что от нее осталось. */
+        fun unfinished(ctx: Context, s: RecordState): String {
+            val stopped = s as? RecordState.Stopped; val failed = s as? RecordState.Failed; val files = stopped?.files ?: failed?.files ?: 0
+            val why = (stopped?.reason ?: failed?.reason)?.let { ctx.getString(when (it) {
                 RecordError.NO_SPACE -> R.string.rec_no_space
                 RecordError.NO_VOICE -> R.string.rec_no_voice
                 RecordError.NO_ACCESS -> R.string.rec_no_access
+                RecordError.BUSY -> R.string.rec_busy
+                RecordError.CHANGED -> R.string.rec_changed
                 RecordError.TIME -> R.string.rec_time
                 RecordError.OTHER -> R.string.rec_other
-            }), if (s.files > 0) ctx.getString(R.string.rec_ready, s.files) else null).joinToString("\n")
+            }) }
+            val done = stopped?.let { if (it.chapter.isEmpty()) ctx.getString(R.string.rec_percent, it.percent) else ctx.getString(R.string.rec_until, it.percent, it.chapter) }
+            return listOfNotNull(why, done, if (files > 0) ctx.getString(R.string.rec_ready, files) else null).joinToString("\n")
         }
     }
 }
