@@ -235,13 +235,13 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         /** Папка или файл, право читать которые взято только на время записи, и сейчас, и после смерти процесса. */
         fun borrowed(app: Context): Uri? = job(app)[1]
         /** В файле пусто или начало временного, и только: пока запись шла, а тем более после смерти процесса, по этому uri мог появиться
-         * чужой. Временный поэтому удаляется после этой сверки. */
+         * чужой. Совпал целиком - запись готова, процесс умер сразу после нее. Временный поэтому удаляется после этой сверки. */
         private fun ours(app: Context, uri: Uri): Boolean = runCatching {
             val part = File(dir(app), PART)
             DataInputStream(if (part.exists()) part.inputStream() else ByteArrayInputStream(ByteArray(0))).use { p -> app.contentResolver.openInputStream(uri)!!.use { f ->
-                val a = ByteArray(1 shl 16); val b = ByteArray(a.size); var same = true
-                while (same) { val n = f.read(a); if (n < 0) break; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }   // временный короче - EOFException
-                same
+                val a = ByteArray(1 shl 16); val b = ByteArray(a.size); var same = true; var some = false
+                while (same) { val n = f.read(a); if (n < 0) break; some = true; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }   // временный короче - EOFException
+                same && (!some || p.read() >= 0)
             } }
         }.getOrDefault(false)
         private fun delete(app: Context, uri: Uri) {

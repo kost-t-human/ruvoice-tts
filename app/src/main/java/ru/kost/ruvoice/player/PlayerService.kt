@@ -253,8 +253,8 @@ class PlayerService : MediaLibraryService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // сервис поднят через startForegroundService и должен показать уведомление сразу, даже если играть нечего. Без action его
-        // так поднимает сама media3: если прежний сервис в этот миг уже остановлен, новый пуст, и без уведомления система роняет процесс
-        val bare = intent != null && intent.action == null && bookUri == null
+        // так поднимает сама media3: если прежний сервис в этот миг уже остановлен, запуск достается новому, и без уведомления система роняет процесс
+        val bare = intent != null && intent.action == null
         if ((bare || intent?.action == Intent.ACTION_MEDIA_BUTTON && playKey(intent)) && !isPlaybackOngoing) showTemporary()
         val r = super.onStartCommand(intent, flags, startId)
         pending?.let { pending = null; openBook(it) }

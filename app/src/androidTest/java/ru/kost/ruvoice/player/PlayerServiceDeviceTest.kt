@@ -773,6 +773,16 @@ class PlayerServiceDeviceTest {
         comeBack()
     }
 
+    /** То же, но новый сервис успел открыть книгу раньше запоздалого запуска: сам он не уйдет, и за уведомление, не показанное в
+     * срок (на Android 13 полминуты), система тоже роняет процесс. */
+    @Test fun lateStartWithBookShowsNotification() {
+        open(); assertFalse(foreground)
+        androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, PlayerService::class.java))
+        waitFor("уведомление показано", 1500) { foreground }
+        waitFor("временное снято", 5000) { !foreground }
+        playTo()
+    }
+
     /** Дочитанная книга сервис тоже не держит, а на открытом экране и после срока начинается сначала. */
     @Test fun endOfBookEndsService() {
         PlayerService.testHoldMs = 700

@@ -254,9 +254,9 @@ class BookRecorderDeviceTest {
         }
     }
 
-    /** После смерти процесса под прежним uri может лежать другой файл: удаляется только пустой и начало нашего. */
+    /** После смерти процесса под прежним uri может лежать другой файл: удаляется только пустой и начало нашего. Совпал целиком - запись готова. */
     @Test fun otherFileStaysAfterDeath() {
-        for ((there, part, stays) in listOf(Triple("чужое", null, true), Triple("чужое", "наше", true), Triple("наше и чужое", "наше", true), Triple("на", "наше", false), Triple("наше", "наше", false),
+        for ((there, part, stays) in listOf(Triple("чужое", null, true), Triple("чужое", "наше", true), Triple("наше и чужое", "наше", true), Triple("на", "наше", false), Triple("наше", "наше", true),
             Triple("", "наше", false), Triple("", null, false))) {
             val target = newFile(there)
             work.mkdirs(); part?.let { File(work, "part.m4a").writeText(it) }
