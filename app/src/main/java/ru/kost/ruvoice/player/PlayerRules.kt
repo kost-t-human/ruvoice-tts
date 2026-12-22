@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import android.media.AudioManager
+import ru.kost.ruvoice.book.BookDoc
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
@@ -18,7 +19,7 @@ object PlayerRules {
     }
 
     /** Машина и колонка жмут play сами, едва подключившись: после паузы дольше 30 минут play в первые 10 с после
-     * подключения не от человека. [connectedMs]: сколько прошло с подключения аудиоустройства, null - неизвестно. */
+     * подключения не от человека. Работает, пока сервис жив: поднятый самой кнопкой подключения не видел и играет. [connectedMs]: сколько прошло с подключения аудиоустройства, null - неизвестно. */
     fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
         pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
 
@@ -48,9 +49,52 @@ object PlayerRules {
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
 
+    /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние десять. */
+    fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
+        if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(10)
+
+    /** Первые слова [text] с [from], целиком и не длиннее [max]. */
+    fun words(text: String, from: Int, max: Int = 60): String {
+        val t = text.substring(from.coerceIn(0, text.length)).trim()
+        return if (t.length <= max) t else t.take(max + 1).substringBeforeLast(' ', t.take(max)).trim()
+    }
+
     /** Запись о книге при открытии. [content] - хеш файла: другое содержимое по тому же uri - другая книга, место, метки
      * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */
     fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =
         if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
         else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content)
+}
+
+/** Главы, как их видит человек: переходы, "до конца главы", номер, пауза перед главой. Все правила в [real]: когда
+ * появится Chapter.part, добавить туда && !part (или звать BookDoc.chapterStart/nextChapterStart). */
+object Chapters {
+    private fun real(doc: BookDoc) = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
+    /** Номер главы в doc.chapters, в которой [offset]. */
+    fun at(doc: BookDoc, offset: Int): Int = real(doc).run { lastOrNull { doc.chapters[it].start <= offset } ?: firstOrNull() ?: 0 }
+    /** Начало главы через [step] от той, в которой [offset]; null - такой нет. */
+    fun near(doc: BookDoc, offset: Int, step: Int): Int? = real(doc).run { getOrNull(indexOf(at(doc, offset)) + step) }?.let { doc.chapters[it].start }
+    fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()
+}
+
+/** Сколько знаков книги звучит за минуту, для оценки оставшегося времени: по словам, которые прошли подряд, вместе с
+ * паузами между ними. До минуты звука - прикидка из темпа. */
+class ReadSpeed(tempo: Float) {
+    private var chars = 0L
+    private var ms = 0L
+    private var last = 0
+    private var lastAt = -1L
+    var tempo = tempo
+        set(v) { chars = (chars * v / field).toLong(); field = v }
+
+    fun word(offset: Int, now: Long) {
+        if (lastAt >= 0 && offset > last) { chars += offset - last; ms += now - lastAt }
+        last = offset; lastAt = now
+        if (ms > 600_000) { ms /= 2; chars /= 2 }   // новое важнее старого
+    }
+    /** Дальше не подряд: пауза, переход, пропуск. */
+    fun jump() { lastAt = -1 }
+
+    val perMin: Int get() = (if (ms < 60_000) (GUESS * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
+    private companion object { const val GUESS = 800 }
 }

@@ -15,7 +15,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
@@ -686,16 +689,54 @@ class SpeechLoopDeviceTest {
         assertFalse(l.active)
     }
 
-    /** Простой: нулевая задержка посчитана, но сервис успел синтезировать - выгрузка под монитором моделей отказывает. */
+    /** Простой после чтения: выгружены тройка книги и ее английский клиент, модель чтеца на месте. Play до истечения
+     * простоя выгрузку отменяет. То же после автостопа паузы и ошибки вывода. */
+    @Test fun idleFreesBookModelsNotReaders() {
+        val en = EnglishProxy.suggest(ctx, ""); assumeTrue("нет английского движка", en != null)
+        Prefs(ctx).apply { setRule("en_proxy_books", true); enEngine = en!!.pkg; idleOn = true }
+        val reader = SileroModels.shared(ctx).apply { ensureLoaded(null) }
+        val mine = SileroModels.player(ctx); val english = EnglishProxy.player(ctx)
+        val d = doc(listOf("Он сказал: hello my dear friend, how are you. Потом ушел.", P[0], P[1]))
+        fun unloaded(what: String) {
+            waitFor("$what: тройка книги выгружена", 20_000) { !mine.loaded }
+            waitFor("$what: английский клиент книги освобожден", 5_000) { !english.connected }
+            assertTrue("$what: модель чтеца на месте", reader.loaded)
+        }
+        SpeechLoop.testIdleMs = 1500
+        try {
+            val r = Rec(); val l = loop(d, r)
+            fun reading() { l.play(0); waitFor("звучит, английский подключен") { english.connected && l.stats.firstAudioMs >= 0 } }
+            reading(); l.stop(); unloaded("стоп")
+
+            reading(); l.stop(); Thread.sleep(500)
+            l.play(0); Thread.sleep(3000)
+            assertTrue("play до истечения простоя: модель держится", mine.loaded)
+            l.stop(); unloaded("стоп после play")
+
+            SpeechLoop.testAutoStopMs = 300
+            reading(); l.pause()
+            waitFor("автостоп", 5000) { !l.holdsModels }
+            unloaded("автостоп")
+
+            val factory = l.trackFactory
+            l.trackFactory = { Thread.sleep(3000); throw IllegalStateException("тест: трек не создался") }
+            l.play(0)
+            assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
+            l.trackFactory = factory
+            unloaded("ошибка вывода")
+        } finally { SpeechLoop.testIdleMs = null; SpeechLoop.testAutoStopMs = null }
+    }
+
+    /** Простой: нулевая задержка посчитана, но моделью успели воспользоваться - выгрузка под ее монитором отказывает. */
     @Test fun idleUnloadRechecksUnderMonitor() {
         val w = Rec(); val l = loop(doc(listOf("Прогрев модели.")), w); l.play(0); w.await(); l.stop()
-        val m = ru.kost.ruvoice.SileroModels.shared(ctx)
-        assertTrue(m.loaded); assertFalse(m.resident)
+        val m = SileroModels.player(ctx)
+        assertTrue(m.loaded)
         val idle = 60_000L
         val now = SystemClock.elapsedRealtime()
         m.lastUseAt = now - 2 * idle
-        assertEquals(0L, SpeechLoop.unloadDelay(now, m.lastUseAt, idle, m.resident))
-        m.lastUseAt = SystemClock.elapsedRealtime()   // сервис синтезировал между расчетом и выгрузкой
+        assertEquals(0L, SpeechLoop.unloadDelay(now, m.lastUseAt, idle))
+        m.lastUseAt = SystemClock.elapsedRealtime()   // звучало между расчетом и выгрузкой
         assertFalse(m.releaseIfIdle(idle))
         assertTrue("модель осталась", m.loaded)
         m.lastUseAt = SystemClock.elapsedRealtime() - 2 * idle
@@ -703,12 +744,14 @@ class SpeechLoopDeviceTest {
         assertFalse(m.loaded)
     }
 
-    /** Ошибка синтеза (частота задачи не та, что у очереди) приходит как onError, не как onEnd; модели отпущены. */
+    /** Ошибка синтеза приходит как onError, не как onEnd; модели отпущены. */
     @Test fun synthErrorReportedNotEnd() {
         val r = Rec(); val l = loop(three, r)
-        Prefs(ctx).sampleRate = if (Prefs(ctx).sampleRate == 48000) 24000 else 48000
-        l.play(0)
-        assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+        SynthJob.beforePrepare = { throw IllegalStateException("test") }
+        try {
+            l.play(0)
+            assertTrue("onError", r.error.await(60, TimeUnit.SECONDS))
+        } finally { SynthJob.beforePrepare = null }
         Thread.sleep(500)
         assertEquals("onEnd не было", 0, r.ends)
         assertTrue(r.starts().isEmpty())

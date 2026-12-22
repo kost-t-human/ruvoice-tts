@@ -13,9 +13,11 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.AudioClock
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
@@ -45,6 +47,9 @@ interface SpeechListener {
     fun onError(e: Throwable) {}
 }
 
+/** Читать нечем: ни голоса книги, ни запасного, или модель не грузится. */
+class NoVoiceException(cause: Throwable? = null) : IllegalStateException("голос книги недоступен", cause)
+
 class LoopStats {
     @Volatile var underruns = 0
     /** play -> первый звук речи (голова AudioTrack прошла его первый сэмпл), -1 не было. */
@@ -69,7 +74,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                  private val capacityMs: Int = 45000) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
-    private val models = SileroModels.shared(app)
+    /** Своя тройка книги; ударения считает общая с сервисом (SileroModels.player). */
+    private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     private val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -85,7 +91,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Когда в последний раз звучало (lead_in после тишины). */
     @Volatile private var soundAt = 0L
     private val handler = Handler(Looper.getMainLooper())
-    private val unload = IdleUnload(models, engine, handler)
+    private val unload = IdleUnload(app, engine, handler)
     private val wake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:player")
         .apply { setReferenceCounted(false) }
     @Volatile private var wakeAt = 0L
@@ -261,7 +267,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             val sink = PlayerSink(q, { -1 })
             try {
                 SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(timerPhrase, null, null,
-                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f), sink, who = voice() to null)
+                    100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
             } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: фраза таймера", e); return@Thread }
             val chunks = generateSequence { q.take(0) }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
                 Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
@@ -272,8 +278,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Книгу открыли: модель голоса грузится заранее. Так и не заиграла - выгрузится по простою, как после stop. */
     fun preload() = Thread({
         try {
-            models.ensureLoaded(Voices.packOf(app, voice() ?: Voices.currentName(app) ?: return@Thread))
-            if (engine.idleOn) handler.postDelayed(unload, engine.idleMinutes.coerceAtLeast(1) * 60_000L)
+            val pack = Voices.packOf(app, voice() ?: Voices.currentName(app) ?: return@Thread)
+            models.ensureLoaded(pack)
+            SileroModels.shared(app).ensureStress(pack)
+            scheduleUnload()
         } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: модель заранее не загрузилась", e) }
     }, "player-preload").start()
 
@@ -282,11 +290,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
     private fun head(t: AudioTrack) = t.playbackHeadPosition.toLong() and 0xffffffffL
 
+    private fun scheduleUnload() { if (engine.idleOn) { handler.removeCallbacks(unload); handler.postDelayed(unload, idleMs(engine)) } }
+
     /** Сессия кончилась: модели отпустить, выгрузка по простою, журнал. Под lock. */
     private fun finish() {
         if (held) {
             models.unhold(); held = false
-            if (engine.idleOn) handler.postDelayed(unload, engine.idleMinutes.coerceAtLeast(1) * 60_000L)
+            scheduleUnload()
             SileroTtsService.note("плеер: звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс" +
                 (if (stats.audioMs > 0) ", RTF %.2f".format(stats.synthMs.toDouble() / stats.audioMs) else "") +
                 ", недоборов ${stats.underruns}, первый звук ${stats.firstAudioMs} мс")
@@ -368,17 +378,20 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, testSynthDelayFactor, p.start)
                         val st = j.run(SynthRequest(tts.text, null, null, 100, 100, Process.myUid(), null,
-                            player = true, fastStart = first, rateOverride = 1f), sink, who = voice to null)
+                            player = true, fastStart = first, rateOverride = 1f, sampleRate = sr), sink, who = voice to null)
                         first = false
                         if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
-                        if (sink.failed) { fail(IllegalStateException("синтез абзаца ${p.start}: ошибка ${sink.errorCode}")); return }
+                        if (sink.failed) {
+                            fail(if (sink.errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) NoVoiceException() else IllegalStateException("синтез абзаца ${p.start}: ошибка ${sink.errorCode}"))
+                            return
+                        }
                         if (!alive) break
                         if (!queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1, paraEnd = true, para = p.start))) break
                     }
                     i++; off = 0
                 }
             } catch (e: Throwable) {
-                fail(e); return
+                fail(if (e is Exception && !models.loaded) NoVoiceException(e) else e); return
             }
             if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true))
         }
@@ -626,7 +639,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         if (stopHead > 0) stopHead = 0   // просьба пришла до flush: голова была старая
                         return
                     }
-                    if (SystemClock.elapsedRealtime() - pausedAt >= AUTO_STOP_MS) {
+                    if (SystemClock.elapsedRealtime() - pausedAt >= (testAutoStopMs ?: AUTO_STOP_MS)) {
                         // 10 минут паузы: как stop() с запоминанием места, resume() начнет с него заново
                         val s = pauseSentence
                         close()
@@ -660,20 +673,26 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
         }
 
-        /** Через сколько мс выгружать модели по простою плеера; 0 - сейчас. Экранный чтец держит их (resident) -
-         * спросить снова через полный простой; сервис синтезировал недавно - через остаток. */
-        @VisibleForTesting fun unloadDelay(now: Long, lastUseAt: Long, idleMs: Long, resident: Boolean): Long =
-            if (resident) idleMs else (idleMs - (now - lastUseAt)).coerceAtLeast(0)
+        /** Через сколько мс выгружать модели книги по простою; 0 - сейчас. Ими пользовались недавно - через остаток. */
+        @VisibleForTesting fun unloadDelay(now: Long, lastUseAt: Long, idleMs: Long): Long = (idleMs - (now - lastUseAt)).coerceAtLeast(0)
 
-        /** Выгрузка по простою после stop: модель держит не только плеер; экранный чтец (resident) или недавний запрос
-         * сервиса (lastUseAt) откладывают ее на остаток простоя, окончательно перепроверяет SileroModels под своим
+        private fun idleMs(prefs: Prefs) = testIdleMs ?: (prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
+        /** Простой до выгрузки и срок паузы до автостопа в тестах. */
+        @VisibleForTesting @Volatile var testIdleMs: Long? = null
+        @VisibleForTesting @Volatile var testAutoStopMs: Long? = null
+
+        /** Выгрузка тройки книги и английского клиента книги по простою после stop. Модели сервиса здесь ни при чем, их
+         * держит он сам. Окончательно (другая книга уже читает, недавняя проба) перепроверяет SileroModels под своим
          * монитором. Ссылок на SpeechLoop и книгу нет: отложенный Runnable их не держит. */
-        private class IdleUnload(val models: SileroModels, val prefs: Prefs, val handler: Handler) : Runnable {
+        private class IdleUnload(val app: Context, val prefs: Prefs, val handler: Handler) : Runnable {
             override fun run() {
-                val idle = prefs.idleMinutes.coerceAtLeast(1) * 60_000L
-                val wait = unloadDelay(SystemClock.elapsedRealtime(), models.lastUseAt, idle, models.resident)
+                val models = SileroModels.player(app)
+                val idle = idleMs(prefs)
+                val wait = unloadDelay(SystemClock.elapsedRealtime(), models.lastUseAt, idle)
                 if (wait > 0) handler.postDelayed(this, wait)
-                else Thread { if (models.releaseIfIdle(idle)) SileroTtsService.note("плеер: модели выгружены по простою") }.start()
+                else Thread {
+                    if (models.releaseIfIdle(idle)) { EnglishProxy.player(app).release(); SileroTtsService.note("плеер: модели выгружены по простою") }
+                }.start()
             }
         }
         private const val LEAD_IN_A2DP_MS = 600
