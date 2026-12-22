@@ -147,6 +147,8 @@
                 <data android:mimeType="application/xml" />
             </intent-filter>
         </activity>
+        <activity android:name=".reader.ImageActivity" android:exported="false" android:label="@string/book_illustration"
+            android:taskAffinity="ru.kost.ruvoice.books" />
         <activity android:name=".RulesActivity" android:exported="false" android:label="@string/rules_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TroubleshootActivity" android:exported="false" android:label="@string/troubleshoot_title" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="@string/about_title" />

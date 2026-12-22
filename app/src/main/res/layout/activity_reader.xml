@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Экран книги (reader/ReaderActivity): шапка, страница, над ней снизу строка о сбое и одна кнопка возврата, панель.
+     Плашки лежат поверх страницы: появись они в столбце, страница переверсталась бы. Цвета шапки и панели ставит код по
+     теме чтения. Порядок для экранного чтеца: панель, плашки, шапка, страница. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/header"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:importantForAccessibility="yes"
+        android:accessibilityTraversalBefore="@id/page"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/pageNumber"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="4dp"
+            android:maxLines="2"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            tools:text="10 / 1222" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/picture"
+            style="@style/ReaderIcon"
+            android:visibility="gone"
+            app:icon="@drawable/ic_image"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tempo"
+            style="@style/ReaderIcon"
+            android:paddingHorizontal="6dp"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            tools:text="×1,25" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/timer"
+            style="@style/ReaderIcon"
+            android:paddingHorizontal="8dp"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            app:icon="@drawable/ic_timer"
+            app:iconPadding="2dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/contents"
+            style="@style/ReaderIcon"
+            android:contentDescription="@string/reader_contents"
+            app:icon="@drawable/ic_toc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/menu"
+            style="@style/ReaderIcon"
+            android:contentDescription="@string/reader_menu"
+            app:icon="@drawable/ic_more_vert"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <FrameLayout
+            android:id="@+id/page"
+            android:importantForAccessibility="yes"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ScrollView
+            android:id="@+id/state"
+            android:fillViewport="true"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+            <LinearLayout
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="32dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/opening"
+                    android:indeterminate="true"
+                    android:importantForAccessibility="no"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/stateText"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:paddingVertical="16dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pickAgain"
+                    android:text="@string/books_pick_again"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/toBooks"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:text="@string/reader_books"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/over"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:layout_gravity="bottom"
+            android:importantForAccessibility="yes"
+            android:accessibilityTraversalBefore="@id/header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/pill"
+                android:layout_marginBottom="8dp"
+                android:minHeight="56dp"
+                android:visibility="gone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <include layout="@layout/trouble" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/panel"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingVertical="4dp"
+        android:importantForAccessibility="yes"
+        android:accessibilityTraversalBefore="@id/over"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/back"
+            style="@style/ReaderStep"
+            android:text="@string/reader_back"
+            app:drawableTopCompat="@drawable/ic_step_back" />
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content">
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/preparing"
+                android:indeterminate="true"
+                android:importantForAccessibility="no"
+                android:layout_gravity="center"
+                android:visibility="invisible"
+                app:indicatorSize="76dp"
+                app:trackThickness="3dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/play"
+                style="@style/Widget.Material3.Button.IconButton.Filled"
+                android:layout_gravity="center"
+                android:contentDescription="@string/player_play"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                app:icon="@drawable/ic_play"
+                app:iconSize="36dp"
+                app:iconGravity="textStart"
+                app:cornerRadius="34dp"
+                android:layout_width="68dp"
+                android:layout_height="68dp" />
+        </FrameLayout>
+        <TextView
+            android:id="@+id/forward"
+            style="@style/ReaderStep"
+            android:text="@string/reader_forward"
+            app:drawableTopCompat="@drawable/ic_step_forward" />
+    </LinearLayout>
+</LinearLayout>

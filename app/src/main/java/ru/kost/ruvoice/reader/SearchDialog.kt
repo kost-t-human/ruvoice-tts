@@ -1,0 +1,99 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Context
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableString
+import android.text.style.StyleSpan
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.clickLabel
+import java.util.concurrent.Executors
+
+/** Поиск по книге. Сначала уже прочитанное, ближнее к месту чтения [from] первым; дальше по книге - только кнопкой, чтобы
+ * не раскрыть сюжет. По [LIMIT] совпадений за раз. */
+class SearchDialog(private val ctx: Context, private val doc: BookDoc, private val from: Int, private val go: (Int) -> Unit) {
+    private class Row(val hit: BookSearch.Hit?, val button: Int = 0, val run: () -> Unit = {})
+
+    private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
+    private val field: TextView = view.findViewById(R.id.query)
+    private val found: TextView = view.findViewById(R.id.found)
+    private val list: RecyclerView = view.findViewById(R.id.hits)
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "book-search") }
+    private var rows = emptyList<Row>()
+    /** Номер запроса: ответ на прежний не показывается, сам он бросает работу. */
+    @Volatile private var id = 0
+    private val dialog: AlertDialog
+
+    init {
+        list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
+        val type = Runnable { search() }
+        field.doAfterTextChanged { main.removeCallbacks(type); main.postDelayed(type, 400) }
+        field.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { main.removeCallbacks(type); search() }; false }
+        dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.reader_search).setView(view).setNegativeButton(R.string.close, null)
+            .setOnDismissListener { id++; main.removeCallbacks(type); io.shutdown() }.create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.show(); field.requestFocus()
+    }
+
+    fun close() = dialog.dismiss()
+
+    private fun search() {
+        rows = emptyList(); list.adapter!!.notifyDataSetChanged()
+        if (field.text.isBlank()) { id++; found.text = ""; return }
+        more(ahead = false, at = from)
+    }
+
+    /** Следующая порция: назад от [at] или, если [ahead], вперед с него. */
+    private fun more(ahead: Boolean, at: Int) {
+        val me = ++id; val q = field.text.toString()
+        found.setText(R.string.reader_searching)
+        io.execute {
+            val s = BookSearch(doc, q) { id != me }
+            // на одно больше: есть ли что показывать дальше
+            val hits = if (ahead) s.after(at, LIMIT + 1) else s.before(at, LIMIT + 1)
+            main.post { if (id == me) add(hits.take(LIMIT), hits.size > LIMIT, ahead) }
+        }
+    }
+
+    private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean) {
+        val old = rows.filter { it.hit != null }
+        rows = old + hits.map { Row(it) } + listOfNotNull(
+            if (rest) Row(null, R.string.reader_search_more) { more(ahead, hits.last().offset.let { if (ahead) it + 1 else it }) } else null,
+            if (!ahead) Row(null, R.string.reader_search_ahead) { more(true, from) } else null)
+        list.adapter!!.notifyDataSetChanged()
+        if (old.isNotEmpty()) list.scrollToPosition(old.size)
+        found.text = when {
+            hits.isEmpty() -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)
+            ahead -> ctx.getString(R.string.reader_found_ahead, hits.size)
+            else -> ctx.getString(if (rest) R.string.reader_found_near else R.string.reader_found, hits.size)
+        }
+    }
+
+    private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
+        inner class VH(val line: TextView) : RecyclerView.ViewHolder(line)
+        override fun getItemCount() = rows.size
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_line, parent, false) as TextView)
+        override fun onBindViewHolder(h: VH, i: Int) = h.line.run {
+            val r = rows[i]; val hit = r.hit
+            setTypeface(null, if (hit == null) Typeface.BOLD else Typeface.NORMAL)
+            text = if (hit == null) ctx.getString(r.button) else SpannableString(hit.snippet).apply { setSpan(StyleSpan(Typeface.BOLD), hit.mark.first, hit.mark.last + 1, 0) }
+            clickLabel(if (hit == null) null else ctx.getString(R.string.reader_go_place))
+            setOnClickListener { if (hit == null) r.run() else { go(hit.offset); dialog.dismiss() } }
+        }
+    }
+
+    private companion object { const val LIMIT = 20 }
+}
