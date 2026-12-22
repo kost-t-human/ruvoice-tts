@@ -889,6 +889,43 @@
     <string name="pron_silent">Без этого слова здесь читать нечего</string>
     <string name="pron_saved">Сохранено, читается: %s</string>
     <string name="pron_saved_skip">Сохранено, \"%s\" не читается</string>
+    <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
+    <string name="rec_menu">Записать в аудиофайл</string>
+    <string name="rec_menu_percent">Запись: %1$d %%</string>
+    <string name="rec_chapter">Одна глава</string>
+    <string name="rec_book">Вся книга</string>
+    <string name="rec_which">Глава для записи</string>
+    <string name="rec_one_file">Одним файлом</string>
+    <string name="rec_by_chapter">По главам, каждая отдельным файлом</string>
+    <string name="rec_tempo">С темпом книги (%s)</string>
+    <string name="rec_estimate_file">Около %1$s звука, файл около %2$s</string>
+    <string name="rec_estimate_files">Около %1$s звука, файлы около %2$s</string>
+    <string name="rec_license_silero">Голоса Silero можно записывать для себя, но не продавать (CC BY-NC-SA 4.0)</string>
+    <string name="rec_license">Лицензия голоса: %s</string>
+    <string name="rec_start">Записать</string>
+    <string name="rec_running">Идёт запись</string>
+    <string name="rec_percent">Записано %1$d %%</string>
+    <string name="rec_waiting">Пока книгу читают вслух, запись ждёт. Потом продолжится сама</string>
+    <string name="rec_cancel">Отменить запись</string>
+    <string name="rec_cancel_ask">Отменить запись?</string>
+    <string name="rec_cancel_file">Записанное пропадёт</string>
+    <string name="rec_cancel_files">Готовые главы останутся в папке, остальное пропадёт</string>
+    <string name="rec_go_on">Продолжить</string>
+    <string name="rec_hide">Скрыть</string>
+    <string name="rec_cancelled">Запись отменена</string>
+    <string name="rec_done">Аудиофайл записан</string>
+    <string name="rec_failed">Запись не закончена</string>
+    <string name="rec_no_space">На телефоне не хватило места</string>
+    <string name="rec_no_voice">Голос не загрузился</string>
+    <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
+    <string name="rec_other">Во время записи случилась ошибка</string>
+    <string name="rec_ready">Готовых глав в папке: %1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="one">Записан %d файл</item>
+        <item quantity="few">Записано %d файла</item>
+        <item quantity="many">Записано %d файлов</item>
+        <item quantity="other">Записано %d файла</item>
+    </plurals>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
     <string name="ps_tab_voice">Чтение вслух</string>

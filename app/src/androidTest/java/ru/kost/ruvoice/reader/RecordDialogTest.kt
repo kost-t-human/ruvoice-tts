@@ -1,0 +1,287 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.app.Instrumentation.ActivityMonitor
+import android.app.Instrumentation.ActivityResult
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.widget.CompoundButton
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.MutableLiveData
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.*
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.endsWith
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.player.BookRecording
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.RecordError
+import ru.kost.ruvoice.player.RecordRequest
+import ru.kost.ruvoice.player.RecordSplit
+import ru.kost.ruvoice.player.RecordState
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Запись в аудиофайл глазами экрана: сама запись и системный выбор файла подменены. */
+@RunWith(AndroidJUnit4::class)
+class RecordDialogTest : BookScreen() {
+    private lateinit var a: ReaderActivity
+    private val state = MutableLiveData<RecordState>(RecordState.Idle)
+    private val started = CopyOnWriteArrayList<RecordRequest>()
+    @Volatile private var cancels = 0
+    private val asked = CopyOnWriteArrayList<Intent>()
+    /** Что выбрали; null - передумали. */
+    private var target: Uri? = Uri.parse("content://test/one")
+    private var onPick = {}
+    private val picker = object : ActivityMonitor() {
+        override fun onStartActivity(i: Intent): ActivityResult? {
+            if (i.action != Intent.ACTION_CREATE_DOCUMENT && i.action != Intent.ACTION_OPEN_DOCUMENT_TREE) return null
+            asked += i; onPick()
+            return target?.let { ActivityResult(Activity.RESULT_OK, Intent().setData(it)) } ?: ActivityResult(Activity.RESULT_CANCELED, null)
+        }
+    }
+
+    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r -> started += r }, { cancels++ }); ins.addMonitor(picker) }
+    @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker) }
+
+    private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
+    private fun book() = file("r.fb2", fb2("Смотритель", listOf(paras(12), paras(24, seed = 3))).replace("Глава 1", "Утро").replace("Глава 2", "Вечер"))
+    private fun reader(uri: Uri = book(), test: (ActivityScenario<ReaderActivity>) -> Unit) =
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
+            sc.onActivity { a = it }
+            waitFor("страница") { main { a.pv.page } != null }
+            test(sc)
+        }
+    private fun menu(text: String) { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(text), isPlatformPopup()) }
+    private val d get() = a.recordChoice!!.dialog
+    private fun open(): AlertDialog { menu(str(R.string.rec_menu)); waitFor("окно") { main { a.recordChoice?.dialog?.isShowing == true } }; return d }
+    private fun <V : View> v(id: Int): V = d.findViewById(id)!!
+    private fun text(id: Int) = main { v<TextView>(id).text.toString() }
+    private fun shown(id: Int) = main { v<View>(id).isShown }
+    private fun tap(id: Int) = tapOn(withId(id), isDialog())
+    private fun write() { tapOn(withText(R.string.rec_start), isDialog()); waitFor("спросили, куда") { asked.isNotEmpty() } }
+    private fun set(s: RecordState) = main { state.value = s }
+    private fun running(percent: Int, chapter: String = "Утро", waiting: Boolean = false) = RecordState.Running(started.last(), percent, chapter, waiting)
+    private fun bar() = main { a.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString() }
+    private fun noBar() = waitFor("плашка ушла") { bar() == null }
+
+    /** Начать запись всей книги одним файлом. */
+    private fun record() { open(); tap(R.id.wholeBook); write(); waitFor("запись") { started.isNotEmpty() } }
+
+    @Test fun oneChapter() = reader {
+        open()
+        assertEquals("Утро", text(R.id.hint)); assertFalse(shown(R.id.files)); assertFalse("темп 1", shown(R.id.bookTempo))
+        assertEquals(str(R.string.rec_license_silero), text(R.id.license))
+        val short = text(R.id.estimate)
+        tap(R.id.chapter)
+        for (n in listOf("Утро", "Вечер")) onView(withText(n)).inRoot(isDialog()).check(matches(isDisplayed()))
+        tapOn(withText("Вечер"), isDialog())
+        waitFor("глава") { text(R.id.hint) == "Вечер" }
+        assertNotEquals("оценка о выбранном", short, text(R.id.estimate))
+        write()
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, asked[0].action); assertEquals("audio/mp4", asked[0].type)
+        assertEquals("02 Вечер.m4a", asked[0].getStringExtra(Intent.EXTRA_TITLE))
+        waitFor("запись") { started.isNotEmpty() }
+        assertEquals(listOf(RecordRequest(main { a.kept.uri!! }, 1..1, RecordSplit.ONE, 1f, target!!, "Смотритель")), started.toList())
+    }
+
+    /** Пустых глав в списке нет, а записи нужен номер вместе с ними; одинаковые главы не путаются. */
+    @Test fun emptyChaptersCount() = reader {
+        val p = PlayerService.doc!!.chapters[0].paras[0]
+        val same = { Chapter("Глава", listOf(p.copy())) }
+        val doc = PlayerService.doc!!.copy(chapters = listOf(Chapter("Часть", emptyList()), same(), Chapter("Часть", emptyList()), same()))
+        var got: Int? = -1
+        val w = main { RecordDialog(a, doc, 0, 1f, {}) { chapter, _, _ -> got = chapter } }
+        main { w.dialog.findViewById<View>(R.id.chapter)!!.performClick() }
+        onView(withClassName(endsWith("ListView"))).inRoot(isDialog()).check { v, _ -> (v as ListView).let { assertEquals(2, it.count); it.performItemClick(it.getChildAt(1), 1, 1) } }
+        Thread.sleep(500); tapOn(withText(R.string.rec_start), isDialog())
+        waitFor("глава") { got != -1 }; assertEquals(3, got)
+    }
+
+    @Test fun wholeBook() = reader {
+        main { a.findViewById<View>(R.id.tempo).performClick() }
+        repeat(6) { tapOn(withId(R.id.faster), isDialog()) }
+        waitFor("темп") { now.tempo == 1.3f }; main { a.closeWindows() }
+        open(); tap(R.id.wholeBook)
+        assertFalse(shown(R.id.chapter)); assertTrue(shown(R.id.files)); assertTrue(main { v<CompoundButton>(R.id.bookTempo).isChecked })
+        assertEquals(str(R.string.rec_tempo, ReaderRules.tempo(1.3f, main { a.resources.configuration.locales[0] })), text(R.id.bookTempo))
+        val one = text(R.id.estimate); tap(R.id.byChapter); assertNotEquals("файлов много", one, text(R.id.estimate))
+        target = Uri.parse("content://test/tree/dir")
+        write()
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, asked[0].action)
+        assertTrue("память телефона видна", asked[0].getBooleanExtra("android.content.extra.SHOW_ADVANCED", false)); assertFalse("и облако тоже", asked[0].getBooleanExtra(Intent.EXTRA_LOCAL_ONLY, false))
+        waitFor("запись") { started.isNotEmpty() }
+        assertEquals(RecordRequest(main { a.kept.uri!! }, 0..1, RecordSplit.CHAPTERS, 1.3f, target!!, "Смотритель"), started[0])
+        // одним файлом и обычным темпом
+        open(); tap(R.id.wholeBook); val fast = text(R.id.estimate); tap(R.id.bookTempo)
+        assertNotEquals("без темпа дольше", fast, text(R.id.estimate))
+        write(); waitFor("вторая") { started.size == 2 }
+        assertEquals("Смотритель.m4a", asked[1].getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals(RecordRequest(started[0].uri, 0..1, RecordSplit.ONE, 1f, target!!, "Смотритель"), started[1])
+    }
+
+    /** Выбирать не из чего: ни главы, ни деления. */
+    @Test fun singleChapterBook() = reader(file("s.fb2", fb2("Рассказ", listOf(paras(4))))) {
+        open()
+        for (id in listOf(R.id.what, R.id.chapter, R.id.files)) assertFalse(shown(id))
+        write(); waitFor("запись") { started.isNotEmpty() }
+        assertEquals("Рассказ.m4a", asked[0].getStringExtra(Intent.EXTRA_TITLE)); assertEquals(PlayerService.doc!!.toc.indices to RecordSplit.ONE, started[0].chapters to started[0].split)
+    }
+
+    @Test fun changedMind() = reader {
+        target = null; open(); write(); Thread.sleep(700)
+        assertTrue(started.isEmpty()); assertNull(main { a.recording })
+        target = Uri.parse("content://test/two"); asked.clear(); record()
+        assertEquals(target, started[0].target)
+    }
+
+    /** Пока выбирали, куда писать, экран пересоздали: выбранное не потерялось, иначе остался бы пустой файл. */
+    @Test fun screenRecreatedWhilePicking() = reader { sc ->
+        val old = a
+        onPick = { old.recreate() }
+        record()
+        sc.onActivity { a = it }; assertNotSame(old, a)
+        assertEquals(0..1 to RecordSplit.ONE, started.single().chapters to started.single().split); assertEquals(target to "Смотритель", started.single().let { it.target to it.title })
+        set(running(3)); waitFor("ход записи") { main { a.recording?.dialog?.isShowing == true } }
+    }
+
+    @Test fun progress() = reader {
+        val said = CopyOnWriteArrayList<String>()
+        ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
+        try {
+            record()
+            set(running(0)); waitFor("ход записи") { main { a.recording?.dialog?.isShowing == true } }
+            fun p(id: Int) = main { a.recording!!.dialog.findViewById<TextView>(id)!!.let { if (it.isShown) it.text.toString() else null } }
+            waitFor("проценты") { p(R.id.percent) == str(R.string.rec_percent, 0) }
+            assertEquals("Утро", p(R.id.chapter)); assertNull(p(R.id.waiting)); assertEquals("Смотритель", p(R.id.book))
+            for (n in 1..35) set(running(n, "Вечер", waiting = n > 30))
+            assertEquals(str(R.string.rec_percent, 35), p(R.id.percent)); assertEquals("Вечер", p(R.id.chapter)); assertEquals(str(R.string.rec_waiting), p(R.id.waiting))
+            waitFor("чтец") { said.size >= 3 }; Thread.sleep(500)
+            assertEquals(listOf(10, 20, 30).map { str(R.string.rec_percent, it) }, said.toList())
+            // скрыли: запись идет, новые проценты окно не открывают
+            tapOn(withText(R.string.rec_hide), isDialog()); waitFor("скрыто") { main { a.recording } == null }
+            set(running(34)); Thread.sleep(400); assertNull(main { a.recording }); assertEquals(0, cancels)
+            menu(str(R.string.rec_menu_percent, 34)); waitFor("снова") { main { a.recording } != null }
+            cancel(); asks(R.string.rec_cancel_file)
+            // пока решают, запись идет, а чтецу не мешает
+            val before = said.size; set(running(56)); assertEquals(str(R.string.rec_percent, 56), p(R.id.percent)); Thread.sleep(500); assertEquals(before, said.size)
+            tapOn(withText(R.string.rec_go_on), isDialog()); Thread.sleep(500); assertEquals(0, cancels); assertTrue("ход записи на месте", main { a.recording!!.dialog.isShowing })
+            cancel(); asks(R.string.rec_cancel_file); cancel()
+            waitFor("отмена") { cancels == 1 && main { a.recording } == null }; assertNull(bar())
+            set(RecordState.Idle); waitFor("сказано") { bar() == "Смотритель\n" + str(R.string.rec_cancelled) }
+            main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
+    }
+
+    /** "Отменить запись" сверху: в окне хода, а потом в вопросе. */
+    private fun cancel() = tapOn(withText(R.string.rec_cancel), isDialog())
+    private fun asks(why: Int) { for (t in listOf(R.string.rec_cancel_ask, why)) onView(withText(t)).inRoot(isDialog()).check(matches(isDisplayed())) }
+
+    /** Запись кончилась, пока решали, отменять ли: спрашивать больше не о чем. */
+    @Test fun questionClosesWithRecording() = reader {
+        open(); tap(R.id.wholeBook); tap(R.id.byChapter); write(); waitFor("запись") { started.isNotEmpty() }
+        set(running(95)); waitFor("ход записи") { main { a.recording } != null }
+        cancel(); asks(R.string.rec_cancel_files)
+        set(RecordState.Done(started[0], 2)); waitFor("окна закрылись") { main { a.recording == null && a.hasWindowFocus() } }
+        assertEquals(0, cancels)
+    }
+
+    private val done get() = "Смотритель\n" + str(R.string.rec_done)
+
+    /** Итог висит в состоянии до следующей записи, а говорят о нем один раз. */
+    @Test fun doneIsToldOnce() {
+        reader {
+            record(); set(running(99)); waitFor("ход записи") { main { a.recording } != null }
+            set(RecordState.Done(started[0], 1)); waitFor("записан") { bar() == done }; assertNull(main { a.recording })
+            noBar()
+        }
+        reader { Thread.sleep(1500); assertNull(bar())
+            record(); set(running(1)); set(RecordState.Done(started[0].copy(split = RecordSplit.CHAPTERS), 5))
+            waitFor("новая запись") { bar() == "Смотритель\n" + ctx.resources.getQuantityString(R.plurals.rec_done_files, 5, 5) }
+        }
+    }
+
+    /** Экран пересоздали вместе с плашкой: ее не дочитали, и новый экран скажет снова. */
+    @Test fun doneIsToldAgainAfterScreenGone() = reader { sc ->
+        record(); set(running(99)); set(RecordState.Done(started[0], 1)); waitFor("записан") { bar() == done }
+        sc.recreate(); sc.onActivity { a = it }
+        waitFor("снова") { bar() == done }; noBar()
+        sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertNull("дочитали", bar())
+    }
+
+    /** Поверх экрана окно: плашка под ним пропала бы незамеченной и ждет, пока его закроют. */
+    @Test fun doneWaitsForWindow() = reader {
+        record(); set(running(50)); waitFor("ход записи") { main { a.recording } != null }
+        tapOn(withText(R.string.rec_hide), isDialog()); waitFor("скрыто") { main { a.recording == null && a.hasWindowFocus() } }
+        menu(str(R.string.reader_search)); waitFor("поиск") { !main { a.hasWindowFocus() } }
+        set(RecordState.Done(started[0], 1)); Thread.sleep(1000); assertNull(bar())
+        main { a.closeWindows() }; waitFor("после окна") { bar() == done }
+    }
+
+    /** Листают глазами: "Играть" начнет с видимой страницы, и глава для записи - ее. */
+    @Test fun chapterOfVisiblePage() = reader {
+        open(); assertEquals("Утро", text(R.id.hint)); main { d.dismiss() }
+        val evening = PlayerService.doc!!.chapters[1].start
+        for (i in 0..60) { if (main { a.pv.page!!.startOffset } >= evening) break
+            val was = main { a.pv.page!!.startOffset }; main { a.pv.onZone!!(Zone.NEXT) }; waitFor("лист") { main { a.pv.page?.startOffset }.let { it != null && it != was } } }
+        assertTrue("голос остался", now.offset < evening)
+        open(); assertEquals("Вечер", text(R.id.hint))
+    }
+
+    /** Сбой ждет, пока его закроют: поворот не в счет. Пришел без экрана - виден при открытии, и открытие книги окно не закрывает. */
+    @Test fun failureWaitsForReader() {
+        val r = RecordRequest("book", 0..2, RecordSplit.CHAPTERS, 1f, target!!, "Другая книга")
+        set(RecordState.Failed(r, RecordError.NO_SPACE, 2))
+        val why = "Другая книга\n" + str(R.string.rec_no_space) + "\n" + str(R.string.rec_ready, 2)
+        fun visible() = onView(withText(why)).inRoot(isDialog()).check(matches(isDisplayed()))
+        reader { sc ->
+            Thread.sleep(700); visible()
+            sc.recreate(); sc.onActivity { a = it }; Thread.sleep(700); visible()
+            tapOn(withText(R.string.close), isDialog()); Thread.sleep(400)
+            sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertTrue("закрыто насовсем", main { a.hasWindowFocus() })
+        }
+        for ((e, id) in listOf(RecordError.NO_VOICE to R.string.rec_no_voice, RecordError.NO_ACCESS to R.string.rec_no_access, RecordError.OTHER to R.string.rec_other)) reader {
+            set(RecordState.Failed(r, e, 0)); onView(withText("Другая книга\n" + str(id))).inRoot(isDialog()).check(matches(isDisplayed())); tapOn(withText(R.string.close), isDialog())
+        }
+    }
+
+    /** Смена выбора не двигает окно, кнопки видны всегда, низ можно докрутить; без касаний окно открывается с начала. */
+    @Test fun windowKeepsPlace() {
+        for (land in listOf(false, true)) for (font in listOf(1f, 2f)) {
+            ReadingPrefs(ctx).orientation = if (land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
+            reader {
+                @Suppress("DEPRECATION") main { a.resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontScale = font }, displayMetrics) } }
+                val at = "$land $font"
+                ins.setInTouchMode(false)
+                main { a.record() }; Thread.sleep(1200)
+                val scroll = main { generateSequence(v<View>(R.id.what).parent) { it.parent }.first { it is ScrollView } as ScrollView }
+                main { assertEquals("$at с начала", 0, scroll.scrollY) }
+                ins.setInTouchMode(true)
+                fun place() = main { d.window!!.decorView.let { w -> IntArray(2).also(w::getLocationOnScreen).toList() + w.height } }
+                fun whole(w: View) = main { android.graphics.Rect().let { w.getGlobalVisibleRect(it) && it.height() == w.height } }
+                val was = place()
+                for (id in listOf(R.id.wholeBook, R.id.byChapter, R.id.oneFile, R.id.oneChapter)) {
+                    main { v<View>(id).performClick() }; Thread.sleep(300)
+                    assertEquals("$at место", was, place()); for (b in listOf(-1, -2)) assertTrue("$at кнопки", whole(d.getButton(b)))
+                }
+                main { scroll.scrollTo(0, 9999) }; Thread.sleep(300); assertTrue("$at низ", whole(v(R.id.license)))
+                for (id in listOf(R.id.oneChapter, R.id.wholeBook, R.id.chapter, R.id.oneFile, R.id.byChapter)) assertTrue("$at 48 dp", main { v<View>(id).height } >= (48 * ctx.resources.displayMetrics.density).toInt())
+                main { d.dismiss() }
+            }
+        }
+    }
+}

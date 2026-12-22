@@ -60,10 +60,7 @@ class BooksActivity : AppCompatActivity() {
     private val many = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) ReaderActivity.open(this, it) }
 
     /** Только память телефона и карта: в облачной папке каждое название пришлось бы скачивать. */
-    private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(object : ActivityResultContracts.OpenDocumentTree() {
-        override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-            .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
-    }) { if (it != null) library.added(it) }
+    private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder(local = true)) { if (it != null) library.added(it) }
     @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }) { count(1, R.string.library_tab, it) } }
     private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
 
@@ -263,4 +260,10 @@ class BooksActivity : AppCompatActivity() {
         fun open(ctx: Context, pick: Boolean = false, link: Boolean = false) =
             ctx.startActivity(Intent(ctx, BooksActivity::class.java).putExtra(PICK, pick).putExtra(LINK, link).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
+}
+
+/** Системный выбор папки. [local] - только память телефона и карта. */
+internal class PickFolder(private val local: Boolean = false) : ActivityResultContracts.OpenDocumentTree() {
+    override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, local)
+        .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
 }

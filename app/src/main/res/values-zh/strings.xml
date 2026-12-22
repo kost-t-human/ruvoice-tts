@@ -872,6 +872,40 @@
     <string name="pron_silent">去掉该词后此处没有可朗读的内容</string>
     <string name="pron_saved">已保存，读作：%s</string>
     <string name="pron_saved_skip">已保存，\"%s\"不朗读</string>
+    <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
+    <string name="rec_menu">录制为音频文件</string>
+    <string name="rec_menu_percent">录制：%1$d%%</string>
+    <string name="rec_chapter">单个章节</string>
+    <string name="rec_book">整本书</string>
+    <string name="rec_which">要录制的章节</string>
+    <string name="rec_one_file">合为一个文件</string>
+    <string name="rec_by_chapter">按章节，每章一个文件</string>
+    <string name="rec_tempo">使用本书语速（%s）</string>
+    <string name="rec_estimate_file">音频约 %1$s，文件约 %2$s</string>
+    <string name="rec_estimate_files">音频约 %1$s，文件共约 %2$s</string>
+    <string name="rec_license_silero">Silero 语音可录制供自己使用，但不得出售（CC BY-NC-SA 4.0）</string>
+    <string name="rec_license">语音许可证：%s</string>
+    <string name="rec_start">录制</string>
+    <string name="rec_running">正在录制</string>
+    <string name="rec_percent">已录制 %1$d%%</string>
+    <string name="rec_waiting">有书正在朗读时录制会等待，之后自动继续</string>
+    <string name="rec_cancel">取消录制</string>
+    <string name="rec_cancel_ask">取消录制？</string>
+    <string name="rec_cancel_file">已录制的内容将丢失</string>
+    <string name="rec_cancel_files">已完成的章节会留在文件夹中，其余将丢失</string>
+    <string name="rec_go_on">继续</string>
+    <string name="rec_hide">隐藏</string>
+    <string name="rec_cancelled">录制已取消</string>
+    <string name="rec_done">音频文件已录制</string>
+    <string name="rec_failed">录制未完成</string>
+    <string name="rec_no_space">手机存储空间不足</string>
+    <string name="rec_no_voice">语音加载失败</string>
+    <string name="rec_no_access">无法保存到所选位置</string>
+    <string name="rec_other">录制时出错</string>
+    <string name="rec_ready">文件夹中已完成的章节：%1$d</string>
+    <plurals name="rec_done_files">
+        <item quantity="other">已录制 %d 个文件</item>
+    </plurals>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
     <string name="ps_tab_voice">朗读</string>

@@ -250,7 +250,8 @@ class ReadSpeed(tempo: Float) {
     fun jump() { lastAt = -1 }
 
     val perMin: Int get() = (if (ms < 60_000) (GUESS * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
-    private companion object { const val GUESS = 800 }
+    /** Знаков в минуту на темпе 1. */
+    internal companion object { const val GUESS = 800 }
 }
 
 /** Вывод встал: голова трека не движется дольше [limitMs]. Отсчет от первого вопроса, пока движется - заново. */

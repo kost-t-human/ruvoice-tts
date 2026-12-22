@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.Manifest
 import android.app.Dialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -43,6 +44,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
@@ -72,6 +74,7 @@ import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.patient
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
@@ -79,6 +82,10 @@ import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.RecordError
+import ru.kost.ruvoice.player.RecordRequest
+import ru.kost.ruvoice.player.RecordSplit
+import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.Trouble
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
@@ -195,7 +202,14 @@ class ReaderActivity : AppCompatActivity() {
         paint(); wire()
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
+        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!) }
+        recorder.state.observe(this, ::onRecord)
         if (savedInstanceState == null) take(intent)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
@@ -329,6 +343,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
+        recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
             pronouncing?.leave()   // поворот закроет окно, и книга продолжит
@@ -343,7 +358,11 @@ class ReaderActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() { closeWindows(); super.onDestroy() }
+    override fun onDestroy() {
+        closeWindows()
+        recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dismiss() }
+        super.onDestroy()
+    }
 
     /** Открытые окна, листы и меню: поворот и другая книга их закрывают. */
     private val windows = ArrayList<Dialog>()
@@ -865,10 +884,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** "12 мин", "5 ч 20 мин"; пусто, если считать нечего. */
-    private fun left(from: Int, end: Int): String {
-        val m = ReaderRules.leftMin(PlayerService.timeLeft(from, end))
-        return listOfNotNull((m / 60).takeIf { it > 0 }?.let { getString(R.string.reader_hours, it) }, (m % 60).takeIf { it > 0 }?.let { getString(R.string.reader_min, it) }).joinToString(" ")
-    }
+    private fun left(from: Int, end: Int): String = hours(ReaderRules.leftMin(PlayerService.timeLeft(from, end)))
 
     /** "Где я": глава, страница и время до конца; если экран от чтения ушел, то и что на экране; сколько пропущено. */
     private fun where(): String? {
@@ -916,6 +932,9 @@ class ReaderActivity : AppCompatActivity() {
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
         }
+        val rec = recorder.state.value as? RecordState.Running
+        if (rec != null) menu.add(fits(getString(R.string.rec_menu_percent, rec.percent))).setOnMenuItemClickListener { showRecording(returning()); true }
+        else if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record)
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
@@ -1001,6 +1020,94 @@ class ReaderActivity : AppCompatActivity() {
         })
     }
     @VisibleForTesting internal var pronouncing: PronounceDialog? = null
+
+    // --- запись в аудиофайл ---
+
+    /** Что записывать, пока выбирают куда: система за это время могла закрыть и экран, и все приложение. */
+    private var asking: RecordRequest? = null
+    private var afterRecord: () -> Unit = {}
+    /** Запись начали здесь: показать ее ход, как только пойдет. */
+    private var starting = false
+    private var rec: RecordState = RecordState.Idle
+    // к книге на экране не относятся: с ней не закрываются
+    @VisibleForTesting internal var recording: RecordProgress? = null; private set
+    private var unfinished: Dialog? = null
+    private var recordBar: Snackbar? = null
+    @VisibleForTesting internal var recordChoice: RecordDialog? = null; private set
+
+    private val recordFile = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4"), ::record)
+    private val recordFolder = registerForActivityResult(PickFolder(), ::record)
+
+    @VisibleForTesting internal fun record() {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        val refocus = returning()
+        recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), now.tempo, refocus) { chapter, split, tempo ->
+            asking = RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title); afterRecord = refocus
+            try { if (split == RecordSplit.ONE) recordFile.launch(BookRecording.fileName(doc, chapter)) else recordFolder.launch(null) }
+            catch (e: ActivityNotFoundException) { asking = null; recordBar(getString(R.string.books_no_picker)); refocus() }
+        }.also { it.dialog.own() }
+    }
+
+    /** Выбрали, куда записать; null - передумали. */
+    private fun record(target: Uri?) {
+        val r = asking; asking = null
+        if (r == null || target == null) { afterRecord(); return }
+        starting = true
+        recorder.start(applicationContext, r.copy(target = target)); askNotify()
+    }
+
+    private fun onRecord(s: RecordState) {
+        val was = rec; rec = s
+        if (s is RecordState.Running) {
+            recording?.show(s)
+            if (starting && recording == null) showRecording(afterRecord)
+        } else recording?.dialog?.dismiss()
+        if (s !== RecordState.Idle) starting = false
+        when {
+            s === RecordState.Idle -> if (was is RecordState.Running) recordBar(of(was.request, getString(R.string.rec_cancelled)))
+            s === recordTold -> {}   // итог висит до следующей записи, а сказать о нем надо один раз
+            s is RecordState.Done -> tellDone()
+            s is RecordState.Failed -> unfinished(s)
+        }
+    }
+
+    /** Итог, плашка о котором сейчас на экране. */
+    private var telling: RecordState? = null
+    /** Плашка об итоге, когда ее видно: поверх экрана ничего нет. Сказано, когда она ушла сама или ее смахнули: с экраном, не в счет. */
+    private fun tellDone() {
+        val s = rec as? RecordState.Done ?: return
+        if (s === recordTold || s === telling || !hasWindowFocus()) return
+        telling = s
+        recordBar(of(s.request, if (s.request.split == RecordSplit.ONE) getString(R.string.rec_done) else resources.getQuantityString(R.plurals.rec_done_files, s.files, s.files))) {
+            if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
+            if (telling === s) telling = null
+        }
+    }
+
+    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (on) tellDone() }
+
+    /** Чья запись: на экране может быть уже другая книга. */
+    private fun of(r: RecordRequest, text: String) = listOf(r.title, text).filter { it.isNotBlank() }.joinToString("\n")
+
+    private fun showRecording(refocus: () -> Unit) {
+        val s = recorder.state.value as? RecordState.Running ?: return   // пока шли до пункта меню, закончилась
+        recording = RecordProgress(this, s, { recorder.cancel(applicationContext) }) { recording = null; refocus() }
+    }
+
+    /** Окном, а не плашкой: причину надо успеть прочитать. Поворот его закроет, и новый экран покажет снова. */
+    private fun unfinished(s: RecordState.Failed) {
+        val refocus = returning()
+        val why = getString(when (s.reason) { RecordError.NO_SPACE -> R.string.rec_no_space; RecordError.NO_VOICE -> R.string.rec_no_voice; RecordError.NO_ACCESS -> R.string.rec_no_access; RecordError.OTHER -> R.string.rec_other })
+        unfinished = MaterialAlertDialogBuilder(this).setTitle(R.string.rec_failed).setMessage(of(s.request, listOfNotNull(why, if (s.files > 0) getString(R.string.rec_ready, s.files) else null).joinToString("\n")))
+            .setPositiveButton(R.string.close, null).setOnDismissListener { if (unfinished != null) { unfinished = null; recordTold = s; refocus() } }.show()
+    }
+
+    private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
+        recordBar = snack(findViewById(R.id.root), text) {
+            setAnchorView(R.id.panel).setTextMaxLines(8).patient()
+            addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
+        }
+    }
 
     private fun showNote(id: String) {
         val note = kept.doc?.notes?.get(id) ?: return
@@ -1093,6 +1200,10 @@ class ReaderActivity : AppCompatActivity() {
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
         @VisibleForTesting @Volatile var calmForTest: Long? = null
+        private const val RECORD = "record"
+        @VisibleForTesting internal var recorder = Recorder()
+        /** Итог записи, о котором уже сказали: живет, пока жив сам итог. */
+        private var recordTold: RecordState? = null
         private const val PASTE = "ru.kost.ruvoice.PASTE"
         private const val PICKED = "ru.kost.ruvoice.PICKED"
         /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */
