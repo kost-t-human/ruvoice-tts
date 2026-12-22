@@ -238,6 +238,7 @@ class PlayerService : MediaSessionService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
         audio.registerAudioDeviceCallback(devices, main)
+        SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
     }
 
@@ -262,6 +263,8 @@ class PlayerService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); super.onTaskRemoved(rootIntent) }
 
     override fun onDestroy() {
+        SileroTtsService.onOtherReads = null
+        if (left && timerSet != 0) leftTimer = Triple(bookUri, timerSet, timerLeft)
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
         val app = applicationContext; io.execute { EnglishProxy.player(app).release() }
@@ -359,6 +362,7 @@ class PlayerService : MediaSessionService() {
             moveTo(to)
             chosen = true; stoppedByTimer = false
         }
+        leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0) setTimer(set, ms) }
         stopAfterChapter()   // таймер до конца главы - теперь этой книги
         val auto = queued != null; queued = null
         if (playWhenLoaded && auto) {
@@ -513,7 +517,7 @@ class PlayerService : MediaSessionService() {
         playWhenLoaded = false; reopening = null
         if (playing || focusPaused) halt()
         loop?.stop()
-        stopped = true; ended = false
+        stopped = true; ended = false; left = false
         hold(false)
         changed()
         stopSelf()   // пока подключен экран книги, сервис живет дальше
@@ -655,10 +659,10 @@ class PlayerService : MediaSessionService() {
 
     private fun clock() = testNow?.invoke() ?: SystemClock.elapsedRealtime()
 
-    private fun setTimer(minutes: Int) {
+    private fun setTimer(minutes: Int, leftMs: Long = minutes * 60_000L) {
         timerSet = minutes
-        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = minutes * 60_000L
-        if (minutes > 0) timer.start(minutes) else timer.cancel()
+        keepReading(); clearWarning(); stopAfterChapter(); timerLeft = leftMs
+        if (minutes > 0) timer.start(minutes, leftMs) else timer.cancel()
         showButtons()
         updateMotion()
     }
@@ -1017,10 +1021,12 @@ class PlayerService : MediaSessionService() {
         main.removeCallbacks(release)
         if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    /** Срок без чтения вышел: сервиса не остается, и сессии тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает
-     * длиннее: без сервиса возврат фокуса слушать некому. Открытый экран сервис держит, и дочитанная книга на нем
-     * по-прежнему начнется сначала. */
-    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e } }
+    /** Срок без чтения вышел или чужая читалка читает подряд ([SileroTtsService.onOtherReads]): сервиса не остается, и сессии
+     * тоже, дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
+     * Открытый экран сервис держит, и дочитанная книга на нем по-прежнему начнется сначала. */
+    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
+    /** Ушли сами, а не по команде: таймер сна вернется с этой книгой ([leftTimer]). */
+    private var left = false
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
@@ -1110,6 +1116,8 @@ class PlayerService : MediaSessionService() {
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
         private var self: PlayerService? = null
+        /** Таймер ушедшего сервиса ([left]): книга, на сколько заведен, остаток. До открытия книги, на диск не идет. */
+        private var leftTimer: Triple<Uri?, Int, Long>? = null
         /** Ждет onStartCommand. Не в Intent: сервис открыт наружу, чужое приложение не должно подсовывать нам пути. */
         @Volatile private var pending: Request? = null
         private val watchers = ArrayList<Watcher>()

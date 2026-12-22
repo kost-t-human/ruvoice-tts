@@ -774,6 +774,32 @@ class PlayerServiceDeviceTest {
         comeBack()
     }
 
+    /** Чужая читалка читает подряд: книга на паузе уходит, а таймер сна возвращается с ней. Играющая, ждущая конца звонка,
+     * встряхивания и открытая на экране - остается. */
+    @Test fun otherReaderEndsPausedService() {
+        fun other() { onMain { SileroTtsService.onOtherReads!!() }; Thread.sleep(500) }
+        PlayerPrefs(ctx).motion = true
+        open(); val uri = now.uri!!; playTo()
+        unwatch!!()
+        other(); assertTrue("играет", onMain { svc.wantsPlay })
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        other(); assertTrue("звонок", onMain { svc.focusPaused })
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        send(PlayerService.TIMER, 5); send(PlayerService.TIMER_MORE, 10)
+        onMain { controller.pause() }
+        unwatch = PlayerService.watch { states += it }
+        other(); assertEquals("экран открыт", Player.STATE_READY, onMain { controller.playbackState })
+        leaveScreen(); assertTrue(PlayerService.runningForTest)
+        other(); assertFalse("сервиса нет", PlayerService.runningForTest); assertNull(SileroTtsService.onOtherReads)
+        comeBack(); open(Uri.parse(uri))
+        assertTrue("остаток с добавкой: ${now.timerLeftMs}", now.timerLeftMs in 14 * 60_000L..15 * 60_000L)
+        playTo(); assertTrue("таймер идет: ${now.timerLeftMs}", now.timerLeftMs in 14 * 60_000L..15 * 60_000L)
+        // остановил человек: таймер вместе с книгой, как и было
+        onMain { controller.stop() }; leaveScreen()
+        waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
+        comeBack(); open(Uri.parse(uri)); assertEquals(0L, now.timerLeftMs)
+    }
+
     /** Кнопка гарнитуры достается нам, пока чужая читалка говорит нашим голосом: книга на паузе молчит, играющая встает. */
     @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
         fun press() = onMain { PlayerService.buttonForTest(

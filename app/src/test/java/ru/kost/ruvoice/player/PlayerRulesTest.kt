@@ -237,6 +237,17 @@ class PlayerRulesTest {
         assertFalse("никто не говорил", PlayerRules.buttonOverSpeech(0, 50_000))
     }
 
+    @Test fun otherReaderReadsOn() {
+        /** Запросы (начало, конец) в секундах: признана ли читалкой к концу каждого. */
+        fun run(vararg r: Pair<Int, Int>): List<Boolean> {
+            var from = 0L; var spoke = 0L
+            return r.map { (a, b) -> from = PlayerRules.speechFrom(from, spoke, a * 1000L); spoke = b * 1000L; PlayerRules.readsOn(from, spoke) }
+        }
+        assertEquals("подряд", listOf(false, false, true), run(100 to 107, 108 to 115, 117 to 123))
+        assertEquals("навигатор", listOf(false, false, false), run(100 to 105, 108 to 113, 130 to 135))
+        assertEquals("одна длинная", listOf(false, true), run(100 to 115, 200 to 216))
+    }
+
     /** Срок отодвигается, пока голова движется: медленный или поздно проснувшийся вывод не встал. */
     @Test fun stallOnlyWhenHeadStands() {
         val s = Stall(10_000)

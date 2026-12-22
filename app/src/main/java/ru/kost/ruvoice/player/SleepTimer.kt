@@ -15,11 +15,12 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
 
     val remainingMs: Long get() = if (running) maxOf(0L, deadline - now()) else 0L
 
-    fun start(minutes: Int) {
+    /** [leftMs]: сколько осталось, если таймер заводили раньше. */
+    fun start(minutes: Int, leftMs: Long = minutes * 60_000L) {
         this.minutes = minutes
         running = minutes > 0
         warned = false
-        deadline = now() + minutes * 60_000L
+        deadline = now() + leftMs
     }
 
     fun reset() {
