@@ -566,7 +566,8 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
             controls()
-            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { low().setTextMaxLines(8).patient() }
+            val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
+            if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc

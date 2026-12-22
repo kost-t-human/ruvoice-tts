@@ -89,11 +89,45 @@ object PlayerRules {
         return if (t.length <= max) t else t.take(max + 1).substringBeforeLast(' ', t.take(max)).trim()
     }
 
-    /** Запись о книге при открытии. [content] - хеш файла: другое содержимое по тому же uri - другая книга, место, метки
-     * и правки прежней к ней не относятся; тот же файл, скачанный еще раз, сохраняет все. */
-    fun entry(old: BookEntry?, uri: String, title: String, author: String, now: Long, content: String): BookEntry =
-        if (old != null && old.content == content) old.copy(title = title, author = author, openedAt = now)
-        else BookEntry(uri, title, author, 0, now, emptyList(), null, false, emptyList(), content = content, queue = old?.queue.orEmpty(), order = old?.order ?: 0)
+    /** Чем кончилось открытие книги: список, ее запись (playing в ней - как было до открытия, в списке уже false), чьи прежние
+     * uri теперь ни при чем, и новая ли это версия файла с перенесенным местом. */
+    class Opening(val all: List<BookEntry>, val entry: BookEntry, val gone: List<String>, val updated: Boolean)
+
+    /** Открыли файл [uri] с содержимым [content] (хеш) и разобрали в [doc]; [file] - имя файла, [untitled] - название безымянной.
+     * Книга узнается по содержимому, под каким бы uri ни лежала. Незнакомое содержимое по знакомому uri - новая версия той же
+     * книги, если название и автор прежние; иначе другая книга, а прежняя ждет своего файла ([shelve]). */
+    fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long): Opening {
+        val known = known(all, uri, content, now)
+        val here = all.firstOrNull { it.uri == uri && it.content != content }
+        // название из имени файла о книге не говорит: "1.txt" бывает у любой
+        val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
+        val same = known == null && here != null && named && plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
+        val title = doc.title.ifBlank { untitled }
+        val old = if (same) here else known
+        val e = (if (old == null) rebase(BookEntry(uri, title, doc.author, 0, now, emptyList(), null, false, emptyList(), content = content), doc)
+            else rebase(old, doc, other = same).copy(uri = uri, title = title, author = doc.author, openedAt = now, content = content, readAt = readAt(old)))
+            .let { if (here == null || here.queue.isEmpty()) it else it.copy(queue = here.queue, order = here.order, voice = it.voice.ifEmpty { here.voice }) }.copy(length = doc.length)   // файл пачки заменили - он в ней остался
+        val rest = all.filter { it.uri != uri && it.content != content } + e.copy(playing = false)
+        return Opening(if (here == null || same) rest else shelve(rest, here, now), e,
+            all.filter { it.content == content && it.uri != uri }.map { it.uri }, same && !blank(here!!))
+    }
+    private fun plain(s: String) = s.lowercase().replace('ё', 'е').filterNot { it.isWhitespace() }
+    /** Записи о книге с содержимым [content] одной; первой - та, что под [uri]. */
+    private fun known(all: List<BookEntry>, uri: String, content: String, now: Long): BookEntry? =
+        all.filter { it.content == content }.sortedByDescending { it.uri == uri }.reduceOrNull { a, b -> merge(a, b, now) }
+    private fun blank(e: BookEntry) = e.position <= 0 && e.view <= 0 && e.finishedAt == 0L && e.places.isEmpty() && e.bookmarks.isEmpty() && e.edits.isEmpty()
+
+    /** Файла книги [e] по ее uri больше нет, там другая: запись ждет его под [LOST], как книга с другого телефона, но в последних
+     * не видна (openedAt 0). Пустую хранить незачем; из ждущих без закладок и правок остаются [MAX_SHELVED] последних. */
+    private fun shelve(rest: List<BookEntry>, e: BookEntry, now: Long): List<BookEntry> {
+        if (blank(e) || e.content.isEmpty()) return rest
+        val a = e.copy(uri = LOST + e.content, openedAt = 0, readAt = readAt(e), playing = false, queue = "", order = 0)
+        rest.firstOrNull { it.content == a.content }?.let { return rest - it + merge(it, a, now) }
+        val waiting = (rest + a).filter { it.uri.startsWith(LOST) && it.openedAt == 0L }
+        val extra = waiting.filter { it.bookmarks.isEmpty() && it.edits.isEmpty() }.sortedBy(::readAt).take((waiting.size - MAX_SHELVED).coerceAtLeast(0))
+        return rest + a - extra.toSet()
+    }
+    private const val MAX_SHELVED = 100
 
     /** Кто читает книгу: [own] - ее свой голос, за ним [books] - голос книг из настроек плеера; null - общий голос приложения.
      * Голос, которого больше нет (удалили пак), уступает следующему. */
@@ -143,17 +177,22 @@ object PlayerRules {
     }
 
     /** Список книг, когда выбрали файлы [files] (уже по порядку): одна пачка, первый файл сверху. Книга, которая в списке
-     * есть под этим или другим uri, узнается по content и остается со своим местом. Свой голос первой из таких книг получает
-     * вся пачка: иначе он сменился бы посреди чтения. */
+     * есть под этим или другим uri, узнается по content и остается со своим местом. Незнакомое содержимое по знакомому uri - новая
+     * версия или другая книга, скажет [open]: файлы здесь не разбираются, и запись до тех пор прежняя. Свой голос первой из
+     * таких книг получает вся пачка: иначе он сменился бы посреди чтения. */
     fun addQueue(all: List<BookEntry>, files: List<Picked>, now: Long): List<BookEntry> {
-        val known = all.associateBy { it.content }
-        val voice = files.firstNotNullOfOrNull { f -> known[f.content]?.voice?.ifEmpty { null } }.orEmpty()
-        val new = files.distinctBy { it.content }.mapIndexed { i, f ->
-            (known[f.content]?.copy(uri = f.uri) ?: BookEntry(f.uri, stem(f.name), "", 0, 0, emptyList(), null, false, emptyList(), content = f.content))
+        val picked = files.distinctBy { it.content }
+        val old = picked.map { f -> known(all, f.uri, f.content, now)
+            // дочитанную пачка пропустила бы, не открыв
+            ?: all.firstOrNull { it.uri == f.uri }?.let { if (BookRules.finished(it)) it.copy(finishedAt = 0, length = 0) else it } }
+        val voice = old.firstNotNullOfOrNull { it?.voice?.ifEmpty { null } }.orEmpty()
+        val new = picked.mapIndexed { i, f ->
+            (old[i]?.let { it.copy(uri = f.uri, readAt = readAt(it)) } ?: BookEntry(f.uri, stem(f.name), "", 0, 0, emptyList(), null, false, emptyList(), content = f.content))
                 .copy(openedAt = now - i, playing = false, queue = "$now", order = i, voice = voice)
         }
         val uris = new.mapTo(HashSet()) { it.uri }; val contents = new.mapTo(HashSet()) { it.content }
-        return all.filter { it.uri !in uris && it.content !in contents } + new
+        // на место одной книги легла копия другой
+        return all.filter { it.uri in uris && it.content !in contents }.fold(all.filter { it.uri !in uris && it.content !in contents } + new) { l, e -> shelve(l, e, now) }
     }
 
     /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
@@ -177,7 +216,7 @@ object PlayerRules {
      * недавние места, закладки и правки обоих, одна и та же - здешняя. */
     private fun merge(here: BookEntry, there: BookEntry, now: Long): BookEntry {
         val later = readAt(there) > readAt(here)
-        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt),
+        val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt), readAt = readAt(there),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
         val marks = there.bookmarks.filter { t -> here.bookmarks.none { it.offset == t.offset && (it.words == t.words || it.words.isEmpty() || t.words.isEmpty()) } }.distinct()
@@ -194,9 +233,10 @@ object PlayerRules {
 
     /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Опора - место (недавнее, закладка,
      * начало чтения), чьи слова поблизости стоят ровно один раз: короткая фраза из диалога увела бы не туда. Все прочее
-     * сдвигается вместе с ближайшей опорой; нет ни одной - остается как было. */
-    fun rebase(e: BookEntry, doc: BookDoc): BookEntry {
-        if (e.parser == BookParser.VERSION) return e
+     * сдвигается вместе с ближайшей опорой; нет ни одной - остается как было. [other] - сменился и сам файл, это новая версия
+     * книги: без опор место остается на той же доле, а отметка "дочитана" гаснет, если книгу дописали. */
+    fun rebase(e: BookEntry, doc: BookDoc, other: Boolean = false): BookEntry {
+        if (e.parser == BookParser.VERSION && !other) return e
         val paras = doc.chapters.flatMap { it.paras }
         // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
         val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
@@ -206,18 +246,29 @@ object PlayerRules {
                 .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
         }.toMap()
         val now = e.copy(parser = BookParser.VERSION, edits = e.edits.map { if (it.word.isEmpty()) it.copy(word = ParaEdit.UNKNOWN) else it })
-        if (found.isEmpty()) return now
-        fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }!!.let { it.value - it.key.offset }
+            .let { if (other) it.copy(pages = 0, pagesFor = 0) else it }
+        if (found.isEmpty() && (!other || e.length <= 0)) return now
+        fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }?.let { it.value - it.key.offset } ?: ((o.toLong() * doc.length / e.length).toInt() - o)
         fun by(o: Int) = if (o <= 0) o else (o + shift(o)).coerceIn(0, maxOf(0, doc.length - 1))
         fun at(p: Place) = p.copy(offset = found[p] ?: by(p.offset))
-        return now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
-            slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d },
+        val starts = paras.associateBy { it.start }
+        // правка идет за своим абзацем, если ее слово стоит в нем на том же месте; иначе остается и молчит
+        fun edit(x: ParaEdit) = found.entries.sortedBy { abs(it.key.offset - x.paraStart) }.map { x.paraStart + it.value - it.key.offset }.distinct()
+            .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x
+        val got = now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
+            slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit),
             places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), sessionStart = e.sessionStart?.let(::at))
+        return if (other && doc.length - e.length > BookRules.TAIL && !BookRules.atEnd(got.copy(length = doc.length))) got.copy(finishedAt = 0) else got
     }
 
-    /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее
-     * только выбрали и еще не начинали - 0: пустое место не важнее прочитанного на другом телефоне. */
-    fun readAt(e: BookEntry) = if (e.position == 0 && e.pausedAt == 0L && e.view <= 0) 0 else maxOf(e.openedAt, e.pausedAt)
+    /** Когда место книги последний раз сменили. В старой записи этого нет: тогда - когда чтение встало, а не слушали - когда
+     * открыли. Ее только выбрали и еще не начинали - 0: пустое место не важнее прочитанного на другом телефоне. */
+    fun readAt(e: BookEntry): Long = when {
+        e.readAt > 0 -> e.readAt
+        e.pausedAt > 0 -> e.pausedAt
+        e.position == 0 && e.view <= 0 -> 0
+        else -> e.openedAt
+    }
 
     /** Последние [PLACES] из обоих списков, на одном месте более поздняя. Повторное слияние ничего не меняет. */
     private fun places(here: List<Place>, there: List<Place>): List<Place> {

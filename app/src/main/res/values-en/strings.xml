@@ -1115,5 +1115,6 @@
     <string name="book_err_many">Several books in the archive</string>
     <string name="book_skipped">Cannot be read: %1$d</string>
     <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
+    <string name="book_updated">The book file was updated. Your place and bookmarks are kept</string>
     <string name="record_channel">Book recording</string>
 </resources>

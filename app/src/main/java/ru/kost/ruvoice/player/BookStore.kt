@@ -51,6 +51,9 @@ data class BookEntry(
      * Только для этого телефона. */
     val pages: Int = 0,
     val pagesFor: Int = 0,
+    /** Когда место последний раз сменили чтением, листанием или переходом; открытие его не меняет. 0 - запись старой версии
+     * или книгу не начинали, см. [PlayerRules.readAt]. */
+    val readAt: Long = 0,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)

@@ -397,7 +397,7 @@ class PlayerServiceDeviceTest {
         assertEquals("правки и проспанное были от другой книги", emptyList<ParaEdit>() to null, entry().run { edits to slept })
         open(Uri.parse(now.uri), from = chapter(1))
         assertEquals("из списка с местом", chapter(1), now.offset)
-        assertEquals(2, PlayerService.store(ctx).all().size)
+        assertEquals("А ждет своего файла", listOf("Книга Б", "Другая", "Книга А"), PlayerService.store(ctx).all().map { it.title })
 
         // uri открытой книги тот же, а файл под ним сменился (так бывает у content-uri с постоянным правом)
         PlayerService.store(ctx).update(uri) { it.copy(edits = listOf(edit)) }
@@ -407,6 +407,28 @@ class PlayerServiceDeviceTest {
         waitFor("другая книга вместо открытой", 10_000) { PlayerService.doc?.title == "Книга В" && now.uri != null }
         assertEquals(0, now.offset)
         assertEquals(emptyList<ParaEdit>() to null, entry().run { edits to slept })
+        assertFalse(onMain { PlayerService.tellUpdated() })
+
+        open(file("a.fb2", "Книга А"))
+        assertEquals("прежний файл вернули, и все вернулось", chapter(1), now.offset); assertEquals(listOf(edit), entry().edits)
+    }
+
+    /** Файл открытой книги заменили новой версией, с главой в начале: место, закладка и темп остались, сказано один раз. */
+    @Test fun updatedFileKeepsPlace() {
+        open(file("a.fb2")); val uri = now.uri!!; val s = starts(3)[1]
+        onMain { controller.setPlaybackSpeed(1.5f) }
+        send(PlayerService.SEEK, s); send(PlayerService.MARK, null); playTo(s)   // начало чтения - опора места
+        onMain { controller.pause() }
+        waitFor("записано", 5000) { entry().run { !playing && sessionStart != null && bookmarks.size == 1 } }
+        val was = entry()
+        file("a.fb2", chapters = arrayOf(p("Предисловие к новому изданию.", "Автор благодарит читателей за письма."), ch1, ch2))
+        File(books, "a.fb2").copyTo(File(Uri.parse(uri).path!!), overwrite = true)
+        PlayerService.open(ctx, Uri.parse(uri), null, false)
+        waitFor("новая версия", 10_000) { now.uri != null && PlayerService.doc?.toc?.size == 3 }
+        val moved = doc.length - was.length
+        assertEquals(was.position + moved, now.offset); assertEquals(1.5f, now.tempo)
+        assertEquals(was.bookmarks.map { it.offset + moved }, entry().bookmarks.map { it.offset }); assertEquals(1, PlayerService.store(ctx).all().size)
+        assertEquals("один раз", listOf(true, false), List(2) { onMain { PlayerService.tellUpdated() } })
     }
 
     @Test fun brokenBookReportsError() {

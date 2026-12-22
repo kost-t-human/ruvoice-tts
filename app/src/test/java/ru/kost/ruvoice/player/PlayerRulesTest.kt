@@ -77,14 +77,104 @@ class PlayerRulesTest {
         assertEquals(0, PlayerRules.pausedFor(6 * min, min))
     }
 
-    /** Место, метки, проспанное и правки принадлежат содержимому, а не uri. */
-    @Test fun entryOnOpen() {
-        val old = BookEntry("u", "Т", "А", 500, 10, listOf(AwakeMark(1, 2)), 1..9, true, listOf(ParaEdit(0, 0, 1, "х")), 7, "h1")
-        assertEquals("тот же файл скачан еще раз", old.copy(openedAt = 20), PlayerRules.entry(old, "u", "Т", "А", 20, "h1"))
-        assertEquals("другое содержимое, даже с тем же названием", BookEntry("u", "Т", "А", 0, 20, emptyList(), null, false, emptyList(), 0, "h2"),
-            PlayerRules.entry(old, "u", "Т", "А", 20, "h2"))
-        assertEquals(0, PlayerRules.entry(null, "u", "Т", "А", 20, "h1").position)
-        assertEquals("файл пачки заменили - он в ней остался", "q" to 3, PlayerRules.entry(old.copy(queue = "q", order = 3), "u", "Т", "А", 20, "h2").let { it.queue to it.order })
+    private val story = listOf("Поздним вечером смотритель запер ворота.", "Над рекой поднимался туман.", "Хозяйка зажгла лампу на кухне.", "Сосед прошел мимо с ведром.", "Утром туман ушел.")
+    private fun doc(vararg paras: List<String>, title: String = "Туман", author: String = "Петров") = chapters(*paras).copy(title = title, author = author)
+    private fun open(all: List<BookEntry>, uri: String, d: BookDoc, content: String, now: Long = 1000, file: String = "a.fb2") = PlayerRules.open(all, uri, file, d, "Без названия", content, now)
+    private fun BookDoc.at(words: String) = chapters.flatMap { it.paras }.first { words in it.text }.let { it.start + it.text.indexOf(words) }
+    private fun BookDoc.place(words: String, at: Long = 1) = Place(at(words), at, words)
+    /** Книга, которую читали: остановились на лампе, закладка на тумане, правка слова "Сосед". */
+    private fun read(uri: String, d: BookDoc, content: String) = open(emptyList(), uri, d, content, 10).entry.copy(position = d.at("Хозяйка"), pausedAt = 20, tempo = 1.5f, voice = "aidar",
+        sessionStart = d.place("Хозяйка зажгла"), bookmarks = listOf(d.place("Над рекой")), places = listOf(d.place("Поздним вечером")), marks = listOf(AwakeMark(d.at("Хозяйка"), 15)),
+        edits = listOf(ParaEdit(d.at("Сосед"), 0, 5, "с+осед", "Сосед")), pages = 9, pagesFor = 3)
+    private fun BookDoc.edited(e: BookEntry) = chapters.flatMap { it.paras }.filter { p -> e.edits.any { it.paraStart == p.start && it.fits(p.text) } }.map { it.text }
+
+    /** Место, метки, проспанное и правки принадлежат содержимому, а не uri: тот же файл скачан еще раз или лежит в другом месте. */
+    @Test fun sameFileKeepsAll() {
+        val d = doc(story); val a = read("u", d, "h1").copy(playing = true)
+        val o = open(listOf(a), "u", d, "h1")
+        assertEquals(a.copy(openedAt = 1000).copy(readAt = o.entry.readAt), o.entry); assertFalse(o.updated); assertEquals(emptyList<String>(), o.gone); assertFalse("в списке не читается", o.all.single().playing)
+        val m = open(listOf(a), "u2", d, "h1")
+        assertEquals("u2" to a.position, m.all.single().run { uri to position }); assertEquals("прежний uri отпустить", listOf("u"), m.gone)
+        assertEquals("новая", 0 to "Без названия", open(emptyList(), "u", doc(story, title = ""), "h1").entry.run { position to title })
+    }
+
+    /** Сменили обложку, название набрали иначе: книга та же, и все на месте. Число страниц сверстают заново. */
+    @Test fun newCoverKeepsAll() {
+        val d = doc(story); val a = read("u", d, "h1").copy(finishedAt = 30)
+        val o = open(listOf(a), "u", doc(story, title = "ТУМАН ", author = "Пётров"), "h2")
+        assertTrue(o.updated); assertEquals(1, o.all.size)
+        assertEquals(a.copy(title = "ТУМАН ", author = "Пётров", content = "h2", openedAt = 1000, readAt = o.entry.readAt, pages = 0, pagesFor = 0), o.entry)
+        assertFalse("ничего не было - и говорить не о чем", open(listOf(open(emptyList(), "u", d, "h1").entry), "u", d, "h2").updated)
+    }
+
+    /** Дописали главу: место не сдвинулось, дочитанная книга снова не дочитана. */
+    @Test fun chapterAppended() {
+        val more = List(12) { "Глава новая, строка $it про дорогу и дождь." }
+        val d = doc(story); val a = read("u", d, "h1"); val n = doc(story, more)
+        assertEquals(a.position to a.bookmarks, open(listOf(a), "u", n, "h2").entry.run { position to bookmarks })
+        val done = a.copy(position = d.at("Утром"), sessionStart = d.place("Утром туман"), finishedAt = 30)
+        val e = open(listOf(done), "u", n, "h2").entry
+        assertEquals("продолжит с последней фразы", d.at("Утром"), e.position); assertEquals(0L, e.finishedAt); assertFalse(ru.kost.ruvoice.reader.BookRules.finished(e))
+        assertEquals("обложка и тот же конец", 30L, open(listOf(done), "u", d, "h2").entry.finishedAt)
+    }
+
+    /** Вставили главу в начало: место, закладки, метки и правка идут за своими словами. Правка пропавшего слова молчит, но цела. */
+    @Test fun chapterInsertedFirst() {
+        val d = doc(story); val a = read("u", d, "h1"); val n = doc(List(12) { "Предисловие, строка $it про автора." }, story)
+        val e = open(listOf(a), "u", n, "h2").entry
+        assertEquals(n.at("Хозяйка"), e.position); assertEquals(listOf(n.at("Над рекой")), e.bookmarks.map { it.offset }); assertEquals(n.at("Хозяйка"), e.marks.single().offset)
+        assertEquals(1.5f to "aidar", e.tempo to e.voice); assertEquals(listOf(story[3]), n.edited(e))
+        val cut = open(listOf(a), "u", doc(story - story[3]), "h2").entry
+        assertEquals("правка молчит", emptyList<String>(), doc(story - story[3]).edited(cut)); assertEquals(1, cut.edits.size)
+    }
+
+    /** Ни одного слова не нашлось: место и закладки - на той же доле книги. */
+    @Test fun rewrittenKeepsShare() {
+        val d = doc(story); val a = read("u", d, "h1"); val n = doc(List(20) { "Все написано иначе, строка $it." })
+        val e = open(listOf(a), "u", n, "h2").entry
+        fun share(o: Int, b: BookDoc) = o.toDouble() / b.length
+        assertEquals(share(a.position, d), share(e.position, n), 0.01); assertEquals(share(a.bookmarks[0].offset, d), share(e.bookmarks[0].offset, n), 0.01)
+    }
+
+    @Test fun updatedTwice() {
+        val d = doc(story); val a = read("u", d, "h1")
+        val n = doc(listOf("Предисловие к книге."), story); val m = doc(listOf("Предисловие к книге."), listOf("Еще одно, подлиннее прежнего."), story)
+        val e = open(open(listOf(a), "u", n, "h2").all, "u", m, "h3", 2000)
+        assertTrue(e.updated); assertEquals(1, e.all.size); assertEquals(m.at("Хозяйка"), e.entry.position); assertEquals(listOf(story[3]), m.edited(e.entry)); assertEquals(m.at("Над рекой"), e.entry.bookmarks.single().offset)
+    }
+
+    /** По тому же адресу другая книга: она с начала, а прежняя ждет своего файла невидимкой и возвращается со всем, что было. */
+    @Test fun otherBookKeepsPrevious() {
+        val d = doc(story); val a = read("u", d, "h1").copy(queue = "q", order = 3, playing = true); val n = doc(story, title = "Гроза")
+        val o = open(listOf(a), "u", n, "h2")
+        assertFalse(o.updated); assertEquals(0 to emptyList<Place>(), o.entry.run { position to bookmarks }); assertEquals("файл пачки заменили - он в ней остался", "q" to 3, o.entry.queue to o.entry.order)
+        val lost = o.all.single { it.content == "h1" }
+        assertEquals(PlayerRules.LOST + "h1", lost.uri); assertEquals("ни в последних, ни следующей в пачке", 0L to "", lost.openedAt to lost.queue); assertFalse(lost.playing)
+        assertNull(PlayerRules.next(o.all, "u"))
+        val back = open(o.all, "u", d, "h1", 2000)
+        assertEquals(a.copy(openedAt = 2000, playing = false, readAt = back.entry.readAt), back.entry); assertEquals("пустую Грозу хранить незачем", 1, back.all.size)
+        assertEquals("и под другим именем", a.position, open(o.all, "u9", d, "h1").entry.position)
+        // название взято из имени файла: о книге оно не говорит
+        val t = doc(story, title = "1", author = ""); val txt = read("u", t, "h1")
+        assertFalse(open(listOf(txt), "u", t, "h2", file = "1.txt").updated); assertTrue(open(listOf(txt), "u", t, "h2", file = "book.epub").updated)
+        assertEquals("без названия - тоже", 0, open(listOf(read("u", doc(story, title = ""), "h1")), "u", doc(story, title = ""), "h2").entry.position)
+    }
+
+    /** Книгу Б читали под своим адресом, и ее копия легла на место А: Б приходит со своим местом, А ждет. Двух записей одной книги нет. */
+    @Test fun knownBookOverOther() {
+        val d = doc(story); val n = doc(story, title = "Гроза"); val a = read("a", d, "h1"); val b = read("b", n, "h2").copy(position = n.at("Утром"))
+        val o = open(listOf(a, b), "a", n, "h2")
+        assertEquals(n.at("Утром"), o.entry.position); assertEquals(listOf("b"), o.gone); assertEquals(setOf("a" to "h2", PlayerRules.LOST + "h1" to "h1"), o.all.map { it.uri to it.content }.toSet())
+        val twice = open(listOf(a, b, a.copy(uri = "c", position = 0, pausedAt = 0, bookmarks = listOf(d.place("Утром туман", 5)))), "c", d, "h1")
+        assertEquals("обе записи одной книги слились", listOf("h1", "h2"), twice.all.map { it.content }.sorted()); assertEquals(a.position, twice.entry.position); assertEquals(2, twice.entry.bookmarks.size)
+    }
+
+    /** Спрятанных не больше ста; закладки и правки не выбрасываются. */
+    @Test fun lostAreLimited() {
+        val d = doc(story); var all = listOf(book("content://lost/чужая", 5, content = "чужая"))
+        for (i in 1..104) all = open(all, "u", doc(story, title = "Книга $i"), "h$i", 1000L + i).all.map { if (it.uri != "u") it else it.copy(position = d.at("Хозяйка"), pausedAt = 1000L + i, bookmarks = if (i == 1) listOf(d.place("Утром")) else emptyList()) }
+        assertEquals("h104", all.single { it.uri == "u" }.content); assertEquals(100, all.count { it.openedAt == 0L })
+        assertEquals("первая с закладкой, старые без нее ушли; загруженная с другого телефона не в счет", listOf(true, false, false, false, true, true), listOf("h1", "h2", "h3", "h4", "h5", "чужая").map { c -> all.any { it.content == c } })
     }
 
     @Test fun naturalOrder() {
@@ -129,13 +219,22 @@ class PlayerRulesTest {
         val old = listOf(book("other", 7), book("content://lost/h2", 300, content = "h2"), book("u3", 200, "old", 9, "прежний"), book("same", 100, content = "h4"))
         val got = PlayerRules.addQueue(old, listOf(f("u1", "h1"), f("u2", "h2"), f("u3", "h3"), f("same", "h4"), f("u5", "h1")), 1000)
         assertEquals(listOf("other", "u1", "u2", "u3", "same"), got.map { it.uri })
-        assertEquals("другое содержимое - другая книга", listOf(0, 300, 0, 100), got.drop(1).map { it.position })
+        assertEquals("та же ли книга под u3, скажет открытие: по одному файлу не узнать", listOf(0 to "h1", 300 to "h2", 200 to "прежний", 100 to "h4"), got.drop(1).map { it.position to it.content })
         assertEquals(listOf(0, 1, 2, 3), got.drop(1).map { it.order }); assertEquals(1, got.drop(1).map { it.queue }.toSet().size)
         assertEquals("первый файл сверху списка", "u1", got.maxBy { it.openedAt }.uri)
         assertEquals("u2", PlayerRules.next(got, "u1")!!.uri)
         assertEquals("голоса не было и не появился", setOf(""), got.map { it.voice }.toSet())
         val more = PlayerRules.addQueue(got.map { if (it.uri == "u2") it.copy(voice = "xenia") else it }, listOf(f("u1", "h1"), f("u2", "h2"), f("u9", "h9")), 2000)
         assertEquals("новая часть тем же голосом, чужие книги не тронуты", listOf("", "", "", "xenia", "xenia", "xenia"), more.map { it.voice })
+    }
+
+    /** В пачке файл сменился: знакомая книга приходит со своим местом, а прежняя ждет; незнакомый не пропускается, как дочитанный. */
+    @Test fun queueWithReplacedFiles() {
+        fun f(uri: String, content: String) = PlayerRules.Picked(uri, "$uri.txt", content)
+        val old = listOf(book("u1", 200, content = "h1"), book("u2", 300, content = "h2"), book("u3", 990, content = "h3").copy(finishedAt = 7))
+        val got = PlayerRules.addQueue(old, listOf(f("u1", "h2"), f("u3", "новый")), 1000)
+        assertEquals(setOf("u1" to 300, "u3" to 990, PlayerRules.LOST + "h1" to 200), got.map { it.uri to it.position }.toSet())
+        assertEquals("u3", PlayerRules.next(got, "u1")!!.uri)
     }
 
     /** Свой голос книги, голос книг, общий (null); удаленный пак - следующий по порядку. */

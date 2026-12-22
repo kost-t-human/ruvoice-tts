@@ -20,7 +20,8 @@ object BookRules {
     }
 
     /** Место в последних строках: у книги, дошедшей до конца, это начало последнего предложения. */
-    fun atEnd(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= 300
+    fun atEnd(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= TAIL
+    const val TAIL = 300
     /** Дошла до конца или отмечена человеком: после конца бывают примечания и реклама. */
     fun finished(e: BookEntry): Boolean = e.finishedAt > 0 || atEnd(e)
     fun stage(e: BookEntry): LibStage = if (finished(e)) LibStage.FINISHED else if (e.position > 0) LibStage.STARTED else LibStage.NEW

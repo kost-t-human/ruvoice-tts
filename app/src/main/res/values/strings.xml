@@ -1143,6 +1143,7 @@
     <string name="book_err_many">В архиве несколько книг</string>
     <string name="book_skipped">Не читаются: %1$d</string>
     <string name="book_damaged">Файл повреждён, часть книги могла не прочитаться</string>
+    <string name="book_updated">Файл книги обновился, место и закладки сохранены</string>
     <!-- Запись книги в аудиофайл: канал уведомлений, уведомление и причины сбоя -->
     <string name="record_channel">Запись книг</string>
 </resources>

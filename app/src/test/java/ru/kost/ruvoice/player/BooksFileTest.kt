@@ -65,7 +65,7 @@ class BooksFileTest {
         assertEquals(listOf("мое", "и это", "их"), e.edits.map { it.replacement })
         assertEquals(0, s.merge(books(there)))
 
-        val t = store(); t.put(here.copy(openedAt = 3000, playing = true))
+        val t = store(); t.put(here.copy(openedAt = 3000, pausedAt = 3000, playing = true))
         t.merge(books(there))
         val mine = t.all().single()
         assertEquals("здесь читали позже", 100, mine.position); assertEquals(1.5f, mine.tempo); assertEquals("xenia", mine.voice); assertTrue(mine.playing)

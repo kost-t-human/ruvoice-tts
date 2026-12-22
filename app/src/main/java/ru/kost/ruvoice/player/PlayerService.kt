@@ -316,14 +316,14 @@ class PlayerService : MediaLibraryService() {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 try {
-                    val uri = b.uri.toString()
-                    // тот же файл под другим uri (выбрали снова, скачали еще раз): запись переезжает со своим местом
-                    val moved = if (store.get(uri) != null) null else store.all().firstOrNull { it.content == b.content }
-                    val e = PlayerRules.rebase(PlayerRules.entry(moved ?: store.get(uri), uri, b.doc.title.ifBlank { getString(R.string.player_no_title) }, b.doc.author, System.currentTimeMillis(), b.content), b.doc)
-                        .copy(uri = uri, length = b.doc.length)
+                    lateinit var o: PlayerRules.Opening
                     // читать можно и без записи: место кончилось
-                    try { store.edit { l -> l.filter { it.uri != uri && it.uri != moved?.uri } + e.copy(playing = false) }; if (moved != null) BookFiles.delete(app, Uri.parse(moved.uri)) }
-                    catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
+                    try {
+                        store.edit { l -> o = PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()); o.all }
+                        o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
+                    } catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x) }
+                    val e = o.entry
+                    b.updated = o.updated
                     Triple(b, e, if (e.playing) Killed(e.pausedAt, exitReason(app)) else null)
                 } catch (x: Throwable) { b.close(); throw x }
             }
@@ -1229,6 +1229,8 @@ class PlayerService : MediaLibraryService() {
         val stuck: Boolean get() = self?.run { queued != null && error != null } ?: false
         /** Файл открытой книги испорчен, и об этом еще не сказано: true один раз. Главный поток. */
         fun tellDamaged(): Boolean = self?.book?.run { damaged.also { damaged = false } } ?: false
+        /** Файл открытой книги обновился, место перенесено, и об этом еще не сказано: true один раз. Главный поток. */
+        fun tellUpdated(): Boolean = self?.book?.run { updated.also { updated = false } } ?: false
 
         fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
 
