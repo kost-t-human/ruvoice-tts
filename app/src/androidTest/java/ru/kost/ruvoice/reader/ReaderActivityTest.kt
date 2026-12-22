@@ -77,6 +77,7 @@ class ReaderActivityTest : BookScreen() {
     @Test fun centerTapTogglesPlay() = reader {
         assertFalse("книга заиграла сама", now.playing)
         assertEquals(str(R.string.player_play), said(R.id.play))
+        assertEquals("подписи шагов на одной высоте", main { v<View>(R.id.back).height }, main { v<View>(R.id.forward).height })
         tap(0.5f)
         waitFor("читает") { now.playing }
         waitFor("кнопка") { said(R.id.play) == str(R.string.player_pause) }
