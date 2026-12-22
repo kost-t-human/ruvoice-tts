@@ -84,7 +84,9 @@ class PageViewDeviceTest {
 
     /** Только на главном потоке (внутри main). */
     private fun provider(pv: PageView): AccessibilityNodeProvider = pv.accessibilityNodeProvider!!
-    private fun node(pv: PageView, id: Int): AccessibilityNodeInfo = main { provider(pv).createAccessibilityNodeInfo(id) }!!
+    /** id узла по порядку на странице (в самой странице id от места в книге). */
+    private fun id(pv: PageView, i: Int) = if (i == AccessibilityNodeProvider.HOST_VIEW_ID) i else pv.nodeIds[i]
+    private fun node(pv: PageView, i: Int): AccessibilityNodeInfo = main { provider(pv).createAccessibilityNodeInfo(id(pv, i)) }!!
     /** Границы узла в координатах PageView. */
     private fun bounds(pv: PageView, id: Int): Rect {
         val r = Rect(); node(pv, id).getBoundsInScreen(r)
@@ -120,6 +122,32 @@ class PageViewDeviceTest {
             val l = main { pv.chapterLayout }!!.layouts[0]
             val off = main { pv.offsetAt(pv.textLeft + pv.textWidth / 2f, pv.textTop + l.getLineBottom(0) / 2f) }!!
             assertTrue("$off вне первой строки", off in l.getLineStart(0) until l.getLineEnd(0))
+        }
+    }
+
+    /** Выключка по ширине раздвигает слова, а Layout отвечает местами без нее: подсветка и касание обязаны попадать в слово
+     *  там, где оно нарисовано. */
+    @Test fun justifiedWordsMatchInk() {
+        prefs.hyphenation = Hyphenation.NONE
+        val text = "$long. ".repeat(4).trim()
+        withView(book(ParaKind.TEXT to text)) { pv, _ ->
+            val l = main { pv.chapterLayout }!!.layouts[0]
+            val bmp = draw(pv); val bg = bmp.getPixel(1, 1)
+            for (line in 0 until l.lineCount - 1) {
+                val y = pv.textTop + l.getLineTop(line) until pv.textTop + l.getLineBottom(line)
+                fun ink(x: Int) = y.any { bmp.getPixel(x, it) != bg }
+                val from = l.getLineStart(line)
+                val boxes = Regex("\\S+").findAll(text.substring(from, l.getLineEnd(line)).trimEnd()).map { m ->
+                    main { pv.highlight(null, from + m.range.first..from + m.range.last) }
+                    val r = android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) }
+                    val hit = main { pv.offsetAt(r.centerX(), r.centerY()) }!!
+                    assertTrue("касание слова ${m.value}: $hit", hit in from + m.range.first..from + m.range.last + 1)
+                    r
+                }.toList()
+                assertEquals("конец строки $line", (pv.textLeft + pv.textWidth).toFloat(), boxes.last().right, 2f)
+                for (x in pv.textLeft until pv.textLeft + pv.textWidth) if (ink(x))
+                    assertTrue("строка $line: буква в $x мимо подсветки $boxes", boxes.any { x >= it.left - 3 && x <= it.right + 3 })
+            }
         }
     }
 
@@ -174,17 +202,62 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Листание у чтеца есть только там, где есть куда листать; на краю книги действие не выполняется. */
     @Test fun scrollActionsTurnPages() {
-        withView(book(ParaKind.TEXT to "Первый абзац.", ParaKind.TEXT to "Второй.")) { pv, _ ->
-            val host = node(pv, AccessibilityNodeProvider.HOST_VIEW_ID)
-            assertTrue(host.isScrollable)
-            val ids = host.actionList.map { it.id }
-            assertTrue(ids.contains(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) && ids.contains(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+        withView(book(ParaKind.TEXT to List(40) { long }.joinToString(" "))) { pv, bp ->
+            val host = AccessibilityNodeProvider.HOST_VIEW_ID
+            fun offered() = node(pv, host).actionList.map { it.id }.filter { it == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || it == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD }.toSet()
+            fun scroll(a: Int) = main { provider(pv).performAction(host, a, null) }
             val zones = ArrayList<Zone>()
             main { pv.onZone = { zones += it } }
-            assertTrue(main { provider(pv).performAction(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) })
-            assertTrue(main { provider(pv).performAction(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) })
+            assertTrue(node(pv, host).isScrollable)
+            assertEquals(setOf(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD), offered())
+            assertFalse("с первой страницы назад некуда", scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+            assertTrue(scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            main { pv.page = bp.next(pv.page!!) }
+            assertEquals(setOf(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD), offered())
+            assertTrue(scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+            main { pv.page = bp.pageAt(bp.length - 1) }
+            assertEquals(setOf(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD), offered())
+            assertFalse("с последней страницы вперед некуда", scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
             assertEquals(listOf(Zone.NEXT, Zone.PREV), zones)
+        }
+    }
+
+    /** Фокус чтеца: у узлов разных страниц разные id (по одинаковому ExploreByTouchHelper событие не шлет); за голосом
+     *  фокус не идет, за человеком идет; переход ведет на абзац с нужным местом, а не на первый. */
+    @Test fun screenReaderFocusFollowsPersonNotVoice() {
+        val ps = List(40) { "Абзац номер ${it + 1}. $long" }
+        val doc = book(*ps.map { ParaKind.TEXT to it }.toTypedArray())
+        withView(doc) { pv, bp ->
+            val first = main { pv.nodeIds }.toSet()
+            val n = main { pv.focusMoves }
+            main { pv.turn(bp.next(pv.page!!), byVoice = true) }
+            assertEquals("голос перелистнул и увел фокус", n, main { pv.focusMoves })
+            assertTrue("id повторились", main { pv.nodeIds }.none { it in first })
+            main { pv.page = bp.next(pv.page!!) }
+            assertEquals(n + 1, main { pv.focusMoves })
+            val p = main { pv.page }!!
+            val inside = doc.chapters[0].paras.last { it.start < p.endOffset - 1 && it.start > p.startOffset }.start
+            main { pv.focusAt(inside + 5) }
+            assertEquals(inside, main { pv.focusTarget })
+            main { pv.focusTarget = null; pv.focusAt(0) }
+            assertNull("места нет на странице", main { pv.focusTarget })
+        }
+    }
+
+    /** На паузе первый вход чтеца в текст попадает на читаемый абзац, дальше чтец ходит сам. */
+    @Test fun firstEntryLandsOnReadParagraph() {
+        val ps = List(6) { "Абзац номер ${it + 1}." }
+        val doc = book(*ps.map { ParaKind.TEXT to it }.toTypedArray())
+        withView(doc) { pv, _ ->
+            val starts = doc.chapters[0].paras.map { it.start }
+            fun focus(i: Int) = main { provider(pv).performAction(id(pv, i), AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null); pv.examined }
+            main { pv.entry = starts[3] + 2 }
+            assertEquals(starts[3], focus(0))
+            assertEquals("второй вход уже без подмены", starts[0], focus(0))
+            main { pv.entry = starts[3] }
+            assertEquals("не с края: чтец ведет сам", starts[1], focus(1))
         }
     }
 
@@ -201,19 +274,20 @@ class PageViewDeviceTest {
         val text = "Мама мыла раму, кто-то пришёл."
         withView(book(ParaKind.TEXT to "Заголовок абзаца.", ParaKind.TEXT to text)) { pv, _ ->
             val start = "Заголовок абзаца.".length + 1
+            assertNull("обработчика нет, а действие предложено", node(pv, 1).actionList.firstOrNull { it.id == R.id.reader_pronounce })
+            var got: Pair<Int, List<IntRange>>? = null
+            var pressed: Int? = null
+            main { pv.onPronounce = { s, w -> got = s to w }; pv.onLongPress = { o, _, _ -> pressed = o } }
             val n = node(pv, 1)
             val act = n.actionList.firstOrNull { it.id == R.id.reader_pronounce }
             assertNotNull("нет действия Произношение", act)
             assertEquals(ctx.getString(R.string.reader_pronounce), act!!.label.toString())
-            var got: Pair<Int, List<IntRange>>? = null
-            var pressed: Int? = null
-            main { pv.onPronounce = { s, w -> got = s to w }; pv.onLongPress = { o, _, _ -> pressed = o } }
-            assertTrue(main { provider(pv).performAction(1, R.id.reader_pronounce, null) })
+            assertTrue(main { provider(pv).performAction(id(pv, 1), R.id.reader_pronounce, null) })
             assertEquals(start, got!!.first)
             assertEquals(listOf("Мама", "мыла", "раму", "кто-то", "пришёл"), got!!.second.map { text.substring(it.first - start, it.last - start + 1) })
             val click = n.actionList.first { it.id == AccessibilityNodeInfo.ACTION_CLICK }
             assertEquals(ctx.getString(R.string.reader_read_from_here), click.label.toString())
-            assertTrue(main { provider(pv).performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null) })
+            assertTrue(main { provider(pv).performAction(id(pv, 1), AccessibilityNodeInfo.ACTION_CLICK, null) })
             assertEquals(start, pressed)
         }
     }
@@ -394,6 +468,30 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Прозрачный чертеж ночью: под ним светлая бумага, черные линии видны, все вместе притушено. Днем подложки нет. */
+    @Test fun transparentImageGetsPaperAtNight() {
+        val b = android.graphics.Bitmap.createBitmap(300, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).drawRect(0f, 0f, 300f, 100f, android.graphics.Paint().apply { color = android.graphics.Color.BLACK })
+        val png = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val file = File.createTempFile("pages", ".fb2", ctx.cacheDir)
+        file.writeText("<FictionBook><body/><binary id=\"a\">${android.util.Base64.encodeToString(png, android.util.Base64.DEFAULT)}</binary></FictionBook>")
+        try {
+            BookImageSource(file).use { src ->
+                prefs.theme = ReaderTheme.BLACK
+                withView(docOf("Текст.", ImageRef("#a", "")), images = src) { pv, bp ->
+                    val end = System.currentTimeMillis() + 5000
+                    while (main { bp.bitmap(pv.chapterLayout!!.image(1)!!) } == null && System.currentTimeMillis() < end) Thread.sleep(20)
+                    val r = bounds(pv, 1)
+                    fun lum(part: Float) = android.graphics.Color.red(draw(pv).getPixel(r.centerX(), (r.top + r.height() * part).toInt()))
+                    assertTrue("линия не черная: ${lum(0.25f)}", lum(0.25f) < 20)
+                    assertTrue("подложки нет или она не притушена: ${lum(0.75f)}", lum(0.75f) in 200..230)
+                    prefs.dimImagesAtNight = false
+                    assertEquals(255, lum(0.75f))
+                }
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun imageNodeHasAlt() {
         val doc = docOf("Текст.", ImageRef("#a", "Карта острова"), ImageRef("#b", "img_12"))
         withView(doc) { pv, _ ->
@@ -403,13 +501,13 @@ class PageViewDeviceTest {
             assertEquals(ctx.getString(R.string.reader_open_image), click.label.toString())
             var got: ImageRef? = null
             main { pv.onImage = { got = it } }
-            assertTrue(main { provider(pv).performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null) })
+            assertTrue(main { provider(pv).performAction(id(pv, 1), AccessibilityNodeInfo.ACTION_CLICK, null) })
             assertEquals(ImageRef("#a", "Карта острова"), got)
             val read = node(pv, 1).actionList.firstOrNull { it.id == R.id.reader_read_here }
             assertEquals(ctx.getString(R.string.reader_read_from_here), read?.label?.toString())
             var pressed: Int? = null
             main { pv.onLongPress = { o, _, _ -> pressed = o } }
-            assertTrue(main { provider(pv).performAction(1, R.id.reader_read_here, null) })
+            assertTrue(main { provider(pv).performAction(id(pv, 1), R.id.reader_read_here, null) })
             assertEquals(doc.chapters[0].paras[1].start, pressed)
         }
     }

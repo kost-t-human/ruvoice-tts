@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.graphics.Path
 import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
@@ -7,9 +8,11 @@ import android.text.TextPaint
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Страница: сквозные смещения [startOffset, endOffset), без дыр между соседними страницами. */
@@ -36,6 +39,7 @@ class ChapterLayout(
     private val boxes: Array<ImageBox?>
     private val blocks: List<ParaBlock>
     private val descent: Float
+    private val justify = prefs.justify && Build.VERSION.SDK_INT >= 26
 
     init {
         val ctx = prefs.ctx
@@ -49,11 +53,11 @@ class ChapterLayout(
             val text = ParaStyles.spanned(ctx, para, prefs, avail)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
-            val flowing = para.kind == ParaKind.TEXT || para.kind == ParaKind.CITE
+            val flowing = flowing(para)
             if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(android.text.TextUtils.TruncateAt.END)
             b.setHyphenationFrequency(if (flowing || para.kind == ParaKind.EPIGRAPH) prefs.hyphenation.frequency else Layout.HYPHENATION_FREQUENCY_NONE)
             if (Build.VERSION.SDK_INT >= 26) b.setJustificationMode(
-                if (prefs.justify && flowing) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
+                if (justify && flowing) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
             b.build()
         }
         descent = p.fontMetrics.descent
@@ -102,6 +106,60 @@ class ChapterLayout(
      *  getLineBottom: у последней строки страницы их нельзя обрезать. */
     fun inkBottom(para: Int, line: Int): Int =
         layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind)).toInt()
+
+    private fun flowing(p: Para) = p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE
+    private fun justified(para: Int) = justify && flowing(paras[para])
+
+    /** На сколько px выключка по ширине раздвинула каждый пробел строки. Layout.getPrimaryHorizontal отвечает так, будто ее
+     *  нет (где система это уже исправила, остаток до края 0, и добавлять нечего). */
+    private fun stretch(para: Int, line: Int): Float {
+        val l = layouts[para]
+        if (!justified(para) || line == l.lineCount - 1) return 0f
+        val a = l.getLineStart(line); val b = l.getLineVisibleEnd(line)
+        val spaces = (a until b).count { l.text[it] == ' ' }
+        if (spaces == 0) return 0f
+        // слово разорвано переносом: дефис рисуется, но в тексте его нет
+        val hyphen = if (b == l.getLineEnd(line) && l.text[b - 1].isLetter() && l.text[b].isLetter()) l.paint.measureText("-") else 0f
+        return ((l.width - hyphen - natural(l, line, b)) / spaces).coerceAtLeast(0f)
+    }
+
+    /** Место знака без выключки; конец строки - на этой строке, а не в начале следующей. */
+    private fun natural(l: Layout, line: Int, offset: Int): Float =
+        if (offset < l.getLineEnd(line)) l.getPrimaryHorizontal(offset)
+        else l.getPrimaryHorizontal(offset - 1).let { it + l.paint.measureText(l.text, offset - 1, offset) }
+
+    /** Место знака [offset] в строке [line], каким оно нарисовано (px от левого края текста). */
+    fun x(para: Int, line: Int, offset: Int): Float {
+        val l = layouts[para]
+        val end = l.getLineVisibleEnd(line)
+        if (offset >= end && line < l.lineCount - 1 && stretch(para, line) > 0) return l.width.toFloat()
+        return natural(l, line, offset) + stretch(para, line) * (l.getLineStart(line) until min(offset, end)).count { l.text[it] == ' ' }
+    }
+
+    /** Знак под точкой [x] строки [line]. */
+    fun offsetAt(para: Int, line: Int, x: Float): Int {
+        val l = layouts[para]
+        val add = stretch(para, line)
+        var back = 0f
+        if (add > 0) for (i in l.getLineStart(line) until l.getLineVisibleEnd(line)) if (l.text[i] == ' ') {
+            if (x < l.getPrimaryHorizontal(i) + back) break
+            back += add
+        }
+        return l.getOffsetForHorizontal(line, x - back)
+    }
+
+    /** Выделение [a, b) абзаца: как Layout.getSelectionPath, но на раздвинутых строках - по нарисованным местам. */
+    fun selection(para: Int, a: Int, b: Int, out: Path) {
+        val l = layouts[para]
+        if (!justified(para)) { l.getSelectionPath(a, b, out); return }
+        out.reset()
+        val l0 = l.getLineForOffset(a); val l1 = l.getLineForOffset(b - 1)
+        fun add(x0: Float, x1: Float, from: Int, to: Int) = out.addRect(x0, l.getLineTop(from).toFloat(), x1, l.getLineBottom(to).toFloat(), Path.Direction.CW)
+        if (l0 == l1) { add(x(para, l0, a), x(para, l0, b), l0, l0); return }
+        add(x(para, l0, a), l.width.toFloat(), l0, l0)
+        if (l1 > l0 + 1) add(0f, l.width.toFloat(), l0 + 1, l1 - 1)
+        add(0f, x(para, l1, b), l1, l1)
+    }
 
     fun pages(pageHeight: Int): List<Page> {
         if (blocks.isEmpty()) return emptyList()

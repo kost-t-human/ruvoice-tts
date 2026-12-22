@@ -85,6 +85,17 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         get() = enumOf("theme", ReaderTheme.PAPER)
         set(v) { sp.edit().putString("theme", v.name).apply() }
 
+    /** Ночь или день одной кнопкой: с дневной темы на последнюю ночную и обратно; [systemNight] - что сейчас у "как в системе". */
+    fun toggleNight(systemNight: Boolean) {
+        val now = theme; val dark = now.resolve(systemNight).dark
+        sp.edit().putString(if (dark) "nightTheme" else "dayTheme", now.name).apply()
+        val back = enumOf(if (dark) "dayTheme" else "nightTheme", if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK)
+        theme = if (back.resolve(systemNight).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
+    }
+
+    /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. */
+    val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation)
+
     /** Индекс в [HIGHLIGHT_COLORS]. */
     var highlightColor: Int get() = sp.getInt("highlightColor", 0).coerceIn(0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
