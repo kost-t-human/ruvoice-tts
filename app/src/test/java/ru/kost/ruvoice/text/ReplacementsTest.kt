@@ -192,6 +192,7 @@ class ReplacementsRegexTest {
     @Test fun apostropheEitherWay() {
         assertEquals("Вошел дартаньян.", Replacements.parse(listOf("д'артаньян = дартаньян")).apply("Вошел Д\u2019Артаньян."))
         assertEquals("Вошел дартаньян.", Replacements.parse(listOf("д\u2019артаньян = дартаньян")).apply("Вошел Д'Артаньян."))
+        assertEquals("последняя строка сильнее", "Вошел новый.", Replacements.parse(listOf("д\u2019артаньян = старый", "д'артаньян = новый")).apply("Вошел Д\u2019Артаньян."))
         assertEquals("Д\u2019Артаньян и дом", Replacements.parse(listOf("дом = дом")).apply("Д\u2019Артаньян и дом"))
     }
 }

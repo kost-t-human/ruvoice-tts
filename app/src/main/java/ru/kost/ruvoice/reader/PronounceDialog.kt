@@ -196,7 +196,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
         listen.isEnabled = false   // пока сверяется со списками
         blocked(say) { by ->
             if (at != turn) return@blocked   // выбрали другое: кнопку включил changed()
-            listen.isEnabled = true; tell(by); start(if (by == null) known - p.here(known).toSet() + p.edit(say) else known)
+            listen.isEnabled = true; tell(by); start(known - p.here(known).toSet() + listOfNotNull(p.edit(say).takeIf { by == null }))
         }
     }
 
@@ -226,7 +226,7 @@ class PronounceDialog(private val ctx: Context, private val doc: BookDoc, privat
     }
 
     fun stop() {
-        val l = preview ?: return
+        val l = preview ?: return run { if (dialog.isShowing) changed() }   // еще сверялось со списками: начать уже не даст
         preview = null
         l.stop(); abandonFocus()
         listen.setText(R.string.preview); changed()
