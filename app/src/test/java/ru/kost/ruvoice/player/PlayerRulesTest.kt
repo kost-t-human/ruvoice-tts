@@ -7,6 +7,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.player.PlayerRules.Focus
 
 class PlayerRulesTest {
@@ -111,6 +112,20 @@ class PlayerRulesTest {
     @Test fun nextSkipsMarked() {
         val all = listOf(book("a", 990, "q", 0), book("b", 100, "q", 1).copy(finishedAt = 5), book("c", 400, "q", 2))
         assertEquals("c", PlayerRules.next(all, "a")!!.uri)
+    }
+
+    /** Следующая в серии - ближайший больший номер из недочитанных; где порядок неясен, не предлагается ничего. */
+    @Test fun nextBookInSeries() {
+        fun b(id: String, number: Double?, series: String = "Дозоры") = LibBook("content://x/tree/B", id, "", id, 1, 1, id, series = series, number = number)
+        fun next(at: LibBook, vararg all: LibBook, read: Set<String> = emptySet()) = PlayerRules.nextInSeries(at, all.toList() + at) { it.id in read }?.id
+        val one = b("a", 1.0); val rest = arrayOf(b("j", 10.0), b("c", 3.0), b("b", 2.0), b("x", 2.0, "Другая"), b("n", null), b("z", 0.0))
+        assertEquals("по величине, а не по буквам", "b", next(one, *rest)); assertEquals("дочитанная пропускается", "c", next(one, *rest, read = setOf("b")))
+        assertEquals("дробный номер между", "h", next(one, *rest, b("h", 1.5))); assertEquals("регистр, пробелы и ё - та же серия", "y", next(b("e", 1.0, "Чёрный  Лед"), b("y", 2.0, "черный лед")))
+        assertNull("последняя", next(b("k", 11.0), *rest)); assertNull("все дальше дочитано", next(one, *rest, read = setOf("b", "c", "j")))
+        assertNull("без номера", next(b("m", null), *rest)); assertNull("без серии", next(b("s", 1.0, " "), b("t", 2.0, "")))
+        assertNull("свой номер у двух книг", next(one, *rest, b("a2", 1.0))); assertNull("номер следующей у двух книг", next(one, *rest, b("b2", 2.0)))
+        assertEquals("повтор дальше не мешает", "b", next(one, *rest, b("c2", 3.0)))
+        assertNull("одна из двух дочитана, а которая раньше, все равно неясно", next(one, *rest, b("b2", 2.0), read = setOf("b2")))
     }
 
     /** Отметка "дочитана" у файла библиотеки, который здесь не открывали. */

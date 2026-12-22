@@ -1102,6 +1102,7 @@
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>
     <string name="player_next_failed">The file \"%1$s\" did not open. %2$s</string>
+    <string name="player_next_series">Next: %1$s, book %2$s</string>
     <string name="player_no_title">Untitled</string>
     <string name="book_err_drm">The book is copy-protected and cannot be opened</string>
     <string name="book_err_password">The file is password-protected</string>

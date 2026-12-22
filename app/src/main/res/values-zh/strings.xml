@@ -1094,6 +1094,7 @@
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>
+    <string name="player_next_series">下一本：%1$s，第 %2$s 本</string>
     <string name="player_no_title">无标题</string>
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>

@@ -4,6 +4,9 @@ import android.media.AudioManager
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.library.LibBook
+import ru.kost.ruvoice.library.LibBy
+import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.reader.BookRules
 import kotlin.math.abs
 
@@ -177,6 +180,15 @@ object PlayerRules {
     fun next(all: List<BookEntry>, uri: String): BookEntry? {
         val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
         return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
+    }
+
+    /** Что предложить после [book]: в той же серии недочитанная с ближайшим большим номером. null - нет ее, у [book] номера нет
+     * или этот либо следующий номер стоит у двух книг (две копии, два издания): которая дальше, неясно. */
+    fun nextInSeries(book: LibBook, all: List<LibBook>, finished: (LibBook) -> Boolean): LibBook? {
+        val at = book.number ?: return null; val series = LibRules.stack(book, LibBy.SERIES).ifEmpty { return null }
+        val numbers = all.filter { it.number != null && LibRules.stack(it, LibBy.SERIES) == series }.groupBy { it.number!! }
+        if (numbers[at].orEmpty().size > 1) return null
+        return numbers.entries.filter { (n, b) -> n > at && !b.all(finished) }.minByOrNull { it.key }?.value?.singleOrNull()
     }
 
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он

@@ -1130,6 +1130,7 @@
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>
+    <string name="player_next_series">Следующая: %1$s, книга %2$s</string>
     <string name="player_no_title">Без названия</string>
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>

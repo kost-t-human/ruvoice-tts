@@ -538,7 +538,7 @@ class ReaderActivity : AppCompatActivity() {
     @VisibleForTesting internal fun onState(s: LiveState) {
         val doc = PlayerService.doc
         s.killed?.takeIf { ReaderRules.killedByPhone(it.reason) }?.let { kept.killed = it }
-        if (s.playing) kept.killed = null
+        if (s.playing) { kept.killed = null; passed = null }
         val why = ReaderRules.trouble(s)
         refused = tried && why != null && !s.playing
         if (refused || s.playing != now.playing || why != ReaderRules.trouble(now)) told = null
@@ -607,7 +607,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -714,9 +714,12 @@ class ReaderActivity : AppCompatActivity() {
                 // страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои
                 kept.killed = null; controls()
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-            } else trouble.show(error, run = ::read)
+            } else if (error == null && s.next != null && s.next != passed) trouble.show(s.next, R.string.player_play, run = ::read)
+            else trouble.show(error, run = ::read)
         }
     }
+    /** Предложенная следующая книга, мимо которой листают глазами: строка текст больше не закрывает. */
+    private var passed: String? = null
 
     /** Почему книга не открылась. Причина приходит контроллеру по классу исключения. */
     private fun why(e: PlaybackException) = if (PlayerService.stuck) e.message.orEmpty() else when (e.cause) {
@@ -812,7 +815,7 @@ class ReaderActivity : AppCompatActivity() {
         if (if (z == Zone.NEXT) p.endOffset >= b.length else p.startOffset <= 0) return
         landing = false
         if (!now.playing && trouble.visible) {   // читают глазами: строка о сбое текст больше не закрывает
-            told = ReaderRules.trouble(now); kept.killed = null; trouble.hush(); drawn = null; controls()
+            told = ReaderRules.trouble(now); passed = now.next; kept.killed = null; trouble.hush(); drawn = null; controls()
         }
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false

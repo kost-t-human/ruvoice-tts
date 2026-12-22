@@ -62,6 +62,9 @@ object Library {
     /** Прочесть индекс с диска, папки не обходить. */
     fun load(ctx: Context) { val app = ctx.applicationContext; io.execute { read(app); tell() } }
 
+    /** Индекс, хотя бы с диска. Не на главном потоке. */
+    fun now(ctx: Context): LibIndex { read(ctx.applicationContext); return index }
+
     /** Обойти папки заново и дочитать названия. [byUser] - человек ждет ответа, и сменившей обход просьбе он тоже достанется. */
     fun refresh(ctx: Context, byUser: Boolean = false) {
         stop()
