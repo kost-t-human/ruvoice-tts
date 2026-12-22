@@ -2,6 +2,7 @@ package ru.kost.ruvoice.library
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.book.BookHead.Head
 
 class LibraryIndexTest {
     private val auth = "com.android.externalstorage.documents"
@@ -84,18 +85,36 @@ class LibraryIndexTest {
     }
 
     @Test fun fileRoundTrip() {
-        val i = LibIndex(listOf(books, folder("primary:B").copy(lost = true)), listOf(book("", "a\tb\\n.fb2", "Две\nстроки", "Я"), book("x", "нет.txt", size = -1, read = true), book("x", "c.txt")))
+        val i = LibIndex(listOf(books, folder("primary:B").copy(lost = true)), listOf(book("", "a\tb\\n.fb2", "Две\nстроки", "Я"), book("x", "нет.txt", size = -1, read = true), inSeries("Том", 2.5), inSeries("Без номера", null), book("x", "c.txt")))
         val back = LibIndex.parse(i.text().lineSequence())!!
         assertEquals(i.folders, back.folders); assertEquals(i.books, back.books)
         assertNull(LibIndex.parse(sequenceOf("{}"))); assertNull(LibIndex.parse(emptySequence()))
-        assertEquals("битая строка", 2, LibIndex.parse((i.text().replace("\tc.txt\t", "\t")).lineSequence())!!.books.size)
+        assertEquals("битая строка", 4, LibIndex.parse((i.text().replace("\tc.txt\t", "\t")).lineSequence())!!.books.size)
         assertTrue("читали другим способом", LibIndex.parse(i.text().replaceFirst("\t${LibIndex.HEADS}\n", "\t-\n").lineSequence())!!.books.none { it.read })
     }
 
     @Test fun titledMarksRead() {
         val i = LibIndex(listOf(books), listOf(book("", "a.fb2"), book("", "b.txt"), book("", "c.txt")))
-        val t = i.titled(mapOf(i.books[0].file to (" Альфа " to "Петров"), i.books[1].file to null))
+        val t = i.titled(mapOf(i.books[0].file to Head(" Альфа ", "Петров", "Дронго", 2.5), i.books[1].file to null))
         assertEquals(listOf("Альфа" to true, "b" to true, "c" to false), t.books.map { it.label to it.read })
+        assertEquals(listOf("Дронго" to 2.5, "" to null, "" to null), t.books.map { it.series to it.number })
+        val next = t.merge(books.tree, LibFound(listOf(book("", "a.fb2"), book("", "b.txt", time = 2))))
+        assertEquals("файл прежний - серия прежняя", listOf("Дронго" to 2.5, "" to null), next.books.map { it.series to it.number })
+    }
+
+    private fun inSeries(name: String, number: Double?) = book("", "$name.fb2", name).copy(series = "Дронго", number = number)
+
+    /** По номеру как по числу; повторы по названию, книги без номера последние. */
+    @Test fun seriesOrder() {
+        val all = listOf(inSeries("Ж", null), inSeries("Десятая", 10.0), inSeries("Два с половиной", 2.5), inSeries("Вторая", 2.0), inSeries("Б", 1.0), inSeries("А", 1.0), inSeries("Половина", 0.5), inSeries("Нулевая", 0.0), inSeries("Е", null))
+        assertEquals(listOf("Нулевая", "Половина", "А", "Б", "Вторая", "Два с половиной", "Десятая", "Е", "Ж"), LibRules.inSeries(all).map { it.title })
+    }
+
+    /** Индекс прошлой версии, где серии не было: книги и названия на месте, а файлы прочтутся заново. */
+    @Test fun oldIndexIsRead() {
+        val old = "ruvoice-library\t1\t2\nF\t${books.tree}\t${books.id}\tBooks\t\nD\tЛем\nB\tprimary:Books/Лем/a.fb2\ta.fb2\t10\t1\t1\tСолярис\tЛем\n"
+        val b = LibIndex.parse(old.lineSequence())!!.books.single()
+        assertEquals(LibBook(books.tree, "primary:Books/Лем/a.fb2", "Лем", "a.fb2", 10, 1, "Солярис", "Лем"), b); assertFalse(b.read)
     }
 
     @Test fun whatIsBook() {

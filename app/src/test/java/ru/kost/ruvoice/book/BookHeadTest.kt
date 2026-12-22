@@ -76,6 +76,32 @@ class BookHeadTest {
         assertNull(head(epub().let { it.copyOf(it.size / 4) }, "a.epub"))
     }
 
+    private fun series(b: ByteArray, name: String) = BookHead.read({ b.inputStream() }, name)!!.let { it.series to it.number }
+
+    /** Серия fb2 - первая в описании самой книги; издательская и вторая не в счет. */
+    @Test fun fb2Series() {
+        fun seq(name: String, number: String) = "<sequence name=\"$name\" number=\"$number\"/>"
+        assertEquals("Дронго" to 12.0, series(fb2(info = seq("Дронго", "12") + seq("Другая", "1")), "a.fb2"))
+        assertEquals("Лес & поле" to null, series(fb2(info = "<sequence name='Лес &amp;  поле '/>"), "a.fb2"))
+        assertEquals("вложенная", "Мир" to 2.0, series(fb2(info = "<sequence number=\"2\" name=\"Мир\"><sequence name=\"Цикл\" number=\"3\"/></sequence>"), "a.fb2"))
+        assertEquals("пустое имя пропущено", "Другая" to 1.0, series(fb2(info = seq(" ", "5") + seq("Другая", "1")), "a.fb2"))
+        assertEquals("приставка", "Дронго" to 1.0, series(fb2(p = "fb:", info = "<fb:sequence name=\"Дронго\" number=\"1\"/>"), "a.fb2"))
+        assertEquals("издательская", "" to null, series(String(fb2()).replace("</title-info>", "</title-info><publish-info>${seq("Классика", "3")}</publish-info>").toByteArray(), "a.fb2"))
+        assertEquals("в архиве", "Дронго" to 1.0, series(zip("a.fb2" to fb2(info = seq("Дронго", "1"))), "a.fb2.zip"))
+        for ((s, n) in listOf("" to null, "0" to 0.0, "0.5" to 0.5, "1" to 1.0, "2.0" to 2.0, "2,5" to 2.5, "10" to 10.0, " 07 " to 7.0, "том 3" to null, "-1" to null, "NaN" to null, "1e9" to null, "9".repeat(400) to null))
+            assertEquals("'$s'", "С" to n, series(fb2(info = seq("С", s)), "a.fb2"))
+    }
+
+    @Test fun epubSeries() {
+        fun book(meta: String) = zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to String(opf()).replace("</metadata>", "$meta</metadata>").toByteArray())
+        assertEquals("Лес & поле" to 2.5, series(book("<meta name=\"calibre:series\" content=\"Лес &amp; поле\"/><meta content='2.5' name='calibre:series_index'/>"), "a.epub"))
+        assertEquals("номера нет", "Дронго" to null, series(book("<meta name=\"calibre:series\" content=\"Дронго\"/>"), "a.epub"))
+        fun three(id: String, name: String, type: String, at: String) = "<meta property=\"belongs-to-collection\" id=\"$id\">$name</meta><meta refines=\"#$id\" property=\"collection-type\">$type</meta><meta refines=\"#$id\" property=\"group-position\">$at</meta>"
+        assertEquals("серия важнее набора", "Дронго" to 12.0, series(book(three("a", "Все романы", "set", "1") + three("b", "Дронго", "series", "12")), "a.epub"))
+        assertEquals("вид не указан", "Мир" to null, series(book("<opf:meta property=\"belongs-to-collection\">Мир</opf:meta>"), "a.epub"))
+        assertEquals("" to null, series(book("<meta name=\"cover\" content=\"c\"/>"), "a.epub"))
+    }
+
     /** Названия те же, что у открытой книги. */
     @Test fun sameAsOpen() {
         for ((n, b) in listOf("a.fb2" to fb2(title = "Дом <b>у</b> реки &#8212; 2"), "b.fb2" to fb2(enc = "windows-1251"), "c.fb2.zip" to zip("c.fb2" to fb2()), "d.epub" to epub(after = listOf("OEBPS/a.html" to "<html><body><p>Текст.</p></body></html>".toByteArray()))))
@@ -157,7 +183,7 @@ class BookHeadTest {
         repeat(50_000) {
             val s = buildString { repeat(1 + r.nextInt(12)) { append(parts[r.nextInt(parts.size)]) } }
             val old = listOf("dc:title", "dc:creator").map { n -> tag(s, n)?.let(::plain) ?: "" }; if (old[0].isNotEmpty()) found++
-            assertEquals(s, old, BookParser.epubNames(s).toList())
+            assertEquals(s, old, BookParser.epubNames(s).let { listOf(it.title, it.author) })
         }
         assertTrue("$found", found > 1000)
     }

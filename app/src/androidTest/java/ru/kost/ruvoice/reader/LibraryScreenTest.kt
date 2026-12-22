@@ -190,18 +190,18 @@ class LibraryScreenTest : BookScreen() {
     }
     private fun tapSeen(text: String) { androidx.test.espresso.Espresso.onView(withText(text)).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed())) }
 
-    /** 4000 книг: первый показ готового индекса и самая долгая задержка главного потока, пока идут обход и названия. */
+    /** 4466 книг: первый показ готового индекса и самая долгая задержка главного потока, пока идут обход и названия. */
     @Test fun thousandsOnScreen() {
-        docs.many("Books", 4000, Docs.fb2("Книга NN"))
+        docs.many("Books", Docs.BIG, Docs.big())
         screen {
             pick("mem:Books"); waitFor("полки", 60_000) { titles().firstOrNull() == "Полка 0" }
             tap("Полка 0"); waitFor("книги") { titles().firstOrNull()?.startsWith("Книга") == true }
             var worst = 0L; val t = SystemClock.elapsedRealtime()
             while (Library.index.books.any { !it.read } && SystemClock.elapsedRealtime() - t < 120_000) { val s = SystemClock.elapsedRealtime(); main {}; worst = maxOf(worst, SystemClock.elapsedRealtime() - s); Thread.sleep(15) }
-            Log.i("RuVoiceTest", "библиотека 4000: главный поток ждал не больше $worst мс, названия за ${SystemClock.elapsedRealtime() - t} мс")
+            Log.i("RuVoiceTest", "библиотека ${Docs.BIG}: главный поток ждал не больше $worst мс, названия за ${SystemClock.elapsedRealtime() - t} мс")
         }
         docs.restart(); val t = SystemClock.elapsedRealtime()
-        screen { waitFor("первый показ") { titles().isNotEmpty() }; Log.i("RuVoiceTest", "библиотека 4000: первый показ ${SystemClock.elapsedRealtime() - t} мс") }
+        screen { waitFor("первый показ") { titles().isNotEmpty() }; Log.i("RuVoiceTest", "библиотека ${Docs.BIG}: первый показ ${SystemClock.elapsedRealtime() - t} мс") }
     }
 
     private fun sh(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).bufferedReader().use { it.readText().trim() }

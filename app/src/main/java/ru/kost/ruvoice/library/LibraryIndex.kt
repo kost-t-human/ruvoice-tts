@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.library
 
+import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.player.PlayerRules
 
 /** Папка, которую выбрал человек: [tree] - uri из системного окна ("content://X/tree/Y"), [id] - ее номер у провайдера.
@@ -7,9 +8,10 @@ import ru.kost.ruvoice.player.PlayerRules
 data class LibFolder(val tree: String, val id: String, val name: String, val lost: Boolean = false)
 
 /** Файл книги в папке [tree]: [id] - его номер у провайдера, [dir] - путь от выбранной папки, "" - лежит прямо в ней. По [size]
- * и [time] видно, что файл не менялся (-1 - неизвестно). [read] - название в файле искали, "" - его там нет. */
+ * и [time] видно, что файл не менялся (-1 - неизвестно). [read] - название в файле искали, "" - его там нет. [series] "" - книга
+ * сама по себе, [number] - место в серии, бывает 0 и 2.5; null - серия без номеров или номер не число. */
 data class LibBook(val tree: String, val id: String, val dir: String, val name: String, val size: Long, val time: Long,
-                   val title: String = "", val author: String = "", val read: Boolean = false) {
+                   val title: String = "", val author: String = "", val read: Boolean = false, val series: String = "", val number: Double? = null) {
     val label get() = title.ifBlank { PlayerRules.stem(name) }
     /** Тот же файл, через какую бы папку до него ни дошли. */
     val file get() = LibRules.file(LibRules.authority(tree), id)
@@ -33,16 +35,16 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         val marked = folders.map { if (it.tree == tree) it.copy(lost = found.lost) else it }
         if (found.lost) return LibIndex(marked, books)
         val old = books.associateBy { it.file }
-        val new = found.books.map { b -> old[b.file]?.takeIf { it.size == b.size && it.time == b.time }?.let { b.copy(title = it.title, author = it.author, read = it.read) } ?: b }
+        val new = found.books.map { b -> old[b.file]?.takeIf { it.size == b.size && it.time == b.time }?.let { b.copy(title = it.title, author = it.author, read = it.read, series = it.series, number = it.number) } ?: b }
         val seen = new.mapTo(HashSet()) { it.file }
         val kept = if (found.failed.isEmpty()) emptyList() else books.filter { b -> b.tree == tree && b.file !in seen && found.failed.any { LibRules.under(b.dir, it) } }
         return LibIndex(marked, books.filter { it.tree != tree } + new + kept)
     }
 
-    /** Названия и авторы из файлов, по [LibBook.file]; null - в файле их нет. */
-    fun titled(heads: Map<String, Pair<String, String>?>) = LibIndex(folders, books.map { b ->
+    /** Названия, авторы и серии из файлов, по [LibBook.file]; null - в файле их нет. */
+    fun titled(heads: Map<String, BookHead.Head?>) = LibIndex(folders, books.map { b ->
         val k = b.file
-        if (k !in heads) b else heads[k].let { b.copy(title = it?.first.orEmpty().trim(), author = it?.second.orEmpty().trim(), read = true) }
+        if (k !in heads) b else heads[k].let { b.copy(title = it?.title.orEmpty().trim(), author = it?.author.orEmpty().trim(), read = true, series = it?.series.orEmpty().trim(), number = it?.number) }
     })
 
     /** Выбранная раньше папка, в которой лежит папка [id] того же провайдера, или она сама. */
@@ -114,7 +116,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
             var dir: String? = null
             for (b in books) if (b.tree == f.tree) {
                 if (b.dir != dir) { dir = b.dir; line("D", b.dir) }
-                line("B", b.id, b.name, "${b.size}", "${b.time}", if (b.read) "1" else "", b.title, b.author)
+                line("B", b.id, b.name, "${b.size}", "${b.time}", if (b.read) "1" else "", b.title, b.author, b.series, b.number?.toString().orEmpty())
             }
         }
     }
@@ -122,8 +124,8 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
     companion object {
         private const val HEAD = "ruvoice-library"
         private const val VERSION = 1
-        /** Какие форматы умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
-        const val HEADS = 2
+        /** Какие форматы и поля умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
+        const val HEADS = 3
 
         /** Не наш или более новый файл - null, битые строки пропускаются. */
         fun parse(lines: Sequence<String>): LibIndex? {
@@ -135,9 +137,10 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
                 when {
                     f[0] == "F" && f.size == 5 -> { folders += LibFolder(f[1], f[2], f[3], f[4] == "1"); tree = f[1]; dir = "" }
                     f[0] == "D" && f.size == 2 -> dir = f[1]
-                    f[0] == "B" && f.size == 8 && tree != null -> {
+                    // 8 полей писала версия, которая серий не знала
+                    f[0] == "B" && (f.size == 8 || f.size == 10) && tree != null -> {
                         val read = heads && f[5] == "1"
-                        books += LibBook(tree, f[1], dir, f[2], f[3].toLongOrNull() ?: -1, f[4].toLongOrNull() ?: -1, f[6], f[7], read)
+                        books += LibBook(tree, f[1], dir, f[2], f[3].toLongOrNull() ?: -1, f[4].toLongOrNull() ?: -1, f[6], f[7], read, f.getOrElse(8) { "" }, f.getOrNull(9)?.toDoubleOrNull())
                     }
                 }
             }
@@ -174,6 +177,9 @@ object LibRules {
      * нет, читают его по праву на папку. */
     fun tree(uri: String): String? = IN_TREE.find(uri)?.value
     private val IN_TREE = Regex("^content://[^/]+/tree/[^/]+(?=/document/[^/]+$)")
+
+    /** Книги одной серии, как их читают: по номеру, с одним номером по названию, без номера последние. */
+    fun inSeries(books: List<LibBook>): List<LibBook> = books.natural { it.label }.sortedWith(compareBy(nullsLast()) { it.number })
 
     fun plain(s: String) = s.lowercase().replace('ё', 'е').replace(SPACES, " ")
     private val SPACES = Regex("\\s+")
