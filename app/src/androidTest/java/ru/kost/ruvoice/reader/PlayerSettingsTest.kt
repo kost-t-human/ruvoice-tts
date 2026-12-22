@@ -221,9 +221,12 @@ class PlayerSettingsTest : BookScreen() {
     /** Экран книги, вернувшись из настроек, показывает страницу по новым, а без нужды не перестраивается. */
     @Test fun readerTakesNewLook() {
         lateinit var book: ReaderActivity
-        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use { sc ->
-            sc.onActivity { book = it }
-            waitFor("страница") { main { book.pv.page } != null }
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use {
+            // соседний тест мог оставить экран на боку: книга просит портрет, и система строит ее окно второй раз
+            waitFor("страница стоя") {
+                val now = resumed() as? ReaderActivity
+                now != null && main { now.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT && now.pv.page != null }.also { if (it) book = now }
+            }
             val was = main { book.pv.page }
             main { PlayerSettingsActivity.open(book) }
             waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
