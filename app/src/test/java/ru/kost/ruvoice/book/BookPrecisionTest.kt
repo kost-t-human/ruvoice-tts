@@ -218,6 +218,9 @@ class BookPrecisionTest {
         assertEquals(mapOf("e1" to listOf("Первая.", "Еще."), "s" to listOf("Вторая.")), notesOf(d)); assertEquals(listOf("Примечания", "Текст.", "Да1, нет*."), d.all())
     }
 
+    @Test fun sidebarIsNotNote() =
+        noNotes(noted("c" to """<p>$say, см. врезку <a href="#b3">3</a>.</p><aside epub:type="sidebar" id="b3"><p>Врезка.</p></aside><p>Текст.</p>"""), "$say, см. врезку 3.", "Врезка.", "Текст.")
+
     /** Ссылка не сноска: номера страниц, оглавление, "F1", "H2O". */
     @Test fun ordinaryLinksAreNotNotes() {
         val d = noted("t" to """<h1>Содержание</h1><p>Глава <a id="t1" href="c.xhtml#c1">1</a></p><p>Глава <a id="t2" href="c.xhtml#c2">2</a></p><p>Иванов, <a href="c.xhtml#p45">45</a></p>""",
@@ -243,10 +246,23 @@ class BookPrecisionTest {
         // глава в одном блоке, о ней говорят в тексте: первый блок файла из оглавления
         noNotes(noted("c" to """<p>$say<a id="r" href="c5.xhtml#note5">[5]</a>.</p>""", "c5" to """<p id="note5"><a href="c.xhtml#r">5</a>. Вся глава.</p>""", ncx = point("1", "c.xhtml") + point("5", "c5.xhtml")), "$say[5].", "5. Вся глава.")
         noNotes(noted("t" to """<p id="t1"><a href="c.xhtml#c1">1.</a></p>""", "c" to """<p id="c1"><a href="t.xhtml#t1">1.</a></p><p>Вся глава.</p>"""), "1.", "1.", "Вся глава.")
+        noNotes(noted("c" to """<p>$say<a href="c5.xhtml#note5">[5]</a>.</p>""", "c5" to """<p>&#160;</p><p id="note5">5. Вся глава.</p>""", ncx = point("1", "c.xhtml") + point("5", "c5.xhtml")), "$say[5].", "5. Вся глава.")
         // пустой якорь пункта оглавления перед абзацем; два якоря подряд, оглавление ведет на один, ссылка на другой
         noNotes(noted("c" to """<p id="one">$say<a href="#two">[2]</a></p><a id="two"></a><p>2. Финал.</p>""",
             nav = """<nav epub:type="toc"><ol><li><a href="c.xhtml#one">Один</a></li><li><a href="c.xhtml#two">Два</a></li></ol></nav>"""), "$say[2]", "2. Финал.")
         noNotes(noted("c" to """<p>$say<a href="#fn2">[2]</a></p><a id="ch2"></a><a id="fn2"></a><p>2. Финал.</p>""", ncx = point("1", "c.xhtml") + point("2", "c.xhtml#ch2")), "$say[2]", "2. Финал.")
+    }
+
+    /** Голый номер первым в абзаце - не метка и с обратной ссылкой: задачник с ответами, строки содержания. */
+    @Test fun numberFirstInParagraphIsNotMark() {
+        val z = (1..5).joinToString("") { """<p id="z$it"><a href="o.xhtml#o$it">$it</a>. Поезд вышел из города в шесть часов утра.</p>""" }
+        val a = noted("z" to z, "o" to (1..5).joinToString("") { """<p id="o$it"><a href="z.xhtml#z$it">$it</a>. 60 км/ч.</p>""" })
+        assertEquals(0, a.notes.size); assertEquals(5, a.all().count { "60 км/ч." in it }); assertTrue(a.chapters.all { c -> c.paras.all { it.notes.isEmpty() } })
+        val name = "Путешествие в далекую страну"
+        val c = (1..4).joinToString("") { """<p id="c$it"><a href="t.xhtml#t$it">$it</a>. $name</p><p>Текст главы $it.</p>""" }
+        val want = (1..4).flatMap { listOf("$it. $name", "Текст главы $it.") }
+        noNotes(noted("t" to (1..4).joinToString("") { """<p><a id="t$it" href="c.xhtml#c$it">$it</a>. $name</p>""" }, "c" to c), *((1..4).map { "$it. $name" } + want).toTypedArray())
+        noNotes(noted("t" to (1..4).joinToString("") { """<p>$name <a id="t$it" href="c.xhtml#c$it">$it</a></p>""" }, "c" to c), *((1..4).map { "$name $it" } + want).toTypedArray())
     }
 
     /** Книга-игра, указатель, сборник афоризмов, задачник: нумерованный текст, на который ссылаются по номеру, остается в книге. */
@@ -287,7 +303,9 @@ class BookPrecisionTest {
         check("плоские", numbered { i, t -> "<p id=\"n$i\">$i. ${t[0].drop(3)}${t.drop(1).joinToString("")}" }, listOf(listOf("1. Первая.", "Еще."), listOf("2. Вторая."), listOf("3. Третья.")))
         val h4 = numbered { i, t -> "<h4 id=\"n$i\">$i</h4>${t.joinToString("")}" }; val bio = listOf("Об авторе", "Иванов родился.", "Умер.")
         check("дальше заголовок", "$h4<h2>Об авторе</h2><p>Иванов родился.</p><p>Умер.</p>", texts, listOf("Примечания") + bio)
-        // без заголовка последней достается не больше абзацев, чем другим
+        // без заголовка последняя берет только свой блок, хотя у первой есть продолжение
+        val last = numbered { i, t -> "<p id=\"n$i\">$i. ${t[0].drop(3)}${t.drop(1).joinToString("")}" }
+        check("дальше абзац, номер в блоке", last + bio.joinToString("") { "<p>$it</p>" }, listOf(listOf("1. Первая.", "Еще."), listOf("2. Вторая."), listOf("3. Третья.")), listOf("Примечания") + bio)
         val two = numbered { i, t -> "<p id=\"n$i\">$i</p>${t.take(1).joinToString("")}" }
         check("дальше абзац", two + bio.joinToString("") { "<p>$it</p>" }, texts.map { it.take(1) }, listOf("Примечания") + bio)
         // короткая реплика среди обычных меток: ряд номеров не рвется
@@ -326,7 +344,11 @@ class BookPrecisionTest {
     @Test fun onlyOwnBlockOutsideNoteFile() {
         val nav = """<nav epub:type="toc"><ol><li><a href="c.xhtml#a">Начало</a></li><li><a href="c.xhtml#b">Конец</a></li></ol></nav>"""
         val d = noted("c" to """<p id="a">$say<a href="#fn1">[1]</a> Б<a href="#fn2">[2]</a></p><p id="fn1">1. Сноска.</p><p>Еще строка.</p><p id="b">Финал.</p><p id="fn2">2. Сноска.</p>""", nav = nav)
-        assertEquals(listOf("$say[1] Б[2]", "Еще строка.", "Финал."), d.all()); assertEquals(mapOf("fn1" to listOf("1. Сноска."), "fn2" to listOf("2. Сноска.")), notesOf(d))
+        assertEquals("за первой обычный текст", listOf("$say[1] Б[2]", "1. Сноска.", "Еще строка.", "Финал."), d.all()); assertEquals(mapOf("fn2" to listOf("2. Сноска.")), notesOf(d))
+        // пункт главы среди настоящих сносок того же файла; пустой абзац между сносками - не текст
+        val g = noted("c" to calls("#n", 1..3) + """<p>Подробнее в пункте <a href="#p2">2</a> и в пункте<a href="#p2">[2]</a>, там все написано.</p><p id="p2">2. Билеты покупают заранее.</p><p>Текст.</p>""" +
+            (1..3).joinToString("<p>&#160;</p>") { "<p id=\"n$it\">$it. Сноска.</p>" })
+        assertEquals(setOf("n1", "n2", "n3"), notesOf(g).keys); assertTrue("2. Билеты покупают заранее." in g.all())
         // сноска перед своей меткой: сомнение, все в тексте
         noNotes(noted("c" to """<p id="n1"><a href="#r1">1</a> Сноска.</p><p>$say<a id="r1" href="#n1">1</a>.</p><p>Еще текст.</p><p id="n2"><a href="#r2">2</a> Сноска.</p><p>$say<a id="r2" href="#n2">2</a>.</p>"""),
             "1 Сноска.", "${say}1.", "Еще текст.", "2 Сноска.", "${say}2.")

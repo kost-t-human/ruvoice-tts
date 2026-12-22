@@ -87,7 +87,7 @@ internal object EpubNotes {
 
     /** Абзац метки: его id (сюда ведет обратная ссылка) и сколько в нем букв вне ссылок. */
     private class Place { val ids = HashSet<String>(); var letters = 0 }
-    /** [weak] - голый номер через пробел и не в <sup> ("идите на 46"), после "№" или первым в абзаце (номер пункта). */
+    /** [weak] - голый номер через пробел и не в <sup> ("идите на 46") или после "№". */
     private class Ref(val file: String, val tok: Int, val pos: Long, val key: String, val mark: String, val weak: Boolean, val place: Place)
 
     /** Возможная сноска: токены [start]..[end] файла, [mark] пуст у размеченной. [first] - место первой метки, [alone] - в блоке один номер,
@@ -125,27 +125,28 @@ internal object EpubNotes {
         return out
     }
 
-    /** По одному блоку: таких в файле три и больше или она так названа, и мало за какой идет текст ("1. Введение" - раздел). */
+    /** По одному блоку. Без обратной ссылки - только если за блоком не идет обычный текст ("1. Введение" - раздел) и таких в файле
+     *  три и больше или она так названа. */
     private fun blocks(all: List<Cand>): List<Cand> {
-        val (back, other) = all.filter { !it.alone && it.size <= MAX }.partition { it.back }
-        val list = other.count { it.follow } * 2 <= other.size
-        return back + other.filter { list && (it.named || back.size + other.size >= 3) }
+        val ok = all.filter { !it.alone && it.size <= MAX && (it.back || !it.follow) }
+        return ok.filter { it.back || it.named || ok.size >= 3 }
     }
 
     /** Файл сносок: с начала номера подряд, у каждого метка в другом файле, сами сноски короткие, чаще в один абзац. Тогда каждая продолжается до
-     *  следующей, но не дальше заголовка, картинки и места из оглавления. */
+     *  следующей, но не дальше заголовка, картинки и места из оглавления, а последняя берет только свой блок. */
     private fun noteFile(toks: List<String>, cs: List<Cand>, base: Long, chapters: Set<Int>, last: Int): Boolean {
         val nums = cs.mapNotNull { it.number }; var n = last
         if (nums.isEmpty() || nums.size < 3 && (last == 0 || nums[0] != last + 1) || !nums.all { x -> (x == n + 1 || x == 1).also { n = x } }) return false
         if (cs.any { it.first >= base } || size(toks, 0, cs[0].start) > 100) return false
-        var most = if (cs.last().alone) 1 else 0; var long = 0
+        var long = 0
         val ends = cs.mapIndexed { i, c ->
             val next = cs.getOrNull(i + 1)?.start ?: toks.size
             val to = (c.end + 1 until next).firstOrNull { it in chapters || opens(toks[it]).let { t -> t in picTags || t in headTags } } ?: next
             val paras = paraEnds(toks, c.end + 1, to)
-            // последней достается не больше абзацев, чем было у других: дальше может идти "Об авторе"
-            if (paras.size > (if (c.alone) 1 else 0)) long++
-            paras.take(if (next < toks.size) paras.size else most).also { most = maxOf(most, it.size) }.lastOrNull() ?: if (c.alone) return false else c.end
+            val own = if (c.alone) 1 else 0; val tail = i == cs.size - 1
+            if (!tail && paras.size > own) long++
+            // за последней может идти "Об авторе" обычным абзацем
+            paras.take(if (tail) own else paras.size).lastOrNull() ?: if (c.alone) return false else c.end
         }
         // у большинства по нескольку абзацев - это разделы
         if (long * 2 > cs.size || cs.indices.sumOf { size(toks, cs[it].start, ends[it]) } >= 1500 * cs.size) return false
@@ -156,7 +157,7 @@ internal object EpubNotes {
     /** Концы абзацев с текстом среди токенов [from] до [to]. */
     private fun paraEnds(toks: List<String>, from: Int, to: Int): List<Int> {
         val out = ArrayList<Int>(); var open = false
-        for (j in from until to) if (!toks[j].startsWith("<")) open = open || toks[j].isNotBlank() else if (open && nameOf(toks[j]) in blockTags) { out += j; open = false }
+        for (j in from until to) if (!toks[j].startsWith("<")) open = open || !blank(toks[j]) else if (open && nameOf(toks[j]) in blockTags) { out += j; open = false }
         return out
     }
 
@@ -192,7 +193,8 @@ internal object EpubNotes {
             if (name != "a") continue
             if (closing) {
                 val s = label.toString().trim(); val bare = s.firstOrNull() in '0'..'9'; val m = mark(s)
-                if (a >= 0 && m != null) out += Ref(file, a, base + a, key!!, m, before in "№#" || bare && (apart || before == ' '), place)
+                // голый номер первым в абзаце - номер пункта или задачи, не метка
+                if (a >= 0 && m != null && !(bare && before == ' ')) out += Ref(file, a, base + a, key!!, m, before in "№#" || bare && apart, place)
                 a = -1
             } else if (!tok.endsWith("/>") && !BookParser.norefRe.containsMatchIn(tok)) {
                 key = hrefRe.find(tok)?.let { noteKey(file, it.groupValues[1]) } ?: continue
@@ -205,7 +207,7 @@ internal object EpubNotes {
     /** Цели ссылок [wanted] в файле, похожие на сноски, по порядку. В [chapters] - блоки, с которых начинаются пункты оглавления. */
     private fun cands(file: String, toks: List<String>, wanted: Map<String, List<Ref>>, toc: Set<String>, base: Long, chapters: MutableSet<Int>): List<Cand> {
         val at = LinkedHashMap<String, Int>()   // ключ -> токен с этим id
-        if (file in toc) chapters += (maxOf(0, toks.indexOfFirst { opens(it) == "body" }) until toks.size).firstOrNull { !toks[it].startsWith("<") && toks[it].isNotBlank() } ?: 0
+        if (file in toc) chapters += (maxOf(0, toks.indexOfFirst { opens(it) == "body" }) until toks.size).firstOrNull { !toks[it].startsWith("<") && !blank(toks[it]) } ?: 0
         for ((i, t) in toks.withIndex()) {
             val key = "$file#" + (idOf(t, opens(t) ?: continue) ?: continue)
             if (key in wanted && key !in at) at[key] = i
@@ -214,7 +216,7 @@ internal object EpubNotes {
         val out = ArrayList<Cand>(); val stops = (at.values + chapters).toSet()
         for ((key, i) in at) {
             val refs = wanted.getValue(key); val prev = out.lastOrNull()
-            if (opens(toks[i]) == "aside" || BookParser.noteTypeRe.containsMatchIn(toks[i]) && !BookParser.wrapRe.containsMatchIn(toks[i])) {
+            if (opens(toks[i]) == "aside" && "epub:type" !in toks[i] || BookParser.noteTypeRe.containsMatchIn(toks[i]) && !BookParser.wrapRe.containsMatchIn(toks[i])) {
                 val end = elemEnd(toks, i); if (end > i) out += Cand(key, i, end, "", 0, refs.toMutableList()); continue
             }
             val start = blockOf(toks, i); val end = if (start < 0) -1 else elemEnd(toks, start); if (end < 0) continue
@@ -225,17 +227,20 @@ internal object EpubNotes {
             val ids = inside.filter { opens(toks[it]) == "a" }.mapNotNull { j -> hrefRe.find(toks[j])?.let { noteKey(file, it.groupValues[1]) } }
             val back = refs.any { r -> ids.any { it in r.place.ids } }
             val near = refs.filter { it.pos < base + start && startsWith(text, it.mark) }
-            val good = near.firstOrNull { it.place.letters >= 20 && (back || !it.weak) }; val r = good ?: near.firstOrNull() ?: continue
+            val follow = plainTextAfter(toks, end, stops)
+            val good = near.firstOrNull { it.place.letters >= 20 && (!it.weak || back && !follow) }; val r = good ?: near.firstOrNull() ?: continue
             val named = nameRe.containsMatchIn(key.substringAfter('#')) || nameRe.containsMatchIn(Book.attr(toks[start], "class").orEmpty())
             // "см. прим. 5" - не метка, хотя ведет на настоящую сноску
             val marks = if (good == null || back) refs else refs.filter { !it.weak }
-            out += Cand(key, start, end, r.mark, r.pos, marks.toMutableList(), size(toks, start, end), mark(text) != null, back, named, plainTextAfter(toks, end, stops), good != null)
+            out += Cand(key, start, end, r.mark, r.pos, marks.toMutableList(), size(toks, start, end), mark(text) != null, back, named, follow, good != null)
         }
         // "Глава [1]", "[1]" отдельной строкой и "на 46" - не метки, но "- Да[5]." среди настоящих меток того же ряда - метка
         val (sure, short) = out.partition { it.inText }
         return (if (sure.size >= short.size * 3) sure + short else sure).sortedBy { it.start }
     }
 
+    /** Пустой текст, "&#160;" тоже. */
+    private fun blank(t: String) = t.isBlank() || unent(t).isBlank()
     private fun opens(t: String) = if (t.startsWith("<") && !t.startsWith("</")) nameOf(t) else null
     /** Знаков текста без пробелов и разметки. */
     private fun size(toks: List<String>, from: Int, to: Int) = (from..to).sumOf { j -> if (toks[j].startsWith("<")) 0 else toks[j].count { !it.isWhitespace() } }
@@ -260,7 +265,7 @@ internal object EpubNotes {
     private fun plainTextAfter(toks: List<String>, end: Int, idToks: Set<Int>): Boolean {
         for (j in end + 1 until toks.size) {
             val t = toks[j]
-            if (!t.startsWith("<")) { if (t.isNotBlank()) return true }
+            if (!t.startsWith("<")) { if (!blank(t)) return true }
             else if (j in idToks || nameOf(t) in headTags) return false
         }
         return false
