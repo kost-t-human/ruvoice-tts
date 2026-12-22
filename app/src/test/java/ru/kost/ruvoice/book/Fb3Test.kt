@@ -126,6 +126,32 @@ class Fb3Test {
         Fb3(zip(files("") + ("fb3/img/big.png" to MobiMake.png), mapOf("fb3/img/big.png" to 500))).use { assertNull(it.image("fb3/img/big.png")) }
     }
 
+    /** Недокачанный файл: оглавления zip нет, части ищутся подряд до обрыва. */
+    @Test(timeout = 60_000) fun truncated() {
+        val pic = MobiMake.png + Random(1).nextBytes(40_000); val text = (1..3000).joinToString("") { "<p>Абзац $it, ${Random(it).nextInt()}.</p>" }
+        val all = files("<section><title><p>Глава</p></title><p><img src=\"i\"/><img src=\"late\" alt=\"Рисунок\"/></p>$text</section>", bodyRels = rels(Triple("i", "$rel/image", "img/%D1%8F.png"), Triple("late", "$rel/image", "img/late.png")))
+        // порядок частей: картинка с кириллицей в процентах, текст, вторая картинка
+        val order = LinkedHashMap(all - "fb3/body.xml"); order["fb3/img/%D1%8F.png"] = pic; order["fb3/body.xml"] = all.getValue("fb3/body.xml"); order["fb3/img/late.png"] = pic
+        val whole = zip(order).readBytes(); val late = String(whole, Charsets.ISO_8859_1).indexOf("fb3/img/late.png")
+        // без оглавления, но текст цел: вторая картинка оборвана
+        Fb3(PdbMake.file(whole.copyOf(late + 20_000), "fb3")).use { b ->
+            val r = b.convert(); assertTrue(r.damaged); assertEquals("Книга & проба", r.title); assertTrue("Абзац 3000," in r.html); assertTrue(r.toc, "Глава" in r.toc)
+            val key = Regex("src=\"([^\"]+)").find(r.html)!!.groupValues[1]; assertArrayEquals(pic, b.image(key)); assertNull(b.image("fb3/img/none.png"))
+        }
+        // обрыв посреди текста
+        Fb3(PdbMake.file(whole.copyOf(late - 10_000), "fb3")).use { b ->
+            val r = b.convert(); assertTrue(r.damaged); assertTrue("Абзац 1000," in r.html); assertFalse("Абзац 3000," in r.html); assertTrue(r.html, "<img src=\"\" alt=\"Рисунок\"/>" in r.html)
+        }
+    }
+
+    /** Много картинок в обрезанном файле: виды картинок узнаются одним проходом, а не проходом на каждую. */
+    @Test(timeout = 60_000) fun truncatedManyPictures() {
+        val n = 400; val pic = MobiMake.png + ByteArray(1 shl 20)
+        val all = files((0 until n).joinToString("", "<section>", "</section>") { "<p><img src=\"i$it\"/></p>" }, (0 until n).associate { "fb3/img/$it.png" to pic }, rels(*Array(n) { Triple("i$it", "$rel/image", "img/$it.png") }))
+        val whole = zip(all).readBytes(); val r = read(PdbMake.file(whole.copyOf(whole.size - 30), "fb3"))
+        assertTrue(r.damaged); assertTrue(Regex("<img src=\"fb3/img/").findAll(r.html).count() > 200)
+    }
+
     @Test fun refusals() {
         val open: (File) -> HtmlConverter = { Fb3(it) }; val ok = files("<section><p>т</p></section>")
         assertEquals(BookError.Reason.EMPTY, reason(zip(files("<section><p> </p></section>")), open))

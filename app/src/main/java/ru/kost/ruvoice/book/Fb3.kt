@@ -4,15 +4,14 @@ import ru.kost.ruvoice.Book
 import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
-import java.util.zip.ZipFile
 
 /**
  * Fb3: zip, где части находят только по связям: `_rels/.rels` ведет к описанию, оно к тексту, текст к картинкам. Имена частей бывают
  * с процентами, кириллицей и в другом регистре, поэтому сравниваются в приведенном виде ([canon]), он же ключ картинки.
  */
 internal class Fb3(private val file: File) : HtmlConverter {
-    private val lazyZip = lazy(LazyThreadSafetyMode.NONE) { ZipFile(file) }
-    private val names: Map<String, String> by lazy(LazyThreadSafetyMode.NONE) { HashMap<String, String>().also { m -> for (e in lazyZip.value.entries()) if (!e.isDirectory) canon(e.name).let { k -> if (k !in m) m[k] = e.name } } }
+    private val lazyZip = lazy(LazyThreadSafetyMode.NONE) { OfficeZip(file, ::canon) }
+    private val zip get() = lazyZip.value
     private val shown = HashMap<String, Boolean>()
     private var damaged = false
 
@@ -20,14 +19,14 @@ internal class Fb3(private val file: File) : HtmlConverter {
     private class Xml(val b: ByteArray, val n: Int, val dec: (Int, Int) -> String)
 
     override fun convert(): HtmlBook = try {
-        val root = rels(""); val desc = root.firstOrNull { it.type == "book" }?.to?.takeIf { it in names }
+        val root = rels(""); val desc = root.firstOrNull { it.type == "book" }?.to?.takeIf(zip::has)
         // Связи потеряны, а текст на обычном месте: читается он.
-        val body = desc?.let(::rels)?.firstOrNull { it.type == "body" }?.to?.takeIf { it in names } ?: "fb3/body.xml".takeIf { it in names } ?: throw BookError(BookError.Reason.DAMAGED, "fb3")
+        val body = desc?.let(::rels)?.firstOrNull { it.type == "body" }?.to?.takeIf(zip::has) ?: "fb3/body.xml".takeIf(zip::has) ?: throw BookError(BookError.Reason.DAMAGED, "fb3")
         val (title, author, lang) = about(desc ?: "fb3/description.xml")
         val x = xml(body, PDB_TEXT_MAX) ?: throw BookError(BookError.Reason.DAMAGED, "fb3"); val w = Walker(x, body)
         val toc = w.run()
-        if (w.out.chars == 0 && w.out.images == 0) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "fb3")
-        HtmlBook(w.html, title, author, lang, cover(root, body), damaged, toc)
+        if (w.out.chars == 0 && w.out.images == 0) throw BookError(if (damaged || zip.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "fb3")
+        HtmlBook(w.html, title, author, lang, cover(root, body), damaged || zip.damaged, toc)
     } catch (e: IOException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) } catch (e: RuntimeException) { throw BookError(BookError.Reason.DAMAGED, "fb3", e) }
 
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
@@ -45,14 +44,13 @@ internal class Fb3(private val file: File) : HtmlConverter {
     }
 
     /** Не больше [max] байт части; оборванная часть отдает начало. */
-    private fun read(name: String, max: Int): Bytes? {
-        val z = lazyZip.value; val e = names[name]?.let(z::getEntry) ?: return null
+    private fun read(name: String, max: Int): Bytes? = zip.exact(name)?.use { i ->
         val out = Bytes(max); val buf = ByteArray(1 shl 16)
-        try { z.getInputStream(e).use { i -> while (out.n < max) { val k = i.read(buf, 0, minOf(buf.size, max - out.n)); if (k < 0) break; out.put(buf, 0, k) } } } catch (e: IOException) { damaged = true }
-        return out
+        while (out.n < max) { val k = i.read(buf, 0, minOf(buf.size, max - out.n)); if (k < 0) break; out.put(buf, 0, k) }
+        out
     }
 
-    private fun picture(name: String): Boolean = shown.getOrPut(name) { read(name, 16)?.let { isImage(it.a.copyOf(it.n), 0) } ?: false }
+    private fun picture(name: String): Boolean = shown.getOrPut(name) { zip.head(name)?.let { isImage(it, 0) } ?: false }
 
     private fun xml(name: String, max: Int): Xml? {
         val r = read(name, max) ?: return null; if (r.n >= max) damaged = true
@@ -198,11 +196,11 @@ internal class Fb3(private val file: File) : HtmlConverter {
 
         private fun img(t: Tag) {
             if (inside("title") && !heard()) return
-            val src = HtmlOut.plain(t["src"] ?: ""); val path = pics[src] ?: canon(if (src.startsWith("/")) src else "$dir/$src").takeIf { it in names } ?: canon(src)
+            val src = HtmlOut.plain(t["src"] ?: ""); val path = pics[src] ?: canon(if (src.startsWith("/")) src else "$dir/$src").takeIf(zip::has) ?: canon(src)
             // Значок у врезки без описания это украшение.
             val alt = t["alt"] ?: if (inside("marker")) "" else null
             if (picture(path)) out.img(srcKey(path), alt)
-            else if (path in names || !alt.isNullOrBlank()) out.img("", alt)
+            else if (zip.has(path) || !alt.isNullOrBlank()) out.img("", alt)
         }
     }
 

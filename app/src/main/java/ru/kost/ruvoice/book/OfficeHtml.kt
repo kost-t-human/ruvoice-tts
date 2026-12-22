@@ -370,42 +370,53 @@ internal fun Attributes.v(name: String): String? { for (i in 0 until length) if 
 
 // ---------- zip ----------
 
-/** Записи docx и odt. Обрезанный архив (нет оглавления в конце) читается подряд; оборванная запись отдает начало. */
-internal class OfficeZip(private val file: File) : Closeable {
-    companion object { const val MAX_PART = 300L shl 20; const val MAX_IMAGE = 64 shl 20; private const val MAX_NAMES = 100_000 }
+/** Записи docx, odt и fb3. Обрезанный архив (нет оглавления в конце) читается подряд; оборванная запись отдает начало. */
+internal class OfficeZip(private val file: File, private val norm: (String) -> String = ::plain) : Closeable {
+    companion object {
+        const val MAX_PART = 300L shl 20; const val MAX_IMAGE = 64 shl 20; private const val MAX_NAMES = 100_000; private const val HEAD = 16
+        private fun plain(n: String) = Book.normalize(n.trimEnd('\u0000').replace('\\', '/')).lowercase()
+    }
     /** Что то прочиталось не до конца. */
     var damaged = false; private set
     private val zip: ZipFile? = try { ZipFile(file) } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
-    private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.take(MAX_NAMES)?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
-    private fun norm(n: String) = Book.normalize(n.trimEnd('\u0000').replace('\\', '/')).lowercase()
+    private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.take(MAX_NAMES)?.filter { !it.isDirectory }?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
 
     init { if (zip == null) damaged = true }
 
     fun open(name: String): InputStream? {
         // Проценты в пути ставит и сам Word, и srcKey, поэтому раскодирование бывает двойным.
         var n = name
-        for (i in 0..2) { find(norm(n))?.let { return Soft(it) }; val d = decode(n); if (d == n) break; n = d }
+        for (i in 0..2) { exact(norm(n))?.let { return it }; val d = decode(n); if (d == n) break; n = d }
         return null
     }
+
+    /** Запись, имя которой уже приведено к виду [norm]. */
+    fun exact(n: String): InputStream? = find(n)?.let { Soft(it) }
+    fun has(n: String) = if (zip != null) n in names else n in heads
+    /** Первые байты записи: по ним узнают картинку. */
+    fun head(n: String): ByteArray? = if (zip == null) heads[n] else exact(n)?.use { i -> val b = ByteArray(HEAD); var k = 0; while (k < HEAD) { val r = i.read(b, k, HEAD - k); if (r < 0) break; k += r }; b.copyOf(k) }
 
     private fun find(n: String): InputStream? = try {
         if (zip != null) names[n]?.let { zip.getInputStream(zip.getEntry(it)) } else scan(n)
     } catch (e: IOException) { damaged = true; null }
 
     private var scanned: Set<String>? = null   // имена обрезанного архива, если он уже пройден до конца
+    /** Имена и первые байты всего, что нашлось в обрезанном архиве: один проход вместо прохода на каждую картинку. */
+    private val heads: Map<String, ByteArray> by lazy(LazyThreadSafetyMode.NONE) { HashMap<String, ByteArray>().also { h -> try { scan(null, h)?.close() } catch (e: IOException) {} } }
     private var scanLeft = 1L shl 30           // сколько еще можно распаковать, пропуская чужие записи
     /** Поиск записи подряд. Пропущенное тоже распаковывается, поэтому у пропуска свой предел: на один проход и на все вместе. */
-    private fun scan(n: String): InputStream? {
-        if (scanned?.contains(n) == false) return null
+    private fun scan(n: String?, heads: HashMap<String, ByteArray>? = null): InputStream? {
+        if (n != null && scanned?.contains(n) == false) return null
         val z = ZipInputStream(file.inputStream().buffered()); val seen = HashSet<String>(); val buf = ByteArray(1 shl 16)
         var left = minOf(MAX_PART, scanLeft)
         try {
             while (seen.size < MAX_NAMES) {
-                val name = norm((z.nextEntry ?: break).name)
+                val e = z.nextEntry ?: break; val name = norm(e.name)
                 if (name == n) return z
-                seen += name
+                val first = seen.add(name); if (first && !e.isDirectory) heads?.put(name, ByteArray(0))
                 while (true) {
                     val k = z.read(buf); if (k < 0) break
+                    if (first && heads != null) heads[name]?.let { if (it.size < HEAD) heads[name] = it + buf.copyOf(minOf(k, HEAD - it.size)) }
                     left -= k; scanLeft -= k; if (left < 0) { z.close(); return null }
                 }
             }
