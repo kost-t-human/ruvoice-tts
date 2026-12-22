@@ -4,7 +4,7 @@ import ru.kost.ruvoice.Book
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 7
+    const val VERSION = 8
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
 
@@ -78,17 +78,20 @@ object BookParser {
         val words = lines.map(::headWord); val out = HashSet<Int>()
         fun key(i: Int) = lines[i].lowercase().split(' ').take(2).joinToString(" ") { it.trim('.', ':', ')') }
         val keys = lines.indices.filter { words[it] != null }.groupBy(::key)
+        fun runEnd(i: Int): Int { var j = i; while (j < lines.size && words[j] != null) j++; return j }
         var i = 0
         while (i < lines.size) {
             if (words[i] == null) { i++; continue }
-            val from = i; while (i < lines.size && words[i] != null) i++
+            val from = i; i = runEnd(i)
+            // Три и больше подряд - тоже оглавление ("Часть первая", "Глава 1", "Часть вторая"), если его первая строка есть
+            // и дальше, где заголовков подряд не больше: "Том первый", "Часть первая", "I" с текстом следом - не оно.
+            val contents = i - from >= 3 && keys.getValue(key(from)).any { it != from && runEnd(it) - it <= i - from }
             for (k in from until i) {
                 // Заголовок сразу перед заголовком того же слова ("Глава 1", "Глава 2") - строка оглавления, а не глава.
                 if (k + 1 < i && words[k] == words[k + 1]) continue
-                // Три и больше подряд - тоже оглавление ("Часть первая", "Глава 1", "Часть вторая"): глава там, где имя
-                // встретилось во второй раз.
+                // Глава там, где имя из оглавления встретилось во второй раз.
                 val same = keys.getValue(key(k))
-                if (i - from >= 3 && (same.any { it in k + 1 until i } || same.none { it in from until k } && same.any { it !in from until i })) continue
+                if (contents && (same.any { it in k + 1 until i } || same.none { it in from until k } && same.any { it !in from until i })) continue
                 out += k
             }
         }
@@ -635,10 +638,12 @@ object BookParser {
     private val fracRe = Regex("\\s*[/⁄∕]\\s*[0-9].*", RegexOption.DOT_MATCHES_ALL)
     private fun superscript(s: String) = s.filter { !it.isWhitespace() }.map { if (it.isDigit()) "⁰¹²³⁴⁵⁶⁷⁸⁹"[it - '0'] else '⁻' }.joinToString("")
 
-    private val lawRe = Regex("(?<!\\p{L})(ст\\.|ч\\.|п\\.|стать|част|пункт|УК)", RegexOption.IGNORE_CASE)
+    private val lawRe = Regex("(?<!\\p{L})(?:[Сс]т\\.|[Чч]\\.|[Пп]\\.|(?:[Сс]тать|[Пп]ункт)\\p{L}*(?!\\p{L})|[Чч]аст(?:ь|и|ью|ей|ям|ях|ями)(?!\\p{L})|УК(?!\\p{L}))")
     private val units = setOf("мм", "см", "дм", "км", "mm", "cm", "dm", "km")
-    /** "(1+x)": в скобках формула, а не слова. */
-    private fun formula(p: String) = p.dropLast(1).substringAfterLast('(', "").let { s -> s.any { it in "+-−=*/·" } && !s.contains(Regex("\\p{L}{4}")) }
+    private val datesRe = Regex("[0-9\\s\\-−–]*")
+    private val clockPreRe = Regex("(?<!\\p{L})(?:в|к|ко|до|с|от|около|после|на)$", RegexOption.IGNORE_CASE)
+    /** "(1+x)": в скобках формула, а не слова и не годы жизни. */
+    private fun formula(p: String) = p.dropLast(1).substringAfterLast('(', "").let { s -> s.any { it in "+-−=*/·" } && !datesRe.matches(s) && !s.contains(Regex("\\p{L}{4}")) }
 
     /** Чем заменить `<sup>` с числом или знаком сноски после текста [pre]: "" - номер сноски, его не читаем; "²" - степень;
      *  null - оставить как есть. Правила сверены с надстрочными библиотеки (376 книг): после слова от четырех букв, года и
@@ -656,7 +661,7 @@ object BookParser {
         val d = bare.takeLastWhile { it in '0'..'9' }; val digits = d.length; val n = d.toIntOrNull() ?: 0
         val power = t == "2" || t == "3"
         val clock = digits in 1..2 && n <= 24 && t.length == 2 && bare.dropLast(digits).lastOrNull().let { it == null || it !in ",.·×" && !it.isLetter() } &&
-            (t == "00" || t[1] in "05" && t < "60" && n != 2 && n != 10)
+            (t == "00" || t[1] in "05" && t < "60" && (t == "30" && n != 2 && n != 10 || clockPreRe.containsMatchIn(bare.dropLast(digits).trimEnd())))   // "3<sup>10</sup>" - степень, "в 3<sup>10</sup>" - время
         return when {
             minus -> if (!spaced && end != ')' && (word in 1..3 || digits in 1..3)) superscript(t) else null
             end in ".,!?…»”\":;]}" || word >= 4 -> ""

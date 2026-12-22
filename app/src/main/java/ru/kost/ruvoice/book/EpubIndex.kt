@@ -72,119 +72,157 @@ internal class NoteMarks {
 
 /**
  * Сноски EPUB2: `<a href="notes.html#n1">[1]</a>` без epub:type. Одной короткой ссылки мало ("F1", номера страниц,
- * оглавление цифрами), поэтому проверяются обе стороны. Ссылка: метка до 5 знаков из цифр или знаков сносок, перед ней
- * текст. Цель: блок не длиннее [MAX], который ссылается обратно в абзац метки или начинается с того же номера.
+ * оглавление цифрами), поэтому проверяются обе стороны. Ссылка: метка из цифр или знаков сносок, перед ней
+ * текст. Цель: блок не длиннее [MAX], который ссылается обратно в абзац метки или начинается с того же номера. Совпал
+ * только номер - смотрим на все такие цели книги сразу: сноски идут в порядке ссылок и друг на друга не ссылаются, а
+ * разделы книги-игры и указатель - нет. Сомнение - текст остается в книге.
  */
 internal object EpubNotes {
     private const val MAX = 3000
     private const val SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
     private val markRe = Regex("[\\[\\(\\{]?([0-9]{1,4}|[$SUPS]{1,4}|[*∗†‡§]{1,4})[\\]\\)\\}]?[.\\)]?")
-    private val noteIdRe = Regex("note|fn", RegexOption.IGNORE_CASE)   // "linknote-2": номер через пробел, но это сноска
+    private val noteIdRe = Regex("note|f(oo)?tn|fn", RegexOption.IGNORE_CASE)   // "linknote-2", "_ftn1": цель названа сноской
     private val headTags = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 
-    /** [first] - метка стоит первой в абзаце, [ids] - id этого абзаца: сюда ведет обратная ссылка. [chain] - номера идут
-     *  через одну пунктуацию ("Иванов,12,13"): указатель. */
-    private class Ref(val file: String, val tok: Int, val key: String, val mark: String, val first: Boolean, val ids: Set<String>) { var chain = false }
+    /** [first] - метка стоит первой в абзаце, [ids] - id этого абзаца: сюда ведет обратная ссылка. [apart] - голый номер
+     *  через пробел и не в <sup>: "идите на 46", "Глава 1". */
+    private class Ref(val file: String, val tok: Int, val pos: Long, val key: String, val mark: String, val first: Boolean, val apart: Boolean, val ids: Set<String>) {
+        /** Голые номера через одну пунктуацию ("Иванов,12,13"): указатель. */
+        var chain = false
+    }
+
+    /** Возможная сноска: блок [start]..[end] файла. [back] - ссылается обратно, [follow] - за ней не идет обычный текст. */
+    private class Cand(val key: String, val mark: String, val start: Int, var end: Int, val pos: Long, val refs: List<Ref>, val back: Boolean, val follow: Boolean) {
+        val number = mark.toIntOrNull()
+        val first = refs.minOf { it.pos }
+    }
 
     /** Номер без скобок обычными цифрами или null, если это не метка сноски. */
-    fun mark(s: String): String? = s.trim().takeIf { it.length <= 5 }?.let(markRe::matchEntire)?.groupValues?.get(1)
+    fun mark(s: String): String? = s.trim().takeIf { it.length <= 7 }?.let(markRe::matchEntire)?.groupValues?.get(1)
         ?.map { c -> SUPS.indexOf(c).let { if (it < 0) c else '0' + it } }?.joinToString("")
 
     /** [known] - цели noteref (их ведет EpubWalker), [toc] - ключи "файл#id" оглавления: заголовок оттуда не сноска. */
     fun find(files: List<Pair<String, String>>, known: Set<String>, toc: Set<String>): Map<String, NoteMarks> {
-        val refs = files.flatMap { (f, html) -> refs(f, html) }.filter { it.key !in known }
+        val order = files.withIndex().associate { (i, f) -> f.first to i * 10_000_000L }
+        val refs = files.flatMap { (f, html) -> refs(f, html, order.getValue(f)) }.filter { it.key !in known }
         if (refs.isEmpty()) return emptyMap()
-        val out = HashMap<String, NoteMarks>(); val html = files.toMap(); val order = files.withIndex().associate { (i, f) -> f.first to i }
-        for ((file, inFile) in refs.groupBy { it.key.substringBefore('#') }) {
-            for ((key, block) in targets(file, html[file] ?: continue, inFile.groupBy { it.key }, toc, order)) {
-                out.getOrPut(file, ::NoteMarks).blocks[block.first] = NoteMarks.Block(key, block.second)
-                for (r in inFile) if (r.key == key) out.getOrPut(r.file, ::NoteMarks).refs[r.tok] = key
-            }
+        val out = HashMap<String, NoteMarks>(); val html = files.toMap(); val toks = HashMap<String, List<String>>()
+        val byFile = refs.groupBy { it.key.substringBefore('#') }.filterKeys { it in html }
+        val cands = byFile.flatMap { (file, r) -> cands(file, toks.getOrPut(file) { tokenize(html.getValue(file)) }, r.groupBy { it.key }, toc, order) }
+        // Ссылки из одной цели на другую: в сносках редкость, в книге-игре почти в каждом разделе.
+        val at = cands.sortedBy { it.pos }; val keys = cands.associateBy { it.key }
+        val cross = refs.mapNotNull { r ->
+            val i = at.binarySearchBy(r.pos) { it.pos }.let { if (it < 0) -it - 2 else it }
+            at.getOrNull(i)?.takeIf { r.pos <= it.pos - it.start + it.end && r.key in keys && r.key != it.key }
+        }.toSet().size
+        val tangled = cross * 5 > cands.size || cands.size < 5 && cross > 0
+        val ok = cands.filter { it.back && !(tangled && cross * 2 > cands.size) } + if (tangled) emptyList() else inOrder(cands.filter { !it.back })
+        for ((file, inFile) in ok.groupBy { it.key.substringBefore('#') }) for (c in continued(toks.getValue(file), inFile.sortedBy { it.start })) {
+            out.getOrPut(file, ::NoteMarks).blocks[c.start] = NoteMarks.Block(c.key, c.end)
+            for (r in c.refs) out.getOrPut(r.file, ::NoteMarks).refs[r.tok] = c.key
         }
         return out
     }
 
-    private fun refs(file: String, html: String): List<Ref> {
+    /** Найденные только по номеру, если они идут в порядке ссылок (редкий сбой не в счет). Со звездочками порядка не
+     *  ждем: примечания автора и нумерованные комментарии бывают в одном файле. */
+    private fun inOrder(cs: List<Cand>): List<Cand> {
+        val (nums, signs) = cs.partition { it.number != null }
+        var kept = 0; val run = ArrayList<Long>(); var last = 0   // run - хвосты возрастающих цепочек, нумерация с начала - новый счет
+        for (c in nums.sortedBy { it.pos }) {
+            if (c.number!! <= last) { kept += run.size; run.clear() }
+            last = c.number
+            val i = run.binarySearch(c.first).let { if (it < 0) -it - 1 else it }
+            if (i == run.size) run += c.first else run[i] = c.first
+        }
+        kept += run.size
+        return signs + if (if (nums.size < 5) kept == nums.size else kept * 10 >= nums.size * 7) nums else emptyList()
+    }
+
+    /** Сноски файла по порядку. Абзацы между сносками 1 и 2 - продолжение первой, если метка второй стоит раньше их обеих.
+     *  Найденная по номеру, за которой идет обычный текст, без такого соседа не сноска. */
+    private fun continued(toks: List<String>, cs: List<Cand>): List<Cand> {
+        val out = ArrayList<Cand>()
+        for ((i, c) in cs.withIndex()) {
+            val next = cs.getOrNull(i + 1)
+            val more = if (!c.follow && next != null && (c.first > c.pos || next.first < c.pos) && c.number != null && next.number == c.number + 1) rest(toks, c.end, next.start) else null
+            val whole = more != null && text(toks, c.start, more).length <= MAX
+            if (whole) c.end = more!!
+            if (whole || c.back || c.follow || out.size >= 2 && out.last().number?.plus(1) == c.number) out += c
+        }
+        return out
+    }
+
+    private fun refs(file: String, html: String, base: Long): List<Ref> {
         if ("href" !in html) return emptyList()
         val out = ArrayList<Ref>(); val toks = tokenize(html)
         var ids = HashSet<String>(); var last = ' '; var space = false   // последний знак абзаца перед ссылкой и был ли пробел
         var a = -1; val label = StringBuilder(); var ok = false; var first = false
-        var sup = 0; var apart = false   // ссылка отделена пробелом и не в <sup>: "идите на 46", "Глава 1"
+        var sup = 0; var apart = false
         var prev: Ref? = null; val gap = StringBuilder()   // прошлая ссылка абзаца и текст после нее
-        for ((i, t) in toks.withIndex()) {
-            if (!t.startsWith("<")) {
+        for ((i, tok) in toks.withIndex()) {
+            if (!tok.startsWith("<")) {
+                val t = unent(tok)   // "на&#160;<a": это пробел, а не буква
                 if (a >= 0) label.append(t) else gap.append(t)
                 for (c in t) if (c.isWhitespace()) space = true else { last = c; space = false }
                 continue
             }
-            val name = nameOf(t) ?: continue; val closing = t.startsWith("</")
+            val name = nameOf(tok) ?: continue; val closing = tok.startsWith("</")
             if (name in blockTags) { ids = HashSet(); last = ' '; space = false; prev = null }
             if (name == "sup") { if (closing) sup-- else { sup++; apart = false } }
             if (closing) {
                 if (name != "a" || a < 0) continue
-                val key = noteKey(file, hrefRe.find(toks[a])!!.groupValues[1]); val s = unent(label.toString()).trim(); val m = mark(s)
+                val key = noteKey(file, hrefRe.find(toks[a])!!.groupValues[1]); val s = label.toString().trim(); val m = mark(s)
                 // первой в абзаце годится метка со скобками или звездочкой: просто число там - пункт оглавления
-                val bare = s.all { it.isDigit() }
-                if (key != null && m != null && (if (bare) ok && (!apart || noteIdRe.containsMatchIn(key.substringAfter('#'))) else ok || first)) out += Ref(file, a, key, m, first, ids).also { r ->
-                    prev?.let { if (bare && gap.any { !it.isWhitespace() } && gap.none { it.isLetterOrDigit() }) { it.chain = true; r.chain = true } }
+                val bare = s.firstOrNull() in '0'..'9'
+                if (key != null && m != null && (ok || first && !bare)) out += Ref(file, a, base + a, key, m, first, bare && apart, ids).also { r ->
+                    prev?.let { if (bare && sup == 0 && !toks[i - 1].startsWith("</sup") && gap.isNotBlank() && gap.all { it.isWhitespace() || it in ",;/|–—-" }) { it.chain = true; r.chain = true } }
                     prev = r; gap.setLength(0)
                 }
                 a = -1
                 continue
             }
-            idOf(t, name)?.let { ids.add("$file#$it") }
-            if (name == "a" && !t.endsWith("/>") && hrefRe.find(t)?.groupValues?.get(1)?.contains('#') == true && !BookParser.norefRe.containsMatchIn(t)) {
+            idOf(tok, name)?.let { ids.add("$file#$it") }
+            if (name == "a" && !tok.endsWith("/>") && hrefRe.find(tok)?.groupValues?.get(1)?.contains('#') == true && !BookParser.norefRe.containsMatchIn(tok)) {
                 a = i; label.setLength(0)
-                ok = last.isLetter() || last.isDigit() && !space || last in ".,!?…»”\"'’:;)]—–"; first = last == ' '; apart = space && sup <= 0
+                ok = last != ' ' && last !in "№#"; first = last == ' '; apart = space && sup <= 0
             }
         }
         return out
     }
 
-    /** Блоки сносок файла: ключ -> (первый, последний токен). */
-    private fun targets(file: String, html: String, wanted: Map<String, List<Ref>>, toc: Set<String>, order: Map<String, Int>): Map<String, Pair<Int, Int>> {
-        val toks = tokenize(html); val found = LinkedHashMap<String, Pair<Int, Int>>()
-        val at = LinkedHashMap<String, Int>()   // ключ -> токен с этим id
-        for ((i, t) in toks.withIndex()) if (t.startsWith("<") && !t.startsWith("</")) idOf(t, nameOf(t) ?: continue)?.let { id -> "$file#$id".let { if (it in wanted) at.putIfAbsentCompat(it, i) } }
-        val idToks = at.values.toSet(); val tocToks = tokensOf(toks, file, toc)
-        val byNum = LinkedHashMap<String, IntRange>()   // найдены только по номеру, без обратной ссылки
+    /** Цели ссылок [wanted] в файле, похожие на сноски. */
+    private fun cands(file: String, toks: List<String>, wanted: Map<String, List<Ref>>, toc: Set<String>, order: Map<String, Long>): List<Cand> {
+        val out = ArrayList<Cand>(); val at = LinkedHashMap<String, Int>(); val stops = HashSet<Int>()   // ключ -> токен с этим id; места, куда ведут ссылки и оглавление
+        for ((i, t) in toks.withIndex()) if (t.startsWith("<") && !t.startsWith("</")) {
+            val key = "$file#" + (idOf(t, nameOf(t) ?: continue) ?: continue)
+            if (key in wanted && key !in at) at[key] = i
+            if (key in wanted || key in toc) stops += i
+        }
         for ((key, i) in at) {
             val start = blockOf(toks, i); if (start < 0) continue
             var end = elemEnd(toks, start); if (end < 0) continue
-            val head = nameOf(toks[start]) in headTags
-            var text = text(toks, start, end); val alone = mark(text) != null
-            // "<h4 id="n1">1</h4><p>Текст" - номер отдельным блоком, текст в следующем
+            val own = text(toks, start, end); val alone = mark(own) != null
+            val heads = (start..end).filter { nameOf(toks[it]) in headTags && !toks[it].startsWith("</") }
+            // "<h4 id="n1">1</h4><p>Текст" - номер отдельным блоком, текст в следующих
             if (alone) {
-                end = nextBlock(toks, end) ?: continue
-                text = text(toks, start, end)
-            } else if (head) continue
-            // место из оглавления и блок с заголовком внутри - глава, а не сноска
-            if (text.length > MAX || idToks.any { it != i && it in start..end } || tocToks.any { it in start..end }) continue
-            if ((start + 1..end).any { nameOf(toks[it]) in headTags && !toks[it].startsWith("</") }) continue
-            val refs = wanted.getValue(key)
-            val byNumber = refs.any { r -> !r.first && !r.chain && startsWith(text, r.mark) && (file != r.file || !head && start > r.tok) }
-            val follow = !plainTextAfter(toks, end, idToks)
-            val back = refs.any { r ->
-                val number = startsWith(text, r.mark)
-                // абзац с меткой в начале и сама сноска выглядят одинаково ("[1] ..."), сноска та, что стоит дальше
-                val later = !r.first || number && (order.getValue(file) > order.getValue(r.file) || file == r.file && start > r.tok)
-                later && backLink(toks, start, end, file, r.ids, number)
+                val e = rest(toks, end, toks.size, stops) ?: rest(toks, end, toks.size, stops, 1) ?: continue
+                // в самой главе после последней сноски идет ее текст: без следующей сноски или конца обертки берем один абзац
+                end = if (wanted.getValue(key).none { it.file == file } || bounded(toks, e, stops)) e else rest(toks, end, toks.size, stops, 1)!!
             }
-            if (back && (!alone || follow)) found[key] = start to end else if (byNumber && follow) byNum[key] = start..end
+            // Место из оглавления и блок с заголовком внутри - глава, а не сноска. Заголовок из одного номера бывает и у сносок.
+            if (stops.any { it != i && it in start..end } || key in toc || heads.any { mark(text(toks, it, elemEnd(toks, it))) == null }) continue
+            val text = text(toks, start, end); if (text.length > MAX) continue
+            val named = noteIdRe.containsMatchIn(key.substringAfter('#')); val here = order.getValue(file) + start
+            val follow = !plainTextAfter(toks, end, stops)
+            val refs = wanted.getValue(key).filter { r -> named || !r.apart || !alone && follow && here > r.pos }
+            // абзац с меткой в начале и сама сноска выглядят одинаково ("[1] ..."), сноска та, что стоит дальше
+            val back = refs.any { r -> startsWith(text, r.mark).let { n -> (!r.first || n && here > r.pos) && backLink(toks, start, end, file, r, n, r.apart && !named) } }
+            val num = refs.firstOrNull { r -> !r.first && !r.chain && (named || !r.apart) && startsWith(text, r.mark) && (file != r.file || heads.isEmpty() && start > r.tok) }
+            if (back || num != null) out += Cand(key, (num ?: refs[0]).mark, start, end, here, refs, back, follow)
         }
-        // Совпал только номер: сноски идут в том же порядке, что и ссылки, и друг на друга не ссылаются. Книга-игра и
-        // указатель - нет. Сомнение - текст остается в книге.
-        val firsts = byNum.keys.map { k -> wanted.getValue(k).minOf { order.getValue(it.file) * 10_000_000L + it.tok } }
-        val inner = wanted.any { (k, rs) -> k in byNum && rs.any { r -> r.file == file && byNum.any { it.key != k && r.tok in it.value } } }
-        if (!inner && firsts == firsts.sorted()) for ((k, r) in byNum) found[k] = r.first to r.last
-        return found
+        return out
     }
-
-    /** Токены файла, чей id есть среди ключей [keys]. */
-    private fun tokensOf(toks: List<String>, file: String, keys: Set<String>): List<Int> = if (keys.isEmpty()) emptyList() else
-        toks.indices.filter { i -> toks[i].let { it.startsWith("<") && !it.startsWith("</") && "$file#${idOf(it, nameOf(it) ?: "")}" in keys } }
-
-    private fun MutableMap<String, Int>.putIfAbsentCompat(k: String, v: Int) { if (k !in this) put(k, v) }  // putIfAbsent только с API 24
 
     /** Блок, который открывает токен с id: сам тег, блок сразу за пустым якорем или абзац, где якорь стоит до текста; -1 - нет. */
     private fun blockOf(toks: List<String>, i: Int): Int {
@@ -202,22 +240,30 @@ internal object EpubNotes {
         return -1
     }
 
-    /** Конец следующего блока с текстом; null, если дальше заголовок, конец обертки или текст без блока. */
-    private fun nextBlock(toks: List<String>, end: Int): Int? {
-        var j = end + 1
-        while (j < toks.size) {
+    /** Конец последнего из блоков с текстом, идущих подряд за [end] до [to]: до заголовка, конца обертки, места из [stops],
+     *  текста без блока или [max] блоков. null - таких нет или их больше, чем бывает в сноске. */
+    private fun rest(toks: List<String>, end: Int, to: Int, stops: Set<Int> = emptySet(), max: Int = Int.MAX_VALUE): Int? {
+        var j = end + 1; var last: Int? = null; var size = 0; var n = 0
+        while (j < to && n < max) {
             val t = toks[j]; val name = if (t.startsWith("<")) nameOf(t) else null
-            if (name == null) { if (t.isNotBlank() && !t.startsWith("<")) return null }
-            else if (name in headTags) return null
-            else if (name in blockTags) {
-                if (t.startsWith("</")) return null
-                val e = elemEnd(toks, j); if (e < 0) return null
-                if (text(toks, j, e).isNotEmpty()) return e
+            if (name == null) { if (t.isNotBlank() && !t.startsWith("<")) break }
+            else if (j in stops || name in headTags) break
+            else if (name in blockTags && name != "hr") {
+                if (t.startsWith("</")) break
+                val e = elemEnd(toks, j); if (e < 0 || e >= to || (j..e).any { it in stops || nameOf(toks[it]) in headTags }) break
+                val len = text(toks, j, e).length
+                if (len > 0) { size += len; n++; if (size > MAX) return null; last = e }
                 j = e
             }
             j++
         }
-        return null
+        return last
+    }
+
+    /** Блок [end] последний в обертке или за ним следующее место из [stops]. */
+    private fun bounded(toks: List<String>, end: Int, stops: Set<Int>): Boolean {
+        for (j in end + 1 until toks.size) if (j in stops) return true else if (nameOf(toks[j]) in blockTags) return toks[j].startsWith("</") && nameOf(toks[j]) != "body"
+        return false
     }
 
     /** За блоком идет обычный текст, а не следующая сноска, заголовок или конец файла: похоже на главу, а не на список сносок. */
@@ -230,16 +276,17 @@ internal object EpubNotes {
         return false
     }
 
-    /** Ссылка блока на абзац метки, не на весь его текст ("<a>1. Название</a>" - заголовок главы). Без номера в начале блока она должна быть не меткой ("↩", "назад"), иначе это сам
-     *  абзац с меткой, на который ссылается сноска. */
-    private fun backLink(toks: List<String>, start: Int, end: Int, file: String, ids: Set<String>, byNumber: Boolean): Boolean {
+    /** Ссылка блока на абзац метки, не на весь его текст ("<a>1. Название</a>" - заголовок главы). Она стоит на том же номере
+     *  или не на метке ("↩", "назад"); без номера в начале блока [byNumber] - только не на метке, иначе это сам абзац с
+     *  меткой, на который ссылается сноска. [strict] - только на номере. */
+    private fun backLink(toks: List<String>, start: Int, end: Int, file: String, r: Ref, byNumber: Boolean, strict: Boolean): Boolean {
         for (j in start..end) {
             val t = toks[j]
             if (!t.startsWith("<a") || nameOf(t) != "a") continue
-            if (noteKey(file, hrefRe.find(t)?.groupValues?.get(1) ?: continue) !in ids) continue
-            val e = elemEnd(toks, j).let { if (it < 0) j else it }
+            if (noteKey(file, hrefRe.find(t)?.groupValues?.get(1) ?: continue) !in r.ids) continue
+            val e = elemEnd(toks, j).let { if (it < 0) j else it }; val m = mark(text(toks, j, e))
             if (listOf(start to j, e to end).none { (a, b) -> text(toks, a, b).any { it.isLetterOrDigit() } }) continue
-            if (byNumber || mark(text(toks, j, e)) == null) return true
+            if (m == null && !strict || byNumber && m == r.mark) return true
         }
         return false
     }
