@@ -138,18 +138,44 @@ class PlayerRulesTest {
     /** Обновление разбирает книгу иначе, перед текстом появилась строка: места идут за своими словами, остальное - за ними. */
     @Test fun placesFollowWordsAfterParserChange() {
         val text = listOf("Он встал.", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")   // начала: 0, 10, 27, 37
-        val lost = Place(5, 1, "Таких слов нет")
-        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"),
-            marks = listOf(AwakeMark(0, 1), AwakeMark(37, 1)), slept = 27..37, parser = 14)
+        val lost = Place(5, 1, "Таких слов нет"); val mute = Place(12, 1, "")
+        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost, mute), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"),
+            marks = listOf(AwakeMark(0, 1), AwakeMark(37, 1)), slept = 27..37, parser = 14, length = 57)
         val now = ru.kost.ruvoice.book.BookParser.VERSION
         assertEquals("текст тот же", e.copy(parser = now), PlayerRules.rebase(e, chapters(text)))
         val d = chapters(listOf("Ну.") + text)   // все на 4 дальше
         val got = PlayerRules.rebase(e, d)
-        assertEquals(e.copy(position = 44, places = listOf(Place(14, 1, "Над рекой туман."), lost), bookmarks = listOf(Place(31, 1, "Он встал.")), sessionStart = Place(41, 1, "Дальше пошел"),
-            marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
+        assertEquals(e.copy(position = 44, places = listOf(Place(14, 1, "Над рекой туман."), lost.copy(offset = 9), mute.copy(offset = 16)), bookmarks = listOf(Place(31, 1, "Он встал.")),
+            sessionStart = Place(41, 1, "Дальше пошел"), marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
         assertEquals("второй раз не двигать", got, PlayerRules.rebase(got, chapters(listOf("Еще.") + text)))
         val bare = book("a", 40).copy(places = listOf(lost), parser = 14)
         assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))
+    }
+
+    /** Короткая фраза из диалога и такие же слова в другой главе - не опора: соседние места они бы увели. */
+    @Test fun ambiguousWordsMoveNothing() {
+        val filler = List(60) { "Строка $it про дорогу, реку и туман над ней." }   // больше двух тысяч знаков
+        val old = chapters(listOf("Да.", "Он ушел.", "Да.") + filler); val e = book("a", 5).copy(length = old.length, parser = 14)
+        val now = ru.kost.ruvoice.book.BookParser.VERSION
+        val twice = e.copy(bookmarks = listOf(Place(13, 1, "Да.")))
+        assertEquals("рядом две такие", twice.copy(parser = now), PlayerRules.rebase(twice, chapters(listOf("Ну.", "Да.", "Он ушел.", "Да.") + filler)))
+        val far = e.copy(bookmarks = listOf(Place(4, 1, "Он ушел.")))
+        assertEquals("нашлась в другой главе", far.copy(parser = now), PlayerRules.rebase(far, chapters(listOf("Да.", "Она ушла", "Да.") + filler, listOf("Он ушел."))))
+        val same = e.copy(bookmarks = listOf(Place(4, 1, "Он ушел."), Place(5, 2, "н ушел.")), places = listOf(Place(4, 1, "Он ушел."), Place(4, 2, "Он ушел.")))
+        val got = PlayerRules.rebase(same, chapters(listOf("Да.", "Он ушел.", "Да.") + filler))
+        assertEquals("закладки не склеились, у недавних поздняя", 2 to listOf(2L), got.bookmarks.size to got.places.map { it.at })
+    }
+
+    /** Разбор сменился, а слово у правки не записано (свой текст, старая запись): сверить нечем, правка молчит, но остается. */
+    @Test fun editWithoutWordSilentAfterParserChange() {
+        val e = book("a").copy(edits = listOf(ParaEdit(0, 0, 2, "", ""), ParaEdit(0, 3, 5, "х", "он")), parser = 14); val d = chapters(listOf("Да он ушел."))
+        val text = d.chapters[0].paras[0].text
+        assertEquals(listOf(true, true), e.edits.map { it.fits(text) })
+        val got = PlayerRules.rebase(e, d)
+        assertEquals(listOf(false, true), got.edits.map { it.fits(text) }); assertEquals(e.edits.map { it.replacement }, got.edits.map { it.replacement })
+        assertEquals("и после записи", got, BookStore.fromJson(BookStore.toJson(got)))
+        val fresh = e.copy(parser = ru.kost.ruvoice.book.BookParser.VERSION)
+        assertEquals(fresh, PlayerRules.rebase(fresh, d))
     }
 
     /** Продолжение длинной главы не глава: номер, переход, остановка таймером, пауза и строка в оглавлении только у первого куска. */

@@ -11,6 +11,10 @@ data class AwakeMark(val offset: Int, val at: Long)
 data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacement: String, val word: String = "") {
     /** Другая версия разбора сдвинула текст - на месте [from] уже не то слово, и правка молчит. */
     fun fits(paraText: String) = word.isEmpty() || paraText.startsWith(word, from)
+    companion object {
+        /** Вместо [word], когда разбор сменился, а слово не записано: сверить нечем, правка хранится и молчит. */
+        const val UNKNOWN = "\u0000"
+    }
 }
 data class BookEntry(
     val uri: String, val title: String, val author: String, val position: Int, val openedAt: Long,

@@ -1426,6 +1426,41 @@ class PlayerServiceDeviceTest {
         assertEquals(setOf("Туман", "Другая"), PlayerService.store(ctx).all().map { it.title }.toSet())
     }
 
+    /** Пачка повисла, те же файлы выбрали снова. Первая просыпается, пока вторая еще копирует: общий файл цел, а взятое только первой убирает вторая. */
+    @Test fun queuePickedAgainWhileFirstHangs() {
+        val a = txt("1.txt", "Раз и два."); val x = txt("0.txt", "Только в первой.")
+        val pipes = listOf("2.txt", "3.txt").map { n -> File(books, n).also { android.system.Os.mkfifo(it.path, 384) } }
+        val got = CopyOnWriteArrayList<Result<PlayerService.Companion.Added>>()
+        onMain { PlayerService.addAll(ctx, listOf(x, a, Uri.fromFile(pipes[0]))) { got += it } }
+        try {
+            waitFor("первая висит", 5000) { copies().size == 3 }
+            onMain { PlayerService.addAll(ctx, listOf(a, Uri.fromFile(pipes[1]))) { got += it } }
+            assertTrue(got.single().exceptionOrNull() is InterruptedException)
+            waitFor("вторая висит", 5000) { copies().size == 4 }
+        } finally { java.io.RandomAccessFile(pipes[0], "rw").close() }
+        try {
+            waitFor("первая кончилась", 5000) { copies().count { it.endsWith(".tmp") } == 1 }
+            Thread.sleep(500)
+            assertEquals("копии первой не тронуты", 2, copies().count { it.endsWith(".txt") }); assertEquals(1, got.size)
+        } finally { java.io.RandomAccessFile(pipes[1], "rw").close() }
+        waitFor("вторая в списке", 5000) { got.size == 2 }
+        val all = PlayerService.store(ctx).all()
+        assertEquals(listOf("1", "3"), all.sortedBy { it.order }.map { it.title }); assertEquals(all.map { it.uri }.toSet(), copies())
+    }
+
+    /** Файл по прежнему uri сменился, а список не записался: запись смотрит на прежнюю копию, и та цела. */
+    @Test fun queueKeepsOldCopyWhenNotSaved() {
+        val old = queue(txt("1.txt", "Раз и два."), txt("2.txt", "Три и четыре."))
+        val was = copies(); val wall = File(books, "wall").apply { writeText("") }
+        PlayerService.storeFileForTest = File(wall, "books.json")
+        var r: Result<PlayerService.Companion.Added>? = null
+        onMain { PlayerService.addAll(ctx, listOf(txt("1.txt", "Другое."), txt("2.txt", "Тоже другое."))) { r = it } }
+        waitFor("не записалось") { r != null }
+        assertTrue("$r", r!!.exceptionOrNull() is java.io.IOException)
+        PlayerService.storeFileForTest = storeFile
+        assertEquals(was, copies()); assertEquals("Раз и два.", File(Uri.parse(old[0].uri).path!!).readText())
+    }
+
     /** Один файл выбрали дважды под разными именами, и он же открыт: запись одна, лишних копий нет, прежняя закрыта - ее место
      * писалось бы в никуда. */
     @Test fun queueSameFileOnce() {

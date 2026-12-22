@@ -79,16 +79,19 @@ object BookFiles {
 
     private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")
 
-    /** Оставить файл [source] за собой, не разбирая: взять постоянное право, а не дали - скопировать. [name] - имя файла. */
-    fun keep(ctx: Context, source: Uri, name: String): PlayerRules.Picked {
-        val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
-        if (own(ctx, source) != null || persist(ctx, source)) try { return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
-            catch (e: Exception) { if (!had) release(ctx, source); throw e }
+    /** Оставить файл [source] за собой, не разбирая: взять постоянное право, а не дали - скопировать. [name] - имя файла. Копия
+     * названа по содержимому: прежнюю, под тем же uri, она не заменяет, на ту смотрит запись в списке. [took] - что взято,
+     * сразу же: дальше может быть исключение. */
+    fun keep(ctx: Context, source: Uri, name: String, took: (String) -> Unit): PlayerRules.Picked {
+        if (own(ctx, source) != null) return PlayerRules.Picked(source.toString(), name, content(ctx, source))
+        if (persist(ctx, source)) { took(source.toString()); return PlayerRules.Picked(source.toString(), name, content(ctx, source)) }
         val snap = File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
-            val content = hash(input(ctx, source), snap.outputStream()); val dst = copy(ctx, source.toString(), name)
-            if (!snap.renameTo(dst)) throw IOException("rename ${snap.path}")
-            return PlayerRules.Picked(Uri.fromFile(dst).toString(), name, content)
+            val content = hash(input(ctx, source), snap.outputStream()); val dst = File(dir(ctx), "$content.${extension(name)}")
+            val uri = Uri.fromFile(dst).toString()
+            took(uri)
+            if (!dst.exists() && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            return PlayerRules.Picked(uri, name, content)
         } finally { snap.delete() }
     }
 

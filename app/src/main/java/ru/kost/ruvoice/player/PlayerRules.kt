@@ -148,24 +148,27 @@ object PlayerRules {
         return if (here.parser == there.parser || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 
-    /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Закладки, недавние места и начало
-     * чтения находятся по своим словам, ближайшие к прежнему месту; у остального слов нет, оно сдвигается вместе с ближайшим
-     * найденным. Не нашлось - остается как было. */
+    /** Запись, сделанная по другой версии разбора: файл тот же, а смещения в нем сдвинулись. Опора - место (недавнее, закладка,
+     * начало чтения), чьи слова поблизости стоят ровно один раз: короткая фраза из диалога увела бы не туда. Все прочее
+     * сдвигается вместе с ближайшей опорой; нет ни одной - остается как было. */
     fun rebase(e: BookEntry, doc: BookDoc): BookEntry {
         if (e.parser == BookParser.VERSION) return e
         val paras = doc.chapters.flatMap { it.paras }
+        // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
+        val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
         // ponytail: каждое место ищется по всей книге: мест десятки, а разбор меняется только с обновлением
         val found = (e.places + e.bookmarks + listOfNotNull(e.sessionStart)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
             paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
-                .minByOrNull { abs(it - p.offset) }?.let { p to it }
+                .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
         }.toMap()
-        if (found.isEmpty()) return e.copy(parser = BookParser.VERSION)
-        fun at(p: Place) = found[p]?.let { p.copy(offset = it) } ?: p
+        val now = e.copy(parser = BookParser.VERSION, edits = e.edits.map { if (it.word.isEmpty()) it.copy(word = ParaEdit.UNKNOWN) else it })
+        if (found.isEmpty()) return now
         fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }!!.let { it.value - it.key.offset }
         fun by(o: Int) = if (o <= 0) o else (o + shift(o)).coerceIn(0, maxOf(0, doc.length - 1))
-        return e.copy(parser = BookParser.VERSION, position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
+        fun at(p: Place) = p.copy(offset = found[p] ?: by(p.offset))
+        return now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
             slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d },
-            places = e.places.map(::at), bookmarks = e.bookmarks.map(::at).distinctBy { it.offset }, sessionStart = e.sessionStart?.let(::at))
+            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), sessionStart = e.sessionStart?.let(::at))
     }
 
     /** Когда книгу последний раз читали: открыть могли в понедельник, а слушать до среды (pausedAt растет все чтение). Ее

@@ -1191,7 +1191,10 @@ class PlayerService : MediaSessionService() {
 
         /** Пачка, файлы которой читаются. Поток у каждой свой: облачный файл может не отдаваться минутами или никогда. */
         private class Pack(val done: (Result<Added>) -> Unit) { @Volatile var off = false; var thread: Thread? = null }
-        private var pack: Pack? = null
+        @Volatile private var pack: Pack? = null
+        /** Что пачки этого процесса взяли (права, копии), и оно еще не в списке; здесь же замок уборки. Убирает последняя: у
+         * отмененной и новой файлы могут быть общие. */
+        private val taken = HashSet<String>()
         /** Просят другую книгу: пачку не добавлять. */
         private fun dropPack() = onMain { pack?.let { pack = null; it.off = true; it.thread?.interrupt(); it.done(Result.failure(InterruptedException())) } }
 
@@ -1203,11 +1206,13 @@ class PlayerService : MediaSessionService() {
             val app = ctx.applicationContext; val store = store(app)
             val p = Pack(done); pack = p
             p.thread = thread(name = "player-pack") {
+                synchronized(taken) {}   // уборка отмененной уже идет - дождаться; следующая увидит эту пачку и уступит
                 val held = BookFiles.held(app); val kept = ArrayList<PlayerRules.Picked>()
+                fun took(uri: String) { if (uri !in held) synchronized(taken) { taken += uri } }
                 val read = runCatching {
                     val files = uris.map { it to BookFiles.name(app, it) }.sortedWith(compareBy(PlayerRules.naturalOrder) { it.second })
                     val take = files.take(PlayerRules.MAX_QUEUE)
-                    for ((uri, name) in take) if (!p.off) try { kept += BookFiles.keep(app, uri, name) }
+                    for ((uri, name) in take) if (!p.off) try { kept += BookFiles.keep(app, uri, name, ::took) }
                         catch (e: Exception) { SileroTtsService.note("плеер: файл пачки: ${e.javaClass.simpleName}") }
                     // не прочитался ни один - почему, скажет открытие первого
                     Added(kept.firstOrNull()?.let { Uri.parse(it.uri) } ?: files.first().first, files.size - take.size, take.size - kept.size)
@@ -1217,8 +1222,9 @@ class PlayerService : MediaSessionService() {
                     val r = read.mapCatching { a -> if (kept.isNotEmpty() && !p.off) store.edit { PlayerRules.addQueue(it, kept, System.currentTimeMillis()) }; a }
                     val listed = store.all().mapTo(HashSet()) { it.uri }
                     val gone = before.filter { it !in listed }   // эти книги теперь под другим uri
-                    // и взятое сейчас, что в список не вошло: второй такой же файл, отмена, список не записался
-                    (gone + kept.map { it.uri }.filter { it !in listed && it !in held }).forEach { BookFiles.delete(app, Uri.parse(it)) }
+                    gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
+                    // не вошло в список: второй такой же файл, отмена, список не записался
+                    synchronized(taken) { if (pack.let { it == null || it === p }) { (taken - listed).forEach { BookFiles.delete(app, Uri.parse(it)) }; taken.clear() } }
                     onMain {
                         self?.run { if (bookUri?.toString() in gone) { closeBook(); changed() } }   // иначе место писалось бы по прежнему uri
                         if (pack === p) { pack = null; done(r) }

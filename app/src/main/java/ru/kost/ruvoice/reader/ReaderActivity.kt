@@ -256,7 +256,7 @@ class ReaderActivity : AppCompatActivity() {
         if (isFinishing) return
         r.fold({ (uri, from) -> if (play) tried = true; open(uri, from, play) }) {
             Toast.makeText(this, getString(R.string.reader_not_saved, it.message ?: ""), Toast.LENGTH_LONG).show()
-            if (now.uri == null) toBooks()
+            if (now.uri == null) toBooks() else controls()   // "Играть" к нему уже не относится
         }
     }
 
