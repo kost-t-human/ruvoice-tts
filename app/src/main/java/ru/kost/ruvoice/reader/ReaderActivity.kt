@@ -210,7 +210,7 @@ class ReaderActivity : AppCompatActivity() {
         if (now.uri == null && (kept.asked == null || again)) {
             val last = kept.asked ?: kept.uri?.let(Uri::parse)
             if (last != null) open(last)
-            else disk({ PlayerService.store(this).all().firstOrNull()?.uri }) { if (it != null) open(Uri.parse(it)) else toBooks() }
+            else disk({ PlayerService.store(this).last()?.uri }) { if (it != null) open(Uri.parse(it)) else toBooks() }
         }
         again = false
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка

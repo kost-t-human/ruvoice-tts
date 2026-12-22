@@ -696,6 +696,16 @@
     <string name="books_yesterday">昨天</string>
     <string name="books_finished">已读完</string>
     <string name="books_percent">%1$d%%</string>
+    <string name="books_save">将阅读位置和书签保存到文件</string>
+    <string name="books_save_ask">文件中会包含您的图书名称和书签，但不包含图书本身。</string>
+    <string name="books_saved">阅读位置和书签已保存</string>
+    <string name="books_load">加载阅读位置和书签</string>
+    <string name="books_load_ask">文件中的图书：%1$d 本。它们将添加到列表中；列表中已有的图书会保留两部手机上的书签，以及最近一次阅读的位置。</string>
+    <string name="books_load_prefs">同时使用文件中的播放器设置</string>
+    <string name="books_load_yes">加载</string>
+    <string name="books_loaded">已加载。新增和更新的图书：%1$d 本</string>
+    <string name="books_load_bad">这不是 RuVoice 的阅读位置和书签文件，或文件已损坏</string>
+    <string name="books_load_newer">此文件由更新版本的 RuVoice 保存。请更新应用</string>
     <string name="now_reading">正在朗读：%s</string>
     <string name="now_paused">已暂停：%s</string>
     <string name="now_open">打开图书</string>
