@@ -25,6 +25,7 @@ import android.speech.tts.Voice
 import android.text.TextUtils
 import android.util.Log
 import ru.kost.ruvoice.audio.Pcm
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.text.*
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -485,6 +486,7 @@ class SileroTtsService : TextToSpeechService() {
             // голос и вызывающий — один раз на запрос, их же получит SynthJob.run: обход каталога паков на каждый жест чтеца
             val asked = Voices.asked(this, request.voiceName)
             val caller = ScreenReaders.caller(this, request.callerUid)
+            if (request.callerUid != android.os.Process.myUid() && (caller == null || !ScreenReaders.isScreenReader(prefs, caller))) PlayerService.otherReads()
             // читалка сменила голос на привязанный к профилю — профиль включается до чтения настроек в SynthJob.run.
             // «Прослушать» в самом приложении не в счёт: голос там меняют на вкладке «Голос» (VoiceFragment).
             // Пакеты обычных читалок с Android 11 нам не видны (caller null) — тогда читалка по uid, иначе все они

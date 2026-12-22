@@ -739,6 +739,52 @@ class PlayerServiceDeviceTest {
         waitFor("срок паузы вышел", 5000) { !foreground }
     }
 
+    /** Экран ушел: сервис держится только на своем started. */
+    private fun leaveScreen() { onMain { controller.release() }; unwatch?.invoke(); unwatch = null; onMain {} }
+    private fun comeBack() { unwatch = PlayerService.watch { states += it }; connect() }
+
+    /** Срок паузы вышел: сервиса и его сессии нет, место записано. С открытым экраном сервис жив, и play работает как всегда. */
+    @Test fun holdOverEndsService() {
+        PlayerService.testHoldMs = 700
+        open(); playTo()
+        onMain { controller.pause() }
+        waitFor("срок паузы вышел", 5000) { !foreground }
+        assertTrue("экран держит", PlayerService.runningForTest)
+        playTo(starts(1)[1])
+        leaveScreen(); Thread.sleep(1500)
+        assertTrue("читает и без экрана", PlayerService.runningForTest && onMain { svc.wantsPlay })
+        val at = onMain { svc.userPause(); svc.loop!!.run { sentenceStart(heardOffset) } }
+        waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
+        assertEquals("место записано", at, entry().position); assertFalse(entry().playing)
+        comeBack()
+    }
+
+    /** Дочитанная книга кнопку тоже не держит. */
+    @Test fun endOfBookEndsService() {
+        PlayerService.testHoldMs = 700
+        open(file("end.fb2", "Конец", p("Раз и два."))); playTo()
+        leaveScreen()
+        waitFor("сервиса нет", 30_000) { !PlayerService.runningForTest }
+        comeBack()
+    }
+
+    /** Чужая читалка заговорила нашим голосом: книга на паузе уходит. Играющая, ждущая конца звонка и открытая на экране - нет. */
+    @Test fun otherReaderEndsPausedService() {
+        open(); playTo()
+        fun other() { PlayerService.otherReads(); onMain {}; Thread.sleep(700) }
+        unwatch!!()
+        other(); assertTrue("играет", onMain { svc.wantsPlay })
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        other(); assertTrue("звонок", onMain { svc.focusPaused })
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        unwatch = PlayerService.watch { states += it }
+        onMain { controller.pause() }
+        other(); assertEquals("экран открыт", Player.STATE_READY, onMain { controller.playbackState })
+        leaveScreen(); assertTrue(PlayerService.runningForTest)
+        other(); assertFalse("сервиса нет", PlayerService.runningForTest)
+        comeBack()
+    }
+
     /** Звонок кончился, а фокус не вернули: это обычная пауза, передний план не дольше ее срока. */
     @Test fun focusDeniedAfterCallBecomesPause() {
         PlayerService.testHoldMs = 700

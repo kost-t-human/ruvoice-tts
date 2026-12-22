@@ -973,10 +973,13 @@ class PlayerService : MediaSessionService() {
     private fun hold(on: Boolean) {
         holdForeground = on
         main.removeCallbacks(release)
-        // звонок бывает длиннее: без сервиса возврат фокуса слушать некому
-        if (on && !focusPaused) main.postDelayed(release, testHoldMs ?: HOLD_MS)
+        if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
     }
-    private val release = Runnable { holdForeground = false; onUpdateNotification(session, false) }
+    /** Книга не читается - сервиса не остается, и сессии тоже. Кнопку гарнитуры система отдает сессии того uid, чей звук
+     * начался последним, а речь движка для читалок и TalkBack идет от нашего: кнопка включала бы книгу поверх них.
+     * Дальше кнопку берет PlayerButtonReceiver. Звонок бывает длиннее срока: без сервиса возврат фокуса слушать некому. */
+    private fun leave() { if (!wantsPlay && !focusPaused && !stopped) stop() }
+    private val release = Runnable(::leave)
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
         super.onUpdateNotification(session, startInForegroundRequired || holdForeground)
@@ -1143,6 +1146,10 @@ class PlayerService : MediaSessionService() {
 
         /** Темп с экрана настроек: книге, которая открыта или открывается, а без нее - новым. */
         fun tempo(ctx: Context, v: Float) = onMain { self?.userTempo(v) ?: run { PlayerPrefs(ctx).tempo = v } }
+
+        /** Через движок говорит чужая читалка: книга на паузе отпускает кнопку гарнитуры ([leave]). Не ждет, из любого потока.
+         * Экрану книги сервис нужен, а чтецу после паузы уступать рано: кнопка до [HOLD_MS] продолжает книгу. */
+        fun otherReads() = onMain { self?.run { if (book != null && watchers.isEmpty()) leave() } }
 
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.touched() }
