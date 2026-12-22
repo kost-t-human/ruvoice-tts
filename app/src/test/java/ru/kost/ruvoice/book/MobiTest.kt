@@ -231,6 +231,34 @@ class MobiTest {
         assertTrue("Table of" in book("", false).first.html); assertTrue("Table of" in book("<p>Здесь автор рассказывает, как читать эту книгу и чем главы отличаются друг от друга.</p>", true).first.html)
     }
 
+    /** Оглавление в начале книги без разрыва страницы, у последней ссылки потерян закрывающий тег: вся книга это не "текст ссылки". */
+    @Test fun openLinkInContentsPage() {
+        val f = "<html><head><guide><reference type=\"toc\" title=\"T\" filepos=%010d /></guide></head><body><p>Содержание</p><p><a filepos=%010d>Глава первая</a></p><p><a filepos=0000000300>Середина</a></p><p><a filepos=%010d>Глава вторая</p>" +
+            "<h1>Глава первая</h1>$words<h1>Глава вторая</h1><p>Конец.</p></body></html>"
+        fun at(x: String) = f.format(0, 0, 0).let { s -> s.substring(0, s.indexOf(x)).toByteArray().size }
+        val ncx = MobiMake.ncx(listOf(MobiMake.Point("Глава первая", 0, at("<h1>Глава п")), MobiMake.Point("Глава вторая", 0, at("<h1>Глава в"))), false)
+        val r = MobiMake.read(MobiMake.mobi(MobiMake.Part(f.format(at("<p>Содержание"), at("<h1>Глава п"), at("<h1>Глава в")).toByteArray(), ncx = ncx)))
+        assertTrue("Абзац 400, съешь" in r.html && "Конец." in r.html)
+    }
+
+    /** После ссылок оглавления без разрыва страницы идет текст книги: пропускаются только сами ссылки. */
+    @Test fun textAfterContentsPage() {
+        val long = "Глава с очень длинным названием, которое занимает больше ста букв и перевешивает короткий конец книги, номер"
+        fun read(tail: String): HtmlBook {
+            val f = "<html><head><guide><reference type=\"toc\" title=\"T\" filepos=%010d /></guide></head><body><h1>Первая</h1><p>Раз.</p><h1>Вторая</h1><p>Два.</p><mbp:pagebreak/><p>Содержание</p><p><a filepos=%010d>$long 1</a></p><p><a filepos=%010d>$long 2</a></p>$tail</body></html>"
+            fun at(x: String) = f.format(0, 0, 0).let { s -> s.substring(0, s.indexOf(x)).toByteArray().size }
+            return MobiMake.read(MobiMake.mobi(MobiMake.Part(f.format(at("<p>Содер"), at("<h1>Перв"), at("<h1>Втор")).toByteArray(), ncx = MobiMake.ncx(listOf(MobiMake.Point("Первая", 0, at("<h1>Перв")), MobiMake.Point("Вторая", 0, at("<h1>Втор"))), false))))
+        }
+        for ((tail, want) in listOf("<p>Эпилог. Конец.</p>" to "Эпилог. Конец.", "<h1>1</h1><p>Текст.</p>" to "1", "<p><img recindex=\"9\" alt=\"Карта\"/></p>" to "alt=\"Карта\"", "<p>* * *</p><p>Да.</p>" to "* * *", "Эпилог <a filepos=0000000200>1</a>" to "Эпилог"))
+            read(tail).html.let { assertTrue(it, want in it); assertFalse(it, "номер" in it); assertFalse(it, "Содержание" in it) }
+    }
+
+    /** Кусков в указателе меньше, чем обещает заготовка: порядок остатка неизвестен, книга помечена. */
+    @Test fun missingFragments() {
+        val skel = "<html><body></body></html>"; val frag = listOf("<p>Раз</p>".toByteArray())
+        for (n in 1..2) MobiMake.read(MobiMake.mobi(small(skel, skel.indexOf("</body>"), frag, promised = n))).let { assertEquals(listOf("Раз"), paras(it.html)); assertEquals("$n", n > 1, it.damaged) }
+    }
+
     private fun clean(s: String, tocPage: String, vararg files: String): HtmlCleaner.Result {
         val b = s.toByteArray(); fun at(x: String) = s.substring(0, s.indexOf(x)).toByteArray().size
         return HtmlCleaner(b, b.size, { x, y -> String(b, x, y - x) }, { t -> t["href"]?.takeIf { it.startsWith("@") }?.let { at("<p>" + it.substring(1)) } ?: -1 }, { "" }, emptyList(), at(tocPage), files.map(::at)).run()
@@ -242,9 +270,9 @@ class MobiTest {
     }
 
     /** Кусок вставляется в середину тега (так бывает у kindlegen): место сдвигается к концу тега. */
-    private fun small(skel: String, at: Int, frags: List<ByteArray>, repeat: Int = 1, version: Int = 8): MobiMake.Part {
+    private fun small(skel: String, at: Int, frags: List<ByteArray>, repeat: Int = 1, version: Int = 8, promised: Int = frags.size): MobiMake.Part {
         val s = skel.toByteArray(); val one = frags.fold(s) { a, b -> a + b }; var p = at
-        return MobiMake.Part(one, version = version, skel = MobiMake.index(listOf(Triple(1, 1, 1), Triple(6, 2, 4)), List(repeat) { MobiMake.Entry("SKEL%010d".format(it), 5, frags.size, 0, s.size) }),
+        return MobiMake.Part(one, version = version, skel = MobiMake.index(listOf(Triple(1, 1, 1), Triple(6, 2, 4)), List(repeat) { MobiMake.Entry("SKEL%010d".format(it), 5, promised, 0, s.size) }),
             frag = MobiMake.index(listOf(Triple(3, 1, 2), Triple(4, 1, 4), Triple(6, 2, 8)), List(repeat) { frags }.flatten().mapIndexed { i, b -> MobiMake.Entry("%010d".format(p), 14, 0, i, 0, b.size).also { if (repeat == 1) p += b.size } }))
     }
     @Test fun fragmentInsideTag() {
@@ -277,6 +305,7 @@ class MobiTest {
         for (s in ru) assertTrue(paras(read(s, "windows-1251")).joinToString(), if ("дом" in s) "дом, and a cat is кошка" in read(s, "windows-1251") else "- Да, я не о том." in read(s, "windows-1251"))
         for (s in listOf("Le garçon créé à Noël a été gêné, où ça ?", "Größe, Äpfel, Übermut, süß und schön.", "A nação, as ações e as orações não são razões; põe, mãe, pães.", "Það er bæði síðan og víða æði.", "Hän lähti pöydästä yöllä.", "A naïve café."))
             assertEquals(s, paras(read("<p>$s</p>", "windows-1252"))[0])
+        for (s in listOf("ação ação ação", "é à")) assertEquals(listOf(s), paras(MobiMake.read(MobiMake.mobi(MobiMake.Part("<p>$s</p>".toByteArray(charset("windows-1252")), cp = 1252))).html))   // без обертки таких букв почти столько же, сколько латинских
     }
 
     /** Поля заголовка обещают меньше записей, чем есть текста, или хвост длиннее записи: книга помечена. */

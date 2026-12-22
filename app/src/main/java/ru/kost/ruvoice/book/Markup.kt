@@ -289,8 +289,8 @@ internal class TocPos(val title: String, val pos: Int, val level: Int)
 /**
  * Html из mobi и старых pdb в простой html. Ссылки, оглавление и сноски там ведут на смещение в байтах, id в самом тексте нет.
  * [target] - куда ведет тег ссылки (-1 никуда), [image] - ключ картинки ("" - показать нечего, null - это не картинка),
- * [tocPage] - место страницы с оглавлением или -1: она заменяет [toc], если там меньше двух пунктов, а если главы есть и страница почти
- * целиком из ссылок (ее дописывает calibre), вслух она не читается. [files] - начала файлов книги.
+ * [tocPage] - место страницы с оглавлением или -1: она заменяет [toc], если там меньше двух пунктов, а если главы уже есть, ее
+ * ссылки (их дописывает calibre) вслух не читаются до первого своего текста. [files] - начала файлов книги.
  */
 internal class HtmlCleaner(
     private val b: ByteArray, private val n: Int, private val dec: (Int, Int) -> String,
@@ -301,12 +301,11 @@ internal class HtmlCleaner(
     private val places = java.util.TreeSet<Int>(); private val local = HashSet<String>()
     private val pages = java.util.TreeSet<Int>(); private var heads = 0; private var paras = 0; private var brs = 0; private var length = 0
     private val lost = HashSet<Int>()                              // незакрытые aside
-    private var tocFrom = -1; private var tocTo = -1; private var listed = false   // страница оглавления и состоит ли она из одних ссылок
+    private var skipFrom = -1; private var skipTo = -1             // ссылки страницы оглавления, которые не читаются
 
     fun run(): Result {
         survey()
-        if (!listed) tocFrom = -1
-        toc = toc.filter { it.pos in 0 until n && !(tocFrom >= 0 && it.pos in tocFrom until tocTo) }.sortedBy { it.pos }   // сортировка устойчивая: часть остается перед своей первой главой
+        toc = toc.filter { it.pos in 0 until n && it.pos !in skipFrom until skipTo }.sortedBy { it.pos }   // сортировка устойчивая: часть остается перед своей первой главой
         // Ни оглавления, ни заголовков: главами считаются страницы.
         val byPage = toc.size < 2 && heads < 2 && pages.size > 1
         for (t in toc) places += t.pos
@@ -325,20 +324,32 @@ internal class HtmlCleaner(
     /** Первый проход: куда ведут ссылки, где страницы, как автор делил абзацы. */
     private fun survey() {
         pages += files.filter { it in 0 until n }.take(MANY)
-        val links = ArrayList<TocPos>(); var from = -1; var to = -1; var titles = HtmlOut.TITLES; var pics = false
+        val links = ArrayList<TocPos>(); var from = -1; var to = -1; var titles = HtmlOut.TITLES
         val fileEnd = files.filter { it > tocPage }.minOrNull() ?: n; val asides = ArrayList<Int>()
-        var inLinks = 0; var other = 0; var head = 0   // буквы на странице оглавления: в ссылках, вне их и до первой ссылки
+        var tocFrom = -1; var tocTo = -1
         fun page(a: Int, e: Int): Boolean {
             if (tocPage < 0 || tocTo >= 0) return false
             if (tocFrom < 0 && e > tocPage) tocFrom = tocPage
             if (tocFrom >= 0 && a >= fileEnd) tocTo = fileEnd
             return tocFrom >= 0 && tocTo < 0
         }
+        // Пропускается сплошной ряд абзацев со ссылками. Текст вне ссылок или картинка это уже книга: дальше ничего не выбрасывать,
+        // даже если конца у страницы нет. Ссылка кончается вместе с абзацем, иначе потерянный </a> забрал бы остаток книги.
+        var inLink = false; var linked = false; var count = 0; var head = 0; var own = false; var end = -1; var done = 0   // [end], [done] - конец последнего абзаца со ссылкой и сколько их до него
         MarkupScan(b, n, dec).run({ a, e, _ ->
             for (i in a until e) if (b[i].toInt() and 0xC0 != 0x80) length++
-            if (page(a, e)) { val k = dec(a, e).count { it.isLetterOrDigit() }; if (to >= 0) inLinks += k else if (inLinks == 0) head += k else other += k }
+            if (page(a, e) && !own && !inLink) dec(a, e).let { s ->
+                if (count == 0) { head += s.count { it.isLetterOrDigit() }; if (head > 60) own = true }
+                else if (s.any { it.isLetter() } || !linked && s.any { it.isDigit() }) own = true   // цифры рядом со ссылкой это номер страницы
+            }
         }) { a, e, t ->
             val inToc = page(a, e)
+            if (inToc && !own) when (t.name) {
+                "a" -> if (!t.close) inLink = target(t) in 0 until n else { if (inLink) { count++; linked = true }; inLink = false }
+                "img", "image", "svg" -> own = true
+                in rows -> { if (linked) { end = if (t.close || t.name == "br") e else a; done = count }; linked = false; inLink = false }
+            }
+            if (tocTo >= 0 && !own) { if (linked) { end = tocTo; done = count }; own = true }
             when (t.name) {
                 "a" -> if (!t.close) {
                     to = target(t); from = e
@@ -351,15 +362,14 @@ internal class HtmlCleaner(
                 "h1", "h2", "h3", "h4", "h5", "h6" -> if (!t.close) heads++
                 "p", "div" -> if (!t.close) paras++
                 "br" -> if (!t.close) brs++
-                "img", "image" -> if (inToc) pics = true
                 "aside" -> if (!t.close) { if (!t.empty && asides.size < MANY) asides += a } else if (asides.isNotEmpty()) asides.removeAt(asides.size - 1)
                 "body" -> { asides.forEach { lost.few(it) }; asides.clear() }
             }
             e
         }
         asides.forEach { lost.few(it) }
-        if (tocFrom >= 0 && tocTo < 0) tocTo = n
-        listed = toc.size > 1 && links.size > 1 && !pics && head <= 60 && other * 5 <= inLinks
+        if (!own && linked) { end = n; done = count }
+        if (toc.size > 1 && done > 1 && end > tocFrom) { skipFrom = tocFrom; skipTo = end }
         if (toc.size < 2 && links.size > 1) toc = links.distinctBy { it.pos }
     }
 
@@ -370,7 +380,7 @@ internal class HtmlCleaner(
         val at = places.toIntArray(); var k = 0; val scan = MarkupScan(b, n, dec); var denied = 0
         fun mark(before: Int) { while (k < at.size && at[k] < before) { val p = at[k++]; out.mark("m$p", p in starts) } }
         scan.run({ a, e, cdata ->
-            if (tocFrom in 0..a && a < tocTo) return@run
+            if (a in skipFrom until skipTo) return@run
             var from = a
             while (k < at.size && at[k] < e) {
                 var p = maxOf(at[k], from); val low = maxOf(from, p - 3); while (p > low && b[p].toInt() and 0xC0 == 0x80 && b[p - 1] < 0) p--   // не посреди знака UTF-8
@@ -378,8 +388,8 @@ internal class HtmlCleaner(
             }
             dec(from, e).let { out.text(if (cdata) it.replace("&", "&amp;") else it) }
         }) { a, e, t ->
-            // Места внутри пропущенной страницы переходят на то, что стоит за ней.
-            if (tocFrom in 0..a && a < tocTo) { out.closeAll(); mark(tocTo); return@run tocTo }
+            // Места внутри пропущенного переходят на то, что стоит за ним.
+            if (a in skipFrom until skipTo) { out.closeAll(); mark(skipTo); return@run skipTo }
             var next = e
             val whole = t.name in dropped || t.name == "svg"; val skip = !t.close && !t.empty && (whole || "pagebreak" in (t["type"] ?: "") || "pagebreak" in (t["role"] ?: ""))
             // Между <head> без пары и чужим </head> бывает целая глава.
@@ -426,7 +436,7 @@ internal class HtmlCleaner(
         out.img(key ?: "", alt?.takeIf { it.isNotEmpty() })
     }
 
-    private companion object { const val MANY = 200_000; const val CHAPTERS = 300; val dropped = setOf("head", "title", "style", "script", "guide", "video", "audio", "metadata") }
+    private companion object { const val MANY = 200_000; const val CHAPTERS = 300; val rows = setOf("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "tr", "table", "blockquote", "br", "hr", "mbp:pagebreak", "body"); val dropped = setOf("head", "title", "style", "script", "guide", "video", "audio", "metadata") }
 }
 
 /** Похоже ли начало текста на html. */

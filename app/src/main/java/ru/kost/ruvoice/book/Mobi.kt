@@ -231,7 +231,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         for (s in skels) {
             val start = s.v(6); var from = start + s.v(6, 1); var size = s.v(6, 1)   // [size] - сколько файла уже собрано
             for (k in 0 until s.v(1)) {
-                val e = frags.getOrNull(f++) ?: return out
+                val e = frags.getOrNull(f++) ?: return out.also { lostText = true }
                 var at = (e.label.toIntOrNull() ?: return null) - start; val len = e.v(6, 1)
                 if (at !in 0..size || len < 0 || len > n - from || start + size != from) return null
                 at = outside(out, start, at, size)
@@ -291,11 +291,10 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     /** В русских prc под кодом 1252 лежит 1251. Байты от C0 там идут целыми словами: три и больше подряд это 93 % русских букв и ни одной
      *  в девяти книгах на семи западных языках. Правило соседних пар здесь не годится: в португальском "ção" пары у трети таких букв. */
     private fun charset(code: Int, t: PdbText): Charset {
-        var high = 0; var ascii = 0; var row = 0; var rows = 0; var bad = 0; var i = 0
+        var high = 0; var row = 0; var rows = 0; var bad = 0; var i = 0
         while (i < t.n) {
             val c = t.b[i].toInt() and 255
             if (c >= 0xC0) { high++; if (++row == 3) rows += 3 else if (row > 3) rows++ } else row = 0
-            if (c < 0xC0 && c.toChar().let { it in 'a'..'z' || it in 'A'..'Z' }) ascii++
             if (code == 65001 && c >= 128) {
                 val k = when { c in 0xC2..0xDF -> 1; c in 0xE0..0xEF -> 2; c in 0xF0..0xF4 -> 3; else -> 0 }
                 var j = 1; while (j <= k && i + j < t.n && t.b[i + j].toInt() and 0xC0 == 0x80) j++
@@ -303,7 +302,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
             }
             i++
         }
-        val single = if (rows * 10L > high * 3L || high * 4L > ascii) "windows-1251" else "windows-1252"
+        val single = if (rows * 10L > high * 3L) "windows-1251" else "windows-1252"
         return when {
             code == 65001 -> if (bad * 10 > high) Charset.forName(single) else Charsets.UTF_8
             code == 1252 || code <= 0 -> Charset.forName(single)
