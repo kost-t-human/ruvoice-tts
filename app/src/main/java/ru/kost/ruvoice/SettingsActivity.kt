@@ -111,7 +111,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).wholeTitle()
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.books -> { startActivity(BooksActivity.launcher(this)); true }
+                R.id.books -> { startActivity(BooksActivity.fromSettings(this)); true }
                 // как перед экспортом: refreshPages глушит save() старых фрагментов, правки вкладки иначе пропадут
                 R.id.voice_packs -> { saveAllVisiblePages(); showPacks(); true }
                 R.id.rules -> { startActivity(Intent(this, RulesActivity::class.java)); true }

@@ -110,7 +110,9 @@ class ReaderActivity : AppCompatActivity() {
         var doc: BookDoc? = null
         var pages: BookPages? = null
         /** Под что сверстаны [pages]: размер, шрифт, поля. */
-        var look: Any? = null
+        var look: String? = null
+        /** Число страниц, записанное в книге, и вид, для которого оно верно (BookEntry.pagesFor). */
+        var known: Pair<Int, Int>? = null
         var ready: () -> Unit = {}
         /** Страница идет за голосом. */
         var follow = true
@@ -156,7 +158,7 @@ class ReaderActivity : AppCompatActivity() {
     private var landing = false
     /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
     private var backUntil = 0L
-    /** Яркость, которую ведет палец по левой кромке. */
+    /** Яркость, которую ведет палец по краю страницы. */
     private var level: Float? = null
 
     private val pageNumber: TextView by lazy { findViewById(R.id.pageNumber) }
@@ -169,6 +171,7 @@ class ReaderActivity : AppCompatActivity() {
     private val fromPage: TextView by lazy { findViewById(R.id.fromPage) }
     private val back: TextView by lazy { findViewById(R.id.back) }
     private val forward: TextView by lazy { findViewById(R.id.forward) }
+    private val panel: View by lazy { findViewById(R.id.panel) }
     private val pill: MaterialButton by lazy { findViewById(R.id.pill) }
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
 
@@ -323,6 +326,7 @@ class ReaderActivity : AppCompatActivity() {
             }
         }
         again = false
+        countdown.run()
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
         link.run { if (unwatch != null) { it.removeListener(events); it.addListener(events); controls() } }
     }
@@ -342,6 +346,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
+        timer.removeCallbacks(countdown)
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
@@ -368,7 +373,7 @@ class ReaderActivity : AppCompatActivity() {
     private var popup: PopupMenu? = null
     private var bar: Snackbar? = null
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; return this }
-    @VisibleForTesting internal fun closeWindows() { toc?.ask?.dismiss(); bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
+    @VisibleForTesting internal fun closeWindows() { bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. */
     private fun paint() {
@@ -383,7 +388,18 @@ class ReaderActivity : AppCompatActivity() {
         }
         // шапка в одну строку при любом шрифте: крупнее 21 dp ее текст не растет, целиком он есть в окнах за этими кнопками
         val top = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 21f, resources.displayMetrics)
-        for (v in listOf(pageNumber, tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
+        for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
+        timer.fontFeatureSettings = "tnum"   // цифры одной ширины: от счета шапка не дергается
+        numberSize = minOf(pageNumber.textSize, top)
+        pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post(::fitNumber) }
+    }
+    private var numberSize = 0f
+    /** Процент и страница - в две строки, а если и так тесно, мельче: номер посередине не рвется. */
+    private fun fitNumber() {
+        val room = pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight; if (room <= 0) return
+        val paint = TextPaint(pageNumber.paint); val parts = pageNumber.text.split(' '); var size = numberSize
+        while (size > numberSize / 2 && parts.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
+        if (size != pageNumber.textSize) pageNumber.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     /** Ночь ли в приложении, без своей темы экрана. */
@@ -415,12 +431,8 @@ class ReaderActivity : AppCompatActivity() {
         toVoice.setOnClickListener { toVoice() }
         asleep.setOnClickListener { askAsleep() }
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
-        pageNumber.setOnClickListener {
-            where()?.let { w -> bar = snack(findViewById(R.id.root), w) {
-                setAnchorView(R.id.panel).setTextMaxLines(8).patient(); now.skipped?.let { s -> setAction(R.string.reader_show_first) { jump(s.first) } }
-            } }
-        }
-        pageNumber.clickLabel(getString(R.string.reader_where))
+        pageNumber.setOnClickListener { goTo() }
+        pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
         timer.setOnLongClickListener { if (now.timerLeftMs > 0) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
@@ -436,6 +448,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onLongPress = ::pressed
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onEdgeSwipe = ::brighten
+        pv.onMiddleSwipe = ::hidePanel
+        bottom()
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         bright()
         requestedOrientation = when (prefs.orientation) {
@@ -535,7 +549,9 @@ class ReaderActivity : AppCompatActivity() {
             if (doc != null && s.uri != null) { kept.asked = null; kept.before = null }
         }
         val old = now
+        if (s !== now) nowAt = SystemClock.elapsedRealtime()   // свое прежнее состояние экран показывает себе и сам
         now = s
+        countdown.run()
         if (doc != null && s.uri != null && doc === kept.doc) {   // вернулись: за голосом, только если без нас он ушел
             kept.left?.let { if (s.playing || ReaderRules.place(s) != it) kept.follow = true }
             kept.left = null
@@ -548,14 +564,14 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
-            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null
+            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; declined = null
             controls()
-            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { setAnchorView(R.id.panel).setTextMaxLines(8).patient() }
+            if (PlayerService.tellDamaged()) bar = snack(findViewById(R.id.root), getString(R.string.book_damaged)) { low().setTextMaxLines(8).patient() }
         }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
-            disk({ PlayerService.store(this).get(s.uri)?.view ?: -1 }) {
-                if (kept.doc === doc) { kept.view = it; if (it >= 0 && !now.playing) kept.follow = false; fit() }
+            disk({ PlayerService.store(this).get(s.uri) }) { e ->
+                if (kept.doc === doc) { val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
             }
         }
         if (pv.book == null) fit()
@@ -568,7 +584,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
         land(); pill()
-        if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 400) }
+        if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
@@ -590,9 +606,8 @@ class ReaderActivity : AppCompatActivity() {
     private fun controls() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
-        val left = ReaderRules.minutes(s.timerLeftMs)
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs < 0, left, s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
+        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -604,9 +619,6 @@ class ReaderActivity : AppCompatActivity() {
 
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
-        timer.text = if (s.timerLeftMs < 0) getString(R.string.reader_timer_ch) else if (left > 0) "$left" else ""
-        timer.contentDescription = if (s.timerLeftMs < 0) getString(R.string.reader_timer_desc_chapter) else if (left > 0) getString(R.string.reader_timer_desc_left, left)
-            else getString(R.string.reader_timer_desc_off)
         val on = s.timerLeftMs.compareTo(0)
         if (timer.tag != on) {
             timer.tag = on; timer.clearActions()
@@ -637,6 +649,32 @@ class ReaderActivity : AppCompatActivity() {
             if (many) choose()
         } else chooser?.dismiss()
         if (s.uri == null) trouble.show(null) else fault(s, error?.message)
+    }
+
+    /** Когда пришло [now]. */
+    private var nowAt = 0L
+    /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, -1 - до конца главы. */
+    private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
+    private var timerSheet: Dialog? = null
+
+    /** Обратный счет таймера, раз в секунду, пока экран виден и чтение идет. Чтецу - по минутам: иначе он говорил бы без умолку. */
+    private val countdown = object : Runnable {
+        override fun run() {
+            timer.removeCallbacks(this)
+            val left = timerLeft(); val min = ReaderRules.minutes(left)
+            val text = if (left < 0) getString(R.string.reader_timer_ch) else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            if (timer.text.toString() != text) timer.text = text
+            timer.contentDescription = if (left < 0) getString(R.string.reader_timer_desc_chapter) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
+            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
+            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
+        }
+    }
+
+    /** Помещается ли [text] на кнопке таймера, чтобы и номер страницы остался в свою строку обычным шрифтом. */
+    private fun roomy(text: String): Boolean {
+        val all = kept.pages?.number(0)?.second ?: return false
+        fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
+        return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= wide("≈$all / $all")
     }
 
     /** Сбой, о котором уже сказали: строка лежит поверх текста и долго его не закрывает. Во время чтения уходит сама, на
@@ -720,10 +758,8 @@ class ReaderActivity : AppCompatActivity() {
     private var preparing = false
     /** Вместо страницы заставка: книга открывается или не открылась. */
     private var hidden = false
-    /** Объявление обрывает у чтеца "читать далее": пока листает он сам, молчим. */
-    private fun View.tell(text: String) { if (SystemClock.uptimeMillis() - pv.scrolledAt >= 2000) announceForAccessibility(text) }
     /** Смену состояния кнопки под фокусом чтец говорит сам, с другого места скажет объявление. */
-    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) play.tell(getString(R.string.reader_preparing)) }
+    private val tellPreparing = Runnable { play.say(getString(R.string.reader_preparing)); if (!play.isAccessibilityFocused) tell(getString(R.string.reader_preparing)) }
 
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = controls()
@@ -738,11 +774,12 @@ class ReaderActivity : AppCompatActivity() {
     private fun fit() {
         val doc = kept.doc ?: return
         if (pv.width == 0 || pv.height == 0 || kept.view == null) return
-        val look = listOf(prefs.layoutKey, resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight)
-        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images).also {
+        val look = prefs.look(resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
+        val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
+        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images, known).also {
             it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look
         }
-        if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight) }
+        if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight, known) }
         val fresh = pv.book !== b
         if (fresh) { pv.book = b; pv.highlight(now.sentence, null); pv.slept(now.slept); pv.entry = ReaderRules.place(now).takeIf { !now.playing } }
         show(b.anchor, byVoice = true)
@@ -763,7 +800,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pagesReady() {
         val b = kept.pages ?: return; val v = want
         if (v != null) { show(b.anchor, v); land(); pill() }
-        else if (!b.estimated()) pv.turn(pv.page, byVoice = true)   // подпись страницы стала точной
+        else if (!b.estimated() || pv.contentDescription == getString(R.string.reader_page)) pv.turn(pv.page, byVoice = true)   // в подписи страницы появился номер или стал точным
         number(); controls()
     }
 
@@ -783,12 +820,25 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun number() {
-        val (n, all) = pv.page?.let { kept.pages?.number(it) } ?: return
-        val about = kept.pages!!.estimated()
-        val text = if (about) "≈$n / $all" else "$n / $all"
+        val page = pv.page ?: return; val b = kept.pages ?: return
+        val about = b.estimated(); val of = b.number(page)   // null: сколько всего страниц, пока не ясно
+        if (!about) of?.let { remember(it.second) }
+        // до конца страницы: у последней 100, и после перехода к 43 % в шапке 43, хотя начинается страница чуть раньше
+        val percent = ReaderRules.percent(page.endOffset, kept.doc!!.length)
+        // в тесноте переносится только между процентом и страницей
+        val text = listOfNotNull(getString(R.string.books_percent, percent), of?.let { (n, all) -> if (about) "≈$n / $all" else "$n / $all" }).joinToString(" · ") { it.replace(' ', '\u00a0') }
         if (pageNumber.text.toString() == text) return
-        pageNumber.text = text
-        pageNumber.contentDescription = getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all)
+        pageNumber.text = text; fitNumber()
+        pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) +
+            of?.let { (n, all) -> ", " + getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }.orEmpty()
+    }
+
+    /** Книга сверстана целиком: при следующем открытии с тем же видом число страниц верно сразу. */
+    private fun remember(all: Int) {
+        val mine = all to kept.look.hashCode(); val uri = kept.uri ?: return
+        if (kept.known == mine) return
+        kept.known = mine
+        disk({ PlayerService.store(this).update(uri) { it.copy(pages = mine.first, pagesFor = mine.second) } }) {}
     }
 
     /** Человек перешел на паузе, и новое место уже на экране: фокус чтеца на его абзац. С задержкой: окно, из которого
@@ -814,6 +864,36 @@ class ReaderActivity : AppCompatActivity() {
     /** К месту голоса, без звука. */
     private fun toVoice() { follow(land = true); show(ReaderRules.place(now), byVoice = now.playing); land(); pill() }
 
+    /** Спрятанные кнопки после сна возвращаются, пока есть выбор, откуда читать; [declined] - здесь их спрятали снова. */
+    private fun bottom() {
+        if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
+        val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
+        if (show == (panel.visibility == View.VISIBLE)) return
+        val focused = listOf(play, back, toVoice, asleep, forward, fromPage).any { it.isAccessibilityFocused }
+        panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
+        if (!show && focused) focusPlay()
+    }
+    private var declined: IntRange? = null
+
+    /** Спрятать или вернуть кнопки внизу: жест по странице, пункт меню. */
+    private fun hidePanel(hide: Boolean) {
+        if (hide == prefs.panelHidden && hide == (panel.visibility == View.GONE)) return
+        prefs.panelHidden = hide; declined = if (hide) now.slept else null
+        bottom()
+        panelBar?.dismiss(); panelBar = null
+        if (!hide || prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
+        prefs.panelTold = true
+        panelBar = snack(findViewById(R.id.root), getString(R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
+    }
+    private var panelBar: Snackbar? = null
+
+    /** Плашка над кнопками, а без них - у низа страницы, над тем, что лежит поверх нее. */
+    private fun Snackbar.low() = setAnchorView(if (panel.visibility == View.VISIBLE) panel else findViewById(R.id.over))
+    /** Фокус чтеца - на "Читать"; кнопок нет - на меню, откуда их возвращают. */
+    private fun focusPlay() { (if (panel.visibility == View.VISIBLE) play else findViewById(R.id.menu)).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+    /** Сказать чтецу. Не от кнопки внизу: спрятанную он может не услышать. Объявление обрывает его "читать далее": пока листает он сам, молчим. */
+    private fun tell(text: String) { if (SystemClock.uptimeMillis() - pv.scrolledAt >= 2000) findViewById<View>(R.id.root).announceForAccessibility(text) }
+
     /** Молчащую книгу листают глазами: вместо шагов по предложениям "К месту голоса", а с этой страницы читает сама "Играть".
      * Листают во время чтения: "Читать с этой страницы" вместо шага вперед.
      * После сна на месте шага назад выбор, откуда читать: первое же чтение вернет шаг. */
@@ -822,13 +902,14 @@ class ReaderActivity : AppCompatActivity() {
         val away = silent && !kept.follow; val slept = silent && kept.follow && kept.doc != null && ReaderRules.asleep(now)
         val ahead = now.playing && !hidden && !kept.follow && pv.page?.let { !ReaderRules.onPage(it, now) } == true
         val had = asleep.visibility == View.VISIBLE
+        bottom()
         playLabel()
         val on = listOf(toVoice to away, asleep to slept, back to (!away && !slept), fromPage to ahead, forward to (!away && !ahead))
         if (on.all { (v, show) -> show == (v.visibility == View.VISIBLE) }) return
         val focused = on.any { (v, stays) -> !stays && v.isAccessibilityFocused }
         for ((v, show) in on) v.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        if (had && !slept) play.tell(getString(R.string.reader_asleep_gone))
-        if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        if (had && !slept) tell(getString(R.string.reader_asleep_gone))
+        if (focused) focusPlay()
     }
 
     /** Одна кнопка над панелью: возврат к чтению, когда страницу увели руками, или к месту, с которого только что прыгнули.
@@ -851,13 +932,13 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
             pill.visibility = View.VISIBLE
-            if (label == R.string.reader_back_page && label != had) pill.tell(text)
+            if (label == R.string.reader_back_page && label != had) tell(text)
             return
         }
         val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
-        if (had == R.string.reader_to_reading && kept.follow) play.tell(getString(R.string.reader_to_reading_gone))
-        if (focused) play.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        if (had == R.string.reader_to_reading && kept.follow) tell(getString(R.string.reader_to_reading_gone))
+        if (focused) focusPlay()
     }
 
     /** После сна два честных места: где человек еще трогал телефон и где чтение встало. Совпали - спрашивать не о чем. */
@@ -902,18 +983,23 @@ class ReaderActivity : AppCompatActivity() {
     private fun chapterNow() = ReaderRules.tocIndex(ReaderRules.toc(kept.doc!!), ReaderRules.place(now))
 
     private fun contents() {
-        val doc = kept.doc ?: return; val b = kept.pages ?: return
+        val doc = kept.doc ?: return
         val uri = now.uri ?: return; val store = PlayerService.store(this)
         // ответ диска и закрытие приходят позже: к тому времени открытым может быть уже другое оглавление
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
-        t = TocDialog(this, doc, b, now.skipped, ::placeText, { jump(it) }, ::chapter,
+        t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
             { m -> disk({ store.update(uri) { e -> e.copy(bookmarks = e.bookmarks - m) }; store.get(uri) }, then = show) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, now.timerLeftMs, player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own()
+    private fun goTo() {
+        val doc = kept.doc ?: return; val b = kept.pages ?: return; val p = pv.page ?: return
+        GoDialog(this, doc.length, b, p, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
+    }
+
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
@@ -930,6 +1016,9 @@ class ReaderActivity : AppCompatActivity() {
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         else if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record)
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
+        val gone = panel.visibility == View.GONE
+        if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
+        item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; command(PlayerService.REFRESH, 0) }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
@@ -1004,7 +1093,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }, done = w::goOn) { undo ->
                 val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
-                bar = snack(findViewById(R.id.root), text) { setAnchorView(R.id.panel).patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
+                bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }
         w.dialog.own(); pronouncing = w
@@ -1098,7 +1187,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
         recordBar = snack(findViewById(R.id.root), text) {
-            setAnchorView(R.id.panel).setTextMaxLines(8).patient()
+            low().setTextMaxLines(8).patient()
             addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
         }
     }
@@ -1142,7 +1231,7 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- яркость, касания, кнопки громкости ---
 
-    /** Палец ведет по левой кромке: яркость только этого окна; ниже минимума затемняется сама страница. */
+    /** Палец ведет по левому или правому краю: яркость только этого окна; ниже минимума затемняется сама страница. */
     private fun brighten(dy: Float) {
         val from = level ?: prefs.brightness.takeIf { it > -1f } ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         level = (from - dy / pv.height).coerceIn(-0.6f, 1f)

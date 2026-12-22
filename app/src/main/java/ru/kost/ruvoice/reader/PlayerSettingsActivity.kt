@@ -441,6 +441,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
         slider(R.string.ps_bright, { -60f }, 100f, 5f, { if (it < 0) getString(R.string.ps_bright_dim, -it.toInt()) else getString(R.string.ps_bright_value, it.toInt().coerceAtLeast(1)) },
             { r.brightness * 100 }, { r.brightness > -1f }) { r.brightness = it / 100 }
+        row(R.layout.item_rule, R.string.ps_gestures) { true }.run {   // только пояснение
+            findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
+            ViewCompat.setScreenReaderFocusable(this, true)
+        }
         rare {
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }

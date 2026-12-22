@@ -46,10 +46,10 @@ class ResumptionDeviceTest : BookScreen() {
         browse { b ->
             val m = recent(b)!!
             assertEquals("content://b", m.mediaId)
-            assertEquals("Туман", m.mediaMetadata.title.toString()); assertEquals("Петров", m.mediaMetadata.artist.toString()); assertNull(m.mediaMetadata.artworkData)
+            assertEquals("Туман", m.mediaMetadata.title.toString()); assertEquals(ctx.getString(R.string.books_percent, 1) + " · Петров", m.mediaMetadata.artist.toString()); assertNull(m.mediaMetadata.artworkData)
             PlayerService.remove(ctx, Uri.parse("content://b"))
             waitFor("убрана") { store.all().size == 2 }
-            recent(b)!!.mediaMetadata.run { assertEquals("Старый мост", title.toString()); assertEquals(ctx.getString(R.string.books_app), artist.toString()) }
+            recent(b)!!.mediaMetadata.run { assertEquals("Старый мост", title.toString()); assertEquals("автора нет", ctx.getString(R.string.books_percent, 1), artist.toString()) }
             assertNull("книга открыта ради карточки", PlayerService.selfForTest!!.run { bookUri ?: loop })
             assertEquals(Player.STATE_IDLE, main { b.playbackState }); assertTrue(states.none { it.uri != null || it.playing })
         }

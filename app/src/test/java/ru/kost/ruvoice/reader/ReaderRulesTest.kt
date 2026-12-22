@@ -112,6 +112,23 @@ class ReaderRulesTest {
         assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
     }
 
+    /** Процент вниз, а место по проценту - первое, где он уже есть: набрал 43 - шапка скажет 43, а не 42. */
+    @Test fun percentAndPlace() {
+        assertEquals(listOf(0, 0, 42, 43, 99, 100), listOf(0, 9, 429, 430, 999, 1000).map { ReaderRules.percent(it, 1000) })
+        assertEquals(0, ReaderRules.percent(5, 0)); assertEquals("дольше 2^31 / 100", 50, ReaderRules.percent(1_000_000_000, 2_000_000_000))
+        for (n in listOf(101, 997, 1_234_567)) for (p in 0..99) assertEquals("$p из $n", p, ReaderRules.percent(ReaderRules.offsetAt(p.toDouble(), n), n))
+        assertEquals("последний знак", 996, ReaderRules.offsetAt(100.0, 997)); assertEquals(0, ReaderRules.offsetAt(50.0, 0))
+        assertEquals(435, ReaderRules.offsetAt(43.5, 1000))
+    }
+
+    @Test fun percentAsTyped() {
+        assertEquals(listOf(43.5, 43.5, 0.0, 100.0, 7.0), listOf("43,5", "43.5", "0", "100", " 7, ").map(ReaderRules::percentTyped))
+        for (bad in listOf("", ",", "101", "100,1", "-1", "1e1", "4 3", "NaN", "1,2,3")) assertNull(bad, ReaderRules.percentTyped(bad))
+    }
+
+    @Test fun timerClock() = assertEquals(listOf("20:00", "19:42", "0:01", "0:00", "65:00"),
+        listOf(1_200_000L, 1_181_001L, 1L, 0L, 3_900_000L).map(ReaderRules::clock))
+
     /** Два места в одном предложении - одно место для списка недавних. */
     @Test fun sameSentence() {
         val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)
@@ -120,5 +137,36 @@ class ReaderRulesTest {
         assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
         assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
         assertFalse("битое место из чужого файла", ReaderRules.sameSentence(d, -5, 101)); assertFalse(ReaderRules.sameSentence(d, 900, 901))
+    }
+
+    /** Главы разной плотности: число страниц берется на первой разумной выборке и до конца верстки не меняется. */
+    @Test fun pageGuessHoldsStill() {
+        val dense = listOf(40, 900, 900, 900, 900, 500)   // страницы главы: символы
+        val chapters = listOf(listOf(60)) + List(4) { dense } + List(6) { listOf(150, 200, 180, 90) }
+        val length = chapters.flatten().sum()
+        val g = PageGuess(length, 0); var from = 0
+        val laid = chapters.mapIndexed { c, sizes -> sizes.map { n -> Page(c, PageSpan(0, 0, 0, 1), from, from + n).also { from += n } } }
+        g.add(laid[0]); assertNull("титул - не выборка", g.number(0)); assertEquals(0, g.total)
+        g.add(laid[1]); val total = g.total
+        assertTrue("$total", total > 0)
+        for (c in laid.drop(2)) { g.add(c); assertEquals(total, g.total) }
+        var last = 0
+        for (p in laid.flatten()) { val n = g.number(p.startOffset)!!.first; assertTrue("номер ушел назад", n >= last); last = n }
+        assertEquals(total, g.number(length)!!.first)
+        for (n in 1..total) assertEquals(n, g.number(g.offsetOf(n))!!.first)
+    }
+
+    /** Книгу с тем же видом страницы уже верстали целиком: число верно сразу. */
+    @Test fun pageGuessKnown() {
+        val g = PageGuess(1000, 7)
+        assertEquals(1 to 7, g.number(0)); assertEquals(7 to 7, g.number(999)); assertEquals(1 to 7, g.number(142)); assertEquals(2 to 7, g.number(143))
+        g.add(List(5) { Page(0, PageSpan(0, 0, 0, 1), it * 10, it * 10 + 10) }); assertEquals(7, g.total)
+    }
+
+    /** Одни короткие главы: полных страниц нет, но десяти страниц для оценки хватает. */
+    @Test fun pageGuessShortChapters() {
+        val g = PageGuess(4000, 0)
+        repeat(9) { g.add(listOf(Page(it, PageSpan(0, 0, 0, 1), it * 100, it * 100 + 100))) }; assertEquals(0, g.total)
+        g.add(listOf(Page(9, PageSpan(0, 0, 0, 1), 900, 1000))); assertEquals(40, g.total)
     }
 }
