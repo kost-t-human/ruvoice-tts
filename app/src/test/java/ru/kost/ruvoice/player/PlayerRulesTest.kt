@@ -130,6 +130,12 @@ class PlayerRulesTest {
         assertEquals("темп сменили", 1200, s.perMin)
     }
 
+    @Test fun pauseByParagraphKind() {
+        assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
+        assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))
+        ParaKind.values().firstOrNull { it.name == "SCENE" }?.let { assertEquals(3, PlayerRules.pauseFactor(it, false)) }
+    }
+
     @Test fun lastImageBeforePosition() {
         val at = intArrayOf(100, 500, 900)
         assertEquals(listOf(null, 100, 100, 500, 900), listOf(99, 100, 499, 500, 5000).map { PlayerRules.lastImage(at, it) })

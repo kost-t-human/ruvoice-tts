@@ -29,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.restorePrefs
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -212,7 +213,7 @@ class PlayerServiceDeviceTest {
     @Test fun metadataNeverEmpty() {
         open()
         val m = onMain { controller.mediaMetadata }
-        assertEquals("Туман", m.title.toString()); assertEquals("Петров", m.artist.toString()); assertEquals("Глава 1", m.albumTitle.toString())
+        assertEquals("Туман", m.title.toString()); assertEquals("Петров · Глава 1", m.artist.toString()); assertEquals("Глава 1", m.albumTitle.toString())
         val txt = File(books, "Без автора.txt").apply { writeText("Одна строка текста.") }
         open(FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", txt))
         val t = onMain { controller.mediaMetadata }
@@ -327,13 +328,12 @@ class PlayerServiceDeviceTest {
 
     @Test fun repeatStartsSentenceAgain() {
         open()
-        send(PlayerService.SEEK, starts(2)[1])
-        send(PlayerService.REPEAT)
-        waitFor("на паузе запускает чтение") { now.playing && now.wordEnd > now.offset }
         val s = starts(2)[1]
+        send(PlayerService.REPEAT, s)
+        waitFor("на паузе запускает чтение") { now.playing && now.wordEnd > now.offset }
         waitFor("второе слово") { now.offset > s }
         val n = states.size
-        send(PlayerService.REPEAT)
+        send(PlayerService.REPEAT, s)
         waitFor("с начала") { states.drop(n).any { it.wordEnd > it.offset } }
         assertEquals(s, states.drop(n).first { it.wordEnd > it.offset }.offset)
         assertNull("повтор не прыжок", now.back)
@@ -366,8 +366,10 @@ class PlayerServiceDeviceTest {
     @Test fun sessionStartBeforeRewind() {
         open()
         val s = starts(2)[1]
-        PlayerService.store(ctx).update(now.uri!!) { it.copy(position = s, pausedAt = System.currentTimeMillis() - 11 * 60_000L) }
-        shutDown(); connect(); open()
+        val uri = now.uri!!
+        shutDown()
+        PlayerService.store(ctx).update(uri) { it.copy(position = s, pausedAt = System.currentTimeMillis() - 11 * 60_000L) }
+        connect(); open(Uri.parse(uri))
         val n = states.size
         playTo()
         assertEquals("отмотка на два", starts(1)[2], states.drop(n).first { it.wordEnd > it.offset }.offset)
@@ -395,6 +397,15 @@ class PlayerServiceDeviceTest {
         assertFalse(entry().playing)
         open(file("b.fb2", "Другая")); open(uri)
         assertTrue(states.none { it.killed != null })
+    }
+
+    /** Процесс может умереть на первом же абзаце, до тика и до смены места: "играло" на диске сразу. */
+    @Test fun playingSavedAtOnce() {
+        open()
+        assertFalse(entry().playing)
+        onMain { controller.play() }
+        waitFor("записано до первого слова", 1500) { entry().playing }
+        assertEquals("место то же", 0, now.offset)
     }
 
     /** Оценка времени: по сыгранному после минуты, до нее из темпа. */
@@ -505,7 +516,115 @@ class PlayerServiceDeviceTest {
         assertTrue(states.drop(n).first { it.wordEnd > it.offset }.offset < starts(1)[0])
     }
 
+    /** После конца "назад" считает от конца: сначала последнее предложение; выбранное место читается, а не начало книги. */
+    @Test fun endOfBookThenBack() {
+        open(file("end.fb2", "Конец", p("Раз и два. Три и четыре. Пять и шесть.")))
+        val s = starts(1)
+        send(PlayerService.SEEK, s[2]); playTo(s[2])
+        waitFor("конец книги") { onMain { controller.playbackState } == Player.STATE_ENDED }
+        onMain { controller.seekToPrevious() }
+        assertEquals(s[2], now.offset)
+        onMain { controller.seekToPrevious() }
+        assertEquals(s[1], now.offset)
+        val n = states.size
+        playTo(s[1])
+        assertEquals(s[1], states.drop(n).first { it.wordEnd > it.offset }.offset)
+    }
+
+    /** "Вперед", пока звучит сноска: к тексту после ее метки, а не к следующему предложению. */
+    @Test fun nextInsideNoteEndsNote() {
+        val a = "<a xmlns:l=\"http://www.w3.org/1999/xlink\" l:href=\"#n1\" type=\"note\">[1]</a>"
+        val note = p("Очень длинная сноска про старого смотрителя. В ней много предложений. И все они никому не нужны.")
+        open(file("note.fb2", "Сноска", p("Собака$a лаяла у сарая. Потом ушла."),
+            extra = "<body name=\"notes\"><section id=\"n1\"><title><p>1</p></title>$note</section></body>"))
+        val para = doc.chapters[0].paras.last(); val at = para.start + para.notes.single().at
+        onMain { controller.play() }
+        waitFor("сноска звучит") { onMain { svc.loop!!.inNote } == at }
+        val n = states.size
+        onMain { controller.seekToNext() }
+        waitFor("слово после сноски") { states.drop(n).any { it.wordEnd > it.offset } }
+        assertEquals("дальше по тому же предложению", para.start + para.text.indexOf("лаяла"), states.drop(n).first { it.wordEnd > it.offset }.offset)
+        waitFor("второе предложение") { now.offset >= para.start + para.text.indexOf("Потом") }
+        assertTrue("сноска не вернулась", states.drop(n).none { it.playing && it.offset == at })
+    }
+
+    /** Приглушение снимается не только возвратом фокуса: play, переход, другое устройство. Звонок громкость и темп не меняет. */
+    @Test fun volumeRestoredWithoutFocusGain() {
+        open(); playTo()
+        onMain { controller.setPlaybackSpeed(1.5f) }
+        for ((what, act) in listOf<Pair<String, () -> Unit>>("play" to { svc.userPlay() }, "переход" to { svc.userSkip(1) },
+            "подключили" to { PlayerService.devicesForTest(true) }, "отключили" to { PlayerService.devicesForTest(false) })) {
+            focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            assertEquals(0.2f, PlayerService.volumeForTest, 0.001f)
+            onMain(act)
+            assertEquals(what, 1f, PlayerService.volumeForTest, 0.001f)
+        }
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(now.playing)
+        assertEquals("после звонка", 1f, PlayerService.volumeForTest, 0.001f); assertEquals(1.5f, svc.loop!!.tempo)
+    }
+
+    /** Три недобора за две минуты: телефон не успевает; снимает смена темпа и новый запуск. */
+    @Test fun underrunsInRowSayTooSlow() {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open(); playTo()
+        fun under(n: Int) = repeat(n) { onMain { Thread { PlayerService.listenerForTest.onUnderrun() }.apply { start(); join() } }; onMain {} }
+        under(2); assertNull(now.trouble)
+        shift += 121_000
+        under(2); assertNull("те два давно", now.trouble)
+        under(1); assertEquals(Trouble.SLOW, now.trouble); assertTrue(now.playing)
+        onMain { controller.setPlaybackSpeed(0.9f) }
+        waitFor("темп сменили", 2000) { now.trouble == null }
+        under(3); assertEquals(Trouble.SLOW, now.trouble)
+        onMain { controller.pause() }; playTo()
+        waitFor("новый запуск", 5000) { now.trouble == null }
+    }
+
     // --- передний план и процессор ---
+
+    /** Кнопка гарнитуры через час после таймера: сервис поднимается, играет дольше 10 секунд и остается на переднем плане. */
+    @Test fun headsetPlayHourAfterTimer() {
+        timed(); expireAndStop()
+        waitFor("записано", 5000) { entry().stoppedByTimer }
+        val uri = now.uri!!
+        shutDown(); PlayerService.testNow = null
+        PlayerService.store(ctx).update(uri) { it.copy(pausedAt = System.currentTimeMillis() - 60 * 60_000L) }
+        states.clear()
+        onMain { PlayerButtonReceiver().onReceive(ctx, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK))) }
+        waitFor("читает") { states.any { it.playing && it.wordEnd > it.offset } }
+        val at = now.offset
+        Thread.sleep(12_000)
+        assertTrue(now.playing); assertTrue(now.offset > at); assertTrue(foreground)
+        connect()
+    }
+
+    /** Таймер "на каждый запуск" заводится одинаково: экран, шторка (контроллер), гарнитура. */
+    @Test fun timerArmedFromEverySource() {
+        PlayerPrefs(ctx).apply { timerEveryStart = true; timerMinutes = 5 }
+        open()
+        val press = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+        for ((what, start) in listOf<Pair<String, () -> Unit>>("открытие с чтением" to { PlayerService.open(ctx, Uri.parse(now.uri), null, true) },
+            "контроллер" to { controller.play() }, "гарнитура" to { PlayerButtonReceiver().onReceive(ctx, press) })) {
+            send(PlayerService.TIMER, 0); PlayerPrefs(ctx).timerMinutes = 5
+            onMain(start)
+            waitFor("$what: читает") { now.playing }
+            waitFor("$what: таймер", 2000) { now.timerLeftMs in 4 * 60_000L..5 * 60_000L }
+            onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        }
+    }
+
+    /** Экрана книги нет, телефон погашен: через границу глав читает дальше, сервис на переднем плане. */
+    @Test fun chapterBoundaryScreenOff() {
+        open(file("a.fb2", "Туман", p("Раз и два."), ch2))
+        unwatch?.invoke(); unwatch = null   // Activity остановлена: состояния никто не ждет
+        try {
+            onMain { PlayerService.screenForTest(ctx, false); controller.play() }
+            waitFor("вторая глава") { onMain { svc.loop?.heardOffset ?: -1 } > starts(3)[1] }
+            assertTrue(foreground); assertTrue(onMain { controller.isPlaying })
+            assertEquals(0, svc.loop!!.stats.underruns)
+        } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+    }
 
     /** Android 15 дает фокус только сервису на переднем плане. */
     @Test fun foregroundBeforeFocus() {
@@ -533,6 +652,70 @@ class PlayerServiceDeviceTest {
         onMain { controller.pause() }
         Thread.sleep(300); assertTrue("пауза: гарнитура еще работает", foreground)
         waitFor("срок паузы вышел", 5000) { !foreground }
+    }
+
+    /** Звонок кончился, а фокус не вернули: это обычная пауза, передний план не дольше ее срока. */
+    @Test fun focusDeniedAfterCallBecomesPause() {
+        PlayerService.testHoldMs = 700
+        open(); playTo()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        Thread.sleep(1000); assertTrue(foreground)
+        PlayerService.testFocus = { false }
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(now.playing); assertFalse("фокуса больше не ждем", onMain { svc.focusPaused })
+        assertEquals(Trouble.FOCUS, now.trouble)
+        waitFor("срок паузы вышел", 5000) { !foreground }
+        PlayerService.testFocus = null
+        focus(AudioManager.AUDIOFOCUS_GAIN); assertFalse("сам не заиграет", now.playing)
+        playTo()
+    }
+
+    /** Частоту сменили за время звонка: новый цикл чтения помнит, что вставать в конце главы. */
+    @Test fun rateChangeDuringCallKeepsChapterEnd() {
+        val p = Prefs(ctx); p.sampleRate = 48000
+        open(file("a.fb2", "Туман", p("Раз и два. Три и четыре."), ch2))
+        PlayerPrefs(ctx).timerPause = true
+        playTo(); send(PlayerService.TIMER, -1)
+        val old = svc.loop
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        p.sampleRate = 24000
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(now.playing); assertNotSame(old, svc.loop)
+        assertEquals("граница главы", chapter(1), svc.loop!!.stopAt)
+        waitFor("остановка") { !now.playing }
+        assertEquals(chapter(1), now.offset)
+    }
+
+    /** Синтез не идет: видно почему, есть уведомление; заиграло - и то и другое снято. */
+    @Test fun unreadableBookTellsWhy() {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        fun shown() = nm.activeNotifications.any { it.id == 3 }
+        open()
+        SynthJob.beforePrepare = { throw IllegalStateException("test") }
+        try {
+            onMain { controller.play() }
+            waitFor("чтение оборвалось") { now.trouble == Trouble.FAILED }
+        } finally { SynthJob.beforePrepare = null }
+        assertFalse(now.playing); assertNotNull(onMain { controller.playerError })
+        assertEquals("пропущено три", 3, now.skipped!!.count); assertEquals(0, now.skipped!!.first)
+        if (nm.areNotificationsEnabled()) waitFor("уведомление", 2000) { shown() }
+        playTo()
+        assertNull(now.trouble); assertNull(onMain { controller.playerError })
+        waitFor("уведомление снято", 2000) { !shown() }
+    }
+
+    /** Одно предложение не вышло: пропущено и посчитано, чтение идет. */
+    @Test fun skippedSentenceCounted() {
+        open()
+        val n = java.util.concurrent.atomic.AtomicInteger()
+        SynthJob.beforePrepare = { if (n.incrementAndGet() in 3..4) throw IllegalStateException("test") }   // 1 - заголовок
+        try {
+            onMain { controller.play() }
+            waitFor("пропуск посчитан") { now.skipped != null }
+            assertEquals(Skipped(1, starts(1)[1]), now.skipped)
+            waitFor("читает дальше") { now.offset > starts(1)[2] }
+            assertTrue(now.playing); assertNull(now.trouble)
+        } finally { SynthJob.beforePrepare = null }
     }
 
     @Test fun cpuAwakeWhileLoadingToPlay() {
@@ -730,11 +913,64 @@ class PlayerServiceDeviceTest {
         shift += 30_000
         send(PlayerService.TIMER_MORE, 10)
         assertTrue("еще 10 минут: ${now.timerLeftMs}", now.timerLeftMs in 600_000..631_000)
+        onMain { controller.sendCustomCommand(SessionCommand(PlayerService.TIMER_MORE, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS)
+        assertTrue("без аргумента (часы) тоже 10: ${now.timerLeftMs}", now.timerLeftMs in 1_190_000..1_231_000)
         assertEquals("кнопка в уведомлении, рядом с закладкой", 2, onMain { controller.mediaButtonPreferences.size })
         send(PlayerService.TIMER, 0)
         assertEquals(0L, now.timerLeftMs)
         waitFor("кнопки нет", 2000) { onMain { controller.mediaButtonPreferences.size } == 1 }
         assertFalse("без таймера датчик не нужен", onMain { PlayerService.motionForTest() })
+    }
+
+    /** Осталось 20 с из 30 мин. Движение сбросило таймер, следом "+10": к полному сроку. Касание самой кнопки: к остатку. */
+    @Test fun plusTenAfterMotionAndAfterTouch() {
+        PlayerPrefs(ctx).motion = true
+        timed(30)
+        fun almostOver() { tick(); shift += now.timerLeftMs - 20_000 }
+        almostOver()
+        assertTrue("датчик включен", onMain { PlayerService.motionForTest() })
+        send(PlayerService.TIMER_MORE, 10)
+        assertTrue("после движения: ${now.timerLeftMs}", now.timerLeftMs in 39 * 60_000L..40 * 60_000L)
+        almostOver()
+        PlayerService.awake()
+        send(PlayerService.TIMER_MORE, 10)
+        assertTrue("касание кнопки: ${now.timerLeftMs}", now.timerLeftMs in 10 * 60_000L..10 * 60_000L + 20_000)
+    }
+
+    /** Вывод уже встал по таймеру, событие об этом в очереди, а перед ним - REFRESH: это остановка таймером, а не чтение без звука. */
+    @Test fun refreshAtTimerStopKeepsStop() {
+        PlayerPrefs(ctx).timerPause = true
+        timed()
+        val slow = CountDownLatch(1); val passed = CountDownLatch(1)
+        PlayerService.ioForTest { slow.await(20, TimeUnit.SECONDS) }
+        send(PlayerService.REFRESH)
+        PlayerService.ioForTest { passed.countDown() }
+        shift += 70_000
+        onMain {
+            PlayerService.tickForTest()
+            slow.countDown(); passed.await(10, TimeUnit.SECONDS)   // REFRESH в очереди главного потока
+            val t = SystemClock.elapsedRealtime()
+            while (!svc.loop!!.waiting && SystemClock.elapsedRealtime() - t < 20_000) Thread.sleep(5)
+        }
+        waitFor("остановка", 3000) { !now.playing }
+        assertNotNull("проспанное записано", now.slept)
+        waitFor("это остановка таймера", 5000) { entry().stoppedByTimer }
+        val n = states.size
+        Thread.sleep(500); assertTrue("молчит", states.drop(n).none { it.playing })
+        playTo()
+    }
+
+    /** Пауза на паузе ничего не меняет: play после таймера идет от метки сна, сколько ни жми. */
+    @Test fun pausesAfterTimerKeepSleepMark() {
+        PlayerPrefs(ctx).timerPause = true
+        timed(); expireAndStop()
+        val mark = now.slept!!.first
+        repeat(2) { onMain { controller.pause() } }
+        assertEquals(mark, now.slept!!.first)
+        val n = states.size
+        playTo()
+        val l = doc.chapters.flatMap { it.paras }.flatMap { p -> Sentences.starts(p.text, Prefs(ctx).rules(), ru.kost.ruvoice.text.Layers.RU).map { it + p.start } }.distinct()
+        assertEquals(l[maxOf(0, l.indexOfLast { it <= mark } - 2)], states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
     }
 
     /** Минуту после остановки по таймеру встряхивание продолжает с места остановки, таймер снова на полный срок. */

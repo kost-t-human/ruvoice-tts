@@ -7,11 +7,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** Кусок звука плеера. [ranges]: (сэмпл в куске, начало, конец слова в книге). [sourceStart]: начало первого слова
- * в книге, -1 у тишины и куска без слов. [paraEnd]: пауза после абзаца, [last]: конец книги (пустой кусок).
- * [para]: начало абзаца в книге, есть и у куска без слов; -1 не из книги. */
+/** Кусок звука плеера. [ranges]: (сэмпл в куске, начало, конец слова в книге). [sourceStart]: начало куска в книге, есть и
+ * без слов (число: подсветки нет, а место известно), -1 у тишины. [paraEnd]: пауза после абзаца, [last]: конец книги
+ * (пустой кусок), с [error] - обрыв: звук до него доигрывается. [skip]: пустой кусок на месте предложения, которое не вышло
+ * прочитать. [para]: начало абзаца в книге; -1 не из книги. */
 class Chunk(val pcm: ShortArray, val speech: Boolean, val ranges: List<Triple<Int, Int, Int>>, val sourceStart: Int,
-            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1)
+            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null)
 
 /** Очередь звука между синтезом и выводом: put ждет, пока в очереди больше [capacityMs]; кусок длиннее запаса
  * в пустую очередь входит. */
@@ -86,7 +87,13 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
     @Volatile var errorCode = 0; private set
+    /** Начало в книге сегмента, который сейчас отдается или упал, -1 неизвестно. */
+    var at = -1; private set
+    /** Был ли звук речи и начало последнего сегмента с ним, -1 неизвестно. */
+    var spoke = false; private set
+    var sounded = -1; private set
 
+    override fun segment(start: Int) { at = if (start < 0) -1 else toBook(start) }
     override fun start(sampleRate: Int): Boolean {
         if (sampleRate != queue.sampleRate) { failed = true; Log.e(SileroModels.TAG, "плеер: частота задачи $sampleRate, очереди ${queue.sampleRate}") }
         return !failed
@@ -98,7 +105,9 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         if (delayFactor > 0f) Thread.sleep((pcm.size * 1000L / queue.sampleRate * delayFactor).toLong())
         val r = words.toList(); words.clear()
         written += pcm.size
-        return queue.put(Chunk(pcm, true, r, r.firstOrNull()?.second ?: -1, para = para))
+        val start = if (at >= 0) at else r.firstOrNull()?.second ?: -1
+        spoke = true; if (start >= 0) sounded = start
+        return queue.put(Chunk(pcm, true, r, start, para = para))
     }
     override fun silence(samples: Int): Boolean {
         written += samples
