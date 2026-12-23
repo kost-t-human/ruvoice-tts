@@ -48,6 +48,8 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
     private var rows = emptyList<Row>()
     private var all = emptyList<FixCount>()
     private var off = emptyList<DictRow>()
+    /** Строку выключили после счета: другие без нее могли сработать чаще или перестать. */
+    private var stale = false
     /** Чьи места показаны, null - сам список. */
     private var open: FixCount? = null
     val dialog: AlertDialog
@@ -72,7 +74,7 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
             main.post {
                 if (id != me) return@post
                 found.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                r.getOrNull()?.let { all = it.first; off = it.second; fixes() } ?: run { found.setText(R.string.fixes_failed) }
+                r.getOrNull()?.let { all = it.first; off = it.second; stale = false; fixes() } ?: run { found.setText(R.string.fixes_failed) }
             }
         }
     }
@@ -84,8 +86,9 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
     /** Сам список; выключенные строки последними, касание включает. */
     private fun fixes() {
         open = null
-        found.text = if (all.isEmpty()) ctx.getString(R.string.fixes_none) else ctx.resources.getQuantityString(R.plurals.fixes_lines, all.size, all.size)
-        show(all.map { f ->
+        found.text = if (stale) ctx.getString(R.string.fixes_done) else if (all.isEmpty()) ctx.getString(R.string.fixes_none) else ctx.resources.getQuantityString(R.plurals.fixes_lines, all.size, all.size)
+        // счет толстой книги идет минуты: заново - по просьбе
+        show((if (stale) listOf(Row(ctx.getString(R.string.fixes_again), 0, true, ::count)) else emptyList()) + all.map { f ->
             val n = ctx.resources.getQuantityString(R.plurals.fixes_times, f.n, f.n)
             Row(if (f.row == null) ctx.getString(R.string.fixes_edit, name(f), n) else ctx.getString(R.string.fixes_row, name(f), ctx.dictLabel(f.row.list), n), R.string.fixes_places) { places(f) }
         } + off.map { r -> Row(ctx.getString(R.string.fixes_off, ctx.rowText(r.kind, r.line), ctx.dictLabel(r.list)), R.string.why_on) { switch(r, true) } })
@@ -105,7 +108,7 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
         focus(0)
     }
 
-    private fun back() { val at = all.indexOf(open); fixes(); if (at >= 0) { list.scrollToPosition(at); focus(at) } }
+    private fun back() { val i = all.indexOf(open); fixes(); if (i >= 0) { val at = if (stale) i + 1 else i; list.scrollToPosition(at); focus(at) } }
 
     /** Нажатой строки больше нет: фокус чтеца на ту, что ее заменила. */
     private fun focus(i: Int) { val me = id; list.postDelayed({ if (id == me) list.findViewHolderForAdapterPosition(i)?.itemView?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 200) }
@@ -122,10 +125,8 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
                 if (!done) { Toast.makeText(ctx, R.string.why_failed, Toast.LENGTH_LONG).show(); count(); return@post }
                 if (on) { count(); return@post }
                 val at = all.indexOfFirst { it.row == row }
-                all = all.filter { it.row != row }; off = off + row
-                // без этой строки другие могли сработать чаще или перестать, а счет толстой книги идет минуты: заново - по просьбе
-                fixes(); found.text = ctx.getString(R.string.fixes_done)
-                show(listOf(Row(ctx.getString(R.string.fixes_again), 0, true, ::count)) + rows); focus((at + 1).coerceIn(0, rows.lastIndex))
+                all = all.filter { it.row != row }; off = off + row; stale = true
+                fixes(); focus((at + 1).coerceIn(0, rows.lastIndex))
             }
         }
     }

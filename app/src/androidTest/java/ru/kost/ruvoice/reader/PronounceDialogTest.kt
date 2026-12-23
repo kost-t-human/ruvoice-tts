@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import androidx.core.view.children
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.replaceText
@@ -462,18 +463,24 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
-    /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает. */
+    /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает.
+     * Другую выключают, пока список перечитывается: уход из настроек не затирает и ее. */
     @Test fun editorKeepsRowSwitchedInBook() {
         stress.writeText("берег б+ерег\nзамок зам+ок\n")
         reader {
             fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
             tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
             assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "берег б+ерег", false))
+            val set = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity } }
+            fun lists(v: View): List<RecyclerView> = if (v is RecyclerView && v.id == R.id.list) listOf(v) else (v as? ViewGroup)?.children?.flatMap { lists(it) }?.toList().orEmpty()
+            main { lists(set.window.decorView).first { it.getGlobalVisibleRect(android.graphics.Rect()) }.adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onChanged() { Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок", false) }
+            }) }
             tapOn(withText(R.string.save), isDialog()); tryFor { onView(withText(R.string.dict_changed)).check(matches(isDisplayed())) }
-            assertEquals("#off берег б+ерег\nзамок зам+ок\n", stress.readText())
-            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
+            assertEquals("#off берег б+ерег\n#off замок зам+ок\n", stress.readText())
+            main { set.finish() }
             waitFor("снова книга") { main { a.hasWindowFocus() } }
-            assertEquals("#off берег б+ерег\nзамок зам+ок\n", stress.readText().trimEnd() + "\n")
+            assertEquals("#off берег б+ерег\n#off замок зам+ок\n", stress.readText().trimEnd() + "\n")
         }
     }
 
@@ -502,7 +509,7 @@ class PronounceDialogTest : BookScreen() {
         stress.writeText("замок зам+ок\n"); replace.writeText("реки = речки\nслона = слоны\n")
         reader {
             openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 2, 2))
-            val rows = main { a.fixing!!.dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!.children.map { (it as TextView).text.toString() }.toList() }
+            val rows = main { a.fixing!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.children.map { (it as TextView).text.toString() }.toList() }
             assertEquals(rows.toString(), 2, rows.size)
             assertTrue(rows[0], accents("зам+ок") in rows[0] && ctx.resources.getQuantityString(R.plurals.fixes_times, 2, 2) in rows[0])
             assertTrue(rows[1], "реки" in rows[1])
@@ -511,6 +518,19 @@ class PronounceDialogTest : BookScreen() {
             tapOn(withText(rows[0]), isDialog()); tapOn(withText(containsString("Древний замок")), isDialog())
             waitFor("у места") { now.offset == paras[1].start }
             assertFalse(now.playing)
+        }
+    }
+
+    /** Строку выключили: числа остальных прежние, и сказано это, пока не посчитают заново, даже после мест другой строки. */
+    @Test fun fixesCountAgain() {
+        stress.writeText("замок зам+ок\n"); replace.writeText("реки = речки\n")
+        reader {
+            openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 2, 2))
+            tapOn(withText(containsString("реки")), isDialog()); tapOn(withText(R.string.why_off), isDialog()); found(str(R.string.fixes_done))
+            assertEquals("#off реки = речки\n", replace.readText())
+            tapOn(withText(containsString(accents("зам+ок"))), isDialog()); tapOn(withText(R.string.fixes_back), isDialog()); found(str(R.string.fixes_done))
+            tapOn(withText(R.string.fixes_again), isDialog()); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 1, 1))
+            onView(withText(R.string.fixes_again)).inRoot(isDialog()).check(doesNotExist())
         }
     }
 

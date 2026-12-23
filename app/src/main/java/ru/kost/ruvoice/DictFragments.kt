@@ -226,7 +226,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     private fun loadLines() {
         val f = file
         lines.clear(); parsedLines.clear(); others.clear()
-        if (f.exists()) lines.addAll(f.readLines())
+        // отметка - того, что прочли: разбор и показ идут долго, файл за это время могли изменить
+        synchronized(Dicts.writing) { stamp = diskStamp(); if (f.exists()) lines.addAll(f.readLines()) }
         for (l in lines) parsedLines += parseLine(l)
         order = null
         val off = prefs.off(kind)
@@ -247,7 +248,6 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         emptyView.setText(if (name == Dicts.REMOVED) R.string.removed_empty_hint else emptyHintRes)
         addButton.visibility = if (readOnly) View.GONE else View.VISIBLE
         refresh()
-        stamp = diskStamp()
     }
 
     /** Пишет lines в файл напрямую, без View — вызывается и из onPause/save (где view есть),
