@@ -54,4 +54,16 @@ class DictsAppendTest {
         val r = Dicts.Kind.REPLACE; Dicts.appendLine(tmp.root, r, Dicts.MAIN, "~(?<=к)м/(ч|с) = \$1")
         assertEquals(listOf(Dicts.Recent(Dicts.MAIN, "~(?<=к)м/(ч|с)")), Dicts.recent(tmp.root, r))
     }
+
+    /** Слово и его падежи: легли все, ушли все, а не вышло - список прежний. */
+    @Test fun severalAtOnce() {
+        val k = Dicts.Kind.STRESS; val f = Dicts.file(tmp.root, k, Dicts.MAIN); f.parentFile!!.mkdirs(); f.writeText("берег б+ерег")
+        val l = listOf("рон р+он", "рона р+она", "рону р+ону")
+        assertEquals("берег б+ерег", Dicts.appendLines(tmp.root, k, Dicts.MAIN, l)); assertEquals("берег б+ерег\nрон р+он\nрона р+она\nрону р+ону\n", f.readText())
+        assertEquals("недавняя - само слово", listOf("рон"), Dicts.recent(tmp.root, k).map { it.key })
+        f.appendText("мука мук+а\n"); Dicts.removeLines(tmp.root, k, Dicts.MAIN, l); assertEquals("берег б+ерег\nмука мук+а\n", f.readText())
+        assertEquals(emptyList<String>(), Dicts.recent(tmp.root, k).map { it.key })
+        val was = f.readText(); java.io.File(f.path + ".tmp").mkdir()   // записать новый файл не выйдет, как без места на диске
+        try { Dicts.appendLines(tmp.root, k, Dicts.MAIN, l); org.junit.Assert.fail() } catch (e: java.io.IOException) { assertEquals(was, f.readText()) }
+    }
 }
