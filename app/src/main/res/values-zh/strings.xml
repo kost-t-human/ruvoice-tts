@@ -1127,6 +1127,11 @@
     <string name="ps_group_page">翻页与手势</string>
     <string name="ps_group_gestures">边缘与滑动</string>
     <string name="ps_group_bottom">图书页面上的按钮</string>
+    <string name="ps_side_short">后退和前进按钮：点按</string>
+    <string name="ps_side_long">后退和前进按钮：长按</string>
+    <string name="ps_side_para">段落</string>
+    <string name="ps_panel_timer">睡眠定时器放在底部</string>
+    <string name="ps_panel_timer_hint">定时器按钮从顶栏移到播放按钮下方</string>
     <string name="ps_group_shade">通知栏与锁屏</string>
     <string name="ps_shade_first">通知栏第一个按钮</string>
     <string name="ps_shade_second">通知栏第二个按钮</string>
@@ -1237,7 +1242,7 @@
     <string name="ps_stir_plain">明显</string>
     <string name="ps_stir_try">请像在床上那样移动手机。如果手机察觉到，就会振动。</string>
     <string name="ps_skip_short">短跳转</string>
-    <string name="ps_skip_long">长跳转（长按）</string>
+    <string name="ps_skip_long">长跳转</string>
     <plurals name="ps_sentences">
         <item quantity="other">%1$d 句</item>
     </plurals>
@@ -1298,6 +1303,8 @@
     <string name="ps_headset_rewind">耳机：快退</string>
     <string name="ps_headset_timer">启动睡眠定时器</string>
     <string name="ps_act_tempo">下一档语速</string>
+    <string name="ps_act_para_forward">前进一段</string>
+    <string name="ps_act_para_back">后退一段</string>
     <string name="ps_headset_nothing">不执行任何操作</string>
     <string name="ps_headset_sound">用耳机添加书签时发出提示音</string>
     <string name="ps_headset_sound_hint">两声短音表示书签已添加，一声低音表示失败。</string>
@@ -1584,7 +1591,7 @@
     <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
     <string name="help_scroll">滚动手势</string>
     <string name="help_scroll_text">翻页</string>
-    <string name="help_actions_text">大步跳转和相邻章节在屏幕阅读器操作中</string>
+    <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>
     <string name="help_letters">按词和字母阅读</string>
     <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>
 </resources>

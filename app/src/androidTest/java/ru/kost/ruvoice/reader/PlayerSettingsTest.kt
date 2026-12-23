@@ -151,7 +151,7 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
-            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT) }
+            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
@@ -281,6 +281,8 @@ class PlayerSettingsTest : BookScreen() {
         for (i in 2 downTo 0) { pick(R.string.ps_mark_back, i); assertEquals(i, p.markBack) }
         flip(R.string.ps_mark_vibrate); assertFalse(p.markVibrate)
         for ((i, n) in listOf(10, 30, 60, 180).withIndex().reversed()) { pick(R.string.ps_hold, i); assertEquals(n, p.holdMinutes) }
+        for ((i, a) in HeadsetAct.SIDES.withIndex().reversed()) { pick(R.string.ps_side_short, i); assertEquals(a, p.sideShort); pick(R.string.ps_side_long, i); assertEquals(a, p.sideLong) }
+        flip(R.string.ps_panel_timer); assertTrue(p.panelTimer)
         for ((i, a) in HeadsetAct.SHADE.withIndex().reversed()) { pick(R.string.ps_shade_first, i); assertEquals(a, p.shadeFirst); pick(R.string.ps_shade_second, i); assertEquals(a, p.shadeSecond) }
         main { row(R.string.ps_shade_line).performClick() }; tapOn(withText(R.string.ps_shade_left), isDialog()); tapOn(withText(R.string.save), isDialog()); assertEquals(ShadePart.entries.toSet(), p.shadeLine)
         for ((i, n) in listOf(5, 10, 30, -1).withIndex().reversed()) { pick(R.string.ps_back_shown, i); assertEquals(n, p.backSeconds) }

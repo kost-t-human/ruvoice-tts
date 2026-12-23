@@ -1012,6 +1012,10 @@ class PlayerService : MediaLibraryService() {
         userMove(to)
     }
     private fun userMove(offset: Int, afterNote: Boolean = false) { if (book != null) { endShake(); keepReading(); moveByUser(offset, afterNote); if (atImage) play(); awakeMark(); changed() } }
+    private fun userPara(back: Boolean) {
+        val b = book ?: return
+        PlayerRules.para(b.doc, if (ended) b.doc.length else loop!!.sentenceStart(here()), back)?.let { userMove(it) }
+    }
     private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
     /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. */
     private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
@@ -1160,7 +1164,7 @@ class PlayerService : MediaLibraryService() {
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
                 WHERE -> userWhere()
                 MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let { return it }
-                else -> headset(HeadsetAct.SHADE.firstOrNull { DO + it.name == customCommand.customAction } ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)))
+                else -> headset(HeadsetAct.entries.firstOrNull { DO + it.name == customCommand.customAction } ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -1219,6 +1223,8 @@ class PlayerService : MediaLibraryService() {
     private fun headset(act: HeadsetAct) = when (act) {
         HeadsetAct.FORWARD -> userSkip(prefs.skipShort)
         HeadsetAct.BACK -> userSkip(-prefs.skipShort)
+        HeadsetAct.PARA_FORWARD -> userPara(back = false)
+        HeadsetAct.PARA_BACK -> userPara(back = true)
         HeadsetAct.LONG_FORWARD -> userSkip(prefs.skipLong, long = true)
         HeadsetAct.LONG_BACK -> userSkip(-prefs.skipLong, long = true)
         HeadsetAct.NEXT_CHAPTER -> userChapter(1)
@@ -1503,12 +1509,12 @@ class PlayerService : MediaLibraryService() {
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
         const val WHERE = "ru.kost.ruvoice.WHERE"       // "Где я" голосом книги, без значения
         const val MARK = "ru.kost.ruvoice.MARK"        // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
-        /** Кнопки шторки, у которых своей команды нет: дальше имя [HeadsetAct]. Часы шлют команду без значения, поэтому действие в имени. */
+        /** Действия кнопок шторки и экрана книги, у которых своей команды нет: дальше имя [HeadsetAct]. Часы шлют команду без значения, поэтому действие в имени. */
         const val DO = "ru.kost.ruvoice.DO_"
         const val ARG = "value"
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT, WHERE)
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT, WHERE, DO + HeadsetAct.PARA_FORWARD, DO + HeadsetAct.PARA_BACK)
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON) + HeadsetAct.SHADE.map { DO + it.name }
         /** Скрытые AudioManager.VOLUME_CHANGED_ACTION и его поля: другого следа у клавиши громкости при погашенном экране нет. */

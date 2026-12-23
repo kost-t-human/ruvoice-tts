@@ -642,6 +642,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel) { r.swipePanel = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
             section(R.string.ps_group_bottom)
+            val steps = listOf(R.string.ps_skip_short, R.string.ps_side_para, R.string.ps_skip_long, R.string.ps_shade_chapter).map { getString(it) }   // как HeadsetAct.SIDES
+            choice(R.string.ps_side_short, steps, { HeadsetAct.SIDES.indexOf(p.sideShort) }, back = keys("sideShort")) { p.sideShort = HeadsetAct.SIDES[it] }
+            choice(R.string.ps_side_long, steps, { HeadsetAct.SIDES.indexOf(p.sideLong) }, back = keys("sideLong")) { p.sideLong = HeadsetAct.SIDES[it] }
+            toggle(R.string.ps_panel_timer, R.string.ps_panel_timer_hint, p::panelTimer) { p.panelTimer = it }
             val stays = listOf(5, 10, 30, -1); val stay = { stays.indexOfLast { it == p.backSeconds || it in 0..p.backSeconds }.coerceAtLeast(0) }
             val stayNames = stays.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(R.string.ps_back_stays) }
             pick(R.string.ps_back_shown, { stayNames[stay()] }, keys("backSeconds"), note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { choose(R.string.ps_back_shown, stayNames, stay(), { p.backSeconds = stays[it] }) }
@@ -1023,7 +1027,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
          * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
         fun open(from: ComponentActivity, row: Int = 0) {
             val look = ReadingPrefs(from); val player = PlayerPrefs(from)
-            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong)
+            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
             val before = seen()
             var l: ActivityResultLauncher<Intent>? = null
             // имя каждый раз новое: под прежним мог остаться ответ, которого не дождался пересозданный экран

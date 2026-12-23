@@ -21,6 +21,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.uiLocale
 
 /** Справка плеера: жесты страницы, кнопки, наушники, экранный чтец. Слова собираются по нынешним настройкам: стороны листания,
  * шаги, нажатия наушников у каждого свои. */
@@ -32,6 +33,8 @@ object Help {
         return when (a) {
             HeadsetAct.FORWARD -> steps(R.plurals.player_forward, p.skipShort)
             HeadsetAct.BACK -> steps(R.plurals.player_back, p.skipShort)
+            HeadsetAct.PARA_FORWARD -> ctx.getString(R.string.ps_act_para_forward)
+            HeadsetAct.PARA_BACK -> ctx.getString(R.string.ps_act_para_back)
             HeadsetAct.LONG_FORWARD -> steps(R.plurals.player_forward, p.skipLong)
             HeadsetAct.LONG_BACK -> steps(R.plurals.player_back, p.skipLong)
             HeadsetAct.NEXT_CHAPTER -> ctx.getString(R.string.reader_next_chapter)
@@ -51,6 +54,11 @@ object Help {
         fun part(title: Int, vararg rows: Pair<Int, String>?) = Part(ctx.getString(title), rows.filterNotNull().map { ctx.getString(it.first) to it.second })
         fun row(name: Int, text: Int) = name to ctx.getString(text)
         fun sentences(n: Int) = ctx.resources.getQuantityString(R.plurals.help_sentences, n, n)
+        fun step(a: HeadsetAct) = when (a) {
+            HeadsetAct.FORWARD -> sentences(p.skipShort)
+            HeadsetAct.LONG_FORWARD -> sentences(p.skipLong)
+            else -> ctx.getString(if (a == HeadsetAct.PARA_FORWARD) R.string.ps_side_para else R.string.ps_shade_chapter).lowercase(ctx.uiLocale)
+        }
         fun side(left: Boolean) = when (r.tapSides) {
             TapSides.TURN -> if (left == r.tapZonesMirrored) R.string.help_next else R.string.help_prev
             TapSides.FORWARD -> R.string.help_next
@@ -67,7 +75,7 @@ object Help {
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, row(R.string.help_image, R.string.help_image_text),
             if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)
         val buttons = part(R.string.help_buttons,
-            R.string.help_steps to ctx.getString(R.string.help_steps_text, sentences(p.skipShort), sentences(p.skipLong)),
+            R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),
             row(R.string.help_number, R.string.help_number_text), row(R.string.reader_timer, R.string.help_timer_text),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
             if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,

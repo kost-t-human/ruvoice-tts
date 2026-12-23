@@ -78,7 +78,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_clear to R.string.ps_words_clear, R.string.reader_read_notes to R.string.ps_words_notes, R.string.ps_page_notes to R.string.ps_words_notes,
             R.string.ps_timer to R.string.ps_words_timer, R.string.ps_timer_every to R.string.ps_words_night, R.string.ps_night to R.string.ps_words_night,
             R.string.ps_warn to R.string.ps_words_warn, R.string.ps_from to R.string.ps_words_from, R.string.ps_shake to R.string.ps_words_shake, R.string.ps_stir to R.string.ps_words_stir,
-            R.string.ps_skip_short to R.string.ps_words_skip, R.string.ps_skip_long to R.string.ps_words_skip,
+            R.string.ps_skip_short to R.string.ps_words_skip, R.string.ps_skip_long to R.string.ps_words_skip, R.string.ps_side_short to R.string.ps_words_skip, R.string.ps_side_long to R.string.ps_words_skip, R.string.ps_panel_timer to R.string.ps_words_timer,
             R.string.ps_music to R.string.ps_words_music, R.string.ps_navigator to R.string.ps_words_navigator, R.string.ps_volume to R.string.ps_words_volume,
             R.string.ps_call_resume to R.string.ps_words_call, R.string.ps_pause_back to R.string.ps_words_back,
             R.string.ps_mark_back to R.string.ps_words_marks, R.string.ps_mark_vibrate to R.string.ps_words_marks, R.string.ps_hold to R.string.ps_words_hold, R.string.ps_back_shown to R.string.ps_words_back_shown,

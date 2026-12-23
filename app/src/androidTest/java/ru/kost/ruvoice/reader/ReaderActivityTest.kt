@@ -42,6 +42,7 @@ import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Skipped
@@ -901,6 +902,27 @@ class ReaderActivityTest : BookScreen() {
         val e = store.all().single()
         store.put(e.copy(position = from))
         reader(Uri.parse(e.uri)) { returns(from) }
+    }
+
+    /** Бока панели делают выбранное, левая - назад, чтецу остаются и другие шаги; таймер внизу, а без панели - в шапке. */
+    @Test fun sidesAndTimerAsChosen() {
+        val p = PlayerPrefs(ctx).apply { sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true }
+        ReadingPrefs(ctx).panelTold = true
+        val told = Help.parts(ctx, false).flatMap { it.rows }.toMap()[str(R.string.help_steps)]
+        assertEquals(str(R.string.help_steps_text, str(R.string.ps_side_para).lowercase(), str(R.string.ps_shade_chapter).lowercase()), told)
+        reader {
+            val paras = doc.chapters[0].paras.map { it.start }
+            assertEquals(str(R.string.ps_act_para_forward), said(R.id.forward)); assertEquals(str(R.string.ps_act_para_back), said(R.id.back))
+            press(R.id.forward); waitFor("второй абзац") { now.offset == paras[1] }; press(R.id.forward); waitFor("третий") { now.offset == paras[2] }
+            press(R.id.back); waitFor("снова второй") { now.offset == paras[1] }
+            main { v<View>(R.id.forward).performLongClick() }; waitFor("глава 2") { now.offset == doc.chapters[1].start }
+            assertTrue(action(R.id.back, ctx.resources.getQuantityString(R.plurals.player_back, p.skipShort, p.skipShort))); waitFor("предложение назад") { now.offset < doc.chapters[1].start }
+            fun low() = main { v<View>(R.id.timer).parent === v<View>(R.id.panel) }
+            waitFor("таймер внизу") { low() && shown(R.id.timer) }
+            assertTrue("под кнопкой", main { v<View>(R.id.timer).run { height >= 48 * resources.displayMetrics.density - 1 && top >= (v<View>(R.id.play).parent.parent as View).bottom } })
+            swipeDown(); assertFalse(shown(R.id.panel)); assertFalse(low()); assertTrue("таймер пропал", shown(R.id.timer))
+            swipeUp(); assertTrue(low())
+        }
     }
 
     /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */

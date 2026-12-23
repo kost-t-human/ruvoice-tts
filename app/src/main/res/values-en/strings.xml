@@ -1141,6 +1141,11 @@
     <string name="ps_group_page">Turning pages and gestures</string>
     <string name="ps_group_gestures">Edges and swipes</string>
     <string name="ps_group_bottom">Buttons on the book screen</string>
+    <string name="ps_side_short">Back and forward buttons: tap</string>
+    <string name="ps_side_long">Back and forward buttons: hold</string>
+    <string name="ps_side_para">Paragraph</string>
+    <string name="ps_panel_timer">Sleep timer at the bottom</string>
+    <string name="ps_panel_timer_hint">The timer button moves from the top bar to below the play button</string>
     <string name="ps_group_shade">Notifications and lock screen</string>
     <string name="ps_shade_first">First button in the shade</string>
     <string name="ps_shade_second">Second button in the shade</string>
@@ -1254,7 +1259,7 @@
     <string name="ps_stir_plain">Noticeable</string>
     <string name="ps_stir_try">Move the phone as it moves in bed. If it notices, it will vibrate.</string>
     <string name="ps_skip_short">Short skip</string>
-    <string name="ps_skip_long">Long skip, by long press</string>
+    <string name="ps_skip_long">Long skip</string>
     <plurals name="ps_sentences">
         <item quantity="one">%1$d sentence</item>
         <item quantity="other">%1$d sentences</item>
@@ -1318,6 +1323,8 @@
     <string name="ps_headset_rewind">Headset: rewind</string>
     <string name="ps_headset_timer">Set the sleep timer</string>
     <string name="ps_act_tempo">Next speed</string>
+    <string name="ps_act_para_forward">Forward one paragraph</string>
+    <string name="ps_act_para_back">Back one paragraph</string>
     <string name="ps_headset_nothing">Do nothing</string>
     <string name="ps_headset_sound">Sound when bookmarking from the headset</string>
     <string name="ps_headset_sound_hint">Two short beeps mean the bookmark is set, one low beep means it failed.</string>
@@ -1610,7 +1617,7 @@
     <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup and copying are in the screen reader actions</string>
     <string name="help_scroll">Scroll gesture</string>
     <string name="help_scroll_text">Turns the page</string>
-    <string name="help_actions_text">The long step and the next or previous chapter are in the screen reader actions</string>
+    <string name="help_actions_text">Other steps through the book are in the screen reader actions</string>
     <string name="help_letters">Read by words and letters</string>
     <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>
 </resources>

@@ -1181,6 +1181,11 @@
     <string name="ps_group_page">Листание и жесты</string>
     <string name="ps_group_gestures">Края и движения</string>
     <string name="ps_group_bottom">Кнопки на экране книги</string>
+    <string name="ps_side_short">Кнопки назад и вперёд: касание</string>
+    <string name="ps_side_long">Кнопки назад и вперёд: удержание</string>
+    <string name="ps_side_para">Абзац</string>
+    <string name="ps_panel_timer">Таймер сна внизу</string>
+    <string name="ps_panel_timer_hint">Кнопка таймера переезжает из шапки под кнопку чтения</string>
     <string name="ps_group_shade">Шторка и экран блокировки</string>
     <string name="ps_shade_first">Первая кнопка в шторке</string>
     <string name="ps_shade_second">Вторая кнопка в шторке</string>
@@ -1300,7 +1305,7 @@
     <string name="ps_stir_plain">Заметно</string>
     <string name="ps_stir_try">Подвигайте телефон, как в кровати. Если он это заметит, то ответит вибрацией.</string>
     <string name="ps_skip_short">Короткая перемотка</string>
-    <string name="ps_skip_long">Длинная перемотка, долгим нажатием</string>
+    <string name="ps_skip_long">Длинная перемотка</string>
     <plurals name="ps_sentences">
         <item quantity="one">%1$d предложение</item>
         <item quantity="few">%1$d предложения</item>
@@ -1370,6 +1375,8 @@
     <string name="ps_headset_rewind">Наушники: перемотка назад</string>
     <string name="ps_headset_timer">Завести таймер сна</string>
     <string name="ps_act_tempo">Следующий темп</string>
+    <string name="ps_act_para_forward">Вперёд на абзац</string>
+    <string name="ps_act_para_back">Назад на абзац</string>
     <string name="ps_headset_nothing">Ничего не делать</string>
     <string name="ps_headset_sound">Звук при закладке с наушников</string>
     <string name="ps_headset_sound_hint">Два коротких сигнала - закладка поставлена, один низкий - не вышло.</string>
@@ -1676,7 +1683,7 @@
     <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова и копирование - в действиях чтеца</string>
     <string name="help_scroll">Жест прокрутки</string>
     <string name="help_scroll_text">Листает страницу</string>
-    <string name="help_actions_text">Большой шаг и соседняя глава - в действиях чтеца</string>
+    <string name="help_actions_text">Другие шаги по книге - в действиях чтеца</string>
     <string name="help_letters">Прочесть по словам и буквам</string>
     <string name="help_letters_text">В меню книги \"%1$s\" и \"%2$s\" открываются обычным текстом</string>
 </resources>

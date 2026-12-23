@@ -36,6 +36,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -83,6 +84,7 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
+import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
@@ -447,16 +449,23 @@ class ReaderActivity : AppCompatActivity() {
     private fun theme() = prefs.theme.resolve(systemNight())
 
     private fun wire() {
-        val short = player.skipShort; val long = player.skipLong
-        fun step(v: View, name: Int, one: (MediaController) -> Unit, many: (MediaController) -> Unit, chapter: Int, chapterName: Int) {
-            v.contentDescription = resources.getQuantityString(name, short, short)
-            v.setOnClickListener { follow(); sameBook(one) }
-            v.setOnLongClickListener { follow(); sameBook(many); true }
-            v.action(resources.getQuantityString(name, long, long)) { follow(); sameBook(many) }
-            v.action(getString(chapterName)) { chapter(chapter) }
+        val tap = player.sideShort; val hold = player.sideLong
+        fun side(v: View, on: Boolean) {
+            fun run(a: HeadsetAct) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
+                when (a) {
+                    HeadsetAct.FORWARD -> if (on) c.seekToNext() else c.seekToPrevious()
+                    HeadsetAct.LONG_FORWARD -> if (on) c.seekForward() else c.seekBack()
+                    else -> c.send(PlayerService.DO + if (on) a else a.backward, 0)
+                }
+            } }
+            fun name(a: HeadsetAct) = Help.act(this, if (on) a else a.backward, player)
+            v.contentDescription = name(tap)
+            v.setOnClickListener { run(tap) }
+            v.setOnLongClickListener { run(hold); true }
+            // чтецу действиями - и остальные шаги, что бы ни выбрали кнопке
+            for (a in (listOf(hold, HeadsetAct.LONG_FORWARD, HeadsetAct.NEXT_CHAPTER) + HeadsetAct.SIDES).distinct() - tap) v.action(name(a)) { run(a) }
         }
-        step(back, R.plurals.player_back, { it.seekToPrevious() }, { it.seekBack() }, -1, R.string.reader_prev_chapter)
-        step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
+        side(back, on = false); side(forward, on = true)
         play.setOnClickListener {
             if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
             else {
@@ -749,6 +758,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Помещается ли [text] на кнопке таймера, чтобы и номер страницы остался в свою строку обычным шрифтом. */
     private fun roomy(text: String): Boolean {
+        if (timer.parent === panel) return true
         val all = kept.pages?.number(0)?.second ?: return false
         fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
         return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= wide("≈$all / $all")
@@ -992,12 +1002,20 @@ class ReaderActivity : AppCompatActivity() {
     private fun bottom() {
         if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
         val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
+        val focused = listOf(play, back, toVoice, asleep, forward, fromPage, timer).any { it.isAccessibilityFocused }
+        timerPlace(show && player.panelTimer)
         if (show == (panel.visibility == View.VISIBLE)) return
-        val focused = listOf(play, back, toVoice, asleep, forward, fromPage).any { it.isAccessibilityFocused }
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()
     }
     private var declined: IntRange? = null
+    /** Таймер внизу, под "Читать", или в шапке после темпа; кнопки внизу спрятаны - он в шапке, иначе до него не дотянуться. */
+    private fun timerPlace(low: Boolean) {
+        val was = timer.parent as LinearLayout; val to = if (low) panel as LinearLayout else tempo.parent as LinearLayout
+        if (was === to) return
+        was.removeView(timer)
+        to.addView(timer, if (low) -1 else to.indexOfChild(tempo) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+    }
 
     /** Размер шрифта щипком: пальцы раздвинули в [by] раз. */
     private fun resize(by: Float) {
@@ -1552,7 +1570,9 @@ class ReaderActivity : AppCompatActivity() {
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */
     private fun touched(e: MotionEvent) {
         val r = Rect(); findViewById<View>(R.id.header).getGlobalVisibleRect(r)
-        if (e.y > r.bottom) PlayerService.awake()
+        if (e.y <= r.bottom) return
+        timer.getGlobalVisibleRect(r)   // и внизу он как в шапке: посмотреть на срок не значит продлить его
+        if (!r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

@@ -672,6 +672,17 @@ class PlayerRulesTest {
         assertEquals(ShadePart.USUAL, ShadePart.of("ПОГОДА"))
     }
 
+    /** Шаг по абзацам: из середины назад - к началу своего, с начала - к прежнему; через главу, мимо картинок. */
+    @Test fun paragraphSteps() {
+        var at = 0
+        fun p(t: String, kind: ParaKind = ParaKind.TEXT) = Para(kind, t, emptyList(), emptyList(), at).also { at += maxOf(t.length, 1) + 1 }
+        val doc = BookDoc("", "", "ru", listOf(Chapter("", listOf(p("Раз. Два."), p("", ParaKind.IMAGE), p("Три."))), Chapter("", listOf(p("Четыре.")))), emptyMap(), null)
+        val (one, pic, three) = doc.chapters[0].paras.map { it.start }; val four = doc.chapters[1].start
+        assertEquals(listOf(three, three, three, four, null), listOf(one, one + 5, pic, three, four).map { PlayerRules.para(doc, it, back = false) })
+        assertEquals(listOf(null, one, one, one, three, four), listOf(one, one + 5, pic, three, four, doc.length).map { PlayerRules.para(doc, it, back = true) })
+        assertEquals(HeadsetAct.SIDES.size, HeadsetAct.SIDES.map { it.backward }.minus(HeadsetAct.SIDES.toSet()).distinct().size)
+    }
+
     @Test fun tempoButtonGoesRound() {
         val all = listOf(0.75f, 1f, 1.5f)
         assertEquals(listOf(0.75f, 1f, 1f, 1.5f, 0.75f, 0.75f), listOf(0.5f, 0.75f, 0.8f, 1f, 1.5f, 3f).map { PlayerRules.nextTempo(it, all) })

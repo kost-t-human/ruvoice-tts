@@ -324,6 +324,11 @@ object PlayerRules {
         return if (pack.size < 2) null else Part(pack.count { it.order <= e.order }, pack.size, pack.count { it.order > e.order && !BookRules.finished(it) })
     }
 
+    /** Начало абзаца впереди или, [back], позади предложения, которое начинается в [from]: из середины абзаца назад - его начало.
+     * Картинки и "* * *" не абзацы. null - дальше их нет. */
+    fun para(doc: BookDoc, from: Int, back: Boolean): Int? = doc.chapters.asSequence().flatMap { it.paras }.filter { !it.kind.stub && it.text.isNotBlank() }.map { it.start }
+        .run { if (back) takeWhile { it < from }.lastOrNull() else firstOrNull { it > from } }
+
     /** Темп из готовых [all] (по возрастанию) за нынешним [now], за самым быстрым - самый медленный. */
     fun nextTempo(now: Float, all: List<Float>): Float = all.firstOrNull { it > now + 0.001f } ?: all.first()
 
@@ -460,13 +465,18 @@ object PlayerRules {
     }
 }
 
-/** Что умеют кнопки наушников, а из этого же списка - и кнопки шторки; [step] - ход по книге: от удержания повторяется. */
+/** Что умеют кнопки наушников, а из этого же списка - и кнопки шторки и бока экрана книги; [step] - ход по книге: от удержания повторяется. */
 enum class HeadsetAct(val step: Boolean = false) {
-    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, TEMPO, WHERE, PAUSE, NOTHING;
+    FORWARD(true), BACK(true), PARA_FORWARD(true), PARA_BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, TEMPO, WHERE, PAUSE, NOTHING;
+
+    /** Тот же шаг в другую сторону; у остального стороны нет. */
+    val backward: HeadsetAct get() = when (this) { FORWARD -> BACK; PARA_FORWARD -> PARA_BACK; LONG_FORWARD -> LONG_BACK; NEXT_CHAPTER -> PREVIOUS_CHAPTER; else -> this }
 
     companion object {
         /** Из чего выбирают две кнопки шторки: шаг по предложениям и пауза там есть и так. */
         val SHADE = listOf(MARK, TIMER, NEXT_CHAPTER, PREVIOUS_CHAPTER, LONG_FORWARD, LONG_BACK, TEMPO, NOTHING)
+        /** Из чего выбирают касание и удержание кнопок по бокам от "Читать"; у левой - [backward]. */
+        val SIDES = listOf(FORWARD, PARA_FORWARD, LONG_FORWARD, NEXT_CHAPTER)
         /** Записанное [saved], если оно из [among], иначе [usual]. */
         fun of(saved: String, among: List<HeadsetAct>, usual: HeadsetAct) = among.firstOrNull { it.name == saved } ?: usual
     }

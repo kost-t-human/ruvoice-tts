@@ -114,6 +114,17 @@ class PlayerPrefs(ctx: Context) {
     var markVibrate: Boolean
         get() = bool("markVibrate")
         set(v) { p.edit().putBoolean("markVibrate", v).apply() }
+    /** Кнопки по бокам от "Читать" на экране книги: касание и удержание ([HeadsetAct.SIDES]). */
+    var sideShort: HeadsetAct
+        get() = HeadsetAct.of(string("sideShort"), HeadsetAct.SIDES, HeadsetAct.FORWARD)
+        set(v) { p.edit().putString("sideShort", v.name).apply() }
+    var sideLong: HeadsetAct
+        get() = HeadsetAct.of(string("sideLong"), HeadsetAct.SIDES, HeadsetAct.LONG_FORWARD)
+        set(v) { p.edit().putString("sideLong", v.name).apply() }
+    /** Кнопка таймера внизу, под "Читать", а не в шапке. */
+    var panelTimer: Boolean
+        get() = bool("panelTimer")
+        set(v) { p.edit().putBoolean("panelTimer", v).apply() }
     /** Две кнопки шторки, часов и экрана блокировки, рядом с паузой и шагами ([HeadsetAct.SHADE]). */
     var shadeFirst: HeadsetAct
         get() = HeadsetAct.of(string("shadeFirst"), HeadsetAct.SHADE, HeadsetAct.MARK)
