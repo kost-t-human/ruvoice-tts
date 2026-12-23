@@ -1139,6 +1139,21 @@
     <string name="homos_said">读作：%s</string>
     <string name="homos_listen">试听</string>
     <string name="homos_fix">修正</string>
+    <!-- Правки из прошлого тома или другой книги (reader/TakeFixes) -->
+    <string name="take_offer">采用\"%1$s\"中的修正：%2$d</string>
+    <string name="take_look">选择</string>
+    <string name="take_menu">采用\"%s\"中的修正</string>
+    <string name="take_other">采用另一本书中的修正</string>
+    <string name="take_ok">采用</string>
+    <string name="take_all">全选</string>
+    <string name="take_clear">全不选</string>
+    <string name="take_none">没有其他适用的修正</string>
+    <plurals name="take_count">
+        <item quantity="other">%d 处修正</item>
+    </plurals>
+    <plurals name="take_done">
+        <item quantity="other">已采用 %d 处修正</item>
+    </plurals>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <plurals name="fixes_times">
         <item quantity="other">%d 次</item>

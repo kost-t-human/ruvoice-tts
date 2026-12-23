@@ -400,6 +400,12 @@ object PlayerRules {
         return numbers.entries.filter { (n, b) -> n > at && !b.all(finished) }.minByOrNull { it.key }?.value?.singleOrNull()
     }
 
+    /** Книги той же серии с меньшим номером, ближайшая первой. */
+    fun beforeInSeries(book: LibBook, all: List<LibBook>): List<LibBook> {
+        val at = book.number ?: return emptyList(); val series = LibRules.stack(book, LibBy.SERIES).ifEmpty { return emptyList() }
+        return all.filter { b -> b.number.let { it != null && it < at } && LibRules.stack(b, LibBy.SERIES) == series }.sortedByDescending { it.number }
+    }
+
     /** Записи [file] с другого телефона к здешним [local]; та же книга узнается по content. Чужой uri не берется: здесь он
      * не открывается, а номер документа в нем может совпасть с номером другой здешней книги. Место перенесет плеер, узнав
      * по content файл, который выберет человек. */
@@ -464,7 +470,8 @@ object PlayerRules {
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
                 else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = if (auto != null) here.edits else (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) },
-            skips = if (auto != null) here.skips else (here.skips + there.skips).distinct())
+            skips = if (auto != null) here.skips else (here.skips + there.skips).distinct(),
+            offered = here.offered || auto == null && there.offered)   // без самих правок чужая отметка отняла бы предложение
         return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 

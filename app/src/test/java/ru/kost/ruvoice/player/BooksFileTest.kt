@@ -55,6 +55,15 @@ class BooksFileTest {
         val t = store(); t.put(here); assertEquals("открытая книга от этого не закроется", emptySet<String>(), t.touched(books(done)))
     }
 
+    /** Правки прошлого тома: из файла приходят и сами, и отметка, что о них сказано; общая папка правок не несет, поэтому и отметки тоже. */
+    @Test fun takenFixesTravel() {
+        val taken = ParaEdit(ParaEdit.BOOK, 0, 0, "+Орм", "орм"); val here = book("a", 1000, uri = "content://here"); val there = book("a", 2000, 700).let { it.copy(edits = it.edits + taken, offered = true) }
+        val s = store(); s.put(here); s.merge(books(there)); s.all().single().let { assertEquals(here.edits + taken, it.edits); assertTrue(it.offered) }
+        val t = store(); t.put(here); t.merge(books(there), auto = true); t.all().single().let { assertEquals(700, it.position); assertEquals(here.edits, it.edits); assertFalse(it.offered) }
+        val n = store(); n.merge(books(there), auto = true); n.all().single().let { assertEquals("новой книге - все", there.edits, it.edits); assertTrue(it.offered) }
+        val u = store(); u.put(here); assertEquals("из за одной отметки открытая не закроется", emptySet<String>(), u.touched(books(here.copy(offered = true))))
+    }
+
     @Test fun laterPlaceAndAllBookmarks() {
         val here = book("a", 1000, 100, "content://here").copy(title = "Свое имя", bookmarks = listOf(Place(9, 90, "мое"), Place(30, 300, "позже")),
             edits = listOf(ParaEdit(40, 1, 4, "мое"), ParaEdit(40, 8, 9, "и это")))

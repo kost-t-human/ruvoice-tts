@@ -1153,6 +1153,23 @@
     <string name="homos_said">Read as: %s</string>
     <string name="homos_listen">Listen</string>
     <string name="homos_fix">Fix</string>
+    <!-- Правки из прошлого тома или другой книги (reader/TakeFixes) -->
+    <string name="take_offer">Take fixes from \"%1$s\": %2$d</string>
+    <string name="take_look">Choose</string>
+    <string name="take_menu">Take fixes from \"%s\"</string>
+    <string name="take_other">Take fixes from another book</string>
+    <string name="take_ok">Take</string>
+    <string name="take_all">Check all</string>
+    <string name="take_clear">Uncheck all</string>
+    <string name="take_none">There are no more fixes that fit</string>
+    <plurals name="take_count">
+        <item quantity="one">%d fix</item>
+        <item quantity="other">%d fixes</item>
+    </plurals>
+    <plurals name="take_done">
+        <item quantity="one">%d fix taken</item>
+        <item quantity="other">%d fixes taken</item>
+    </plurals>
     <string name="dict_changed">The list was changed in another window. The new version is shown, repeat your edit.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d time</item>

@@ -33,6 +33,13 @@ class BookStoreTest {
         assertEquals(listOf(ParaEdit(40, 1, 4, "ударение")), BookStore.fromJson(o).edits)
     }
 
+    /** Список прошлой версии читается целиком: о правках прошлого тома в нем еще не говорили. */
+    @Test fun offeredIsNew() {
+        val f = tmp.newFile("books.json"); val a = entry("content://a", 1); BookStore(f).put(a)
+        assertFalse("неотмеченная запись прежняя", "offered" in f.readText()); assertEquals(a, BookStore(f).all().single()); assertFalse(a.offered)
+        BookStore(f).update("content://a") { it.copy(offered = true) }; assertEquals(a.copy(offered = true), BookStore(f).all().single())
+    }
+
     @Test fun corruptFileGivesEmpty() {
         val f = tmp.newFile("books.json"); f.writeText("\u0000{мусор[[")
         assertTrue(BookStore(f).all().isEmpty())
