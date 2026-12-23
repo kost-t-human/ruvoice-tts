@@ -15,6 +15,25 @@ class SileroModelsTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     private val testCtx = InstrumentationRegistry.getInstrumentation().context
 
+    /** Звук окнами тот же, что целиком, на всех частотах; части по порядку складываются в него же. */
+    @Test fun windowsSameSound() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val m = SileroModels(ctx); m.ensureLoaded(null)
+        val seq = m.data.sym.sequence("п+оздним в+ечером ст+арый смотр+итель з+апер вор+ота, над рек+ой поднин+ался тум+ан, соб+ака л+аяла у сар+ая."); val n = seq.size
+        fun say(sr: Int, parts: SileroModels.Parts?) = m.synthesize(seq, 4, sr, FloatArray(n) { 1f }, FloatArray(n) { 1f }, LongArray(n), LongArray(n), emptyMap(), parts = parts).audio
+        for (sr in listOf(48000, 24000, 8000)) {
+            val whole = say(sr, null); val got = ArrayList<FloatArray>(); var frames = 0
+            val all = say(sr, SileroModels.Parts({ _, f -> frames = f }, { 40 }, { got += it }))
+            assertEquals(whole.size, frames * (sr / 80)); assertTrue("${got.size}", got.size > 3)
+            val joined = got.fold(FloatArray(0)) { a, b -> a + b }
+            assertEquals(whole.size, joined.size)
+            val d = whole.indices.maxOf { maxOf(kotlin.math.abs(whole[it] - all[it]), kotlin.math.abs(whole[it] - joined[it])) }
+            android.util.Log.i("RuVoiceTest", "BENCH окна $sr: расхождение $d, частей ${got.size}")
+            assertTrue("$sr: $d", d < 1e-3f)
+        }
+        m.release()
+    }
+
     @Test fun loadsAndSynthesizes() {
         val m = SileroModels(ctx)
         val t0 = System.currentTimeMillis(); m.ensureLoaded(); val loadMs = System.currentTimeMillis() - t0

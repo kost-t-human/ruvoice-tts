@@ -625,7 +625,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 synchronized(lock) { if (interrupted()) null else told.also { told = null } }?.let { l -> val at = sentenceStart(heardOffset); l.forEach { play(t, Played(it, at)) } }
                 if (want >= 0) { awaitWanted(); continue }
                 if (need != NONE) {
-                    val ready = if (need == START) queue.awaitReady(START_MS, 2, POLL_MS) else queue.awaitReady(UNDERRUN_MS, Int.MAX_VALUE, POLL_MS)
+                    val ready = if (need == START) queue.awaitReady(startMs(), 2, POLL_MS) else queue.awaitReady(UNDERRUN_MS, Int.MAX_VALUE, POLL_MS)
                     tick(t)
                     if (!ready) continue
                     need = NONE
@@ -690,6 +690,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             }
             if (sec > 0) play(t, Played(Chunk(ShortArray(sr * sec), false, emptyList(), -1), c.sent))
         }
+
+        /** Сколько звука накопить на старте: синтез успевает с запасом и отдает его частями - меньше. */
+        private fun startMs() = models.frameCost.let { c -> val tempo = maxOf(1f, prefs.tempo); if (c > 0 && c * QUICK * tempo < SileroModels.FRAME_MS) (START_QUICK_MS * tempo).toInt() else START_MS }
 
         /** Место куска в книге; у тишины - ее абзац, -1 не из книги. */
         private fun place(c: Chunk) = maxOf(c.para, c.sourceStart)
@@ -905,6 +908,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private const val UNDERRUN = 1
         private const val NONE = 2
         private const val START_MS = 3000
+        private const val START_QUICK_MS = 1000
+        private const val QUICK = 2.5f
         private const val UNDERRUN_MS = 8000
         private const val SCREEN_OFF_MS = 120_000
         /** Сыгранное на ленте: переход назад без синтеза. 120 с при 48 кГц - 11,5 МБ, столько же впереди при погашенном экране. */

@@ -202,6 +202,14 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     /** durs[i] — число фреймов, занятых i-м входным символом seq (включая sos/eos). */
     data class Synth(val audio: FloatArray, val durs: FloatArray)
 
+    /** Куда отдавать звук, пока он считается. Бэкбон - свертки, кадр зависит от [REACH] соседних с каждой стороны, и звук окнами
+     * совпадает с цельным до младшего бита. [begin] - длительности символов и сколько всего кадров, до звука; [size] - сколько кадров (по [FRAME_MS]) считать
+     * дальше из оставшихся; [part] - готовый звук по порядку. Все на потоке счета. */
+    class Parts(val begin: (durs: FloatArray, frames: Int) -> Unit, val size: (left: Int) -> Int, val part: (FloatArray) -> Unit)
+
+    /** Сколько мс бэкбон считает кадр на этом телефоне, сглажено; 0 - еще не мерили. */
+    @Volatile var frameCost = 0f; private set
+
     /**
      * rates/pitches — коэффициенты темпа и высоты по символам (durs_rate, pitch_coefs; высота 0 —
      * «робот»), focus — логическое ударение по символам (focus_mask, 0..3), symbDurs — явная
@@ -211,7 +219,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
      */
     fun synthesize(seq: LongArray, speakerId: Int, sampleRate: Int, rates: FloatArray, pitches: FloatArray, typeIds: LongArray,
                    focus: LongArray, symbDurs: Map<Long, Long>, types: Boolean = true, cancelled: () -> Boolean = { false },
-                   retime: ((FloatArray) -> Boolean)? = null): Synth {
+                   retime: ((FloatArray) -> Boolean)? = null, parts: Parts? = null): Synth {
         check(mel != null) { "модели не загружены" }   // ensureLoaded(pack) зовёт сервис — какой пак, знает только он
         lastUseAt = android.os.SystemClock.elapsedRealtime()
         val n = seq.size.toLong()
@@ -246,16 +254,49 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         val melT = out[0].toTensor()
         // forward не прерывается: фразу, которую чтец уже перебил, хотя бы не досчитываем бэкбоном (около половины времени)
         if (cancelled()) throw java.util.concurrent.CancellationException()
-        val tb = System.nanoTime()
-        val hid = backbone!!.forward(EValue.from(org.pytorch.executorch.Tensor.fromBlob(melT.dataAsFloatArray, melT.shape())))[0].toTensor()
-        val th = System.nanoTime()
-        val audio = head!!.forward(IValue.from(Tensor.fromBlob(hid.dataAsFloatArray, hid.shape())), IValue.from(sampleRate.toLong()),
-            IValue.from(0.0), IValue.from(true)).toTensor().dataAsFloatArray
-        backboneMs.addAndGet((th - tb) / 1_000_000)
-        lastBackbone = tb..th
-        liteMs.addAndGet((tb - t + System.nanoTime() - th) / 1_000_000)
-        Log.i(TAG, "forward ${(System.nanoTime() - t) / 1_000_000} мс, звук ${audio.size * 1000L / sampleRate} мс, $n симв.")
-        return Synth(audio, out[1].toTensor().dataAsFloatArray)
+        val durs = out[1].toTensor().dataAsFloatArray
+        val frames = melT.shape()[2].toInt()
+        parts?.begin?.invoke(durs, frames)
+        val tb = System.nanoTime(); var first = 0L; var windows = 0; var inBackbone = 0L
+        val bands = melT.shape()[1].toInt(); val melA = melT.dataAsFloatArray
+        val spf = sampleRate / 80   // сэмплов в кадре
+        val audio = FloatArray(frames * spf)
+        // hid - выход бэкбона с кадра base до done; звук отдан до кадра sent
+        var hid = FloatArray(0); var base = 0; var done = 0; var sent = 0
+        while (done < frames) {
+            if (windows > 0 && cancelled()) throw java.util.concurrent.CancellationException()
+            val left = frames - done
+            // короткий остаток не отдельным окном: поля стоят дороже него
+            val n1 = (parts?.size?.invoke(left) ?: left).let { if (it >= left || left - it < REACH) left else it }
+            val to = done + n1; val a = maxOf(0, done - REACH); val b = minOf(frames, to + REACH)
+            val x = if (a == 0 && b == frames) melA else FloatArray(bands * (b - a)).also { for (k in 0 until bands) System.arraycopy(melA, k * frames + a, it, k * (b - a), b - a) }
+            val t1 = System.nanoTime()
+            val h = backbone!!.forward(EValue.from(org.pytorch.executorch.Tensor.fromBlob(x, longArrayOf(1, bands.toLong(), (b - a).toLong()))))[0].toTensor()
+            val spent = System.nanoTime() - t1; inBackbone += spent; windows++
+            lastBackbone = tb..t1 + spent
+            (spent / 1e6f / (b - a)).let { frameCost = if (frameCost == 0f) it else frameCost * 0.7f + it * 0.3f }
+            val hA = h.dataAsFloatArray; val w = hA.size / (b - a)
+            hid = if (done == base && a == done && b == to) hA else FloatArray((to - base) * w).also {
+                System.arraycopy(hid, 0, it, 0, (done - base) * w); System.arraycopy(hA, (done - a) * w, it, (done - base) * w, n1 * w) }
+            val y = head!!.forward(IValue.from(Tensor.fromBlob(hid, longArrayOf(1, (to - base).toLong(), w.toLong()))), IValue.from(sampleRate.toLong()),
+                IValue.from(0.0), IValue.from(true)).toTensor().dataAsFloatArray
+            // последние кадры окна iSTFT складывает со следующими: отдадим их с ним
+            val end = if (to == frames) frames else to - HEAD_REACH
+            System.arraycopy(y, (sent - base) * spf, audio, sent * spf, (end - sent) * spf)
+            if (parts != null) {
+                if (first == 0L) first = System.nanoTime()
+                parts.part(if (sent == 0 && end == frames) audio else audio.copyOfRange(sent * spf, end * spf))
+            }
+            sent = end; done = to
+            val from = maxOf(base, sent - HEAD_REACH)
+            if (done < frames) hid = hid.copyOfRange((from - base) * w, hid.size)
+            base = from
+        }
+        backboneMs.addAndGet(inBackbone / 1_000_000)
+        liteMs.addAndGet((System.nanoTime() - t - inBackbone) / 1_000_000)
+        Log.i(TAG, "forward ${(System.nanoTime() - t) / 1_000_000} мс, звук ${audio.size * 1000L / sampleRate} мс, $n симв." +
+            if (windows > 1) ", окон $windows, первое через ${(first - t) / 1_000_000} мс (мел ${(tb - t) / 1_000_000})" else "")
+        return Synth(audio, durs)
     }
 
     companion object {
@@ -379,6 +420,11 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             if (fast > 0) fast else Runtime.getRuntime().availableProcessors()
         }
         const val TAG = "RuVoice"
+        /** Столько кадров с каждой стороны видит бэкбон: входная свертка и 8 блоков ConvNeXt, ядро у всех 7. */
+        const val REACH = 27
+        /** Столько соседних кадров складывает iSTFT (окно 4 шага) с запасом на фильтр 24 и 8 кГц. */
+        private const val HEAD_REACH = 4
+        const val FRAME_MS = 12.5f
         // json (2.5 МБ) разбирается один раз на процесс — не на каждый SileroModels(context).
         @Volatile private var shared: SileroData? = null
         /** Свой: замок companion нужен [shared] и [player] на главном потоке, а разбор - почти секунда. */

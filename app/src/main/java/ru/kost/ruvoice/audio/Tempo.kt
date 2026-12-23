@@ -6,17 +6,20 @@ import sonic.Sonic
 object Tempo {
     fun stretch(pcm: ShortArray, sampleRate: Int, rate: Float): ShortArray {
         if (rate == 1f || pcm.isEmpty()) return pcm
-        val sonic = Sonic(sampleRate, 1)
-        sonic.speed = rate
-        sonic.pitch = 1f
-        sonic.rate = 1f
-        sonic.volume = 1f
-        sonic.chordPitch = false
-        sonic.quality = 0
-        sonic.writeShortToStream(pcm, pcm.size)
-        sonic.flushStream()
-        val out = ShortArray(sonic.samplesAvailable())
-        val n = sonic.readShortFromStream(out, out.size)
-        return if (n == out.size) out else out.copyOf(n)
+        return Stream(sampleRate, rate).add(pcm, last = true)
+    }
+
+    /** Тот же звук частями: сложенные вместе, они равны растянутому целиком. */
+    class Stream(sampleRate: Int, private val rate: Float) {
+        private val sonic = Sonic(sampleRate, 1).apply { speed = rate; pitch = 1f; rate = 1f; volume = 1f; chordPitch = false; quality = 0 }
+        /** Что готово после части [pcm]; [last] - и хвост. */
+        fun add(pcm: ShortArray, last: Boolean): ShortArray {
+            if (rate == 1f) return pcm
+            sonic.writeShortToStream(pcm, pcm.size)
+            if (last) sonic.flushStream()
+            val out = ShortArray(sonic.samplesAvailable())
+            val n = sonic.readShortFromStream(out, out.size)
+            return if (n == out.size) out else out.copyOf(n)
+        }
     }
 }

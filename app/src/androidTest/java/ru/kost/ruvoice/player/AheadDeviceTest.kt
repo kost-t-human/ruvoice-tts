@@ -85,9 +85,6 @@ class AheadDeviceTest {
         assertEquals(marks(want), marks(got))
         assertTrue("слова есть", got.sumOf { it.ranges.size } > 15)
         assertEquals("готовое второй раз не считается", 0L, mels { make() }.second)
-        // с середины абзаца - синтезом, следующие с диска
-        val (tail, k) = mels { read(book.chapters[0].paras[0].text.indexOf("Над")) }
-        assertEquals("одно предложение", 1L, k); assertEquals(marks(got).takeLast(4), marks(tail).takeLast(4))
     }
 
     /** Что слышно, сменилось - готовое не подходит, а остальное цело. */

@@ -24,6 +24,8 @@ import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
 
 /** Куда задача синтеза отдаёт звук и подсветку: читалке через SynthesisCallback (сервис) или плееру.
  *
@@ -49,6 +51,13 @@ interface Sink {
     fun segment(start: Int) {}
     /** Готового звука мало, и его ждут: длинный сегмент пусть идет частями ([Pipeline.headFirst]). */
     val hurry: Boolean get() = false
+    /** Сколько мс слушания готово впереди; null - слушают по мере счета, посчитает сама задача. От этого зависят части, которыми
+     * считается звук ([SileroModels.Parts]). */
+    val aheadMs: Int? get() = null
+    /** Темп, которым звук ускорят после задачи. */
+    val tempo: Float get() = 1f
+    /** Части растянут порознь: делить только в тихих местах. */
+    val apart: Boolean get() = false
 }
 
 /** [player] — запрос плеера книги: мимо кэша фраз, без fast_start, без заготовки, не экранный чтец. */
@@ -200,6 +209,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // сбор имён («Проверка») идёт по русским словарям и морфологии: голосу другого языка не собираем
             val auditNames = prefs.auditNames && !noDict && lang == "ru"
             var written = 0L // сэмплов отдано читалке — точка отсчёта markerInFrames
+            var heardAt = 0L; var heardFrom = 0L // когда (nanoTime) и с какого written пошла речь
+            /** Сколько мс звука отдано вперед того, что уже отзвучало. */
+            fun ahead(): Int = if (heardAt == 0L) 0 else ((written - heardFrom) * 1000 / sr - (System.nanoTime() - heardAt) / 1_000_000).toInt().coerceAtLeast(0)
             var audioMs = 0L // длительность отданного звука — для журнала
             // Чистое время синтеза: в него не входит ожидание плеера (audioAvailable блокирует, пока
             // непроигранного больше 500 мс), поэтому RTF = синтез / звук показывает, успевает ли телефон.
@@ -339,7 +351,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 else -> synchronized(models, block)
             }
             // Звук сегмента и токены для подсветки; null — нечего читать, отменили или синтез упал (у плеера упал — Failed).
-            fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs): SegOut? {
+            fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs, live: LinkedBlockingQueue<Any>? = null): SegOut? {
                 if (dead()) return null
                 val nice = android.os.Process.getThreadPriority(android.os.Process.myTid())
                 if (req.player) android.os.Process.setThreadPriority(PLAYER_NICE)
@@ -398,8 +410,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             val fr = pauseFrames[seq[i].toInt()] ?: return@mapNotNull null
                             if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
                         }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
+                        val said = Marks.tokens(accented, sym); val segRate = rate * (if (seg.speech) quoteRate else 1f)
                         SegOut.Model(tts.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
-                            dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } }), Marks.tokens(accented, sym))
+                            dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } },
+                            live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { q.put(it) }) }), said)
                     } catch (e: java.util.concurrent.CancellationException) {
                         null // запрос перебили между мелом и бэкбоном
                     } catch (e: Throwable) {
@@ -424,7 +438,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // Сегмент N+1 считается, пока звук сегмента N уходит плееру: audioAvailable блокирует,
             // пока непроигранного звука больше 500 мс (SynthesisPlaybackQueueItem), и без опережения
             // перед каждым куском была бы пауза в его время счёта.
-            fun unit(seg: Segment): SegOut? {
+            fun unit(seg: Segment, live: LinkedBlockingQueue<Any>): SegOut? {
                 onSegment()
                 if (gone()) return null
                 if (seg.en && enEngine != null) {
@@ -433,8 +447,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (p != null || gone()) return p
                     enFallback = true
                 }
-                return synthSegment(seg)
+                return synthSegment(seg, live = live)
             }
+            /** [unit] в пул; звук по частям идет в [live], за последней - [END], чем бы счет ни кончился. */
+            fun submit(seg: Segment, live: LinkedBlockingQueue<Any>): Future<SegOut?> =
+                object : FutureTask<SegOut?>(Callable { unit(seg, live) }) { override fun done() { live.put(END) } }.also { pool.execute(it) }   // done - и у снятой, не начатой
             // сегмент из заготовки, если она посчитана для этого же сегмента
             fun ready(i: Int) = pre?.takeIf { i < it.futures.size && it.texts[i] == segments[i].text }?.futures?.get(i)
             // Свои сегменты все в работе — заранее считаем начало следующего куска той же читалки, пока звучат наши.
@@ -475,6 +492,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     sink.range(written + (at - cut).coerceAtLeast(0), s, e)
                 }
                 recorder?.audio(if (firstAudio) raw else pcm)
+                if (heardAt == 0L) { heardFrom = written; heardAt = System.nanoTime() }
                 if (!sink.audio(pcm)) return false
                 written += pcm.size
                 audioMs += pcm.size * 1000L / sr
@@ -482,26 +500,73 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 cutNext = false; firstAudio = false
                 return true
             }
+            // Звук сегмента слушателю, целиком или частями по мере счета.
+            // Границы слов: сумма durs до первого символа слова × сэмплов на кадр, после Sonic — в пропорции длин. Слово, которого
+            // нет в запросе (число, сокращение, латиница), подсветку не двигает.
+            class Voiced(private val seg: Segment) {
+                var begun = false; private set
+                private val segRate = rate * (if (seg.speech) quoteRate else 1f)
+                private val tempo = Tempo.Stream(sr, segRate)
+                private var words = emptyList<Triple<Int, Int, Int>>()   // от начала сегмента
+                private var total = 0; private var got = 0               // сэмплов до Sonic: всего и пришло
+                private var given = 0                                    // после Sonic отдано
+                private var rest = FloatArray(0)
+                fun begin(durs: FloatArray, frames: Int, tokens: List<Marks.Token>) {
+                    begun = true; total = frames * (sr / 80)
+                    val cum = DoubleArray(durs.size + 1); for (i in durs.indices) cum[i + 1] = cum[i] + durs[i]
+                    val perFrame = total / cum.last() / segRate
+                    words = tokens.mapNotNull { t ->
+                        matcher.next(t.key).takeIf { it >= 0 }?.let { j -> Triple(Math.round(cum[t.seqStart] * perFrame).toInt(), srcWords[j].second, srcWords[j].third) }
+                    }
+                }
+                fun add(part: FloatArray): Boolean {
+                    got += part.size
+                    val last = got >= total; val all = if (rest.isEmpty()) part else rest + part
+                    val cut = if (last || !sink.apart) all.size else Pcm.quietCut(all, sr)
+                    val piece = if (cut == all.size) all else all.copyOf(cut)
+                    rest = if (cut == all.size) FloatArray(0) else all.copyOfRange(cut, all.size)
+                    Pcm.gain(piece, volume, sr)
+                    Pcm.fadeEdges(piece, sr, 5, start = given == 0, end = last)
+                    val pcm = tempo.add(Pcm.toPcm16(piece), last)
+                    if (pcm.isEmpty()) return true
+                    val (lead, tail) = Pcm.silentEdges(pcm)
+                    if (given == 0 || last) Log.d(SileroModels.TAG, "unit ${total * 1000L / sr} мс" + (if (given == 0) ", тишина в начале ${lead * 1000L / sr} мс" else "") + if (last) ", в конце ${tail * 1000L / sr} мс" else "")
+                    val before = trail; val until = given + pcm.size
+                    val ok = emit(pcm, words.filter { it.first >= given && (last || it.first < until) }.map { (at, s, e) -> Triple(at - given, s, e) })
+                    if (given > 0 && lead == pcm.size && pauseMin) trail = before + pcm.size   // вся часть - тишина за прежней
+                    given = until
+                    return ok
+                }
+            }
             val canPrefetch = queue != null && !req.player && !screenReader && !noDict && !auditNames && rules.on("prefetch")
             // Сразу как поставлен последний свой сегмент: пул однопоточный, заготовка считается следом за ним,
             // пока звучат наши. Позже (на последнем сегменте) — уже после emit предпоследнего, то есть почти в конце
             // звука, и длинный первый сегмент следующего куска не успевал (A32, zhora: пауза 3,4 с, 10.10.2026).
             val startPrefetch = { if (canPrefetch) { queue!!.prefetcher = req.callerUid to prefetchNext; prefetchNext() } }
             if (cached != null) { pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return null }
-            var next: Future<SegOut?>? = null
+            var next: Future<SegOut?>? = null; var nextLive: LinkedBlockingQueue<Any>? = null
             // выход посреди запроса (чтец перебил) — заранее поставленный сегмент не нужен
             try { var si = -1; while (++si < segments.size) {
                 if (next == null && sink.hurry) segments = Pipeline.headFirst(segments, si)
                 val seg = segments[si]
                 if (gone()) { next?.cancel(false); break }
-                val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
-                    .also { if (segments.size == 1) startPrefetch() }.get()
-                if (req.player) segmentStart(seg).let { if (res != null) sink.segment(it) }
+                val live = if (next != null) nextLive else if (ready(si) != null) null else LinkedBlockingQueue<Any>()
+                val work = (next ?: ready(si) ?: submit(seg, live!!)).also { if (segments.size == 1) startPrefetch() }
+                val voiced = Voiced(seg)
+                while (live != null) {
+                    val x = live.take()
+                    if (x === END) break
+                    if (x is SegOut.Begun) { if (req.player) sink.segment(segmentStart(seg)); voiced.begin(x.durs, x.frames, x.tokens) }
+                    else if (!voiced.add(x as FloatArray)) return null
+                }
+                val res = work.get()
+                if (req.player && !voiced.begun) segmentStart(seg).let { if (res != null) sink.segment(it) }
                 if (res is SegOut.Failed) { if (!gone()) sink.error(res.code); return null }
                 if (si == segments.lastIndex) endUrgent()
                 if (sink.hurry) segments = Pipeline.headFirst(segments, si + 1)
                 val after = segments.getOrNull(si + 1)
-                next = if (after != null) (ready(si + 1) ?: pool.submit(Callable { unit(after) }))
+                nextLive = if (after == null || ready(si + 1) != null) null else LinkedBlockingQueue()
+                next = if (after != null) (ready(si + 1) ?: submit(after, nextLive!!))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
                 if (res is SegOut.Proxied) {
                     val words = res.words.mapNotNull { (key, at) ->
@@ -510,29 +575,12 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (!emit(res.pcm, words)) return null
                 }
                 if (res is SegOut.Model) {
-                    val out = res.synth; val tokens = res.tokens
-                    val audio = out.audio
                     // средняя громкость Silero — мерка для английского от другого движка
-                    Pcm.voicedRms(audio, sr).takeIf { it > 0f }?.let { r ->
+                    Pcm.voicedRms(res.synth.audio, sr).takeIf { it > 0f }?.let { r ->
                         fun avg(l: Float) = if (l == 0f) r else l * 0.8f + r * 0.2f
                         if (req.player) playerLevel = avg(playerLevel) else sileroLevel = avg(sileroLevel)
                     }
-                    Pcm.gain(audio, volume, sr)
-                    Pcm.fadeEdges(audio, sr, 5)
-                    val segRate = rate * (if (seg.speech) quoteRate else 1f)
-                    val pcm = Tempo.stretch(Pcm.toPcm16(audio), sr, segRate)
-                    // Границы слов: сумма durs до первого символа слова × сэмплов на кадр, после
-                    // Sonic — в пропорции длин. Слово, которого нет в запросе (число, сокращение,
-                    // латиница), подсветку не двигает.
-                    val perFrame = pcm.size.toDouble() / out.durs.sum()
-                    val cum = DoubleArray(out.durs.size + 1)
-                    for (i in out.durs.indices) cum[i + 1] = cum[i] + out.durs[i]
-                    val words = tokens.mapNotNull { t ->
-                        matcher.next(t.key).takeIf { it >= 0 }?.let { j -> Triple(Math.round(cum[t.seqStart] * perFrame).toInt(), srcWords[j].second, srcWords[j].third) }
-                    }
-                    val (lead, tail) = Pcm.silentEdges(pcm)
-                    Log.d(SileroModels.TAG, "unit ${audio.size * 1000L / sr} мс, тишина в начале ${lead * 1000L / sr} мс, в конце ${tail * 1000L / sr} мс")
-                    if (!emit(pcm, words)) return null
+                    if (!voiced.begun) { voiced.begin(res.synth.durs, res.synth.audio.size / (sr / 80), res.tokens); if (!voiced.add(res.synth.audio)) return null }
                 }
                 if (seg.breakMs > 0) {
                     val n = sr * seg.breakMs / 1000
@@ -559,12 +607,33 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
      * движка — звук на нашей частоте и слова (ключ, доля длины текста до слова). */
     internal sealed class SegOut {
         class Model(val synth: SileroModels.Synth, val tokens: List<Marks.Token>) : SegOut()
+        /** Звук [Model] пошел частями: дальше в очереди они. */
+        class Begun(val durs: FloatArray, val frames: Int, val tokens: List<Marks.Token>)
         class Proxied(val pcm: ShortArray, val words: List<Pair<String, Double>>) : SegOut()
         /** Подготовка текста или forward упали (исключение, нехватка памяти в forward); только у задач плеера. */
         class Failed(val code: Int) : SegOut()
     }
 
     companion object {
+        private val END = Any()
+        /** Окно меньше не окупает своих полей. */
+        private const val MIN_WINDOW = 40
+        /** Когда не торопят: снятый счет замирает не дольше, чем на окно, а поля стоят меньше десятой доли. */
+        private const val CALM_WINDOW = 600
+        /** Меньше готового впереди - запас еще только набирается. */
+        private const val CALM_AHEAD_MS = 5_000
+        /** Запас к замеренной скорости. */
+        private const val SPARE = 1.4f
+        /** Сколько кадров считать дальше из [left]: чем больше готового звука впереди ([aheadMs]), тем больше, но чтобы успеть, пока он
+         * играет. [cost] - мс счета на кадр, [playMs] - сколько кадр звучит. Телефон не успевает и считать, и играть - все сразу, одной
+         * паузой в начале, а не заиканием. */
+        internal fun window(left: Int, cost: Float, playMs: Float, aheadMs: Int): Int {
+            val need = cost * SPARE
+            // остаток успеет весь, пока играет готовое: одно окно вместо двух дешевле на их поля
+            if (cost <= 0f || playMs <= need || aheadMs < CALM_AHEAD_MS && (left + SileroModels.REACH) * cost * 1.15f <= aheadMs) return left
+            val least = maxOf(MIN_WINDOW, Math.ceil(2.0 * SileroModels.REACH * need / (playMs - need)).toInt())
+            return if (least >= left) left else ((aheadMs / need).toInt() - 2 * SileroModels.REACH).coerceIn(least, maxOf(least, CALM_WINDOW))
+        }
         /** Сколько тишины оставить в начале куска после паузы (pause_min): запас перед взрывным согласным. */
         private const val LEAD_KEEP_MS = 20
         /** Сколько первых сегментов следующего куска считать заранее: дальше успевает конвейер самого запроса. */

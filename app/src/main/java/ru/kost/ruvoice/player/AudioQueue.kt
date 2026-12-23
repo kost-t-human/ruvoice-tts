@@ -10,9 +10,10 @@ import kotlin.concurrent.withLock
 /** Кусок звука плеера. [ranges]: (сэмпл в куске, начало, конец слова в книге). [sourceStart]: начало куска в книге, есть и
  * без слов (число: подсветки нет, а место известно), -1 у тишины. [paraEnd]: пауза после абзаца, [last]: конец книги
  * (пустой кусок), с [error] - обрыв: звук до него доигрывается. [skip]: пустой кусок на месте предложения, которое не вышло
- * прочитать. [para]: начало абзаца в книге; -1 не из книги. */
+ * прочитать. [para]: начало абзаца в книге; -1 не из книги. [part]: продолжение куска, отданного
+ * частями. */
 class Chunk(val pcm: ShortArray, val speech: Boolean, val ranges: List<Triple<Int, Int, Int>>, val sourceStart: Int,
-            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null)
+            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null, val part: Boolean = false)
 
 /** Место на ленте: кусок [i], в нем сэмпл [at]. */
 class Spot(val i: Int, val at: Int = 0)
@@ -101,13 +102,13 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
         true
     }
 
-    /** Ждет готовности к выводу не дольше [timeoutMs]: впереди конец абзаца или книги, [minSpeech] кусков речи,
+    /** Ждет готовности к выводу не дольше [timeoutMs]: впереди конец абзаца или книги, [minSpeech] кусков речи (части одного - за один),
      * [minMs] звука (не больше запаса) или очередь полна. */
     fun awaitReady(minMs: Int, minSpeech: Int, timeoutMs: Long): Boolean = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (!closed) {
             val ahead = items.subList(pos, items.size)
-            if (ahead.isNotEmpty() && (ahead.any { it.paraEnd || it.last } || ahead.count { it.speech } >= minSpeech ||
+            if (ahead.isNotEmpty() && (ahead.any { it.paraEnd || it.last } || ahead.count { it.speech && !it.part } >= minSpeech ||
                     samples * 1000 >= minOf(minMs, capacityMs).toLong() * sampleRate || full())) return true
             if (left <= 0) return false
             left = changed.awaitNanos(left)
@@ -171,7 +172,7 @@ object ChunkTiming {
  * put вернет false, задача остановится, ее слова в новую очередь не попадут. [delayFactor] - отладка: ждать долю
  * длины куска перед put (синтез медленнее). */
 class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f, private val para: Int = -1,
-                 private val by: Any? = null, private val live: Boolean = false) : Sink {
+                 private val by: Any? = null, private val live: Boolean = false, override val tempo: Float = 1f) : Sink {
     private var written = 0L        // сэмплов задачи до текущего куска
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
@@ -183,7 +184,10 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
     var sounded = -1; private set
 
     override val hurry get() = live && queue.hurry
-    override fun segment(start: Int) { at = if (start < 0) -1 else toBook(start) }
+    override val aheadMs get() = if (live) (queue.bufferedMs / tempo).toInt() else Int.MAX_VALUE
+    override val apart get() = true
+    private var part = false
+    override fun segment(start: Int) { at = if (start < 0) -1 else toBook(start); part = false }
     override fun start(sampleRate: Int): Boolean {
         if (sampleRate != queue.sampleRate) { failed = true; Log.e(SileroModels.TAG, "плеер: частота задачи $sampleRate, очереди ${queue.sampleRate}") }
         return !failed
@@ -195,9 +199,9 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         if (delayFactor > 0f) Thread.sleep((pcm.size * 1000L / queue.sampleRate * delayFactor).toLong())
         val r = words.toList(); words.clear()
         written += pcm.size
-        val start = if (at >= 0) at else r.firstOrNull()?.second ?: -1
+        val start = if (at >= 0 && !part) at else r.firstOrNull()?.second ?: -1
         spoke = true; if (start >= 0) sounded = start
-        return queue.put(Chunk(pcm, true, r, start, para = para), by)
+        return queue.put(Chunk(pcm, true, r, start, para = para, part = part), by).also { part = true }
     }
     override fun silence(samples: Int): Boolean {
         written += samples

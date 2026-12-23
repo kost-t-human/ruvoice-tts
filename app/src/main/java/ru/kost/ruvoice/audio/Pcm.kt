@@ -63,14 +63,26 @@ object Pcm {
         }
     }
 
-    fun fadeEdges(samples: FloatArray, sampleRate: Int, ms: Int = 5) {
+    fun fadeEdges(samples: FloatArray, sampleRate: Int, ms: Int = 5, start: Boolean = true, end: Boolean = true) {
         val n = minOf(sampleRate * ms / 1000, samples.size / 2)
         if (n <= 0) return
         for (i in 0 until n) {
             val g = i.toFloat() / n
-            samples[i] *= g
-            samples[samples.size - 1 - i] *= g
+            if (start) samples[i] *= g
+            if (end) samples[samples.size - 1 - i] *= g
         }
+    }
+
+    /** Самое тихое место в последних [ms] мс, где звук делить незаметнее всего: смычка согласной или пауза. Сэмпл разреза. */
+    fun quietCut(samples: FloatArray, sampleRate: Int, ms: Int = 250): Int {
+        val step = sampleRate / 200; var best = samples.size; var least = Float.MAX_VALUE
+        var i = samples.size - step
+        while (i >= maxOf(step, samples.size - sampleRate * ms / 1000)) {
+            var s = 0f; for (k in i until i + step) s += samples[k] * samples[k]
+            if (s < least) { least = s; best = i + step / 2 }
+            i -= step
+        }
+        return best
     }
 
     /** [a] до сэмпла [at], дальше [b], переход за [n] сэмплов без ступеньки. Длины равны, оба остаются как были. */
