@@ -1138,7 +1138,7 @@
     <string name="ps_group_pause">暂停</string>
     <string name="ps_group_stops">何时自动停下</string>
     <string name="ps_group_page">翻页与手势</string>
-    <string name="ps_group_gestures">边缘与滑动</string>
+    <string name="ps_group_gestures">点按与滑动</string>
     <string name="ps_group_bottom">图书页面上的按钮</string>
     <string name="ps_side_short">后退和前进按钮：点按</string>
     <string name="ps_side_long">后退和前进按钮：长按</string>

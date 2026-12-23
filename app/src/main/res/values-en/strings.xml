@@ -1153,7 +1153,7 @@
     <string name="ps_group_pause">Pause</string>
     <string name="ps_group_stops">When the book stops by itself</string>
     <string name="ps_group_page">Turning pages and gestures</string>
-    <string name="ps_group_gestures">Edges and swipes</string>
+    <string name="ps_group_gestures">Taps and swipes</string>
     <string name="ps_group_bottom">Buttons on the book screen</string>
     <string name="ps_side_short">Back and forward buttons: tap</string>
     <string name="ps_side_long">Back and forward buttons: hold</string>

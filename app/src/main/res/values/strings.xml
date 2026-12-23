@@ -1195,7 +1195,7 @@
     <string name="ps_group_pause">Пауза</string>
     <string name="ps_group_stops">Когда книга встаёт сама</string>
     <string name="ps_group_page">Листание и жесты</string>
-    <string name="ps_group_gestures">Края и движения</string>
+    <string name="ps_group_gestures">Касания и движения</string>
     <string name="ps_group_bottom">Кнопки на экране книги</string>
     <string name="ps_side_short">Кнопки назад и вперёд: касание</string>
     <string name="ps_side_long">Кнопки назад и вперёд: удержание</string>
