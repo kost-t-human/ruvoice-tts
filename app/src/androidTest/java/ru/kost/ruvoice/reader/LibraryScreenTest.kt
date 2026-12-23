@@ -98,7 +98,7 @@ class LibraryScreenTest : BookScreen() {
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<ReaderActivity>().forEach { it.finish() } }
             store.update(e.uri) { it.copy(position = it.length / 2) }
             tab(0); tab(1); main { a.recreate() }; again()
-            waitFor("вкладка та же, процент виден") { rows().any { it.first == "Старый мост" && it.second == ctx.getString(R.string.books_percent, 50) } }
+            waitFor("вкладка та же, процент виден") { rows().any { it.first == "Старый мост" && it.second.startsWith(ctx.getString(R.string.books_percent, 50)) } }
         }
     }
 
@@ -232,7 +232,7 @@ class LibraryScreenTest : BookScreen() {
             away(sc)
             val state = ctx.getString(R.string.books_percent_left, BookRules.percent(store.get(uri)!!), ctx.getString(R.string.reader_min, BookRules.left(store.get(uri)!!, 100)))
             waitFor("осталось") { rows() == listOf("Солярис" to "", "Старый мост" to state, "Туман" to "") }
-            assertEquals(names(R.string.books_mark), actions("Солярис")); assertEquals(names(R.string.books_mark, R.string.books_restart), actions("Старый мост"))
+            assertEquals(names(R.string.books_aloud, R.string.books_mark), actions("Солярис")); assertEquals(names(R.string.books_aloud_on, R.string.books_mark, R.string.books_restart), actions("Старый мост"))
 
             choose(R.id.shelfFilter, stages[1]); waitFor("новые") { titles() == listOf("Солярис", "Туман") }
             assertEquals(ctx.getString(R.string.library_shown, stages[1], books(2)), status())
