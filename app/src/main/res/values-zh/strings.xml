@@ -1107,6 +1107,7 @@
     <string name="ps_group_stop">停止</string>
     <string name="ps_group_asleep">入睡之后</string>
     <string name="ps_group_motion">手机移动</string>
+    <string name="ps_group_extend">什么会延长定时器</string>
     <string name="ps_group_clock">时间与时长</string>
     <string name="ps_group_skip">快进和快退</string>
     <string name="ps_group_others">音乐与导航</string>
@@ -1216,10 +1217,14 @@
     <plurals name="ps_sentences">
         <item quantity="other">%1$d 句</item>
     </plurals>
-    <string name="ps_warn">停止前一分钟的提醒</string>
+    <string name="ps_warn">停止前的提醒</string>
     <string name="ps_warn_none">无</string>
     <string name="ps_warn_voice">语音</string>
     <string name="ps_warn_fade">声音渐弱</string>
+    <string name="ps_warn_ahead">提前多久提醒</string>
+    <string name="ps_warn_ahead_hint">停止前这么久发出语音提醒或声音开始减弱。较短的定时器不超过其时长的一半。</string>
+    <string name="ps_extend">加号增加的分钟数</string>
+    <string name="ps_extend_hint">通知栏中的定时器按钮和在书中长按定时器都会增加这么多</string>
     <string name="ps_fire">时间到时</string>
     <string name="ps_fire_stop">停止并从通知栏移除</string>
     <string name="ps_fire_pause">暂停</string>
@@ -1229,7 +1234,7 @@
     <string name="ps_press_hint">声音渐弱时，第一次按键重新启动定时器，第二次才暂停。此项默认开启。</string>
     <string name="ps_mode">什么算作摇动</string>
     <string name="ps_mode_any">一次移动，朗读中任何时刻</string>
-    <string name="ps_mode_window">持续摇动半秒，仅在定时器最后一分钟</string>
+    <string name="ps_mode_window">持续摇动半秒，仅在即将停止时</string>
     <string name="ps_vibrate">摇动后振动回应</string>
     <string name="ps_tune">精确调整力度</string>
     <string name="ps_tune_value">阈值 %s</string>
@@ -1403,6 +1408,7 @@
     <string name="ps_words_shake">晃动, 传感器, 动作</string>
     <string name="ps_words_stir">睡着, 床上, 传感器, 翻身</string>
     <string name="ps_words_warn">渐弱, 淡出, 定时结束</string>
+    <string name="ps_words_extend">延长, 增加时间</string>
     <string name="ps_words_music">来电, 通话, 视频, 后台, 其他应用</string>
     <string name="ps_words_navigator">来电, 通知, 地图, 导航</string>
     <string name="ps_words_skip">后退, 前进, 快进, 按钮</string>
@@ -1424,6 +1430,7 @@
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
+    <string name="tts_timer_warning_in">朗读将在%1$s后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
     <string name="tts_failed">无法朗读，请打开播放器。</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
@@ -1506,7 +1513,7 @@
     </plurals>
     <string name="help_number">页码</string>
     <string name="help_number_text">点按可跳转到其他页或百分比</string>
-    <string name="help_timer_text">点按选择时间。计时期间长按可增加 10 分钟或一章</string>
+    <string name="help_timer_text">点按选择时间。计时期间长按可增加 %1$s或一章</string>
     <string name="help_face">手机屏幕朝下放置</string>
     <string name="help_book">列表中的图书</string>
     <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除</string>

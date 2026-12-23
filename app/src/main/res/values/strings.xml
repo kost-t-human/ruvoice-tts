@@ -1161,6 +1161,7 @@
     <string name="ps_group_stop">Остановка</string>
     <string name="ps_group_asleep">Когда уснули</string>
     <string name="ps_group_motion">Движение телефона</string>
+    <string name="ps_group_extend">Что продлевает таймер</string>
     <string name="ps_group_clock">Время и сроки</string>
     <string name="ps_group_skip">Перемотка</string>
     <string name="ps_group_others">Музыка и навигатор</string>
@@ -1282,10 +1283,14 @@
         <item quantity="many">%1$d предложений</item>
         <item quantity="other">%1$d предложения</item>
     </plurals>
-    <string name="ps_warn">Предупреждение за минуту до остановки</string>
+    <string name="ps_warn">Предупреждение перед остановкой</string>
     <string name="ps_warn_none">Нет</string>
     <string name="ps_warn_voice">Голосом</string>
     <string name="ps_warn_fade">Звук затихает</string>
+    <string name="ps_warn_ahead">За сколько предупреждать</string>
+    <string name="ps_warn_ahead_hint">Столько до остановки остаётся, когда звучит предупреждение или звук начинает затихать. У короткого таймера не больше половины срока.</string>
+    <string name="ps_extend">Сколько минут добавляет плюс</string>
+    <string name="ps_extend_hint">Столько прибавляют кнопка таймера в шторке и долгое нажатие на таймер в книге</string>
     <string name="ps_fire">Когда время вышло</string>
     <string name="ps_fire_stop">Остановить и убрать из шторки</string>
     <string name="ps_fire_pause">Поставить на паузу</string>
@@ -1295,7 +1300,7 @@
     <string name="ps_press_hint">Пока звук затихает, первое нажатие заводит таймер заново, а паузу ставит второе. Изначально включено.</string>
     <string name="ps_mode">Что считать встряхиванием</string>
     <string name="ps_mode_any">Одно движение, в любой момент чтения</string>
-    <string name="ps_mode_window">Тряску полсекунды, только в последнюю минуту таймера</string>
+    <string name="ps_mode_window">Тряску полсекунды, только перед самой остановкой</string>
     <string name="ps_vibrate">Вибрация в ответ на встряхивание</string>
     <string name="ps_tune">Точная настройка силы</string>
     <string name="ps_tune_value">Порог %s</string>
@@ -1478,6 +1483,7 @@
     <string name="ps_words_shake">тряска, потрясти, датчик, движение</string>
     <string name="ps_words_stir">засыпать, уснуть, сон, кровать, датчик</string>
     <string name="ps_words_warn">плавно, затухание, конец таймера</string>
+    <string name="ps_words_extend">продлить, прибавить, добавить время</string>
     <string name="ps_words_music">звонок, звонки, видео, фон, другие приложения</string>
     <string name="ps_words_navigator">звонок, уведомления, карты, маршрут</string>
     <string name="ps_words_skip">назад, вперёд, кнопки, предложения</string>
@@ -1500,6 +1506,7 @@
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
+    <string name="tts_timer_warning_in">Чтение будет остановлено через %1$s.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
     <string name="tts_failed">Не удалось прочитать, откройте плеер.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
@@ -1595,7 +1602,7 @@
     </plurals>
     <string name="help_number">Номер страницы</string>
     <string name="help_number_text">Коснуться - перейти к другой странице или проценту</string>
-    <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить 10 минут или главу</string>
+    <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить %1$s или главу</string>
     <string name="help_face">Положить телефон экраном вниз</string>
     <string name="help_book">Книга в списке</string>
     <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка</string>

@@ -1121,6 +1121,7 @@
     <string name="ps_group_stop">Stopping</string>
     <string name="ps_group_asleep">After falling asleep</string>
     <string name="ps_group_motion">Phone movement</string>
+    <string name="ps_group_extend">What extends the timer</string>
     <string name="ps_group_clock">Time and lengths</string>
     <string name="ps_group_skip">Skipping</string>
     <string name="ps_group_others">Music and navigation</string>
@@ -1234,10 +1235,14 @@
         <item quantity="one">%1$d sentence</item>
         <item quantity="other">%1$d sentences</item>
     </plurals>
-    <string name="ps_warn">Warning one minute before the stop</string>
+    <string name="ps_warn">Warning before the stop</string>
     <string name="ps_warn_none">None</string>
     <string name="ps_warn_voice">By voice</string>
     <string name="ps_warn_fade">Sound fades out</string>
+    <string name="ps_warn_ahead">How early to warn</string>
+    <string name="ps_warn_ahead_hint">This is how long before the stop the warning sounds or the sound starts to fade. For a short timer, no more than half of its length.</string>
+    <string name="ps_extend">Minutes the plus adds</string>
+    <string name="ps_extend_hint">This much is added by the timer button in the notification and by holding the timer in the book</string>
     <string name="ps_fire">When the time is up</string>
     <string name="ps_fire_stop">Stop and remove from notifications</string>
     <string name="ps_fire_pause">Pause</string>
@@ -1247,7 +1252,7 @@
     <string name="ps_press_hint">While the sound fades out, the first press restarts the timer and the second one pauses. On by default.</string>
     <string name="ps_mode">What counts as shaking</string>
     <string name="ps_mode_any">One movement, at any moment of reading</string>
-    <string name="ps_mode_window">Half a second of shaking, only in the last minute of the timer</string>
+    <string name="ps_mode_window">Half a second of shaking, only just before the stop</string>
     <string name="ps_vibrate">Vibrate in reply to shaking</string>
     <string name="ps_tune">Fine tuning of strength</string>
     <string name="ps_tune_value">Threshold %s</string>
@@ -1424,6 +1429,7 @@
     <string name="ps_words_shake">shake, sensor, motion</string>
     <string name="ps_words_stir">asleep, bed, sensor, toss and turn</string>
     <string name="ps_words_warn">gradually, fade out, end of timer</string>
+    <string name="ps_words_extend">extend, add time, longer</string>
     <string name="ps_words_music">call, calls, video, background, other apps</string>
     <string name="ps_words_navigator">call, notifications, maps, directions</string>
     <string name="ps_words_skip">back, forward, buttons</string>
@@ -1445,6 +1451,7 @@
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
+    <string name="tts_timer_warning_in">Reading will stop in %1$s.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
     <string name="tts_failed">Could not read the book, open the player.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
@@ -1531,7 +1538,7 @@
     </plurals>
     <string name="help_number">Page number</string>
     <string name="help_number_text">Tap to go to another page or percent</string>
-    <string name="help_timer_text">Tap to choose the time. Hold while the timer is running to add 10 minutes or a chapter</string>
+    <string name="help_timer_text">Tap to choose the time. Hold while the timer is running to add %1$s or a chapter</string>
     <string name="help_face">Put the phone face down</string>
     <string name="help_book">A book in the list</string>
     <string name="help_book_text">Hold to read aloud at once, mark as finished, start over or remove from the list</string>

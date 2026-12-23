@@ -71,8 +71,12 @@ object PlayerRules {
     /** Телефон звонит или идет разговор, обычный или в мессенджере: по AudioManager.getMode, разрешения на это не нужно. */
     fun inCall(mode: Int): Boolean = mode in AudioManager.MODE_RINGTONE..AudioManager.MODE_IN_COMMUNICATION
 
-    /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
-    fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
+    /** За сколько секунд до остановки таймер предупреждает и сколько минут добавляет к нему "+": из чего выбирают в настройках. */
+    val WARN_SECS = listOf(15, 30, 60, 120, 300)
+    val MORE_MINS = listOf(5, 10, 15, 20, 30)
+
+    /** Громкость в последние [windowMs] таймера: от 1.0 к 0.1. */
+    fun fade(leftMs: Long, windowMs: Long = MIN): Float = (0.1f + 0.9f * leftMs / windowMs).coerceIn(0.1f, 1f)
 
     /** Нажали паузу на наушниках, пока книга затихает: человек не спит, и таймер заводится заново вместо паузы. [warning] -
      * [PlayerPrefs.timerWarning], [warned] - последняя минута уже идет. */

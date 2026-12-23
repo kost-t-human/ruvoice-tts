@@ -57,6 +57,19 @@ class SleepTimerTest {
         assertEquals(listOf("w"), ev)
     }
 
+    /** Свой срок предупреждения: тик зовут ровно к нему, а короткому таймеру он урезан до половины. */
+    @Test fun warnsWhenAsked() {
+        fun timer(sec: Int) = SleepTimer({ t }, timer.listener) { sec * 1000L }
+        timer(15).run {
+            assertEquals("не заведен", Long.MAX_VALUE, nextMs)
+            start(10); assertEquals(585_000L, nextMs)
+            t = 584_000; tick(); assertTrue(ev.isEmpty()); assertEquals(1000L, nextMs)
+            t += nextMs; tick(); assertEquals(listOf("w"), ev); assertEquals(15_000L, nextMs)
+            t += nextMs; tick(); assertEquals(listOf("w", "f"), ev); assertEquals(Long.MAX_VALUE, nextMs)
+        }
+        timer(300).run { start(30); assertEquals(300_000L, warnMs); start(5); assertEquals(120_000L, warnMs); start(1); assertEquals(60_000L, warnMs) }
+    }
+
     @Test fun lateTickFiresWithoutWarning() {
         timer.start(15); at(16)
         assertEquals(listOf("f"), ev)

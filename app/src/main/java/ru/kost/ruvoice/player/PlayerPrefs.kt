@@ -167,6 +167,14 @@ class PlayerPrefs(ctx: Context) {
     var timerWarning: Int
         get() = int("timerWarning")
         set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** За сколько секунд до остановки: из [PlayerRules.WARN_SECS]. Короткому таймеру - меньше ([SleepTimer.warnMs]). */
+    var timerWarnSec: Int
+        get() = int("timerWarnSec")
+        set(v) { p.edit().putInt("timerWarnSec", v).apply() }
+    /** Сколько минут добавляет к таймеру "+": из [PlayerRules.MORE_MINS]. */
+    var timerMoreMin: Int
+        get() = int("timerMoreMin")
+        set(v) { p.edit().putInt("timerMoreMin", v).apply() }
     /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
     var pressExtends: Boolean
         get() = bool("pressExtends")

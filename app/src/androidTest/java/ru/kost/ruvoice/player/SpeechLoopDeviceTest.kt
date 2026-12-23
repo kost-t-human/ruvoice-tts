@@ -758,7 +758,7 @@ class SpeechLoopDeviceTest {
             r.onWordHook = { if (it >= p2 && before < 0) before = made.get().speech.size; first.countDown() }
             l.play(0)
             assertTrue(first.await(60, TimeUnit.SECONDS))
-            l.warnTimer(true)
+            l.warnTimer(true, if (cancel) 60_000 else 30_000)
             if (cancel) l.warnTimer(false)
             r.await()
             assertEquals(want, r.starts())

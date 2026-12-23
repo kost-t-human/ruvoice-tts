@@ -1535,6 +1535,10 @@ class PlayerServiceDeviceTest {
         assertTrue("еще 10 минут: ${now.timerLeftMs}", now.timerLeftMs in 600_000..631_000)
         onMain { controller.sendCustomCommand(SessionCommand(PlayerService.TIMER_MORE, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS)
         assertTrue("без аргумента (часы) тоже 10: ${now.timerLeftMs}", now.timerLeftMs in 1_190_000..1_231_000)
+        PlayerPrefs(ctx).timerMoreMin = 5; onMain { PlayerService.prefsChanged() }
+        waitFor("подпись кнопки", 2000) { onMain { controller.mediaButtonPreferences.last().displayName.toString() } == ctx.getString(R.string.player_timer_more, 5) }
+        onMain { controller.sendCustomCommand(SessionCommand(PlayerService.TIMER_MORE, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS)
+        assertTrue("сколько выбрали: ${now.timerLeftMs}", now.timerLeftMs in 1_480_000..1_531_000)
         assertEquals("кнопка в уведомлении, рядом с закладкой", 2, onMain { controller.mediaButtonPreferences.size })
         send(PlayerService.TIMER, 0)
         assertEquals(0L, now.timerLeftMs)
@@ -1814,6 +1818,16 @@ class PlayerServiceDeviceTest {
         send(PlayerService.TIMER, 0); PlayerPrefs(ctx).timerMinutes = 45; onMain { PlayerService.prefsChanged() }
         waitFor("подпись нового срока", 2000) { name().contains("45") }
         send(PlayerService.TIMER_ON); assertTrue("${now.timerLeftMs}", now.timerLeftMs in 44 * 60_000L..45 * 60_000L)
+    }
+
+    /** Предупреждение за 15 секунд: за полминуты звук еще полный, а тик приходит к самому сроку, а не через 10 секунд. */
+    @Test fun warnsWhenAsked() {
+        PlayerPrefs(ctx).run { timerWarning = 2; timerWarnSec = 15 }
+        timed(10)
+        shift += now.timerLeftMs - 19_000; tick()
+        assertEquals("рано", 1f, onMain { PlayerService.volumeForTest }, 0.01f)
+        waitFor("затихает", 7000) { onMain { PlayerService.volumeForTest } < 0.95f }
+        assertTrue("${now.timerLeftMs}", now.timerLeftMs > 12_000)
     }
 
     /** Клавиша громкости - касание, и с погашенным экраном: срок снова полный, предупреждение снято. Программа ставит сразу нужную. */

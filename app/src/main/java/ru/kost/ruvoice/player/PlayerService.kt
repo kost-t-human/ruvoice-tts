@@ -212,12 +212,12 @@ class PlayerService : MediaLibraryService() {
         override fun onWarning() {
             if (finishChapter()) return
             warned = true
-            if (prefs.timerWarning == 1) loop?.warnTimer(true)
+            if (prefs.timerWarning == 1) loop?.warnTimer(true, timer.warnMs)
             fade.run(); updateMotion()
         }
         override fun onFire() = fire()
         override fun onReset() = clearWarning()
-    })
+    }) { prefs.timerWarnSec * 1000L }
     /** На сколько заведен: минуты, главы со знаком минус (-1 - до конца этой), [PlayerRules.TO_MARK] или 0. */
     private var timerSet = 0
     /** Срок в минутах, вместо которого таймер теперь до конца главы ([PlayerPrefs.timerChapterMin]): касание заводит его снова. 0 - нет. */
@@ -232,7 +232,7 @@ class PlayerService : MediaLibraryService() {
     private var timerStop = -1
     /** Остаток на момент паузы: на паузе время не идет. */
     private var timerLeft = 0L
-    /** Последняя минута: предупреждение прозвучало или громкость затихает. */
+    /** Вот-вот остановка: предупреждение прозвучало или громкость затихает. */
     private var warned = false
     private var faded = 1f
     /** Время вышло, дочитывается предложение. */
@@ -527,7 +527,7 @@ class PlayerService : MediaLibraryService() {
         hold(false)
         if (set != 0) { setTimer(set); passEnd = last }
         fade.run(); updateMotion()
-        main.removeCallbacks(tick); main.postDelayed(tick, TICK_MS)
+        nextTick()
         getSystemService(NotificationManager::class.java).cancel(FAILED_ID)
         save()   // процесс может умереть раньше первого тика: на диске должно быть видно, что читали
         changed()
@@ -587,7 +587,7 @@ class PlayerService : MediaLibraryService() {
     /** Чтение встало на картинке: пауза, но таймер сна идет. Дальше - играть, ход по книге или погасший экран. */
     private fun waitAtImage() {
         halt()
-        atImage = true; main.postDelayed(tick, TICK_MS)
+        atImage = true; nextTick()
         if (!screenOn) leaveImage()
         changed()
     }
@@ -669,12 +669,15 @@ class PlayerService : MediaLibraryService() {
     private val tick = object : Runnable {
         override fun run() {
             timer.tick()
-            if (playing) { listenedMs += TICK_MS; save() }
+            if (playing) { listenedMs += tickMs; save() }
             if (screenOn) retell()
             push()
-            if (listening) main.postDelayed(this, TICK_MS)
+            if (listening) nextTick()
         }
     }
+    private var tickMs = TICK_MS
+    /** Тик через 10 с, а если таймеру пора раньше - тогда: предупреждение за 15 с иначе приходило бы за 5. */
+    private fun nextTick() { tickMs = minOf(TICK_MS, timer.nextMs); main.removeCallbacks(tick); main.postDelayed(tick, tickMs) }
 
     /** Колбэки SpeechLoop из его потоков и из-под его замка: только отправить на главный. */
     private inner class Ears : SpeechListener {
@@ -803,7 +806,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Кнопки контроллеров сверх обычных: закладка всегда первой, таймер второй - без него завести на прежний срок, с ним
-     * добавить 10 минут или главу; к "до закладки" добавить нечего, там снова прежний срок. */
+     * добавить [PlayerPrefs.timerMoreMin] или главу; к "до закладки" добавить нечего, там снова прежний срок. */
     private fun showButtons() {
         fun button(icon: Int, name: String, command: SessionCommand) = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(command)
         val list = listOfNotNull(
@@ -811,8 +814,8 @@ class PlayerService : MediaLibraryService() {
             when {
                 timerSet == 0 || timerSet == PlayerRules.TO_MARK -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_on, ReaderSheets.term(this, usual()).replaceFirstChar { it.lowercase() }), SessionCommand(TIMER_ON, Bundle.EMPTY))
                     .setCustomIconResId(R.drawable.ic_timer_on)
-                timerSet > 0 -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_more, MORE_MIN), SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, MORE_MIN) }))
-                    .setCustomIconResId(R.drawable.ic_timer_more)
+                timerSet > 0 -> prefs.timerMoreMin.let { button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_more, it), SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, it) })) }
+                    .setCustomIconResId(if (prefs.timerMoreMin == 10) R.drawable.ic_timer_more else R.drawable.ic_timer_plus)   // на первом нарисовано "+10"
                 else -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_chapter), SessionCommand(TIMER_MORE, Bundle.EMPTY))
                     .setCustomIconResId(R.drawable.ic_timer_chapter)
             }.build())
@@ -917,12 +920,12 @@ class PlayerService : MediaLibraryService() {
         updateMotion()
     }
 
-    /** Последняя минута в режиме затихания. */
+    /** Время перед остановкой в режиме затихания. */
     private val fade = object : Runnable {
         override fun run() {
             main.removeCallbacks(this)
             if (!warned || !playing || prefs.timerWarning != 2) return
-            faded = PlayerRules.fade(timer.remainingMs); loop?.volume = volume()
+            faded = PlayerRules.fade(timer.remainingMs, timer.warnMs); loop?.volume = volume()
             main.postDelayed(this, 1000)
         }
     }
@@ -1029,7 +1032,7 @@ class PlayerService : MediaLibraryService() {
         if (minutes != 0 && minutes != PlayerRules.TO_MARK) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
         awakeMark(); timerBack = 0; setTimer(minutes); save(); changed()
     }
-    /** К остатку, а не заново: кнопка обещает 10 минут или главу. */
+    /** К остатку, а не заново: кнопка обещает минуты или главу. */
     private fun userTimerMore(minutes: Int) {
         if (timerSet == 0 || timerSet == PlayerRules.TO_MARK) return
         val chapters = chaptersLeft
@@ -1139,7 +1142,7 @@ class PlayerService : MediaLibraryService() {
             when (customCommand.customAction) {
                 TIMER -> userTimer(v)
                 TIMER_ON -> if (timerSet == 0 || timerSet == PlayerRules.TO_MARK) userTimer(usual())
-                TIMER_MORE -> userTimerMore(if (v > 0) v else MORE_MIN)   // часы шлют команду без аргумента
+                TIMER_MORE -> userTimerMore(if (v > 0) v else prefs.timerMoreMin)   // часы шлют команду без аргумента
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
                 REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
@@ -1494,7 +1497,6 @@ class PlayerService : MediaLibraryService() {
         private const val VOLUME_WAS = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE"
         /** Прыжки ближе друг к другу - одна серия. */
         private const val JUMPS_MS = 10_000L
-        private const val MORE_MIN = 10
         private const val ART_PX = 512
 
         private const val SYSTEM_UI = "com.android.systemui"

@@ -105,6 +105,8 @@ class PlayerRulesTest {
         assertEquals(0.55f, PlayerRules.fade(min / 2), 1e-4f)
         assertEquals(0.1f, PlayerRules.fade(0), 1e-4f)
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
+        assertEquals("окно 15 с", 0.55f, PlayerRules.fade(7_500, 15_000), 1e-4f)
+        assertEquals("окно 5 минут", 0.28f, PlayerRules.fade(min, 5 * min), 1e-4f)
     }
 
     /** "Ждать меня" - только при включенном экране; погас - обычные 10 секунд. */

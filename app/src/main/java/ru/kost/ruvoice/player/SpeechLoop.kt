@@ -110,10 +110,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val wake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:player")
         .apply { setReferenceCounted(false) }
     @Volatile private var wakeAt = 0L
-    private val timerPhrase = book.res.getString(R.string.tts_timer_warning)
     // фраза таймера ждет места в выводе; под lock
     private var phraseId = 0
-    private var phraseAt = 0L
+    private var phraseBy = 0L
     @Volatile private var phrase: List<Chunk>? = null
 
     /** false: запас очереди 120 с (реже просыпаться), true: [capacityMs]. */
@@ -309,13 +308,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Таймер передумал (движение, касание): дочитывать и вставать не надо. Уже встал - нужен resume(). */
     fun cancelStop() = synchronized(lock) { stopHead = -1 }
 
-    /** Предупреждение таймера голосом книги: звучит перед следующим абзацем, а если он не начался за [PHRASE_WAIT_MS],
-     * перед следующим предложением (абзац бывает длиннее минуты). false: уже не надо. */
-    fun warnTimer(on: Boolean) {
+    /** Предупреждение таймера голосом книги, за [leadMs] до остановки: звучит перед следующим абзацем, а если он не начался
+     * за треть этого времени, перед следующим предложением (абзац бывает длиннее минуты). false: уже не надо. */
+    fun warnTimer(on: Boolean, leadMs: Long = 60_000) {
         val id = synchronized(lock) { phrase = null; ++phraseId }
         if (on) Thread({
-            val chunks = book.say(timerPhrase) ?: return@Thread
-            synchronized(lock) { if (id == phraseId) { phrase = chunks; phraseAt = SystemClock.elapsedRealtime() } }
+            val sec = (leadMs / 1000).toInt()
+            val text = if (sec == 60) res.getString(R.string.tts_timer_warning) else res.getString(R.string.tts_timer_warning_in,
+                if (sec < 60) res.getQuantityString(R.plurals.ps_seconds, sec, sec) else res.getQuantityString(R.plurals.ps_minutes_back, sec / 60, sec / 60))
+            val chunks = book.say(text) ?: return@Thread
+            synchronized(lock) { if (id == phraseId) { phrase = chunks; phraseBy = SystemClock.elapsedRealtime() + minOf(PHRASE_WAIT_MS, leadMs / 3) } }
         }, "player-phrase").start()
     }
 
@@ -701,7 +703,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Перед [next] место для фразы таймера: конец абзаца, а заждались - и конец предложения. */
         private fun phraseHere(next: Played): Boolean {
             val prev = history.lastOrNull() ?: return false
-            return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() - phraseAt > PHRASE_WAIT_MS
+            return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() > phraseBy
         }
 
         /** Пишет кусок; прерванный паузой, переходом или закрытием - не до конца. */

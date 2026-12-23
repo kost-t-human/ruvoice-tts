@@ -455,7 +455,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo, { PlayerSettingsActivity.open(this, R.string.reader_tempo) }) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -642,7 +642,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
+        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next, player.timerMoreMin)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -655,9 +655,10 @@ class ReaderActivity : AppCompatActivity() {
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
         val on = timerKind(s)
-        if (timer.tag != on) {
-            timer.tag = on; timer.clearActions()
-            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+        val offers = on to player.timerMoreMin
+        if (timer.tag != offers) {
+            timer.tag = offers; timer.clearActions()
+            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, player.timerMoreMin)) { more() }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -1091,7 +1092,8 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, doc.printed, p, at, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
+    private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
@@ -1469,7 +1471,6 @@ class ReaderActivity : AppCompatActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = turnsPages(keyCode) || super.onKeyUp(keyCode, event)
 
     companion object {
-        private const val MORE_MIN = 10
         private val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
         private val NOTHING = LiveState(null, 0, 0, null, 0, false, 1f)
 

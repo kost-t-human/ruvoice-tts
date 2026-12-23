@@ -95,7 +95,7 @@ object ReaderSheets {
         d.findViewById<MaterialButton>(R.id.toMark)!!.let { choice(it, PlayerRules.TO_MARK); it.visibility = if (markAhead || toMark) View.VISIBLE else View.GONE }
         rows(d, d.findViewById(R.id.chapters)!!, (2..PlayerRules.MAX_CHAPTERS).map { term(ctx, -it) }, even = true) { b, i -> choice(b, -(i + 2)) }
         d.findViewById<MaterialButton>(R.id.timerMore)!!.apply {
-            text = if (left < 0) ctx.getString(R.string.player_timer_chapter) else ctx.getString(R.string.player_timer_more, 10)
+            text = if (left < 0) ctx.getString(R.string.player_timer_chapter) else ctx.getString(R.string.player_timer_more, prefs.timerMoreMin)
             visibility = if (left != 0L && !toMark) View.VISIBLE else View.GONE
             setOnClickListener { more(); d.dismiss() }
         }
