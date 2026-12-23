@@ -179,6 +179,16 @@ class ReadingPrefsTest {
         }
     }
 
+    /** Шапка: порядок всегда один, пустая - тоже выбор, непонятное - как не записано. */
+    @Test fun headParts() {
+        val p = prefs(); assertEquals(listOf(HeadPart.PERCENT, HeadPart.PAGE), p.head)
+        p.head = listOf(HeadPart.BOOK, HeadPart.PERCENT, HeadPart.BOOK); assertEquals(listOf(HeadPart.PERCENT, HeadPart.BOOK), p.head)
+        p.head = emptyList(); assertEquals(emptyList<HeadPart>(), p.head)
+        assertEquals(listOf(HeadPart.PERCENT, HeadPart.PAGE), prefs(mapOf("head" to "PAGE,CLOCK")).head)
+        val take = ru.kost.ruvoice.player.BooksFile.READING["head"]!!
+        assertEquals("PERCENT,CHAPTER", take("CHAPTER,PERCENT")); assertEquals("", take("")); assertNull(take("CLOCK")); assertNull(take(5))
+    }
+
     /** Своя тема: темная она или нет, решает фон; прочим темам ее цвета не достаются. */
     @Test fun ownTheme() {
         val p = prefs(mapOf("theme" to "OWN")); val c = p.colors(true)

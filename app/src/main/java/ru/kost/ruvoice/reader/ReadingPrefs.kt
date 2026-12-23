@@ -61,6 +61,17 @@ enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f),
  *  сверху рамка: гуще заливка - на темных темах слова под ней не прочесть. [LINE] - черта под строками вместо заливки. */
 enum class Marking(val sentence: Int, val word: Int, val thick: Float) { WEAK(20, 51, 0.67f), NORMAL(38, 89, 1f), STRONG(38, 89, 1.6f), LINE(0, 0, 1f) }
 
+/** Что стоит в шапке книги вместо номера страницы; порядок в ней этот. */
+enum class HeadPart(@StringRes val label: Int) {
+    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book);
+
+    companion object {
+        fun join(parts: Collection<HeadPart>): String = parts.distinct().sorted().joinToString(",") { it.name }
+        /** Записанное [join]; "" - ничего, null - там что-то другое. */
+        fun parse(s: String): List<HeadPart>? = s.split(',').filter { it.isNotEmpty() }.map { n -> entries.firstOrNull { it.name == n } ?: return null }.distinct().sorted()
+    }
+}
+
 /** Применяет хозяин экрана чтения (план 5). */
 enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
@@ -155,6 +166,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Индекс в [HIGHLIGHT_COLORS]. */
     var highlightColor: Int get() = getI("highlightColor", 0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
+    var head: List<HeadPart>
+        get() = sp.getString("head", null)?.let(HeadPart::parse) ?: HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!
+        set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
     var marking: Marking get() = enumOf("marking"); set(v) { sp.edit().putString("marking", v.name).apply() }
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при

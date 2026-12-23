@@ -703,6 +703,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
         rare {
             section(R.string.ps_group_look)
+            pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
+                val all = HeadPart.entries
+                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_head)
+                    .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
+                    .setPositiveButton(R.string.ps_done, null).show()
+            }
             choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
                 { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
         }

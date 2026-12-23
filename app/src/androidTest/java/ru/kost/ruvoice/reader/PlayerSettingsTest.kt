@@ -151,7 +151,7 @@ class PlayerSettingsTest : BookScreen() {
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
@@ -468,6 +468,18 @@ class PlayerSettingsTest : BookScreen() {
         r.large = true
         pick(R.string.ps_theme, ReaderTheme.WHITE_ON_BLACK.ordinal - 1); assertEquals(ReaderTheme.WHITE_ON_BLACK, r.theme)   // прежней "Крупно" в списке нет
         assertTrue("тема шрифт не меняет", r.large)
+    }
+
+    /** Шапка книги: галочки пишутся сразу, снятые все - "Ничего". */
+    @Test fun headerParts() = settings(SCREEN, more = true) {
+        fun names(vararg p: HeadPart) = p.joinToString(", ") { str(it.label) }
+        assertEquals(names(HeadPart.PERCENT, HeadPart.PAGE), value(R.string.ps_head))
+        main { row(R.string.ps_head).performClick() }
+        choice(HeadPart.CHAPTER.ordinal); choice(HeadPart.PAGE.ordinal); tapOn(withText(R.string.ps_done), isDialog())
+        assertEquals(listOf(HeadPart.PERCENT, HeadPart.CHAPTER), r.head); assertEquals(names(HeadPart.PERCENT, HeadPart.CHAPTER), value(R.string.ps_head)); assertTrue(marked(R.string.ps_head))
+        main { row(R.string.ps_head).performClick() }
+        choice(HeadPart.PERCENT.ordinal); choice(HeadPart.CHAPTER.ordinal); tapOn(withText(R.string.ps_done), isDialog())
+        assertEquals(emptyList<HeadPart>(), r.head); assertEquals(str(R.string.ps_head_none), value(R.string.ps_head))
     }
 
     /** Своя тема: строки цветов только у нее, образец и ползунки, предупреждение без запрета; темный фон - темный и экран. */

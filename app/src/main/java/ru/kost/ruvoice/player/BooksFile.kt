@@ -11,6 +11,7 @@ import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.Fonts
 import ru.kost.ruvoice.reader.HIGHLIGHT_COLORS
+import ru.kost.ruvoice.reader.HeadPart
 import ru.kost.ruvoice.reader.Headings
 import ru.kost.ruvoice.reader.Hyphenation
 import ru.kost.ruvoice.reader.KeepScreenOn
@@ -129,6 +130,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
             "marking" to str,
             "ownBg" to color, "ownText" to color, "ownMark" to color,
+            "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
             "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "markNotes" to bool, "wordApps" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
@@ -145,6 +147,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
             "marking" to Marking.NORMAL.name,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
+            "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "markNotes" to false, "wordApps" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */

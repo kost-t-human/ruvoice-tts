@@ -26,6 +26,7 @@
             android:paddingStart="16dp"
             android:paddingEnd="4dp"
             android:maxLines="2"
+            android:breakStrategy="simple"
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:layout_width="0dp"
             android:layout_weight="1"
