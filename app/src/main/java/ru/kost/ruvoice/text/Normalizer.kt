@@ -1174,10 +1174,10 @@ object Normalizer {
     // (было «двадцать девять и тридцатые августа»).
     private val dayMonthRe = Regex("""(?<![\d-])(\d{1,2}(?:(?:\s*(?:,|и|или|[–—-])\s*|/)\d{1,2})*)(\s+)($monthGenAlt)(?![а-яё])(?=(\s+\d{4}(?![\d-]))?)""", RegexOption.IGNORE_CASE)
     private val dayNumRe = Regex("""\d{1,2}""")
-    private fun dayMonth(text: String) = dayMonthRe.replace(dayMonthBeforeRe.replace(text) { m ->
+    private fun dayMonth(source: String) = dayMonthBeforeRe.replace(source) { m ->
         // «Октября 24», «Сентября 8» — месяц перед днём в начале фразы, старые книги: родительный
         if (m.groupValues[2].toInt() in 1..31) "${m.groupValues[1]} ${m.groupValues[2]}-го" else m.value
-    }) { m ->
+    }.let { text -> dayMonthRe.replace(text) { m ->
         val (days, sp, month, year) = m.destructured
         val nums = dayNumRe.findAll(days).map { it.value.toInt() }.toList()
         if (nums.any { it !in 1..31 }) return@replace m.value
@@ -1188,7 +1188,7 @@ object Normalizer {
             yearAfterDayRe.find(a)?.let { a.substring(it.range.last + 1) } ?: a })
         val conn = chainDashRe.replace(dayNumRe.replace(days) { "${it.value}-$sfx" }, " – ")
         "$conn$sp$month"
-    }
+    } }
     private val yearSuffixedAheadRe = Regex("""^\s+\d{3,4}-го(?![а-яё])""")
     private val yearAfterDayRe = Regex("""^\s+\d{4}(?:\s*(?:г\.|года|г(?![а-яё])))?""")
     private val dayMonthBeforeRe = Regex("""(?<=^|[.!?…]\s|\n)((?-i:${monthGenitive.drop(1).joinToString("|") { m -> m.replaceFirstChar { it.uppercase() } }}))\s+(\d{1,2})(?![\d.,:]|-?\p{L})""")
@@ -1576,8 +1576,8 @@ object Normalizer {
     private val unitAccBehindRe = Regex(
         """(?<![\p{L}])(?:на|за|через|про|спустя|сто(?:ит|ил[аио]?|ят)|вес(?:ит|ил[аио]?|ят)|ждал[аио]?|ждать|занял[аио]?|занимает|""" +
         """длит(?:ся|ься)|длил(?:ся|ась|ось)|каждую|всю|целую|ещё|еще)\s+$""", RegexOption.IGNORE_CASE)
-    private val articleBehindRe = Regex("""(?<![\p{L}])(?:ст|п|т|кн|гл|разд)\.\s*$|(?<![\p{L}])(?:стать|глав|том|книг|раздел|пункт)\p{L}{0,3}\s+$""", RegexOption.IGNORE_CASE)
-    private val partAheadRe = Regex("""^\.?\s*\d+(?!\d|\s*мин)""", RegexOption.IGNORE_CASE)
+    // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
+    private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать|глав|том|книг|раздел|пункт)\p{L}{0,3})\s*\d+(?:\.\d+)?)\s*ч\.\s*(?=\d+(?!\d|\s*мин))""", RegexOption.IGNORE_CASE)
     private val headingNumBehindRe = Regex("""(?<![\p{L}])$romanNounBeforeAlt\s+$""", RegexOption.IGNORE_CASE)
     private val unitTriggerAlt = unitTriggerCase.keys.joinToString("|") { it.replace(" ", "\\s+") }
     private val unitRe = Regex(
@@ -1689,18 +1689,16 @@ object Normalizer {
     private fun seconds(text: String) = secondsRe.replace(text) { m ->
         if (m.groupValues[1].any { it == ',' || it == '.' } || secondsBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.groupValues[1] + " сек" else m.value
     }
-    private fun units(text: String) = unitRe.replace(unitSepSpaceRe.replace(seconds(text)) { m ->
+    // text — уже с раскрытыми секундами и слитыми дробями: правила ниже смотрят вокруг числа по индексам этой строки
+    private fun units(source: String) = unitSepSpaceRe.replace(seconds(articlePartRe.replace(source, "$1 часть "))) { m ->
         val (left, sep, right) = m.destructured
         if (sep.isNotEmpty()) return@replace if (unitOf(left + sep + right) != null) left + sep + right else m.value
         if (right.equals("с", true) || right == "c") return@replace m.value
         unitTable.keys.firstOrNull { it.equals("$left/$right", true) || it.equals("$left·$right", true) } ?: m.value
-    }) { m ->
+    }.let { text -> unitRe.replace(text) { m ->
         var (trigger, numStr, unitKey) = m.destructured
         // «Глава 5 В глубине души», «Часть 2 А потом» — заголовок без точки, дальше предлог/союз, не вольты и не амперы (жалоба 16.11.2026)
         if (trigger.isEmpty() && headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) return@replace m.value
-        // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
-        if (unitKey.trimEnd('.').equals("ч", true) && partAheadRe.containsMatchIn(text.substring(m.range.last + 1)) &&
-            articleBehindRe.containsMatchIn(text.substring(0, m.range.first))) return@replace m.value
         // «220 В.» в конце предложения — вольты, не века: века больше тридцатого не бывает (сеть 110–400 В), дробных
         // тоже; заглавная «В.» — всегда вольты («1,15 В.»). Строчное «в.» больше тридцати перед «от/до» — вёрсты
         // старых книг: «в 75 в. от Казани» (было «в семидесяти пяти вольтах»).
@@ -1744,7 +1742,7 @@ object Normalizer {
                 head + numStr + " " + pre + form + u.suffix
             }
         } + if (volts) "." else ""
-    }
+    } }
 
     // 8b. Градусы (task 18 п.4): число оставляем цифрами для numberRe ниже, сразу дописываем
     // слово. «°C»/«° C»/«°С» (кириллическая «С» тоже) — Цельсия, «°F» — по Фаренгейту,
@@ -2292,11 +2290,12 @@ object Normalizer {
 
     // «им.» — «имени» только рядом с учреждением или перед именем собственным (следом слово с заглавной
     // и за ним ещё одно с заглавной/знак/конец): иначе «все деньги им. Они откроют» — местоимение.
+    // Однобуквенное слово без точки — не инициал: «Я был им. И это клеймо».
     // Учреждения — общие со Splitter ([Splitter.NAME_HOST]); в самом конце текста «им.» — тоже местоимение: «вошла в парк им.»
     // ({1,3}: lookbehind на Android (ICU) должен быть ограничен по длине, JVM это прощает)
     private val abbrevSimple = listOf(
         Regex("""(?<=${Splitter.NAME_HOST}\s{1,3})им\.(?=\s+\S)""", RegexOption.IGNORE_CASE) to "имени",
-        Regex("""(?<![\p{L}\d])им\.(?=\s+[А-ЯЁ][\p{L}.]*(?:\s+[А-ЯЁ]|\s*[,.;:!?)]|\s*$))""") to "имени",
+        Regex("""(?<![\p{L}\d])им\.(?=\s+(?![АИОУВКСЯ]\s)[А-ЯЁ][\p{L}.]*(?:\s+[А-ЯЁ]|\s*[,.;:!?)]|\s*$))""") to "имени",
         // Пары «см. + что»: винительный («смотри главу», «смотри таблицу»).
         Regex("""(?<![\p{L}\d])см\.\s*гл\.(?![\p{L}])""", RegexOption.IGNORE_CASE) to "смотри главу",
         Regex("""(?<![\p{L}\d])см\.\s*табл\.(?![\p{L}])""", RegexOption.IGNORE_CASE) to "смотри таблицу",
@@ -2904,7 +2903,7 @@ object Normalizer {
     private fun expandAbbrev(s: String, re: Regex, rep: String): String {
         if ('$' in rep) return re.replace(s, rep)
         return re.replace(s) { m ->
-            if (m.value.dropLast(1).substringAfterLast(' ').lowercase() in abbrevBeforeName) rep else rep + dotAfter(s, m)
+            if (rep == "то есть" || m.value.dropLast(1).substringAfterLast(' ').lowercase() in abbrevBeforeName) rep else rep + dotAfter(s, m)
         }
     }
 
