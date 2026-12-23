@@ -54,7 +54,7 @@ object Splitter {
     private val verbLikeNouns = setOf("стали", "страны", "охраны", "сцены", "смены", "школы", "силы")
     // «Лебедева», «Склифосовского», «Бурденко»; не «Когда», «Такая»
     private val surnameAhead = Regex("""^[«"]?[А-ЯЁ]\p{L}*(?:а|(?<![аоя])я|[ое]го|[ое]й|[ыи]х|нко)(?!\p{L})""")
-    private val notSurnames = setOf("Когда", "Тогда", "Иногда", "Никогда", "Всегда", "Хотя", "Сначала", "Сегодня", "Меня", "Тебя", "Наша",
+    internal val notSurnames = setOf("Когда", "Тогда", "Иногда", "Никогда", "Всегда", "Хотя", "Сначала", "Сегодня", "Меня", "Тебя", "Наша",
         "Ваша", "Эта", "Для", "Вся", "Спустя", "Какой", "Такой", "Другой", "Никого", "Кого", "Чего", "Каждой", "Их", "Всего", "Правда")
     private fun hostFar(before: String, next: String, first: String): Boolean {
         if (first in notSurnames || !surnameAhead.containsMatchIn(next)) return false

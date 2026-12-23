@@ -227,8 +227,8 @@ class SplitterTest {
         assertEquals(listOf("Иван Петров (род. 1890) — поэт."), Splitter.sentences("Иван Петров (род. 1890) — поэт."))
         assertEquals(listOf("Слово стоит в род. падеже."), Splitter.sentences("Слово стоит в род. падеже."))
         assertEquals(listOf("Это был древний род.", "Потом он угас."), Splitter.sentences("Это был древний род. Потом он угас."))
-        // «ок.» перед строчной — одна фраза; перед цифрой — «около», если перед «ок.» обычное слово или «(»; в начале куска,
-        // после «ну/да/ладно/хорошо…» и после «,», «—», «:» — «ок» в реплике («Ок. 5 минут» читалось «около пяти минут»)
+        // «ок.» перед строчной — одна фраза; перед цифрой — «около», если перед «ок.» обычное слово, «(» или ничего;
+        // после «— », «ну/да/ладно/хорошо…» и после «,», «—», «:» — «ок» в реплике («Ок. 5 минут» читалось «около пяти минут»)
         assertEquals(listOf("Ну ок. давай завтра."), Splitter.sentences("Ну ок. давай завтра."))
         assertEquals(1, Splitter.sentences("— Ок. ладно, пойдём, — сказал он.").size)
         assertEquals(listOf("Хорошо, ок. а что потом?"), Splitter.sentences("Хорошо, ок. а что потом?"))
@@ -243,7 +243,8 @@ class SplitterTest {
             Splitter.sentences("Восточнее Франкфурта; длина ок. 100 км; высшая точка 982 м."))
         assertEquals(listOf("На трассе М-4 ок. 300 км пробок."), Splitter.sentences("На трассе М-4 ок. 300 км пробок."))
         assertEquals(listOf("Грегоре; ок. 540 — 604; папа с 590 г."), Splitter.sentences("Грегоре; ок. 540 — 604; папа с 590 г."))
-        assertEquals(2, Splitter.sentences("Ок. 300 км до города.").size)
+        // первым словом без тире — «около» (план 23, жалоба 107831700)
+        assertEquals(1, Splitter.sentences("Ок. 300 км до города.").size)
         assertEquals(2, Splitter.sentences("Он ответил: «Ок. 5 минут».").size)
         assertEquals(2, Splitter.sentences("Ответ был короткий: ок. 5 минут.").size)
         assertEquals(2, Splitter.sentences("Да ок. 3 раза уже проверил.").size)

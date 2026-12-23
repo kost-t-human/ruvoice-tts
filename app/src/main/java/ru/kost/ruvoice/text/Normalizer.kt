@@ -2457,7 +2457,7 @@ object Normalizer {
         "наб" to NounAbbr(nf("набережная", "набережной", "набережной", "набережную", "набережной", "набережной"), false, true),
         "ш" to NounAbbr(nf("шоссе", "шоссе", "шоссе", "шоссе", "шоссе", "шоссе"), false, true),
         "просп" to NounAbbr(hardM("проспект"), false, true), "пр-т" to NounAbbr(hardM("проспект"), false, true),
-        "пр-кт" to NounAbbr(hardM("проспект"), false, true),
+        "пр-кт" to NounAbbr(hardM("проспект"), false, true), "пр" to NounAbbr(hardM("проспект"), false, true),
         "дер" to NounAbbr(nf("деревня", "деревни", "деревне", "деревню", "деревней", "деревне"), false, true),
         "пос" to NounAbbr(nf("посёлок", "посёлка", "посёлку", "посёлок", "посёлком", "посёлке"), false, true),
         "кв-л" to NounAbbr(hardM("квартал"), false, true),
@@ -2468,6 +2468,27 @@ object Normalizer {
         "д" to NounAbbr(hardM("дом"), true, false),
         "с" to NounAbbr(nf("страница", "страницы", "странице", "страницу", "страницей", "странице"), false, false),
     )
+    // название улицы с числом: «ул. 8 Марта», «1905 года», «50 лет Октября», «26 Бакинских комиссаров», «9-я Парковая»; не «пер. 6»
+    private val streetKeys = setOf("ул", "пл", "пер", "б-р", "наб", "просп", "пр-т", "пр-кт", "пр")
+    private val streetNumRe = Regex("""^\s*\d{1,4}(?:-?[а-яё]{1,3})?\s+(?:(?-i:[А-ЯЁ])|(?:года|лет|$monthGenAlt)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
+    // «ул. 8 Марта», «улице 25 Октября» — день в родительном при любом падеже улицы. После полного слова — только месяц с
+    // заглавной: «на улице 8 марта было холодно» — дата
+    private val streetDayRe = Regex("""(?<![\p{L}\d-])((?:(?:ул|пл|просп|наб)\.|(?:б-р|пр-т|пр-кт)\.?|(?:улиц[аыеу]|улицей|площад(?:ь|и|ью)|проспект\p{L}{0,2}|""" +
+        """переул\p{L}{2,4}|набережн\p{L}{2}|бульвар\p{L}{0,2})(?=[^\d]{1,9}\d{1,2}\s+(?-i:[А-Я])))\s*(?:(?:имени|им\.)\s+)?)(\d{1,2})(?=\s+(?:$monthGenAlt)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
+    private fun streetDays(text: String) = streetDayRe.replace(text) { m -> if (m.groupValues[2].toInt() in 1..31) "${m.value}-го" else m.value }
+    // «пр.» — проспект после предлога места («на пр. Мира»), «угол пр. Мира» или с домом следом («Омск, пр. Мира, д. 5»); «и пр.
+    // Потом» — прочее, «с пр. Нортоном» — профессор
+    private val avenuePreps = setOf("на", "по", "до", "от", "к", "с", "со", "у", "через", "за", "около", "возле", "близ", "напротив", "между")
+    private val avenueNounRe = Regex("""(?<![\p{L}])(?:уг[оа]?л\p{L}{0,2}|пересечени\p{L}|перекр[её]ст\p{L}{1,3})\s+$""", RegexOption.IGNORE_CASE)
+    private val houseAheadRe = Regex("""^[^.;:!?]{2,40},\s*(?:(?:д|корп|кв)\.|дом(?![\p{L}])|\d)""", RegexOption.IGNORE_CASE)
+    private val personEndRe = Regex("""(?:[оыие]м|[оеи][вн]у|ому)$""")
+    private fun avenue(prep: String, before: String, rest: String): Boolean {
+        val name = rest.trimStart(' ', '«', '"').takeWhile(Char::isLetter)
+        if (name.isNotEmpty() && (name.length < 3 || name in RuLayer.sentenceStarts)) return false
+        if (prep.isNotEmpty()) return prep in avenuePreps && !personEndRe.containsMatchIn(name)
+        return avenueNounRe.containsMatchIn(before.takeLast(20)) || houseAheadRe.containsMatchIn(rest) && (before.isBlank() || before.trimEnd().last() in ",;:(")
+    }
+    private val translationForms = hardM("перевод")
     private val villageForms = nf("деревня", "деревни", "деревне", "деревню", "деревней", "деревне")
     private val seloForms = nf("село", "села", "селу", "село", "селом", "селе")
     private val stationForms = nf("станция", "станции", "станции", "станцию", "станцией", "станции")
@@ -2480,7 +2501,7 @@ object Normalizer {
     // Регистр: IGNORE_CASE на всё, регистрозависимое — в (?-i:): встроенного (?iu) ICU на Android не знает.
     private val nounAbbrRe = Regex(
         """(?:(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+)?(?<![\p{L}\d-])(?<!\d\s?)""" +
-            """((?:корп|влд|вл|пом|оф|эт|кн|разд|подп|прил|прим|изд|ул|пл|пер|просп|мкр|наб|дер|пос|туп|оз|респ)\.|(?:б-р|пр-т|пр-кт|кв-л)\.?|(?-i:[тчгдшс]\.|Т\.|стр\.|ст\.))""" +
+            """((?:корп|влд|вл|пом|оф|эт|кн|разд|подп|прил|прим|изд|ул|пл|пер|просп|пр|мкр|наб|дер|пос|туп|оз|респ)\.|(?:б-р|пр-т|пр-кт|кв-л)\.?|(?-i:[тчгдшс]\.|Т\.|стр\.|ст\.))""" +
             """(?=\s*(?:№\s*)?\d|\s*[«"]?(?-i:[А-ЯЁ])|\s+(?-i:[IVXLC]+|[ivx]+)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
     private val romanRangeAheadRe = Regex("""^\s+[IVXLC]+\s*[-–—]\s*[IVXLC]+""")
     private val romanLooseAfterRe = Regex("""^\s+([IVXLC]+|[ivx]+)(?![\p{L}\d])""")
@@ -2506,10 +2527,14 @@ object Normalizer {
             key == "д" && !digit -> if (etcBehindRe.containsMatchIn(before + prep)) return@replace m.value else villageForms
             // «д. 5» — дом только в адресе (улица перед ним или квартира/корпус следом): «в д. 5 архива» — дело
             key == "д" && !addressBehindRe.containsMatchIn(before) && !addressAheadRe.containsMatchIn(rest) -> return@replace m.value
+            key == "пр" && !avenue(prep.lowercase(), before, rest) -> return@replace m.value
+            // «Гамлет в пер. Б. Пастернака» — перевод, не переулок
+            key == "пер" && initialAheadRe.containsMatchIn(rest) -> translationForms
             else -> nounAbbrs[key]?.let { a ->
                 // «т.», «ч.», «кн.», «разд.» — и перед римской цифрой
                 // «с. XV», «(с. CVIII—CXIII)» — страница с римским номером; с арабским её читает abbrevSimple
                 val ok = (a.digit && (digit || roman && key in setOf("т", "ч", "кн", "разд"))) || (a.name && !digit && !roman) ||
+                    digit && key in streetKeys && streetNumRe.containsMatchIn(rest) ||
                     key == "с" && roman
                 if (key == "с" && roman && romanRangeAheadRe.containsMatchIn(rest)) return@replace (if (prep.isEmpty()) "" else "$prep ") +
                     (if (prep.isEmpty()) "страницы" else "страницах")
@@ -2535,7 +2560,7 @@ object Normalizer {
         val pr = if ((p == "с" || p == "к" || p == "в") && word.length > 1 && word[0] in "сзвшж" && word[1] !in "аеёиоуыэюя") prep + "о" else prep
         (if (prep.isEmpty()) "" else "$pr ") + word + if (digit && rest.firstOrNull()?.isWhitespace() != true) " " else ""
     }
-    private val addressBehindRe = Regex("""(?:ул\.|улиц\p{L}*|пр-т|пр-кт|просп\.|проспект\p{L}*|пер\.|переул\p{L}*|ш\.|шоссе|наб\.|набережн\p{L}*|пл\.|площад\p{L}*|б-р|бульвар\p{L}*|мкр\.|микрорайон\p{L}*|адрес\p{L}*:?)\s+[^.;!?]{0,40}$""", RegexOption.IGNORE_CASE)
+    private val addressBehindRe = Regex("""(?:ул\.|улиц\p{L}*|пр-т|пр-кт|просп\.|(?<!и\s)пр\.|проспект\p{L}*|пер\.|переул\p{L}*|ш\.|шоссе|наб\.|набережн\p{L}*|пл\.|площад\p{L}*|б-р|бульвар\p{L}*|мкр\.|микрорайон\p{L}*|адрес\p{L}*:?)\s+[^.;!?]{0,40}$""", RegexOption.IGNORE_CASE)
     private val addressAheadRe = Regex("""^\s*\d+\p{L}?\s*,\s*(?:кв|корп|стр|оф|под)\.""")
     private val motionBehindRe = Regex("""(?<![\p{L}])\p{L}*(?:ехал[аио]?|ехать|едет|едут|еду|ехали|шёл|шла|шли|ходил[аи]?|прибыл[аи]?|прибыть|вернул(?:ся|ась|ись)|отправил(?:ся|ась|ись)|направил(?:ся|ась|ись)|переселил(?:ся|ась|ись)|въехал[аи]?|летел[аи]?|везли|вёз|везла)\s+$""", RegexOption.IGNORE_CASE)
     private val etcBehindRe = Regex("""[тТ]\.\s*$""")
@@ -2626,7 +2651,86 @@ object Normalizer {
         }.replace("римеч.", "рим.")
         s = naPrimRe.replace(s) { "${it.groupValues[1]}апример" }
         s = pageAfterTomeRe.replace(s) { m -> if (pageRangeAheadRe.containsMatchIn(s.substring(m.range.last + 1))) "страницы " else "страница " }
-        return nounAbbrev(oblAbbrev(s))
+        // второй раз — «пр. 8 Марта», «пер. 8 Марта»: проспект и переулок узнаны только здесь
+        return streetDays(nounAbbrev(oblAbbrev(streetDays(titles(s)))))
+    }
+
+    // «тов. Иванов», «гр. Петровой», «д-ру Ватсону», «гр-на Петрова». Падеж и пол — по окончанию фамилии и слову перед сокращением.
+    // «гр.» — еще граммы («50 гр.»), группа («гр. 5»), греческое («(гр. Афродита)») и граф («гр. Толстой»): поэтому после скобки и
+    // числа не трогаем, а без инициалов берем только фамилии на -ов, -ин, -ский, -енко
+    private val comradeForms = nf("товарищ", "товарища", "товарищу", "товарища", "товарищем", "товарище")
+    private val citizenForms = nf("гражданин", "гражданина", "гражданину", "гражданина", "гражданином", "гражданине")
+    private val citizenFForms = nf("гражданка", "гражданки", "гражданке", "гражданку", "гражданкой", "гражданке")
+    // ударение у «доктора» — сразу: омографы после «знавшие д-ра Говарда» решали «доктора́»
+    private val hyphenTitles = mapOf("д-р" to "доктор", "д-ра" to "д+октора", "д-ру" to "доктору", "д-ром" to "доктором", "д-ре" to "докторе",
+        "гр-н" to "гражданин", "гр-на" to "гражданина", "гр-ну" to "гражданину", "гр-ном" to "гражданином",
+        "гр-ка" to "гражданка", "гр-ки" to "гражданки", "гр-ке" to "гражданке", "гр-ку" to "гражданку", "гр-кой" to "гражданкой")
+    private val hyphenTitleRe = Regex("""(?<![\p{L}\d-])(?<!\d\s)(?:${hyphenTitles.keys.joinToString("|")})(?![\p{L}\d-])""", RegexOption.IGNORE_CASE)
+    private val titleRe = Regex("""(?:(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+)?(?<![\p{L}\d-])(?<!\d\s)(тов|гр)\.\s*""" +
+        """(?=((?-i:[А-ЯЁ]\.\s*(?:[А-ЯЁ]\.\s*)?)?)((?-i:[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?))(?![\p{L}]))""", RegexOption.IGNORE_CASE)
+    private val citizenNameRe = Regex("""[\p{L}-]{2,}(?:(?:[оеё]в|[иы]н)(?:а|у|ым|ой|е)?|[сц]к(?:ий|ого|ому|им|ом|ая|ой|ую)|енко)""")
+    private val possessiveNameRe = Regex("""[\p{L}-]+(?:[оеё]в|[иы]н)(?:а|у|ой|е)?""")
+    private val andBehindRe = Regex("""^[^.;!?]*(?:,|\s(?:и|или))\s+$""")
+    // кого: «задержали гр. Петрову»; кому: «передали гр. Петрову» — окончание одно
+    private val accVerbRe = Regex("""(?:держ|арест|обвин|подозр|уби|граб|суди|допр|пригов|штраф|изби|встре|вид|зна|глас|вызв|влек|иска|наш)""", RegexOption.IGNORE_CASE)
+    private val objVerbRe = Regex("""\p{L}+(?:л|ли|ть|ти|в|ют|ут|ят|ат)""", RegexOption.IGNORE_CASE)
+    private fun titles(text: String): String {
+        val s = hyphenTitleRe.replace(text) { m ->
+            hyphenTitles.getValue(m.value.lowercase()).let { if (m.value[0].isUpperCase()) it.replaceFirstChar(Char::uppercaseChar) else it } }
+        var last = -100 to Case.NOM
+        return titleRe.replace(s) { m ->
+            val (prep, abbr, initials, name) = m.destructured
+            val citizen = abbr.equals("гр", true)
+            if (citizen && (prep.lowercase() in setOf("в", "во", "из") || s.getOrNull(m.range.first - 1) == '(' || name.startsWith("Афин") ||
+                    name.startsWith("Толст") || initials.isEmpty() && !citizenNameRe.matches(name))) return@replace m.value
+            // «хвалили тов. Мосина и тов. Рябова» — второй в падеже первого
+            val same = last.second.takeIf { m.range.first - last.first < 40 && andBehindRe.containsMatchIn(s.substring(maxOf(0, last.first), m.range.first)) }
+            val (female, case) = surnameCase(name, prep.lowercase(), s.substring(maxOf(0, m.range.first - 40), m.range.first), same)
+            last = m.range.last + 1 to case
+            val word = (if (!citizen) comradeForms else if (female) citizenFForms else citizenForms)[case.ordinal]
+            (if (prep.isEmpty()) "" else "$prep ") + (if (abbr[0].isUpperCase()) word.replaceFirstChar(Char::uppercaseChar) else word) + " "
+        }
+    }
+
+    /** Женщина ли и падеж: что допускает окончание фамилии, из того — что просит предлог или слово перед сокращением. */
+    // ponytail: по окончаниям; «решено тов. Ивановой» — дательный, хотя бывает и творительный
+    private fun surnameCase(name: String, prep: String, before: String, same: Case?): Pair<Boolean, Case> {
+        val n = name.lowercase()
+        fun m(vararg c: Case) = c.map { false to it }
+        fun f(vararg c: Case) = c.map { true to it }
+        val own = possessiveNameRe.matches(n)
+        val can = when {
+            n.endsWith("ая") -> f(Case.NOM)
+            n.endsWith("ую") -> f(Case.ACC)
+            n.endsWith("ого") || n.endsWith("его") -> m(Case.GEN, Case.ACC)
+            n.endsWith("ому") || n.endsWith("ему") -> m(Case.DAT)
+            n.endsWith("ском") || n.endsWith("цком") || own && n.endsWith("е") -> m(Case.PRE)
+            n.endsWith("ом") || n.endsWith("ем") || n.endsWith("ым") || n.endsWith("им") -> m(Case.INS)
+            n.endsWith("ой") || n.endsWith("ей") -> f(Case.DAT, Case.GEN, Case.INS, Case.PRE)
+            n.last() in "ая" -> (if (own) f(Case.NOM) else m(Case.NOM)) + m(Case.GEN, Case.ACC)
+            n.last() in "ую" -> m(Case.DAT) + f(Case.ACC)
+            else -> m(Case.NOM)
+        }
+        if (prep.isNotEmpty()) {
+            val want = when (prep) { "с", "со" -> listOf(Case.INS, Case.GEN); "на" -> listOf(Case.PRE, Case.ACC); "за" -> listOf(Case.INS, Case.ACC)
+                else -> listOf(nounAbbrPrepCase.getValue(prep)) }
+            return want.firstNotNullOfOrNull { c -> can.firstOrNull { it.second == c } } ?: (can[0].first to want[0])
+        }
+        if (same != null) can.firstOrNull { it.second == same }?.let { return it }
+        val prev = prevOnlyWordRe.find(before) ?: return can[0]
+        val w = prev.groupValues[1].lowercase()
+        val t = morph?.tags(w) ?: 0
+        val gen = can.firstOrNull { it.second == Case.GEN }
+        // «группы ПАКС тов. Пекаря» — слово с заглавной посреди фразы — название; «самого тов. Рябова» — в родительном
+        val named = prev.groupValues[1][0].isUpperCase() && before.take(prev.range.first).trimEnd().let { it.isNotEmpty() && it.last() !in ".!?…" }
+        if (w == "имени" || named || w.endsWith("ого") || w.endsWith("его") || Morph.isNoun(t) && !Morph.isAdjective(t)) {
+            // «свою жену гр. Петрову» — в падеже жены
+            if (Morph.animate(t)) can.firstOrNull { (fem, c) -> c in setOf(Case.DAT, Case.ACC, Case.INS) && c in Morph.nounCases(t, false) &&
+                Morph.gender(t) == (if (fem) Gender.F else Gender.M) }?.let { return it }
+            return gen ?: can[0]
+        }
+        if (!objVerbRe.matches(w)) return can[0]
+        return can.firstOrNull { it.second == Case.ACC && (!it.first || Case.DAT !in can.map { c -> c.second } || accVerbRe.containsMatchIn(w)) } ?: can[0]
     }
 
     // «см. рис. 2 и табл. 3, стр. 4» — всё перечисление после «см.» в винительном: «таблицу три, страницу четыре».
