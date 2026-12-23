@@ -57,7 +57,8 @@ class Morph(private val buf: ByteBuffer) {
         fun nounCases(t: Int, plural: Boolean): Set<Case> = cases(t shr if (plural) 14 else 8)
         fun adjCases(t: Int, gender: Gender?, plural: Boolean): Set<Case> =
             cases(t shr when { plural -> 14; gender == Gender.F -> 20; gender == Gender.N -> 26; else -> 8 })
-        private fun cases(bits: Int): Set<Case> = Case.values().filterTo(HashSet()) { bits shr it.ordinal and 1 != 0 }
+        // по порядку падежей: в HashSet порядок enum свой в каждом запуске, и «св. отцов» читалось то «святых», то «святой»
+        private fun cases(bits: Int): Set<Case> = Case.values().filterTo(LinkedHashSet()) { bits shr it.ordinal and 1 != 0 }
 
         /** FNV-1a 64 бита от UTF-8 формы строчными, «ё» → «е»; та же функция в tools/aot_morph.py. */
         fun hash(form: String): Long {
