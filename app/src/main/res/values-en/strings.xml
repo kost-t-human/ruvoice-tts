@@ -1414,6 +1414,9 @@
     <string name="ps_tap_edge">Width of the sides</string>
     <string name="ps_tap_edge_third">A third of the page</string>
     <string name="ps_tap_edge_quarter">A quarter of the page</string>
+    <string name="ps_hold_text">Hold a word</string>
+    <string name="ps_hold_menu">Open the menu</string>
+    <string name="ps_hold_text_hint">Without the menu, copy a phrase or look up a word from the book menu, \"Current phrase\".</string>
     <string name="ps_pinch">Font size with two fingers</string>
     <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
@@ -1451,6 +1454,7 @@
     <string name="ps_words_skip">back, forward, buttons</string>
     <string name="ps_words_volume">page turn, flip</string>
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
+    <string name="ps_words_hold_text">long press, word menu, pronunciation, copy, dictionary</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
     <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>
     <string name="ps_words_hold">battery, memory, notification disappears, background</string>
@@ -1540,6 +1544,8 @@
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_hold">Hold a word</string>
     <string name="help_hold_text">Menu: read from here, fix the pronunciation, look up or translate the word, copy the phrase</string>
+    <string name="help_hold_read">Read aloud from here</string>
+    <string name="help_hold_fix">Fix its pronunciation</string>
     <string name="help_edge">Slide up or down at the edge</string>
     <string name="help_edge_text">Page brightness</string>
     <string name="help_down">Swipe down in the middle</string>

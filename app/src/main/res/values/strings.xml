@@ -1468,6 +1468,9 @@
     <string name="ps_tap_edge">Ширина боковых полос</string>
     <string name="ps_tap_edge_third">Треть страницы</string>
     <string name="ps_tap_edge_quarter">Четверть страницы</string>
+    <string name="ps_hold_text">Удерживать слово</string>
+    <string name="ps_hold_menu">Открыть меню</string>
+    <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
@@ -1507,6 +1510,7 @@
     <string name="ps_words_skip">назад, вперёд, кнопки, предложения</string>
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
+    <string name="ps_words_hold_text">долгое нажатие, меню слова, произношение, скопировать, словарь</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
     <string name="ps_words_hold">батарея, память, уведомление пропадает, фон, выгружать</string>
@@ -1604,6 +1608,8 @@
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_hold">Удерживать слово</string>
     <string name="help_hold_text">Меню: читать отсюда, исправить произношение, найти или перевести слово, скопировать фразу</string>
+    <string name="help_hold_read">Читать вслух отсюда</string>
+    <string name="help_hold_fix">Исправить его произношение</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
     <string name="help_edge_text">Яркость страницы</string>
     <string name="help_down">Провести вниз посередине</string>

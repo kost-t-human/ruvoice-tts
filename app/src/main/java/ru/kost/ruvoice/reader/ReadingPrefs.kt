@@ -57,6 +57,8 @@ enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 /** Что делает касание страницы посередине и по бокам. */
 enum class TapCenter { PLAY, PANEL, NOTHING }
 enum class TapSides { TURN, FORWARD, NOTHING }
+/** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
+enum class HoldText { MENU, READ, FIX }
 
 /** Настройки чтения (prefs "reading"). Значения читаются при каждой верстке, поэтому после смены нужен relayout.
  *  Диапазоны зажимаются при записи. Яркость окна, ориентацию, keepScreenOn и кнопки громкости применяет хозяин. */
@@ -172,6 +174,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Касание середины страницы; с экранным чтецом это всегда чтение и пауза. */
     var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
+    var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
     /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */
     var tapEdge: Int get() = getI("tapEdge", 3, 4); set(v) = putI("tapEdge", v)
     /** Левая полоса листает вперед, правая назад (для левши); только с [TapSides.TURN]. */

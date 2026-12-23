@@ -1393,6 +1393,9 @@
     <string name="ps_tap_edge">两侧区域宽度</string>
     <string name="ps_tap_edge_third">页面的三分之一</string>
     <string name="ps_tap_edge_quarter">页面的四分之一</string>
+    <string name="ps_hold_text">长按词语</string>
+    <string name="ps_hold_menu">打开菜单</string>
+    <string name="ps_hold_text_hint">不用此菜单时，可在图书菜单的“当前语句”中复制句子或查词。</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
@@ -1429,6 +1432,7 @@
     <string name="ps_words_skip">后退, 前进, 快进, 按钮</string>
     <string name="ps_words_volume">音量键, 翻页</string>
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
+    <string name="ps_words_hold_text">长按, 菜单, 读音, 复制, 词典</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
     <string name="ps_words_hold">电池, 内存, 通知消失, 后台</string>
@@ -1515,6 +1519,8 @@
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
     <string name="help_hold_text">菜单：从这里朗读、修正读音、查找或翻译词语、复制句子</string>
+    <string name="help_hold_read">从这里朗读</string>
+    <string name="help_hold_fix">修正该词读音</string>
     <string name="help_edge">在边缘上下滑动</string>
     <string name="help_edge_text">页面亮度</string>
     <string name="help_down">在中间向下滑动</string>

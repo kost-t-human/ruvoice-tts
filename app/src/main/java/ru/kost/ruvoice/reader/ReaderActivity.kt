@@ -1423,8 +1423,14 @@ class ReaderActivity : AppCompatActivity() {
         kept.inPicture = true; ImageActivity.open(this, doc, at)
     }
 
-    /** Долгое нажатие на текст: меню у пальца. */
+    /** Долгое нажатие на текст: меню у пальца или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
     private fun pressed(offset: Int, x: Float, y: Float) {
+        when (prefs.holdText) {
+            HoldText.MENU -> {}
+            HoldText.READ -> { jump(offset, play = true); return }
+            HoldText.FIX -> kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }
+                ?.let { p -> Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) } }?.let { pronounce(it); return }
+        }
         val host = findViewById<ViewGroup>(R.id.page)
         val at = View(this).apply { translationX = x; translationY = y }
         host.addView(at, 1, 1)
