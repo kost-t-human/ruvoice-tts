@@ -27,6 +27,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
@@ -420,12 +421,16 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
          * Временный поэтому удаляется после этой сверки. */
         private fun copied(app: Context, uri: Uri): Boolean? = runCatching {
             val part = File(dir(app), PART)
-            DataInputStream(if (part.exists()) part.inputStream() else ByteArrayInputStream(ByteArray(0))).use { p -> app.contentResolver.openInputStream(uri)!!.use { f ->
-                val a = ByteArray(1 shl 16); val b = ByteArray(a.size); var same = true; var some = false
-                while (same) { val n = f.read(a); if (n < 0) break; some = true; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }   // временный короче - EOFException
-                if (same) some && p.read() < 0 else null
+            (if (part.exists()) part.inputStream() else ByteArrayInputStream(ByteArray(0))).use { p -> app.contentResolver.openInputStream(uri)!!.use { f ->
+                copied(p, f)
             } }
         }.getOrNull()
+        /** То же про файл [f], в который копировали [part]. Чужое, которое длиннее, - EOFException. */
+        internal fun copied(part: InputStream, f: InputStream): Boolean? {
+            val p = DataInputStream(part); val a = ByteArray(1 shl 16); val b = ByteArray(a.size); var same = true; var some = false
+            while (same) { val n = f.read(a); if (n < 0) break; some = true; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }
+            return if (same) some && p.read() < 0 else null
+        }
         /** Не прочитать - не пуст. */
         private fun blank(app: Context, uri: Uri): Boolean = runCatching { app.contentResolver.openInputStream(uri)!!.use { it.read() < 0 } }.getOrDefault(false)
         private fun delete(app: Context, uri: Uri) {

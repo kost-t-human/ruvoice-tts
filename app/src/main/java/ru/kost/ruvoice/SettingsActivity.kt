@@ -549,6 +549,8 @@ class SettingsActivity : AppCompatActivity() {
             Prefs(ctx).setCurrent(kind, list)
             return Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, if (kind == Dicts.Kind.STRESS) TAB_STRESS else TAB_REPLACE).putExtra(EXTRA_LINE, line)
         }
+        /** Вкладка "Проверка": на ней идет разметка книг ([AccentService]). */
+        fun audit(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_AUDIT)
         /** Имена открытой в плеере книги; "назад" - обратно в нее. */
         fun names(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_AUDIT).putExtra(EXTRA_NAMES, true)
     }

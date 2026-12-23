@@ -59,6 +59,27 @@
     <string name="accent_book_done">带重音的书已保存</string>
     <string name="accent_book_lost">打开文件选择器时丢失了所选的书，请重新选择</string>
     <string name="accent_book_cancelled">已中断，文件未保存</string>
+    <string name="accent_many">多本书</string>
+    <string name="accent_many_title">批量标注重音</string>
+    <string name="accent_many_help"><b>“多本书”</b>：先选择文件，再选择存放副本的文件夹。各书依次标注，使用同一种重音标记，应用在后台时也会继续。原文件不会改动。您所用的阅读软件必须能识别所选的重音标记。</string>
+    <string name="accent_many_hint">可以离开本应用。停止的队列会从同一本书继续，已完成的不会重新标注。阅读软件必须能识别所选的重音标记。</string>
+    <string name="accent_many_row">%1$s\n%2$s</string>
+    <string name="accent_many_progress">第 %1$d 本，共 %2$d 本：%3$s，%4$d %%</string>
+    <string name="accent_many_waiting">正在朗读图书，标注暂停等待，之后会自动继续</string>
+    <string name="accent_many_done">已标注：%1$d 本，共 %2$d 本</string>
+    <string name="accent_many_failed">失败：%1$d 本</string>
+    <string name="accent_many_stopped">标注尚未完成。已完成 %1$d 本，共 %2$d 本</string>
+    <string name="accent_many_need_folder">尚未选择存放副本的文件夹</string>
+    <string name="accent_many_no_folder">存放副本的文件夹不可用。请重新插入存储卡或选择其他文件夹</string>
+    <string name="accent_many_no_space">手机或副本文件夹的空间不足</string>
+    <string name="accent_many_time">Android 会在 6 小时后停止长时间的工作，之后可以继续</string>
+    <string name="accent_many_closed">Android 中断了本应用</string>
+    <string name="accent_many_crashed">处理这本书时应用多次关闭</string>
+    <string name="accent_many_other">无法处理这本书</string>
+    <string name="accent_many_pause">停止</string>
+    <string name="accent_many_remove">移除</string>
+    <string name="accent_many_folder">选择文件夹</string>
+    <string name="accent_many_again">重试失败的书</string>
     <string name="audit_added">“%1$s”已加入“%2$s”</string>
 
     <!-- 语音 -->

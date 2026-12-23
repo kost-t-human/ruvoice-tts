@@ -1,0 +1,100 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.AccentBatch
+import ru.kost.ruvoice.AccentQueue.Step
+import ru.kost.ruvoice.AccentQueue.Stop
+import ru.kost.ruvoice.BookAccent
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.player.BookEntry
+import java.io.File
+
+/** "Несколько книг" на вкладке "Проверка": настоящие права, служба и модели ударений. Файлы - тестового пакета ([Docs]). */
+@RunWith(AndroidJUnit4::class)
+class AccentBatchDeviceTest : BookScreen() {
+    private val docs = Docs(ctx)
+    private val dir = File(ctx.noBackupFilesDir, "accent")
+    private val look = BookAccent.Look(plus = true, hardE = false, abbr = true, homoOnly = false)
+    private val state get() = AccentBatch.state.value
+    private val rights get() = ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY }.map { it.uri }.toSet()
+
+    @Before fun own() { check(!File(dir, "queue").exists()) { "на телефоне незаконченная разметка человека, тест ее сотрет" }; docs.start(); docs.write("out/.keep", "") }
+    @After fun drop() {
+        AccentBatch.cancel(); waitFor("встала", 60_000) { AccentBatch.job == null }
+        AccentBatch.discard(ctx); waitFor("убрана") { !dir.exists() && state == null }
+        for (u in rights) runCatching { ctx.contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        docs.finish()
+    }
+
+    private fun book(name: String, text: String): Uri { docs.write("in/$name", text); return docs.pickToWrite("mem:in/$name", tree = false) }
+    private fun long(title: String) = Docs.fb2(title, text = (1..400).joinToString("</p><p>") { "Поздним вечером старый смотритель номер $it запер ворота." })
+    private fun pick(vararg books: Uri) {
+        AccentBatch.pick(ctx, books.toList(), look, false) { n -> n!! to n.substringBefore('.') + " (ударения).fb2" }
+        waitFor("выбрано") { state?.queue?.books?.size == books.size }
+    }
+    private fun start(folder: Uri? = docs.pickToWrite("mem:out", tree = true), again: Boolean = false) { AccentBatch.start(ctx, folder, again); waitFor("пошла") { AccentBatch.job != null } }
+    private fun end() = waitFor("кончилась", 300_000) { AccentBatch.job == null && state?.running == false }
+
+    /** Книги рядом с битой и чужой: обе размечены, неудачные с причинами, исходники прежние, чужой файл цел, права отданы. */
+    @Test fun marksAll() {
+        val fb2 = Docs.fb2("Туман"); docs.write("out/a (ударения).fb2", "чужая")
+        val b = book("b.txt", "Старый смотритель запер ворота."); store.put(BookEntry("$b", "Б", "", 0, 1, emptyList(), null, false, emptyList()))
+        pick(book("a.fb2", fb2), book("bad.fb2", fb2.take(fb2.length - 30)), b, book("c.pdf", "%PDF-1.4 мимо")); assertEquals(4, rights.size)
+        start(); end()
+        val q = state!!.queue
+        assertEquals(listOf(Step.DONE, Step.FAILED, Step.DONE, Step.FAILED), q.books.map { it.step }); assertEquals("DAMAGED" to "UNSUPPORTED", q.failed[0].why to q.failed[1].why)
+        assertEquals(listOf(".keep", "a (ударения) (1).fb2", "a (ударения).fb2", "b (ударения).fb2"), docs.files("out")); assertEquals("чужая", docs.read("out/a (ударения).fb2"))
+        for (n in listOf("a (ударения) (1).fb2", "b (ударения).fb2")) docs.read("out/$n").let { assertTrue(it, "смотр+итель" in it && it.trimEnd().endsWith("</FictionBook>")) }
+        assertEquals("то же, что у одной книги", BookAccent.make(ctx, fb2.toByteArray(), "a", look) { _, _ -> true }, docs.read("out/a (ударения) (1).fb2"))
+        assertEquals(fb2, docs.read("in/a.fb2")); assertEquals("неудачные, папка и книга из списка плеера", 4, rights.size)
+        AccentBatch.discard(ctx); waitFor("убрана") { state == null }; assertEquals(setOf(b), rights)
+    }
+
+    /** Остановили на второй, процесс умер: первая не пишется заново, вторая - с начала и целиком. */
+    @Test fun goesOnAfterDeath() {
+        pick(book("a.fb2", Docs.fb2("А")), book("b.fb2", long("Б"))); start()
+        waitFor("вторая", 120_000) { state?.run { queue.done == 1 && percent > 5 } == true }; AccentBatch.cancel(); end()
+        assertEquals(Stop.PAUSED, state!!.queue.stop); assertEquals(listOf(".keep", "a (ударения).fb2"), docs.files("out"))
+        docs.write("out/a (ударения).fb2", "тронута?"); main { AccentBatch.restart() }
+        AccentBatch.recall(ctx); waitFor("вспомнила") { state?.queue?.done == 1 }; start(folder = null); end()
+        assertEquals(2, state!!.queue.done); assertEquals("тронута?", docs.read("out/a (ударения).fb2")); assertEquals(400, Regex("смотр\\+итель").findAll(docs.read("out/b (ударения).fb2")).count())
+        assertEquals(emptySet<Uri>(), rights); assertFalse(dir.exists())
+    }
+
+    /** Карту вынули: очередь стоит и говорит об этом, вернули - идет дальше. Папка без переименования. */
+    @Test fun folderLostAndPlain() {
+        docs.plain(true); pick(book("a.fb2", Docs.fb2("А"))); val out = docs.pickToWrite("mem:out", tree = true)
+        docs.card(false); start(out); end(); assertEquals(Stop.FOLDER, state!!.queue.stop); assertEquals(0, state!!.queue.failed.size)
+        docs.card(true); start(folder = null); end(); assertEquals(1, state!!.queue.done); assertEquals(listOf(".keep", "a (ударения).fb2"), docs.files("out"))
+    }
+
+    /** Вкладка: строка очереди, окно с причиной, "Убрать". */
+    @Test fun onScreen() {
+        pick(book("c.pdf", "%PDF-1.4 мимо")); start(); end(); assertEquals(1, state!!.queue.failed.size)
+        ActivityScenario.launch<SettingsActivity>(SettingsActivity.audit(ctx)).use {
+            onView(withId(R.id.many)).check(matches(isDisplayed())); onView(withId(R.id.many)).check(matches(withText(containsString(ctx.getString(R.string.accent_many_failed, 1)))))
+            onView(withId(R.id.many)).perform(androidx.test.espresso.action.ViewActions.click())
+            seen(withText(containsString(ctx.getString(R.string.book_err_format, "PDF"))), isDialog())
+            tapOn(withText(R.string.accent_many_remove), isDialog()); waitFor("убрана") { state == null }
+            waitFor("строки нет") { runCatching { onView(withId(R.id.many)).check(matches(not(isDisplayed()))) }.isSuccess }
+        }
+    }
+}

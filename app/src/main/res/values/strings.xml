@@ -60,6 +60,27 @@
     <string name="accent_book_done">Книга с ударениями сохранена</string>
     <string name="accent_book_lost">Выбранная книга потерялась, пока открывался выбор файла. Выберите её ещё раз</string>
     <string name="accent_book_cancelled">Прервано, файл не сохранён</string>
+    <string name="accent_many">Несколько книг</string>
+    <string name="accent_many_title">Разметка книг</string>
+    <string name="accent_many_help"><b>«Несколько книг»</b>: выберите файлы, потом папку для копий. Книги размечаются по очереди, все с одним видом ударений, и в свёрнутом приложении тоже. Исходные файлы не меняются. Читалка, для которой готовите книги, должна понимать выбранный знак ударения.</string>
+    <string name="accent_many_hint">Приложение можно свернуть. Остановленная очередь продолжится с той же книги, готовые заново не размечаются. Читалка должна понимать выбранный знак ударения.</string>
+    <string name="accent_many_row">%1$s\n%2$s</string>
+    <string name="accent_many_progress">Книга %1$d из %2$d: %3$s, %4$d %%</string>
+    <string name="accent_many_waiting">Пока книгу читают вслух, разметка ждёт. Потом продолжится сама</string>
+    <string name="accent_many_done">Размечено книг: %1$d из %2$d</string>
+    <string name="accent_many_failed">Не получилось: %1$d</string>
+    <string name="accent_many_stopped">Разметка не закончена. Готово книг: %1$d из %2$d</string>
+    <string name="accent_many_need_folder">Не выбрана папка для копий</string>
+    <string name="accent_many_no_folder">Папка для копий недоступна. Верните карту памяти или выберите другую папку</string>
+    <string name="accent_many_no_space">Не хватило места на телефоне или в папке для копий</string>
+    <string name="accent_many_time">Android останавливает долгую работу через 6 часов. Продолжить можно позже</string>
+    <string name="accent_many_closed">Android прервал работу приложения</string>
+    <string name="accent_many_crashed">На этой книге приложение несколько раз закрывалось</string>
+    <string name="accent_many_other">Не удалось разобрать книгу</string>
+    <string name="accent_many_pause">Остановить</string>
+    <string name="accent_many_remove">Убрать</string>
+    <string name="accent_many_folder">Выбрать папку</string>
+    <string name="accent_many_again">Повторить неудачные</string>
     <string name="audit_added">«%1$s» добавлено в «%2$s»</string>
 
     <!-- Голос -->

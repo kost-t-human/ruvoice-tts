@@ -16,6 +16,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.book.checkStop
@@ -231,7 +232,7 @@ object Library {
         // файл пропал или испорчен: папки остались в правах, книги найдет обход. Право, взятое на время записи книги, не в счет;
         // о нем записано раньше, чем оно взято, поэтому сначала права, потом запись
         index = try { if (f.exists()) f.useLines { LibIndex.parse(it) } else null } catch (e: IOException) { null }
-            ?: granted(app).let { all -> all - setOfNotNull(BookRecorder.borrowed(app), Uri.parse(PlacesFolder.tree(app))) }.fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
+            ?: granted(app).let { all -> all - setOfNotNull(BookRecorder.borrowed(app), AccentBatch.borrowed(app), Uri.parse(PlacesFolder.tree(app))) }.fold(LibIndex()) { i, t -> val id = DocumentsContract.getTreeDocumentId(t); if (i.holder("$t", id) != null) i else i.add(LibFolder("$t", id, name(app.contentResolver, t, id))) }
         loaded = true
     } }
 
