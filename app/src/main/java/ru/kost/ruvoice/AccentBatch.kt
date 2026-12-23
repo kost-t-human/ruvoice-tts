@@ -128,16 +128,20 @@ object AccentBatch {
         job = run
     }
 
-    /** Проход на своем потоке; [done] - на главном, когда [state] уже сменилось. */
+    /** Уже запущенный проход. Главный поток. */
+    private var going: AccentRun? = null
+    /** Проход на своем потоке, запускается один раз; [done] - на главном, когда [state] уже сменилось. */
     internal fun run(app: Context, done: (AccentQueue) -> Unit) {
         val j = job ?: return
+        if (j === going) return
+        going = j
         thread(name = "accent") {
             Process.setThreadPriority(NICE)
             var end = try { j.run() } finally { models?.release() }
             // копии уже в папке, держать больше нечего
             if (end.next < 0 && end.failed.isEmpty()) end = clean(app, end)
             SileroTtsService.note("разметка книг: готово ${end.done}, не вышло ${end.failed.size}, ждет ${end.books.count { it.step == AccentQueue.Step.WAIT }}" + (end.stop?.let { ", встала: $it" } ?: ""))
-            main.post { queue = end; job = null; live.value = State(end, false); done(end) }
+            main.post { queue = end; job = null; going = null; live.value = State(end, false); done(end) }
         }
     }
 

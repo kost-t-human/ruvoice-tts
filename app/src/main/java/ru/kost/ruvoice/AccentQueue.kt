@@ -48,7 +48,7 @@ data class AccentQueue(val look: BookAccent.Look, val txt: Boolean, val books: L
         fun read(dir: File): AccentQueue? = try { JSONObject(File(dir, NAME).readText()).run {
             val all = getJSONArray("books")
             AccentQueue(BookAccent.Look(getBoolean("plus"), getBoolean("hardE"), getBoolean("abbr"), getBoolean("homoOnly")), getBoolean("txt"),
-                List(all.length()) { all.getJSONObject(it).run { Item(getString("uri"), getString("name"), getString("out"), getBoolean("own"), Step.valueOf(getString("step")), getString("why"), getString("detail"), getInt("tries"), getString("planned"), getString("doc")) } },
+                List(all.length()) { all.getJSONObject(it).run { Item(getString("uri"), getString("name"), getString("out"), getBoolean("own"), Step.valueOf(getString("step")), getString("why"), getString("detail"), getInt("tries"), getString("planned"), optString("doc")) } },
                 getString("folder"), getBoolean("ownRead"), getString("stop").takeIf { it.isNotEmpty() }?.let(Stop::valueOf))
         } } catch (e: IOException) { null } catch (e: JSONException) { null } catch (e: IllegalArgumentException) { null }
 
@@ -140,7 +140,7 @@ class AccentRun(private val dir: File, q: AccentQueue, private val place: Accent
     }
 
     /** Прошлый раз умерли, пока копия ложилась в папку: true - она там уже целиком, а начатое убрано. Чужое не трогается:
-     * имя могли занять и после нас. Наш - документ [AccentQueue.Item.doc], а умерли раньше, чем его записали, - пустой файл. */
+     * имя могли занять и после нас. Наш - только документ [AccentQueue.Item.doc]; умерли раньше, чем его записали, - пустой файл останется. */
     private fun settle(b: AccentQueue.Item, ready: File): Boolean {
         if (b.planned.isEmpty()) return false
         val docs = place.list()
@@ -148,7 +148,7 @@ class AccentRun(private val dir: File, q: AccentQueue, private val place: Accent
             val id = docs[name] ?: continue
             val same = runCatching { ready.inputStream().use { r -> place.open(id).use { BookRecorder.copied(r, it) } } }.getOrNull()
             if (same == true && name == b.planned) return true
-            if (same != null && (id == b.doc || runCatching { place.open(id).use { it.read() < 0 } }.getOrDefault(false))) place.delete(id)
+            if (same != null && id == b.doc) place.delete(id)
         }
         return false
     }

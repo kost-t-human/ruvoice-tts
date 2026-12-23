@@ -32,9 +32,11 @@ class AccentService : Service() {
         if (j != null) begin(j, intent != null)
         // без intent службу подняла система: процесс умер посреди очереди
         else if (intent == null) AccentBatch.revive(this) {
-            if (it == null || it.halt != null) { if (job == null) stopSelf(startId) }
-            else if (gone) { it.stop(AccentQueue.Stop.OTHER); AccentBatch.run(applicationContext) {} }
-            else begin(it, false)
+            if (it != null && it.halt == null && !gone) begin(it, false)
+            else {   // остановили раньше, чем начали: закончить проход все равно надо, иначе очередь осталась бы занятой им
+                if (it != null) { it.stop(AccentQueue.Stop.OTHER); AccentBatch.run(applicationContext) {} }
+                if (job == null) stopSelf(startId)
+            }
         } else { stopSelf(startId); return START_NOT_STICKY }
         return START_STICKY
     }

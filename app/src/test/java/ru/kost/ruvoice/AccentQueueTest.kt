@@ -41,6 +41,7 @@ class AccentQueueTest {
         val dir = tmp.newFolder(); assertNull(AccentQueue.read(dir))
         val q = queue(3).copy(txt = true, ownRead = true, stop = Stop.FOLDER).let { q -> q.copy(books = q.books.toMutableList().also { it[1] = it[1].copy(own = true, step = Step.FAILED, why = "UNSUPPORTED", detail = "PDF", tries = 2, planned = "\"а\"\n.fb2", doc = "primary:а/б") }) }
         q.save(dir); assertEquals(q, AccentQueue.read(dir)); q.copy(stop = null).save(dir); assertNull(AccentQueue.read(dir)!!.stop)
+        File(dir, "queue").let { it.writeText(it.readText().replace(Regex(",?\"doc\":\"[^\"]*\""), "")) }; assertEquals("очередь прежней сборки", "", AccentQueue.read(dir)!!.books[1].doc)
         File(dir, "queue").let { it.writeText(it.readText().dropLast(5)) }; assertNull(AccentQueue.read(dir))
     }
 
@@ -73,7 +74,10 @@ class AccentQueueTest {
             for ((name, d, o) in shots) {
                 val ready = d.list()!!.filter { it.endsWith(".ready") }.map { "content://a/" + it.dropLast(6) }
                 val end = AccentRun(d, AccentQueue.read(d)!!, Disk(o, renames), { b, f -> assertFalse(name, b.uri in ready); f.writeText(text(b)); true }).run()
-                assertEquals(name, want, files(o)); assertEquals(name, 2, end.done); assertEquals(name, listOf("Книга 0 (ударения) (1).fb2", "Книга 1 (ударения).fb2"), end.books.map { it.out })
+                assertEquals(name, 2, end.done)
+                // чей пустой файл, уже не узнать: он остается, а копия получает следующий номер
+                if (name.endsWith(" created")) { assertEquals(name, want.values.toSet() + "", files(o).values.toSet()); assertEquals(name, 4, files(o).size); assertEquals(name, queue(2).books.map(::text), end.books.map { files(o)[it.out] }); continue }
+                assertEquals(name, want, files(o)); assertEquals(name, listOf("Книга 0 (ударения) (1).fb2", "Книга 1 (ударения).fb2"), end.books.map { it.out })
             }
             // а убрали очередь - в папке только готовое и чужое
             AccentRun(File(half, "d"), AccentQueue.read(File(half, "d"))!!, Disk(File(half, "o")), { _, _ -> false }).tidy(); assertEquals(mapOf("книга 0 (ударения).fb2" to "чужая"), files(File(half, "o")))
@@ -82,10 +86,10 @@ class AccentQueueTest {
 
     /** Умерли, не успев создать файл, а человек тем временем положил свой под тем же именем, и начинается он так же: он цел. */
     @Test fun foreignTakesName() {
-        for (name in listOf("Книга 0 (ударения).fb2", "Книга 0 (ударения).fb2.tmp")) for (tidy in listOf(true, false)) {
+        for (name in listOf("Книга 0 (ударения).fb2", "Книга 0 (ударения).fb2.tmp")) for (tidy in listOf(true, false)) for (mine in listOf(text(queue(1).books[0]).take(100), "")) {
             val dir = tmp.newFolder(); val out = tmp.newFolder(); val dead = File(tmp.newFolder(), "d"); queue(1).save(dir)
             AccentRun(dir, queue(1), Disk(out) { if (it == "create" && !dead.exists()) dir.copyRecursively(dead) }, { b, f -> f.writeText(text(b)); true }).run()
-            val place = tmp.newFolder(); val mine = text(queue(1).books[0]).take(100); File(place, name).writeText(mine)
+            val place = tmp.newFolder(); File(place, name).writeText(mine)
             val r = AccentRun(dead, AccentQueue.read(dead)!!, Disk(place), { _, _ -> fail("уже размечена"); false })
             if (tidy) r.tidy() else assertEquals(1, r.run().done)
             assertEquals(mine, File(place, name).readText()); assertEquals(if (tidy) 1 else 2, place.list()!!.size)

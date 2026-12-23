@@ -103,10 +103,22 @@ class AccentBatchDeviceTest : BookScreen() {
         assertEquals(1, state!!.queue.done); assertEquals(emptySet<Uri>(), rights)
     }
 
+    /** Очередь, какой ее застала смерть процесса на ходу. */
+    private fun dieRunning() { val f = File(dir, "queue"); f.writeText(f.readText().replace("\"PAUSED\"", "\"\"")); main { AccentBatch.restart() } }
+
+    /** Поднятую системой очередь остановили раньше, чем служба за нее взялась: она встала как положено, и ее можно продолжить. */
+    @Test fun pausedBeforeStart() {
+        pick(book("a.fb2", long("А"))); start(); waitFor("пошла", 120_000) { (state?.percent ?: 0) > 2 }; AccentBatch.cancel(); end(); dieRunning()
+        var ends = 0
+        AccentBatch.revive(ctx) { AccentBatch.cancel(); repeat(2) { AccentBatch.run(ctx) { ends++ } } }
+        waitFor("встала", 60_000) { ends > 0 && AccentBatch.job == null }; assertEquals(1, main { ends }); assertEquals(Stop.PAUSED, state!!.queue.stop)
+        start(folder = null); end(); assertEquals(1, state!!.queue.done)
+    }
+
     /** Система поднимает службу в тот самый миг, когда очередь убирают: убранная не идет. */
     @Test fun discardBeatsRevive() {
         pick(book("a.fb2", long("А"))); start(); waitFor("пошла", 120_000) { (state?.percent ?: 0) > 2 }; AccentBatch.cancel(); end()
-        val f = File(dir, "queue"); f.writeText(f.readText().replace("\"PAUSED\"", "\"\"")); main { AccentBatch.restart() }   // как после смерти на ходу
+        dieRunning()
         var got: Any? = "нет ответа"
         AccentBatch.discard(ctx); AccentBatch.revive(ctx) { got = it }
         waitFor("ответ") { got != "нет ответа" }; assertNull(got); assertNull(AccentBatch.job); assertFalse(dir.exists()); assertEquals(listOf(".keep"), docs.files("out"))
