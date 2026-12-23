@@ -592,7 +592,7 @@ class ReaderActivity : AppCompatActivity() {
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { if (hidden) pill(); return }
-        pv.muted(PlayerService.mute)
+        pv.muted(PlayerService.mute + player.brackets)
         if (doc !== kept.doc) {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
@@ -1119,6 +1119,8 @@ class ReaderActivity : AppCompatActivity() {
         else (recorder.state.value as? RecordState.Stopped)?.let { s -> menu.add(getString(R.string.rec_menu_left, s.percent)).setOnMenuItemClickListener { unfinished(s); true } }
             ?: if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record) else {}
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
+        // правило на все книги включали давно и, может быть, ради другой
+        kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
@@ -1383,7 +1385,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Правила еще нет; строку своего текста в книги не записать: их список уходит в облачную копию. */
-    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
+    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && r !in player.brackets && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
 
     /** Чего не читать: что нашлось в этом месте и сколько такого в книге. */
     private fun askSkip(from: Int, to: Int) {

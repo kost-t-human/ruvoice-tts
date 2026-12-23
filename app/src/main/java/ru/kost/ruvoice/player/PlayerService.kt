@@ -441,7 +441,7 @@ class PlayerService : MediaLibraryService() {
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate; toned = prefs.tone
         val ears = Ears().also { this.ears = it }
-        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, skips = { mute }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
+        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
     }
 
     private fun closeBook(wait: Boolean = false) {

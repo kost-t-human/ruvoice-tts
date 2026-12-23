@@ -990,6 +990,9 @@
     <plurals name="reader_skips">
         <item quantity="other">不朗读：%1$d 条规则</item>
     </plurals>
+    <plurals name="reader_brackets">
+        <item quantity="other">括号中有 %1$d 处不朗读</item>
+    </plurals>
     <string name="reader_skips_title">不朗读</string>
     <string name="reader_skips_ok">完成</string>
     <string name="reader_skipped_line">行：%s</string>
@@ -1098,6 +1101,7 @@
     <!-- Заголовки групп внутри вкладок настроек плеера. -->
     <string name="ps_group_sound">声音效果</string>
     <string name="ps_group_aloud">朗读内容</string>
+    <string name="ps_group_inside">脚注、图片和括号</string>
     <string name="ps_group_start">何时自动启动</string>
     <string name="ps_group_stop">停止</string>
     <string name="ps_group_asleep">入睡之后</string>
@@ -1261,6 +1265,22 @@
     <string name="ps_tempo_step_hint">语速窗口中的按钮每次改变的幅度。设置页中的步长始终最小。</string>
     <string name="ps_tempo_shared">所有图书使用同一语速</string>
     <string name="ps_tempo_shared_hint">在一本书中选择的语速也用于其他图书。关闭时每本书记住自己的语速。</string>
+    <string name="ps_note_words">脚注前后的提示词</string>
+    <string name="ps_note_words_hint">通过\"脚注\"和\"脚注结束\"可以听出脚注的开头和结尾</string>
+    <string name="ps_note_both">开头和结尾</string>
+    <string name="ps_note_start">仅开头</string>
+    <string name="ps_note_none">不提示</string>
+    <string name="ps_image_words">图片朗读</string>
+    <string name="ps_image_words_hint">并非每张图片都有说明，说明由出版方编写</string>
+    <string name="ps_image_all">提示词和说明</string>
+    <string name="ps_image_word">仅提示词\"插图\"</string>
+    <string name="ps_image_silent">不朗读</string>
+    <string name="ps_brackets">不朗读括号内容</string>
+    <string name="ps_brackets_hint">适用于所有图书。这些内容在页面上颜色较浅，数量显示在图书菜单中。超过 300 个字符的仍会朗读。</string>
+    <string name="ps_brackets_none">全部朗读</string>
+    <string name="ps_brackets_round">圆括号</string>
+    <string name="ps_brackets_square">方括号</string>
+    <string name="ps_brackets_both">圆括号和方括号</string>
     <string name="ps_pause_sentence">句子之后的停顿</string>
     <string name="ps_pause_paragraph">段落之后的停顿</string>
     <string name="ps_pause_comma">逗号之后的停顿</string>
@@ -1364,6 +1384,8 @@
     <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
     <string name="ps_words_clear">均衡器, 噪音, 街上</string>
     <string name="ps_words_notes">脚注, 注释</string>
+    <string name="ps_words_image">插图, 说明</string>
+    <string name="ps_words_brackets">跳过, 注释, 引用</string>
     <string name="ps_words_timer">睡着, 入睡, 睡觉, 关闭</string>
     <string name="ps_words_night">自动, 晚上, 睡觉</string>
     <string name="ps_words_from">睡着, 错过, 位置</string>

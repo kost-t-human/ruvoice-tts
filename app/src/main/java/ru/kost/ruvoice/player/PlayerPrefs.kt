@@ -111,6 +111,22 @@ class PlayerPrefs(ctx: Context) {
     var footnotes: Boolean
         get() = bool("footnotes")
         set(v) { p.edit().putBoolean("footnotes", v).apply() }
+    /** Слова вокруг прочитанной сноски: 0 в начале и в конце, 1 только в начале, 2 без слов. */
+    var noteWords: Int
+        get() = int("noteWords")
+        set(v) { p.edit().putInt("noteWords", v).apply() }
+    /** Картинка вслух: 0 слово и подпись, 1 только слово, 2 молчит. */
+    var imageWords: Int
+        get() = int("imageWords")
+        set(v) { p.edit().putInt("imageWords", v).apply() }
+    /** На картинке ни слова, ни остановки. */
+    val imagesSilent: Boolean get() = imageWords == 2 && imageStop == 0
+    /** Что в скобках не читать ни в одной книге: 0 читать все, 1 круглые, 2 квадратные, 3 и те и другие. */
+    var skipBrackets: Int
+        get() = int("skipBrackets")
+        set(v) { p.edit().putInt("skipBrackets", v).apply() }
+    /** То же правилами, к своим у книги. */
+    val brackets: List<SkipRule> get() = skipBrackets.let { b -> listOf(false, true).filterIndexed { i, _ -> b shr i and 1 == 1 }.map(SkipRule::Brackets) }
     var highlightWord: Boolean
         get() = bool("highlightWord")
         set(v) { p.edit().putBoolean("highlightWord", v).apply() }

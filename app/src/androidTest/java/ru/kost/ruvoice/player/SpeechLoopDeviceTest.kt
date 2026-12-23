@@ -144,6 +144,20 @@ class SpeechLoopDeviceTest {
         assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
     }
 
+    /** Картинкам велено молчать: читается и шагается мимо, а если на них просили постоять - страница доходит до нее и стоит. */
+    @Test fun silentImage() {
+        val a = "Собака лаяла."; val at = a.length + 1; val b = "Утром пришел сосед."
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at),
+            Para(ParaKind.TEXT, b, emptyList(), emptyList(), at + 1)))), emptyMap(), null, mapOf(at to ImageRef("#u", "Карта")))
+        val p = PlayerPrefs(ctx).apply { imageWords = 2 }
+        var l = loop(d, Rec()); assertEquals(at + 1, l.skipFrom(0, 1)); assertEquals(0, l.skipFrom(at + 1, -1))
+        var r = Rec(); loop(d, r).play(0); r.await()
+        assertTrue(r.starts().contains(at + 1)); assertFalse("картинка прозвучала", (r.starts() + r.numbers).contains(at))
+        p.imageStop = 5; r = Rec(); l = loop(d, r); assertEquals(at, l.skipFrom(0, 1)); l.play(0); r.await()
+        val gap = synchronized(r.words) { r.words.first { it.start > at }.at - r.words.last { it.start < at }.at }
+        assertTrue("стоит $gap мс", gap > 4000); assertTrue("страница до картинки не дошла", r.numbers.contains(at))
+    }
+
     /** На картинке чтение стоит столько, сколько выбрано, или до resume, и идет дальше нее, а не снова с нее, хоть и простояло до
      * автостопа. Картинка в конце главы таймеру встать не мешает. */
     @Test fun standsAtImage() {

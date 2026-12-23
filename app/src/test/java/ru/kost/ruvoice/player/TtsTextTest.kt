@@ -31,6 +31,21 @@ class TtsTextTest {
         assertEquals(16, t.toSource(t.text.length))
     }
 
+    /** Без слов вокруг сноску отделяет от фразы точка, если ее там нет; место у нее - метка. */
+    @Test fun noteWithoutWords() {
+        fun say(text: String, note: String, start: String, end: String): String {
+            val at = text.indexOf("[1]") + 3; val d = doc(mapOf("n" to listOf(para(note))))
+            val t = TtsTexts.build(para(text, listOf(NoteRef(at, "n", "[1]"))), 0, d, true, emptyList(), start, end, "Иллюстрация.")
+            for (i in 1..t.text.length) assertTrue("карта не растет", t.toSource(i) >= t.toSource(i - 1))
+            for (w in note.split(' ')) assertEquals(at, t.toSource(t.text.indexOf(w)))
+            return t.text
+        }
+        assertEquals("Слово. Текст сноски. дальше.", say("Слово[1] дальше.", "Текст сноски.", "", ""))
+        assertEquals("Он \"ушел\". Без точки. дальше.", say("Он \"ушел\" [1] дальше.", "Без точки", "", ""))
+        assertEquals("Слово! Текст.", say("Слово![1]", "Текст.", "", ""))
+        assertEquals("Слово Сноска. Без точки. дальше.", say("Слово[1] дальше.", "Без точки", "Сноска.", ""))
+    }
+
     @Test fun footnotesOff() {
         val d = doc(mapOf("n1" to listOf(para("Текст сноски."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), d = d, footnotes = false)
@@ -81,6 +96,9 @@ class TtsTextTest {
         assertEquals("Иллюстрация: Карта.", of("Карта. ").text)
         assertEquals("", build(para("", kind = ParaKind.IMAGE), d = doc().copy(images = mapOf(100 to ImageRef("#i", "Узор", decorative = true)))).text)
         assertEquals("имя файла не читается", "Иллюстрация.", of("image4.jpg").text)
+        val p = para("", kind = ParaKind.IMAGE); val d = doc().copy(images = mapOf(p.start to ImageRef("#i", "Карта острова")))
+        fun words(image: String, caption: Boolean) = TtsTexts.build(p, 0, d, true, emptyList(), "", "", image, caption = caption).text
+        assertEquals("без подписи", "Иллюстрация.", words("Иллюстрация.", false)); assertEquals("молчит", "", words("", false))
     }
 
     @Test fun editApplied() {

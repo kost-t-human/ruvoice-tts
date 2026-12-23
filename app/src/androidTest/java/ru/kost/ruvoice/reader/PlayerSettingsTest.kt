@@ -47,6 +47,7 @@ import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 
@@ -113,6 +114,10 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(listOf(0.9f, 1.6f), p.tempos); assertTrue(marked(R.string.ps_tempos))
         pick(R.string.ps_tempo_step, 2); assertEquals(0.25f, p.tempoStep)
         flip(R.string.ps_tempo_shared); assertTrue(p.tempoShared)
+        pick(R.string.ps_note_words, 2); assertEquals(2, p.noteWords); assertEquals(str(R.string.ps_note_none), value(R.string.ps_note_words))
+        flip(R.string.reader_read_notes); assertFalse("сноски не читают, а слова вокруг видны", shown(R.string.ps_note_words)); flip(R.string.reader_read_notes)
+        pick(R.string.ps_image_words, 1); assertEquals(1, p.imageWords)
+        pick(R.string.ps_brackets, 3); assertEquals(listOf(SkipRule.Brackets(false), SkipRule.Brackets(true)), p.brackets)
         var sheet: android.app.Dialog? = null; var got = 0f
         try {
             main { sheet = ReaderSheets.tempo(a, 1f, {}) { got = it } }
@@ -170,7 +175,7 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
-            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true }
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3 }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true }

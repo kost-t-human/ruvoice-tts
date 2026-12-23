@@ -1002,6 +1002,10 @@
         <item quantity="one">Not read: %1$d rule</item>
         <item quantity="other">Not read: %1$d rules</item>
     </plurals>
+    <plurals name="reader_brackets">
+        <item quantity="one">%1$d place in brackets is not read</item>
+        <item quantity="other">%1$d places in brackets are not read</item>
+    </plurals>
     <string name="reader_skips_title">Do not read aloud</string>
     <string name="reader_skips_ok">Done</string>
     <string name="reader_skipped_line">Line: %s</string>
@@ -1111,6 +1115,7 @@
     <!-- Заголовки групп внутри вкладок настроек плеера. -->
     <string name="ps_group_sound">Sound</string>
     <string name="ps_group_aloud">What is read aloud</string>
+    <string name="ps_group_inside">Footnotes, pictures, brackets</string>
     <string name="ps_group_start">When to start by itself</string>
     <string name="ps_group_stop">Stopping</string>
     <string name="ps_group_asleep">After falling asleep</string>
@@ -1280,6 +1285,22 @@
     <string name="ps_tempo_step_hint">How much the buttons in the speed window change the speed. Here in the settings the step is always the smallest.</string>
     <string name="ps_tempo_shared">One speed for all books</string>
     <string name="ps_tempo_shared_hint">The speed chosen in one book stays for the others. When off, each book remembers its own.</string>
+    <string name="ps_note_words">Words around a footnote</string>
+    <string name="ps_note_words_hint">\"Footnote\" and \"End of footnote\" tell you where it starts and ends</string>
+    <string name="ps_note_both">At the start and at the end</string>
+    <string name="ps_note_start">Only at the start</string>
+    <string name="ps_note_none">No words</string>
+    <string name="ps_image_words">Pictures aloud</string>
+    <string name="ps_image_words_hint">Not every picture has a caption: the publisher writes it</string>
+    <string name="ps_image_all">The word and the caption</string>
+    <string name="ps_image_word">Only the word \"Illustration\"</string>
+    <string name="ps_image_silent">Say nothing</string>
+    <string name="ps_brackets">Do not read in brackets</string>
+    <string name="ps_brackets_hint">In all books. These places look paler on the page, and the book menu shows how many there are. Those longer than 300 characters are still read.</string>
+    <string name="ps_brackets_none">Read everything</string>
+    <string name="ps_brackets_round">Round</string>
+    <string name="ps_brackets_square">Square</string>
+    <string name="ps_brackets_both">Round and square</string>
     <string name="ps_pause_sentence">Pause after a sentence</string>
     <string name="ps_pause_paragraph">Pause after a paragraph</string>
     <string name="ps_pause_comma">Pause after a comma</string>
@@ -1384,6 +1405,8 @@
     <string name="ps_words_loud">quiet, louder, boost, sound</string>
     <string name="ps_words_clear">equalizer, noise, street</string>
     <string name="ps_words_notes">footnotes, remarks</string>
+    <string name="ps_words_image">illustrations, images, caption</string>
+    <string name="ps_words_brackets">skip, remarks, references</string>
     <string name="ps_words_timer">asleep, sleeping, bedtime, turn off</string>
     <string name="ps_words_night">automatically, by itself, evening, asleep</string>
     <string name="ps_words_from">asleep, overslept, missed, place</string>

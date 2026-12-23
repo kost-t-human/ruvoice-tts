@@ -1037,6 +1037,12 @@
         <item quantity="many">Не читается: %1$d правил</item>
         <item quantity="other">Не читается: %1$d правила</item>
     </plurals>
+    <plurals name="reader_brackets">
+        <item quantity="one">В скобках не читается %1$d место</item>
+        <item quantity="few">В скобках не читается %1$d места</item>
+        <item quantity="many">В скобках не читается %1$d мест</item>
+        <item quantity="other">В скобках не читается %1$d места</item>
+    </plurals>
     <string name="reader_skips_title">Не читать вслух</string>
     <string name="reader_skips_ok">Готово</string>
     <string name="reader_skipped_line">Строка: %s</string>
@@ -1149,6 +1155,7 @@
     <!-- Заголовки групп внутри вкладок настроек плеера. -->
     <string name="ps_group_sound">Звук</string>
     <string name="ps_group_aloud">Что читать вслух</string>
+    <string name="ps_group_inside">Сноски, картинки, скобки</string>
     <string name="ps_group_start">Когда заводить самому</string>
     <string name="ps_group_stop">Остановка</string>
     <string name="ps_group_asleep">Когда уснули</string>
@@ -1330,6 +1337,22 @@
     <string name="ps_tempo_step_hint">На столько меняют темп кнопки в окне темпа. Здесь, в настройках, шаг всегда самый мелкий.</string>
     <string name="ps_tempo_shared">Один темп на все книги</string>
     <string name="ps_tempo_shared_hint">Темп, выбранный в одной книге, останется и в остальных. Выключено - книга помнит свой.</string>
+    <string name="ps_note_words">Слова вокруг сноски</string>
+    <string name="ps_note_words_hint">По словам \"Сноска\" и \"Конец сноски\" слышно, где она началась и кончилась</string>
+    <string name="ps_note_both">В начале и в конце</string>
+    <string name="ps_note_start">Только в начале</string>
+    <string name="ps_note_none">Без слов</string>
+    <string name="ps_image_words">Картинки вслух</string>
+    <string name="ps_image_words_hint">Подпись есть не у каждой картинки: её пишет издатель</string>
+    <string name="ps_image_all">Слово и подпись</string>
+    <string name="ps_image_word">Только слово \"Иллюстрация\"</string>
+    <string name="ps_image_silent">Молчать</string>
+    <string name="ps_brackets">Не читать в скобках</string>
+    <string name="ps_brackets_hint">Во всех книгах. Эти места на странице бледнее, их число - в меню книги. Длиннее 300 знаков читаются всё равно.</string>
+    <string name="ps_brackets_none">Читать всё</string>
+    <string name="ps_brackets_round">Круглые</string>
+    <string name="ps_brackets_square">Квадратные</string>
+    <string name="ps_brackets_both">Круглые и квадратные</string>
     <string name="ps_pause_sentence">Пауза после предложения</string>
     <string name="ps_pause_paragraph">Пауза после абзаца</string>
     <string name="ps_pause_comma">Пауза после запятой</string>
@@ -1436,6 +1459,8 @@
     <string name="ps_words_loud">тихо, не слышно, усилить, звук</string>
     <string name="ps_words_clear">эквалайзер, шум, дорога</string>
     <string name="ps_words_notes">примечания, комментарии</string>
+    <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
+    <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
     <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
     <string name="ps_words_night">автоматически, сам, вечером, спать</string>
     <string name="ps_words_from">засыпать, уснул, проспал, заснул, место</string>

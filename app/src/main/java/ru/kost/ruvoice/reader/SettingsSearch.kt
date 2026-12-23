@@ -75,6 +75,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
         /** Другие слова настройки: человек ищет "звонок", а строка называется "Играть вместе с музыкой". Подсказка под строкой ищется и так. */
         val WORDS = mapOf(
             R.string.ps_voice to R.string.ps_words_voice, R.string.reader_tempo to R.string.ps_words_tempo, R.string.ps_tempos to R.string.ps_words_tempo, R.string.ps_tempo_step to R.string.ps_words_tempo, R.string.ps_tempo_shared to R.string.ps_words_tempo,
+            R.string.ps_note_words to R.string.ps_words_notes, R.string.ps_image_words to R.string.ps_words_image, R.string.ps_brackets to R.string.ps_words_brackets,
             R.string.ps_loud to R.string.ps_words_loud,
             R.string.ps_clear to R.string.ps_words_clear, R.string.reader_read_notes to R.string.ps_words_notes, R.string.ps_page_notes to R.string.ps_words_notes,
             R.string.ps_timer to R.string.ps_words_timer, R.string.ps_timer_every to R.string.ps_words_night, R.string.ps_night to R.string.ps_words_night,

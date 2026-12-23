@@ -3,7 +3,7 @@ package ru.kost.ruvoice.player
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 
-/** Что в книге не читать вслух. Правила заводит человек с места в книге, сами собой они не появляются. */
+/** Что в книге не читать вслух. Правила заводит человек с места в книге или на все книги ([PlayerPrefs.brackets]), сами собой они не появляются. */
 sealed class SkipRule {
     /** Абзац с таким текстом, где бы он ни стоял: имя сайта, водяной знак. */
     data class Line(val text: String) : SkipRule()
@@ -22,6 +22,9 @@ object SkipRules {
     /** Что можно не читать в месте [offset] (или в куске абзаца до [to]) и сколько такого в книге. */
     fun offer(doc: BookDoc, offset: Int, to: Int = offset): List<Offer> =
         at(doc, offset, to).map { r -> Offer(r, paras(doc).sumOf { p -> if (r is SkipRule.Line) (if (same(p.text, r.text)) 1 else 0) else spans(p, listOf(r)).size }) }
+
+    /** Сколько мест книги молчит по [rules]. */
+    fun count(doc: BookDoc, rules: List<SkipRule>): Int = if (rules.isEmpty()) 0 else paras(doc).sumOf { spans(it, rules).size }
 
     /** То же без счета: чтец спрашивает о каждом абзаце страницы. */
     fun at(doc: BookDoc, offset: Int, to: Int = offset): List<SkipRule> {

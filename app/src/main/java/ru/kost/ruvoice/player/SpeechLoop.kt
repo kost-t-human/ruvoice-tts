@@ -166,8 +166,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return off.isNotEmpty() && (s - p.start until sentenceEnd(s) - p.start).none { k -> p.text[k].isLetterOrDigit() && off.none { k in it } }
     }
     private fun after(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
-    /** Смена сцены беззвучна: шаг назад на нее вернул бы к тому же предложению. */
-    private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE && doc.images[paras[i].start]?.decorative != true
+    /** Смена сцены и молчащая картинка беззвучны: шаг назад на них вернул бы к тому же предложению. */
+    private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE && doc.images[paras[i].start]?.decorative != true && !(paras[i].kind == ParaKind.IMAGE && prefs.imagesSilent)
     private fun before(s: Int): Int {
         val i = paraIndex(s); val a = startsOf(i)
         return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s

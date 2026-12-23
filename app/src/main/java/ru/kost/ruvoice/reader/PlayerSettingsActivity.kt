@@ -285,7 +285,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
-        if (moved("footnotes", "tidySpaces")) PlayerService.notesChanged()
+        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets")) PlayerService.notesChanged()
         if (moved("aheadMinutes")) AheadJob.changed(this)
         sync()
         if (seen) relayout()
@@ -538,6 +538,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             pick(R.string.ps_tempos, { ReaderSheets.tempos(this, p.tempos) }, keys("tempos"), note = { getString(R.string.ps_tempos_about) }) { dialog = ReaderSheets.tempos(this, p, ::sync) }
             oneOf(R.string.ps_tempo_step, R.string.ps_tempo_step_hint, PlayerRules.TEMPO_STEPS, ::number, p::tempoStep) { p.tempoStep = it }
             toggle(R.string.ps_tempo_shared, R.string.ps_tempo_shared_hint, p::tempoShared) { p.tempoShared = it }
+            section(R.string.ps_group_inside)
+            fun words(title: Int, hint: Int, names: List<Int>, get: KProperty0<Int>, visible: If = If(), set: (Int) -> Unit) = oneOf(title, hint, names.indices.toList(), { getString(names[it]) }, get, visible, set)
+            words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
+            words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
+            words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
         }
     }
 

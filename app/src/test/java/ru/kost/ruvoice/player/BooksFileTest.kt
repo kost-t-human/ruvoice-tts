@@ -384,6 +384,8 @@ class BooksFileTest {
         assertEquals("0.75;1.5", take("tempos", "1,5 0,75")); assertNull(take("tempos", "9")); assertNull(take("tempos", 1.5))
         assertEquals("из json шаг приходит Double", 0.1f, take("tempoStep", 0.1)); assertNull(take("tempoStep", 0.3)); assertNull(take("tempoStep", "0.1"))
         assertNull(take("tempoShared", 1))
+        assertEquals(2, take("noteWords", 2.0)); for (k in listOf("noteWords", "imageWords")) { assertNull(take(k, 3)); assertNull(take(k, "1")) }
+        assertEquals(3, take("skipBrackets", 3)); assertNull(take("skipBrackets", -1))
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
@@ -426,6 +428,7 @@ class BooksFileTest {
         assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
+        assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter)
     }
 
