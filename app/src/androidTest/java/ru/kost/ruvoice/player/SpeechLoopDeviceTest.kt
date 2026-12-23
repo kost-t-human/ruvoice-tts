@@ -33,6 +33,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -142,6 +143,25 @@ class SpeechLoopDeviceTest {
         val r = Rec(); loop(d, r).play(0); r.await()
         assertTrue("второй абзац не прозвучал: ${r.starts()}", r.starts().contains(next))
         assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
+    }
+
+    /** Картинкам велено молчать: читается и шагается мимо, а если на них просили постоять - страница доходит до нее и стоит. */
+    @Test fun silentImage() {
+        val a = "Собака лаяла."; val at = a.length + 1; val b = "Утром пришел сосед."
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at),
+            Para(ParaKind.TEXT, b, emptyList(), emptyList(), at + 1)))), emptyMap(), null, mapOf(at to ImageRef("#u", "Карта")))
+        val p = PlayerPrefs(ctx).apply { imageWords = 2 }
+        var l = loop(d, Rec()); assertEquals(at + 1, l.skipFrom(0, 1)); assertEquals(0, l.skipFrom(at + 1, -1))
+        var r = Rec(); loop(d, r).play(0); r.await()
+        assertTrue(r.starts().contains(at + 1)); assertFalse("картинка прозвучала", (r.starts() + r.numbers).contains(at))
+        p.imageStop = 5; r = Rec(); l = loop(d, r); assertEquals(at, l.skipFrom(0, 1)); l.play(0); r.await()
+        val gap = synchronized(r.words) { r.words.first { it.start > at }.at - r.words.last { it.start < at }.at }
+        assertTrue("стоит $gap мс", gap > 4000); assertTrue("страница до картинки не дошла", r.numbers.contains(at))
+        // перед главой за картинкой еще пауза: стоят все равно один раз
+        val seen = AtomicInteger(); val eyes = object : Rec() { override fun onImage(waits: Boolean) { seen.incrementAndGet() } }
+        val ch = d.chapters[0].paras
+        loop(d.copy(chapters = listOf(Chapter("", ch.take(2)), Chapter("", ch.drop(2)))), eyes).play(0); eyes.await()
+        assertEquals(1, seen.get()); assertTrue("страница до картинки не дошла", eyes.numbers.contains(at))
     }
 
     /** На картинке чтение стоит столько, сколько выбрано, или до resume, и идет дальше нее, а не снова с нее, хоть и простояло до
@@ -744,7 +764,7 @@ class SpeechLoopDeviceTest {
             r.onWordHook = { if (it >= p2 && before < 0) before = made.get().speech.size; first.countDown() }
             l.play(0)
             assertTrue(first.await(60, TimeUnit.SECONDS))
-            l.warnTimer(true)
+            l.warnTimer(true, if (cancel) 60_000 else 30_000)
             if (cancel) l.warnTimer(false)
             r.await()
             assertEquals(want, r.starts())

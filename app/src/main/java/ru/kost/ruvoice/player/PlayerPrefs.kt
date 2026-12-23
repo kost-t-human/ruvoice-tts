@@ -7,6 +7,7 @@ import ru.kost.ruvoice.library.LibOrder
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.Tone
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
 
@@ -26,6 +27,20 @@ class PlayerPrefs(ctx: Context) {
     var tempo: Float
         get() = float("tempo")
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
+    /** Темпы на кнопках листа и настроек, по возрастанию. */
+    var tempos: List<Float>
+        get() = PlayerRules.tempos(string("tempos")) ?: PlayerRules.TEMPOS
+        set(v) { p.edit().putString("tempos", v.joinToString(";")).apply() }
+    /** На сколько меняют темп кнопки по бокам ползунка на листе. */
+    var tempoStep: Float
+        get() = float("tempoStep")
+        set(v) { p.edit().putFloat("tempoStep", v).apply() }
+    /** Темп один на все книги, свой у книги не действует. */
+    var tempoShared: Boolean
+        get() = bool("tempoShared")
+        set(v) { p.edit().putBoolean("tempoShared", v).apply() }
+    /** Темп всех книг; null - у каждой свой. */
+    val sharedTempo: Float? get() = if (tempoShared) tempo else null
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
     /** Паузы и высота голоса книг - из настроек RuVoice; выключено - свои ниже. Выключили впервые - начинают с тех, что звучат. */
@@ -53,6 +68,14 @@ class PlayerPrefs(ctx: Context) {
     var pauseDash: Int
         get() = int("pauseDash")
         set(v) { p.edit().putInt("pauseDash", v.coerceIn(0, MAX_PAUSE)).apply() }
+    /** Паузы у заголовков, сцен и глав: 0 как между абзацами, 1 обычные, 2 вдвое длиннее ([PlayerRules.pauseFactor]). */
+    var breakPauses: Int
+        get() = int("breakPauses")
+        set(v) { p.edit().putInt("breakPauses", v).apply() }
+    /** Тишина перед первым звуком после паузы, мс; -1 - сама ([PlayerRules.leadIn]). */
+    var leadIn: Int
+        get() = int("leadIn")
+        set(v) { p.edit().putInt("leadIn", v).apply() }
     var pitch: Float
         get() = float("pitch")
         set(v) { p.edit().putFloat("pitch", v.coerceIn(0.5f, 2f)).apply() }
@@ -147,6 +170,22 @@ class PlayerPrefs(ctx: Context) {
     var footnotes: Boolean
         get() = bool("footnotes")
         set(v) { p.edit().putBoolean("footnotes", v).apply() }
+    /** Слова вокруг прочитанной сноски: 0 в начале и в конце, 1 только в начале, 2 без слов. */
+    var noteWords: Int
+        get() = int("noteWords")
+        set(v) { p.edit().putInt("noteWords", v).apply() }
+    /** Картинка вслух: 0 слово и подпись, 1 только слово, 2 молчит. */
+    var imageWords: Int
+        get() = int("imageWords")
+        set(v) { p.edit().putInt("imageWords", v).apply() }
+    /** На картинке ни слова, ни остановки. */
+    val imagesSilent: Boolean get() = imageWords == 2 && imageStop == 0
+    /** Что в скобках не читать ни в одной книге: 0 читать все, 1 круглые, 2 квадратные, 3 и те и другие. */
+    var skipBrackets: Int
+        get() = int("skipBrackets")
+        set(v) { p.edit().putInt("skipBrackets", v).apply() }
+    /** То же правилами, к своим у книги. */
+    val brackets: List<SkipRule> get() = skipBrackets.let { b -> listOf(false, true).filterIndexed { i, _ -> b shr i and 1 == 1 }.map(SkipRule::Brackets) }
     var highlightWord: Boolean
         get() = bool("highlightWord")
         set(v) { p.edit().putBoolean("highlightWord", v).apply() }
@@ -179,6 +218,30 @@ class PlayerPrefs(ctx: Context) {
     var timerWarning: Int
         get() = int("timerWarning")
         set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** За сколько секунд до остановки: из [PlayerRules.WARN_SECS]. Короткому таймеру - меньше ([SleepTimer.warnMs]). */
+    var timerWarnSec: Int
+        get() = int("timerWarnSec")
+        set(v) { p.edit().putInt("timerWarnSec", v).apply() }
+    /** Сколько минут добавляет к таймеру "+": из [PlayerRules.MORE_MINS]. */
+    var timerMoreMin: Int
+        get() = int("timerMoreMin")
+        set(v) { p.edit().putInt("timerMoreMin", v).apply() }
+    /** Касание страницы заводит таймер заново: 0 всегда, 1 только перед остановкой, 2 нет ([PlayerRules.touchExtends]). */
+    var timerTouch: Int
+        get() = int("timerTouch")
+        set(v) { p.edit().putInt("timerTouch", v).apply() }
+    /** И клавиша громкости. */
+    var timerVolume: Boolean
+        get() = bool("timerVolume")
+        set(v) { p.edit().putBoolean("timerVolume", v).apply() }
+    /** Сколько секунд после остановки таймером ждать встряхивания: из [PlayerRules.SHAKE_SECS]. */
+    var shakeSec: Int
+        get() = int("shakeSec")
+        set(v) { p.edit().putInt("shakeSec", v).apply() }
+    /** "Играть" после остановки таймером заводит его снова на тот же срок, сколько бы ни прошло. */
+    var timerAgain: Boolean
+        get() = bool("timerAgain")
+        set(v) { p.edit().putBoolean("timerAgain", v).apply() }
     /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
     var pressExtends: Boolean
         get() = bool("pressExtends")
@@ -270,6 +333,28 @@ class PlayerPrefs(ctx: Context) {
     var recentSort: LibOrder
         get() = LibOrder.of(int("recentSort"), LibSort.OPENED)
         set(v) { p.edit().putInt("recentSort", v.code).apply() }
+    /** Запись в аудиофайл: качество из [AacFile.KBPS]; деление на главы и темп книги - как в прошлый раз. */
+    var recordKbps: Int
+        get() = int("recordKbps").takeIf { it in AacFile.KBPS } ?: AacFile.USUAL
+        set(v) { p.edit().putInt("recordKbps", v).apply() }
+    var recordByChapter: Boolean
+        get() = bool("recordByChapter")
+        set(v) { p.edit().putBoolean("recordByChapter", v).apply() }
+    var recordTempo: Boolean
+        get() = bool("recordTempo")
+        set(v) { p.edit().putBoolean("recordTempo", v).apply() }
+    /** Значок "Книги" открывает список, а не последнюю книгу. */
+    var openList: Boolean
+        get() = bool("openList")
+        set(v) { p.edit().putBoolean("openList", v).apply() }
+    /** Следующий файл пачки начинается сам; выключено - его называют, а включает play. */
+    var nextFile: Boolean
+        get() = bool("nextFile")
+        set(v) { p.edit().putBoolean("nextFile", v).apply() }
+    /** Следующая книга серии: [PlayerRules.SERIES_OFFER] и соседи. */
+    var nextSeries: Int
+        get() = int("nextSeries")
+        set(v) { p.edit().putInt("nextSeries", v).apply() }
     /** Фильтр обеих вкладок списка живет дольше экрана; выключено - при новом запуске снова все книги. */
     var keepFilter: Boolean
         get() = bool("keepFilter")

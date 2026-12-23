@@ -265,6 +265,15 @@ class ReaderRulesTest {
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
 
+    /** Ширина - по знаку на букву: больше двух частей видно, только когда все они в двух строках. */
+    @Test fun headerFitsOrFirstTwo() {
+        fun fits(room: Int, vararg p: String) = ReaderRules.headFits(p.toList(), room.toFloat()) { it.length.toFloat() }
+        val all = arrayOf("43 %", "526 / 1222", "гл. 12 мин", "кн. 5 ч")   // 4, 10, 10, 7
+        assertEquals("в одну строку", 4, fits(40, *all)); assertEquals("19 и 20", 4, fits(20, *all)); assertEquals("вторая строка длиннее", 2, fits(19, *all))
+        assertEquals(3, fits(19, *all.take(3).toTypedArray())); assertEquals("трех строк нет", 2, fits(12, *all.take(3).toTypedArray()))
+        assertEquals("две - всегда, шрифт мельче", 2, fits(1, "43 %", "526 / 1222")); assertEquals(1, fits(1, "43 %")); assertEquals(0, fits(1))
+    }
+
     @Test fun pinchedFont() {
         assertEquals(30f, ReaderRules.pinched(20f, 1.5f, false)); assertEquals(18f, ReaderRules.pinched(20f, 0.91f, false))
         assertNull("дрожание", ReaderRules.pinched(20f, 1.07f, false)); assertNull(ReaderRules.pinched(20f, Float.NaN, false))

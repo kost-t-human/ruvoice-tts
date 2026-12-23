@@ -41,6 +41,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.AdtsFile
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
@@ -819,6 +820,33 @@ class BookRecorderDeviceTest {
             val both = measure(); assertTrue("запись кончилась раньше замера", BookRecording.running)
             out("BENCH первое слово, длинные предложения: без записи ${alone.sorted()[2]} мс $alone, посреди записи ${both.sorted()[2]} мс $both")
         }
+    }
+
+    /** Качество: каждое, что телефон обещает, пишется на обеих частотах голоса, файл открывается, и звука в нем столько же, а байт - по битрейту. Шум вместо
+     * речи: тишину и паузы кодировщик сжимает сильнее. */
+    @Test fun qualityGivesSize() {
+        for (rate in listOf(24000, 48000)) {
+            val able = AacFile.able(rate); out("BENCH кодировщик на $rate Гц берет $able кбит/с"); assertTrue(able.containsAll(listOf(48, 64)))
+            val rnd = java.util.Random(1); val noise = ShortArray(rate) { (rnd.nextGaussian() * 4000).toInt().toShort() }
+            for (k in able) {
+                val s = File(ctx.cacheDir, "q.aac").also { it.delete() }; val m4a = File(ctx.cacheDir, "q.m4a")
+                try {
+                    AdtsFile(s, rate).use { o -> AacFile(o, k).use { a -> repeat(20) { a.write(noise) }; a.finish() }; assertEquals("$k на $rate: секунд", 20.0, o.frames * 1024.0 / rate, 0.3) }
+                    AdtsFile.toM4a(s, rate, m4a) {}
+                    val got = m4a.length() * 8 / 20_000.0; out("BENCH $k кбит/с на $rate Гц: вышло %.1f".format(got)); assertEquals("$k на $rate", k.toDouble(), got, k * 0.15)
+                } finally { s.delete(); m4a.delete() }
+            }
+            assertEquals(able.last(), AacFile.best(128, rate)); assertEquals(48, AacFile.best(48, rate))
+        }
+    }
+
+    /** Запись не в 64 кбит/с: качество в дневнике, и продолжают с ним, что бы ни просили теперь. */
+    @Test fun qualityKeptOnResume() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE).copy(kbps = 48); var rec: BookRecorder? = null
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }
+        assertTrue(rec.run() is RecordState.Stopped); assertEquals(48, BookRecorder.left(ctx)!!.head.kbps)
+        assertTrue(recorder(r.copy(kbps = 64), mode = RecordMode.RESUME).run() is RecordState.Done); assertTrue(duration(target) > 0)
+        clean()
     }
 
     /** Минуты звука за минуту. -e bench 1 */

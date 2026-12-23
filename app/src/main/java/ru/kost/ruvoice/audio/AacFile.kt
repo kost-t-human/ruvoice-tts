@@ -2,6 +2,7 @@ package ru.kost.ruvoice.audio
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.Closeable
@@ -88,10 +89,10 @@ class AdtsFile(private val file: File, val sampleRate: Int) : Closeable {
     }
 }
 
-/** PCM16 моно в поток [out] (AAC-LC, 64 кбит/с), после того, что в нем уже есть. Хвост звука в нем только после [finish];
- * без единого сэмпла его не звать. */
-class AacFile(private val out: AdtsFile) : Closeable {
-    private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+/** PCM16 моно в поток [out] (AAC-LC, [kbps] кбит/с из [KBPS], больше [USUAL] - только из [best]), после того, что в нем уже есть. Хвост
+ * звука в нем только после [finish]; без единого сэмпла его не звать. */
+class AacFile(private val out: AdtsFile, kbps: Int = USUAL) : Closeable {
+    private val codec = encoder(kbps, out.sampleRate)?.let(MediaCodec::createByCodecName) ?: MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
     private val info = MediaCodec.BufferInfo()
     private val base = out.frames
     /** Сэмплов записано. */
@@ -101,11 +102,7 @@ class AacFile(private val out: AdtsFile) : Closeable {
 
     init {
         try {
-            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, out.sampleRate, 1).apply {
-                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                // кадр AAC не длиннее 6144 бит: на 8 кГц это 48 кбит/с
-                setInteger(MediaFormat.KEY_BIT_RATE, minOf(64_000, out.sampleRate * 4))
-            }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.configure(format(kbps, out.sampleRate), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
         } catch (e: Throwable) { codec.release(); throw e }
     }
@@ -156,6 +153,29 @@ class AacFile(private val out: AdtsFile) : Closeable {
     override fun close() = codec.release()
 
     internal companion object {
+        /** Из чего выбирают качество записи, кбит/с. [USUAL] и меньше берет кодировщик любого телефона. */
+        val KBPS = listOf(48, 64, 96, 128)
+        const val USUAL = 64
+
+        /** Байт файла за секунду звука: поток и обвязка mp4. */
+        fun bytesPerS(kbps: Int): Int = kbps * 125 + 200
+
+        /** Кадр AAC не длиннее 6144 бит, то есть шести бит на сэмпл: на 8 кГц это 48 кбит/с. */
+        fun bitRate(kbps: Int, sampleRate: Int): Int = minOf(kbps * 1000, if (kbps > USUAL) sampleRate * 11 / 2 else sampleRate * 4)
+
+        private fun format(kbps: Int, sampleRate: Int) = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitRate(kbps, sampleRate))
+        }
+        /** Кодировщик телефона, который берет больше [USUAL]; null - нет такого, а до [USUAL] хватает обычного. */
+        private fun encoder(kbps: Int, sampleRate: Int): String? = if (kbps <= USUAL || bitRate(kbps, sampleRate) < kbps * 1000) null
+            else try { MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format(kbps, sampleRate)) } catch (e: RuntimeException) { null }   // список кодеков у прошивок бывает битый
+
+        /** Что из [KBPS] этот телефон запишет с частотой [sampleRate]. */
+        fun able(sampleRate: Int): List<Int> = KBPS.filter { it <= USUAL || encoder(it, sampleRate) != null }
+        /** Ближайшее к [kbps] снизу из [able]. */
+        fun best(kbps: Int, sampleRate: Int): Int = if (kbps <= USUAL) kbps else able(sampleRate).last { it <= kbps }
+
         private const val WAIT_US = 10_000L
         /** На столько сэмплов звук в кадрах позже поданного: кодировщик Android (FDK), замерено на A32. */
         const val DELAY = 2048

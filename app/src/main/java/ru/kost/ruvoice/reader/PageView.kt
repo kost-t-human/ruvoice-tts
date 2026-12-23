@@ -47,6 +47,10 @@ import kotlin.math.roundToInt
 /** Зоны касания: левая треть, середина, правая треть. Свайп влево = NEXT, вправо = PREV. */
 enum class Zone { PREV, CENTER, NEXT }
 
+/** Толщина черты под читаемым ([Marking.LINE]), dp. */
+private const val SENTENCE_LINE = 1.5f
+private const val WORD_LINE = 3f
+
 /**
  * Одна страница книги: текст из StaticLayout главы, под ним подсветка предложения и слова, на левом поле полоса
  * "где уснул". BookPages верстается по [textWidth] x [textHeight]. TalkBack видит абзацы страницы и метки сносок
@@ -123,7 +127,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     /** Тема с учетом "как в системе". */
-    private fun theme() = prefs.theme.resolve(systemNight())
+    private fun theme() = prefs.colors(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
     /** Коснулись середины пальцем: true - хозяин сделал свое. Enter и двойной тап чтеца сюда не приходят, это всегда [performClick]. */
@@ -231,7 +235,7 @@ class PageView(ctx: Context) : View(ctx) {
     fun highlight(sentence: IntRange?, word: IntRange?, note: Int? = null) {
         val next = sentence != this.sentence
         if (next || note != this.note) { this.sentence = sentence; this.note = note; sentences() }
-        this.word = word; fill(word, wordPath)
+        this.word = word; fill(word, wordPath, WORD_LINE)
         invalidate()
         if (next) magnify()
     }
@@ -257,7 +261,7 @@ class PageView(ctx: Context) : View(ctx) {
     private fun marksOf(n: Node): List<Int> = if (onMark == null || n.note != null) emptyList() else marks.filter { it == n.offset || it in n.offset until end(n) }
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ribbonPath = Path()
-    private fun drawRibbons(canvas: Canvas, t: ReaderTheme) {
+    private fun drawRibbons(canvas: Canvas, t: ThemeColors) {
         ribbonPaint.color = mark(t)
         for ((_, r) in ribbons) ribbonPath.run {
             rewind(); moveTo(r.left, r.top); lineTo(r.right, r.top); lineTo(r.right, r.bottom); lineTo(r.centerX(), r.bottom - r.width() / 2); lineTo(r.left, r.bottom); close()
@@ -409,15 +413,21 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private fun paths() {
-        sentences(); fill(word, wordPath); mutes()
+        sentences(); fill(word, wordPath, WORD_LINE); mutes()
     }
+    /** Для какой подсветки построены пути: черта под строкой - другая фигура. */
+    private var marking = Marking.NORMAL
 
     /** Читаемое предложение, а с ним и сноска внизу, если сейчас звучит она. */
     private fun sentences() {
-        fill(sentence, sentencePath)
+        fill(sentence, sentencePath, SENTENCE_LINE)
         val at = note ?: return; val c = chapterLayout ?: return
         val p = segs.firstOrNull { at - c.paras[it.para].start in 0..c.paras[it.para].text.length }?.let { c.paras[it.para] } ?: return
-        for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id && it.label == f.ref.label }) sentencePath.addRect(rect(f), Path.Direction.CW)
+        for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id && it.label == f.ref.label }) {
+            val r = rect(f)
+            if (marking != Marking.LINE) sentencePath.addRect(r, Path.Direction.CW)
+            else for (i in 0 until f.layout.lineCount) (r.top + f.layout.getLineBottom(i)).let { sentencePath.addRect(r.left + f.layout.getLineLeft(i), it - SENTENCE_LINE * density, r.left + f.layout.getLineRight(i), it, Path.Direction.CW) }
+        }
     }
 
     private fun mutes() {
@@ -426,11 +436,13 @@ class PageView(ctx: Context) : View(ctx) {
         for (s in segs) for (r in SkipRules.spans(c.paras[s.para], mute)) c.paras[s.para].start.let { fill(it + r.first..it + r.last, one); mutePath.addPath(one) }
     }
 
-    /** Выделение диапазона только по строкам этой страницы (слово, перенесенное через край, - по куску на каждой). */
-    private fun fill(r: IntRange?, out: Path) {
+    /** Выделение диапазона только по строкам этой страницы (слово, перенесенное через край, - по куску на каждой). [line] - толщина черты,
+     *  dp: ею выделяют, если так настроено; 0 - только закрасить. */
+    private fun fill(r: IntRange?, out: Path, line: Float = 0f) {
         out.reset()
         val c = chapterLayout ?: return
         if (r == null) return
+        if (line > 0 && marking == Marking.LINE) { underline(c, r, line * density, out); return }
         val tmp = Path()
         for (s in segs) {
             val (a, b) = c.cover(s, r) ?: continue
@@ -444,6 +456,20 @@ class PageView(ctx: Context) : View(ctx) {
             c.selection(s.para, a, b, tmp)
             tmp.offset(textLeft.toFloat(), s.origin)
             out.addPath(tmp)
+        }
+    }
+
+    /** Черта толщиной [h] под буквами [r], у картинки - под ней. */
+    private fun underline(c: ChapterLayout, r: IntRange, h: Float, out: Path) {
+        for (s in segs) {
+            val (a, b) = c.cover(s, r) ?: continue; val l = c.layouts[s.para]
+            val box = c.image(s.para)
+            if (box != null) { imageRect(c, s, box).let { out.addRect(it.left, it.bottom, it.right, it.bottom + h, Path.Direction.CW) }; continue }
+            for (i in l.getLineForOffset(a)..l.getLineForOffset(b - 1)) {
+                val from = max(a, l.getLineStart(i)); val to = min(b, l.getLineVisibleEnd(i)); if (from >= to) continue
+                val x0 = c.x(s.para, i, from); val x1 = c.x(s.para, i, to); val y = s.origin + c.inkBottom(s.para, i)
+                out.addRect(textLeft + min(x0, x1), y, textLeft + max(x0, x1), y + h, Path.Direction.CW)
+            }
         }
     }
 
@@ -464,12 +490,12 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     /** Цвет меток сносок и контура: цвет подсветки, доведенный до контраста с фоном (у CONTRAST черный). */
-    private fun mark(t: ReaderTheme): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
+    private fun mark(t: ThemeColors): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
 
-    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. */
-    private fun accent(t: ReaderTheme): Int {
+    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. У своей темы он свой. */
+    private fun accent(t: ThemeColors): Int {
         val preset = HIGHLIGHT_COLORS[prefs.highlightColor]
-        if (preset != 0) return preset
+        if (preset != 0 && prefs.theme != ReaderTheme.OWN) return preset
         if (t.accent != 0) return t.accent
         val night = t.dark
         val i = if (night) 1 else 0
@@ -496,7 +522,7 @@ class PageView(ctx: Context) : View(ctx) {
     private data class PicKey(val c: ChapterLayout, val p: Page, val text: Int, val acc: Int, val w: Int, val h: Int)
     private val pictures = LinkedHashMap<PicKey, Picture>(4, 0.75f, true)  // порядок доступа: вытесняется давняя
 
-    private fun picture(c: ChapterLayout, p: Page, t: ReaderTheme): Picture {
+    private fun picture(c: ChapterLayout, p: Page, t: ThemeColors): Picture {
         val acc = mark(t)
         val text = t.text
         val key = PicKey(c, p, text, acc, width, height)
@@ -548,7 +574,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Картинки текущей страницы; не загруженная (или не декодируемая) - рамка с подписью "Иллюстрация" того же размера,
      *  загрузка в фоне, по готовности BookPages.onImageLoaded перерисует. */
-    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ReaderTheme) {
+    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ThemeColors) {
         for (s in segs) {
             val box = c.image(s.para) ?: continue
             val r = imageRect(c, s, box)
@@ -580,19 +606,25 @@ class PageView(ctx: Context) : View(ctx) {
         if (c != null && p != null) {
             val acc = accent(t)
             fun pale() { if (!mutePath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(t.bg, 115); canvas.drawPath(mutePath, fill) } }   // 45 %: текст еще разборчив
-            if (t.outline) {  // подсветка рамкой поверх текста, без полупрозрачной заливки (серого)
+            val m = prefs.marking; if (m != marking) { marking = m; paths() }
+            /** Рамка (или черта, она уже фигурой) поверх текста: предложение и слово толщиной в dp. */
+            fun frame(sentence: Float, word: Float) {
+                fill.style = if (m == Marking.LINE) Paint.Style.FILL else Paint.Style.STROKE; fill.color = mark(t)
+                fill.strokeWidth = sentence * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
+                fill.strokeWidth = word * density; canvas.drawPath(wordPath, fill)
+            }
+            if (t.outline) {  // подсветка рамкой, без полупрозрачной заливки (серого)
                 canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
-                fill.style = Paint.Style.STROKE; fill.color = mark(t)
-                fill.strokeWidth = 1.5f * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
-                fill.strokeWidth = 3f * density; canvas.drawPath(wordPath, fill)
+                frame(1.5f * m.thick, 3f * m.thick)
                 fill.style = Paint.Style.FILL
                 sleptRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
                 fill.style = Paint.Style.STROKE
             } else {
                 fill.style = Paint.Style.FILL
-                fill.color = ColorUtils.setAlphaComponent(acc, 38); if (prefs.highlight) canvas.drawPath(sentencePath, fill)   // 15 %
-                fill.color = ColorUtils.setAlphaComponent(acc, 89); canvas.drawPath(wordPath, fill)       // 35 %
+                fill.color = ColorUtils.setAlphaComponent(acc, m.sentence); if (prefs.highlight) canvas.drawPath(sentencePath, fill)
+                fill.color = ColorUtils.setAlphaComponent(acc, m.word); canvas.drawPath(wordPath, fill)
                 canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
+                if (m == Marking.STRONG || m == Marking.LINE) { frame(1f, 2f); fill.style = Paint.Style.FILL }
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
             drawRibbons(canvas, t)

@@ -76,7 +76,8 @@ object Help {
             if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),
-            row(R.string.help_number, R.string.help_number_text), row(R.string.reader_timer, R.string.help_timer_text),
+            row(R.string.help_number, R.string.help_number_text),
+            R.string.reader_timer to ctx.getString(R.string.help_timer_text, p.timerMoreMin.let { ctx.resources.getQuantityString(R.plurals.ps_minutes_back, it, it) }),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
             if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,
             row(R.string.help_book, R.string.help_book_text))

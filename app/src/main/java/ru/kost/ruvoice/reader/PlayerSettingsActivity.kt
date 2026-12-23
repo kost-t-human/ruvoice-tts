@@ -57,6 +57,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -195,8 +196,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
 
-    /** Экран строится заново из-за темы: вернуть чтеца на ее строку. */
-    private var themed = false
+    /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
+    private var themed = 0
     override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,14 +232,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
             })
         }
         fill()
-        if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
+        savedInstanceState?.getInt("themed")?.let { if (it != 0) focusRow(it) }
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
         if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putInt("tab", tab); out.putBoolean("more", more); out.putBoolean("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
+        out.putInt("tab", tab); out.putBoolean("more", more); out.putInt("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
     }
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
@@ -286,18 +287,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
-        if (moved("footnotes", "tidySpaces")) PlayerService.notesChanged()
+        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets", "breakPauses")) PlayerService.notesChanged()
         if (moved("aheadMinutes")) AheadJob.changed(this)
         sync()
         if (seen) relayout()
         // "Отменить" нажимают и на другой вкладке
-        if (seen || moved("theme", "largeText", "brightness")) { window.bright(look); themed = nightWithBook() }
+        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else R.string.ps_theme }
         if (!seen || moved(*BooksFile.PLAYER_DEFAULTS.keys.toTypedArray())) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
     /** Чтению - через 300 мс после последней правки: ползунок шлет их на каждый шаг, а датчик и речь пришлось бы начинать заново. */
     private var untold = false
-    private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged() }
+    private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged(); sync() }   // выключили общий темп - ползунок встает на свой у книги
 
     /** Каждая настройка проходит здесь: отсюда у нее отметка "изменено", возврат к исходному и место в поиске. null - вид не нужен, только
      * перечисляем. */
@@ -403,6 +404,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, hint: Int = 0, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get), hint = hint) { set(enumValues<E>()[it]) }
 
+    /** Одно из чисел [all] с пояснением [hint] под строкой; [words] - число словами. */
+    private fun <T : Number> oneOf(title: Int, hint: Int, all: List<T>, words: (T) -> String, get: KProperty0<T>, visible: If = If(), set: (T) -> Unit) =
+        pick(title, { words(get()) }, named(get), visible, { getString(hint) }) { choose(title, all.map(words), all.indexOf(get()), { set(all[it]) }) }
+
     private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
             .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
@@ -504,10 +509,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
         into.addView(ChipGroup(this).apply {
-            for (v in TEMPOS) addView(Chip(context).apply {
-                text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
-                setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
-            })
+            var shown = emptyList<Float>()
+            syncs += {
+                val all = p.tempos
+                if (all != shown) { shown = all; removeAllViews(); for (v in all) addView(Chip(context).apply {
+                    text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
+                    setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
+                }) }
+            }
         })
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             syncs += { text = ReaderSheets.total(context, p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
@@ -526,6 +535,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
+        rare {
+            section(R.string.reader_tempo)
+            pick(R.string.ps_tempos, { ReaderSheets.tempos(this, p.tempos) }, keys("tempos"), note = { getString(R.string.ps_tempos_about) }) { dialog = ReaderSheets.tempos(this, p, ::sync) }
+            oneOf(R.string.ps_tempo_step, R.string.ps_tempo_step_hint, PlayerRules.TEMPO_STEPS, ::number, p::tempoStep) { p.tempoStep = it }
+            toggle(R.string.ps_tempo_shared, R.string.ps_tempo_shared_hint, p::tempoShared) { p.tempoShared = it }
+            section(R.string.ps_group_inside)
+            fun words(title: Int, hint: Int, names: List<Int>, get: KProperty0<Int>, visible: If = If(), set: (Int) -> Unit) = oneOf(title, hint, names.indices.toList(), { getString(names[it]) }, get, visible, set)
+            words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
+            words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
+            words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
+            section(R.string.ps_group_pauses)
+            words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
+            oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
+        }
     }
 
     private val sensor by lazy { val has = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null; If(Need(R.string.ps_need_sensor, 0) { has }) }
@@ -582,8 +605,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         rare {
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes, keys("motionMode")) { p.motionMode = it }
             toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
+            fun minutes(n: Int) = resources.getQuantityString(R.plurals.ps_minutes, n, n)
+            fun time(sec: Int) = if (sec < 60) resources.getQuantityString(R.plurals.ps_seconds, sec, sec) else minutes(sec / 60)
+            oneOf(R.string.ps_shake_wait, R.string.ps_shake_wait_hint, PlayerRules.SHAKE_SECS, ::time, p::shakeSec, shakes) { p.shakeSec = it }
             pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, null, shakes) { measure() }
+            section(R.string.ps_group_extend)
+            val touches = listOf(R.string.ps_touch_always, R.string.ps_touch_end, R.string.ps_warn_none)
+            oneOf(R.string.ps_touch, R.string.ps_touch_hint, touches.indices.toList(), { getString(touches[it]) }, p::timerTouch) { p.timerTouch = it }
+            toggle(R.string.ps_timer_volume, 0, p::timerVolume) { p.timerVolume = it }
+            oneOf(R.string.ps_extend, R.string.ps_extend_hint, PlayerRules.MORE_MINS, ::minutes, p::timerMoreMin) { p.timerMoreMin = it }
             section(R.string.ps_group_clock)
+            toggle(R.string.ps_again, R.string.ps_again_hint, p::timerAgain, off(R.string.ps_timer_every, p::timerEveryStart)) { p.timerAgain = it }
+            // "перед самой остановкой" у встряхивания и касания - это же время, даже когда предупреждения нет
+            oneOf(R.string.ps_warn_ahead, R.string.ps_warn_ahead_hint, PlayerRules.WARN_SECS, ::time, p::timerWarnSec,
+                other(R.string.ps_warn) { p.timerWarning != 0 || p.motion && p.motionMode == 1 || p.timerTouch == 1 }) { p.timerWarnSec = it }
             val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
             val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
             pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), asleep, { getString(R.string.ps_asleep_back_min_hint) }) {
@@ -696,6 +731,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large, back = Back(r::large) { r.large = false }) { r.large = it }
         toggle(R.string.ps_bold, 0, r::bold, off(R.string.ps_large, r::large)) { r.bold = it }
         toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
+        slider(R.string.ps_note_size, { 70f }, 100f, 5f, { getString(R.string.books_percent, it.toInt()) }, { r.noteSize.toFloat() }, R.string.ps_note_size_hint, on(R.string.ps_page_notes, r::pageNotes), keys("noteSize")) { r.noteSize = it.toInt() }
         section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
@@ -719,6 +755,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun theme(set: () -> Unit) { val big = r.large; set(); r.large = big }
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
+        val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
+        fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
+            pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
+        color(ColorDialog.Part.BG, "ownBg", r::ownBg, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownBg = it }
+        color(ColorDialog.Part.TEXT, "ownText", r::ownText, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownText = it }
+        color(ColorDialog.Part.MARK, "ownMark", r::ownMark, { ColorDialog.markNote(this, r.ownMark, r.ownBg) }) { r.ownMark = it }
         toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
         section(R.string.ps_group_light)
         // исходное - "как в системе": отметка здесь, а не у ползунка
@@ -730,15 +772,27 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
-        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight)) { r.highlightColor = it }
+        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
+        rare {
+            section(R.string.ps_group_look)
+            pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
+                val all = HeadPart.entries
+                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_head)
+                    .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
+                    .setPositiveButton(R.string.ps_done, null).show()
+            }
+            choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
+                { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
+        }
     }
 
     private fun booksRows() {
         val p = player
         section(R.string.ps_group_list)
+        choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
@@ -759,7 +813,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 asked = ahead()
             }
         })
+        rare {
+            section(R.string.ps_group_next)
+            fun next(title: Int, hint: Int, names: List<Int>, at: () -> Int, back: Back, set: (Int) -> Unit) = names.map { getString(it) }.let { n ->
+                pick(title, { n[at()] }, back, note = { getString(hint) }) { choose(title, n, at(), set) } }
+            next(R.string.ps_next_file, R.string.ps_next_file_hint, listOf(R.string.ps_next_go, R.string.ps_next_ask), { if (p.nextFile) 0 else 1 }, keys("nextFile")) { p.nextFile = it == 0 }
+            next(R.string.ps_next_series, R.string.ps_next_series_hint, listOf(R.string.ps_next_ask, R.string.ps_next_go, R.string.ps_next_never), p::nextSeries, keys("nextSeries")) { p.nextSeries = it }
+            section(R.string.ps_group_record)
+            choice(R.string.ps_record, records.map { getString(R.string.ps_record_kbps, it, (AacFile.bytesPerS(it) * 3600 / 1e6).roundToInt()) },
+                { records.indexOfLast { it <= p.recordKbps }.coerceAtLeast(0) }, back = keys("recordKbps")) { p.recordKbps = records[it] }
+        }
     }
+    /** Качество записи, которое берет кодировщик этого телефона. */
+    private val records by lazy { AacFile.able(Prefs(this).sampleRate) }
 
     // --- голос, темп, движение ---
 
@@ -1012,7 +1078,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
     companion object {
         /** Насколько вперед готовить звук, минут. */
         private val AHEAD = listOf(30, 60, 180, 480)
-        private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
         private val STIRS = listOf(R.string.ps_stir_faint to 0.2f, R.string.ps_stir_light to PlayerPrefs.STIR, R.string.ps_stir_plain to 0.75f)

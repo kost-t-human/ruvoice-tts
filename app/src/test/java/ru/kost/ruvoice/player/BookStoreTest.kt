@@ -146,6 +146,7 @@ class BookStoreTest {
         assertEquals(1222, o.remove("pages")); assertEquals(-7, o.remove("pagesFor")); assertEquals(-1, o.remove("timer")); f.writeText("[$o]")
         assertEquals("запись без полей", entry("content://a", 1), s.get("content://a"))
         f.writeText("[${o.put("timer", -5)}]"); assertEquals("пять глав", -5, s.get("content://a")!!.timer)
+        f.writeText("[${o.put("timer", PlayerRules.TO_MARK)}]"); assertEquals("до закладки", PlayerRules.TO_MARK, s.get("content://a")!!.timer)
         f.writeText("[${o.put("timer", 99_999)}]"); assertEquals("негодный срок", 0, s.get("content://a")!!.timer)
     }
 

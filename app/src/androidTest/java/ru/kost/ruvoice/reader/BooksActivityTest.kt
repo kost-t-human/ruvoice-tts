@@ -258,6 +258,15 @@ class BooksActivityTest : BookScreen() {
         leave()
     }
 
+    /** Так настроено: значок открывает список, хотя книга начата. */
+    @Test fun iconOpensListIfAsked() {
+        opened("a.fb2", "Старый мост"); PlayerPrefs(ctx).openList = true
+        ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(ctx, "ru.kost.ruvoice.Books").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("список") { resumed() is BooksActivity }
+        Thread.sleep(1500); val list = resumed(); assertTrue("книга открылась сама", list is BooksActivity)
+        ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); waitFor("список закрыт") { list!!.isDestroyed }
+    }
+
     /** Права на файл больше нет: запись цела, строка предлагает выбрать файл снова, у той же книги место остается. */
     @Test fun lostFilePickedAgainKeepsPlace() {
         val b = opened("a.fb2", "Старый мост")

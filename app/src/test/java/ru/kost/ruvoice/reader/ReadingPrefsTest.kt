@@ -43,7 +43,7 @@ class ReadingPrefsTest {
         val p = prefs()
         assertEquals(20f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(0.3f, p.paraSpacingEm)
         assertEquals(1.5f, p.redLineEm); assertEquals(16, p.marginDp); assertEquals(16, p.marginTopDp); assertEquals(16, p.marginBottomDp)
-        assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightColor)
+        assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightColor); assertEquals(Marking.NORMAL, p.marking); assertEquals(80, p.noteSize)
         assertEquals(-1f, p.brightness); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages)
         assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
@@ -107,8 +107,9 @@ class ReadingPrefsTest {
     }
 
     @Test fun badEnumFallsBackToDefault() {
-        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "tapCenter" to "play", "tapSides" to "", "tapEdge" to 0))
+        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "tapCenter" to "play", "tapSides" to "", "tapEdge" to 0, "marking" to "RED"))
         assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals("на ноль не делить", 3, p.tapEdge)
+        assertEquals(Marking.NORMAL, p.marking)
         assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertEquals(Hyphenation.NORMAL, p.hyphenation)
     }
@@ -132,7 +133,9 @@ class ReadingPrefsTest {
     @Test fun pageNotesInLayoutKey() {
         val p = prefs(); assertFalse(p.pageNotes); val before = p.look()
         p.pageNotes = true; assertEquals("$before|notes", p.look())
-        p.pageNotes = false; assertEquals(before, p.look())
+        p.noteSize = 95; assertEquals("$before|notes|notes95", p.look()); p.noteSize = 80; assertEquals("обычный размер ключа не меняет", "$before|notes", p.look())
+        p.noteSize = 95; p.pageNotes = false; assertEquals("сносок внизу нет", before, p.look())
+        p.noteSize = 500; assertEquals(100, p.noteSize); assertEquals(80, prefs(mapOf("noteSize" to "крупно")).noteSize)
     }
 
     @Test fun headingsInLayoutKey() {
@@ -176,6 +179,38 @@ class ReadingPrefsTest {
             val c = if (t.outline) t.accent else readableColor(HIGHLIGHT_COLORS[h], t.bg)
             val ratio = contrast(c, t.bg)
             assertTrue("$t пресет $h: контраст $ratio", ratio >= min)
+        }
+    }
+
+    /** Шапка: порядок всегда один, пустая - тоже выбор, непонятное - как не записано. */
+    @Test fun headParts() {
+        val p = prefs(); assertEquals(listOf(HeadPart.PERCENT, HeadPart.PAGE), p.head)
+        p.head = listOf(HeadPart.BOOK, HeadPart.PERCENT, HeadPart.BOOK); assertEquals(listOf(HeadPart.PERCENT, HeadPart.BOOK), p.head)
+        p.head = emptyList(); assertEquals(emptyList<HeadPart>(), p.head)
+        assertEquals(listOf(HeadPart.PERCENT, HeadPart.PAGE), prefs(mapOf("head" to "PAGE,CLOCK")).head)
+        val take = ru.kost.ruvoice.player.BooksFile.READING["head"]!!
+        assertEquals("PERCENT,CHAPTER", take("CHAPTER,PERCENT")); assertEquals("", take("")); assertNull(take("CLOCK")); assertNull(take(5))
+    }
+
+    /** Своя тема: темная она или нет, решает фон; прочим темам ее цвета не достаются. */
+    @Test fun ownTheme() {
+        val p = prefs(mapOf("theme" to "OWN")); val c = p.colors(true)
+        assertEquals(listOf(ReaderTheme.PAPER.bg, ReaderTheme.PAPER.text, HIGHLIGHT_COLORS[3]), listOf(c.bg, c.text, c.accent)); assertFalse(c.dark); assertFalse(p.dark)
+        p.ownBg = 0x14213A; p.ownText = 0xFFE3F1E0.toInt(); p.ownMark = 0xFFFFFF00.toInt()
+        assertEquals("прозрачного фона не бывает", 0xFF14213A.toInt(), p.ownBg); assertTrue(p.dark)
+        assertEquals(listOf(p.ownBg, p.ownText, p.ownMark), p.colors(false).run { listOf(bg, text, accent) })
+        for (t in ReaderTheme.entries - ReaderTheme.OWN) assertSame(t.resolve(true).colors, p.colors(true, t))
+        // кнопка ночи: своя темная уходит на дневную и возвращается; фон посветлел - она уже дневная
+        p.toggleNight(false); assertEquals(ReaderTheme.PAPER, p.theme); p.toggleNight(false); assertEquals(ReaderTheme.OWN, p.theme)
+        p.toggleNight(false); p.ownBg = ReaderTheme.SEPIA.bg; p.toggleNight(false); assertEquals(ReaderTheme.BLACK, p.theme)
+        assertEquals(ReaderTheme.OWN.bg, prefs(mapOf("ownBg" to "красный")).ownBg)
+    }
+
+    /** Фон человек берет любой, и метки сносок видны на каждом. */
+    @Test fun markReadableOnAnyBackground() {
+        for (r in 0..255 step 51) for (g in 0..255 step 51) for (b in 0..255 step 51) {
+            val bg = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            for (c in HIGHLIGHT_COLORS.drop(1) + bg) assertTrue("%06X на %06X".format(c and 0xFFFFFF, bg and 0xFFFFFF), contrast(readableColor(c, bg), bg) >= 4.5)
         }
     }
 

@@ -146,10 +146,10 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private fun fill() {
         if (!Library.loaded) return   // иначе сохраненное место ушло бы наверх пустой библиотеки
         val me = ++turn; val order = sort; val i = Library.index; val q = shelf.query; val old = rows; val shown = view; val done = progress; val at = place
-        val only = shelf.filter; val by = shelf.order; val speed = prefs.bookPerMin; val tempo = prefs.tempo
+        val only = shelf.filter; val by = shelf.order; val speed = prefs.bookPerMin; val tempo = prefs.tempo; val shared = prefs.sharedTempo
         io.execute {
             if (me != turn) return@execute
-            val seen = done.mapValues { BookRules.seen(it.value, speed, tempo) }; val unseen = LibSeen()
+            val seen = done.mapValues { BookRules.seen(BookRules.paced(it.value, shared), speed, tempo) }; val unseen = LibSeen()
             val read = { b: LibBook -> seen[b.file] ?: unseen }
             // где стоят, решает вся библиотека: фильтр ничего не нашел - из папки не выносит
             val p = i.settle(at); val to = Shown(p, q, only, by)

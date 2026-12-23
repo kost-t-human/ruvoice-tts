@@ -26,7 +26,8 @@ internal object Glossary {
 
     private fun list(toks: BookParser.Tokens, a: Int, b: Int): List<Term> {
         val out = ArrayList<Term>(); val words = ArrayList<String>(); val about = ArrayList<String>()
-        fun flush() { if (about.isNotEmpty()) words.mapTo(out) { term(it, about.joinToString("\n")) }; words.clear(); about.clear() }
+        // объяснение у всей группы одно и то же, и в памяти оно одно
+        fun flush() { if (about.isNotEmpty()) about.joinToString("\n").take(MAX_TEXT).let { s -> words.mapTo(out) { term(it, s) } }; words.clear(); about.clear() }
         fun part(t: String) = opened(t).let { it == "dt" || it == "dd" }
         var i = a
         while (++i < b) {
