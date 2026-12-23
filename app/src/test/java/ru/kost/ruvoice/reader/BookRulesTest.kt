@@ -44,6 +44,9 @@ class BookRulesTest {
         assertEquals(LibState(LibStage.STARTED, 43, 570), BookRules.state(entry("a", 430_000, 1_000_000).copy(tempo = 1f), 1000))
         assertEquals("у дочитанной только это", LibState(LibStage.FINISHED), BookRules.state(entry("a", 430_000, 1_000_000).copy(tempo = 1f, finishedAt = 5), 1000))
         assertEquals(LibState(), BookRules.state(entry("a", 0, 1000), 1000))
+        // темп общий: остаток на нем, а не на своем; не слушали - по-прежнему неизвестно
+        fun shared(own: Float, all: Float?) = BookRules.left(BookRules.paced(entry("a", 430_000, 1_000_000).copy(tempo = own), all), 1000)
+        assertEquals(listOf(570, 290, 0), listOf(shared(1f, null), shared(1f, 2f), shared(0f, 2f)))
     }
 
     /** Читали молча: начата, и процент по странице; голос потом страницу стирает. */

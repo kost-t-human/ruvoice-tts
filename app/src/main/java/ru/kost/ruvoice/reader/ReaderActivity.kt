@@ -478,7 +478,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo, { PlayerSettingsActivity.open(this, R.string.reader_tempo) }) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -622,7 +622,7 @@ class ReaderActivity : AppCompatActivity() {
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
-        pv.muted(PlayerService.mute); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
+        pv.muted(PlayerService.mute + player.brackets); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
         if (doc !== kept.doc) {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
@@ -678,7 +678,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
+        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next, player.timerMoreMin)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -691,9 +691,10 @@ class ReaderActivity : AppCompatActivity() {
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
         val on = timerKind(s)
-        if (timer.tag != on) {
-            timer.tag = on; timer.clearActions()
-            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+        val offers = on to player.timerMoreMin
+        if (timer.tag != offers) {
+            timer.tag = offers; timer.clearActions()
+            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, player.timerMoreMin)) { more() }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -1185,7 +1186,8 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, doc.printed, p, at, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
+    private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
@@ -1214,6 +1216,8 @@ class ReaderActivity : AppCompatActivity() {
         else (recorder.state.value as? RecordState.Stopped)?.let { s -> menu.add(getString(R.string.rec_menu_left, s.percent)).setOnMenuItemClickListener { unfinished(s); true } }
             ?: if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record) else {}
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
+        // правило на все книги включали давно и, может быть, ради другой
+        kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
@@ -1500,7 +1504,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Правила еще нет; строку своего текста в книги не записать: их список уходит в облачную копию. */
-    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
+    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && r !in player.brackets && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
 
     /** Чего не читать: что нашлось в этом месте и сколько такого в книге. */
     private fun askSkip(from: Int, to: Int) {
@@ -1584,7 +1588,6 @@ class ReaderActivity : AppCompatActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = turnsPages(keyCode) || super.onKeyUp(keyCode, event)
 
     companion object {
-        private const val MORE_MIN = 10
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         private val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }

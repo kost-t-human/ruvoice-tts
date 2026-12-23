@@ -286,7 +286,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
-        if (moved("footnotes", "tidySpaces")) PlayerService.notesChanged()
+        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets", "breakPauses")) PlayerService.notesChanged()
         if (moved("aheadMinutes")) AheadJob.changed(this)
         sync()
         if (seen) relayout()
@@ -403,6 +403,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get)) { set(enumValues<E>()[it]) }
 
+    /** Одно из чисел [all] с пояснением [hint] под строкой; [words] - число словами. */
+    private fun <T : Number> oneOf(title: Int, hint: Int, all: List<T>, words: (T) -> String, get: KProperty0<T>, visible: If = If(), set: (T) -> Unit) =
+        pick(title, { words(get()) }, named(get), visible, { getString(hint) }) { choose(title, all.map(words), all.indexOf(get()), { set(all[it]) }) }
+
     private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
             .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
@@ -504,10 +508,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
         into.addView(ChipGroup(this).apply {
-            for (v in TEMPOS) addView(Chip(context).apply {
-                text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
-                setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
-            })
+            var shown = emptyList<Float>()
+            syncs += {
+                val all = p.tempos
+                if (all != shown) { shown = all; removeAllViews(); for (v in all) addView(Chip(context).apply {
+                    text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
+                    setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
+                }) }
+            }
         })
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             syncs += { text = ReaderSheets.total(context, p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
@@ -526,6 +534,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
+        rare {
+            section(R.string.reader_tempo)
+            pick(R.string.ps_tempos, { ReaderSheets.tempos(this, p.tempos) }, keys("tempos"), note = { getString(R.string.ps_tempos_about) }) { dialog = ReaderSheets.tempos(this, p, ::sync) }
+            oneOf(R.string.ps_tempo_step, R.string.ps_tempo_step_hint, PlayerRules.TEMPO_STEPS, ::number, p::tempoStep) { p.tempoStep = it }
+            toggle(R.string.ps_tempo_shared, R.string.ps_tempo_shared_hint, p::tempoShared) { p.tempoShared = it }
+            section(R.string.ps_group_inside)
+            fun words(title: Int, hint: Int, names: List<Int>, get: KProperty0<Int>, visible: If = If(), set: (Int) -> Unit) = oneOf(title, hint, names.indices.toList(), { getString(names[it]) }, get, visible, set)
+            words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
+            words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
+            words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
+            section(R.string.ps_group_pauses)
+            words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
+            oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
+        }
     }
 
     private val sensor by lazy { val has = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null; If(Need(R.string.ps_need_sensor, 0) { has }) }
@@ -582,8 +604,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         rare {
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes, keys("motionMode")) { p.motionMode = it }
             toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
+            fun minutes(n: Int) = resources.getQuantityString(R.plurals.ps_minutes, n, n)
+            fun time(sec: Int) = if (sec < 60) resources.getQuantityString(R.plurals.ps_seconds, sec, sec) else minutes(sec / 60)
+            oneOf(R.string.ps_shake_wait, R.string.ps_shake_wait_hint, PlayerRules.SHAKE_SECS, ::time, p::shakeSec, shakes) { p.shakeSec = it }
             pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, null, shakes) { measure() }
+            section(R.string.ps_group_extend)
+            val touches = listOf(R.string.ps_touch_always, R.string.ps_touch_end, R.string.ps_warn_none)
+            oneOf(R.string.ps_touch, R.string.ps_touch_hint, touches.indices.toList(), { getString(touches[it]) }, p::timerTouch) { p.timerTouch = it }
+            toggle(R.string.ps_timer_volume, 0, p::timerVolume) { p.timerVolume = it }
+            oneOf(R.string.ps_extend, R.string.ps_extend_hint, PlayerRules.MORE_MINS, ::minutes, p::timerMoreMin) { p.timerMoreMin = it }
             section(R.string.ps_group_clock)
+            toggle(R.string.ps_again, R.string.ps_again_hint, p::timerAgain, off(R.string.ps_timer_every, p::timerEveryStart)) { p.timerAgain = it }
+            // "перед самой остановкой" у встряхивания и касания - это же время, даже когда предупреждения нет
+            oneOf(R.string.ps_warn_ahead, R.string.ps_warn_ahead_hint, PlayerRules.WARN_SECS, ::time, p::timerWarnSec,
+                other(R.string.ps_warn) { p.timerWarning != 0 || p.motion && p.motionMode == 1 || p.timerTouch == 1 }) { p.timerWarnSec = it }
             val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
             val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
             pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), asleep, { getString(R.string.ps_asleep_back_min_hint) }) {
@@ -1004,7 +1038,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
     companion object {
         /** Насколько вперед готовить звук, минут. */
         private val AHEAD = listOf(30, 60, 180, 480)
-        private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
         private val STIRS = listOf(R.string.ps_stir_faint to 0.2f, R.string.ps_stir_light to PlayerPrefs.STIR, R.string.ps_stir_plain to 0.75f)

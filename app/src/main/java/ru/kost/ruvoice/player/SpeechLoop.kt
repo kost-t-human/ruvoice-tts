@@ -110,10 +110,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val wake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:player")
         .apply { setReferenceCounted(false) }
     @Volatile private var wakeAt = 0L
-    private val timerPhrase = book.res.getString(R.string.tts_timer_warning)
     // фраза таймера ждет места в выводе; под lock
     private var phraseId = 0
-    private var phraseAt = 0L
+    private var phraseBy = 0L
     @Volatile private var phrase: List<Chunk>? = null
 
     /** false: запас очереди 120 с (реже просыпаться), true: [capacityMs]. */
@@ -166,8 +165,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return off.isNotEmpty() && (s - p.start until sentenceEnd(s) - p.start).none { k -> p.text[k].isLetterOrDigit() && off.none { k in it } }
     }
     private fun after(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
-    /** Смена сцены беззвучна: шаг назад на нее вернул бы к тому же предложению. */
-    private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE && doc.images[paras[i].start]?.decorative != true
+    /** Смена сцены и молчащая картинка беззвучны: шаг назад на них вернул бы к тому же предложению. */
+    private fun voiced(i: Int) = paras[i].kind != ParaKind.SCENE && doc.images[paras[i].start]?.decorative != true && !(paras[i].kind == ParaKind.IMAGE && prefs.imagesSilent)
     private fun before(s: Int): Int {
         val i = paraIndex(s); val a = startsOf(i)
         return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s
@@ -309,13 +308,16 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Таймер передумал (движение, касание): дочитывать и вставать не надо. Уже встал - нужен resume(). */
     fun cancelStop() = synchronized(lock) { stopHead = -1 }
 
-    /** Предупреждение таймера голосом книги: звучит перед следующим абзацем, а если он не начался за [PHRASE_WAIT_MS],
-     * перед следующим предложением (абзац бывает длиннее минуты). false: уже не надо. */
-    fun warnTimer(on: Boolean) {
+    /** Предупреждение таймера голосом книги, за [leadMs] до остановки: звучит перед следующим абзацем, а если он не начался
+     * за треть этого времени, перед следующим предложением (абзац бывает длиннее минуты). false: уже не надо. */
+    fun warnTimer(on: Boolean, leadMs: Long = 60_000) {
         val id = synchronized(lock) { phrase = null; ++phraseId }
         if (on) Thread({
-            val chunks = book.say(timerPhrase) ?: return@Thread
-            synchronized(lock) { if (id == phraseId) { phrase = chunks; phraseAt = SystemClock.elapsedRealtime() } }
+            val sec = (leadMs / 1000).toInt()
+            val text = if (sec == 60) res.getString(R.string.tts_timer_warning) else res.getString(R.string.tts_timer_warning_in,
+                if (sec < 60) res.getQuantityString(R.plurals.ps_seconds, sec, sec) else res.getQuantityString(R.plurals.ps_minutes_back, sec / 60, sec / 60))
+            val chunks = book.say(text) ?: return@Thread
+            synchronized(lock) { if (id == phraseId) { phrase = chunks; phraseBy = SystemClock.elapsedRealtime() + minOf(PHRASE_WAIT_MS, leadMs / 3) } }
         }, "player-phrase").start()
     }
 
@@ -352,7 +354,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val k = tempo
         val t = trackFactory(sr)
         try {
-            val lead = ShortArray(sr * (if (bluetooth(t)) LEAD_IN_A2DP_MS else SileroTtsService.LEAD_IN_MS) / 1000)
+            val lead = ShortArray(sr * PlayerRules.leadIn(prefs.leadIn, bluetooth(t)) / 1000)
             val parts = listOf(lead) + chunks.map { if (it.speech && k != 1f) Tempo.stretch(it.pcm, sr, k) else it.pcm }
             val pcm = sound.apply(ShortArray(parts.sumOf { it.size }).also { all -> parts.fold(0) { at, p -> p.copyInto(all, at); at + p.size } }, sr, DoubleArray(BookSound.STATE))
             t.setVolume(volume); t.play()
@@ -701,7 +703,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Перед [next] место для фразы таймера: конец абзаца, а заждались - и конец предложения. */
         private fun phraseHere(next: Played): Boolean {
             val prev = history.lastOrNull() ?: return false
-            return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() - phraseAt > PHRASE_WAIT_MS
+            return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() > phraseBy
         }
 
         /** Пишет кусок; прерванный паузой, переходом или закрытием - не до конца. */
@@ -714,7 +716,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 lastChunkSamples = pcm.size
                 // долгая тишина (пауза, недобор, первый play): выход уснул, первое слово съест подъем громкости
                 if (SystemClock.elapsedRealtime() - soundAt > SileroTtsService.LEAD_GAP_MS && frames == head(t)) {
-                    val ms = if (bluetooth(t)) LEAD_IN_A2DP_MS else SileroTtsService.LEAD_IN_MS
+                    val ms = PlayerRules.leadIn(prefs.leadIn, bluetooth(t))
                     if (!frames(t, ShortArray(sr * ms / 1000))) return
                 }
                 if (markPending) { markFrame = frames; markPending = false }
@@ -948,7 +950,6 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 }.start()
             }
         }
-        private const val LEAD_IN_A2DP_MS = 600
         private const val PHRASE_WAIT_MS = 20_000L
         private const val AUTO_STOP_MS = 10 * 60_000L
         private const val WAKE_MS = 10 * 60_000L

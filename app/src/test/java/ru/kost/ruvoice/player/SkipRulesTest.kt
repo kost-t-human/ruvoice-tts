@@ -97,6 +97,15 @@ class SkipRulesTest {
         assertEquals("", build(line, d(line), SkipRule.Line("Сайт[1]")).text)
     }
 
+    /** Скобки на все книги: какие, и сколько мест книги молчит. */
+    @Test fun bracketsInAllBooks() {
+        val d = doc("Он (тихо) ушел [1], (да).")
+        val sp = ru.kost.ruvoice.reader.FakePrefs(); fun rules(set: Int) = PlayerPrefs(object : android.content.ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = sp }).apply { skipBrackets = set }.brackets
+        assertEquals(listOf(emptyList(), listOf(round), listOf(square), listOf(round, square)), (0..3).map(::rules))
+        assertEquals(listOf(0, 2, 1, 3), (0..3).map { SkipRules.count(d, rules(it)) })
+        assertEquals("то же правило есть и у книги", 2, SkipRules.count(d, listOf(round) + rules(1)))
+    }
+
     @Test fun onePauseAround() {
         assertEquals("молчащий абзац", 0, PlayerRules.pauseAfter(ParaKind.TEXT, read = false, muted = true, beforeChapter = false))
         assertEquals("и заголовок", 0, PlayerRules.pauseAfter(ParaKind.TITLE, read = false, muted = true, beforeChapter = false))

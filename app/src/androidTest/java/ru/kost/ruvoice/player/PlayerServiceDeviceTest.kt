@@ -250,6 +250,23 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Темп общий: другая книга открывается на нем, а ее свой цел и вернется, когда общий выключат. */
+    @Test fun sharedTempo() {
+        val a = file("a.fb2"); val b = file("b.fb2", "Мост")
+        fun tempo(v: Float) { onMain { controller.setPlaybackSpeed(v) }; waitFor("темп $v") { now.tempo == v } }
+        fun saved(title: String) = PlayerService.store(ctx).all().first { it.title == title }.tempo
+        fun opened(title: String, uri: Uri) { PlayerService.open(ctx, uri, null, false); waitFor(title) { now.uri != null && PlayerService.doc?.title == title } }
+        open(a); tempo(1.5f); waitFor("записан") { saved("Туман") == 1.5f }
+        opened("Мост", b); tempo(1f); waitFor("записан") { saved("Мост") == 1f }
+        PlayerPrefs(ctx).tempoShared = true
+        tempo(1.25f); opened("Туман", a); assertEquals(1.25f, now.tempo); assertEquals(1.25f, svc.loop!!.tempo)
+        playTo(); waitFor("записана") { entry().playing }
+        assertEquals("свой темп затерт", 1.5f, saved("Туман")); assertEquals(1f, saved("Мост"))
+        onMain { controller.pause() }
+        PlayerPrefs(ctx).tempoShared = false
+        opened("Мост", b); assertEquals(1f, now.tempo); opened("Туман", a); assertEquals(1.5f, now.tempo)
+    }
+
     /** Файл мест при открытой книге: ничего нового - читает дальше; место с другого телефона позже - закрыта, и открывается с него. */
     @Test fun mergeWithOpenBook() {
         val a = file("a.fb2"); open(a); playTo()
@@ -1554,6 +1571,10 @@ class PlayerServiceDeviceTest {
         assertTrue("еще 10 минут: ${now.timerLeftMs}", now.timerLeftMs in 600_000..631_000)
         onMain { controller.sendCustomCommand(SessionCommand(PlayerService.TIMER_MORE, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS)
         assertTrue("без аргумента (часы) тоже 10: ${now.timerLeftMs}", now.timerLeftMs in 1_190_000..1_231_000)
+        PlayerPrefs(ctx).timerMoreMin = 5; onMain { PlayerService.prefsChanged() }
+        waitFor("подпись кнопки", 2000) { onMain { controller.mediaButtonPreferences.last().displayName.toString() } == ctx.getString(R.string.player_timer_more, 5) }
+        onMain { controller.sendCustomCommand(SessionCommand(PlayerService.TIMER_MORE, Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS)
+        assertTrue("сколько выбрали: ${now.timerLeftMs}", now.timerLeftMs in 1_480_000..1_531_000)
         assertEquals("кнопка в уведомлении, рядом с закладкой", 2, onMain { controller.mediaButtonPreferences.size })
         send(PlayerService.TIMER, 0)
         assertEquals(0L, now.timerLeftMs)
@@ -1667,6 +1688,33 @@ class PlayerServiceDeviceTest {
         assertFalse("1:01 уже нет", now.playing)
         assertEquals("минута вышла: стоп", Player.STATE_IDLE, state)
         assertFalse("датчик отпущен", onMain { PlayerService.motionForTest() })
+    }
+
+    /** Ждать встряхивания 5 минут: на четвертой оно еще продолжает. */
+    @Test fun shakeWaitsAsLongAsAsked() {
+        PlayerPrefs(ctx).apply { motion = true; shakeSec = 300 }
+        timed(); expireAndStop(); val at = now.offset
+        shift += 4 * 60_000L
+        assertTrue(onMain { PlayerService.motionForTest() }); assertTrue("4:00 продолжает", now.playing); assertEquals(at, now.offset)
+    }
+
+    /** "Играть" после остановки таймером заводит его снова на тот же срок: в ту же минуту и утром, но не после паузы
+     * рукой. Стоял у последней закладки - прежний срок. */
+    @Test fun playAfterTimerStartsItAgain() {
+        PlayerPrefs(ctx).apply { timerAgain = true; timerPause = true; timerMinutes = 45 }
+        timed(1); PlayerPrefs(ctx).timerMinutes = 45
+        fun minutes(n: Int) = (n - 1) * 60_000L..n * 60_000L
+        for (pause in listOf(0L, 8 * 3600_000L)) {
+            expireAndStop(); assertEquals(0L, now.timerLeftMs)
+            shift += pause; playTo(); assertTrue("через $pause мс: ${now.timerLeftMs}", now.timerLeftMs in minutes(1))
+        }
+        send(PlayerService.TIMER, 0); onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        playTo(); assertEquals("паузу ставил человек", 0L, now.timerLeftMs)
+        send(PlayerService.SEEK, 0); send(PlayerService.MARK, starts(1)[1])
+        PlayerPrefs(ctx).run { timerMinutes = 45; resumeFromAsleep = false }
+        send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        waitFor("остановка у закладки") { !now.playing }
+        playTo(); assertTrue("закладок больше нет: ${now.timerLeftMs}", now.timerLeftMs in minutes(45))
     }
 
     /** После паузы рукой датчик выключен; команда в ту же минуту его отпускает. */
@@ -1833,6 +1881,33 @@ class PlayerServiceDeviceTest {
         send(PlayerService.TIMER, 0); PlayerPrefs(ctx).timerMinutes = 45; onMain { PlayerService.prefsChanged() }
         waitFor("подпись нового срока", 2000) { name().contains("45") }
         send(PlayerService.TIMER_ON); assertTrue("${now.timerLeftMs}", now.timerLeftMs in 44 * 60_000L..45 * 60_000L)
+    }
+
+    /** Предупреждение за 15 секунд: за полминуты звук еще полный, а тик приходит к самому сроку, а не через 10 секунд. */
+    @Test fun warnsWhenAsked() {
+        PlayerPrefs(ctx).run { timerWarning = 2; timerWarnSec = 15 }
+        timed(10)
+        shift += now.timerLeftMs - 19_000; tick()
+        assertEquals("рано", 1f, onMain { PlayerService.volumeForTest }, 0.01f)
+        waitFor("затихает", 7000) { onMain { PlayerService.volumeForTest } < 0.95f }
+        assertTrue("${now.timerLeftMs}", now.timerLeftMs > 12_000)
+    }
+
+    /** Касание и громкость таймер не заводят: срок идет, а место, где человек не спал, запоминается. "Перед остановкой" - только там. */
+    @Test fun touchOnlyMarks() {
+        val p = PlayerPrefs(ctx).apply { timerTouch = 1; timerVolume = false; timerWarning = 2 }
+        timed(10)
+        shift += 120_000; tick()
+        val left = now.timerLeftMs
+        PlayerService.awake()
+        assertTrue("касание посреди срока: ${now.timerLeftMs}", onMain { now.timerLeftMs } <= left)
+        assertTrue("место запомнили", onMain { PlayerService.marksForTest }.last().run { !stir && offset >= starts(1)[1] })
+        shift += now.timerLeftMs - 40_000; tick()
+        onMain { PlayerService.volumeForTest(ctx, 5, 4) }; assertTrue("громкость: ${now.timerLeftMs}", now.timerLeftMs <= 40_000)
+        PlayerService.awake(); waitFor("перед остановкой касание продлевает", 2000) { now.timerLeftMs > 9 * 60_000 }
+        p.timerTouch = 2; shift += now.timerLeftMs - 40_000; tick()
+        PlayerService.awake(); assertTrue("нет: ${now.timerLeftMs}", onMain { now.timerLeftMs } <= 40_000)
+        onMain { controller.seekToNext() }; waitFor("команда продлевает всегда", 2000) { now.timerLeftMs > 9 * 60_000 }
     }
 
     /** Клавиша громкости - касание, и с погашенным экраном: срок снова полный, предупреждение снято. Программа ставит сразу нужную. */

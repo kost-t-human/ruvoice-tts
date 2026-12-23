@@ -1,11 +1,12 @@
 package ru.kost.ruvoice.player
 
-/** Таймер сна без UI: хозяин зовет tick() раз в 10 с. За минуту до конца onWarning, в конце onFire.
+/** Таймер сна без UI: хозяин зовет tick() раз в 10 с, а если раньше есть чего ждать - через [nextMs]. За [ahead] до конца
+ * onWarning, в конце onFire.
  * reset() (команда или движение) начинает отсчет заново с теми же минутами, и после onFire тоже (хозяин еще
  * дочитывает предложение); остановился по таймеру - хозяин зовет cancel(), после него reset() ничего не делает.
  * Не потокобезопасен: start/reset/cancel/tick зовутся с одного потока (Handler хозяина).
  * "До конца главы" таймер не считает: хозяин сам решает, когда сработать. */
-class SleepTimer(private val now: () -> Long, val listener: Listener) {
+class SleepTimer(private val now: () -> Long, val listener: Listener, private val ahead: () -> Long = { 60_000L }) {
     interface Listener { fun onWarning(); fun onFire(); fun onReset() }
 
     private var minutes = 0
@@ -14,6 +15,16 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
     private var running = false
 
     val remainingMs: Long get() = if (running) maxOf(0L, deadline - now()) else 0L
+
+    /** За сколько до конца предупреждать. Не больше половины срока: у таймера на 5 минут пятиминутное затихание начиналось бы сразу. */
+    val warnMs: Long get() = minOf(ahead(), maxOf(minutes / 2, 1) * 60_000L)
+
+    /** Через сколько случится следующее: предупреждение или конец. */
+    val nextMs: Long get() {
+        if (!running) return Long.MAX_VALUE
+        val left = deadline - now()
+        return (if (!warned && left > warnMs) left - warnMs else left).coerceAtLeast(0)
+    }
 
     /** [leftMs]: сколько осталось, если таймер заводили раньше. */
     fun start(minutes: Int, leftMs: Long = minutes * 60_000L) {
@@ -47,6 +58,6 @@ class SleepTimer(private val now: () -> Long, val listener: Listener) {
         if (!running) return
         val left = deadline - now()
         if (left <= 0) { running = false; listener.onFire() }
-        else if (left <= 60_000L && !warned) { warned = true; listener.onWarning() }
+        else if (left <= warnMs && !warned) { warned = true; listener.onWarning() }
     }
 }

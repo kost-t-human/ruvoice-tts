@@ -114,6 +114,8 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun int(lo: Int = -1_000_000, hi: Int = 1_000_000) = { v: Any -> (v as? Number)?.toInt()?.coerceIn(lo, hi) }
         private val bool = { v: Any -> v as? Boolean }
         private val str = { v: Any -> v as? String }
+        /** Одно из [all]: другого строка настроек не покажет. */
+        private fun one(all: List<Number>) = { v: Any -> (v as? Number)?.let { n -> all.firstOrNull { it.toFloat() == n.toFloat() } } }
         private val color = { v: Any -> (v as? Number)?.toInt() }   // непрозрачный цвет - большое отрицательное число
         private val SORT = int(-LibSort.entries.size, LibSort.entries.size - 1)   // LibOrder.code
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
@@ -126,7 +128,10 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "recentSort" to SORT, "keepFilter" to bool, "libraryFilter" to str, "recentFilter" to str,
             "recordKbps" to { v -> (v as? Number)?.toInt()?.takeIf { it in AacFile.KBPS } }, "recordByChapter" to bool, "recordTempo" to bool,
             "openList" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
-            "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
+            "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") },
+            "tempos" to { v -> (v as? String)?.let(PlayerRules::tempos)?.joinToString(";") }, "tempoStep" to one(PlayerRules.TEMPO_STEPS), "tempoShared" to bool,
+            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "breakPauses" to one(listOf(0, 1, 2)), "leadIn" to one(PlayerRules.LEAD_INS),
+            "timerWarnSec" to one(PlayerRules.WARN_SECS), "timerMoreMin" to one(PlayerRules.MORE_MINS), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to one(PlayerRules.SHAKE_SECS), "timerAgain" to bool)
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
@@ -145,7 +150,10 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true, "faceDownPause" to false,
             "recordKbps" to AacFile.USUAL, "recordByChapter" to false, "recordTempo" to true,
             "openList" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
-            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
+            "tempos" to PlayerRules.TEMPOS.joinToString(";"), "tempoStep" to 0.05f, "tempoShared" to false,
+            "noteWords" to 0, "imageWords" to 0, "skipBrackets" to 0, "breakPauses" to 1, "leadIn" to -1,
+            "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,

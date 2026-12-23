@@ -47,6 +47,7 @@ import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 
@@ -102,6 +103,32 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
     }
 
+    /** Редкое на вкладке голоса. Кнопки темпа - одни на лист и настройки. */
+    @Test fun voiceRarePersist() = settings(more = true) {
+        fun chips() = main { all(a.findViewById(R.id.rows), com.google.android.material.chip.Chip::class.java).map { it.text.toString() } }
+        fun words(all: List<Float>) = all.map { ReaderRules.tempo(it, a.uiLocale) }
+        assertEquals(words(PlayerRules.TEMPOS), chips())
+        main { row(R.string.ps_tempos).performClick() }; type("9"); tapOn(withText(R.string.save), isDialog())
+        onView(withText(R.string.ps_tempos_bad)).inRoot(isDialog()).check(matches(isDisplayed())); assertEquals(PlayerRules.TEMPOS, p.tempos)
+        type("1,6; 0,9"); tapOn(withText(R.string.save), isDialog()); waitFor("окно закрыто") { chips() == words(listOf(0.9f, 1.6f)) }
+        assertEquals(listOf(0.9f, 1.6f), p.tempos); assertTrue(marked(R.string.ps_tempos))
+        pick(R.string.ps_tempo_step, 2); assertEquals(0.25f, p.tempoStep)
+        flip(R.string.ps_tempo_shared); assertTrue(p.tempoShared)
+        pick(R.string.ps_note_words, 2); assertEquals(2, p.noteWords); assertEquals(str(R.string.ps_note_none), value(R.string.ps_note_words))
+        flip(R.string.reader_read_notes); assertFalse("сноски не читают, а слова вокруг видны", shown(R.string.ps_note_words)); flip(R.string.reader_read_notes)
+        pick(R.string.ps_image_words, 1); assertEquals(1, p.imageWords)
+        pick(R.string.ps_brackets, 3); assertEquals(listOf(SkipRule.Brackets(false), SkipRule.Brackets(true)), p.brackets)
+        pick(R.string.ps_breaks, 2); assertEquals(2, p.breakPauses)
+        assertEquals(str(R.string.ps_lead_auto), value(R.string.ps_lead)); pick(R.string.ps_lead, 1); assertEquals(0, p.leadIn); pick(R.string.ps_lead, 5); assertEquals(1500, p.leadIn); assertEquals(str(R.string.ps_ms, 1500), value(R.string.ps_lead))
+        var sheet: android.app.Dialog? = null; var got = 0f
+        try {
+            main { sheet = ReaderSheets.tempo(a, 1f, {}) { got = it } }
+            main { all(sheet!!.findViewById(R.id.tempos), Button::class.java).run { assertEquals(words(listOf(0.9f, 1.6f)).map { "×$it" }, map { it.text.toString() }) }
+                sheet!!.findViewById<View>(R.id.faster).run { assertEquals(str(R.string.reader_faster, ReaderRules.tempo(0.25f, a.uiLocale)), contentDescription.toString()); performClick() } }
+            waitFor("темп с листа") { got == 1.25f }
+        } finally { main { sheet?.dismiss() } }
+    }
+
     /** Звук впрок: выключен, со сроком и строкой о готовом, пока включен; выключили - файлов нет. */
     @Test fun aheadSettingPersists() {
         val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root
@@ -149,7 +176,9 @@ class PlayerSettingsTest : BookScreen() {
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true; openList = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
-            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
+            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; breakPauses = 0; leadIn = 1000
+            timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
@@ -339,19 +368,25 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_night); assertTrue(p.timerNight); assertEquals("22:00", value(R.string.ps_night_from)); assertEquals("6:00", value(R.string.ps_night_to))
         pick(R.string.ps_night_from, 23); assertEquals(23, p.timerNightFrom); pick(R.string.ps_night_to, 0); assertEquals(0, p.timerNightTo)
         assertEquals(str(R.string.ps_night_hint), value(R.string.ps_night))
-        flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
+        flip(R.string.ps_again); assertTrue(p.timerAgain)
+        flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart); assertFalse("и так заводится", shown(R.string.ps_again))
         // при каждом запуске - ночной лишний: строка говорит почему, а нажатие (и чтецом) ничего не меняет
         assertEquals(str(R.string.ps_night_idle), value(R.string.ps_night)); assertFalse(main { row(R.string.ps_night).isEnabled }); assertFalse(shown(R.string.ps_night_from))
         flip(R.string.ps_night); assertTrue(p.timerNight)
         flip(R.string.ps_timer_seconds); assertFalse(p.timerSeconds)
         assertTrue(p.pressExtends); flip(R.string.ps_press); assertFalse(p.pressExtends)
         pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning); assertFalse("звук не затихает, а строка про это видна", shown(R.string.ps_press))
+        pick(R.string.ps_warn_ahead, 0); assertEquals(15, p.timerWarnSec); pick(R.string.ps_warn_ahead, 4); assertEquals(300, p.timerWarnSec); assertEquals(ctx.resources.getQuantityString(R.plurals.ps_minutes, 5, 5), value(R.string.ps_warn_ahead).lines()[0])
+        pick(R.string.ps_warn, 0); assertFalse("предупреждения нет, а срок виден", shown(R.string.ps_warn_ahead)); pick(R.string.ps_warn, 1)
+        pick(R.string.ps_touch, 2); assertEquals(2, p.timerTouch); flip(R.string.ps_timer_volume); assertFalse(p.timerVolume)
+        pick(R.string.ps_extend, 1); assertEquals(10, p.timerMoreMin); pick(R.string.ps_extend, 0); assertEquals(5, p.timerMoreMin)
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)
         assertEquals(str(R.string.ps_warn_none), value(R.string.ps_timer_chapter)); pick(R.string.ps_timer_chapter, 3); assertEquals(15, p.timerChapterMin)
         assertFalse("датчик выключен, а строки силы видны", shown(R.string.ps_power))
         flip(R.string.ps_shake); assertTrue(p.motion); assertTrue(shown(R.string.ps_power))
         pick(R.string.ps_mode, 1); assertEquals(1, p.motionMode)
         flip(R.string.ps_vibrate); assertFalse(p.motionVibrate)
+        pick(R.string.ps_shake_wait, 3); assertEquals(300, p.shakeSec)
         // с датчиком в строке есть и встряхивание, без него - только касание; на сколько раньше - живое число из ползунка
         fun spoken() = main { all(row(R.string.ps_from), TextView::class.java).joinToString("\n") { it.text } }
         fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
@@ -771,7 +806,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking, BOOKS to R.string.ps_next_series)
+        val rare = mapOf(VOICE to R.string.ps_tempo_step, TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking, BOOKS to R.string.ps_next_series)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {

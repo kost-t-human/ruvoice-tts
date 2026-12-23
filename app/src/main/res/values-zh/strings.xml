@@ -353,7 +353,7 @@
     <string name="rule_letter_echo_all_hint">键盘和读屏软件发出的、由一个字母加上“删除”“大写”等字样组成的语句（«Удаление заглавная Р»、«р удалено»）会读出字母名称：«удаление, эр, заглавная»，而不是 «ррр»。对读屏软件始终有效；此开关让书籍和其他应用也同样处理。仅当语句中没有其他单词时生效。关闭“按名称读单个字母或符号”后，任何地方都不会这样处理。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
-    <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。</string>
+    <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
     <string name="rule_letter_name_hint">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мягкий знак»。单个符号按名称读出：«#» 读作 «решётка»。文本中由单个字母构成的单词不受影响。</string>
     <string name="rule_letter_name_hint_be">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мяккі знак»，«ў» 读作 «у нескладовае»。文本中由单个字母构成的单词不受影响。</string>
     <string name="rule_letter_name_hint_uk">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бе»，«ь» 读作 «м’який знак»，«ґ» 读作 «ґе»。文本中由单个字母构成的单词不受影响。</string>
@@ -854,15 +854,18 @@
     <string name="reader_tempo">语速</string>
     <string name="reader_tempo_desc">语速 %s</string>
     <string name="reader_tempo_total">与 RuVoice 设置中的语速（×%1$s）叠加后为 ×%2$s</string>
-    <string name="reader_slower">减慢 0.05</string>
-    <string name="reader_faster">加快 0.05</string>
+    <string name="reader_slower">减慢 %s</string>
+    <string name="reader_faster">加快 %s</string>
     <string name="reader_timer">睡眠定时器</string>
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
     <string name="reader_timer_min">%1$s 分钟</string>
-    <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
-    <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
+    <string name="reader_timer_resets">以下操作会重新开始倒计时：%1$s</string>
+    <string name="reader_resets_touch">触摸页面</string>
+    <string name="reader_resets_touch_end">停止前触摸页面</string>
+    <string name="reader_resets_volume">按音量键</string>
+    <string name="reader_resets_shake">摇动手机</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_desc_mark">睡眠定时器，到下一个书签</string>
     <string name="reader_timer_ch">章</string>
@@ -1002,6 +1005,9 @@
     <plurals name="reader_skips">
         <item quantity="other">不朗读：%1$d 条规则</item>
     </plurals>
+    <plurals name="reader_brackets">
+        <item quantity="other">括号中有 %1$d 处不朗读</item>
+    </plurals>
     <string name="reader_skips_title">不朗读</string>
     <string name="reader_skips_ok">完成</string>
     <string name="reader_skipped_line">行：%s</string>
@@ -1118,10 +1124,13 @@
     <!-- Заголовки групп внутри вкладок настроек плеера. -->
     <string name="ps_group_sound">声音效果</string>
     <string name="ps_group_aloud">朗读内容</string>
+    <string name="ps_group_inside">脚注、图片和括号</string>
+    <string name="ps_group_pauses">停顿</string>
     <string name="ps_group_start">何时自动启动</string>
     <string name="ps_group_stop">停止</string>
     <string name="ps_group_asleep">入睡之后</string>
     <string name="ps_group_motion">手机移动</string>
+    <string name="ps_group_extend">什么会延长定时器</string>
     <string name="ps_group_clock">时间与时长</string>
     <string name="ps_group_skip">快进和快退</string>
     <string name="ps_group_others">音乐与导航</string>
@@ -1196,6 +1205,8 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_again">定时停止后再次启动定时器</string>
+    <string name="ps_again_hint">重新播放被定时器停止的图书时，定时器会以相同时长启动。</string>
     <string name="ps_night">仅在夜间启动定时器</string>
     <string name="ps_night_hint">在夜间开始朗读时，睡眠定时器会自动启动。默认为 22 点到 6 点，可以更改。两个时间相同表示全天。</string>
     <string name="ps_night_idle">定时器已设为每次开始朗读时启动。如果只想在夜间启动，请关闭上面一项。</string>
@@ -1215,7 +1226,9 @@
     <string name="ps_from_stop_hint">从停止朗读的位置继续。如果已过去一分钟以上，会提前一到三句。</string>
     <string name="ps_from_other_hint">其他位置：书中的“%s”按钮。</string>
     <string name="ps_shake">摇动</string>
-    <string name="ps_shake_hint">用力移动手机会重新开始睡眠定时，停止后一分钟内则继续朗读</string>
+    <string name="ps_shake_hint">用力移动手机会重新开始睡眠定时，刚停止后则继续朗读</string>
+    <string name="ps_shake_wait">停止后等待摇动多久</string>
+    <string name="ps_shake_wait_hint">在此时间内摇动手机，会从同一处继续朗读</string>
     <string name="ps_power">摇动力度</string>
     <string name="ps_power_light">轻</string>
     <string name="ps_power_normal">普通</string>
@@ -1235,10 +1248,19 @@
     <plurals name="ps_sentences">
         <item quantity="other">%1$d 句</item>
     </plurals>
-    <string name="ps_warn">停止前一分钟的提醒</string>
+    <string name="ps_warn">停止前的提醒</string>
     <string name="ps_warn_none">无</string>
     <string name="ps_warn_voice">语音</string>
     <string name="ps_warn_fade">声音渐弱</string>
+    <string name="ps_touch">触摸页面会重新开始定时</string>
+    <string name="ps_touch_hint">播放器按钮始终会重新开始定时</string>
+    <string name="ps_touch_always">始终</string>
+    <string name="ps_touch_end">仅在即将停止时</string>
+    <string name="ps_timer_volume">按音量键会重新开始定时</string>
+    <string name="ps_warn_ahead">提前多久提醒</string>
+    <string name="ps_warn_ahead_hint">停止前这么久发出语音提醒或声音开始减弱。较短的定时器不超过其时长的一半。</string>
+    <string name="ps_extend">加号增加的分钟数</string>
+    <string name="ps_extend_hint">通知栏中的定时器按钮和在书中长按定时器都会增加这么多</string>
     <string name="ps_fire">时间到时</string>
     <string name="ps_fire_stop">停止并从通知栏移除</string>
     <string name="ps_fire_pause">暂停</string>
@@ -1248,7 +1270,7 @@
     <string name="ps_press_hint">声音渐弱时，第一次按键重新启动定时器，第二次才暂停。此项默认开启。</string>
     <string name="ps_mode">什么算作摇动</string>
     <string name="ps_mode_any">一次移动，朗读中任何时刻</string>
-    <string name="ps_mode_window">持续摇动半秒，仅在定时器最后一分钟</string>
+    <string name="ps_mode_window">持续摇动半秒，仅在即将停止时</string>
     <string name="ps_vibrate">摇动后振动回应</string>
     <string name="ps_tune">精确调整力度</string>
     <string name="ps_tune_value">阈值 %s</string>
@@ -1277,6 +1299,38 @@
     <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
     <string name="ps_tone">停顿和音调与 RuVoice 相同</string>
     <string name="ps_tone_hint">关闭后可为图书单独设置，从下一句开始生效。</string>
+    <string name="ps_tempos">语速按钮</string>
+    <string name="ps_tempos_about">语速窗口和此处滑块下方的预设值</string>
+    <string name="ps_tempos_hint">用分号分隔的数字</string>
+    <string name="ps_tempos_bad">请输入 0.5 到 3 的数字，最多 8 个</string>
+    <string name="ps_tempo_step">加减按钮的步长</string>
+    <string name="ps_tempo_step_hint">语速窗口中的按钮每次改变的幅度。设置页中的步长始终最小。</string>
+    <string name="ps_tempo_shared">所有图书使用同一语速</string>
+    <string name="ps_tempo_shared_hint">在一本书中选择的语速也用于其他图书。关闭时每本书记住自己的语速。</string>
+    <string name="ps_note_words">脚注前后的提示词</string>
+    <string name="ps_note_words_hint">通过\"脚注\"和\"脚注结束\"可以听出脚注的开头和结尾</string>
+    <string name="ps_note_both">开头和结尾</string>
+    <string name="ps_note_start">仅开头</string>
+    <string name="ps_note_none">不提示</string>
+    <string name="ps_image_words">图片朗读</string>
+    <string name="ps_image_words_hint">并非每张图片都有说明，说明由出版方编写</string>
+    <string name="ps_image_all">提示词和说明</string>
+    <string name="ps_image_word">仅提示词\"插图\"</string>
+    <string name="ps_image_silent">不朗读</string>
+    <string name="ps_brackets">不朗读括号内容</string>
+    <string name="ps_brackets_hint">适用于所有图书。这些内容在页面上颜色较浅，数量显示在图书菜单中。超过 300 个字符的仍会朗读。</string>
+    <string name="ps_brackets_none">全部朗读</string>
+    <string name="ps_brackets_round">圆括号</string>
+    <string name="ps_brackets_square">方括号</string>
+    <string name="ps_brackets_both">圆括号和方括号</string>
+    <string name="ps_breaks">标题与章节处的停顿</string>
+    <string name="ps_breaks_hint">通常：标题后为段落停顿的 2 倍，场景之间为 3 倍，新章节前为 4 倍。录制到文件时同样生效。</string>
+    <string name="ps_breaks_plain">与段落之间相同</string>
+    <string name="ps_breaks_usual">通常</string>
+    <string name="ps_breaks_long">较长，为通常的两倍</string>
+    <string name="ps_lead">第一句前的静音</string>
+    <string name="ps_lead_hint">停顿之后，耳机和音箱需要片刻才能唤醒，会吞掉词的开头。RuVoice 设置中的同类规则对图书不起作用。</string>
+    <string name="ps_lead_auto">自动：300 毫秒，蓝牙 600 毫秒</string>
     <string name="ps_pause_sentence">句子之后的停顿</string>
     <string name="ps_pause_paragraph">段落之后的停顿</string>
     <string name="ps_pause_comma">逗号之后的停顿</string>
@@ -1441,12 +1495,17 @@
     <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
     <string name="ps_words_clear">均衡器, 噪音, 街上</string>
     <string name="ps_words_notes">脚注, 注释</string>
+    <string name="ps_words_image">插图, 说明</string>
+    <string name="ps_words_brackets">跳过, 注释, 引用</string>
+    <string name="ps_words_breaks">静音, 场景, 章节之间</string>
+    <string name="ps_words_lead">吞字, 开头, 蓝牙, 耳机</string>
     <string name="ps_words_timer">睡着, 入睡, 睡觉, 关闭</string>
     <string name="ps_words_night">自动, 晚上, 睡觉</string>
     <string name="ps_words_from">睡着, 错过, 位置</string>
     <string name="ps_words_shake">晃动, 传感器, 动作</string>
     <string name="ps_words_stir">睡着, 床上, 传感器, 翻身</string>
     <string name="ps_words_warn">渐弱, 淡出, 定时结束</string>
+    <string name="ps_words_extend">延长, 增加时间</string>
     <string name="ps_words_music">来电, 通话, 视频, 后台, 其他应用</string>
     <string name="ps_words_navigator">来电, 通知, 地图, 导航</string>
     <string name="ps_words_skip">后退, 前进, 快进, 按钮</string>
@@ -1473,6 +1532,7 @@
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
+    <string name="tts_timer_warning_in">朗读将在%1$s后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
     <string name="tts_failed">无法朗读，请打开播放器。</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
@@ -1560,7 +1620,7 @@
     </plurals>
     <string name="help_number">页码</string>
     <string name="help_number_text">点按可跳转到其他页或百分比</string>
-    <string name="help_timer_text">点按选择时间。计时期间长按可增加 10 分钟或一章</string>
+    <string name="help_timer_text">点按选择时间。计时期间长按可增加 %1$s或一章</string>
     <string name="help_face">手机屏幕朝下放置</string>
     <string name="help_book">列表中的图书</string>
     <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除</string>

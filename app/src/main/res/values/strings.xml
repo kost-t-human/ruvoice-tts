@@ -360,7 +360,7 @@
     <string name="rule_letter_echo_all_hint">Фраза из одной буквы и слов вроде «удаление», «заглавная», которые присылают клавиатура и экранный чтец («Удаление заглавная Р», «р удалено»), читается с именем буквы: «удаление, эр, заглавная», а не «ррр». У экранного чтеца это работает всегда; тумблер включает то же для книг и других приложений. Срабатывает, только если во фразе больше нет других слов. Выключите «Одиночная буква или знак по имени» — не будет нигде.</string>
     <string name="rule_letter_name">Одиночная буква или знак по имени</string>
     <string name="rule_lead_in">Тишина перед фразой</string>
-    <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает.</string>
+    <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает. Книг в плеере правило не касается: у них своя настройка на вкладке \"Голос\".</string>
     <string name="rule_letter_name_hint">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бэ», «ь» → «мягкий знак». Одиночный знак — по имени: «#» → «решётка». Внутри текста буквы-слова не трогаются.</string>
     <string name="rule_letter_name_hint_be">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бэ», «ь» → «мяккі знак», «ў» → «у нескладовае». Внутри текста буквы-слова не трогаются.</string>
     <string name="rule_letter_name_hint_uk">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бе», «ь» → «м’який знак», «ґ» → «ґе». Внутри текста буквы-слова не трогаются.</string>
@@ -874,15 +874,18 @@
     <string name="reader_tempo">Темп</string>
     <string name="reader_tempo_desc">Темп %s</string>
     <string name="reader_tempo_total">Вместе с темпом из настроек RuVoice (×%1$s) получается ×%2$s</string>
-    <string name="reader_slower">Медленнее на 0,05</string>
-    <string name="reader_faster">Быстрее на 0,05</string>
+    <string name="reader_slower">Медленнее на %s</string>
+    <string name="reader_faster">Быстрее на %s</string>
     <string name="reader_timer">Таймер сна</string>
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
     <string name="reader_timer_min">%1$s мин</string>
-    <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
-    <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
+    <string name="reader_timer_resets">Отсчёт начинается заново от %1$s</string>
+    <string name="reader_resets_touch">касания страницы</string>
+    <string name="reader_resets_touch_end">касания страницы перед остановкой</string>
+    <string name="reader_resets_volume">кнопки громкости</string>
+    <string name="reader_resets_shake">встряхивания</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_desc_mark">Таймер сна, до закладки</string>
     <string name="reader_timer_ch">гл.</string>
@@ -1049,6 +1052,12 @@
         <item quantity="many">Не читается: %1$d правил</item>
         <item quantity="other">Не читается: %1$d правила</item>
     </plurals>
+    <plurals name="reader_brackets">
+        <item quantity="one">В скобках не читается %1$d место</item>
+        <item quantity="few">В скобках не читается %1$d места</item>
+        <item quantity="many">В скобках не читается %1$d мест</item>
+        <item quantity="other">В скобках не читается %1$d места</item>
+    </plurals>
     <string name="reader_skips_title">Не читать вслух</string>
     <string name="reader_skips_ok">Готово</string>
     <string name="reader_skipped_line">Строка: %s</string>
@@ -1172,10 +1181,13 @@
     <!-- Заголовки групп внутри вкладок настроек плеера. -->
     <string name="ps_group_sound">Звук</string>
     <string name="ps_group_aloud">Что читать вслух</string>
+    <string name="ps_group_inside">Сноски, картинки, скобки</string>
+    <string name="ps_group_pauses">Паузы</string>
     <string name="ps_group_start">Когда заводить самому</string>
     <string name="ps_group_stop">Остановка</string>
     <string name="ps_group_asleep">Когда уснули</string>
     <string name="ps_group_motion">Движение телефона</string>
+    <string name="ps_group_extend">Что продлевает таймер</string>
     <string name="ps_group_clock">Время и сроки</string>
     <string name="ps_group_skip">Перемотка</string>
     <string name="ps_group_others">Музыка и навигатор</string>
@@ -1259,6 +1271,8 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_again">Снова заводить таймер после остановки</string>
+    <string name="ps_again_hint">Включили книгу, которую остановил таймер, - он заводится на тот же срок.</string>
     <string name="ps_night">Заводить таймер только ночью</string>
     <string name="ps_night_hint">Таймер сна заведётся сам, если чтение включили ночью. Обычно это с 22 до 6, часы можно сменить. Одинаковые часы - весь день.</string>
     <string name="ps_night_idle">Таймер и так заводится при каждом запуске чтения. Чтобы заводился только ночью, выключите строку выше.</string>
@@ -1278,7 +1292,9 @@
     <string name="ps_from_stop_hint">Книга продолжит там, где замолчала. Если прошло больше минуты - на одно-три предложения раньше.</string>
     <string name="ps_from_other_hint">Другое место: кнопка \"%s\" в книге.</string>
     <string name="ps_shake">Встряхивание</string>
-    <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а минуту после остановки продолжает чтение</string>
+    <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а сразу после остановки продолжает чтение</string>
+    <string name="ps_shake_wait">Сколько ждать встряхивания после остановки</string>
+    <string name="ps_shake_wait_hint">Встряхнули за это время - чтение продолжится с того же места</string>
     <string name="ps_power">Сила встряхивания</string>
     <string name="ps_power_light">Слегка</string>
     <string name="ps_power_normal">Обычно</string>
@@ -1301,10 +1317,19 @@
         <item quantity="many">%1$d предложений</item>
         <item quantity="other">%1$d предложения</item>
     </plurals>
-    <string name="ps_warn">Предупреждение за минуту до остановки</string>
+    <string name="ps_warn">Предупреждение перед остановкой</string>
     <string name="ps_warn_none">Нет</string>
     <string name="ps_warn_voice">Голосом</string>
     <string name="ps_warn_fade">Звук затихает</string>
+    <string name="ps_touch">Касание страницы заводит таймер заново</string>
+    <string name="ps_touch_hint">Кнопки плеера заводят его заново всегда</string>
+    <string name="ps_touch_always">Всегда</string>
+    <string name="ps_touch_end">Только перед остановкой</string>
+    <string name="ps_timer_volume">Кнопка громкости заводит таймер заново</string>
+    <string name="ps_warn_ahead">За сколько предупреждать</string>
+    <string name="ps_warn_ahead_hint">Столько до остановки остаётся, когда звучит предупреждение или звук начинает затихать. У короткого таймера не больше половины срока.</string>
+    <string name="ps_extend">Сколько минут добавляет плюс</string>
+    <string name="ps_extend_hint">Столько прибавляют кнопка таймера в шторке и долгое нажатие на таймер в книге</string>
     <string name="ps_fire">Когда время вышло</string>
     <string name="ps_fire_stop">Остановить и убрать из шторки</string>
     <string name="ps_fire_pause">Поставить на паузу</string>
@@ -1314,7 +1339,7 @@
     <string name="ps_press_hint">Пока звук затихает, первое нажатие заводит таймер заново, а паузу ставит второе. Изначально включено.</string>
     <string name="ps_mode">Что считать встряхиванием</string>
     <string name="ps_mode_any">Одно движение, в любой момент чтения</string>
-    <string name="ps_mode_window">Тряску полсекунды, только в последнюю минуту таймера</string>
+    <string name="ps_mode_window">Тряску полсекунды, только перед самой остановкой</string>
     <string name="ps_vibrate">Вибрация в ответ на встряхивание</string>
     <string name="ps_tune">Точная настройка силы</string>
     <string name="ps_tune_value">Порог %s</string>
@@ -1349,6 +1374,38 @@
     <string name="ps_clear_hint">В метро и на улице слова слышно лучше: меньше гула, чётче согласные. В тишине голос звучит площе, там лучше выключить. На запись в файл не действует.</string>
     <string name="ps_tone">Паузы и высота голоса как в RuVoice</string>
     <string name="ps_tone_hint">Выключите, чтобы у книг были свои: они зазвучат со следующего предложения.</string>
+    <string name="ps_tempos">Кнопки темпа</string>
+    <string name="ps_tempos_about">Готовые значения в окне темпа и здесь под ползунком</string>
+    <string name="ps_tempos_hint">Числа через точку с запятой</string>
+    <string name="ps_tempos_bad">Нужны числа от 0,5 до 3, не больше 8</string>
+    <string name="ps_tempo_step">Шаг кнопок плюс и минус</string>
+    <string name="ps_tempo_step_hint">На столько меняют темп кнопки в окне темпа. Здесь, в настройках, шаг всегда самый мелкий.</string>
+    <string name="ps_tempo_shared">Один темп на все книги</string>
+    <string name="ps_tempo_shared_hint">Темп, выбранный в одной книге, останется и в остальных. Выключено - книга помнит свой.</string>
+    <string name="ps_note_words">Слова вокруг сноски</string>
+    <string name="ps_note_words_hint">По словам \"Сноска\" и \"Конец сноски\" слышно, где она началась и кончилась</string>
+    <string name="ps_note_both">В начале и в конце</string>
+    <string name="ps_note_start">Только в начале</string>
+    <string name="ps_note_none">Без слов</string>
+    <string name="ps_image_words">Картинки вслух</string>
+    <string name="ps_image_words_hint">Подпись есть не у каждой картинки: её пишет издатель</string>
+    <string name="ps_image_all">Слово и подпись</string>
+    <string name="ps_image_word">Только слово \"Иллюстрация\"</string>
+    <string name="ps_image_silent">Молчать</string>
+    <string name="ps_brackets">Не читать в скобках</string>
+    <string name="ps_brackets_hint">Во всех книгах. Эти места на странице бледнее, их число - в меню книги. Длиннее 300 знаков читаются всё равно.</string>
+    <string name="ps_brackets_none">Читать всё</string>
+    <string name="ps_brackets_round">Круглые</string>
+    <string name="ps_brackets_square">Квадратные</string>
+    <string name="ps_brackets_both">Круглые и квадратные</string>
+    <string name="ps_breaks">Паузы у заголовков и глав</string>
+    <string name="ps_breaks_hint">Обычные вдвое длиннее паузы абзаца после заголовка, втрое между сценами и вчетверо перед главой. Действует и на запись в файл.</string>
+    <string name="ps_breaks_plain">Как между абзацами</string>
+    <string name="ps_breaks_usual">Обычные</string>
+    <string name="ps_breaks_long">Длинные, вдвое дольше</string>
+    <string name="ps_lead">Тишина перед первой фразой</string>
+    <string name="ps_lead_hint">После паузы наушники и колонки просыпаются не сразу и съедают начало слова. Похожее правило в настройках RuVoice на книги не действует.</string>
+    <string name="ps_lead_auto">Сама: 300 мс, в Bluetooth 600 мс</string>
     <string name="ps_pause_sentence">Пауза после предложения</string>
     <string name="ps_pause_paragraph">Пауза после абзаца</string>
     <string name="ps_pause_comma">Пауза после запятой</string>
@@ -1516,12 +1573,17 @@
     <string name="ps_words_loud">тихо, не слышно, усилить, звук</string>
     <string name="ps_words_clear">эквалайзер, шум, дорога</string>
     <string name="ps_words_notes">примечания, комментарии</string>
+    <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
+    <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
+    <string name="ps_words_breaks">тишина, сцена, между главами</string>
+    <string name="ps_words_lead">съедает, глотает, начало слова, блютуз, наушники</string>
     <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
     <string name="ps_words_night">автоматически, сам, вечером, спать</string>
     <string name="ps_words_from">засыпать, уснул, проспал, заснул, место</string>
     <string name="ps_words_shake">тряска, потрясти, датчик, движение</string>
     <string name="ps_words_stir">засыпать, уснуть, сон, кровать, датчик</string>
     <string name="ps_words_warn">плавно, затухание, конец таймера</string>
+    <string name="ps_words_extend">продлить, прибавить, добавить время</string>
     <string name="ps_words_music">звонок, звонки, видео, фон, другие приложения</string>
     <string name="ps_words_navigator">звонок, уведомления, карты, маршрут</string>
     <string name="ps_words_skip">назад, вперёд, кнопки, предложения</string>
@@ -1549,6 +1611,7 @@
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
+    <string name="tts_timer_warning_in">Чтение будет остановлено через %1$s.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
     <string name="tts_failed">Не удалось прочитать, откройте плеер.</string>
     <!-- Плеер книг: название канала уведомлений и подписи кнопок уведомления для экранного чтеца -->
@@ -1649,7 +1712,7 @@
     </plurals>
     <string name="help_number">Номер страницы</string>
     <string name="help_number_text">Коснуться - перейти к другой странице или проценту</string>
-    <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить 10 минут или главу</string>
+    <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить %1$s или главу</string>
     <string name="help_face">Положить телефон экраном вниз</string>
     <string name="help_book">Книга в списке</string>
     <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка</string>
