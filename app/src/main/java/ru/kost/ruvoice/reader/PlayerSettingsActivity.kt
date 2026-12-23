@@ -630,6 +630,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             val secs = listOf(5, 10, 20, 30)
             choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, on(R.string.ps_second, p::secondPress), keys("secondPressSec")) { p.secondPressSec = secs[it] }
+            val befores = (0..2).map { if (it == 0) getString(R.string.ps_mark_back_none) else resources.getQuantityString(R.plurals.ps_sentences_before, it, it) }
+            pick(R.string.ps_mark_back, { befores[p.markBack] }, keys("markBack"), note = { getString(R.string.ps_mark_back_hint) }) { choose(R.string.ps_mark_back, befores, p.markBack, { p.markBack = it }) }
+            toggle(R.string.ps_mark_vibrate, R.string.ps_mark_vibrate_hint, p::markVibrate) { p.markVibrate = it }
             section(R.string.ps_group_stops)
             val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
             val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }

@@ -1359,7 +1359,18 @@
     <string name="ps_headset_timer">Завести таймер сна</string>
     <string name="ps_headset_nothing">Ничего не делать</string>
     <string name="ps_headset_sound">Звук при закладке с наушников</string>
-    <string name="ps_headset_sound_hint">Закладка встаёт на предложение, которое звучит. Два коротких сигнала - поставлена, один низкий - не вышло. Выключено - только вибрация.</string>
+    <string name="ps_headset_sound_hint">Два коротких сигнала - закладка поставлена, один низкий - не вышло.</string>
+    <string name="ps_mark_back">Куда встаёт закладка с наушников и из шторки</string>
+    <string name="ps_mark_back_none">На звучащее предложение</string>
+    <plurals name="ps_sentences_before">
+        <item quantity="one">На %1$d предложение раньше</item>
+        <item quantity="few">На %1$d предложения раньше</item>
+        <item quantity="many">На %1$d предложений раньше</item>
+        <item quantity="other">На %1$d предложения раньше</item>
+    </plurals>
+    <string name="ps_mark_back_hint">Пока рука дойдёт до кнопки, нужная фраза могла уже прозвучать.</string>
+    <string name="ps_mark_vibrate">Вибрация при закладке</string>
+    <string name="ps_mark_vibrate_hint">Если закладка не записалась, телефон дрогнет дважды даже с выключенной.</string>
     <string name="ps_where">\"Где я\" голосом книги</string>
     <string name="ps_where_hint">Книга скажет главу, процент и сколько осталось: по кнопке наушников, которую вы выберете выше, или из меню книги.</string>
     <string name="ps_music">Играть вместе с музыкой</string>
@@ -1483,6 +1494,7 @@
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
+    <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
     <string name="ps_words_second">машина, автомобиль, блютуз, bluetooth, сама включается</string>
     <string name="ps_words_art">картинка, уведомление, блокировка</string>
     <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>

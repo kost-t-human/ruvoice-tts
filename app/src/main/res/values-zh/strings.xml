@@ -1287,7 +1287,15 @@
     <string name="ps_headset_timer">启动睡眠定时器</string>
     <string name="ps_headset_nothing">不执行任何操作</string>
     <string name="ps_headset_sound">用耳机添加书签时发出提示音</string>
-    <string name="ps_headset_sound_hint">书签加在正在朗读的句子上。两声短音表示已添加，一声低音表示失败。关闭后只振动。</string>
+    <string name="ps_headset_sound_hint">两声短音表示书签已添加，一声低音表示失败。</string>
+    <string name="ps_mark_back">从耳机或通知栏添加书签的位置</string>
+    <string name="ps_mark_back_none">正在朗读的句子</string>
+    <plurals name="ps_sentences_before">
+        <item quantity="other">提前 %1$d 句</item>
+    </plurals>
+    <string name="ps_mark_back_hint">按到按键时，想标记的句子可能已经读完。</string>
+    <string name="ps_mark_vibrate">添加书签时振动</string>
+    <string name="ps_mark_vibrate_hint">关闭后，书签保存失败时手机仍会振动两次。</string>
     <string name="ps_where">用图书语音播报阅读位置</string>
     <string name="ps_where_hint">图书会说出章节、百分比和剩余时间：用上面选定的耳机按键，或从图书菜单中打开。</string>
     <string name="ps_music">与音乐同时播放</string>
@@ -1408,6 +1416,7 @@
     <string name="ps_words_volume">音量键, 翻页</string>
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
+    <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
     <string name="ps_words_second">汽车, 车载, 蓝牙, 自动播放</string>
     <string name="ps_words_art">图片, 通知, 锁屏</string>
     <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>

@@ -1307,7 +1307,16 @@
     <string name="ps_headset_timer">Set the sleep timer</string>
     <string name="ps_headset_nothing">Do nothing</string>
     <string name="ps_headset_sound">Sound when bookmarking from the headset</string>
-    <string name="ps_headset_sound_hint">The bookmark goes to the sentence being read. Two short beeps mean it is set, one low beep means it failed. When off, the phone only vibrates.</string>
+    <string name="ps_headset_sound_hint">Two short beeps mean the bookmark is set, one low beep means it failed.</string>
+    <string name="ps_mark_back">Where a bookmark from the headset or a notification goes</string>
+    <string name="ps_mark_back_none">The sentence being read</string>
+    <plurals name="ps_sentences_before">
+        <item quantity="one">%1$d sentence earlier</item>
+        <item quantity="other">%1$d sentences earlier</item>
+    </plurals>
+    <string name="ps_mark_back_hint">By the time you reach the button, the right phrase may be over.</string>
+    <string name="ps_mark_vibrate">Vibrate when a bookmark is set</string>
+    <string name="ps_mark_vibrate_hint">If the bookmark was not saved, the phone vibrates twice even when this is off.</string>
     <string name="ps_where">Where am I, spoken by the book</string>
     <string name="ps_where_hint">The book says the chapter, the percentage and the time left: from a headset button you choose above or from the book menu.</string>
     <string name="ps_music">Play along with music</string>
@@ -1429,6 +1438,7 @@
     <string name="ps_words_volume">page turn, flip</string>
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
+    <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>
     <string name="ps_words_second">car, speaker, bluetooth, starts by itself</string>
     <string name="ps_words_art">picture, notification, lock screen</string>
     <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>

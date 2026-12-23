@@ -1004,11 +1004,11 @@ class PlayerService : MediaLibraryService() {
     private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
-    /** Закладка на предложение ([at] null - звучащее); еще одна на том же месте не заводится. Место - на миг нажатия, а вибрация и
-     * ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. [aloud] - и сигнал: телефон в кармане. null - книги нет. */
+    /** Закладка на предложение ([at] null - звучащее или раньше него, [PlayerPrefs.markBack]); еще одна на том же месте не
+     * заводится. Место - на миг нажатия, а вибрация и ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. [aloud] - и сигнал: телефон в кармане. null - книги нет. */
     private fun userBookmark(at: Int?, aloud: Boolean = false): ListenableFuture<SessionResult>? {
         val b = book ?: return null
-        val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here())
+        val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here().let { if (prefs.markBack > 0) loop!!.skipFrom(it, -prefs.markBack) else it })
         val e = entry; val store = store(this); val app = applicationContext; val f = SettableFuture.create<SessionResult>()
         io.execute {
             var code = SessionResult.RESULT_SUCCESS; var full = false
@@ -1019,7 +1019,7 @@ class PlayerService : MediaLibraryService() {
             }
             catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: закладка не записана", x); code = SessionResult.RESULT_ERROR_IO; full = full(app, x) }
             val ok = code == SessionResult.RESULT_SUCCESS
-            onMain { Haptics.tick(app, twice = !ok); if (aloud) signal(ok); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
+            onMain { if (!ok || prefs.markVibrate) Haptics.tick(app, twice = !ok); if (aloud) signal(ok); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
         }
         awakeMark(); changed()
         return f

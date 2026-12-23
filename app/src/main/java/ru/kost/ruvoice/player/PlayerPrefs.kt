@@ -98,6 +98,14 @@ class PlayerPrefs(ctx: Context) {
     var headsetMarkSound: Boolean
         get() = bool("headsetMarkSound")
         set(v) { p.edit().putBoolean("headsetMarkSound", v).apply() }
+    /** Закладка без места (наушники, шторка, часы) - на столько предложений раньше звучащего. */
+    var markBack: Int
+        get() = int("markBack")
+        set(v) { p.edit().putInt("markBack", v).apply() }
+    /** Закладку подтверждает вибрация; двойная, когда закладка не записалась, есть всегда. */
+    var markVibrate: Boolean
+        get() = bool("markVibrate")
+        set(v) { p.edit().putBoolean("markVibrate", v).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

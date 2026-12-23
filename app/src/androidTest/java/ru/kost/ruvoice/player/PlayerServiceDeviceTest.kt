@@ -609,6 +609,16 @@ class PlayerServiceDeviceTest {
         p.headset += HeadsetKey.STOP to HeadsetAct.NOTHING; val at = now; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertEquals(at.offset, now.offset)
     }
 
+    /** Закладка из шторки - раньше звучащего, а своя, с экрана, - где указали; раньше начала книги некуда. */
+    @Test fun markGoesBack() {
+        PlayerPrefs(ctx).markBack = 2
+        open(); send(PlayerService.SEEK, starts(2)[2]); send(PlayerService.MARK, null)
+        send(PlayerService.MARK, starts(3)[1])
+        send(PlayerService.SEEK, 0); send(PlayerService.MARK, null)
+        waitFor("закладки", 5000) { entry().bookmarks.map { it.offset }.sorted() == listOf(0, starts(2)[0], starts(3)[1]) }
+        assertEquals("место прежнее", 0, now.offset)
+    }
+
     /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
     @Test fun markWaitsForDisk() {
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
