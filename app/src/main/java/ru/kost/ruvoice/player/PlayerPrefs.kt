@@ -187,7 +187,7 @@ class PlayerPrefs(ctx: Context) {
     var shakeSec: Int
         get() = int("shakeSec")
         set(v) { p.edit().putInt("shakeSec", v).apply() }
-    /** "Играть" после остановки таймером заводит его снова на тот же срок ([PlayerRules.timerAgain]). */
+    /** "Играть" после остановки таймером заводит его снова на тот же срок, сколько бы ни прошло. */
     var timerAgain: Boolean
         get() = bool("timerAgain")
         set(v) { p.edit().putBoolean("timerAgain", v).apply() }

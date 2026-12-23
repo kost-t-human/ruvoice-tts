@@ -462,12 +462,6 @@ class PlayerRulesTest {
         assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000, min))
     }
 
-    @Test fun timerAgainTillMorning() {
-        assertEquals(30, PlayerRules.timerAgain(true, 30, 2 * 60 * min)); assertEquals("до конца главы", -1, PlayerRules.timerAgain(true, -1, 0))
-        assertEquals("выключено", 0, PlayerRules.timerAgain(false, 30, min)); assertEquals("остановил не таймер", 0, PlayerRules.timerAgain(true, 0, min))
-        assertEquals("утро", 0, PlayerRules.timerAgain(true, 30, 8 * 60 * min)); assertEquals("часы перевели назад", 0, PlayerRules.timerAgain(true, 30, -min))
-    }
-
     /** Ползунок плеера умножается на ползунок RuVoice, вместе не дальше ×6. */
     @Test fun paceMultiplies() {
         assertEquals(1.5f, PlayerRules.pace(1.5f, 1f)); assertEquals(3f, PlayerRules.pace(1.5f, 2f))

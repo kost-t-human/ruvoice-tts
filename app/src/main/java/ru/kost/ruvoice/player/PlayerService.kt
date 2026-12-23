@@ -501,7 +501,7 @@ class PlayerService : MediaLibraryService() {
         val l = loop!!
         val now = wall()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
-        val set = if (!user || atImage || timerSet != 0) 0 else if (prefs.timerEveryStart || atNight(now)) prefs.timerMinutes else resumed(PlayerRules.timerAgain(prefs.timerAgain, timerBack, now - pausedAt))
+        val set = if (!user || atImage || timerSet != 0) 0 else if (prefs.timerEveryStart || atNight(now)) prefs.timerMinutes else if (prefs.timerAgain) resumed(timerBack) else 0
         if (user && justStopped(now)) { chosen = true; slept = null }   // не уснул: с места остановки, как и по встряхиванию
         val asleep = slept?.first?.takeIf { !ended && !chosen && fromAsleep }
         val last = set < 0 && timerBack < 0 && asleep == null && atEnd()

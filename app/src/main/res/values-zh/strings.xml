@@ -1182,7 +1182,7 @@
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
     <string name="ps_again">定时停止后再次启动定时器</string>
-    <string name="ps_again_hint">重新播放被定时器停止的图书时，定时器会以相同时长启动。超过 5 小时则不会。</string>
+    <string name="ps_again_hint">重新播放被定时器停止的图书时，定时器会以相同时长启动。</string>
     <string name="ps_night">仅在夜间启动定时器</string>
     <string name="ps_night_hint">在夜间开始朗读时，睡眠定时器会自动启动。默认为 22 点到 6 点，可以更改。两个时间相同表示全天。</string>
     <string name="ps_night_idle">定时器已设为每次开始朗读时启动。如果只想在夜间启动，请关闭上面一项。</string>

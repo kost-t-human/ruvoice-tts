@@ -175,7 +175,7 @@ object ReaderSheets {
         }
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; addView(box)
-            addView(reset,LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
+            addView(reset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
         }
         val d = MaterialAlertDialogBuilder(ctx).setTitle(title).setView(ScrollView(ctx).apply { addView(body) })
             .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()

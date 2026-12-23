@@ -1199,7 +1199,7 @@
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
     <string name="ps_again">Start the timer again after it stops the book</string>
-    <string name="ps_again_hint">Start a book that the timer stopped, and the timer starts for the same time. After more than 5 hours it does not.</string>
+    <string name="ps_again_hint">Start a book that the timer stopped, and the timer starts for the same time.</string>
     <string name="ps_night">Start the timer only at night</string>
     <string name="ps_night_hint">The sleep timer starts by itself if you start reading at night. By default that is from 22 to 6, and you can change the hours. The same hours mean all day.</string>
     <string name="ps_night_idle">The timer already starts each time reading starts. To have it start only at night, turn off the row above.</string>

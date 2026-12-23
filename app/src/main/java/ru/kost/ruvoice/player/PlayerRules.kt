@@ -96,10 +96,6 @@ object PlayerRules {
     /** Столько после остановки человек точно не спит: "играть" ведет к месту остановки. */
     const val JUST_MS = MIN
 
-    /** На что завести таймер, если читают дальше после того, как он остановил книгу ([PlayerPrefs.timerAgain]). [back] - прежний срок,
-     * [pausedMs] - сколько молчали: проснулись ночью - да, утром - уже нет. 0 - не заводить. */
-    fun timerAgain(on: Boolean, back: Int, pausedMs: Long): Int = if (on && pausedMs in 0 until 5 * 60 * MIN) back else 0
-
     /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
     fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to
 
