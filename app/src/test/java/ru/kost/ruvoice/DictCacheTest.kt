@@ -154,6 +154,24 @@ class DictCacheTest {
         assertFalse(rebuilt)
     }
 
+    /** Прогрев после правки пишет и кэш на диск: следующий запуск берет ударения оттуда, а не разбирает списки заново. */
+    @Test fun warmFillsDiskForNextStart() {
+        val a = file("warm_disk.txt", "творог твор+ог\n"); val disk = File(tmp.root, "userdict.bin")
+        DictCache.warm(listOf(a), Dicts.Kind.STRESS, {}, {}, disk = disk).join()
+        DictCache.forget()
+        val seen = ArrayList<Int>()   // разбор начинает с 0, готовое с диска - сразу 100
+        assertEquals("твор+ог", DictCache.stress(listOf(a), { seen += it }, disk)["творог"])
+        assertEquals(listOf(100), seen)
+    }
+
+    @Test fun ownWordsWithoutRegex() {
+        assertEquals(listOf("кот", "кому-то", "2й"), listOf("Кот", "\$кому-то", "2й").map(DictCache::oneWord))
+        for (k in listOf("", "-", "-то", "кто-", "а--б", "два слова", "~x", "кот.")) assertNull(k, DictCache.oneWord(k))
+        val user = setOf("кот", "кому-то")
+        for (l in listOf("кот = к+от", "рыжий Кот. = р+ыжий", "кому-то = к+омуто", "кот-баюн = к+от")) assertFalse(l, DictCache.keeps(l, user))
+        for (l in listOf("котик = к+отик", "в кому = в к+ому", "~кот = к+от", "# кот")) assertTrue(l, DictCache.keeps(l, user))
+    }
+
     @Test fun warmReportsProgressAndDone() {
         val a = file("a.txt", (1..5000).joinToString("\n") { "слово$it = сл+ово$it" })
         val seen = ArrayList<Int>()

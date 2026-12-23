@@ -148,7 +148,8 @@ object Chess {
     fun isBook(paras: Sequence<String>): Boolean {
         var n = 0; var pieces = 0; var last = -9; val squares = HashSet<String>()
         for (p in paras) {
-            if ('.' !in p && '…' !in p) continue
+            // без цифр номера хода нет; регулярка по всей книге - секунды при каждом открытии
+            if ('.' !in p && '…' !in p || p.none { it in '0'..'9' || it >= '\u0660' && it.isDigit() }) continue
             for (m in bookRe.findAll(p)) {
                 val g = m.groupValues; val k = g[1].toInt(); val near = k == 1 || k - last in 0..2; last = k
                 // список, а не партия: "1. a4", "7. b5"; вариант возвращается к своему номеру, и его первый ход не в счет

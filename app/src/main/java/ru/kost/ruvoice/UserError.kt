@@ -14,6 +14,7 @@ fun Context.errorText(e: Throwable): String = resources.errorText(e)
 fun Resources.errorText(e: Throwable): String = when (e) {
     is UserError -> getString(e.res, *e.args)
     is BookError -> getString(e.text, e.format)
+    is OutOfMemoryError -> getString(R.string.book_err_too_big)
     is BookChoice -> getString(R.string.book_err_many)
     else -> e.message ?: e.toString()
 }

@@ -23,14 +23,17 @@ object BookParser {
 
     /** Картинки fb2 (base64 в <binary>, до 90 % файла) остаются на диске. [zip] - архив, где лежала книга: картинки бывают рядом файлами. */
     internal fun fb2(file: File, zip: BookZip?, isWord: (String) -> Boolean): BookDoc {
-        val keep = ByteArrayOutputStream(); val bins = file.inputStream().use { fb2Binaries(it, keep) }
+        val bins = LinkedHashMap<String, Cut>()
         return RandomAccessFile(file, "r").use { f ->
             fun head(c: Cut, n: Int) = c.base64(f, n)?.let(ImageHead::size)
-            fb2(Book.decode(keep.toByteArray()), isWord) { cover -> Pics(bins.keys.map { "#$it" } + pictures(zip),
+            fb2(Book.decode(cutOut(file, bins)), isWord) { cover -> Pics(bins.keys.map { "#$it" } + pictures(zip),
                 { k -> if (k[0] != '#') zipSize(zip, k) else bins[k.drop(1)]?.let { head(it, 4000) ?: head(it, ImageHead.LIMIT * 4 / 3) } },
                 { k -> if (k[0] != '#') zipBytes(zip, k) else bins[k.drop(1)]?.takeIf { it.last - it.first < MAX_COVER / 3 * 4 }?.base64(f) }, cover) }
         }
     }
+
+    /** Файл без картинок, их места - в [bins]. Своей функцией: буфер больше самого текста и до конца разбора не нужен. */
+    private fun cutOut(file: File, bins: MutableMap<String, Cut>): ByteArray { val keep = ByteArrayOutputStream(); file.inputStream().use { bins += fb2Binaries(it, keep) }; return keep.toByteArray() }
 
     /** Места base64 всех <binary> по id; [keep] получает файл без них. */
     internal fun fb2Binaries(input: InputStream, keep: OutputStream?): Map<String, Cut> = cuts(input, keep, "<binary", '>', "<").mapNotNull { c -> binId(c)?.let { it to c } }.toMap()
@@ -96,11 +99,10 @@ object BookParser {
             val rest = text.length - a
             var b = text.length; var next = text.length
             if (rest > MAX_PARA) {
-                val limit = a + MAX_PARA
-                var cut = -1
-                for (m in listOf(". ", "! ", "? ", "… ")) cut = maxOf(cut, text.lastIndexOf(m, limit - 2).takeIf { it > a } ?: -1)
-                if (cut > 0) { b = cut + 1; next = cut + 2 }
-                else { val sp = text.lastIndexOf(' ', limit - 1).takeIf { it > a }; if (sp != null) { b = sp; next = sp + 1 } else { b = limit; next = limit } }
+                val w = text.substring(a, a + MAX_PARA)   // искать только в куске: чего в тексте нет, искалось бы каждый раз до его начала
+                val cut = listOf(". ", "! ", "? ", "… ").maxOf { w.lastIndexOf(it) }
+                if (cut > 0) { b = a + cut + 1; next = b + 1 }
+                else { val sp = w.lastIndexOf(' '); if (sp > 0) { b = a + sp; next = b + 1 } else { b = a + MAX_PARA; next = b } }
             }
             val st = styles.filter { it.end > a && it.start < b }.map { StyleSpan(maxOf(it.start, a) - a, minOf(it.end, b) - a, it.style) }
             val nt = notes.filter { it.at > a && it.at <= b }.map { it.copy(at = it.at - a) }
@@ -650,12 +652,12 @@ object BookParser {
 
     /** Теги и текст между ними. Regex "<[^>]+>|[^<]+" на Android (ICU) разбирает 500 КБ за 14 с, цикл по indexOf - мгновенно.
      *  Вычеркнутого правкой (`<del>` с парой) среди токенов нет вместе с картинками и ссылками. `<s>` и `<strike>` остаются: зачеркнутое на виду - прием. */
-    internal fun tokenize(s: String, from: Int = 0): Tokens {
+    internal fun tokenize(s: String, from: Int = 0, to: Int = s.length): Tokens {
         val out = Tokens(); val dels = ArrayList<Int>(); var i = from
-        while (i < s.length) {
+        while (i < to) {
             if (out.size and 1023 == 0) checkStop()
-            if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) s.length else e + 3; continue }
-            val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0) s.length else it + 1 } else s.indexOf('<', i).let { if (it < 0) s.length else it }
+            if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) to else e + 3; continue }
+            val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0 || it >= to) to else it + 1 } else s.indexOf('<', i).let { if (it < 0 || it > to) to else it }
             val t = s.substring(i, j); i = j
             val del = (t.startsWith("<del", true) || t.startsWith("</del", true)) && nameOf(t) == "del"
             if (del && t[1] == '/') { if (dels.isNotEmpty()) out.subList(dels.removeAt(dels.size - 1), out.size).clear(); continue }
@@ -700,15 +702,15 @@ object BookParser {
         }
     }
 
-    /** Тела fb2: атрибуты и содержимое. Последнее без закрывающего тега читается до конца: файл недокачан. */
-    private fun bodies(s: String): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>(); var i = 0
+    /** Тела fb2: атрибуты и место содержимого. Последнее без закрывающего тега читается до конца: файл недокачан. */
+    private fun bodies(s: String): List<Pair<String, IntRange>> {
+        val out = ArrayList<Pair<String, IntRange>>(); var i = 0
         while (true) {
             i = s.indexOf("<body", i); if (i < 0) return out
             val a = s.indexOf('>', i); if (a < 0) return out
             if (s[i + 5].isLetter()) { i = a; continue }
             val e = s.indexOf("</body>", a).let { if (it < 0) s.length else it }
-            out += s.substring(i + 5, a) to s.substring(a + 1, e); i = e
+            out += s.substring(i + 5, a) to (a + 1 until e); i = e
         }
     }
     private val prefixRe = Regex("<(\\w+):FictionBook\\b")
@@ -721,7 +723,7 @@ object BookParser {
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
         for ((i, m) in bodies(s).withIndex()) {
             val named = i > 0 && nameAttrRe.containsMatchIn(m.first)
-            val w = Fb2Walker(tokenize(m.second), named)
+            val w = Fb2Walker(tokenize(s, m.second.first, m.second.last + 1), named)
             w.run()
             if (named) notes.putAll(w.notes) else { chapters += w.chapters; refs += w.refs; marked += w.marked }
         }

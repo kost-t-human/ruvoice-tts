@@ -24,6 +24,11 @@ class DictsTest {
         assertEquals("", root.resolve("dicts/replace/Основной.txt").readText())
     }
 
+    @Test fun sortedLikeCollator() {
+        val l = listOf("ёж", "ежик", "Еж", "еж", "кот-баюн", "кот", "котик", "+а", "а", "Я", "z", "10", "")
+        assertEquals(l.sortedWith { a, b -> Dicts.COLLATOR.compare(a, b) }, Dicts.sorted(l) { it })
+    }
+
     @Test fun installSystemWritesAssetAndRefreshesItAfterUpdate() {
         val root = tmp.root
         var asset = "# v1\nтворог твор+ог\n"

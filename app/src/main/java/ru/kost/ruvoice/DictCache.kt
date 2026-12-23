@@ -1,5 +1,6 @@
 package ru.kost.ruvoice
 
+import androidx.annotation.VisibleForTesting
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
@@ -31,9 +32,23 @@ object DictCache {
     // у ударений и замен свои замки: прогрев сервиса разбирает их параллельно
     private val stressLock = Any()
     private val replaceLock = Any()
+    private val diskLock = Any()
+
+    /** Как после запуска процесса: разобранного нет, есть только файл на диске. */
+    @VisibleForTesting fun forget() { synchronized(stressLock) { stressSnaps.clear() }; synchronized(replaceLock) { replaceSnaps.clear() } }
 
     /** Слияние включённых списков ударений: при одинаковом слове побеждает более поздний файл. */
-    fun stress(files: List<File>, onProgress: ((Int) -> Unit)? = null, disk: File? = null, lang: String = "ru"): Map<String, String> = synchronized(stressLock) {
+    fun stress(files: List<File>, onProgress: ((Int) -> Unit)? = null, disk: File? = null, lang: String = "ru"): Map<String, String> {
+        var fresh: String? = null   // подпись, с которой разобранное сейчас ляжет на диск
+        val map = parsed(files, onProgress, disk, lang) { fresh = it }
+        // Не под stressLock: запись дольше самого разбора, а фраза ждет только его. Списки уже другие - чужого не затирать.
+        val tag = fresh; if (disk != null && tag != null) synchronized(diskLock) {
+            if (synchronized(stressLock) { stressSnaps[lang]?.value } === map) runCatching { File(disk.path + ".tmp").apply { writeBytes(StressBin.writeStrings(tag, map)) }.renameTo(disk) }
+        }
+        return map
+    }
+
+    private inline fun parsed(files: List<File>, noinline onProgress: ((Int) -> Unit)?, disk: File?, lang: String, fresh: (String) -> Unit): Map<String, String> = synchronized(stressLock) {
         val s = sig(files)
         stressSnaps[lang]?.takeIf { it.sig == s }?.let { return it.value }
         val t = System.nanoTime()
@@ -60,11 +75,12 @@ object DictCache {
         }
         onProgress?.invoke(100)
         android.util.Log.i("RuVoice", "словари ударений: ${lines.size} строк, ${(System.nanoTime() - t) / 1_000_000} мс")
-        disk?.let { f -> runCatching { File(f.path + ".tmp").apply { writeBytes(StressBin.writeStrings(tag, map)) }.renameTo(f) } }
+        fresh(tag)
         return map.also { stressSnaps[lang] = Snap(s, it) }
     }
 
-    private val wordRe = Regex("[\\p{L}\\d]+")
+    // без регулярок: на Android Matcher на каждую из ста тысяч строк - секунды
+    private fun letter(c: Char) = c.isLetter() || c.isDigit()
     /** Слово через дефис целиком: своё «кому-то» снимает системное «кому-то = к+омуто», а «в кому» не трогает. */
     private val compoundRe = Regex("[\\p{L}\\d]+(?:-[\\p{L}\\d]+)+")
 
@@ -79,12 +95,15 @@ object DictCache {
     }
 
     /** Ключ своей замены, если он из одного слова. */
-    fun oneWord(key: String): String? = key.removePrefix("$").lowercase().takeIf { !it.startsWith("~") && (wordRe.matches(it) || compoundRe.matches(it)) }
+    fun oneWord(key: String): String? = key.removePrefix("$").lowercase().takeIf { k -> k.isNotEmpty() && k[0] != '-' && !k.endsWith('-') && "--" !in k && k.all { it == '-' || letter(it) } }
 
     /** Остается ли строка системных замен [line], когда о словах [user] пользователь сказал сам. */
     fun keeps(line: String, user: Set<String>): Boolean {
         val k = Replacements.split(line)?.first?.lowercase() ?: return true
-        return k.startsWith("~") || (wordRe.findAll(k).none { it.value in user } && ('-' !in k || compoundRe.findAll(k).none { it.value in user }))
+        if (k.startsWith("~")) return true
+        var i = 0
+        while (i < k.length) { if (!letter(k[i])) { i++; continue }; val a = i; while (i < k.length && letter(k[i])) i++; if (k.substring(a, i) in user) return false }
+        return '-' !in k || compoundRe.findAll(k).none { it.value in user }
     }
 
     /** Слияние включённых списков замен: строки всех файлов подряд, дальше Replacements.parse.
@@ -135,12 +154,13 @@ object DictCache {
     }
 
     /** Пересобрать снимок языка [lang] в фоне; колбэки зовутся из фонового потока. Возвращает поток —
-     * тестам есть что join-ить, UI это не нужно. */
+     * тестам есть что join-ить, UI это не нужно. [disk] - туда же и кэш ударений: иначе после правки его разбирала бы заново первая
+     * фраза следующего запуска. */
     fun warm(files: List<File>, kind: Dicts.Kind, onProgress: (Int) -> Unit, onDone: () -> Unit, stressFiles: List<File> = emptyList(),
-             lang: String = "ru"): Thread =
+             lang: String = "ru", disk: File? = null): Thread =
         Thread {
-            try { if (kind == Dicts.Kind.STRESS) stress(files, onProgress, lang = lang) else replacements(files, onProgress, stressFiles, lang) }
-            catch (e: Exception) { /* битый файл — сервис получит то же исключение при синтезе, тут молчим */ }
+            try { if (kind == Dicts.Kind.STRESS) stress(files, onProgress, disk, lang) else replacements(files, onProgress, stressFiles, lang) }
+            catch (e: Throwable) { /* битый файл или нехватка памяти — сервис получит то же исключение при синтезе, тут молчим */ }
             onDone()
         }.apply { start() }
 }

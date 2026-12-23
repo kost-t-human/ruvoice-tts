@@ -514,7 +514,7 @@ class SileroTtsService : TextToSpeechService() {
                 (if (!foreground) ", без foreground" else "") +
                 (if (s.enCount > 0) ", по-английски ${s.enCount} через ${s.enPkg}" else "") +
                 (s.callerPkg?.let { ", от $it" + if (s.screenReader) " (экранный чтец)" else "" } ?: ""))
-        } catch (e: Exception) {
+        } catch (e: Throwable) {   // и нехватка памяти (огромный словарь): без фразы, но процесс жив
             Log.e(SileroModels.TAG, "onSynthesizeText", e)
             callback.error()
         } finally {
