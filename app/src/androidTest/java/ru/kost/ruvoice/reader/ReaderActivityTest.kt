@@ -247,6 +247,23 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Яркость только у выбранного края, выключенный край кнопок не прячет, а листает по-прежнему; движение вниз выключено, вверх - всегда. */
+    @Test fun edgeAndDownAsChosen() {
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT }
+        fun rows() = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }
+        assertTrue(str(R.string.help_edge_left) in rows())
+        reader {
+            drag(0.96f, 0.3f, 0.96f, 0.6f); assertEquals("правый выключен", 0.5f, r.brightness); assertTrue("скрыл край", shown(R.id.panel))
+            drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(0.7f, r.brightness, 0.06f)
+            r.edgeLight = EdgeLight.RIGHT; val was = r.brightness; drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(was, r.brightness)
+            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness)
+            val first = page; drag(0.96f, 0.5f, 0.5f, 0.52f); waitFor("листает и от края") { page != first }
+            r.swipePanel = false; swipeDown(); assertTrue(shown(R.id.panel))
+            r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
+        }
+        assertTrue(listOf(R.string.help_edge, R.string.help_edge_left, R.string.help_edge_right, R.string.help_down).none { str(it) in rows() }); assertTrue(str(R.string.help_up) in rows())
+    }
+
     /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
     @Test fun helpTellsChosenTaps() {
         val r = ReadingPrefs(ctx)

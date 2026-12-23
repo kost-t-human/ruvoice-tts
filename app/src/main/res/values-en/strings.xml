@@ -1417,6 +1417,12 @@
     <string name="ps_hold_text">Hold a word</string>
     <string name="ps_hold_menu">Open the menu</string>
     <string name="ps_hold_text_hint">Without the menu, copy a phrase or look up a word from the book menu, \"Current phrase\".</string>
+    <string name="ps_edge_light">Brightness by sliding along the edge</string>
+    <string name="ps_edge_both">Both edges</string>
+    <string name="ps_edge_left">Left edge</string>
+    <string name="ps_edge_right">Right edge</string>
+    <string name="ps_swipe_panel">Hide the buttons below by swiping down</string>
+    <string name="ps_swipe_panel_hint">Swiping up brings them back even when this is off.</string>
     <string name="ps_pinch">Font size with two fingers</string>
     <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
@@ -1455,6 +1461,7 @@
     <string name="ps_words_volume">page turn, flip</string>
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
     <string name="ps_words_hold_text">long press, word menu, pronunciation, copy, dictionary</string>
+    <string name="ps_words_edges">gestures, swipe, by accident, back, brightness, hide</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
     <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>
     <string name="ps_words_hold">battery, memory, notification disappears, background</string>
@@ -1547,9 +1554,13 @@
     <string name="help_hold_read">Read aloud from here</string>
     <string name="help_hold_fix">Fix its pronunciation</string>
     <string name="help_edge">Slide up or down at the edge</string>
+    <string name="help_edge_left">Slide up or down at the left edge</string>
+    <string name="help_edge_right">Slide up or down at the right edge</string>
     <string name="help_edge_text">Page brightness</string>
     <string name="help_down">Swipe down in the middle</string>
     <string name="help_down_text">Hide the buttons below. Swipe up to bring them back</string>
+    <string name="help_up">Swipe up in the middle</string>
+    <string name="help_up_text">Bring back the hidden buttons below</string>
     <string name="help_note">Tap a footnote number</string>
     <string name="help_note_text">Open its text</string>
     <string name="help_mark">Tap a bookmark mark in the margin</string>

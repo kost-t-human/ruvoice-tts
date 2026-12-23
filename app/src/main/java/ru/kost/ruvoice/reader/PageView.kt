@@ -638,12 +638,18 @@ class PageView(ctx: Context) : View(ctx) {
 
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         var edge = false
+        var lit = false     // яркость у этого края не выключена ([ReadingPrefs.edgeLight])
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
-        override fun onDown(e: MotionEvent): Boolean { edge = e.x < width * 0.1f || e.x > width * 0.9f; swiped = false; return true }
+        override fun onDown(e: MotionEvent): Boolean {
+            val left = e.x < width * 0.1f
+            edge = left || e.x > width * 0.9f; swiped = false
+            lit = edge && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
+            return true
+        }
         override fun onSingleTapUp(e: MotionEvent): Boolean { tap(e.x, e.y); return true }
         override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (edge && e1 != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) onEdgeSwipe?.let { swiped = true; it(-dy) }
+            if (lit && e1 != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
             else if (!edge && !swiped && e1 != null && (e2.y - e1.y).let { abs(it) >= 64 * density && abs(it) > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(e2.y > e1.y) }
             return true

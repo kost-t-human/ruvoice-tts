@@ -60,7 +60,8 @@ object Help {
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
             row(R.string.help_middle, middle), row(R.string.help_swipe, R.string.help_swipe_text),
             row(R.string.help_hold, when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix }),
-            row(R.string.help_edge, R.string.help_edge_text), row(R.string.help_down, R.string.help_down_text),
+            when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, R.string.help_edge_text) },
+            if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, row(R.string.help_image, R.string.help_image_text),
             if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)

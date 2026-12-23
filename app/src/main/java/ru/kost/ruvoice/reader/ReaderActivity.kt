@@ -495,7 +495,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
-        pv.onMiddleSwipe = ::hidePanel
+        pv.onMiddleSwipe = { down -> if (!down || prefs.swipePanel) hidePanel(down) }
         pv.onPinch = ::resize
         pv.pinches = { prefs.pinchFont && !ScreenReaders.anyActive(this) }
         bottom()

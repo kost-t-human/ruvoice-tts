@@ -1471,6 +1471,12 @@
     <string name="ps_hold_text">Удерживать слово</string>
     <string name="ps_hold_menu">Открыть меню</string>
     <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
+    <string name="ps_edge_light">Яркость пальцем по краю</string>
+    <string name="ps_edge_both">По обоим краям</string>
+    <string name="ps_edge_left">По левому</string>
+    <string name="ps_edge_right">По правому</string>
+    <string name="ps_swipe_panel">Прятать кнопки внизу движением вниз</string>
+    <string name="ps_swipe_panel_hint">Движение вверх возвращает их и с выключенной.</string>
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
@@ -1511,6 +1517,7 @@
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_hold_text">долгое нажатие, меню слова, произношение, скопировать, словарь</string>
+    <string name="ps_words_edges">жесты, свайп, случайно, назад, яркость, край, скрыть</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
     <string name="ps_words_hold">батарея, память, уведомление пропадает, фон, выгружать</string>
@@ -1611,9 +1618,13 @@
     <string name="help_hold_read">Читать вслух отсюда</string>
     <string name="help_hold_fix">Исправить его произношение</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
+    <string name="help_edge_left">Вести вверх или вниз у левого края</string>
+    <string name="help_edge_right">Вести вверх или вниз у правого края</string>
     <string name="help_edge_text">Яркость страницы</string>
     <string name="help_down">Провести вниз посередине</string>
     <string name="help_down_text">Скрыть кнопки внизу. Провести вверх - вернуть</string>
+    <string name="help_up">Провести вверх посередине</string>
+    <string name="help_up_text">Вернуть скрытые кнопки внизу</string>
     <string name="help_note">Коснуться номера сноски</string>
     <string name="help_note_text">Открыть её текст</string>
     <string name="help_mark">Коснуться метки закладки на полях</string>

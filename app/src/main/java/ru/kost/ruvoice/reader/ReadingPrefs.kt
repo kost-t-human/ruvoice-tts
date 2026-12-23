@@ -59,6 +59,8 @@ enum class TapCenter { PLAY, PANEL, NOTHING }
 enum class TapSides { TURN, FORWARD, NOTHING }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX }
+/** У какого края страницы палец меняет яркость. */
+enum class EdgeLight { BOTH, LEFT, RIGHT, NONE }
 
 /** Настройки чтения (prefs "reading"). Значения читаются при каждой верстке, поэтому после смены нужен relayout.
  *  Диапазоны зажимаются при записи. Яркость окна, ориентацию, keepScreenOn и кнопки громкости применяет хозяин. */
@@ -175,6 +177,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
     var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
+    var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
+    /** Движение вниз посередине прячет кнопки внизу; вверх возвращает их всегда. */
+    var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)
     /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */
     var tapEdge: Int get() = getI("tapEdge", 3, 4); set(v) = putI("tapEdge", v)
     /** Левая полоса листает вперед, правая назад (для левши); только с [TapSides.TURN]. */

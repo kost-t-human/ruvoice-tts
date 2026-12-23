@@ -9,6 +9,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
+import ru.kost.ruvoice.reader.EdgeLight
 import ru.kost.ruvoice.reader.Fonts
 import ru.kost.ruvoice.reader.Headings
 import ru.kost.ruvoice.reader.HoldText
@@ -128,7 +129,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "holdText" to str,
+            "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "holdText" to str, "edgeLight" to str, "swipePanel" to bool,
             "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "tidySpaces" to bool, "markNotes" to bool, "wordApps" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
@@ -144,7 +145,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
-            "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "holdText" to HoldText.MENU.name,
+            "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "holdText" to HoldText.MENU.name, "edgeLight" to EdgeLight.BOTH.name, "swipePanel" to true,
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "tidySpaces" to false, "markNotes" to false, "wordApps" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */
