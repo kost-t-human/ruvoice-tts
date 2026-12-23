@@ -78,12 +78,13 @@ class ReaderActivityTest : BookScreen() {
             MotionEvent.obtain(t, t + dt, act, pv.width * x, pv.height * y, 0).let { pv.dispatchTouchEvent(it); it.recycle() }
     }
     /** Провести пальцем по странице: доли ее ширины и высоты. */
-    private fun drag(x0: Float, y0: Float, x1: Float, y1: Float) = main {
+    /** [arc]: сначала вдоль, потом все сильнее вбок, как идет большой палец. */
+    private fun drag(x0: Float, y0: Float, x1: Float, y1: Float, arc: Boolean = false) = main {
         val t = SystemClock.uptimeMillis(); val w = pv.width; val h = pv.height
         for (i in 0..11) {
             val k = minOf(i, 10) / 10f
             val act = when (i) { 0 -> MotionEvent.ACTION_DOWN; 11 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
-            MotionEvent.obtain(t, t + i * 15, act, w * (x0 + (x1 - x0) * k), h * (y0 + (y1 - y0) * k), 0).let { pv.dispatchTouchEvent(it); it.recycle() }
+            MotionEvent.obtain(t, t + i * 15, act, w * (x0 + (x1 - x0) * if (arc) k * k else k), h * (y0 + (y1 - y0) * k), 0).let { pv.dispatchTouchEvent(it); it.recycle() }
         }
     }
     private fun playing() { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
@@ -263,6 +264,19 @@ class ReaderActivityTest : BookScreen() {
             r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
         }
         assertTrue(listOf(R.string.help_edge, R.string.help_edge_left, R.string.help_edge_right, R.string.help_down).none { str(it) in rows() }); assertTrue(str(R.string.help_up) in rows())
+    }
+
+    /** Яркость слушается и чуть дальше от края, и когда палец уходит дугой; с обоих боков одинаково. */
+    @Test fun edgeForgivesFinger() {
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.BOTH }
+        reader {
+            for ((x, far) in listOf(0.13f to 0.7f, 0.87f to 0.3f, 0.04f to 0.7f, 0.96f to 0.3f)) for (arc in listOf(false, true)) {
+                // прямо - вверх до 0,7, дугой - вниз обратно
+                val first = page
+                if (arc) drag(x, 0.5f, far, 0.7f, true) else drag(x, 0.7f, x, 0.5f)
+                assertEquals("$x, дугой $arc", if (arc) 0.5f else 0.7f, r.brightness, 0.06f); assertTrue("скрыл край", shown(R.id.panel)); assertEquals("листнул", first, page)
+            }
+        }
     }
 
     /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
