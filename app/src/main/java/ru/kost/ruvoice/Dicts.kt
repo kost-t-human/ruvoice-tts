@@ -38,6 +38,8 @@ object Dicts {
     const val NAMES = "Имена"
     private const val MAX_NAME = 60
     val COLLATOR: Collator = Collator.getInstance(Locale("ru"))
+    /** По алфавиту [COLLATOR]. Ключи считаются один раз: на ста тысячах строк сравнений полтора миллиона, и каждое разбирало бы слова заново. */
+    fun <T> sorted(l: List<T>, name: (T) -> String): List<T> = l.map { COLLATOR.getCollationKey(name(it)) to it }.sortedBy { it.first }.map { it.second }
     private val CP1251: Charset = Charset.forName("windows-1251")
 
     /** Подмена корня списков в тестах: файлы пользователя тест не читает и не пишет. */
@@ -145,7 +147,7 @@ object Dicts {
         true
     }
 
-    /** Тот же ли список: вкладка, уходя, переписывает его и меняет только переводы строк. */
+    /** Тот же ли список: вкладка, записывая правку, меняет и переводы строк. */
     private fun alike(a: String, b: String) = a == b || a.trimEnd().lines() == b.trimEnd().lines()
 
     /** Убрать из списка [name] строки с номерами [drop]; прежний остается рядом копией под именем [copy] или, если занято, похожим - оно и

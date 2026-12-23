@@ -262,11 +262,13 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
      * persist (переименование, onPause). Правки вкладки пишутся сразу, так что перечитать безопасно. */
     override fun onResume() { super.onResume(); if (view != null && diskStamp() != stamp) loadLines() }
     private var stamp = ""
+    /** Есть правки, которых нет на диске. Без них файл не трогать: новое время файла - и списки разбираются заново, а звук впрок пропадает. */
+    private var dirty = false
     private fun diskStamp() = file.let { "${it.path}|${it.lastModified()}|${it.length()}" }
 
     private fun loadLines() {
         val f = file
-        lines.clear(); parsedLines.clear(); others.clear()
+        lines.clear(); parsedLines.clear(); others.clear(); dirty = false
         // отметка - того, что прочли: разбор и показ идут долго, файл за это время могли изменить
         synchronized(Dicts.writing) { stamp = diskStamp(); if (f.exists()) lines.addAll(f.readLines()) }
         for (l in lines) parsedLines += parseLine(l)
@@ -303,7 +305,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val name = Dicts.name(file)
         val own = name != Dicts.SYSTEM && Dicts.packLang(name) == null
         val ok = synchronized(Dicts.writing) {
-            (!own || diskStamp() == stamp).also { if (it) { if (own) file.writeText(lines.joinToString("\n")); stamp = diskStamp() } }
+            (!own || diskStamp() == stamp).also { if (it) { if (own && (dirty || !file.exists())) file.writeText(lines.joinToString("\n")); dirty = false; stamp = diskStamp() } }
         }
         if (!ok && view != null) { loadLines(); if (!quiet) snack(getString(R.string.dict_changed)) }
         warm()
@@ -311,10 +313,11 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     }
 
     // ---- правки lines: только через эти методы, чтобы разбор и порядок не разъехались ----
-    protected fun setLine(index: Int, line: String) { lines[index] = line; parsedLines[index] = parseLine(line); order = null }
-    protected fun addLine(line: String) { lines += line; parsedLines += parseLine(line); order = null }
-    protected fun insertLine(index: Int, line: String) { lines.add(index, line); parsedLines.add(index, parseLine(line)); order = null }
-    protected fun removeLine(index: Int): String { parsedLines.removeAt(index); order = null; return lines.removeAt(index) }
+    protected fun setLine(index: Int, line: String) { lines[index] = line; parsedLines[index] = parseLine(line); changed() }
+    protected fun addLine(line: String) { lines += line; parsedLines += parseLine(line); changed() }
+    protected fun insertLine(index: Int, line: String) { lines.add(index, line); parsedLines.add(index, parseLine(line)); changed() }
+    protected fun removeLine(index: Int): String { parsedLines.removeAt(index); changed(); return lines.removeAt(index) }
+    private fun changed() { order = null; dirty = true }
 
     /** Какими станут строки, если записать [line] на место [at] (null - в конец); [dup] - где то же слово уже есть, оно останется одно. [line] null -
      * строку удалить. Сам список прежний. */
@@ -338,7 +341,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     /** Пересчитать видимый список после изменения lines или фильтра. */
     protected fun refresh() {
         val all = order ?: lines.indices.filter { parsedLines[it] != null }
-            .let { if (sorted) it.sortedWith(compareBy(Dicts.COLLATOR) { sortKey(parsedLines[it]!!) }) else it }
+            .let { if (sorted) Dicts.sorted(it) { i -> sortKey(parsedLines[i]!!) } else it }
             .also { order = it }
         val query = filterField.text?.toString()?.trim().orEmpty()
         val scope = scope()
@@ -351,7 +354,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         extra = if (query.isEmpty()) emptyList() else prefs.dictFiles(kind).map { Dicts.name(it) to it }
             .filter { (n, _) -> n != name && scope.covers(n) }
             .flatMap { (n, f) ->
-                others.getOrPut(n) { f.readLines().mapNotNull { parseLine(it) }.let { if (sorted) it.sortedWith(compareBy(Dicts.COLLATOR) { sortKey(it) }) else it } }
+                others.getOrPut(n) { f.readLines().mapNotNull { parseLine(it) }.let { if (sorted) Dicts.sorted(it, ::sortKey) else it } }
                     .filter { matches(it, query) }.map { n to it }
             }
         val empty = shown.isEmpty() && extra.isEmpty()
@@ -457,7 +460,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             // фрагмент могли закрыть, пока грелось — getString без контекста упадёт
             { pct -> handler.post { if (isAdded) { bar.progress = pct; text.text = getString(R.string.dict_cache, pct) } } },
             { handler.post { handler.removeCallbacks(show); row.visibility = View.GONE } },
-            if (kind == Dicts.Kind.REPLACE) prefs.langDictFiles(Dicts.Kind.STRESS, lang) else emptyList(), lang)
+            if (kind == Dicts.Kind.REPLACE) prefs.langDictFiles(Dicts.Kind.STRESS, lang) else emptyList(), lang, File(v.context.cacheDir, DictCache.diskName(lang)))
     }
 
     // ---- меню списка ----
@@ -593,16 +596,20 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         b.setMessage(text).show()
     }
 
-    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. */
+    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. Строки разбираются в фоне: их бывает сто тысяч. */
     private fun add(f: Incoming, to: Dicts.Kind) {
-        val ctx = requireContext()
-        try {
-            val name = Dicts.freeName(ctx.filesDir, to, f.name)
-            Dicts.file(ctx.filesDir, to, name).writeText(DictImport.written(f.text, to))
-            prefs.setCurrent(to, name)
-            if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
-            else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
-        } catch (e: Exception) { snack(e.message ?: e.toString()) }
+        val root = requireContext().applicationContext.filesDir; val handler = Handler(Looper.getMainLooper())
+        Thread {
+            val body = runCatching { DictImport.written(f.text, to) }
+            handler.post { try {
+                val name = Dicts.freeName(root, to, f.name)
+                Dicts.file(root, to, name).writeText(body.getOrThrow())
+                prefs.setCurrent(to, name)
+                if (view == null) return@post   // со вкладки ушли: список записан и уже выбран
+                if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
+                else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
+            } catch (e: Throwable) { if (view != null) snack(resources.errorText(e)) } }
+        }.start()
     }
 
     private fun attachSwipeToDelete() {
