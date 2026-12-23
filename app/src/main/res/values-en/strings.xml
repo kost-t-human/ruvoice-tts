@@ -1087,11 +1087,43 @@
     <string name="ps_tab_control">Controls</string>
     <string name="ps_tab_text">Text</string>
     <string name="ps_tab_screen">Screen</string>
+    <string name="ps_tab_books">Books</string>
     <string name="ps_more">More</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">Sound</string>
+    <string name="ps_group_aloud">What is read aloud</string>
+    <string name="ps_group_start">When to start by itself</string>
+    <string name="ps_group_stop">Stopping</string>
+    <string name="ps_group_asleep">After falling asleep</string>
+    <string name="ps_group_motion">Phone movement</string>
+    <string name="ps_group_clock">Time and lengths</string>
+    <string name="ps_group_skip">Skipping</string>
+    <string name="ps_group_others">Music and navigation</string>
+    <string name="ps_group_page">Turning pages and gestures</string>
+    <string name="ps_group_shade">Notifications and lock screen</string>
+    <string name="ps_group_lines">Lines and margins</string>
+    <string name="ps_group_light">Screen brightness</string>
+    <string name="ps_group_voice_place">Where the voice is now</string>
+    <string name="ps_group_display">Rotation and screen timeout</string>
+    <string name="ps_group_list">Book list</string>
+    <string name="ps_group_ahead">Audio in advance</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: less</string>
     <string name="ps_greater">%s: more</string>
     <string name="ps_change">change</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s, changed</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">restore the default</string>
+    <string name="ps_reset">Restore the defaults on this tab</string>
+    <string name="ps_reset_hint">A dot marks what you have changed. Touch and hold such a row to restore it.</string>
+    <string name="ps_reset_ask">What to restore</string>
+    <string name="ps_reset_do">Restore</string>
+    <string name="ps_reset_none">Nothing has been changed on this tab</string>
+    <plurals name="ps_restored">
+        <item quantity="one">%d setting restored</item>
+        <item quantity="other">%d settings restored</item>
+    </plurals>
     <string name="ps_done">Done</string>
     <string name="ps_voice">Book voice</string>
     <string name="ps_voice_main">Same as RuVoice: %s</string>

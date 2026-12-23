@@ -1074,11 +1074,42 @@
     <string name="ps_tab_control">操作</string>
     <string name="ps_tab_text">文字</string>
     <string name="ps_tab_screen">屏幕</string>
+    <string name="ps_tab_books">图书</string>
     <string name="ps_more">更多</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">声音效果</string>
+    <string name="ps_group_aloud">朗读内容</string>
+    <string name="ps_group_start">何时自动启动</string>
+    <string name="ps_group_stop">停止</string>
+    <string name="ps_group_asleep">入睡之后</string>
+    <string name="ps_group_motion">手机移动</string>
+    <string name="ps_group_clock">时间与时长</string>
+    <string name="ps_group_skip">快进和快退</string>
+    <string name="ps_group_others">音乐与导航</string>
+    <string name="ps_group_page">翻页与手势</string>
+    <string name="ps_group_shade">通知栏与锁屏</string>
+    <string name="ps_group_lines">行与页边距</string>
+    <string name="ps_group_light">屏幕亮度</string>
+    <string name="ps_group_voice_place">当前朗读位置</string>
+    <string name="ps_group_display">旋转与熄屏</string>
+    <string name="ps_group_list">书单</string>
+    <string name="ps_group_ahead">提前生成语音</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
     <string name="ps_greater">%s：增大</string>
     <string name="ps_change">更改</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s，已更改</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">恢复默认</string>
+    <string name="ps_reset">恢复此页的默认设置</string>
+    <string name="ps_reset_hint">圆点表示您更改过的设置。长按该行可恢复默认。</string>
+    <string name="ps_reset_ask">选择要恢复默认的设置</string>
+    <string name="ps_reset_do">恢复</string>
+    <string name="ps_reset_none">此页没有更改过的设置</string>
+    <plurals name="ps_restored">
+        <item quantity="other">已恢复 %d 项设置</item>
+    </plurals>
     <string name="ps_done">完成</string>
     <string name="ps_voice">图书语音</string>
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>

@@ -104,6 +104,16 @@ class PlayerSettingsRulesTest {
         assertNull("нет на этом телефоне", loaded("${fonts.path}/нет.ttf"))
     }
 
+    /** У каждой настройки есть строка на экране, и экран знает ее ключ: по нему отметка "изменено" и возврат. Нет ключа - передать
+     * свойство с тем же именем (p::clearVoice) или keys("..."). */
+    @Test fun everyKeyHasRow() {
+        val src = File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/reader/PlayerSettingsActivity.kt").readText()
+        val keys = Regex("\\b(?:p|r|look)::(\\w+)|(?:keys|strength)\\(\"(\\w+)\"(?:, \"(\\w+)\")?").findAll(src).flatMap { it.groupValues.drop(1) }.toSet()
+        val special = setOf("headset", "largeText")   // свой Back
+        val none = setOf("voice", "charsPerMin", "libraryBy", "librarySort", "dayTheme", "nightTheme", "panelHidden", "panelTold")   // голос не сбрасывается, остальное не на этом экране
+        assertEquals(emptySet<String>(), BooksFile.PLAYER_DEFAULTS.keys + BooksFile.READING_DEFAULTS.keys - keys - special - none)
+    }
+
     /** Строки экрана есть на всех языках, без елочек и длинных тире. */
     @Test fun stringsInAllLocales() {
         val all = listOf("values", "values-en", "values-zh").map { loc ->
