@@ -565,6 +565,15 @@ fun Context.openSysSoundSettings(anchor: View) {
     }
 }
 
+/** Список приложений с экономией заряда: чужая читалка есть только в нём. На прошивке без него — страница RuVoice. */
+fun Context.openSysBatterySettings() {
+    try {
+        startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    } catch (e: ActivityNotFoundException) {
+        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    }
+}
+
 /** Системный экран «Синтез речи»; на прошивке без него — Snackbar на [anchor]. */
 fun Context.openSysTtsSettings(anchor: View) {
     try {

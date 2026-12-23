@@ -178,6 +178,20 @@ class AccessibilityChecksTest {
         }
     }
 
+    /** «Решение проблем»: про погашенный экран и про чужой голос, у каждого пункта своя кнопка. */
+    @Test fun troubleshootButtons() {
+        ActivityScenario.launch(TroubleshootActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                val rows = a.findViewById<ViewGroup>(R.id.list).let { l -> (0 until l.childCount).map(l::getChildAt) }
+                fun View.text(id: Int) = findViewById<android.widget.TextView>(id).text.toString()
+                for ((title, button) in listOf(R.string.ts_screen_title to R.string.reader_battery, R.string.ts_other_title to R.string.sys_tts_settings)) {
+                    val row = rows.first { it.text(R.id.title) == a.getString(title) }
+                    assertEquals(a.getString(button), row.text(R.id.action)); assertEquals(View.VISIBLE, row.findViewById<View>(R.id.action).visibility)
+                }
+            }
+        }
+    }
+
     /** Окно «Решение проблем» и «О программе». */
     @Test fun helperScreens() {
         ActivityScenario.launch(TroubleshootActivity::class.java).use { onView(withId(R.id.toolbar)).perform(click()) }

@@ -261,6 +261,10 @@
     <string name="ts_crash_copy">复制报告</string>
     <string name="ts_crash_copied">报告已复制到剪贴板</string>
     <string name="ts_delay_text">播放器要等整段合成完才能拿到音频，在较慢的手机上，一个长句意味着第一个词之前有好几秒静音。“其他”部分中的“书籍和应用中快速出声”规则可以解决（在 RuVoice 主屏幕上右上角的“更多选项”菜单（⋮）中的“朗读规则”里）：第一段被截到 100 个字符以内，在合成其余部分的同时就开始播放。如果仍然很慢，请在同一处调小“书籍的最大分段长度”。</string>
+    <string name="ts_screen_title">屏幕关闭后阅读器停止朗读</string>
+    <string name="ts_screen_text">为了省电，手机可能会在屏幕关闭时停止应用。被停止的可能是阅读器，也可能是 RuVoice，因此两者的限制都要解除。这是论坛上针对其他阅读器和引擎的建议，尚未专门用 RuVoice 验证。\n\n下方按钮会打开手机省电管理的应用列表。请在其中显示全部应用，找到您的阅读器和 RuVoice，并分别关闭省电优化。如果打开的不是列表而是 RuVoice 的应用页面，请进入其中的“电池”，然后在阅读器的应用页面做同样的设置。</string>
+    <string name="ts_other_title">无法选择 RuVoice，或朗读的是其他语音</string>
+    <string name="ts_other_text">请按顺序尝试，每一步之后都试着朗读：\n1. 打开 RuVoice，在“语音”标签页点按“试听”。如果听不到声音，请先解决这个问题：阅读器同样不会出声。\n2. 在手机的文字转语音设置（下方按钮）中播放示例。\n3. 在同一处先选择其他引擎，再重新选择 RuVoice。\n4. 在阅读器自身的设置中选择 RuVoice 引擎及其语音。有些阅读器有自己的选项，不理会手机的设置。\n\n论坛上这些步骤对其他引擎有效。其中哪一步对 RuVoice 有效，尚未专门验证。</string>
     <string name="troubleshoot_sound">声音设置</string>
     <string name="sound_settings_missing">未找到声音设置页面</string>
     <string name="about_title">关于</string>

@@ -17,13 +17,16 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
+import ru.kost.ruvoice.reader.ReaderRules
 
 /** «Решение проблем» из меню ⋮: список типичных проблем не на нашей стороне и что с ними делать. */
 class TroubleshootActivity : AppCompatActivity() {
-    /** Проблема: название, описание и кнопка под описанием (null — без кнопки). */
-    private class Item(val title: Int, val text: Int, val button: Int? = null, val action: ((View) -> Unit)? = null)
+    /** Проблема: название, описание и кнопка под описанием (null — без кнопки). [more] — где это на этом телефоне. */
+    private class Item(val title: Int, val text: Int, val button: Int? = null, val more: Int? = null, val action: ((View) -> Unit)? = null)
 
     private val items = listOf(
+        Item(R.string.ts_screen_title, R.string.ts_screen_text, R.string.reader_battery, ReaderRules.batteryPath(Build.MANUFACTURER)) { openSysBatterySettings() },
+        Item(R.string.ts_other_title, R.string.ts_other_text, R.string.sys_tts_settings) { openSysTtsSettings(it) },
         Item(R.string.ts_fade_title, R.string.ts_fade_text, R.string.troubleshoot_sound) { openSysSoundSettings(it) },
         Item(R.string.ts_stutter_title, R.string.ts_stutter_text),
         Item(R.string.ts_delay_title, R.string.ts_delay_text),
@@ -74,7 +77,7 @@ class TroubleshootActivity : AppCompatActivity() {
             val row = inflater.inflate(R.layout.item_trouble, list, false)
             row.findViewById<TextView>(R.id.title).setText(item.title)
             row.markHeadings()
-            row.findViewById<TextView>(R.id.text).setText(item.text)
+            row.findViewById<TextView>(R.id.text).text = listOfNotNull(item.text, item.more).joinToString("\n\n") { getString(it) }
             if (item.button != null) row.findViewById<MaterialButton>(R.id.action).apply {
                 visibility = View.VISIBLE
                 setText(item.button)
