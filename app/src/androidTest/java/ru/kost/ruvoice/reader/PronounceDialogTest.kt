@@ -488,6 +488,9 @@ class PronounceDialogTest : BookScreen() {
     private fun why() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.why)!!.text.toString() }
     private fun reads(said: String) = waitFor("читается $said", 60_000) { why().startsWith(str(R.string.why_now, accents(said))) }
     private fun line() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.whyLine)?.text?.toString() }
+    // те же кнопки есть у строк спорящих, пока спрятанных
+    private val shownSwitch = allOf(withId(R.id.whySwitch), withEffectiveVisibility(Visibility.VISIBLE))
+    private val shownOpen = allOf(withId(R.id.whyOpen), withEffectiveVisibility(Visibility.VISIBLE))
 
     /** Своя строка названа вместе со списком; выключили - чтение и книга меняются, строка цела; включили - как было. */
     @Test fun whyOwnRowSwitches() {
@@ -496,10 +499,10 @@ class PronounceDialogTest : BookScreen() {
             listenFrom(); fix("замок", 0); reads("зам+ок")
             assertEquals(str(R.string.why_own, ctx.dictLabel(Dicts.MAIN), accents("зам+ок")), line())
             assertTrue("окно заговорило", sent.isEmpty())
-            onView(withId(R.id.whySwitch)).inRoot(isDialog()).check(matches(withContentDescription(str(R.string.why_off_line, accents("зам+ок")))))
-            tapOn(withId(R.id.whySwitch), isDialog()); reads("з+амок")
+            onView(shownSwitch).inRoot(isDialog()).check(matches(withContentDescription(str(R.string.why_off_line, accents("зам+ок")))))
+            tapOn(shownSwitch, isDialog()); reads("з+амок")
             assertEquals("#off замок зам+ок\n", stress.readText()); assertEquals(str(R.string.why_is_off, accents("зам+ок")), line())
-            onView(withId(R.id.whyOpen)).inRoot(isDialog()).check(matches(not(isDisplayed())))
+            onView(shownOpen).inRoot(isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
             tapOn(withText(R.string.cancel), isDialog()); closed()
             val m = model(); assertFalse(m, "зам+ок" in m); main { a.findViewById<View>(R.id.play).performClick() }
             // окно закрыли - включить строку можно из списка исправлений книги
@@ -517,7 +520,7 @@ class PronounceDialogTest : BookScreen() {
             fix("замок", 0); reads("зам+ок"); assertEquals(emptyList<String>(), shown())
             tapOn(withId(R.id.whyMore), isDialog())
             waitFor("соперники") { shown().take(2) == listOf(str(R.string.why_acting, row(Dicts.MAIN, "зам+ок")), row("Альфа", "з+амок")) }
-            tapOn(allOf(withId(R.id.whySwitch), withEffectiveVisibility(Visibility.VISIBLE)), isDialog()); reads("з+амок")
+            tapOn(shownSwitch, isDialog()); reads("з+амок")
             assertFalse("выключенная не спорит", shown().any { accents("зам+ок") in it })
         }
     }
@@ -550,7 +553,7 @@ class PronounceDialogTest : BookScreen() {
     @Test fun whyOpensRow() {
         stress.writeText("берег б+ерег\nзамок зам+ок\n")
         reader {
-            fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
+            fix("замок", 0); reads("зам+ок"); tapOn(shownOpen, isDialog())
             tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
             assertEquals("берег б+ерег\nзамок зам+ок\n", stress.readText())
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
@@ -563,7 +566,7 @@ class PronounceDialogTest : BookScreen() {
     @Test fun editorKeepsRowSwitchedInBook() {
         stress.writeText("берег б+ерег\nзамок зам+ок\n")
         reader {
-            fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
+            fix("замок", 0); reads("зам+ок"); tapOn(shownOpen, isDialog())
             tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
             tryFor { onView(withText(R.string.save)).inRoot(isDialog()).check(matches(androidx.test.espresso.matcher.ViewMatchers.isEnabled())) }   // ударение строки отмечено
             assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "берег б+ерег", false))

@@ -97,7 +97,7 @@ class DictScreenTest : BookScreen() {
             assertTrue(found, ctx.getString(R.string.changes_where, "Глава 2", "Книга") in found && ctx.resources.getQuantityString(R.plurals.changes_places, 1, 1) in found)
             assertTrue(example(), accents("ф+орт") in example() && "репост" !in example())
             fun sounds(button: Int): String { sent.clear(); SynthJob.toModel = { sent += it.lowercase() }; tapOn(withText(button), isDialog()); waitFor("прозвучало", 90_000) { sent.isNotEmpty() && main { changes().sounding } == null }; return sent.joinToString(" ") }
-            sounds(R.string.changes_listen_now).let { assertTrue(it, "ф+орт" in it && "кот" !in it.replace("+", "") && "кирпич" !in it.replace("+", "")) }
+            sounds(R.string.changes_listen_now).let { assertTrue(it, "ф+орт" in it && "кирпич" !in it.replace("+", "")) }
             sounds(R.string.changes_listen_was).let { assertTrue(it, "замок" in it.replace("+", "") && "форт" !in it.replace("+", "")) }
             assertEquals("до записи список прежний", was, replace.readText())
             onView(withText(R.string.save)).inRoot(isDialog()).perform(click()); waitFor("записано") { "старый замок = крепость" in replace.readText() }

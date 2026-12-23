@@ -182,7 +182,7 @@ class AccessibilityChecksTest {
     @Test fun troubleshootButtons() {
         ActivityScenario.launch(TroubleshootActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                val rows = a.findViewById<ViewGroup>(R.id.list).let { l -> (0 until l.childCount).map(l::getChildAt) }
+                val rows = a.findViewById<ViewGroup>(R.id.list).let { l -> (0 until l.childCount).map(l::getChildAt).filter { it.findViewById<View>(R.id.title) != null } }
                 fun View.text(id: Int) = findViewById<android.widget.TextView>(id).text.toString()
                 for ((title, button) in listOf(R.string.ts_screen_title to R.string.reader_battery, R.string.ts_other_title to R.string.sys_tts_settings)) {
                     val row = rows.first { it.text(R.id.title) == a.getString(title) }
