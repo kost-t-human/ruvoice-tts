@@ -91,7 +91,8 @@ class CompareTest {
             val dict = DictCache.stress(stress); val now = DictCache.replacements(replace, stress = stress); val was = own.readText()
             val l = DictCache.tried(stress, replace, own, text, dict, at)
             assertSame(dict, DictCache.stress(stress)); assertSame(now, DictCache.replacements(replace, stress = stress)); assertEquals(was, own.readText()); assertEquals("каталог чист", 0, at.listFiles()!!.size)
-            own.writeText(text + "\n"); val real = DictCache.stress(stress); val r = DictCache.replacements(replace, stress = stress)
+            // та же длина в ту же миллисекунду - для кеша тот же файл
+            own.writeText(text + "\n"); own.setLastModified(own.lastModified() + 5000); val real = DictCache.stress(stress); val r = DictCache.replacements(replace, stress = stress)
             for (w in listOf("берег", "мука", "замок", "сын", "кот")) { assertEquals("$text: $w", real[w], l.dict[w]); assertEquals(w in real, w in l.dict); if (real[w] != dict[w]) assertTrue(w in l.keys) }
             for (t in listOf("дверь на замок", "сын и кот")) assertEquals(r.apply(t), l.replacements.apply(t))
             own.writeText(was)

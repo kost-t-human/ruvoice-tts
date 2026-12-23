@@ -1231,7 +1231,7 @@ class PlayerService : MediaLibraryService() {
             }
             if (outside && key.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && key.action == KeyEvent.ACTION_DOWN && stillAwake()) return true
             // "играть" и "пауза" одним кодом - единственная кнопка: нажатия подряд считаем сами
-            fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap()
+            fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap(key.keyCode)
             if (!legacy || !playKey(intent) || wantsPlay) return pass()
             if (taps > 0 && pass()) return true   // первое нажатие уже пропустили: машина это или человек, второй раз не решаем
             if (PlayerButtonReceiver.overSpeech()) return true
@@ -1248,8 +1248,8 @@ class PlayerService : MediaLibraryService() {
 
     // --- кнопки наушников ---
 
-    /** Сколько раз подряд нажата единственная кнопка. media3 понимает только два нажатия и третье принимает за паузу. Одно ждет столько же,
-     * сколько ждало у нее, а два - еще столько же: вдруг будет третье. */
+    /** Сколько раз подряд нажата единственная кнопка. media3 понимает только два нажатия и третье принимает за паузу. После каждого ждем
+     * следующего: беспроводные - сколько ждала она, провод - дольше, [HOOK_WAIT]. */
     private var taps = 0
     private val tapped = Runnable {
         val key = HeadsetKey.taps(taps); taps = 0
@@ -1257,9 +1257,9 @@ class PlayerService : MediaLibraryService() {
     }
     /** Пауза с наушников пришла, пока книга затихает: срок заново, следующее нажатие - уже пауза. */
     private fun stillAwake(): Boolean = PlayerRules.pressExtends(prefs.pressExtends, playing, prefs.timerWarning, warned).also { if (it) { awakeMark(); changed() } }
-    private fun tap(): Boolean {
+    private fun tap(code: Int): Boolean {
         main.removeCallbacks(tapped)
-        if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, ViewConfiguration.getDoubleTapTimeout().toLong())
+        if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, if (code == KeyEvent.KEYCODE_HEADSETHOOK) HOOK_WAIT else ViewConfiguration.getDoubleTapTimeout().toLong())
         return true
     }
     /** Книга встала сама или сменилась, пока ждали второго нажатия: одно из них пустило бы ее опять, уже через динамик. */
@@ -1579,6 +1579,8 @@ class PlayerService : MediaLibraryService() {
         private const val SYSTEM_UI = "com.android.systemui"
         /** Столько uid у каждого пользователя телефона (UserHandle.PER_USER_RANGE). */
         private const val PER_USER = 100_000
+        /** Провод отдает нажатие, когда кнопку уже отпустили: второе приходит позже на все время, что ее держали. Замерено до 480 мс. */
+        private const val HOOK_WAIT = 550L
         private const val CHANNEL = "player"
         private const val NOTIFICATION_ID = 2
         private const val FAILED_ID = 3

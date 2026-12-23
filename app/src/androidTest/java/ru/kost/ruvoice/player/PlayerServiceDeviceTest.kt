@@ -696,6 +696,10 @@ class PlayerServiceDeviceTest {
         p.headset += HeadsetKey.NEXT to HeadsetAct.NEXT_CHAPTER; taps(2)
         waitFor("два нажатия", 2000) { now.offset == chapter(1) }; assertFalse(now.playing)
         taps(1); waitFor("одно: читает", 5000) { now.playing }; taps(1); waitFor("одно: пауза", 5000) { !now.playing }
+        // провод отдает нажатие, когда кнопку отпустили: второе, если ее придержать, приходит через 340-480 мс
+        playTo(); p.headset += HeadsetKey.NEXT to HeadsetAct.MARK; val before = entry().bookmarks.size
+        taps(1); Thread.sleep(420); taps(1); waitFor("два с задержкой", 3000) { entry().bookmarks.size == before + 1 }
+        Thread.sleep(700); assertTrue("не пауза", now.playing); onMain { controller.pause() }
         p.headset += HeadsetKey.STOP to HeadsetAct.TIMER; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertTrue(now.timerLeftMs > 0)
         p.headset += HeadsetKey.STOP to HeadsetAct.NOTHING; val at = now; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertEquals(at.offset, now.offset)
     }
@@ -727,7 +731,7 @@ class PlayerServiceDeviceTest {
         PlayerService.store(ctx).update(uri) { it.copy(position = 0, pausedAt = System.currentTimeMillis() - 31 * 60_000L) }
         open(); PlayerPrefs(ctx).run { secondPress = true; headset += HeadsetKey.NEXT to HeadsetAct.NEXT_CHAPTER }
         onMain { PlayerService.devicesForTest(true) }
-        assertTrue("машина", press(KeyEvent.KEYCODE_HEADSETHOOK)); Thread.sleep(500); assertFalse(now.playing)
+        assertTrue("машина", press(KeyEvent.KEYCODE_HEADSETHOOK)); Thread.sleep(700); assertFalse(now.playing)
         shift += 2000; press(KeyEvent.KEYCODE_HEADSETHOOK); press(KeyEvent.KEYCODE_HEADSETHOOK)
         waitFor("два нажатия", 2000) { now.offset == chapter(1) }; assertFalse("а не одно", now.playing)
     }
