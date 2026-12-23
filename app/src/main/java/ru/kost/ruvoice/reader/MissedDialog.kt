@@ -23,7 +23,7 @@ import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordLog
 import kotlin.concurrent.thread
 
-/** Что не прочиталось в готовой записи [log]: глава и начало предложения. Слов в дневнике нет, они берутся из книги сейчас, поэтому
+/** Что осталось непрочитанным в готовых записях книги ([log]): глава и начало предложения. Слов в дневнике нет, они берутся из книги сейчас, поэтому
  * закрытую книгу окно разбирает заново. Касание - место в книге ([go]), строка под местами главы - записать эту главу снова
  * ([record]: книга и место в ней). [closed] - окно закрылось; true - из него что-то выбрали. */
 class MissedDialog(private val ctx: Context, private val log: RecordLog, private val go: (Int) -> Unit, private val record: (BookDoc, Int) -> Unit, closed: (Boolean) -> Unit) {
@@ -63,10 +63,10 @@ class MissedDialog(private val ctx: Context, private val log: RecordLog, private
 
     private fun show(doc: BookDoc?) {
         if (doc == null) { found.setText(R.string.rec_missed_gone); return }
-        val m = log.last
-        found.text = listOfNotNull(if (m.skipped > m.lost.size) ctx.getString(R.string.rec_missed_shown, m.lost.size, m.skipped) else null, ctx.getString(R.string.rec_missed_hint)).joinToString("\n")
+        val m = log.last; val lost = m.lost.take(SHOWN)
+        found.text = listOfNotNull(if (m.skipped > lost.size) ctx.getString(R.string.rec_missed_shown, lost.size, m.skipped) else null, ctx.getString(R.string.rec_missed_hint)).joinToString("\n")
         val chapters = ReaderRules.toc(doc)
-        rows = m.lost.map { it.first }.groupBy { ReaderRules.tocIndex(chapters, it) }.flatMap { (i, places) ->
+        rows = lost.map { it.first }.groupBy { ReaderRules.tocIndex(chapters, it) }.flatMap { (i, places) ->
             val name = ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }
             places.map { at -> Row(name + "\n" + ReaderRules.firstWords(doc, at), R.string.reader_go_place) { pick { go(at) } } } +
                 Row(ctx.getString(R.string.rec_missed_again, name), 0) { pick { record(doc, places[0]) } }
@@ -74,6 +74,7 @@ class MissedDialog(private val ctx: Context, private val log: RecordLog, private
         list.adapter!!.notifyDataSetChanged()
     }
     private fun pick(what: () -> Unit) { chose = true; dialog.dismiss(); what() }
+    private companion object { const val SHOWN = 200 }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
         inner class VH(val line: TextView) : RecyclerView.ViewHolder(line)

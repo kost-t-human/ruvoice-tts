@@ -76,11 +76,29 @@ class RecordLogTest {
         val back = read()!!.at(29)!!; assertEquals(listOf(one), back.lost)
         RecordLog.start(dir.root, head, read()!!.upTo(back)).run { assertEquals(2 to listOf(one), lost()); add((last + listOf(two)).copy(place = 90, frames = 31)) }
         assertEquals(3 to listOf(one, two), lost())
-        // мест не больше двухсот, а счет полный
-        val many = List(150) { it * 10..it * 10 + 9 }; assertEquals(301 to 200, (mark(5, 0) + many + many).run { skipped to lost.size })
+        assertEquals("в строке только новые", listOf("20-29", "70-88"), file.readLines().drop(1).map { it.substringAfterLast('\t') }.filter { it.isNotEmpty() })
         // дневник без мест: строка кончается на главе
         file.writeText(file.readText().replace(Regex("\t[^\t]*\n"), "\n")); assertEquals(3 to emptyList<IntRange>(), lost()); assertEquals(mark(90, 0).chapter.substringBefore('«'), read()!!.last.chapter.substringBefore('«'))
         file.writeText(file.readText() + "1\t2\t0\t0\t0\t0\t0\t0\t\t\t5-\n"); assertEquals("испорченное место - не строка", 3, read()!!.last.skipped)
+    }
+
+    /** Главы 1..3 - места 0..99, 100..199 и 200..299. Списка касается только записанное сейчас. */
+    @Test fun unread() {
+        val book = head.copy(from = 0); val first = 20..29; val third = listOf(210..219, 250..259)
+        fun was(lost: List<IntRange>, h: RecordLog.Head = book) = RecordLog.start(dir.root, h, listOf(mark(300, 0).copy(skipped = 0) + lost)).let { read()!! }
+        fun now(from: Int, until: Int, lost: List<IntRange> = emptyList(), old: RecordLog? = was(listOf(first) + third), h: RecordLog.Head = book) =
+            RecordLog.unread(old, h.copy(from = from), mark(until, 0).copy(skipped = 0) + lost)?.let { it.skipped to it.lost }
+        assertEquals("глава 1 без сбоев", 2 to third, now(0, 100))
+        assertEquals("глава 1 с новым сбоем", 3 to listOf(40..49) + third, now(0, 100, listOf(40..49)))
+        assertEquals("глава 3 сбилась там же", 3 to listOf(first) + third, now(200, 300, third))
+        assertEquals("ничего не записано", 3 to listOf(first) + third, now(0, 0))
+        assertEquals("глава 3 до обрыва", 2 to listOf(first, third[1]), now(200, 250))
+        assertEquals("вся книга", 1 to listOf(150..159), now(0, 300, listOf(150..159))); assertNull("вся и без сбоев", now(0, 300))
+        for (other in listOf(book.copy(uri = "content://a/другая"), book.copy(content = "другой"), book.copy(parser = 16))) { assertNull("$other", now(0, 100, h = other)); assertEquals("$other", 1 to listOf(first), now(0, 100, listOf(first), h = other)) }
+        assertEquals("списка не было", 1 to listOf(first), now(0, 100, listOf(first), old = null))
+        // мест больше, чем показывает окно: счет точный
+        val many = List(300) { it..it }; assertEquals(200 to many.drop(100), now(0, 100, old = was(many)))
+        assertEquals("дневник без начала", Int.MAX_VALUE, was(third, head).head.from)
     }
 
     /** Продолжать есть что, когда хоть кадр записан или хоть глава готова. */

@@ -1476,10 +1476,12 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    /** Что не прочиталось в последней записи: из плашки, уведомления и меню ее книги. */
+    /** Что осталось непрочитанным в записях книги: из плашки, уведомления и меню. Как и в меню, не при незаконченной записи: новая из
+     * списка стерла бы ее. */
     private fun missed() {
         if (missing != null) return
         kept.missed = false
+        if (recorder.state.value.let { it is RecordState.Running || it is RecordState.Stopped }) return
         val log = recorder.missed(applicationContext) ?: return
         val uri = log.head.uri; val refocus = returning(); kept.missed = true
         missing = MissedDialog(this, log, { at -> if (now.uri == uri && kept.doc != null) jump(at) else { again = false; kept.turn++; open(Uri.parse(uri), at) } }, { doc, at -> record(doc, uri, at, refocus) }) {

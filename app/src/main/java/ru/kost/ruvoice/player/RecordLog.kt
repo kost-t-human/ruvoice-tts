@@ -14,22 +14,26 @@ import java.io.IOException
 class RecordLog private constructor(private val file: File, val head: Head, private val marks: MutableList<Mark>) {
     /** [first]..[last] - главы [RecordRequest.chapters]; [rate] - частота звука; [content] - хеш файла книги, [parser] -
      * BookParser.VERSION: места в книге от разбора; [parts] - сколько файлов выйдет; [folder] - папка книги, когда по главам;
-     * [blank] - файл [target] выбрали пустым: непустой в нем уже чужой; [kbps] - качество звука. */
+     * [blank] - файл [target] выбрали пустым: непустой в нем уже чужой; [kbps] - качество звука; [from] - место книги, с которого
+     * запись начинается, у дневника без него - после всех. */
     data class Head(val uri: String, val first: Int, val last: Int, val split: RecordSplit, val tempo: Float, val target: String, val title: String, val author: String,
-                    val voice: String?, val rate: Int, val content: String, val parser: Int, val parts: Int, val folder: String? = null, val blank: Boolean = false, val kbps: Int = AacFile.USUAL) {
+                    val voice: String?, val rate: Int, val content: String, val parser: Int, val parts: Int, val folder: String? = null, val blank: Boolean = false, val kbps: Int = AacFile.USUAL,
+                    val from: Int = Int.MAX_VALUE) {
         /** Звук той же книги, тех же глав, тем же голосом и темпом: можно дописывать. Частоту и качество берут прежние, а место любое. */
-        fun fits(now: Head) = copy(target = now.target, title = now.title, rate = now.rate, folder = now.folder, blank = now.blank, kbps = now.kbps) == now
+        fun fits(now: Head) = copy(target = now.target, title = now.title, rate = now.rate, folder = now.folder, blank = now.blank, kbps = now.kbps, from = now.from) == now
+        /** Места в книге те же. */
+        fun sameBook(h: Head) = uri == h.uri && content == h.content && parser == h.parser
         fun request() = RecordRequest(uri, first..last, split, tempo, Uri.parse(target), title, kbps)
     }
 
     /** Все до места [place] книги - в первых [frames] кадрах потока. [part] - который файл пишется, с нуля, [name] - его имя, если
      * он не один; [files] и [skipped] - сколько файлов уже готово и предложений не прочитано. [toc] - глава места, индекс doc.toc,
      * [percent] и [chapter] - как в [RecordState.Running]. [whole] - файл уже собран, потока больше нет. [lost] - места
-     * непрочитанных предложений, первые [LOST]; [skipped] - сколько их всего. */
+     * непрочитанных предложений; [skipped] больше их числа, только если запись начата, когда мест дневник не знал. */
     data class Mark(val place: Int, val frames: Long, val part: Int, val files: Int, val skipped: Int, val percent: Int, val toc: Int, val whole: Boolean, val name: String, val chapter: String,
                     val lost: List<IntRange> = emptyList()) {
         /** То же место, но не прочитаны еще и предложения [more]. */
-        operator fun plus(more: List<IntRange>) = copy(skipped = skipped + more.size, lost = (lost + more).take(LOST))
+        operator fun plus(more: List<IntRange>) = if (more.isEmpty()) this else copy(skipped = skipped + more.size, lost = lost + more)
     }
 
     val last: Mark get() = marks.last()
@@ -46,13 +50,20 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
     fun chapters(): List<Pair<Long, String>> = upTo(last).distinctBy { it.toc }.map { it.frames * AdtsFile.FRAME * 1000 / head.rate to it.chapter }
 
     /** Звук к этому времени уже на диске ([AdtsFile.sync]). */
-    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m)) }; marks += m }
+    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m, last)) }; marks += if (m.lost.size == last.lost.size) m.copy(lost = last.lost) else m }   // один список на всех, а не по копии на предложение
 
     companion object {
         private const val NAME = "log"
-        internal const val LOST = 200
-        // ponytail: места пропусков целиком в каждой строке, их единицы; станет много - писать только новые
-        private fun line(m: Mark) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter, m.lost.joinToString(" ") { "${it.first}-${it.last}" }).joinToString("\t") + "\n").toByteArray()
+        /** Мест пропусков - только новые после прошлой строки [was]: иначе у книги с сотней сбоев они заняли бы больше всего остального. */
+        private fun line(m: Mark, was: Mark?) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter, m.lost.drop(was?.lost?.size ?: 0).joinToString(" ") { "${it.first}-${it.last}" }).joinToString("\t") + "\n").toByteArray()
+
+        /** Что в записях книги осталось непрочитанным, когда закончена запись [head], дошедшая до [now]: места прошлого списка [was], кроме
+         * записанного сейчас, и новые. null - прочитано все. Список другой книги или другого ее разбора не в счет. */
+        fun unread(was: RecordLog?, head: Head, now: Mark): Mark? {
+            val kept = was?.takeIf { it.head.sameBook(head) }?.last?.lost.orEmpty().filter { it.first !in head.from until now.place }
+            val all = (now.lost + kept).distinctBy { it.first }.sortedBy { it.first }
+            return now.copy(skipped = now.skipped - now.lost.size + all.size, lost = all).takeIf { it.skipped > 0 }
+        }
 
         private const val ASKED = "asked"
         private const val ASKS = 2
@@ -71,8 +82,8 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             val f = File(dir, NAME); val tmp = File(dir, "$NAME.tmp")
             val json = JSONObject().put("uri", head.uri).put("first", head.first).put("last", head.last).put("split", head.split.name).put("tempo", head.tempo.toDouble())
                 .put("target", head.target).put("title", head.title).put("author", head.author).put("voice", head.voice).put("rate", head.rate).put("content", head.content)
-                .put("parser", head.parser).put("parts", head.parts).put("folder", head.folder).put("blank", head.blank).put("kbps", head.kbps)
-            FileOutputStream(tmp).use { o -> o.write("$json\n".toByteArray()); marks.forEach { o.write(line(it)) }; o.fd.sync() }
+                .put("parser", head.parser).put("parts", head.parts).put("folder", head.folder).put("blank", head.blank).put("kbps", head.kbps).put("from", head.from)
+            FileOutputStream(tmp).use { o -> o.write("$json\n".toByteArray()); marks.forEachIndexed { i, m -> o.write(line(m, marks.getOrNull(i - 1))) }; o.fd.sync() }
             if (!tmp.renameTo(f)) throw IOException("rename")
             return RecordLog(f, head, marks.toMutableList())
         }
@@ -83,16 +94,17 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             val lines = try { f.readText() } catch (e: IOException) { return null }.split('\n').dropLast(1)   // после последнего перевода строки - недописанное
             val head = try { JSONObject(lines.firstOrNull() ?: return null).run {
                 Head(getString("uri"), getInt("first"), getInt("last"), RecordSplit.valueOf(getString("split")), getDouble("tempo").toFloat(), getString("target"), getString("title"), getString("author"),
-                    if (has("voice")) getString("voice") else null, getInt("rate"), getString("content"), getInt("parser"), getInt("parts"), if (has("folder")) getString("folder") else null, getBoolean("blank"), optInt("kbps", AacFile.USUAL))   // в дневниках до 1.2 качества нет
+                    if (has("voice")) getString("voice") else null, getInt("rate"), getString("content"), getInt("parser"), getInt("parts"), if (has("folder")) getString("folder") else null, getBoolean("blank"), optInt("kbps", AacFile.USUAL), optInt("from", Int.MAX_VALUE))   // в дневниках до 1.2 качества нет
             } } catch (e: JSONException) { return null } catch (e: IllegalArgumentException) { return null }
-            val marks = lines.drop(1).map(::mark).takeWhile { it != null }.filterNotNull()
-            return if (marks.isEmpty()) null else RecordLog(f, head, marks.toMutableList())
+            val marks = ArrayList<Mark>()
+            for (s in lines.drop(1)) marks += mark(s, marks.lastOrNull()?.lost.orEmpty()) ?: break
+            return if (marks.isEmpty()) null else RecordLog(f, head, marks)
         }
-        private fun mark(s: String): Mark? {
+        private fun mark(s: String, before: List<IntRange>): Mark? {
             val p = s.split('\t'); val n = p.take(8).map { it.toLongOrNull() ?: return null }
             // в дневниках до 1.2 мест нет, только число
             val lost = p.getOrNull(10).orEmpty().split(' ').filter { it.isNotEmpty() }.map { r -> r.split('-').map { it.toIntOrNull() ?: return null }.let { if (it.size == 2) it[0]..it[1] else return null } }
-            return if (p.size < 10) null else Mark(n[0].toInt(), n[1], n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt(), n[7] == 1L, p[8], p[9], lost)
+            return if (p.size < 10) null else Mark(n[0].toInt(), n[1], n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt(), n[7] == 1L, p[8], p[9], if (lost.isEmpty()) before else before + lost)
         }
     }
 }
