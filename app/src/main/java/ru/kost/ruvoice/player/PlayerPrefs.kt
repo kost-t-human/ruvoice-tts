@@ -26,7 +26,7 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putString("voice", v).apply() }
     var tempo: Float
         get() = float("tempo")
-        set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
+        set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, PlayerRules.MAX_TEMPO)).apply() }
     /** Темпы на кнопках листа и настроек, по возрастанию. */
     var tempos: List<Float>
         get() = PlayerRules.tempos(string("tempos")) ?: PlayerRules.TEMPOS

@@ -163,8 +163,8 @@ class PlayerRulesTest {
     /** Свой список темпов: запятая и дробная, и между числами, если дробная точка; к шагу ползунка. */
     @Test fun ownTempos() {
         for (t in listOf("0,75; 1; 1,5", "1.5 0.75\n1,0", "0.75,1.0,1.5", "0,75；1.5、1", "0.75;1.0;1.5;", "0,75, 1, 1,5", "0.75 1 1.5 1.51")) assertEquals(t, listOf(0.75f, 1f, 1.5f), PlayerRules.tempos(t))
-        assertEquals(listOf(0.5f, 0.85f, 3f), PlayerRules.tempos("3 0,5 0,85"))
-        for (bad in listOf("", " ; ,", "0,4", "3,1", "-1", "NaN", "1; два", "1x", "1,2,3", (10..18).joinToString(";") { "${it / 10f}" })) assertNull(bad, PlayerRules.tempos(bad))
+        assertEquals(listOf(0.5f, 0.85f, 6f), PlayerRules.tempos("6 0,5 0,85"))
+        for (bad in listOf("", " ; ,", "0,4", "6,1", "-1", "NaN", "1; два", "1x", "1,2,3", (10..18).joinToString(";") { "${it / 10f}" })) assertNull(bad, PlayerRules.tempos(bad))
         assertEquals("обычный список сам годится", PlayerRules.TEMPOS, PlayerRules.tempos(PlayerRules.TEMPOS.joinToString(";")))
     }
 

@@ -1443,7 +1443,7 @@
     <string name="ps_tempos">Кнопки темпа</string>
     <string name="ps_tempos_about">Готовые значения в окне темпа и здесь под ползунком</string>
     <string name="ps_tempos_hint">Числа через точку с запятой</string>
-    <string name="ps_tempos_bad">Нужны числа от 0,5 до 3, не больше 8</string>
+    <string name="ps_tempos_bad">Нужны числа от 0,5 до 6, не больше 8</string>
     <string name="ps_tempo_step">Шаг кнопок плюс и минус</string>
     <string name="ps_tempo_step_hint">На столько меняют темп кнопки в окне темпа. Здесь, в настройках, шаг всегда самый мелкий.</string>
     <string name="ps_tempo_shared">Один темп на все книги</string>

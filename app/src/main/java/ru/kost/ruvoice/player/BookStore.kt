@@ -201,7 +201,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), now),
             length = o.optInt("length", 0).coerceAtLeast(0),
             sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
-            tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..3f } ?: 0f,
+            tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..PlayerRules.MAX_TEMPO } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
             pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"), readAt = o.optLong("readAt").coerceIn(0, now),

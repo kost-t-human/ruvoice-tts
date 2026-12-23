@@ -18,7 +18,7 @@ import kotlin.math.abs
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
 object PlayerRules {
     /** Темп звука: ползунок плеера поверх ползунка RuVoice, вместе не дальше предела движка. */
-    fun pace(tempo: Float, engine: Float): Float = (tempo * engine).coerceIn(0.5f, SileroTtsService.SR_MAX_RATE)
+    fun pace(tempo: Float, engine: Float): Float = (tempo * engine).coerceIn(0.5f, MAX_TEMPO)
 
     /** Во сколько раз усилить готовый звук: громкость книги поверх громкости RuVoice, с которой он посчитан, вместе не выше [Pcm.MAX_GAIN]. */
     fun gain(book: Float, engine: Float): Float = minOf(book, Pcm.MAX_GAIN / engine).coerceAtLeast(1f)
@@ -119,16 +119,18 @@ object PlayerRules {
         return all.distinct().sorted().takeIf { it.size in 1..12 }
     }
 
+    /** Самый быстрый темп книги, как у ползунка RuVoice. Старый телефон так не успевает (A32 - до x3), новый успевает. */
+    const val MAX_TEMPO = SileroTtsService.SR_MAX_RATE
     /** Обычные темпы на кнопках листа и настроек и шаги, которыми лист меняет темп. */
     val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val TEMPO_STEPS = listOf(0.05f, 0.1f, 0.25f)
     private val TEMPO_GAP = Regex("[;\\s，；、]+")
 
-    /** Список темпов, который набрал человек или прислал файл настроек: 0.5-3 с точностью ползунка, до 8 разных, по возрастанию; null - не
+    /** Список темпов, который набрал человек или прислал файл настроек: 0.5-6 с точностью ползунка, до 8 разных, по возрастанию; null - не
      * годится. Запятая внутри числа дробная, если точек в нем нет: "0,75 1,5" и "0.75,1.5". */
     fun tempos(text: String): List<Float>? {
         val all = text.split(TEMPO_GAP).flatMap { t -> t.trim(',').let { if ('.' in it) it.split(',') else listOf(it.replace(',', '.')) } }.filter { it.isNotEmpty() }
-            .map { t -> t.toFloatOrNull()?.takeIf { it in 0.5f..3f }?.let(ReaderRules::snapTempo) ?: return null }
+            .map { t -> t.toFloatOrNull()?.takeIf { it in 0.5f..MAX_TEMPO }?.let(ReaderRules::snapTempo) ?: return null }
         return all.distinct().sorted().takeIf { it.size in 1..8 }
     }
 

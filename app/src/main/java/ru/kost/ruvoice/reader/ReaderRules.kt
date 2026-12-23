@@ -166,7 +166,7 @@ object ReaderRules {
     fun tempo(v: Float, locale: Locale): String = DecimalFormat("0.##", DecimalFormatSymbols(locale)).format(v.toDouble())
 
     /** Темп на сетке 0.05, как у ползунка. */
-    fun snapTempo(v: Float): Float = (Math.round(v * 20) / 20f).coerceIn(0.5f, 3f)
+    fun snapTempo(v: Float): Float = (Math.round(v * 20) / 20f).coerceIn(0.5f, PlayerRules.MAX_TEMPO)
 
     /** Номер метки [label] уже стоит в начале текста сноски: "[1] Слово", "1. Слово". */
     fun numbered(note: String, label: String): Boolean {

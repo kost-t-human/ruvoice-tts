@@ -123,7 +123,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private val color = { v: Any -> (v as? Number)?.toInt() }   // непрозрачный цвет - большое отрицательное число
         private val SORT = int(-LibSort.entries.size, LibSort.entries.size - 1)   // LibOrder.code
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
-            "voice" to str, "tempo" to num(0.5f, 3f), "engineTone" to bool, "pauseSentence" to int(0, PlayerPrefs.MAX_PAUSE), "pauseParagraph" to int(0, PlayerPrefs.MAX_PAUSE), "pauseComma" to int(0, PlayerPrefs.MAX_PAUSE), "pauseDash" to int(0, PlayerPrefs.MAX_PAUSE), "pitch" to num(0.5f, 2f),
+            "voice" to str, "tempo" to num(0.5f, PlayerRules.MAX_TEMPO), "engineTone" to bool, "pauseSentence" to int(0, PlayerPrefs.MAX_PAUSE), "pauseParagraph" to int(0, PlayerPrefs.MAX_PAUSE), "pauseComma" to int(0, PlayerPrefs.MAX_PAUSE), "pauseDash" to int(0, PlayerPrefs.MAX_PAUSE), "pitch" to num(0.5f, 2f),
             "loudness" to num(1f, 3f), "clearVoice" to bool, "withMusic" to bool, "navigatorPause" to bool, "headset" to str, "headsetMarkSound" to bool, "whereAloud" to bool, "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "pauseBack" to int(PlayerRules.BACK_MORE, 10), "callResume" to bool, "duckPercent" to int(5, 100), "markBack" to int(0, 2), "markVibrate" to bool, "holdMinutes" to int(1, 180), "backSeconds" to int(-1, 30), "shadeFirst" to str, "shadeSecond" to str, "shadeLine" to str, "sideShort" to str, "sideLong" to str, "panelTimer" to bool,
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,

@@ -507,7 +507,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
-        slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
+        slider(R.string.reader_tempo, { 0.5f }, PlayerRules.MAX_TEMPO, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
         into.addView(ChipGroup(this).apply {
             var shown = emptyList<Float>()
             syncs += {

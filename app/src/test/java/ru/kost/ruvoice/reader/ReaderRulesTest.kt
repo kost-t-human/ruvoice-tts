@@ -77,7 +77,7 @@ class ReaderRulesTest {
         assertEquals("1,25", ReaderRules.tempo(1.25f, Locale("ru"))); assertEquals("1.25", ReaderRules.tempo(1.25f, Locale.ENGLISH))
         assertEquals("1", ReaderRules.tempo(1f, Locale("ru"))); assertEquals("0,95", ReaderRules.tempo(0.95f, Locale("ru")))
         assertEquals(listOf(0, 1, 1, 2, 30), listOf(0L, 1L, 60_000L, 60_001L, 30 * 60_000L).map(ReaderRules::minutes))
-        assertEquals(listOf(0.5f, 1.25f, 3f), listOf(0.1f, 1.2600001f, 9f).map(ReaderRules::snapTempo))
+        assertEquals(listOf(0.5f, 1.25f, 6f), listOf(0.1f, 1.2600001f, 9f).map(ReaderRules::snapTempo))
     }
 
     @Test fun timeLeftIsRoundedAfterHalfAnHour() {

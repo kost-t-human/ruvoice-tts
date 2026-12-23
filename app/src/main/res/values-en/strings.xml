@@ -1385,7 +1385,7 @@
     <string name="ps_tempos">Speed buttons</string>
     <string name="ps_tempos_about">Ready values in the speed window and here under the slider</string>
     <string name="ps_tempos_hint">Numbers, separated by semicolons</string>
-    <string name="ps_tempos_bad">Enter numbers from 0.5 to 3, 8 at most</string>
+    <string name="ps_tempos_bad">Enter numbers from 0.5 to 6, 8 at most</string>
     <string name="ps_tempo_step">Step of the plus and minus buttons</string>
     <string name="ps_tempo_step_hint">How much the buttons in the speed window change the speed. Here in the settings the step is always the smallest.</string>
     <string name="ps_tempo_shared">One speed for all books</string>

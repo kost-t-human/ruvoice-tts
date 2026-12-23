@@ -1362,7 +1362,7 @@
     <string name="ps_tempos">语速按钮</string>
     <string name="ps_tempos_about">语速窗口和此处滑块下方的预设值</string>
     <string name="ps_tempos_hint">用分号分隔的数字</string>
-    <string name="ps_tempos_bad">请输入 0.5 到 3 的数字，最多 8 个</string>
+    <string name="ps_tempos_bad">请输入 0.5 到 6 的数字，最多 8 个</string>
     <string name="ps_tempo_step">加减按钮的步长</string>
     <string name="ps_tempo_step_hint">语速窗口中的按钮每次改变的幅度。设置页中的步长始终最小。</string>
     <string name="ps_tempo_shared">所有图书使用同一语速</string>

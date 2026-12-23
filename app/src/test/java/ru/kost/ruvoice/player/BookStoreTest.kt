@@ -117,9 +117,9 @@ class BookStoreTest {
 
     @Test fun tempoKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
-        for (t in listOf(0.5f, 1.15f, 3f)) { s.put(entry("content://a", 1).copy(tempo = t)); assertEquals(t, s.get("content://a")!!.tempo) }
+        for (t in listOf(0.5f, 1.15f, 6f)) { s.put(entry("content://a", 1).copy(tempo = t)); assertEquals(t, s.get("content://a")!!.tempo) }
         val o = org.json.JSONArray(f.readText()).getJSONObject(0)
-        for (bad in listOf("NaN", 1e300, -1, 0.1)) { f.writeText("[${o.put("tempo", bad)}]"); assertEquals("$bad", 0f, s.get("content://a")!!.tempo) }
+        for (bad in listOf("NaN", 1e300, -1, 0.1, 6.5)) { f.writeText("[${o.put("tempo", bad)}]"); assertEquals("$bad", 0f, s.get("content://a")!!.tempo) }
         o.remove("tempo"); f.writeText("[$o]")
         assertEquals("запись без поля", 0f, s.get("content://a")!!.tempo)
     }

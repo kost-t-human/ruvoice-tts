@@ -399,7 +399,7 @@ class BooksFileTest {
     @Test fun prefsTyped() {
         fun player(m: Map<String, *>) = JSONObject(file(player = m)).getJSONObject("player").toMap()
         assertEquals(setOf("tempo", "motion"), player(mapOf("tempo" to 1f, "motion" to true, "skipLong" to "десять", "чужое" to 1)).keys)
-        assertEquals(1f, BooksFile.PLAYER["tempo"]!!(1)); assertEquals(3f, BooksFile.PLAYER["tempo"]!!(1e300)); assertNull(BooksFile.PLAYER["tempo"]!!("1"))
+        assertEquals(1f, BooksFile.PLAYER["tempo"]!!(1)); assertEquals(6f, BooksFile.PLAYER["tempo"]!!(1e300)); assertNull(BooksFile.PLAYER["tempo"]!!("1"))
         assertFalse(BooksFile.parse(file()).hasPrefs)
         assertTrue(BooksFile.parse(file(player = mapOf("tempo" to 1f))).hasPrefs)
         // своего голоса реплик у книги больше нет: старая копия читается, а он в настройки не попадает
