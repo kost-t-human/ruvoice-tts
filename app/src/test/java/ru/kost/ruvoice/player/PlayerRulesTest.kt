@@ -173,6 +173,16 @@ class PlayerRulesTest {
         assertEquals("свое и в Bluetooth", listOf(0, 0, 1000, 1000), listOf(0, 1000).flatMap { ms -> listOf(false, true).map { PlayerRules.leadIn(ms, it) } })
     }
 
+    /** Проба на слух: самый короткий целый срок, но не тот, который короче съеденного. */
+    @Test fun leadPick() {
+        val terms = PlayerRules.LEAD_INS.filter { it >= 0 }
+        fun pick(vararg whole: Boolean) = PlayerRules.leadPick(terms.zip(whole.toList()).shuffled().toMap())
+        assertEquals(0, pick(true, true, true, true, true)); assertEquals(600, pick(false, false, true, true, true)); assertEquals(1500, pick(false, false, false, false, true))
+        assertEquals("на 300 повезло", 1000, pick(false, true, false, true, true))
+        assertNull(pick(false, false, false, false, false)); assertNull("долгий съел - короткому не верим", pick(true, true, true, true, false)); assertNull(PlayerRules.leadPick(emptyMap()))
+        assertTrue("чисел хватает без повтора", PlayerRules.LEAD_NUMBERS.distinct().size >= terms.size)
+    }
+
     @Test fun termStaysNearest() {
         val terms = listOf(10, 20, 60)
         assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(1, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })

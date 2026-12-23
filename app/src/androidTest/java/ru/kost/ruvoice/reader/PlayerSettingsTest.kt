@@ -514,6 +514,40 @@ class PlayerSettingsTest : BookScreen() {
         } finally { ru.kost.ruvoice.SynthJob.toModel = null }
     }
 
+    /** "Подобрать на слух": число до ответа не показано, книга ждет закрытия окна, срок записан только по "Оставить". */
+    @Test fun leadByEar() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        LeadTrial.QUIET_MS = 300
+        try {
+            settings(more = true) {
+                openBook(); PlayerService.goOn(); waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+                fun open() { main { row(R.string.ps_lead_try).performClick() }; ins.waitForIdleSync() }
+                fun texts() = main { all(a.dialog!!.window!!.decorView, TextView::class.java).filter { it.isShown }.joinToString("\n") { it.text } }
+                fun ok() = main { (a.dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
+                fun ask(): Pair<Int, Int> { waitFor("вопрос", 60_000) { main { a.leading!!.asked } != null }; return main { a.leading!!.asked!! } }
+                fun answers(whole: (Int) -> Boolean) = List(5) {
+                    val (ms, n) = ask(); assertFalse("число видно до ответа", Regex("\\b$n\\b") in texts().replace(str(R.string.lead_step, 1, 5), "")); assertFalse(ok())
+                    tapOn(withText(if (whole(ms)) R.string.lead_whole else R.string.lead_eaten), isDialog()); ms to n
+                }
+                open(); waitFor("книга ждет") { !now.playing }; assertTrue(sent.isEmpty())
+                ru.kost.ruvoice.SynthJob.toModel = { sent += it.replace("+", "") }
+                val first = ask(); tapOn(withText(R.string.lead_again), isDialog()); assertNotEquals("повтор другим числом", first.second, ask().second)
+                val asked = answers { it >= 600 }
+                assertEquals(PlayerRules.LEAD_INS.filter { it >= 0 }, asked.map { it.first }.sorted()); assertEquals("числа не повторились", 5, asked.map { it.second }.toSet().size)
+                waitFor("срок подобран") { ok() }; assertTrue(texts(), str(R.string.lead_best, 600) in texts())
+                waitFor("предложение книги", 60_000) { main { a.trial!!.loop } == null && sent.size > 6 }
+                assertTrue("$sent", sent.none { s -> s.any(Char::isDigit) }); assertEquals("еще не записано", -1, p.leadIn)
+                tapOn(withText(R.string.lead_keep), isDialog()); assertEquals(600, p.leadIn); waitFor("читает дальше") { now.playing }
+                assertEquals(str(R.string.ps_ms, 600), value(R.string.ps_lead))
+
+                open(); answers { false }; waitFor("не подошло") { str(R.string.lead_none) in texts() }; assertFalse(ok())
+                tapOn(withText(R.string.lead_again), isDialog()); ask()   // сначала
+                main { a.trial!!.leave() }; tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(1000)
+                assertFalse("ушли с экрана", now.playing); assertEquals(600, p.leadIn)
+            }
+        } finally { ru.kost.ruvoice.SynthJob.toModel = null; LeadTrial.QUIET_MS = 6000 }
+    }
+
     @Test fun screenSettingsPersist() = settings(SCREEN, more = true) {
         pick(R.string.ps_marking, Marking.LINE.ordinal); assertEquals(Marking.LINE, r.marking)
         pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color)); assertFalse(shown(R.string.ps_marking))

@@ -160,6 +160,11 @@ object PlayerRules {
     val LEAD_INS = listOf(-1, 0, 300, 600, 1000, 1500)
     /** Сколько ее: выход просыпается, и подъем громкости съел бы начало слова; [bluetooth] просыпается дольше. */
     fun leadIn(set: Int, bluetooth: Boolean): Int = if (set >= 0) set else if (bluetooth) 600 else SileroTtsService.LEAD_IN_MS
+    /** Числа пробы на слух: короткие, и без начала ни одно не становится другим (потому без восьми: оно стало бы семью). */
+    val LEAD_NUMBERS = listOf(2, 3, 5, 6, 7, 9, 10, 20, 30, 40)
+    /** Самый короткий срок пробы, при котором число прозвучало целиком ([whole]: срок - целиком ли). Если срок длиннее его съел,
+     * короткому просто повезло. null - такого нет. */
+    fun leadPick(whole: Map<Int, Boolean>): Int? = whole.keys.sortedDescending().takeWhile { whole[it] == true }.lastOrNull()
 
     /** Сколько секунд стоять на картинке: [set] - [PlayerPrefs.imageStop], 0 - нисколько, -1 - пока не попросят дальше. При погашенном
      * экране смотреть не на что и ждать некого. */

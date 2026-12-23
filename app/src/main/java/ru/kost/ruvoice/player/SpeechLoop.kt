@@ -80,11 +80,12 @@ class LoopStats {
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
  * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет.
- * [skips]: что не читать. */
+ * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
                  private val capacityMs: Int = 45000,
-                 private val ownVoice: () -> String = { "" }, private val skips: () -> List<SkipRule> = { emptyList() }) {
+                 private val ownVoice: () -> String = { "" }, private val skips: () -> List<SkipRule> = { emptyList() },
+                 private val leadIn: () -> Int = { prefs.leadIn }) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
     /** Своя тройка книги; ударения считает общая с сервисом (SileroModels.player). */
@@ -354,7 +355,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val k = tempo
         val t = trackFactory(sr)
         try {
-            val lead = ShortArray(sr * PlayerRules.leadIn(prefs.leadIn, bluetooth(t)) / 1000)
+            val lead = ShortArray(sr * PlayerRules.leadIn(leadIn(), bluetooth(t)) / 1000)
             val parts = listOf(lead) + chunks.map { if (it.speech && k != 1f) Tempo.stretch(it.pcm, sr, k) else it.pcm }
             val pcm = sound.apply(ShortArray(parts.sumOf { it.size }).also { all -> parts.fold(0) { at, p -> p.copyInto(all, at); at + p.size } }, sr, DoubleArray(BookSound.STATE))
             t.setVolume(volume); t.play()
@@ -716,7 +717,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 lastChunkSamples = pcm.size
                 // долгая тишина (пауза, недобор, первый play): выход уснул, первое слово съест подъем громкости
                 if (SystemClock.elapsedRealtime() - soundAt > SileroTtsService.LEAD_GAP_MS && frames == head(t)) {
-                    val ms = PlayerRules.leadIn(prefs.leadIn, bluetooth(t))
+                    val ms = PlayerRules.leadIn(leadIn(), bluetooth(t))
                     if (!frames(t, ShortArray(sr * ms / 1000))) return
                 }
                 if (markPending) { markFrame = frames; markPending = false }

@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
@@ -55,17 +56,17 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
         return focused
     }
 
-    /** Чтец для [play]; [failed] - не смог. */
-    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, failed: (Throwable) -> Unit = {}): SpeechLoop {
-        lateinit var l: SpeechLoop
+    /** Чтец для [play]; [leadIn] - тишина перед первым звуком вместо той, что в настройках; [failed] - не смог. */
+    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, failed: (Throwable) -> Unit = {}): SpeechLoop {
+        lateinit var l: SpeechLoop; val prefs = PlayerPrefs(ctx)
         fun over(e: Throwable?) { main.post { if (loop === l) { stop(); if (e != null) failed(e) } } }
-        l = SpeechLoop(ctx, book, PlayerPrefs(ctx), { edits }, object : SpeechListener {
+        l = SpeechLoop(ctx, book, prefs, { edits }, object : SpeechListener {
             override fun onWord(bookStart: Int, bookEnd: Int) {}
             override fun onSentence(bookStart: Int, bookEnd: Int) {}
             override fun onProgress(chars: Int, audioMs: Long) {}
             override fun onEnd() = over(null)
             override fun onError(e: Throwable) = over(e)
-        }, capacityMs = 10_000, ownVoice = voice)
+        }, capacityMs = 10_000, ownVoice = voice, leadIn = { leadIn ?: prefs.leadIn })
         return l
     }
 
@@ -77,8 +78,21 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
         l.play(at)
     }
 
+    /** Позвать [then], когда телефон промолчит [ms] подряд: чтец договорил, выход уснул. Не дождались за [most] - false. [silence] отменяет. */
+    fun quiet(ms: Long, most: Long, then: (Boolean) -> Unit) {
+        main.removeCallbacksAndMessages(waiting)
+        val from = SystemClock.uptimeMillis(); var since = from
+        fun look() {
+            val now = SystemClock.uptimeMillis()
+            if (if (Build.VERSION.SDK_INT >= 26) audio.activePlaybackConfigurations.isNotEmpty() else audio.isMusicActive) since = now
+            if (now - since >= ms) then(true) else if (now - from >= most) then(false) else main.postAtTime(::look, waiting, now + 100)
+        }
+        look()
+    }
+    private val waiting = Any()
+
     /** Звук оборвать, фокус оставить: следующий начнется сразу. */
-    fun silence() { loop?.stop(); loop = null }
+    fun silence() { main.removeCallbacksAndMessages(waiting); loop?.stop(); loop = null }
     fun free() { if (focused && (!held || gone)) abandonFocus() }
     fun stop() { silence(); free(); stopped() }
 
