@@ -4,13 +4,12 @@ import ru.kost.ruvoice.Book
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
 /** Контейнер PalmDB: записи читаются из файла по одной. Смещения сверяются с размером файла: битая запись пустая или короче. */
-internal class Pdb(file: File) : Closeable {
-    private val raf = RandomAccessFile(file, "r")
+internal class Pdb(private val file: BookBytes) : Closeable {
+    constructor(file: File) : this(FileBytes(file))
     private val starts: LongArray
     /** Тип и создатель: "BOOKMOBI", "TEXtREAd", "zTXTGPlm". */
     val type: String
@@ -20,15 +19,15 @@ internal class Pdb(file: File) : Closeable {
 
     init {
         try {
-            val end = raf.length(); val head = ByteArray(minOf(78, end).toInt()); raf.readFully(head)
+            val end = file.length; val head = ByteArray(minOf(78, end).toInt()); file.full(0, head)
             val sig = String(head, Charsets.ISO_8859_1)
             // Первые 32 байта PalmDB это название книги: "CONTACT" не KFX.
             if (sig.drop(60).take(8) !in known) for ((s, f) in foreign) if (sig.startsWith(s)) throw BookError(if (f == "KFX DRM") BookError.Reason.DRM else BookError.Reason.UNSUPPORTED, f)
             if (head.size < 78) throw BookError(BookError.Reason.DAMAGED, "pdb")
             type = sig.substring(60, 68); name = head.copyOf(32).let { it.copyOf(it.indexOf(0).let { z -> if (z < 0) 32 else z }) }
-            val n = head.u16(76); val table = ByteArray(minOf(n * 8L, end - 78).toInt()); raf.readFully(table)
+            val n = head.u16(76); val table = ByteArray(minOf(n * 8L, end - 78).toInt()); file.full(78, table)
             starts = LongArray(table.size / 8 + 1) { if (it * 8 + 4 <= table.size) minOf(table.u32(it * 8), end) else end }
-        } catch (e: Throwable) { raf.close(); throw e }
+        } catch (e: Throwable) { file.close(); throw e }
     }
 
     fun len(i: Int): Int = if (i !in 0 until size) 0 else (starts[i + 1] - starts[i]).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
@@ -36,11 +35,11 @@ internal class Pdb(file: File) : Closeable {
     /** Начало записи, не длиннее [max]; нет записи - пустой массив. */
     fun read(i: Int, max: Int = Int.MAX_VALUE): ByteArray {
         val b = ByteArray(minOf(len(i), max)); if (b.isEmpty()) return b
-        raf.seek(starts[i]); raf.readFully(b)
+        file.full(starts[i], b)
         return b
     }
 
-    override fun close() = raf.close()
+    override fun close() = file.close()
 
     private companion object {
         val known = setOf("BOOKMOBI", "TEXtREAd", "zTXTGPlm")
