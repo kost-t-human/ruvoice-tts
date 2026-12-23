@@ -1432,6 +1432,7 @@
     <string name="ps_need_other">Сейчас скрыта. Сначала смените: %s</string>
     <string name="ps_need_mark">Сейчас скрыта. Сначала выберите закладку для одной из кнопок наушников</string>
     <string name="ps_need_sensor">В этом телефоне нет датчика движения</string>
+    <string name="ps_need_equalizer">На телефоне не нашлось эквалайзера, который открывается из других приложений</string>
     <string name="ps_need_reader">Появляется, когда включён экранный чтец</string>
     <string name="ps_need_android">Нужен Android 8 или новее</string>
     <plurals name="ps_restored">
@@ -1571,6 +1572,9 @@
     <string name="ps_loud_hint">Добавляется к громкости телефона и настроек RuVoice, вместе с RuVoice не больше ×3. На запись в файл не действует.</string>
     <string name="ps_clear">Разборчивее в шуме</string>
     <string name="ps_clear_hint">В метро и на улице слова слышно лучше: меньше гула, чётче согласные. В тишине голос звучит площе, там лучше выключить. На запись в файл не действует.</string>
+    <string name="ps_equalizer">Эквалайзер телефона</string>
+    <string name="ps_equalizer_hint">Встроенный или установленный отдельно. Плеер сообщает ему о своём звуке, пока читает книгу.</string>
+    <string name="ps_equalizer_closed">Эквалайзер не дал себя открыть</string>
     <string name="ps_tone">Паузы и высота голоса как в RuVoice</string>
     <string name="ps_tone_hint">Выключите, чтобы у книг были свои: они зазвучат со следующего предложения.</string>
     <string name="ps_tempos">Кнопки темпа</string>
@@ -1837,6 +1841,7 @@
     <string name="ps_words_voice">диктор, чтец</string>
     <string name="ps_words_tempo">скорость, быстрее, медленнее</string>
     <string name="ps_words_loud">тихо, не слышно, усилить, звук</string>
+    <string name="ps_words_equalizer">эквалайзер, басы, частоты, viper, усилитель</string>
     <string name="ps_words_clear">эквалайзер, шум, дорога</string>
     <string name="ps_words_notes">примечания, комментарии</string>
     <string name="ps_words_image">иллюстрации, рисунки, подпись</string>

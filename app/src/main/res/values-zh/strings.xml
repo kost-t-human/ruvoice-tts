@@ -1357,6 +1357,7 @@
     <string name="ps_need_other">当前已隐藏。请先更改：%s</string>
     <string name="ps_need_mark">当前已隐藏。请先将某个耳机按键设为书签</string>
     <string name="ps_need_sensor">此手机没有运动传感器</string>
+    <string name="ps_need_equalizer">此手机上没有可从其他应用打开的均衡器</string>
     <string name="ps_need_reader">开启屏幕阅读器后才会显示</string>
     <string name="ps_need_android">需要 Android 8 或更高版本</string>
     <plurals name="ps_restored">
@@ -1481,6 +1482,9 @@
     <string name="ps_loud_hint">在手机音量和 RuVoice 设置之上再加大，与 RuVoice 合计不超过 ×3。不影响录制到文件。</string>
     <string name="ps_clear">嘈杂环境中更清晰</string>
     <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
+    <string name="ps_equalizer">手机均衡器</string>
+    <string name="ps_equalizer_hint">手机自带或另外安装的均衡器。朗读图书时，播放器会把自己的声音告知它。</string>
+    <string name="ps_equalizer_closed">均衡器拒绝打开</string>
     <string name="ps_tone">停顿和音调与 RuVoice 相同</string>
     <string name="ps_tone_hint">关闭后可为图书单独设置，从下一句开始生效。</string>
     <string name="ps_tempos">语速按钮</string>
@@ -1741,6 +1745,7 @@
     <string name="ps_words_voice">朗读者, 发音人</string>
     <string name="ps_words_tempo">语速, 速度, 快, 慢</string>
     <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
+    <string name="ps_words_equalizer">均衡器, 低音, 频率, viper, 放大</string>
     <string name="ps_words_clear">均衡器, 噪音, 街上</string>
     <string name="ps_words_notes">脚注, 注释</string>
     <string name="ps_words_image">插图, 说明</string>

@@ -80,6 +80,7 @@ import ru.kost.ruvoice.player.Ahead
 import ru.kost.ruvoice.player.AheadJob
 import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.EffectSession
 import ru.kost.ruvoice.player.Haptics
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
@@ -524,6 +525,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_sound)
         slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = it }
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
+        pick(R.string.ps_equalizer, { getString(R.string.ps_equalizer_hint) }, null, equalizer) { openEqualizer() }
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
             slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back) { set(it.toInt()) }
@@ -553,6 +555,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
         }
     }
+
+    private val equalizer by lazy { val has = EffectSession.has(this); If(Need(R.string.ps_need_equalizer, 0) { has }) }
+    private val equalizerPanel = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    /** Окно чужое: удалили, пока экран открыт, или прошивка его не пускает - сказать, а не падать. */
+    private fun openEqualizer() = try { equalizerPanel.launch(EffectSession.panel(this)) }
+        catch (e: ActivityNotFoundException) { snack(getString(R.string.ps_need_equalizer)) }
+        catch (e: SecurityException) { snack(getString(R.string.ps_equalizer_closed)) }
 
     private val sensor by lazy { val has = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null; If(Need(R.string.ps_need_sensor, 0) { has }) }
 

@@ -39,6 +39,10 @@
         <intent>
             <action android:name="android.intent.action.TRANSLATE" />
         </intent>
+        <!-- Эквалайзер телефона: есть ли он (EffectSession.has) -->
+        <intent>
+            <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+        </intent>
         <!-- Шторка: плеер узнает ее по uid -->
         <package android:name="com.android.systemui" />
     </queries>

@@ -129,7 +129,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         set(v) { field = v; synchronized(lock) { session?.track?.setVolume(v) } }
     @VisibleForTesting @Volatile var testSynthDelayFactor = 0f
     /** AudioTrack по частоте; тесты подменяют (ошибка создания трека). */
-    @VisibleForTesting @Volatile var trackFactory: (Int) -> AudioTrack = ::newTrack
+    @VisibleForTesting @Volatile var trackFactory: (Int) -> AudioTrack = { newTrack(app, it) }
     /** Зовется потоком вывода перед сном при полном буфере трека. */
     @VisibleForTesting @Volatile var testNapHook: (() -> Unit)? = null
     /** Зовется потоком вывода между громкостью нового трека и его публикацией (под замком). */
@@ -915,9 +915,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Голова трека стоит столько - вывод не проснется. С запасом: Bluetooth просыпается секунды. */
         private const val STALL_MS = 10_000L
 
-        private fun newTrack(sr: Int): AudioTrack {
+        private fun newTrack(app: Context, sr: Int): AudioTrack {
             val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            return AudioTrack.Builder()
+            return AudioTrack.Builder().setSessionId(EffectSession.id(app))
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(maxOf(minBuf, sr))   // 500 мс моно 16 бит = sr байт

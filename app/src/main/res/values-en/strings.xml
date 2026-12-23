@@ -1378,6 +1378,7 @@
     <string name="ps_need_other">Hidden now. First change: %s</string>
     <string name="ps_need_mark">Hidden now. First choose the bookmark for one of the headset buttons</string>
     <string name="ps_need_sensor">This phone has no motion sensor</string>
+    <string name="ps_need_equalizer">No equalizer that opens from other apps was found on this phone</string>
     <string name="ps_need_reader">Shown while a screen reader is on</string>
     <string name="ps_need_android">Needs Android 8 or newer</string>
     <plurals name="ps_restored">
@@ -1507,6 +1508,9 @@
     <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
     <string name="ps_clear">Clearer in noise</string>
     <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
+    <string name="ps_equalizer">Phone equalizer</string>
+    <string name="ps_equalizer_hint">Built in or installed separately. The player tells it about its sound while a book is being read.</string>
+    <string name="ps_equalizer_closed">The equalizer could not be opened</string>
     <string name="ps_tone">Pauses and pitch as in RuVoice</string>
     <string name="ps_tone_hint">Turn off to give books their own. They apply from the next sentence.</string>
     <string name="ps_tempos">Speed buttons</string>
@@ -1769,6 +1773,7 @@
     <string name="ps_words_voice">narrator, speaker</string>
     <string name="ps_words_tempo">speed, rate, faster, slower</string>
     <string name="ps_words_loud">quiet, louder, boost, sound</string>
+    <string name="ps_words_equalizer">equalizer, bass, treble, viper, amplifier</string>
     <string name="ps_words_clear">equalizer, noise, street</string>
     <string name="ps_words_notes">footnotes, remarks</string>
     <string name="ps_words_image">illustrations, images, caption</string>

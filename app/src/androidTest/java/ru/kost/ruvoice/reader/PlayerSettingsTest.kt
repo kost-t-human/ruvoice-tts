@@ -186,7 +186,7 @@ class PlayerSettingsTest : BookScreen() {
             volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; markFixes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
             tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
-        val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
+        val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
         try {
             settings { for (t in VOICE..BOOKS) {
@@ -512,6 +512,14 @@ class PlayerSettingsTest : BookScreen() {
                 it.recreate(); waitFor("читает после поворота") { now.playing }
             }
         } finally { ru.kost.ruvoice.SynthJob.toModel = null }
+    }
+
+    /** Эквалайзер есть - строка видна, нет - поиск говорит почему. Само чужое окно не открываем. */
+    @Test fun equalizerRowOnlyWithEqualizer() = settings {
+        val has = ru.kost.ruvoice.player.EffectSession.has(ctx)
+        assertEquals(has, main { row(R.string.ps_equalizer).visibility == View.VISIBLE })
+        val hit = search(str(R.string.ps_equalizer)).of(R.string.ps_equalizer)
+        assertEquals(!has, str(R.string.ps_need_equalizer) in main { hit.text.toString() }); tapOn(withText(R.string.close), isDialog())
     }
 
     /** "Подобрать на слух": число до ответа не показано, книга ждет закрытия окна, срок записан только по "Оставить". */
