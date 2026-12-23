@@ -39,9 +39,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
     private val rules by lazy { engine.rules() }
-    /** Действующий выбор: книги, за ним - плеера. Шахматную книгу узнаем сами, остальное без выбора решают правила движка. */
-    internal val chosen: Signs get() = signs().or(player.signs).let { if (doc.chess && it.chess == 0) it.copy(chess = Signs.CHESS_ON) else it }
-    /** Номер абзаца вдвое (нечетный - ходы словами), а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
+    /** Действующий выбор: книги, за ним - плеера. Шахматную книгу узнаем сами, остальное без выбора решают правила движка.
+     * У белорусского и украинского этих правил нет. */
+    internal val chosen: Signs get() = (if (layer === Layers.RU) signs().or(player.signs) else Signs()).let { if (doc.chess && it.chess == 0) it.copy(chess = Signs.CHESS_ON) else it }
+    /** Номер абзаца втрое и выбор ходов ([Signs.chess]), а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
     private val starts = HashMap<Int, IntArray>()
     private val look = ReadingPrefs(app)
     private val player = PlayerPrefs(app)
@@ -62,7 +63,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         return (if (i >= 0) i else -i - 2).coerceIn(0, paras.lastIndex)
     }
     fun startsOf(i: Int): IntArray = synchronized(starts) {
-        val tidy = tidy; val moves = Signs(chess = chosen.chess); val k = i * 2 + if (moves.chess == Signs.CHESS_ON) 1 else 0
+        val tidy = tidy; val moves = Signs(chess = chosen.chess); val k = i * 3 + moves.chess
         starts.getOrPut(if (tidy) k.inv() else k) { Sentences.starts(paras[i].text, moves.rules(rules), layer, tidy).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
     }
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
