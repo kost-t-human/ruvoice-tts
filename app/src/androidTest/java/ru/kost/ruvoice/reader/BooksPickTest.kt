@@ -57,6 +57,17 @@ class BooksPickTest : BookScreen() {
     private fun many(n: Int) = (1..n).forEach { store.put(entry("content://gone/$it.fb2", "Книга $it", it * 10L)) }
 
     private fun screen(test: () -> Unit) = ActivityScenario.launch(BooksActivity::class.java).use { s -> sc = s; s.onActivity { a = it }; test() }
+    /** -e bench 1: тысяча книг с правками и закладками. */
+    @Test fun benchThousand() {
+        org.junit.Assume.assumeTrue(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("bench") == "1")
+        fun ms(f: () -> Unit) = System.nanoTime().let { t -> f(); (System.nanoTime() - t) / 1_000_000 }
+        val edits = (0 until 50).map { ParaEdit(it * 10, 0, 5, "слово", "сл+ово") }; val marks = (0 until 20).map { Place(it * 20, 1, "Поздним вечером старый смотритель") }
+        store.edit { (1..1000).map { entry("content://gone/$it.fb2", "Книга $it", it * 10L).copy(edits = edits, bookmarks = marks) } }
+        val all = ms { store.all() }; val write = (1..5).map { n -> ms { store.update("content://gone/500.fb2") { it.copy(position = n) } } }
+        val open = ms { screen { waitFor("строки") { main { a.findViewById<RecyclerView>(R.id.books).childCount } > 3 } } }
+        android.util.Log.i("RuVoiceTest", "BENCH тысяча книг: прочесть $all мс, записать место $write мс, экран открыт и закрыт $open мс")
+    }
+
     private fun turn() { sc.recreate(); sc.onActivity { a = it } }
     private fun rows() = main { a.findViewById<ViewGroup>(R.id.books).let { l -> (0 until l.childCount).map { l.getChildAt(it) } } }
     private fun name(r: View) = r.findViewById<TextView>(R.id.title).text.toString()

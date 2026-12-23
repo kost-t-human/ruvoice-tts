@@ -70,7 +70,7 @@ class PdfDeviceTest : BookScreen() {
 
     /** Нативный код упал посреди книги: нам об этом говорит оборванная труба, сразу, а не через минуту. */
     @Test fun deadWorkerIsDamagedFile() {
-        val uri = file("долгая.pdf", novel(1500)); val io = Executors.newSingleThreadExecutor(); val r = io.submit<BookError.Reason?> { reason(uri) }
+        val uri = file("долгая.pdf", novel(4000)); val io = Executors.newSingleThreadExecutor(); val r = io.submit<BookError.Reason?> { reason(uri) }
         var pid: String? = null; waitFor("процесс") { worker().also { pid = it } != null }
         shell("am crash --user 0 $pid"); val t0 = System.nanoTime()
         assertEquals(BookError.Reason.DAMAGED, r.get()); assertTrue((System.nanoTime() - t0) / 1_000_000 < 10_000); io.shutdown()

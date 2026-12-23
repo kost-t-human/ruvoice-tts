@@ -2915,7 +2915,7 @@ object Normalizer {
     private fun expandAbbrev(s: String, re: Regex, rep: String): String {
         if ('$' in rep) return re.replace(s, rep)
         return re.replace(s) { m ->
-            if (rep == "то есть" || m.value.dropLast(1).substringAfterLast(' ').lowercase() in abbrevBeforeName) rep else rep + dotAfter(s, m)
+            if (rep == "то есть" || rep == "Нью-Йорк" || m.value.dropLast(1).substringAfterLast(' ').lowercase() in abbrevBeforeName) rep else rep + dotAfter(s, m)
         }
     }
 

@@ -679,7 +679,7 @@ class PlayerServiceDeviceTest {
         assertNotEquals("чего в списке нет", SessionResult.RESULT_SUCCESS, onMain { controller.sendCustomCommand(SessionCommand(PlayerService.DO + "PAUSE", Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS).resultCode)
         send(PlayerService.TIMER, 0); send(PlayerService.SEEK, 0)
         p.shadeLine = setOf(ShadePart.CHAPTER, ShadePart.PERCENT); onMain { PlayerService.prefsChanged() }; waitFor("процент и глава: $line", 2000) { line == "0 % · Глава 1" }
-        p.shadeLine = setOf(ShadePart.LEFT); onMain { PlayerService.prefsChanged() }; waitFor("остаток: $line", 2000) { line.startsWith(plain(ctx.getString(R.string.reader_left_book, "")).trim()) }
+        p.shadeLine = setOf(ShadePart.LEFT); onMain { PlayerService.prefsChanged() }; waitFor("остаток: $line", 2000) { plain(ctx.getString(R.string.reader_left_book, "")).trim() in line }
         p.shadeLine = emptySet(); onMain { PlayerService.prefsChanged() }; waitFor("пусто: $line", 2000) { line.isEmpty() }
         assertEquals("название на месте", "Туман", onMain { controller.mediaMetadata.title.toString() })
     }

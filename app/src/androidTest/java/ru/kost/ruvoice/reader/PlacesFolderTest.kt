@@ -88,7 +88,7 @@ class PlacesFolderTest : BookScreen() {
     @Test fun oldPhoneOnlyOnChoose() {
         theirs(entry("b", 1000, 700)); docs.age("Sync/$other", System.currentTimeMillis() - PlayerRules.GONE_MS - 86_400_000)
         share(); assertEquals(listOf("b"), store.all().map { it.content })
-        store.remove("content://x/b"); PlacesFolder.resetForTest(setup, every = 50); pull()
+        store.edit { emptyList() }; PlacesFolder.resetForTest(setup, every = 50); pull()   // без метки "убрана": ее срок такой же
         assertEquals(emptyList<String>(), store.all().map { it.content })
         theirs(entry("c", 1000, 5)); pull(); assertEquals("живой телефон", listOf("c"), store.all().map { it.content })
     }

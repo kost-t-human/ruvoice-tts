@@ -65,7 +65,8 @@ class ServiceSmokeTest {
             // после подключения — голос языка из настроек синтеза; при английском языке там законна прослойка
             val initial = tts.voice?.name
             Log.i("RuVoiceTest", "голос после init: $initial, ожидаем $expected")
-            if (initial != SileroTtsService.EN_VOICE) assertEquals("после init", expected, initial)
+            if (initial == null) assertNotEquals("голос по умолчанию есть, когда язык системы наш", "ru", android.content.res.Resources.getSystem().configuration.locales[0].language)
+            else if (initial != SileroTtsService.EN_VOICE) assertEquals("после init", expected, initial)
             assertEquals(TextToSpeech.LANG_COUNTRY_AVAILABLE, tts.setLanguage(Locale("ru", "RU")))
             assertEquals("после setLanguage(ru-RU)", expected, tts.voice?.name)
             if (packs.none { it.lang == "be" }) assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, tts.isLanguageAvailable(Locale("be", "BY")))

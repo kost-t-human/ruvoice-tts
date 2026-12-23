@@ -119,7 +119,9 @@ class AacFile(private val out: AdtsFile, kbps: Int = USUAL) : Closeable {
         while (off < pcm.size) { off += feed(pcm, off, 0); drain(0) }
     }
 
+    /** Тишина в конце - запас: кодировщик Android 15 не отдает того, что держит у себя, и терялись бы последние 50 мс звука. */
     fun finish() {
+        write(ShortArray(DELAY + AdtsFile.FRAME))
         while (feed(ShortArray(0), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM) < 0) drain(0)
         while (!drain(WAIT_US)) { }
     }

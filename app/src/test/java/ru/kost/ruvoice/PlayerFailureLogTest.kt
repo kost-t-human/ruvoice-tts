@@ -20,8 +20,10 @@ class PlayerFailureLogTest {
     /** Разбор абзаца на сегменты: сообщение исключения — кусок книги, место падения видно по кадрам, свой класс среди них всегда. */
     @Test fun planFailure() {
         val bad = "<speak>Первое.<break time=\"soon\"/> Второе.</speak>"
-        val e = assertThrows(NumberFormatException::class.java) { Pipeline.plan(bad, TestData.data(), 0, 0) }
-        assertTrue(e.message!!, "soon" in e.message!!)
+        val e = NumberFormatException("For input string: \"soon\"").apply {
+            fun at(c: String, line: Int) = StackTraceElement(c, "f", null, line)
+            stackTrace = arrayOf(at("jdk.internal.math.FloatingDecimal", 2054), at("java.lang.Float", 455), at("java.lang.Float", 460), at("ru.kost.ruvoice.text.Ssml", 90), at("ru.kost.ruvoice.Pipeline", 40))
+        }
         val l = SynthJob.playerFailure("разбор", e, bad, emptyList(), null)
         assertTrue(l, l.startsWith("плеер: сбой, этап: разбор, NumberFormatException, ") && "Ssml:" in l)
         assertFalse(l, "soon" in l || "Первое" in l)

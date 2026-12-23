@@ -182,7 +182,7 @@ class BookRecorderDeviceTest {
         val all = ms(chunks.sumOf { it.pcm.size.toLong() })
         val got = duration(target)
         out("файл $got мс, куски $all мс")
-        assertTrue("файл $got мс, куски $all мс", got - all in 0..150)
+        assertTrue("файл $got мс, куски $all мс", got - all in 0..200)
         assertTrue("процент растет: ${states.map { it.percent }}", states.map { it.percent }.let { it == it.sorted() && it.last() in 60..99 })
         assertEquals(listOf("", "Вечер", "Утро"), states.map { it.chapter }.distinct())
         clean()
@@ -484,7 +484,7 @@ class BookRecorderDeviceTest {
         }
         out("СТЫК $what: сдвиги ${s.distinct()}, на стыке ${if (i == null) 0 else s[i] - s[i - 1]} сэмплов, пик в паузе $peak, лишнего в конце ${rest - s.last()}")
         assertTrue("$what: $s", s[0] in 1024..3000 && s.zipWithNext().count { (a, b) -> Math.abs(a - b) > 2 } <= 1 && s.all { it - s[0] in -2..4096 })
-        assertTrue("$what: щелчок $peak", peak < 1000); assertTrue("$what: хвост $rest", rest - s.last() in -1024..4096)
+        assertTrue("$what: щелчок $peak", peak < 1000); assertTrue("$what: хвост $rest", rest - s.last() in 0..6144)
     }
 
     private val long = doc("Туман", "Вечер" to listOf("Поздним вечером старый смотритель[1] запер ворота. Над рекой поднимался туман.", "— Кто там? — спросил он, и никто не ответил. Собака забилась под крыльцо!"),
@@ -851,7 +851,7 @@ class BookRecorderDeviceTest {
         waitFor("готово", 120_000) { now() !is RecordState.Running }
         assertEquals(RecordState.Done(r, 1), now())
         val all = ms(chunks.sumOf { it.pcm.size.toLong() }); val got = duration(target)
-        assertTrue("файл $got мс, куски $all мс", got - all in 0..150)
+        assertTrue("файл $got мс, куски $all мс", got - all in 0..200)
         waitFor("служба ушла", 5000) { !foreground && notes.activeNotifications.none { it.id == 4 } }
         if (seen) assertEquals("о готовом сказано, с кнопками", listOf(R.string.rec_open, R.string.rec_share).map { ctx.getString(it) }, notes.activeNotifications.first { it.id == 5 }.notification.actions?.map { it.title.toString() })
 
