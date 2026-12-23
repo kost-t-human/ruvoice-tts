@@ -803,7 +803,8 @@ class PronounceDialogTest : BookScreen() {
             scrollTo(v(R.id.mode).top); val there = mode
             for ((id, _) in modes) { click(id); assertEquals("$what прокручено", there, mode); same("прокручено") }
             scrollTo(0); click(R.id.scopeAll); buttons("совет")
-            if (!land && font == 1f) assertEquals("$what совет", was.first, at())   // иначе не влезает, и окно выше
+            // под советом бывают еще кнопки: окно выше прежнего, только если снизу места не осталось
+            if (at() != was.first) main { android.graphics.Rect().also(decor::getWindowVisibleDisplayFrame).bottom }.let { b -> val low = at().first + main { decor.height }; assertTrue("$what совет: низ $low из $b", at().first < was.first.first && b - low <= 2) }
         }
     }
 

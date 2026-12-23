@@ -1392,8 +1392,8 @@ class ReaderActivityTest : BookScreen() {
         reader {
             tap(0.5f); playing()
             val paras = doc.chapters.flatMap { it.paras }.map { it.start }; fun para() = paras.indexOfLast { it <= now.offset }
-            val from = para()
             waitFor("таймер") { now.timerLeftMs > 0 }; Thread.sleep(3000)
+            val from = para()   // название главы голос уже прошел
             val n = states.size
             assertTrue(key(KeyEvent.KEYCODE_VOLUME_DOWN)); for (r in 1..8) assertTrue(key(KeyEvent.KEYCODE_VOLUME_DOWN, r)); assertTrue("отпускание съедено", up(KeyEvent.KEYCODE_VOLUME_DOWN))
             waitFor("абзац вперед") { para() == from + 1 }; Thread.sleep(500); assertEquals("удержание - один шаг", from + 1, para())
