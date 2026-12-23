@@ -72,6 +72,10 @@ object PlayerRules {
     /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
     fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
 
+    /** Нажали паузу на наушниках, пока книга затихает: человек не спит, и таймер заводится заново вместо паузы. [warning] -
+     * [PlayerPrefs.timerWarning], [warned] - последняя минута уже идет. */
+    fun pressExtends(on: Boolean, playing: Boolean, warning: Int, warned: Boolean): Boolean = on && playing && warning == 2 && warned
+
     /** Таймер предупреждает о конце, а до конца главы [leftMs]: дочитать ее, если это не дольше [maxMin] минут; 0 - не дочитывать. */
     fun finishChapter(leftMs: Long, maxMin: Int): Boolean = leftMs in 1..maxMin * MIN
 

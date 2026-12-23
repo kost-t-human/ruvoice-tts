@@ -1103,6 +1103,7 @@ class PlayerService : MediaLibraryService() {
                 if (key.action == KeyEvent.ACTION_DOWN) userPause()
                 return true
             }
+            if (outside && key.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && key.action == KeyEvent.ACTION_DOWN && stillAwake()) return true
             // "играть" и "пауза" одним кодом - единственная кнопка: нажатия подряд считаем сами
             fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap()
             if (!legacy || !playKey(intent) || wantsPlay) return pass()
@@ -1123,7 +1124,12 @@ class PlayerService : MediaLibraryService() {
     /** Сколько раз подряд нажата единственная кнопка. media3 понимает только два нажатия и третье принимает за паузу. Одно ждет столько же,
      * сколько ждало у нее, а два - еще столько же: вдруг будет третье. */
     private var taps = 0
-    private val tapped = Runnable { val n = taps; taps = 0; HeadsetKey.taps(n)?.let { headset(prefs.headset.getValue(it)) } ?: Util.handlePlayPauseButtonAction(session.player) }
+    private val tapped = Runnable {
+        val key = HeadsetKey.taps(taps); taps = 0
+        if (key != null) headset(prefs.headset.getValue(key)) else if (!stillAwake()) Util.handlePlayPauseButtonAction(session.player)
+    }
+    /** Пауза с наушников пришла, пока книга затихает: срок заново, следующее нажатие - уже пауза. */
+    private fun stillAwake(): Boolean = PlayerRules.pressExtends(prefs.pressExtends, playing, prefs.timerWarning, warned).also { if (it) { awakeMark(); changed() } }
     private fun tap(): Boolean {
         main.removeCallbacks(tapped)
         if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, ViewConfiguration.getDoubleTapTimeout().toLong())

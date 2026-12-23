@@ -1660,6 +1660,25 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** Книга затихает, и на наушниках нажали паузу: читает дальше, срок полный, громкость прежняя; второе нажатие - пауза. "Стоп",
+     * который шлет и машина, выключенная настройка и нажатие раньше последней минуты - обычная пауза. */
+    @Test fun headsetPauseWhileFadingExtends() {
+        timed(30)
+        fun press(code: Int) = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code))) }
+        fun almost() { shift += now.timerLeftMs - 40_000; tick(); waitFor("затихает", 5000) { onMain { PlayerService.volumeForTest } < 0.9f } }
+        val full = 29 * 60_000L..30 * 60_000L
+        almost(); assertTrue(press(KeyEvent.KEYCODE_MEDIA_PAUSE)); assertTrue(now.playing); assertTrue("срок: ${now.timerLeftMs}", now.timerLeftMs in full)
+        assertEquals(1f, onMain { PlayerService.volumeForTest }, 0.001f)
+        assertFalse("второе отдано плееру: пауза", press(KeyEvent.KEYCODE_MEDIA_PAUSE))
+        almost(); press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("одна кнопка", 3000) { now.timerLeftMs in full }; assertTrue(now.playing)
+        press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("и вторая пауза", 3000) { !now.playing }
+        playTo(); almost(); press(KeyEvent.KEYCODE_MEDIA_STOP); assertFalse("стоп - пауза", now.playing)
+        PlayerPrefs(ctx).pressExtends = false
+        playTo(); almost(); assertFalse("выключено", press(KeyEvent.KEYCODE_MEDIA_PAUSE)); press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("пауза", 3000) { !now.playing }
+    }
+
     /** За минуту до конца срока от главы осталось немного: вместо затихания она дочитывается. Касание возвращает срок в минутах, а
      * после остановки он же заводится снова. До конца главы дольше выбранного - затихает и встает, как без настройки. */
     @Test fun timerFinishesShortChapter() {

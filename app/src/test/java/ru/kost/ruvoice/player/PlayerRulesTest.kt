@@ -107,6 +107,13 @@ class PlayerRulesTest {
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
     }
 
+    /** Продлевает только нажатие, когда книга затихает: не раньше последней минуты, не на паузе, не при предупреждении голосом. */
+    @Test fun pressExtendsWhileFading() {
+        assertTrue(PlayerRules.pressExtends(on = true, playing = true, warning = 2, warned = true))
+        assertFalse(PlayerRules.pressExtends(false, true, 2, true)); assertFalse(PlayerRules.pressExtends(true, false, 2, true))
+        assertFalse(PlayerRules.pressExtends(true, true, 1, true)); assertFalse(PlayerRules.pressExtends(true, true, 2, false))
+    }
+
     @Test fun shortChapterIsFinished() {
         assertEquals("ровно, чуть дольше, уже конец, выключено", listOf(true, false, false, false),
             listOf(10 * min to 10, 10 * min + 1 to 10, 0L to 10, 1L to 0).map { (left, max) -> PlayerRules.finishChapter(left, max) })

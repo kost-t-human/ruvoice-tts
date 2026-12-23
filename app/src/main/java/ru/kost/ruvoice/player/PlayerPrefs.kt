@@ -87,6 +87,10 @@ class PlayerPrefs(ctx: Context) {
     var timerWarning: Int
         get() = p.getInt("timerWarning", 2)
         set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
+    var pressExtends: Boolean
+        get() = p.getBoolean("pressExtends", true)
+        set(v) { p.edit().putBoolean("pressExtends", v).apply() }
     /** Таймер в минутах дочитывает главу, если от нее осталось не больше стольких минут ([PlayerRules.finishChapter]); 0 - нет. */
     var timerChapterMin: Int
         get() = p.getInt("timerChapterMin", 0)
