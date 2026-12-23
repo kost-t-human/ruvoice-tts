@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Предложение с омографом (reader/HomosDialog). Кнопки не влезли в строку - последние ниже. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <TextView
+        android:id="@+id/homoText"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.chip.ChipGroup
+        app:chipSpacingVertical="0dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <Button
+            android:id="@+id/homoListen"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <Button
+            android:id="@+id/homoGo"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:text="@string/reader_go"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <Button
+            android:id="@+id/homoFix"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:text="@string/homos_fix"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.chip.ChipGroup>
+</LinearLayout>

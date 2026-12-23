@@ -554,6 +554,48 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    // --- омографы главы ---
+
+    private fun openHomos() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.homos_title), isPlatformPopup()) }
+    private fun homosFound() = main { a.homos?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString() }.orEmpty()
+    private fun homoRows() = main { a.homos!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.children.map { ((it as? TextView) ?: it.findViewById(R.id.homoText)).text.toString() }.toList() }
+
+    /** Замок дверной и средневековый рядом с разным чтением; послушали - книга ждет, закрыли - читает с того же места; исправили - чтение в списке новое. */
+    @Test fun homographsOfChapter() {
+        PlayerPrefs(ctx).pauseBack = 0
+        replace.writeText("дверной замок = дверной зам+ок\nсредневековый замок = средневековый з+амок\n")
+        reader(long[0].replace("Старый", "Большой"), "Дверной замок щёлкнул. Кто-то вошёл.", "Средневековый замок стоял у реки.") {
+            read(); openHomos(); waitFor("нашлись", 120_000) { homoRows().any { "замок:" in it } }
+            assertTrue("искать не мешает книге", now.playing)
+            val row = homoRows().first { it.startsWith("замок:") }; assertTrue(row, accents("зам+ок") in row && accents("з+амок") in row)
+            tapOn(withText(row), isDialog()); waitFor("предложения") { homoRows().any { it.startsWith("Дверной") } }
+            val i = homoRows().indexOfFirst { it.startsWith("Дверной") }; assertTrue(homoRows()[i], homoRows()[i].endsWith(str(R.string.homos_said, accents("зам+ок"))) && "вошёл" !in homoRows()[i])
+            fun tap(id: Int) = main { a.homos!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.let { l -> l.children.first { it.findViewById<TextView>(R.id.homoText)?.text?.startsWith("Дверной") == true }.findViewById<View>(id).performClick() } }
+            sent.clear(); SynthJob.toModel = { sent += it.lowercase() }
+            tap(R.id.homoListen); waitFor("книга ждет") { !now.playing }; val at = now.offset
+            sent.clear(); waitFor("прозвучало", 90_000) { main { a.trial?.loop } == null }
+            assertEquals("место прежнее", at, now.offset)
+            tap(R.id.homoFix); title("замок"); tapVowel(1); save(); closed()
+            waitFor("чтение новое", 60_000) { homoRows().any { it.startsWith("Дверной") && it.endsWith(str(R.string.homos_said, accents("з+амок"))) } }
+            assertFalse("книга ждет закрытия списка", now.playing)
+            val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
+            assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset)
+        }
+    }
+
+    /** Глава без омографов так и говорит; закрыли посреди поиска - он брошен. */
+    @Test fun homographsNoneAndCancel() {
+        reader("Кот пил чай.", "Кто-то нарядил ёлка.", "Кот пил чай.") {
+            openHomos(); waitFor("ответ", 60_000) { homosFound().let { it.isNotEmpty() && "%" !in it } }
+            assertTrue(homosFound(), homosFound().endsWith(str(R.string.homos_none, "").removePrefix(". "))); assertEquals(0, homoRows().size)
+        }
+        reader(*paras(400).toTypedArray(), "Старый замок стоял на горе.") {
+            openHomos(); waitFor("окно") { main { a.homos?.dialog?.isShowing == true } }
+            tapOn(withText(R.string.cancel), isDialog())
+            waitFor("поиск брошен", 15_000) { Thread.getAllStackTraces().keys.none { it.name == "book-homos" } }
+        }
+    }
+
     /** Пунктир: выключен - нет ничего; включен - только под своим словом; строку выключили - уходит. Чтецу страница та же. */
     @Test fun ownWordsUnderlined() {
         stress.writeText("берег б+ерег\nзамок зам+ок\n")

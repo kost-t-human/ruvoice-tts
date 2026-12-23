@@ -1153,6 +1153,21 @@
     <string name="fixes_all">Места в книге</string>
     <string name="fixes_done">Строка выключена, книга читает без неё. Остальные числа прежние.</string>
     <string name="fixes_again">Посчитать заново</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">Проверить омографы</string>
+    <string name="homos_counting">Идёт проверка: %d %%</string>
+    <string name="homos_failed">Не удалось проверить</string>
+    <string name="homos_none">%s. Слов, которые пишутся одинаково, а читаются по-разному, здесь не нашлось</string>
+    <string name="homos_voice">Проверить можно только с русским голосом: для других языков таких слов движок не знает</string>
+    <string name="homos_intro">%s. Пишутся одинаково, а читаются по-разному. Это не ошибки: где сомневаетесь, послушайте</string>
+    <string name="homos_reading">%1$s, %2$s</string>
+    <string name="homos_word">%1$s: %2$s</string>
+    <string name="homos_open">показать предложения</string>
+    <string name="homos_back">К списку слов</string>
+    <string name="homos_places">%s. Предложения с разным чтением стоят рядом</string>
+    <string name="homos_said">Читается: %s</string>
+    <string name="homos_listen">Послушать</string>
+    <string name="homos_fix">Исправить</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d раз</item>

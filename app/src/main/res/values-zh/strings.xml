@@ -1100,6 +1100,21 @@
     <string name="fixes_all">书中的位置</string>
     <string name="fixes_done">该行已关闭，本书不再使用它。其余次数为之前的结果。</string>
     <string name="fixes_again">重新统计</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">检查同形异读词</string>
+    <string name="homos_counting">正在检查：%d%%</string>
+    <string name="homos_failed">无法检查</string>
+    <string name="homos_none">%s。这里没有找到写法相同而读法不同的词</string>
+    <string name="homos_voice">只能用俄语语音检查：引擎不认识其他语言中的这类词</string>
+    <string name="homos_intro">%s。写法相同，读法不同。它们不是错误：有疑问时请试听</string>
+    <string name="homos_reading">%1$s，%2$s</string>
+    <string name="homos_word">%1$s：%2$s</string>
+    <string name="homos_open">显示句子</string>
+    <string name="homos_back">返回词语列表</string>
+    <string name="homos_places">%s。读法不同的句子排在一起</string>
+    <string name="homos_said">读作：%s</string>
+    <string name="homos_listen">试听</string>
+    <string name="homos_fix">修正</string>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <plurals name="fixes_times">
         <item quantity="other">%d 次</item>

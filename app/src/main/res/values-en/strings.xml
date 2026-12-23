@@ -1114,6 +1114,21 @@
     <string name="fixes_all">Places in the book</string>
     <string name="fixes_done">The line is off, the book reads without it. The other counts are from before.</string>
     <string name="fixes_again">Count again</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">Check homographs</string>
+    <string name="homos_counting">Checking: %d%%</string>
+    <string name="homos_failed">Could not check</string>
+    <string name="homos_none">%s. No words that are spelled the same but read differently were found here</string>
+    <string name="homos_voice">This check needs a Russian voice: the engine does not know such words in other languages</string>
+    <string name="homos_intro">%s. Spelled the same, read differently. They are not errors: listen where you are in doubt</string>
+    <string name="homos_reading">%1$s, %2$s</string>
+    <string name="homos_word">%1$s: %2$s</string>
+    <string name="homos_open">show sentences</string>
+    <string name="homos_back">Back to words</string>
+    <string name="homos_places">%s. Sentences with different readings are next to each other</string>
+    <string name="homos_said">Read as: %s</string>
+    <string name="homos_listen">Listen</string>
+    <string name="homos_fix">Fix</string>
     <string name="dict_changed">The list was changed in another window. The new version is shown, repeat your edit.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d time</item>

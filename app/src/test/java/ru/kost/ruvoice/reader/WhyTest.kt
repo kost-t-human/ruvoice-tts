@@ -95,6 +95,30 @@ class WhyTest {
         assertEquals("вторая замена поверх первой: обе с местом в книге", listOf(0 to 12, 0 to 15), trace.hits.map { it.from to it.to })
     }
 
+    /** Омографы абзаца находятся в тексте книги: и где решила сеть, и где фраза списка, и под мягким переносом; абзац считается один раз. */
+    @Test fun homographs() {
+        var runs = 0
+        val counting = object : StressModels by models { override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = models.homo(ids, starts, ends).also { runs++ } }
+        val w = Why(d, counting, emptyMap(), Replacements.parse(listOf("средневековый замок = средневековый з+амок")), Rules())
+        val t = "Дверной замок щёлкнул, а средневековый за\u00ADмок устоял. Замок-музей."; val p = para(t)
+        val found = w.homos(t); assertEquals(listOf("замок", "за\u00ADмок", "Замок-музей"), found.map { t.substring(it) })
+        val r = w.Reading(TtsTexts.build(p, 0, doc(p), false, emptyList(), "", "", ""))
+        val first = w.word(r, emptyList(), found[0].first, found[0].last + 1); val n = runs
+        assertEquals("зам+ок", first.said); assertEquals("з+амок", w.word(r, emptyList(), found[1].first, found[1].last + 1).said)
+        assertEquals("предложение сеть слышит один раз", n, runs)
+        assertEquals(emptyList<IntRange>(), w.homos("Кот пил чай."))
+        assertEquals("чужой язык", emptyList<IntRange>(), Why(d, models, emptyMap(), Replacements.parse(emptyList()), Rules(), BeLayer, TestData.cisAllowed).homos(t))
+    }
+
+    /** Сверху слово, которое читается и так и так; его предложения с разным чтением чередуются. */
+    @Test fun homographsSideBySide() {
+        fun h(word: String, at: Int, said: String?) = Homo(word, at, at + 5, said, at..at + 9)
+        val all = HomoWord.of(listOf(h("дома", 0, "дом+а"), h("дома", 10, "дом+а"), h("замок", 20, "зам+ок"), h("замок", 30, "зам+ок"), h("дома", 40, "дом+а"), h("дома", 50, "дом+а"), h("замок", 60, "з+амок"), h("духи", 70, null)))
+        assertEquals(listOf("замок", "дома", "духи"), all.map { it.word })
+        assertEquals(listOf("зам+ок" to 2, "з+амок" to 1), all[0].readings); assertEquals(listOf(20, 60, 30), all[0].places.map { it.at })
+        assertEquals(emptyList<HomoWord>(), HomoWord.of(emptyList()))
+    }
+
     @Test fun countAndPlaces() {
         val a = para("Кот и скот. Кот, который бармаглот."); val b = para("Котел кипит, злой бармаглот. (Кот)", 100)
         val w = why(listOf("кот* = к+от*", "злой бармаглот = злой бармагл+от"), mapOf("бармаглот" to "бармагл+от", "кипит" to "кип+ит"))

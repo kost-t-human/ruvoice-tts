@@ -1254,6 +1254,7 @@ class ReaderActivity : AppCompatActivity() {
             // там имена слушают: книга говорила бы поверх
             item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
             item(R.string.fixes_title, ::fixes)
+            item(R.string.homos_title, ::homos)
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1366,6 +1367,21 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
     @VisibleForTesting internal var fixing: FixesDialog? = null; private set
+
+    /** Омографы главы, которая перед глазами, а если страница идет за голосом - той, что звучит. */
+    private fun homos() {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return; val turn = kept.turn
+        val toc = ReaderRules.toc(doc); val here = pageStart().takeIf { playsPage() } ?: ReaderRules.place(now); val i = ReaderRules.tocIndex(toc, here)
+        val at = (toc.getOrNull(i) ?: return).start until (toc.getOrNull(i + 1)?.start ?: doc.length)
+        val refocus = returning(); val edits = { PlayerService.store(this).get(uri)?.edits.orEmpty() }
+        disk(edits) {
+            if (kept.doc === doc && kept.turn == turn && unwatch != null) HomosDialog(this, doc, chapterName(doc, here), at, it, PlayerService.mute, ::trial, { to -> jump(to) }, { word, known, then ->
+                // запись правки уже стоит в той же очереди: прочитаем с ней
+                pronounce(doc, uri, word, known) { if (homos?.dialog?.isShowing == true) disk(edits, then = then) }
+            }, refocus).also { w -> homos = w }.dialog.own()
+        }
+    }
+    @VisibleForTesting internal var homos: HomosDialog? = null; private set
 
     /** Пунктир под исправленными словами страницы; посчитается - появится. */
     private fun underline() {
