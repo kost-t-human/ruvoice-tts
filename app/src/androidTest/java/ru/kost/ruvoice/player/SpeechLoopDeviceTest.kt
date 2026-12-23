@@ -182,8 +182,8 @@ class SpeechLoopDeviceTest {
             for (auto in listOf(false, true)) {
                 if (auto) SpeechLoop.testAutoStopMs = 500
                 val r = Eyes(); val l = loop(one, r); l.play(0)
-                assertTrue(r.seen.await(60, TimeUnit.SECONDS)); Thread.sleep(1500)
-                assertTrue(l.waiting); assertEquals("место - картинка", at, l.pause()); assertEquals("дальше не читает", 2, r.starts().size)
+                assertTrue(r.seen.await(60, TimeUnit.SECONDS)); assertEquals("место - картинка", at, l.pause()); Thread.sleep(1500)   // место сервис берет сразу, до автостопа
+                assertTrue(l.waiting); assertEquals("дальше не читает", 2, r.starts().size)
                 SpeechLoop.testAutoStopMs = null
                 assertTrue(l.resume()); r.await(); assertEquals(listOf(at + 1), r.starts().drop(2).take(1)); assertEquals(1, r.numbers.count { it == at })
             }

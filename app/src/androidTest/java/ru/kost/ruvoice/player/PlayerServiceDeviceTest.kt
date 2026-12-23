@@ -970,7 +970,7 @@ class PlayerServiceDeviceTest {
 
             open(book(1)); send(PlayerService.TIMER, -1); playTo()
             waitFor("конец по таймеру") { onMain { controller.playbackState } == Player.STATE_ENDED }
-            assertNull("уснувшему не предлагают", now.next)
+            assertNull("уснувшему не предлагают", now.next); assertEquals("сработал и снят: следующей книге не достается", 0L, now.timerLeftMs)
             playTo(); assertEquals("${book(1)}", now.uri)
 
             // так настроено: начинается сама, но не после таймера

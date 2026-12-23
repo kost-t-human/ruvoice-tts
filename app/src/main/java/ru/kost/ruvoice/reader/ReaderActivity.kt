@@ -656,8 +656,9 @@ class ReaderActivity : AppCompatActivity() {
             if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
         }
         val note = if (player.footnotes) ReaderRules.spokenNote(doc, s) else null
-        if (note != kept.noteShut) kept.noteShut = null
-        noteCard(if (prefs.pageNotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut))
+        // закрыли на паузе: предложение начнется снова, а карточка в нем - нет
+        kept.noteShut?.let { if (note != it && !ReaderRules.noteIn(it, s.sentence)) kept.noteShut = null }
+        noteCard(if (prefs.pageNotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut, s.sentence))
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc

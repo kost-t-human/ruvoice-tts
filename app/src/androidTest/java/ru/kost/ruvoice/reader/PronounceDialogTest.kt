@@ -346,7 +346,7 @@ class PronounceDialogTest : BookScreen() {
         prefs.holdText = HoldText.FIX
         hold(at + 1); title("замок"); tapOn(withText(R.string.cancel), isDialog()); closed()
         waitFor("окно закрыто") { main { a.hasWindowFocus() } }
-        hold(paras[1].start + paras[1].text.length); onView(withText(R.string.reader_read_from_here)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        hold(paras[1].start + paras[1].text.length); seen(withText(R.string.reader_read_from_here), isPlatformPopup()); main { a.closeWindows() }
         prefs.holdText = HoldText.READ
         hold(at + 1); waitFor("читает отсюда", 90_000) { now.playing && now.offset >= paras[1].start }
     }
@@ -470,6 +470,7 @@ class PronounceDialogTest : BookScreen() {
         reader {
             fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
             tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
+            tryFor { onView(withText(R.string.save)).inRoot(isDialog()).check(matches(androidx.test.espresso.matcher.ViewMatchers.isEnabled())) }   // ударение строки отмечено
             assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "берег б+ерег", false))
             val set = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity } }
             fun lists(v: View): List<RecyclerView> = if (v is RecyclerView && v.id == R.id.list) listOf(v) else (v as? ViewGroup)?.children?.flatMap { lists(it) }?.toList().orEmpty()
@@ -502,7 +503,15 @@ class PronounceDialogTest : BookScreen() {
     // --- исправления в этой книге ---
 
     private fun openFixes() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.fixes_title), isPlatformPopup()) }
-    private fun found(text: String) = waitFor(text, 60_000) { main { a.fixing?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString() } == text }
+    private fun found(text: String) {
+        val t = android.os.SystemClock.elapsedRealtime(); var was: String? = null
+        while (true) {
+            was = main { a.fixing?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString() }
+            val ms = android.os.SystemClock.elapsedRealtime() - t
+            if (was == text) { android.util.Log.i("WHY", "счет исправлений: $ms мс"); return }
+            if (ms > 60_000) org.junit.Assert.fail("ждали: $text, на экране: $was"); Thread.sleep(50)
+        }
+    }
 
     /** Частые сверху, у каждой число; касание - места, оттуда в книгу; "назад" - к списку. Книга при этом молчит. */
     @Test fun fixesCountedAndGo() {
@@ -644,7 +653,7 @@ class PronounceDialogTest : BookScreen() {
         keys(true)
         assertTrue("поле видно", whole(v(R.id.readAsBox))); buttons("клавиатура")
         scrollTo(9999); assertTrue("низ виден", whole(v(R.id.scopeAll))); buttons("докрутили")
-        scrollTo(dp(24)); type("замок."); Thread.sleep(400)
+        scrollTo(dp(24)); main { (v(R.id.readAs) as TextView).text = "замок." }; Thread.sleep(400)   // поле сейчас выше края, пальцем в него не попасть
         keys(false); assertEquals("высота вернулась", full, main { scroll.height }); assertEquals("место", was, at())
         // ушли с "Замены" при клавиатуре: она закрывается сама
         keys(true); click(R.id.modeSkip); keysAre(false); assertEquals("место", was, at())

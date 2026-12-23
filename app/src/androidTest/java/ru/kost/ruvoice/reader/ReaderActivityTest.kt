@@ -244,7 +244,7 @@ class ReaderActivityTest : BookScreen() {
             assertEquals(was, page); assertFalse(now.playing); assertFalse(shown(R.id.panel))
             press(R.id.menu); tapOn(withText(R.string.player_play), isPlatformPopup()); waitFor("читает") { now.playing }
             press(R.id.menu); tapOn(withText(R.string.player_pause), isPlatformPopup()); waitFor("пауза") { !now.playing }
-            press(R.id.menu); onView(withText(R.string.player_settings)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+            press(R.id.menu); seen(withText(R.string.player_settings), isPlatformPopup()); main { a.closeWindows() }
         }
     }
 
@@ -507,7 +507,7 @@ class ReaderActivityTest : BookScreen() {
         reader {
             waitFor("слова") { main { v<View>(R.id.pageNumber).contentDescription != null } }
             assertEquals("", text(R.id.pageNumber)); assertTrue(said(R.id.pageNumber), str(R.string.reader_page).lowercase() in said(R.id.pageNumber).lowercase())
-            press(R.id.pageNumber); assertEquals("1", field(R.id.goPage)); tapOn(withText(R.string.cancel), isDialog())
+            press(R.id.pageNumber); assertEquals("та, до которой долистали", "${main { pv.book!!.number(pv.page!!)!!.first }}", field(R.id.goPage)); tapOn(withText(R.string.cancel), isDialog())
         }
     }
 
@@ -934,7 +934,7 @@ class ReaderActivityTest : BookScreen() {
     @Test fun sidesAndTimerAsChosen() {
         val p = PlayerPrefs(ctx).apply { sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true }
         ReadingPrefs(ctx).panelTold = true
-        val told = Help.parts(ctx, false).flatMap { it.rows }.toMap()[str(R.string.help_steps)]
+        val told = Help.parts(ctx, false).single { it.title == str(R.string.help_buttons) }.rows.toMap()[str(R.string.help_steps)]   // у чтеца своя строка с тем же именем
         assertEquals(str(R.string.help_steps_text, str(R.string.ps_side_para).lowercase(), str(R.string.ps_shade_chapter).lowercase()), told)
         reader {
             val paras = doc.chapters[0].paras.map { it.start }
@@ -1190,7 +1190,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
-        waitFor("страниц столько-то") { main { pv.book!!.number(page!!) } != null }
+        waitFor("страниц столько-то") { main { pv.book!!.number(pv.page!!) } != null }
         press(R.id.pageNumber)
         inWindow(withId(R.id.where)).check { v, _ ->
             val t = (v as TextView).text.toString()
@@ -1410,7 +1410,7 @@ class ReaderActivityTest : BookScreen() {
             Thread.sleep(500); assertFalse("возвращаться некуда", shown(R.id.toPast))
         }
         reader {
-            seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0)
+            seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0); val past = now.uri   // без права на адрес книга открыта из своей копии
             main { ReaderActivity.open(a, gone) }
             waitFor("прошлая предложена") { shown(R.id.toPast) }
             assertEquals(str(R.string.reader_past, "Старый мост"), text(R.id.toPast)); assertTrue("причина сказана", text(R.id.stateText).isNotBlank())
@@ -1421,7 +1421,7 @@ class ReaderActivityTest : BookScreen() {
             waitFor("новый экран") { main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull { it !== old } as? ReaderActivity }?.also { a = it } != null }
             waitFor("и после поворота") { shown(R.id.toPast) }
             press(R.id.toPast)
-            waitFor("прошлая открыта") { now.uri == threeChapters.toString() && main { pv.isShown } && page != null }
+            waitFor("прошлая открыта") { now.uri == past && main { pv.isShown } && page != null }
             assertEquals("на своем месте", at, now.offset); assertFalse(shown(R.id.toPast))
             Thread.sleep(1000); assertFalse("на паузе", now.playing)
             main { a.intent = Intent(a.intent).setData(threeChapters) }   // по нему ActivityScenario узнает экран, чтобы закрыть

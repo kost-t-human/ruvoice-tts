@@ -760,7 +760,7 @@ class PlayerService : MediaLibraryService() {
                 if (position == at && timerSet < 0 && !passEnd && !sleep) chaptersLeft--   // последняя глава файла дочитана, остальные - в следующем
                 if (position != at) changed()   // ушли назад кнопкой
                 else when (PlayerRules.atEnd(next != null, then != null, sleep, stopped, go, prefs.nextFile, prefs.nextSeries)) {
-                    PlayerRules.AtEnd.STOP -> { ended = !stopped; following = null; hold(false); changed() }
+                    PlayerRules.AtEnd.STOP -> { ended = !stopped; if (sleep && ended) setTimer(0); following = null; hold(false); changed() }   // таймер сработал: следующей открытой книге он не достается
                     PlayerRules.AtEnd.OFFER -> { ended = true; following = then; hold(false); changed() }
                     // дальше есть файл, и книга не кончилась: "играть" продолжит с последней фразы, а после таймера, если так настроено,
                     // с последней отметки бодрствования, и дойдет до него. Уже поставили паузу или сняли наушники - встряхивания не ждать

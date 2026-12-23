@@ -123,6 +123,13 @@ abstract class BookScreen {
         throw last!!
     }
 
+    /** Видно то, что только что появилось: дождаться конца анимации. */
+    protected fun seen(what: org.hamcrest.Matcher<android.view.View>, root: org.hamcrest.Matcher<androidx.test.espresso.Root>) {
+        var last: Throwable? = null
+        for (i in 0..20) { last = runCatching { onView(what).inRoot(root).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed())) }.exceptionOrNull() ?: return; Thread.sleep(150) }
+        throw last!!
+    }
+
     protected fun uriOf(name: String): Uri = FileProvider.getUriForFile(ctx, "ru.kost.ruvoice.debugfiles", File(books, name))
     protected fun file(name: String, text: String) = file(name, text.toByteArray())
     protected fun file(name: String, bytes: ByteArray): Uri { books.mkdirs(); File(books, name).writeBytes(bytes); return uriOf(name) }

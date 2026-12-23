@@ -292,10 +292,14 @@ class ReaderRulesTest {
     }
 
     @Test fun noteCardWhileItSounds() {
-        assertEquals(16, ReaderRules.noteCard(16, true, null, null))
-        assertEquals("на паузе посреди сноски стоит", 16, ReaderRules.noteCard(16, false, 16, null))
-        assertNull("молчащая книга сама не показывает", ReaderRules.noteCard(16, false, null, null)); assertNull(ReaderRules.noteCard(16, false, 8, null))
-        assertNull("дочитана", ReaderRules.noteCard(null, true, 16, null)); assertNull("закрыта крестиком", ReaderRules.noteCard(16, true, null, 16))
-        assertEquals("следующая сноска", 40, ReaderRules.noteCard(40, true, null, 16))
+        val here = 4..30
+        assertEquals(16, ReaderRules.noteCard(16, true, null, null, here))
+        assertEquals("на паузе посреди сноски стоит", 16, ReaderRules.noteCard(16, false, 16, null, here))
+        assertEquals("пауза вернула к началу предложения", 16, ReaderRules.noteCard(null, false, 16, null, here)); assertEquals("метка в конце абзаца", 31, ReaderRules.noteCard(null, false, 31, null, here))
+        assertNull("на паузе ушли на другое предложение", ReaderRules.noteCard(null, false, 16, null, 40..50)); assertNull(ReaderRules.noteCard(null, false, 16, null, null))
+        assertNull("закрыта на паузе", ReaderRules.noteCard(null, false, 16, 16, here))
+        assertNull("молчащая книга сама не показывает", ReaderRules.noteCard(16, false, null, null, here)); assertNull(ReaderRules.noteCard(16, false, 8, null, here))
+        assertNull("дочитана", ReaderRules.noteCard(null, true, 16, null, here)); assertNull("закрыта крестиком", ReaderRules.noteCard(16, true, null, 16, here))
+        assertEquals("следующая сноска", 40, ReaderRules.noteCard(40, true, null, 16, 32..50))
     }
 }

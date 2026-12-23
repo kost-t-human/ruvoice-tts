@@ -182,8 +182,11 @@ object ReaderRules {
     }
 
     /** Чья сноска (место метки) сейчас на карточке: появляется, пока сноска [spoken] звучит, и стоит, если на ней поставили паузу
-     * ([shown] - та же); закрытая крестиком [shut] второй раз не лезет. */
-    fun noteCard(spoken: Int?, playing: Boolean, shown: Int?, shut: Int?): Int? = spoken?.takeIf { it != shut && (playing || it == shown) }
+     * ([shown] - та же): место при этом уже не на метке, а в начале предложения [here]. Закрытая крестиком [shut] второй раз не лезет. */
+    fun noteCard(spoken: Int?, playing: Boolean, shown: Int?, shut: Int?, here: IntRange?): Int? =
+        (spoken ?: shown?.takeIf { !playing && noteIn(it, here) })?.takeIf { it != shut && (playing || it == shown) }
+    /** Метка [note] стоит в предложении [here], хоть и в самом конце абзаца. */
+    fun noteIn(note: Int, here: IntRange?) = here != null && note in here.first..here.last + 1
 
     fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
