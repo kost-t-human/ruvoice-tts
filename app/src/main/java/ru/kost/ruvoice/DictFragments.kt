@@ -537,12 +537,14 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                     .setItems(recent.map { "${it.key}, ${requireContext().dictLabel(it.list)}" }.toTypedArray()) { _, i -> openRecent(recent[i]) }
                     .setNegativeButton(R.string.close, null).show()
                 R.id.dict_repeats -> if (persist()) repeats = RepeatsDialog(requireContext(), kind, name, ::openKey, ::clean)
+                // список под открытым окном могли сменить (дочитался импорт): правится тот, о котором спросили, [name], а не нынешний
                 R.id.dict_new -> nameDialog(R.string.dict_new, "") { newName ->
-                    Dicts.file(requireContext().filesDir, kind, newName).writeText("")
+                    Dicts.file(requireContext().filesDir, kind, newName).createNewFile()   // импорт мог занять имя: его строки целы
                     prefs.setCurrent(kind, newName); loadLines()
                 }
                 R.id.dict_rename -> nameDialog(R.string.dict_rename, requireContext().dictLabel(name)) { newName ->
-                    if (persist() && file.renameTo(Dicts.file(requireContext().filesDir, kind, newName))) {
+                    val to = Dicts.file(requireContext().filesDir, kind, newName)
+                    if (persist() && synchronized(Dicts.writing) { !to.exists() && Dicts.file(requireContext().filesDir, kind, name).renameTo(to) }) {
                         prefs.off(kind).let { if (name in it) prefs.setOff(kind, it - name + newName) }
                         Dicts.renamed(requireContext().filesDir, kind, name, newName)
                         prefs.setCurrent(kind, newName); loadLines(); warm()
@@ -554,9 +556,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                         .setTitle(R.string.dict_delete_title)
                         .setMessage(getString(R.string.dict_delete_confirm, requireContext().dictLabel(name), count))
                         .setPositiveButton(R.string.delete) { _, _ ->
-                            file.delete()
+                            if (Dicts.name(file) == name) prefs.setCurrent(kind, Dicts.MAIN)
+                            Dicts.file(requireContext().filesDir, kind, name).delete()
                             prefs.setOff(kind, prefs.off(kind) - name)
-                            prefs.setCurrent(kind, Dicts.MAIN); loadLines(); warm()
+                            loadLines(); warm()
                         }
                         .setNegativeButton(R.string.cancel, null).show()
                 }
@@ -653,19 +656,24 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         b.setMessage(text).show()
     }
 
-    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. Строки разбираются в фоне: их бывает сто тысяч. */
+    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. Строки разбираются в фоне: их бывает сто тысяч.
+     * Дольше мига - под неотменяемым окном: окно правки или удаления, открытое тем временем, осталось бы над другим списком. */
     private fun add(f: Incoming, to: Dicts.Kind) {
-        val root = requireContext().applicationContext.filesDir; val handler = Handler(Looper.getMainLooper())
-        Thread {
-            val written = runCatching { val body = DictImport.written(f.text, to); Dicts.freeName(root, to, f.name).also { Dicts.file(root, to, it).writeText(body) } }
-            handler.post { try {
+        val root = requireContext().applicationContext.filesDir; var wait: AlertDialog? = null
+        val job = Later(Later.FIND, { main.post(it) }, {
+            val body = DictImport.written(f.text, to)
+            synchronized(Dicts.writing) { Dicts.freeName(root, to, f.name).also { Dicts.replace(Dicts.file(root, to, it), body) } }
+        }) { written ->
+            if (view != null) wait?.dismiss()
+            try {
                 val name = written.getOrThrow()
                 prefs.setCurrent(to, name)
-                if (view == null) return@post   // со вкладки ушли: список записан и уже выбран
+                if (view == null) return@Later   // со вкладки ушли: список записан и уже выбран
                 if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
                 else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
-            } catch (e: Throwable) { if (view != null) snack(resources.errorText(e)) } }
-        }.start()
+            } catch (e: Throwable) { if (view != null) snack(resources.errorText(e)) }
+        }
+        if (!job.now(DictSheet.SOON_LOAD)) wait = MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.dict_import_wait).setCancelable(false).show()
     }
 
     private fun attachSwipeToDelete() {

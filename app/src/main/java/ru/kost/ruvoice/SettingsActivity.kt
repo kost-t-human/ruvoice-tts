@@ -6,6 +6,8 @@ import android.content.Intent
 import java.io.File
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -102,7 +104,9 @@ class SettingsActivity : AppCompatActivity() {
 
         // После импорта окно создаётся заново (finish + startActivity), поэтому Snackbar
         // «Настройки импортированы» показываем здесь, а не в месте вызова.
-        if (intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) {
+        val going = change
+        if (going != null) { going.window = this; going.wait = null; intent.putExtra(EXTRA_IMPORT_DONE, true); root.post { if (change === going && !isFinishing) going.wait = settingsWait() } }
+        else if (intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) {
             intent.removeExtra(EXTRA_IMPORT_DONE)
             root.post { importDoneSnackbar() }
         }
@@ -243,26 +247,34 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Списки в файле настроек бывают на сотню тысяч строк: [work] в фоне, после записи правок с вкладок, [done] - с итогом на главном; ошибка, и
      * нехватка памяти тоже, - словами. Дольше мига - под неотменяемым окном: менять настройки, пока их читают или пишут, нельзя. */
-    private fun <T> busy(work: () -> T, failed: () -> Unit = {}, done: (T) -> Unit) {
+    private fun <T> busy(work: () -> T, done: (T) -> Unit) {
         var wait: AlertDialog? = null
         val job = Later(Later.IO, { runOnUiThread(it) }, work) { r ->
             if (isDestroyed) return@Later
             wait?.dismiss()
-            r.onSuccess(done).onFailure { failed(); showSnackbar(errorText(it)) }
+            r.onSuccess(done).onFailure { showSnackbar(errorText(it)) }
         }
-        if (!job.now(300)) wait = MaterialAlertDialogBuilder(this).setMessage(R.string.settings_file_wait).setCancelable(false).show()
+        if (!job.now(300)) wait = settingsWait()
     }
+    private fun settingsWait() = MaterialAlertDialogBuilder(this).setMessage(R.string.settings_file_wait).setCancelable(false).show()
 
     @VisibleForTesting internal fun exportTo(uri: Uri) = busy({
         val json = prefs.exportJson().toByteArray()
         contentResolver.openOutputStream(uri)?.use { it.write(json) } ?: throw IllegalStateException(getString(R.string.err_write_file))
     }) { showSnackbar(getString(R.string.export_done)) }
 
-    /** Настройки меняет [work]; потом окно заново. Пока он идет, поля страниц уже прежние: не сохранять их и смену профиля не ловить. */
-    private fun replacing(work: () -> Unit, extras: () -> Intent) {
+    /** Настройки меняет [work]; потом окно заново. Пока он идет, поля страниц уже прежние: не сохранять их и смену профиля не ловить.
+     * Окно за это время могли создать заново (тема, язык): ждет и заканчивает то, которое есть, [Change.window]. */
+    private fun replacing(extras: Intent, work: () -> Unit) {
+        val c = Change(this); change = c; val main = Handler(Looper.getMainLooper())
         intent.putExtra(EXTRA_IMPORT_DONE, true); profileWatch.pause()
-        busy(work, { intent.removeExtra(EXTRA_IMPORT_DONE); profileWatch.resume() }) { restartAfterImport(extras()) }
+        val job = Later(Later.IO, { main.post(it) }, work) { r ->
+            change = null
+            c.window.run { if (!isDestroyed) { c.wait?.dismiss(); restartAfterImport(r.fold({ extras }, { Intent().putExtra(EXTRA_SNACK, errorText(it)) })) } }
+        }
+        if (!job.now(300)) c.wait = settingsWait()
     }
+    private class Change(var window: SettingsActivity) { var wait: AlertDialog? = null }
 
     @VisibleForTesting internal fun importFrom(uri: Uri) = busy({
         contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw IllegalStateException(getString(R.string.err_open_file))
@@ -272,13 +284,13 @@ class SettingsActivity : AppCompatActivity() {
             .setMessage(R.string.import_confirm)
             .setPositiveButton(R.string.import_confirm_yes) { _, _ ->
                 saveAllVisiblePages()
-                replacing({
+                replacing(Intent().putExtra(EXTRA_IMPORT_DONE, true)) {
                     // снимок для «Отменить»: настройки как были и какие словари были до импорта
                     val undo = importUndoFiles()
                     undo.first.writeText(prefs.exportJson())
                     undo.second.writeText(dictPaths().joinToString("\n"))
                     prefs.importJson(text)
-                }) { Intent().putExtra(EXTRA_IMPORT_DONE, true) }
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -306,12 +318,12 @@ class SettingsActivity : AppCompatActivity() {
         if (!json.exists()) { showSnackbar(getString(R.string.import_done)); return }
         snack(findViewById(R.id.root), getString(R.string.import_done), 10_000) {
             setAction(R.string.undo) {
-                replacing({
+                replacing(Intent().putExtra(EXTRA_SNACK, getString(R.string.import_undone))) {
                     val keep = dicts.readText().lines().toSet()
                     dictPaths().filter { it !in keep }.forEach { File(it).delete() }
                     prefs.importJson(json.readText(), exact = true)
                     json.delete(); dicts.delete()
-                }) { Intent().putExtra(EXTRA_SNACK, getString(R.string.import_undone)) }
+                }
             }
             addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(bar: Snackbar?, event: Int) {
@@ -538,6 +550,8 @@ class SettingsActivity : AppCompatActivity() {
         // internal: PageFragment.onPause читает его, чтобы не затирать только что
         // импортированные файлы устаревшими полями старых фрагментов при recreate().
         internal const val EXTRA_IMPORT_DONE = "import_done"
+        /** Настройки сейчас меняет файл; одно на процесс, главный поток. */
+        private var change: Change? = null
         internal const val EXTRA_SNACK = "snack"
         internal const val EXTRA_SHOW_PACKS = "show_packs"
         internal const val EXTRA_TAB = "tab"

@@ -151,6 +151,32 @@ class DictScreenTest : BookScreen() {
             tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернули", 60_000) { stress.readText() == small }; waitFor("и окно") { top() != null }
         } } finally { main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } } }
     }
+    /** Импорт еще пишет, а окно создали заново (сменилась тема): новое ждет его и само уступает место, прежние поля поверх не записаны. */
+    @Test fun windowRecreatedDuringImport() {
+        val json = File(root, "settings.json"); val p = Prefs(ctx); val text = p.previewText
+        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
+        try { p.previewText = "из файла"; json.writeText(p.exportJson()); p.previewText = "прежний"; screen(0) { sc ->
+            main { a.importFrom(Uri.fromFile(json)) }; seen(withText(R.string.import_confirm_yes), isDialog())
+            val g = busy(Later.IO); tapOn(withText(R.string.import_confirm_yes), isDialog())
+            sc.recreate(); val second = top()!!; assertNotSame(a, second)
+            seen(withText(R.string.settings_file_wait), isDialog()); g.countDown()
+            waitFor("третье окно") { top().let { it != null && it !== second } }; assertEquals("из файла", p.previewText)
+            main { top()!!.saveAllVisiblePages() }; assertEquals("поля уже новые", "из файла", p.previewText)
+        } } finally {
+            p.previewText = text
+            main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } }
+        }
+    }
+    /** Пока спрашивали об удалении, открытым стал другой список: удален тот, о котором спросили. */
+    @Test fun deletesListItAskedAbout() {
+        val asked = Dicts.file(root, Dicts.Kind.STRESS, "Первый").apply { writeText("кот к+от\n") }; val other = Dicts.file(root, Dicts.Kind.STRESS, "Второй").apply { writeText("дом д+ом\n") }
+        Prefs(ctx).setCurrent(Dicts.Kind.STRESS, "Первый")
+        screen {
+            main { v<View>(R.id.dictMenu).performClick() }; tapOn(withText(R.string.dict_delete), isPlatformPopup()); seen(withText(R.string.dict_delete_title), isDialog())
+            Prefs(ctx).setCurrent(Dicts.Kind.STRESS, "Второй"); tapOn(withText(R.string.delete), isDialog())
+            waitFor("удален") { !asked.exists() }; assertEquals("дом д+ом\n", other.readText())
+        }
+    }
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
     private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }
     private fun lists(k: Dicts.Kind) = Dicts.dir(root, k).listFiles()!!.map { it.name }.filter { it.endsWith(".txt") }.sorted()

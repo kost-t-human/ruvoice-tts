@@ -2476,10 +2476,12 @@ class PlayerServiceDeviceTest {
         open(); playTo()
         val uri = Uri.parse(now.uri)
         assertEquals(setOf("$uri"), copies())
-        PlayerService.remove(ctx, uri)
-        waitFor("копии нет", 5000) { copies().isEmpty() }
-        val done = CountDownLatch(1); PlayerService.ioForTest { done.countDown() }
-        assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)); assertNull(now.uri)
+        fun remove() { PlayerService.remove(ctx, uri); val done = CountDownLatch(1); InstrumentationRegistry.getInstrumentation().runOnMainSync { PlayerService.ioForTest { done.countDown() } }; assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)) }
+        remove(); assertNull(now.uri)
+        assertEquals("список не записался, а место есть: файл цел", setOf("$uri"), copies())
+        PlayerService.fullForTest = true
+        try { remove() } finally { PlayerService.fullForTest = false }
+        assertTrue("диск полон: копия удалена", copies().isEmpty())
     }
 
     @Test fun artworkFollowsIllustrations() {

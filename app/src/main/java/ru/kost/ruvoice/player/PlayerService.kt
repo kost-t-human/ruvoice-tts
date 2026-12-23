@@ -1650,7 +1650,8 @@ class PlayerService : MediaLibraryService() {
             unsaved = Unsaved(if (full(ctx, e)) R.string.player_unsaved_full else R.string.player_unsaved)
             onMain { self?.push() }
         }
-        private fun full(ctx: Context, e: Throwable) = ctx.filesDir.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true
+        @VisibleForTesting internal var fullForTest = false
+        private fun full(ctx: Context, e: Throwable) = fullForTest || ctx.filesDir.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true
         /** Место и закладки не сохраняются, и об этом еще не сказано: почему. До первой удачной записи - один раз. Главный поток. */
         fun tellUnsaved(): Int? = unsaved?.takeIf { !it.told }?.run { told = true; text }
 
@@ -1667,12 +1668,14 @@ class PlayerService : MediaLibraryService() {
             val app = ctx.applicationContext; val store = store(app); val ids = uris.mapTo(HashSet()) { "$it" }
             io.execute {
                 val r = runCatching {
-                    // сначала копии: на полном диске список без них не записать. Права - после: не записался, и чужие файлы открываются, как раньше
-                    val (copies, others) = uris.partition { it.scheme == "file" }
                     val ahead = Ahead.root(app); fun forget() = ids.forEach { Ahead.forget(ahead, it) }
-                    copies.forEach { BookFiles.delete(app, it) }; forget()
-                    store.remove(ids)
-                    others.forEach { BookFiles.delete(app, it) }
+                    // сначала список: не записался - файлы целы. Кроме полного диска: там список не записать, пока копии не удалены
+                    try { store.remove(ids) } catch (e: Exception) {
+                        if (!full(app, e)) throw e
+                        uris.forEach { if (it.scheme == "file") BookFiles.delete(app, it) }; forget()
+                        store.remove(ids)
+                    }
+                    uris.forEach { BookFiles.delete(app, it) }
                     forget()   // пока книга была в списке, звук впрок мог начаться заново
                 }.onFailure { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", it) }
                 onMain { done(r) }
