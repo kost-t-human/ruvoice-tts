@@ -229,6 +229,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fill()
         if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
+        if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -938,9 +939,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private const val BUZZ_MS = 300L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
 
-        /** Открыть с экрана книги [from]. Сменилось то, что он читает один раз при создании, - он строится заново; остальное
+        /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он строится заново; остальное
          * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
-        fun open(from: ComponentActivity) {
+        fun open(from: ComponentActivity, row: Int = 0) {
             val look = ReadingPrefs(from); val player = PlayerPrefs(from)
             fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong)
             val before = seen()
@@ -950,7 +951,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 l?.unregister()
                 if (seen() != before) from.recreate()
             }
-            l.launch(Intent(from, PlayerSettingsActivity::class.java))
+            l.launch(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
         }
     }
 }

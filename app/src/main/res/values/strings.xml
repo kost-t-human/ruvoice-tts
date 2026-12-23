@@ -1195,6 +1195,8 @@
     <string name="ps_timer">Срок таймера сна</string>
     <string name="ps_terms">Сроки таймера сна</string>
     <string name="ps_terms_edit">Изменить список</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">Настроить</string>
     <string name="ps_terms_hint">Минуты через запятую</string>
     <string name="ps_terms_default">Вернуть обычный</string>
     <string name="ps_terms_bad">Нужны числа от 1 до 1440, не больше 12</string>

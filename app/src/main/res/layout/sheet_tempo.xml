@@ -68,5 +68,12 @@
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tempoSettings"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="56dp"
+            android:text="@string/ps_open"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

@@ -1138,6 +1138,8 @@
     <string name="ps_timer">睡眠定时器时长</string>
     <string name="ps_terms">睡眠定时器时长列表</string>
     <string name="ps_terms_edit">编辑列表</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">设置</string>
     <string name="ps_terms_hint">分钟数，用逗号分隔</string>
     <string name="ps_terms_default">恢复默认</string>
     <string name="ps_terms_bad">请输入 1 到 1440 的数字，最多 12 个</string>

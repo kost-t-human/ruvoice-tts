@@ -1153,6 +1153,8 @@
     <string name="ps_timer">Sleep timer length</string>
     <string name="ps_terms">Sleep timer lengths</string>
     <string name="ps_terms_edit">Edit the list</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">Settings</string>
     <string name="ps_terms_hint">Minutes, separated by commas</string>
     <string name="ps_terms_default">Restore the default</string>
     <string name="ps_terms_bad">Enter numbers from 1 to 1440, 12 at most</string>
