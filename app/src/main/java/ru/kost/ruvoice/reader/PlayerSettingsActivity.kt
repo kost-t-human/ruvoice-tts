@@ -435,6 +435,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             HeadsetAct.PREVIOUS_CHAPTER -> getString(R.string.reader_prev_chapter)
             HeadsetAct.MARK -> getString(R.string.player_mark)
             HeadsetAct.TIMER -> getString(R.string.ps_headset_timer)
+            HeadsetAct.WHERE -> getString(R.string.reader_where)
             HeadsetAct.PAUSE -> getString(R.string.player_pause)
             HeadsetAct.NOTHING -> getString(R.string.ps_headset_nothing)
         }

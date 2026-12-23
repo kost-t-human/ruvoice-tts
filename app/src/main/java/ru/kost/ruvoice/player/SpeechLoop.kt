@@ -315,6 +315,52 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }, "player-phrase").start()
     }
 
+    /** Слова книги для своих фраз - на ее языке. */
+    val res get() = book.res
+    @Volatile private var tellId = 0
+    /** Сказать [text] голосом книги. Читаем - фраза прерывает книгу, и та идет дальше с начала прерванного предложения; на паузе
+     * звучит сама по себе, пауза остается. Любая команда ее отменяет, новая фраза тоже; null - просто отменить. [over] - на паузе
+     * договорили или раздумали; с чужого потока. */
+    fun tell(text: String?, over: () -> Unit = {}) {
+        val (id, g) = synchronized(lock) { ++tellId to generation }
+        if (text == null) { over(); return }
+        fun due() = id == tellId && g == generation
+        models.hold()
+        Thread({
+            try {
+                synchronized(lock) { if (session?.paused != false) wake.acquire(60_000) }
+                val chunks = book.say(text) ?: return@Thread
+                val apart = synchronized(lock) {
+                    val s = session
+                    if (!due()) false else if (s == null || s.paused) true else { s.tell(chunks); false }
+                }
+                if (apart) sayApart(chunks, ::due)
+            } catch (e: Throwable) { Log.e(SileroModels.TAG, failure("своя фраза", e)) } finally {
+                models.unhold()
+                synchronized(lock) { if (session?.paused != false) wake.release(); if (!held) scheduleUnload() }
+                over()
+            }
+        }, "player-tell").start()
+    }
+
+    /** Фраза своим треком, мимо ленты: книга стоит. */
+    private fun sayApart(chunks: List<Chunk>, due: () -> Boolean) {
+        val k = tempo
+        val t = trackFactory(sr)
+        try {
+            val lead = ShortArray(sr * (if (bluetooth(t)) LEAD_IN_A2DP_MS else SileroTtsService.LEAD_IN_MS) / 1000)
+            val parts = listOf(lead) + chunks.map { if (it.speech && k != 1f) Tempo.stretch(it.pcm, sr, k) else it.pcm }
+            val pcm = sound.apply(ShortArray(parts.sumOf { it.size }).also { all -> parts.fold(0) { at, p -> p.copyInto(all, at); at + p.size } }, sr, DoubleArray(BookSound.STATE))
+            t.setVolume(volume); t.play()
+            var off = 0
+            while (due() && off < pcm.size) { val n = t.write(pcm, off, minOf(sr / 10, pcm.size - off)); if (n <= 0) break; off += n }
+            val until = SystemClock.elapsedRealtime() + 3000
+            while (due() && head(t) < off && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+            soundAt = SystemClock.elapsedRealtime()
+            hush(t)
+        } finally { t.release() }
+    }
+
     /** Книгу открыли: модель голоса и списки замен грузятся заранее. Так и не заиграла - выгрузится по простою, как после stop. */
     fun preload() = Thread({
         try {
@@ -416,11 +462,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         // --- место чтения на ленте; все под lock ---
         /** Звук прежнего места стоп, место чтения уже новое. */
         fun cut(paused: Boolean) {
-            cuts++; this.paused = paused
+            cuts++; this.paused = paused; told = null
             goAt = SystemClock.elapsedRealtime(); pausedAt = goAt
             track?.let(::hush)
             applyCapacity()
             lock.notifyAll()
+        }
+
+        /** Фраза, которую сказать раньше ленты ([SpeechLoop.tell]). */
+        private var told: List<Chunk>? = null
+        fun tell(chunks: List<Chunk>) {
+            val s = sentenceStart(heardOffset.coerceAtLeast(0))
+            heardOffset = s; heardEnd = -1
+            rewind(s)
+            resumed = true; replay = true
+            cut(false)
+            told = chunks
         }
 
         /** Переход на предложение [s] ([afterNote] - на то, что за сноской с меткой [s]) без новой сессии; false - нужна она. */
@@ -557,6 +614,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             var need = START
             while (alive) {
                 if (interrupted()) { need = cutWait(t); continue }
+                synchronized(lock) { if (interrupted()) null else told.also { told = null } }?.let { l -> val at = sentenceStart(heardOffset); l.forEach { play(t, Played(it, at)) } }
                 if (want >= 0) { awaitWanted(); continue }
                 if (need != NONE) {
                     val ready = if (need == START) queue.awaitReady(START_MS, 2, POLL_MS) else queue.awaitReady(UNDERRUN_MS, Int.MAX_VALUE, POLL_MS)

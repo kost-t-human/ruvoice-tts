@@ -1074,6 +1074,11 @@ class ReaderActivity : AppCompatActivity() {
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
+            // чтец отвечает сам, когда назовет то, куда вернулся фокус из меню; без него - голос книги
+            if (player.whereAloud) item(R.string.reader_where) {
+                if (ScreenReaders.anyActive(this@ReaderActivity)) pv.postDelayed({ where()?.let { findViewById<View>(R.id.root).announceForAccessibility(it) } }, 700)
+                else command(PlayerService.WHERE, 0)
+            }
             // фраза та, что звучит при выборе пункта, а не когда открыли меню: чтецом до него идут долго
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }

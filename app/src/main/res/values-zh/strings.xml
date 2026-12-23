@@ -877,6 +877,7 @@
     <string name="reader_retry">重试</string>
     <string name="reader_no_voice">没有安装可用于朗读的语音</string>
     <string name="reader_get_voice">下载语音，85 MB</string>
+    <string name="reader_where">我读到哪里了</string>
     <string name="reader_phrase">当前语句</string>
     <string name="reader_paragraph">所选段落</string>
     <string name="reader_search">在书中搜索</string>

@@ -882,6 +882,7 @@
     <string name="reader_retry">Try again</string>
     <string name="reader_no_voice">There is no voice installed to read with</string>
     <string name="reader_get_voice">Get a voice, 85 MB</string>
+    <string name="reader_where">Where am I</string>
     <string name="reader_phrase">Current phrase</string>
     <string name="reader_paragraph">Selected paragraph</string>
     <string name="reader_search">Search in the book</string>

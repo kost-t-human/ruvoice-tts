@@ -660,7 +660,7 @@ class PlayerService : MediaLibraryService() {
             main.post { if (loop === l && l.generation == g) f(l) }
         }
         override fun onWord(bookStart: Int, bookEnd: Int) = post { if (playing) heard(bookStart, bookEnd) }
-        override fun onSound() = post { if (playing && !sounding) { sounding = true; trouble = null; changed() } }
+        override fun onSound() = post { speed.jump(); if (playing && !sounding) { sounding = true; trouble = null; changed() } }
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) {}
         /** На главном потоке это эхо нашей же pause(). */
@@ -1002,6 +1002,34 @@ class PlayerService : MediaLibraryService() {
         else { timer.extend(minutes); timerLeft += minutes * 60_000L }
         changed()
     }
+    /** "Где я" голосом книги ([SpeechLoop.tell]). На паузе чужая музыка на это время тише; в звонок не говорим. */
+    @Suppress("DEPRECATION")
+    private fun userWhere() {
+        val l = loop ?: return
+        if (book == null) return
+        awakeMark(); changed()
+        if (focusPaused || PlayerRules.inCall(testMode ?: audio.mode)) return
+        if (playing || prefs.withMusic || testMute) { l.tell(whereText(l)); return }
+        val quiet = AudioManager.OnAudioFocusChangeListener { if (it < 0 && it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) l.tell(null) }
+        if (audio.requestAudioFocus(quiet, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
+        l.tell(whereText(l)) { audio.abandonAudioFocus(quiet) }
+    }
+    /** Глава, процент и остаток словами на языке книги: "Глава первая. 43 процента, до конца главы 5 минут, до конца книги 3 часа 20 минут." */
+    private fun whereText(l: SpeechLoop): String {
+        val doc = book!!.doc; val res = l.res; val at = here(); val toc = ReaderRules.toc(doc)
+        val name = if (toc.isEmpty()) null else ReaderRules.chapterName(toc, ReaderRules.tocIndex(toc, at)) { res.getString(R.string.reader_chapter_n, it) }
+        val percent = ReaderRules.percent(if (ended) doc.length else at, doc.length)
+        fun left(end: Int, phrase: Int): String? {
+            val min = if (ended) 0 else ReaderRules.leftMin(timeLeft(at, end))
+            val words = listOf(min / 60 to R.plurals.ps_hours, min % 60 to R.plurals.ps_minutes).filter { it.first > 0 }.map { (n, s) -> res.getQuantityString(s, n, n) }
+            return if (words.isEmpty()) null else res.getString(phrase, words.joinToString(" "))
+        }
+        val rest = listOfNotNull(res.getQuantityString(R.plurals.reader_percents, percent, percent),
+            Chapters.near(doc, at, 1)?.let { left(it, R.string.reader_left_chapter) },   // последняя глава кончается вместе с книгой
+            left(doc.length, if (entry.queue.isEmpty()) R.string.reader_left_book else R.string.reader_left_file))
+        return listOfNotNull(name?.trimEnd('.'), rest.joinToString(", ")).joinToString(". ", postfix = ".")
+    }
+    @VisibleForTesting internal fun whereForTest() = whereText(loop!!)
     private fun touched() { endShake(); if (playing) { awakeMark(); push() } }
     private fun userChapter(step: Int) {
         book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
@@ -1081,6 +1109,7 @@ class PlayerService : MediaLibraryService() {
                 REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
                 BACK -> userBack()
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
+                WHERE -> userWhere()
                 MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let { return it }
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
@@ -1148,6 +1177,7 @@ class PlayerService : MediaLibraryService() {
         HeadsetAct.MARK -> { userBookmark(null, aloud = prefs.headsetMarkSound); Unit }
         // уже идет - срок заново, как от касания
         HeadsetAct.TIMER -> { if (timerSet == 0) userTimer(usual()) else { awakeMark(); changed() }; Haptics.tick(this) }
+        HeadsetAct.WHERE -> userWhere()
         HeadsetAct.PAUSE -> userPause()
         HeadsetAct.NOTHING -> {}
     }
@@ -1411,11 +1441,12 @@ class PlayerService : MediaLibraryService() {
         const val TIMER_ON = "ru.kost.ruvoice.TIMER_ON"       // на прежний срок, если не заведен
         const val BACK = "ru.kost.ruvoice.BACK"         // к LiveState.back, без значения
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
-        const val MARK = "ru.kost.ruvoice.MARK"         // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
+        const val WHERE = "ru.kost.ruvoice.WHERE"       // "Где я" голосом книги, без значения
+        const val MARK = "ru.kost.ruvoice.MARK"        // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
         const val ARG = "value"
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT)
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT, WHERE)
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON)
         /** Скрытые AudioManager.VOLUME_CHANGED_ACTION и его поля: другого следа у клавиши громкости при погашенном экране нет. */

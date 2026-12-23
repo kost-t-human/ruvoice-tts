@@ -420,7 +420,7 @@ object PlayerRules {
 
 /** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
 enum class HeadsetAct(val step: Boolean = false) {
-    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, PAUSE, NOTHING
+    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, WHERE, PAUSE, NOTHING
 }
 
 /** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */
@@ -437,10 +437,10 @@ enum class HeadsetKey(val act: HeadsetAct, vararg val codes: Int) {
         const val TAPS = 3
         /** Единственная кнопка нажата [n] раз подряд; null - один раз, это пуск и пауза. */
         fun taps(n: Int): HeadsetKey? = when (n) { 2 -> NEXT; TAPS -> PREVIOUS; else -> null }
-        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. */
-        fun acts(saved: String): Map<HeadsetKey, HeadsetAct> {
+        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. [where] false - и "Где я". */
+        fun acts(saved: String, where: Boolean = true): Map<HeadsetKey, HeadsetAct> {
             val own = saved.split(',').associate { it.substringBefore('=') to it.substringAfter('=') }
-            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] } ?: k.act }
+            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] && (where || it != HeadsetAct.WHERE) } ?: k.act }
         }
         fun save(acts: Map<HeadsetKey, HeadsetAct>): String = acts.filter { (k, a) -> a != k.act }.entries.joinToString(",") { (k, a) -> "$k=$a" }
     }

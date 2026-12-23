@@ -727,6 +727,32 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Своя фраза посреди чтения: прерванное предложение звучит снова с начала, дальше книга как шла. Переход раньше фразы ее отменяет. */
+    @Test fun tellInterruptsAndGoesOn() = readyTape { l, r ->
+        val s = sentences(three, 0)[1]
+        waitFor("второе предложение") { r.starts().last() > s }
+        l.tell("Глава первая. Сорок процентов.")
+        fun back() = synchronized(r.words) { r.words.zipWithNext().firstOrNull { (a, b) -> b.start <= a.start } }
+        waitFor("снова то же предложение") { back() != null }
+        val (last, again) = back()!!
+        assertEquals("с начала", l.sentenceStart(last.start), again.start)
+        assertTrue("между ними фраза: ${again.at - last.at} мс", again.at - last.at > 1500)
+        l.tell("Глава первая."); l.seekTo(0); val m = r.starts().size
+        r.await(); assertEquals("без повтора: фразу отменил переход", reference(), r.starts().drop(m).dropWhile { it != 0 })
+    }
+
+    /** На паузе фраза звучит своим треком, книга стоит и продолжает со своего места; "продолжить" посреди фразы ее обрывает. */
+    @Test fun tellOnPauseStaysPaused() = readyTape { l, r ->
+        val at = l.pause(); val made = tap(l); val n = r.starts().size
+        val over = CountDownLatch(1); l.tell("Глава первая. Сорок процентов.") { over.countDown() }
+        assertTrue(over.await(60, TimeUnit.SECONDS))
+        assertTrue("звучала", made.get() != null); assertTrue(l.waiting); assertEquals(at, l.pause()); assertEquals("слов книги нет", n, r.starts().size)
+        made.set(null); val cut = CountDownLatch(1); l.tell("Глава первая. Сорок процентов, до конца книги три часа двадцать минут.") { cut.countDown() }
+        waitFor("заговорила") { made.get() != null }
+        assertTrue(l.resume()); assertTrue("умолкла", cut.await(1500, TimeUnit.MILLISECONDS))
+        r.await(); assertEquals("с того же места", at, r.starts()[n])
+    }
+
     @Test fun sentenceArithmetic() {
         val l = loop(three, Rec())
         val a = sentences(three, 0); val b = sentences(three, 1)

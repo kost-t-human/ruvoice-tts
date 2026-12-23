@@ -903,6 +903,7 @@
     <string name="reader_retry">Повторить</string>
     <string name="reader_no_voice">Читать нечем: голос не установлен</string>
     <string name="reader_get_voice">Скачать голос, 85 МБ</string>
+    <string name="reader_where">Где я</string>
     <string name="reader_phrase">Текущая фраза</string>
     <string name="reader_paragraph">Выбранный абзац</string>
     <string name="reader_search">Поиск по книге</string>

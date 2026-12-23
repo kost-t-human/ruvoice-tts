@@ -75,7 +75,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         try {
             SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
                 100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
-        } catch (e: Throwable) { Log.e(SileroModels.TAG, "плеер: своя фраза", e); return null }   // и нехватка памяти: из-за фразы процесс не падает
+        } catch (e: Throwable) { Log.e(SileroModels.TAG, failure("своя фраза", e)); return null }   // и нехватка памяти: из-за фразы процесс не падает
         if (sink.failed) return null
         return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
             Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)

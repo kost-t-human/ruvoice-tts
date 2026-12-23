@@ -607,6 +607,8 @@ class PlayerRulesTest {
         val own = usual + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.STOP to HeadsetAct.NOTHING)
         assertEquals(own, HeadsetKey.acts(HeadsetKey.save(own))); assertEquals("", HeadsetKey.save(usual))
         assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.TIMER), HeadsetKey.acts("NEXT=ЧТО,=,STOP=TIMER,ДРУГАЯ=MARK"))
+        assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.WHERE), HeadsetKey.acts("STOP=WHERE"))
+        assertEquals("\"Где я\" выключили: кнопка снова обычная", usual, HeadsetKey.acts("STOP=WHERE", where = false))
     }
 
     @Test fun buttonWaitsForOtherReader() {

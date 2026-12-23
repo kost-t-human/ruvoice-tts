@@ -38,8 +38,12 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
-        get() = HeadsetKey.acts(p.getString("headset", "")!!)
+        get() = HeadsetKey.acts(p.getString("headset", "")!!, whereAloud)
         set(v) { p.edit().putString("headset", HeadsetKey.save(v)).apply() }
+    /** "Где я" голосом книги: пункт в меню книги и действие кнопки наушников ([HeadsetAct.WHERE]). */
+    var whereAloud: Boolean
+        get() = p.getBoolean("whereAloud", false)
+        set(v) { p.edit().putBoolean("whereAloud", v).apply() }
     /** Закладку с наушников подтверждает и звук. */
     var headsetMarkSound: Boolean
         get() = p.getBoolean("headsetMarkSound", true)
