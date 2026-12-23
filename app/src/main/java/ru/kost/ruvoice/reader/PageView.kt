@@ -130,6 +130,8 @@ class PageView(ctx: Context) : View(ctx) {
     private fun theme() = prefs.colors(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
+    /** Коснулись середины пальцем: true - хозяин сделал свое. Enter и двойной тап чтеца сюда не приходят, это всегда [performClick]. */
+    var onTapCenter: () -> Boolean = { false }
     /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
     var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     /** "Читать отсюда" у TalkBack: смещение начала абзаца на странице. */
@@ -639,14 +641,16 @@ class PageView(ctx: Context) : View(ctx) {
         val n = noteAt(x, y)
         ribbonAt(x, y)?.takeIf { (_, r) -> n == null || abs(r.centerY() - y) + abs(r.centerX() - x) < abs(n.bounds.centerY() - y) + abs(n.bounds.centerX() - x) }?.let { onMark?.invoke(listOf(it.first)); return }
         n?.let { onNote?.invoke(it.note!!.id); return }
-        val m = prefs.tapZonesMirrored
-        when {
-            x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
-            x > width * 2 / 3f -> onZone?.invoke(if (m) Zone.PREV else Zone.NEXT)
-            // средняя треть по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
-            // иначе отняла бы зоны листания у целой страницы)
-            else -> imageAt(x, y)?.takeIf { onImage != null }?.let { onImage!!(it) } ?: performClick()
+        val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
+        if (left || x > width - edge) return when (prefs.tapSides) {
+            TapSides.TURN -> onZone?.invoke(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV) ?: Unit
+            TapSides.FORWARD -> onZone?.invoke(Zone.NEXT) ?: Unit
+            TapSides.NOTHING -> {}
         }
+        // середина по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
+        // иначе отняла бы зоны листания у целой страницы)
+        val image = imageAt(x, y)
+        if (image != null && onImage != null) onImage!!(image) else if (!onTapCenter()) performClick()
     }
 
     /** Есть ли куда листать: на краю книги чтецу листание не предлагается. */
@@ -666,12 +670,18 @@ class PageView(ctx: Context) : View(ctx) {
 
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         var edge = false
+        var lit = false     // яркость у этого края не выключена ([ReadingPrefs.edgeLight])
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
-        override fun onDown(e: MotionEvent): Boolean { edge = e.x < width * 0.1f || e.x > width * 0.9f; swiped = false; return true }
+        override fun onDown(e: MotionEvent): Boolean {
+            val left = e.x < width * 0.1f
+            edge = left || e.x > width * 0.9f; swiped = false
+            lit = edge && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
+            return true
+        }
         override fun onSingleTapUp(e: MotionEvent): Boolean { tap(e.x, e.y); return true }
         override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (edge && e1 != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) onEdgeSwipe?.let { swiped = true; it(-dy) }
+            if (lit && e1 != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
             else if (!edge && !swiped && e1 != null && (e2.y - e1.y).let { abs(it) >= 64 * density && abs(it) > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(e2.y > e1.y) }
             return true

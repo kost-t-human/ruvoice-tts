@@ -47,6 +47,7 @@ import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.uiLocale
 import java.io.File
@@ -177,11 +178,13 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true; openList = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
+            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; breakPauses = 0; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
+            volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
+            tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -303,7 +306,19 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
-        pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
+        assertEquals(str(R.string.ps_navigator_quiet), value(R.string.ps_navigator))
+        for ((i, n) in listOf(50, 20, 10).withIndex()) { pick(R.string.ps_navigator, i); assertEquals(n, p.duckPercent); assertFalse(p.navigatorPause) }
+        pick(R.string.ps_navigator, 3); assertTrue(p.navigatorPause)
+        for ((i, n) in listOf(-1, -2, 0, 1, 2, 3, 5, 10).withIndex().reversed()) { pick(R.string.ps_pause_back, i); assertEquals(n, p.pauseBack) }
+        flip(R.string.ps_call_resume); assertFalse(p.callResume)
+        for (i in 2 downTo 0) { pick(R.string.ps_mark_back, i); assertEquals(i, p.markBack) }
+        flip(R.string.ps_mark_vibrate); assertFalse(p.markVibrate)
+        for ((i, n) in listOf(10, 30, 60, 180).withIndex().reversed()) { pick(R.string.ps_hold, i); assertEquals(n, p.holdMinutes) }
+        for ((i, a) in HeadsetAct.SIDES.withIndex().reversed()) { pick(R.string.ps_side_short, i); assertEquals(a, p.sideShort); pick(R.string.ps_side_long, i); assertEquals(a, p.sideLong) }
+        flip(R.string.ps_panel_timer); assertTrue(p.panelTimer)
+        for ((i, a) in HeadsetAct.SHADE.withIndex().reversed()) { pick(R.string.ps_shade_first, i); assertEquals(a, p.shadeFirst); pick(R.string.ps_shade_second, i); assertEquals(a, p.shadeSecond) }
+        main { row(R.string.ps_shade_line).performClick() }; tapOn(withText(R.string.ps_shade_left), isDialog()); tapOn(withText(R.string.save), isDialog()); assertEquals(ShadePart.entries.toSet(), p.shadeLine)
+        for ((i, n) in listOf(5, 10, 30, -1).withIndex().reversed()) { pick(R.string.ps_back_shown, i); assertEquals(n, p.backSeconds) }
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         assertEquals("строка про чтец без него", ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader))
         flip(R.string.ps_volume_reader); assertTrue(r.volumeKeysWithReader)
@@ -313,6 +328,13 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_bar, 1); assertTrue(p.barChapter); assertEquals(str(R.string.ps_bar_chapter), value(R.string.ps_bar))
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertFalse(r.pinchFont); flip(R.string.ps_pinch); assertTrue(r.pinchFont)
+        for (c in TapCenter.entries.reversed()) { pick(R.string.ps_tap_center, c.ordinal); assertEquals(c, r.tapCenter) }
+        for (h in HoldText.entries.reversed()) { pick(R.string.ps_hold_text, h.ordinal); assertEquals(h, r.holdText) }
+        for (e in EdgeLight.entries.reversed()) { pick(R.string.ps_edge_light, e.ordinal); assertEquals(e, r.edgeLight) }
+        flip(R.string.ps_swipe_panel); assertFalse(r.swipePanel)
+        pick(R.string.ps_tap_edge, 1); assertEquals(4, r.tapEdge)
+        pick(R.string.ps_tap_sides, 2); assertEquals(TapSides.NOTHING, r.tapSides); assertFalse(shown(R.string.ps_tap_edge)); assertFalse(shown(R.string.ps_mirror))
+        pick(R.string.ps_tap_sides, 1); assertEquals(TapSides.FORWARD, r.tapSides); assertTrue(shown(R.string.ps_tap_edge)); assertFalse("обе вперед", shown(R.string.ps_mirror))
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)

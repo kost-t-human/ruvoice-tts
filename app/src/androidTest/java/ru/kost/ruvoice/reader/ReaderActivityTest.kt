@@ -42,6 +42,7 @@ import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Skipped
@@ -230,6 +231,51 @@ class ReaderActivityTest : BookScreen() {
         val voice = page; tap(0.95f); waitFor("листнули") { page != voice }
         press(R.id.menu); tapOn(withText(R.string.reader_to_voice), isPlatformPopup()); waitFor("у голоса") { page == voice }
         press(R.id.menu); tapOn(withText(R.string.reader_panel_show), isPlatformPopup()); waitFor("показано из меню") { !gone() }
+    }
+
+    /** Середина прячет и возвращает кнопки или не делает ничего. С "ничего" везде и без кнопок внизу пауза и настройки есть в меню. */
+    @Test fun centerTapAsChosen() {
+        org.junit.Assume.assumeFalse("с чтецом середина всегда читает", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx).apply { panelTold = true; tapCenter = TapCenter.PANEL }
+        reader {
+            tap(0.5f); assertFalse(shown(R.id.panel)); tap(0.5f); assertTrue(shown(R.id.panel)); assertFalse(now.playing)
+            tap(0.5f); r.tapCenter = TapCenter.NOTHING; r.tapSides = TapSides.NOTHING; Thread.sleep(500)
+            val was = page; for (x in listOf(0.1f, 0.5f, 0.9f)) tap(x)
+            assertEquals(was, page); assertFalse(now.playing); assertFalse(shown(R.id.panel))
+            press(R.id.menu); tapOn(withText(R.string.player_play), isPlatformPopup()); waitFor("читает") { now.playing }
+            press(R.id.menu); tapOn(withText(R.string.player_pause), isPlatformPopup()); waitFor("пауза") { !now.playing }
+            press(R.id.menu); onView(withText(R.string.player_settings)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        }
+    }
+
+    /** Яркость только у выбранного края, выключенный край кнопок не прячет, а листает по-прежнему; движение вниз выключено, вверх - всегда. */
+    @Test fun edgeAndDownAsChosen() {
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT }
+        fun rows() = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }
+        assertTrue(str(R.string.help_edge_left) in rows())
+        reader {
+            drag(0.96f, 0.3f, 0.96f, 0.6f); assertEquals("правый выключен", 0.5f, r.brightness); assertTrue("скрыл край", shown(R.id.panel))
+            drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(0.7f, r.brightness, 0.06f)
+            r.edgeLight = EdgeLight.RIGHT; val was = r.brightness; drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(was, r.brightness)
+            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness)
+            val first = page; drag(0.96f, 0.5f, 0.5f, 0.52f); waitFor("листает и от края") { page != first }
+            r.swipePanel = false; swipeDown(); assertTrue(shown(R.id.panel))
+            r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
+        }
+        assertTrue(listOf(R.string.help_edge, R.string.help_edge_left, R.string.help_edge_right, R.string.help_down).none { str(it) in rows() }); assertTrue(str(R.string.help_up) in rows())
+    }
+
+    /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
+    @Test fun helpTellsChosenTaps() {
+        val r = ReadingPrefs(ctx)
+        fun said(spoken: Boolean = false) = Help.parts(ctx, spoken).single { it.title == str(R.string.help_page) }.rows.toMap()
+            .let { m -> listOf(R.string.help_left, R.string.help_middle, R.string.help_right).map { m[str(it)] } }
+        fun want(vararg s: Int) = s.map { str(it) }
+        assertEquals(want(R.string.help_prev, R.string.help_play, R.string.help_next), said())
+        r.tapCenter = TapCenter.NOTHING; r.tapSides = TapSides.NOTHING
+        assertEquals(want(R.string.help_nothing, R.string.help_nothing, R.string.help_nothing), said()); assertEquals(str(R.string.help_play), said(spoken = true)[1])
+        r.tapSides = TapSides.FORWARD; r.tapZonesMirrored = true; r.tapCenter = TapCenter.PANEL
+        assertEquals(want(R.string.help_next, R.string.help_panel, R.string.help_next), said())
     }
 
     /** После сна спрятанные кнопки видны, пока есть выбор, откуда читать. */
@@ -882,6 +928,41 @@ class ReaderActivityTest : BookScreen() {
         val e = store.all().single()
         store.put(e.copy(position = from))
         reader(Uri.parse(e.uri)) { returns(from) }
+    }
+
+    /** Бока панели делают выбранное, левая - назад, чтецу остаются и другие шаги; таймер внизу, а без панели - в шапке. */
+    @Test fun sidesAndTimerAsChosen() {
+        val p = PlayerPrefs(ctx).apply { sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true }
+        ReadingPrefs(ctx).panelTold = true
+        val told = Help.parts(ctx, false).flatMap { it.rows }.toMap()[str(R.string.help_steps)]
+        assertEquals(str(R.string.help_steps_text, str(R.string.ps_side_para).lowercase(), str(R.string.ps_shade_chapter).lowercase()), told)
+        reader {
+            val paras = doc.chapters[0].paras.map { it.start }
+            assertEquals(str(R.string.ps_act_para_forward), said(R.id.forward)); assertEquals(str(R.string.ps_act_para_back), said(R.id.back))
+            press(R.id.forward); waitFor("второй абзац") { now.offset == paras[1] }; press(R.id.forward); waitFor("третий") { now.offset == paras[2] }
+            press(R.id.back); waitFor("снова второй") { now.offset == paras[1] }
+            main { v<View>(R.id.forward).performLongClick() }; waitFor("глава 2") { now.offset == doc.chapters[1].start }
+            assertTrue(action(R.id.back, ctx.resources.getQuantityString(R.plurals.player_back, p.skipShort, p.skipShort))); waitFor("предложение назад") { now.offset < doc.chapters[1].start }
+            fun low() = main { v<View>(R.id.timer).parent === v<View>(R.id.panel) }
+            waitFor("таймер внизу") { low() && shown(R.id.timer) }
+            assertTrue("под кнопкой", main { v<View>(R.id.timer).run { height >= 48 * resources.displayMetrics.density - 1 && top >= (v<View>(R.id.play).parent.parent as View).bottom } })
+            swipeDown(); assertFalse(shown(R.id.panel)); assertFalse(low()); assertTrue("таймер пропал", shown(R.id.timer))
+            swipeUp(); assertTrue(low())
+        }
+    }
+
+    /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
+    @Test fun backStaysUntilClosed() = reader { sc ->
+        PlayerPrefs(ctx).backSeconds = -1
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        assertFalse("крестик без кнопки", shown(R.id.pillClose))
+        fun jump() { press(R.id.contents); tapOn(withText("Глава 3"), isDialog()); waitFor("кнопка возврата") { shown(R.id.pill) } }
+        jump(); assertTrue(shown(R.id.pillClose))
+        recreate(sc); waitFor("после поворота") { shown(R.id.pill) && shown(R.id.pillClose) }
+        press(R.id.pillClose); waitFor("убрана") { !shown(R.id.pill) && !shown(R.id.pillClose) }
+        assertNotNull("возврат в меню", now.back)
+        val n = main { pv.book!!.number(now.back!!.offset)!!.first }
+        press(R.id.menu); tapOn(withText(str(R.string.reader_back_page, n)), isPlatformPopup()); waitFor("вернулись") { now.back == null }
     }
 
     private fun returns(from: Int) {

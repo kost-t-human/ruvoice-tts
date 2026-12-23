@@ -28,8 +28,14 @@ object PlayerRules {
     /** Сколько прошло с [pausedAt] (0 - паузы не было), по обычным часам: время переживает смерть процесса. */
     fun pausedFor(pausedAt: Long, now: Long): Long = if (pausedAt == 0L) 0 else (now - pausedAt).coerceAtLeast(0)
 
-    /** На сколько предложений отмотать при продолжении после паузы. */
-    fun rewind(pausedMs: Long): Int = when {
+    /** [PlayerPrefs.pauseBack]: чем дольше пауза, тем больше; то же, но вдвое дальше. */
+    const val BACK_AUTO = -1
+    const val BACK_MORE = -2
+
+    /** На сколько предложений отмотать при продолжении после паузы; [how] - [BACK_AUTO], [BACK_MORE] или всегда столько. */
+    fun rewind(pausedMs: Long, how: Int = BACK_AUTO): Int = when {
+        how >= 0 -> how
+        how == BACK_MORE -> listOf(1, 2, 4, 6)[rewind(pausedMs)]
         pausedMs < MIN -> 0
         pausedMs < 10 * MIN -> 1
         pausedMs < 60 * MIN -> 2
@@ -54,15 +60,15 @@ object PlayerRules {
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
     /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса; [duckPauses]: на
-     * подсказках навигатора не тише, а пауза, как на звонке. */
-    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false): Focus = when (change) {
+     * подсказках навигатора не тише, а пауза, как на звонке; [resumes]: после звонка продолжать самой. После подсказок - всегда. */
+    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false, resumes: Boolean = true): Focus = when (change) {
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
             if (duckPauses) onFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing, firing, focusPaused) else Focus.DUCK
         AudioManager.AUDIOFOCUS_GAIN -> if (focusPaused) Focus.RESUME else Focus.UNDUCK
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> when {
             firing -> Focus.TIMER_STOP
             change == AudioManager.AUDIOFOCUS_LOSS && (playing || focusPaused) -> Focus.STOP
-            playing -> Focus.PAUSE
+            playing -> if (resumes) Focus.PAUSE else Focus.STOP
             else -> Focus.NONE
         }
         else -> Focus.NONE
@@ -347,6 +353,14 @@ object PlayerRules {
         return if (pack.size < 2) null else Part(pack.count { it.order <= e.order }, pack.size, pack.count { it.order > e.order && !BookRules.finished(it) })
     }
 
+    /** Начало абзаца впереди или, [back], позади предложения, которое начинается в [from]: из середины абзаца назад - его начало.
+     * Картинки и "* * *" не абзацы. null - дальше их нет. */
+    fun para(doc: BookDoc, from: Int, back: Boolean): Int? = doc.chapters.asSequence().flatMap { it.paras }.filter { !it.kind.stub && it.text.isNotBlank() }.map { it.start }
+        .run { if (back) takeWhile { it < from }.lastOrNull() else firstOrNull { it > from } }
+
+    /** Темп из готовых [all] (по возрастанию) за нынешним [now], за самым быстрым - самый медленный. */
+    fun nextTempo(now: Float, all: List<Float>): Float = all.firstOrNull { it > now + 0.001f } ?: all.first()
+
     /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
     fun next(all: List<BookEntry>, uri: String): BookEntry? {
         val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
@@ -497,9 +511,33 @@ object PlayerRules {
     }
 }
 
-/** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
+/** Что умеют кнопки наушников, а из этого же списка - и кнопки шторки и бока экрана книги; [step] - ход по книге: от удержания повторяется. */
 enum class HeadsetAct(val step: Boolean = false) {
-    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, WHERE, PAUSE, NOTHING
+    FORWARD(true), BACK(true), PARA_FORWARD(true), PARA_BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, TEMPO, WHERE, PAUSE, NOTHING;
+
+    /** Тот же шаг в другую сторону; у остального стороны нет. */
+    val backward: HeadsetAct get() = when (this) { FORWARD -> BACK; PARA_FORWARD -> PARA_BACK; LONG_FORWARD -> LONG_BACK; NEXT_CHAPTER -> PREVIOUS_CHAPTER; else -> this }
+
+    companion object {
+        /** Из чего выбирают две кнопки шторки: шаг по предложениям и пауза там есть и так. */
+        val SHADE = listOf(MARK, TIMER, NEXT_CHAPTER, PREVIOUS_CHAPTER, LONG_FORWARD, LONG_BACK, TEMPO, NOTHING)
+        /** Из чего выбирают касание и удержание кнопок по бокам от "Читать"; у левой - [backward]. */
+        val SIDES = listOf(FORWARD, PARA_FORWARD, LONG_FORWARD, NEXT_CHAPTER)
+        /** Записанное [saved], если оно из [among], иначе [usual]. */
+        fun of(saved: String, among: List<HeadsetAct>, usual: HeadsetAct) = among.firstOrNull { it.name == saved } ?: usual
+    }
+}
+
+/** Из чего складывается вторая строка шторки, в этом порядке. */
+enum class ShadePart {
+    SLEEP, PERCENT, LEFT, AUTHOR, CHAPTER;
+
+    companion object {
+        val USUAL = setOf(SLEEP, PERCENT, AUTHOR, CHAPTER)
+        /** "" - пустая строка; незнакомое пропускается, а когда знакомого нет вовсе - обычное. */
+        fun of(saved: String): Set<ShadePart> = if (saved.isEmpty()) emptySet() else saved.split(',').let { s -> entries.filter { it.name in s } }.toSet().ifEmpty { USUAL }
+        fun save(parts: Set<ShadePart>) = entries.filter(parts::contains).joinToString(",")
+    }
 }
 
 /** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */

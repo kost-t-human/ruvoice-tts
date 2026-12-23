@@ -36,6 +36,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -83,6 +84,7 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
+import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
@@ -136,6 +138,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Просили открыть, а плеер еще держит прежнюю книгу [before]. */
         var asked: Uri? = null
         var before: BookDoc? = null
+        /** Кнопка возврата стоит, пока ее не нажмут или не уберут ([PlayerPrefs.backSeconds] без срока). */
+        var backStays = false
         /** Открыта своя иллюстрация: после нее вернуться на ту же страницу, а не к чтению. */
         var inPicture = false
         /** Место голоса, когда уходили с экрана. */
@@ -195,6 +199,7 @@ class ReaderActivity : AppCompatActivity() {
     private val forward: TextView by lazy { findViewById(R.id.forward) }
     private val panel: View by lazy { findViewById(R.id.panel) }
     private val pill: MaterialButton by lazy { findViewById(R.id.pill) }
+    private val pillClose: MaterialButton by lazy { findViewById(R.id.pillClose) }
     private val noteText: TextView by lazy { findViewById(R.id.noteText) }
     private val noteClose: MaterialButton by lazy { findViewById(R.id.noteClose) }
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
@@ -332,7 +337,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Книга на экране сменяется: окна и недоделанные переходы прежней к новой не относятся. */
-    private fun forget() { closeWindows(); keepFocus(); landing = false; backUntil = 0 }
+    private fun forget() { closeWindows(); keepFocus(); landing = false; dropBack() }
 
     private fun toBooks(pick: Boolean = false, link: Boolean = false) { BooksActivity.open(this, pick, link); finish() }
 
@@ -413,7 +418,7 @@ class ReaderActivity : AppCompatActivity() {
         for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
-        if (t.accent != 0) for (b in listOf(play, pill)) {
+        if (t.accent != 0) for (b in listOf(play, pill, pillClose)) {
             b.backgroundTintList = ColorStateList.valueOf(readableColor(t.accent, t.bg)); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
         }
         val dp = resources.displayMetrics.density
@@ -454,16 +459,23 @@ class ReaderActivity : AppCompatActivity() {
     private fun theme() = prefs.colors(systemNight())
 
     private fun wire() {
-        val short = player.skipShort; val long = player.skipLong
-        fun step(v: View, name: Int, one: (MediaController) -> Unit, many: (MediaController) -> Unit, chapter: Int, chapterName: Int) {
-            v.contentDescription = resources.getQuantityString(name, short, short)
-            v.setOnClickListener { follow(); sameBook(one) }
-            v.setOnLongClickListener { follow(); sameBook(many); true }
-            v.action(resources.getQuantityString(name, long, long)) { follow(); sameBook(many) }
-            v.action(getString(chapterName)) { chapter(chapter) }
+        val tap = player.sideShort; val hold = player.sideLong
+        fun side(v: View, on: Boolean) {
+            fun run(a: HeadsetAct) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
+                when (a) {
+                    HeadsetAct.FORWARD -> if (on) c.seekToNext() else c.seekToPrevious()
+                    HeadsetAct.LONG_FORWARD -> if (on) c.seekForward() else c.seekBack()
+                    else -> c.send(PlayerService.DO + if (on) a else a.backward, 0)
+                }
+            } }
+            fun name(a: HeadsetAct) = Help.act(this, if (on) a else a.backward, player)
+            v.contentDescription = name(tap)
+            v.setOnClickListener { run(tap) }
+            v.setOnLongClickListener { run(hold); true }
+            // чтецу действиями - и остальные шаги, что бы ни выбрали кнопке
+            for (a in (listOf(hold, HeadsetAct.LONG_FORWARD, HeadsetAct.NEXT_CHAPTER) + HeadsetAct.SIDES).distinct() - tap) v.action(name(a)) { run(a) }
         }
-        step(back, R.plurals.player_back, { it.seekToPrevious() }, { it.seekBack() }, -1, R.string.reader_prev_chapter)
-        step(forward, R.plurals.player_forward, { it.seekToNext() }, { it.seekForward() }, 1, R.string.reader_next_chapter)
+        side(back, on = false); side(forward, on = true)
         play.setOnClickListener {
             if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
             else {
@@ -482,10 +494,16 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
+        pillClose.setOnClickListener { dropBack(); pill() }
         noteClose.setOnClickListener { kept.noteShut = kept.note; noteCard(null) }
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
+        pv.onTapCenter = {
+            val does = if (ScreenReaders.anyActive(this)) TapCenter.PLAY else prefs.tapCenter
+            if (does == TapCenter.PANEL) hidePanel(panel.visibility == View.VISIBLE)
+            does != TapCenter.PLAY
+        }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
@@ -500,7 +518,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
-        pv.onMiddleSwipe = ::hidePanel
+        pv.onMiddleSwipe = { down -> if (!down || prefs.swipePanel) hidePanel(down) }
         pv.onPinch = ::resize
         pv.pinches = { prefs.pinchFont && !ScreenReaders.anyActive(this) }
         bottom()
@@ -547,7 +565,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
     /** Еще один прыжок той же серии: точка возврата прежняя, кнопка держится дальше. */
-    private fun sameSeries() { if (SystemClock.uptimeMillis() < backUntil) offerBack() }
+    private fun sameSeries() { if (backShown()) offerBack() }
 
     /** С какого места читать видимую страницу: первое предложение, которое на ней началось. */
     private fun pageStart(): Int? = pv.page?.let { p -> PlayerService.sentenceFrom(p.startOffset).takeIf { it < p.endOffset } ?: p.startOffset }
@@ -579,13 +597,16 @@ class ReaderActivity : AppCompatActivity() {
     /** Сколько держать то, что закрывает текст: с экранным чтецом дольше, до него еще дойти. */
     private fun noticeMs() = if (ScreenReaders.anyActive(this)) 30_000L else 10_000L
 
-    /** Прыжок состоялся: плеер запомнил, откуда, а кнопка возврата видна [noticeMs], дальше тот же возврат в меню. */
+    /** Прыжок состоялся: плеер запомнил, откуда, а кнопка возврата видна сколько выбрано (чтецу не меньше [noticeMs]), дальше тот же возврат в меню. */
     private fun offerBack() {
-        val ms = noticeMs()
+        kept.backStays = player.backSeconds < 0; if (kept.backStays) return
+        val ms = (player.backSeconds.coerceAtLeast(1) * 1000L).let { if (ScreenReaders.anyActive(this)) maxOf(it, noticeMs()) else it }
         backUntil = SystemClock.uptimeMillis() + ms
         pv.postDelayed(::pill, ms + 50)
     }
-    private fun goBack() { backUntil = 0; follow(land = true); command(PlayerService.BACK, 0) }
+    private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < backUntil
+    private fun dropBack() { backUntil = 0; kept.backStays = false }
+    private fun goBack() { dropBack(); follow(land = true); command(PlayerService.BACK, 0) }
 
     /** "Вернуться к стр. N"; пока номер неточен - глава и первые слова. */
     private fun backLabel(to: Int): String {
@@ -749,6 +770,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Помещается ли [text] на кнопке таймера, чтобы и номер страницы остался в свою строку обычным шрифтом. */
     private fun roomy(text: String): Boolean {
+        if (timer.parent === panel) return true
         val all = kept.pages?.number(0)?.second ?: return false
         fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
         val need = if (HeadPart.PAGE in headParts) wide("≈$all / $all") else head.take(2).maxOfOrNull(::wide) ?: 0f
@@ -805,7 +827,9 @@ class ReaderActivity : AppCompatActivity() {
         if (prefs.helpTold) return
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
-        snack(findViewById(R.id.root), getString(if (spoken) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
+        // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
+        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN
+        snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
     }
@@ -1004,12 +1028,20 @@ class ReaderActivity : AppCompatActivity() {
     private fun bottom() {
         if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
         val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
+        val focused = listOf(play, back, toVoice, asleep, forward, fromPage, timer).any { it.isAccessibilityFocused }
+        timerPlace(show && player.panelTimer)
         if (show == (panel.visibility == View.VISIBLE)) return
-        val focused = listOf(play, back, toVoice, asleep, forward, fromPage).any { it.isAccessibilityFocused }
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()
     }
     private var declined: IntRange? = null
+    /** Таймер внизу, под "Читать", или в шапке после темпа; кнопки внизу спрятаны - он в шапке, иначе до него не дотянуться. */
+    private fun timerPlace(low: Boolean) {
+        val was = timer.parent as LinearLayout; val to = if (low) panel as LinearLayout else tempo.parent as LinearLayout
+        if (was === to) return
+        was.removeView(timer)
+        to.addView(timer, if (low) -1 else to.indexOfChild(tempo) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+    }
 
     /** Размер шрифта щипком: пальцы раздвинули в [by] раз. */
     private fun resize(by: Float) {
@@ -1059,11 +1091,13 @@ class ReaderActivity : AppCompatActivity() {
      * Молчащую книгу читают глазами, надолго ей текст ничего не закрывает: см. [sides]. */
     private fun pill() {
         sides()
-        val back = now.back?.takeIf { SystemClock.uptimeMillis() < backUntil }
+        val back = now.back?.takeIf { backShown() }
         val label = if (hidden || now.uri == null || kept.doc == null) 0 else if (!kept.follow && now.playing) R.string.reader_to_reading
             else if (back != null) R.string.reader_back_page else 0
         val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); else -> getString(label) }
         val had = pill.tag as? Int ?: 0
+        val closes = label == R.string.reader_back_page && kept.backStays; val focused = pill.isAccessibilityFocused || pillClose.isAccessibilityFocused
+        pillClose.visibility = if (closes) View.VISIBLE else View.GONE
         if (label == had && (label == 0 || pill.text.toString() == text)) return
         pill.tag = label
         if (label != 0) {
@@ -1078,7 +1112,6 @@ class ReaderActivity : AppCompatActivity() {
             if (label == R.string.reader_back_page && label != had) tell(text)
             return
         }
-        val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
         if (had == R.string.reader_to_reading && kept.follow) tell(getString(R.string.reader_to_reading_gone))
         if (focused) focusPlay()
@@ -1192,6 +1225,9 @@ class ReaderActivity : AppCompatActivity() {
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
         fun item(title: Int, run: () -> Unit) = menu.add(title).setOnMenuItemClickListener { run(); true }
+        val gone = panel.visibility == View.GONE
+        // кнопок внизу нет, и касание середины не читает: пауза только здесь
+        if (gone && prefs.tapCenter != TapCenter.PLAY && now.uri != null) item(if (now.playing) R.string.player_pause else R.string.player_play) { play.performClick() }
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
@@ -1219,7 +1255,6 @@ class ReaderActivity : AppCompatActivity() {
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
-        val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
@@ -1443,8 +1478,14 @@ class ReaderActivity : AppCompatActivity() {
         kept.inPicture = true; ImageActivity.open(this, doc, at)
     }
 
-    /** Долгое нажатие на текст: меню у пальца. */
+    /** Долгое нажатие на текст: меню у пальца или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
     private fun pressed(offset: Int, x: Float, y: Float) {
+        when (prefs.holdText) {
+            HoldText.MENU -> {}
+            HoldText.READ -> { jump(offset, play = true); return }
+            HoldText.FIX -> kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }
+                ?.let { p -> Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) } }?.let { pronounce(it); return }
+        }
         val host = findViewById<ViewGroup>(R.id.page)
         val at = View(this).apply { translationX = x; translationY = y }
         host.addView(at, 1, 1)
@@ -1558,7 +1599,9 @@ class ReaderActivity : AppCompatActivity() {
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */
     private fun touched(e: MotionEvent) {
         val r = Rect(); findViewById<View>(R.id.header).getGlobalVisibleRect(r)
-        if (e.y > r.bottom) PlayerService.awake()
+        if (e.y <= r.bottom) return
+        timer.getGlobalVisibleRect(r)   // и внизу он как в шапке: посмотреть на срок не значит продлить его
+        if (!r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

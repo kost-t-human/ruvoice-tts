@@ -1,0 +1,6 @@
+<!-- Глава в шторке: треугольник с одной чертой там уже стоит на шаге по предложениям. Без цвета темы, как ic_timer_on (PlayerService) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white" android:pathData="M3,18l7.5,-6L3,6v12zM10.5,18l7.5,-6 -7.5,-6v12zM19,6h2v12h-2z" />
+</vector>

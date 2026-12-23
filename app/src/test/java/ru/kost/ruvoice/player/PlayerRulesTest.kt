@@ -16,6 +16,15 @@ class PlayerRulesTest {
     @Test fun rewindByPauseLength() {
         assertEquals(listOf(0, 0, 1, 1, 2, 2, 3, 3), listOf(0, min - 1, min, 10 * min - 1, 10 * min, 60 * min - 1, 60 * min, 9000 * min).map(PlayerRules::rewind))
         assertEquals("часы перевели назад", 0, PlayerRules.rewind(-5 * min))
+        assertEquals("больше", listOf(1, 2, 4, 6), listOf(0, min, 10 * min, 60 * min).map { PlayerRules.rewind(it, PlayerRules.BACK_MORE) })
+        for (n in listOf(0, 1, 5)) assertEquals("всегда $n", listOf(n, n), listOf(0, 9000 * min).map { PlayerRules.rewind(it, n) })
+    }
+
+    /** "После звонка продолжать самой" выключено: звонок - обычная пауза, а подсказка навигатора по-прежнему кончается чтением. */
+    @Test fun callWaitsForPerson() {
+        fun on(change: Int, firing: Boolean = false) = PlayerRules.onFocus(change, playing = true, firing = firing, focusPaused = false, duckPauses = true, resumes = false)
+        assertEquals(PlayerRules.Focus.STOP, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)); assertEquals(PlayerRules.Focus.TIMER_STOP, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, firing = true))
+        assertEquals(PlayerRules.Focus.PAUSE, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK))
     }
 
     /** Play, который машина шлет сама, едва подключившись, после долгой паузы не от человека. */
@@ -687,6 +696,31 @@ class PlayerRulesTest {
         assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.TIMER), HeadsetKey.acts("NEXT=ЧТО,=,STOP=TIMER,ДРУГАЯ=MARK"))
         assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.WHERE), HeadsetKey.acts("STOP=WHERE"))
         assertEquals("\"Где я\" выключили: кнопка снова обычная", usual, HeadsetKey.acts("STOP=WHERE", where = false))
+    }
+
+    /** Строка шторки: порядок свой, пустая - тоже выбор, от незнакомого остается знакомое. */
+    @Test fun shadeLineParts() {
+        assertEquals("SLEEP,PERCENT,AUTHOR,CHAPTER", ShadePart.save(ShadePart.USUAL))
+        assertEquals(emptySet<ShadePart>(), ShadePart.of(ShadePart.save(emptySet())))
+        assertEquals(listOf(ShadePart.LEFT, ShadePart.CHAPTER), ShadePart.of("CHAPTER,ПОГОДА,LEFT").toList())
+        assertEquals(ShadePart.USUAL, ShadePart.of("ПОГОДА"))
+    }
+
+    /** Шаг по абзацам: из середины назад - к началу своего, с начала - к прежнему; через главу, мимо картинок. */
+    @Test fun paragraphSteps() {
+        var at = 0
+        fun p(t: String, kind: ParaKind = ParaKind.TEXT) = Para(kind, t, emptyList(), emptyList(), at).also { at += maxOf(t.length, 1) + 1 }
+        val doc = BookDoc("", "", "ru", listOf(Chapter("", listOf(p("Раз. Два."), p("", ParaKind.IMAGE), p("Три."))), Chapter("", listOf(p("Четыре.")))), emptyMap(), null)
+        val (one, pic, three) = doc.chapters[0].paras.map { it.start }; val four = doc.chapters[1].start
+        assertEquals(listOf(three, three, three, four, null), listOf(one, one + 5, pic, three, four).map { PlayerRules.para(doc, it, back = false) })
+        assertEquals(listOf(null, one, one, one, three, four), listOf(one, one + 5, pic, three, four, doc.length).map { PlayerRules.para(doc, it, back = true) })
+        assertEquals(HeadsetAct.SIDES.size, HeadsetAct.SIDES.map { it.backward }.minus(HeadsetAct.SIDES.toSet()).distinct().size)
+    }
+
+    @Test fun tempoButtonGoesRound() {
+        val all = listOf(0.75f, 1f, 1.5f)
+        assertEquals(listOf(0.75f, 1f, 1f, 1.5f, 0.75f, 0.75f), listOf(0.5f, 0.75f, 0.8f, 1f, 1.5f, 3f).map { PlayerRules.nextTempo(it, all) })
+        assertEquals("записано не ровно", 1.5f, PlayerRules.nextTempo(1.00001f, all)); assertEquals(1.5f, PlayerRules.nextTempo(0.99999f, all))
     }
 
     @Test fun buttonWaitsForOtherReader() {

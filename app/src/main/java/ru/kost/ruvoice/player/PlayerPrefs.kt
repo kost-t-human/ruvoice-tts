@@ -97,6 +97,26 @@ class PlayerPrefs(ctx: Context) {
     var navigatorPause: Boolean
         get() = bool("navigatorPause")
         set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
+    /** Сколько процентов громкости остается у книги на подсказках навигатора. */
+    var duckPercent: Int
+        get() = int("duckPercent")
+        set(v) { p.edit().putInt("duckPercent", v).apply() }
+    /** После звонка и другого звука, на котором книга замолчала, она читает дальше сама; выключено - ждет человека. */
+    var callResume: Boolean
+        get() = bool("callResume")
+        set(v) { p.edit().putBoolean("callResume", v).apply() }
+    /** На сколько предложений раньше продолжать после паузы ([PlayerRules.rewind]). */
+    var pauseBack: Int
+        get() = int("pauseBack")
+        set(v) { p.edit().putInt("pauseBack", v).apply() }
+    /** Сколько минут на паузе сервис остается на переднем плане, а цикл чтения - готовым продолжить ([PlayerService], [SpeechLoop]). */
+    var holdMinutes: Int
+        get() = int("holdMinutes")
+        set(v) { p.edit().putInt("holdMinutes", v).apply() }
+    /** Сколько секунд после прыжка на экране книги стоит кнопка возврата; -1 - пока ее не уберут. */
+    var backSeconds: Int
+        get() = int("backSeconds")
+        set(v) { p.edit().putInt("backSeconds", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
         get() = HeadsetKey.acts(string("headset"), whereAloud)
@@ -109,6 +129,36 @@ class PlayerPrefs(ctx: Context) {
     var headsetMarkSound: Boolean
         get() = bool("headsetMarkSound")
         set(v) { p.edit().putBoolean("headsetMarkSound", v).apply() }
+    /** Закладка без места (наушники, шторка, часы) - на столько предложений раньше звучащего. */
+    var markBack: Int
+        get() = int("markBack")
+        set(v) { p.edit().putInt("markBack", v).apply() }
+    /** Закладку подтверждает вибрация; двойная, когда закладка не записалась, есть всегда. */
+    var markVibrate: Boolean
+        get() = bool("markVibrate")
+        set(v) { p.edit().putBoolean("markVibrate", v).apply() }
+    /** Кнопки по бокам от "Читать" на экране книги: касание и удержание ([HeadsetAct.SIDES]). */
+    var sideShort: HeadsetAct
+        get() = HeadsetAct.of(string("sideShort"), HeadsetAct.SIDES, HeadsetAct.FORWARD)
+        set(v) { p.edit().putString("sideShort", v.name).apply() }
+    var sideLong: HeadsetAct
+        get() = HeadsetAct.of(string("sideLong"), HeadsetAct.SIDES, HeadsetAct.LONG_FORWARD)
+        set(v) { p.edit().putString("sideLong", v.name).apply() }
+    /** Кнопка таймера внизу, под "Читать", а не в шапке. */
+    var panelTimer: Boolean
+        get() = bool("panelTimer")
+        set(v) { p.edit().putBoolean("panelTimer", v).apply() }
+    /** Две кнопки шторки, часов и экрана блокировки, рядом с паузой и шагами ([HeadsetAct.SHADE]). */
+    var shadeFirst: HeadsetAct
+        get() = HeadsetAct.of(string("shadeFirst"), HeadsetAct.SHADE, HeadsetAct.MARK)
+        set(v) { p.edit().putString("shadeFirst", v.name).apply() }
+    var shadeSecond: HeadsetAct
+        get() = HeadsetAct.of(string("shadeSecond"), HeadsetAct.SHADE, HeadsetAct.TIMER)
+        set(v) { p.edit().putString("shadeSecond", v.name).apply() }
+    /** Что во второй строке шторки. */
+    var shadeLine: Set<ShadePart>
+        get() = ShadePart.of(string("shadeLine"))
+        set(v) { p.edit().putString("shadeLine", ShadePart.save(v)).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

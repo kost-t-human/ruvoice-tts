@@ -47,6 +47,8 @@ class ReadingPrefsTest {
         assertEquals(-1f, p.brightness); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages)
         assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
+        assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals(3, p.tapEdge)
+        assertEquals(HoldText.MENU, p.holdText); assertEquals(EdgeLight.BOTH, p.edgeLight); assertTrue(p.swipePanel)
         assertTrue(p.justify); assertTrue(p.widows)
         assertEquals("serif", p.typeface); assertEquals(0f, p.letterSpacingEm); assertFalse(p.large); assertTrue(p.highlight); assertTrue(p.dimImagesAtNight)
         assertFalse(p.pageNotes); assertFalse(p.tidySpaces); assertFalse(p.panelHidden); assertFalse(p.panelTold)
@@ -105,7 +107,8 @@ class ReadingPrefsTest {
     }
 
     @Test fun badEnumFallsBackToDefault() {
-        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "marking" to "RED"))
+        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "tapCenter" to "play", "tapSides" to "", "tapEdge" to 0, "marking" to "RED"))
+        assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals("на ноль не делить", 3, p.tapEdge)
         assertEquals(Marking.NORMAL, p.marking)
         assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertEquals(Hyphenation.NORMAL, p.hyphenation)
