@@ -807,7 +807,8 @@ object Normalizer {
     private fun times(text: String) = timeRe.replace(timeDots(text)) { m ->
         val (prep, h, mi, sec, frac, after) = m.destructured
         val hour = h.toInt(); val minute = mi.toInt()
-        if (hour !in 0..23 || minute !in 0..59) return@replace m.value
+        // «24:00» — полночь, «24:15» — уже не время
+        if (hour !in 0..23 && !(hour == 24 && minute == 0) || minute !in 0..59) return@replace m.value
         val second = sec.toIntOrNull()
         if (sec.isNotEmpty() && (second == null || second !in 0..59)) return@replace m.value
         val hasTrigger = prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
@@ -1362,8 +1363,6 @@ object Normalizer {
     private val pressureRe = Regex("""(?<![\d/])(\d{2,3})/(\d{2,3})(?![\d/])""")
     private val pressureContextRe = Regex("""давлени\p{L}*[^.!?]{0,40}$""", RegexOption.IGNORE_CASE)
     private val pressurePrepRe = Regex("""(?<![\p{L}])(с|со|до|от|около|выше|ниже|свыше)\s+$""", RegexOption.IGNORE_CASE)
-    // «в пропорции 1:4», «в масштабе 1:50 000», «соотношение 2:1» — «один к четырём»
-    private val ratioRe = Regex("""(?<=(?:пропорци|масштаб|соотношени|отношени)\p{L}{0,3}\s)(\d+)\s?:\s?(\d{1,3}(?: \d{3})*|\d+)(?![\d:])""", RegexOption.IGNORE_CASE)
     private fun arithmetic(text: String): String {
         var s = timesSizeRe.replace(text, " на ")
         s = compareSigns(s, compareWords)
@@ -1378,11 +1377,6 @@ object Normalizer {
             val case = if (pressurePrepRe.containsMatchIn(before)) Case.GEN else Case.NOM
             // второе число цифрами: следом «мм рт. ст.» раскрывает units()
             Declension.cardinal(a.toLong(), case) + " на " + b
-        }
-        s = ratioRe.replace(s) { m ->
-            val a = m.groupValues[1].toLongOrNull() ?: return@replace m.value
-            val b = m.groupValues[2].replace(" ", "").toLongOrNull() ?: return@replace m.value
-            cardinal(a) + " к " + Declension.cardinal(b, Case.DAT)
         }
         s = minusBeforeEqualsRe.replace(equalsMinusRe.replace(s, " равно минус "), " минус ")
         s = arithRe.replace(s) { m -> " ${arithOps.getValue(m.groupValues[1])} " }
@@ -3931,6 +3925,8 @@ object Normalizer {
         s = step("times", ::times)(s)
         s = step("years", ::yearsWithG)(s)
         s = step("abbrev", ::cityAbbrev)(s)
+        // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
+        s = Pairs.read(s, rules)
         s = step("units", ::cardinalGenitiveSuffixUnit)(s)
         // сложные прилагательные — раньше «-ти»: «17-ти-летняя» иначе «семнадцати летняя»
         s = step("numbers", ::compounds)(s)
