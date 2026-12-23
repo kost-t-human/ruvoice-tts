@@ -903,6 +903,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             val skip = isSkip(value)
             holder.value.text = if (skip) getString(R.string.replace_skip) else getString(R.string.replace_arrow, value)
             holder.play.visibility = if (skip) View.GONE else View.VISIBLE
+            holder.key.requestLayout(); holder.value.requestLayout()   // ширина от кнопки сменилась, см. remeasure в BooksActivity
             holder.itemView.setOnClickListener { if (list != null) openIn(list, p) else openRow(position) }
             holder.play.setOnClickListener { btn -> (activity as SettingsActivity).preview(btn, value) }
             holder.play.contentDescription = getString(R.string.preview_word, value)

@@ -163,6 +163,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 else MaterialAlertDialogBuilder(ctx).setMessage(R.string.reader_mark_ask).setPositiveButton(R.string.delete) { _, _ -> go() }.setNegativeButton(R.string.cancel, null).show().also { ask = it; it.window?.decorView?.dim(ReadingPrefs(ctx)) }
             } }
             h.note.visibility = if (l.mark == null || note == null) View.GONE else View.VISIBLE
+            h.line.requestLayout()   // ширина от кнопок сменилась, см. remeasure в BooksActivity
             h.note.contentDescription = ctx.getString(R.string.reader_mark_note_of, l.mark?.let(::words))
             h.note.setOnClickListener { l.mark?.let { note?.invoke(it) } }
         }

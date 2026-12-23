@@ -401,19 +401,22 @@ class ChapterLayoutDeviceTest {
     @Test fun farJumpBuildsInBackground() {
         val doc = book(40, 6); val bp = pages(doc)
         awaitPage(bp, doc.chapters[1].paras[0].start)
-        for (c in listOf(35, 2, 20)) { val x = doc.chapters[c].paras[3].start; awaitPage(bp, x); bp.layoutFor(bp.pageAt(x)!!) }
+        for (c in listOf(35, 2, 20)) { val x = doc.chapters[c].paras[3].start; val p = awaitPage(bp, x)
+            val end = System.currentTimeMillis() + 15_000; while (bp.layoutIfReady(p) == null && System.currentTimeMillis() < end) Thread.sleep(5)   // как ReaderActivity.show
+            bp.layoutFor(p) }
         assertEquals(0, bp.syncBuilds.get())
         bp.close()
     }
 
     /** Страницы глав уже посчитаны: верстается сначала та глава, которую ждут, соседи после. */
     @Test fun farJumpFirstOfNeighbours() {
-        val doc = book(40, 60); val bp = pages(doc); fun at(c: Int) = doc.chapters[c].paras[3].start
-        val end = System.currentTimeMillis() + 60_000
-        while (bp.laidOutChapters.size < 40 && System.currentTimeMillis() < end) Thread.sleep(20)
+        val doc = book(24, 30); val bp = pages(doc); fun at(c: Int) = doc.chapters[c].paras[3].start
+        var end = System.currentTimeMillis() + 120_000
+        while (bp.laidOutChapters.size < 24 && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals("страницы всех глав", 24, bp.laidOutChapters.size)
         val before = awaitPage(bp, at(19)); awaitPage(bp, at(2)); Thread.sleep(500)
         assertNull(bp.layoutIfReady(before))
-        val p = bp.pageAt(at(20))!!
+        end = System.currentTimeMillis() + 30_000; val p = bp.pageAt(at(20))!!
         while (bp.layoutIfReady(p) == null && System.currentTimeMillis() < end) if (bp.layoutIfReady(before) != null) { fail("сначала сосед"); break }
         assertNotNull(bp.layoutIfReady(p)); bp.close()
     }

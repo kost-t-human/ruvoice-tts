@@ -479,6 +479,9 @@ class BooksActivity : AppCompatActivity() {
             val meta: TextView = v.findViewById(R.id.meta)
             val more: View = v.findViewById(R.id.more)
             val picked: MaterialCheckBox = v.findViewById(R.id.picked)
+            /** Новый текст той же высоты, что прежний, высоту не пересчитывает, а ширина от "⋮" сменилась: View взял бы высоту, запомненную
+             * для этой ширины при прошлом тексте, и вторая строка пропала бы. */
+            fun remeasure() { for (t in listOf(title, author, meta)) t.requestLayout() }
         }
         override fun getItemCount() = rows.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false))
@@ -492,6 +495,7 @@ class BooksActivity : AppCompatActivity() {
             h.book.clearActions()
             val picked = kept.picked; val on = picked != null && r.book.uri in picked
             h.more.isVisible = picked == null; h.picked.isVisible = picked != null; h.picked.isChecked = on
+            h.remeasure()
             h.book.say(if (picked == null) null else getString(if (on) R.string.books_pick_on else R.string.books_pick_off))
             if (picked != null) {
                 h.book.setOnClickListener { kept.picked?.let { select(BookRules.pick(it, r.book.uri)) } }

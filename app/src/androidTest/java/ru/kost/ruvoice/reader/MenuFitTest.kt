@@ -127,7 +127,7 @@ class MenuFitTest : BookScreen() {
                 if (row.top < 0 || row.bottom > list.height) bad += "$at: '${t.text}' не помещается в окно"
                 if (row.height < 48 * dp - 1) bad += "$at: '${t.text}' ниже 48 dp"
                 if (cut(t) && t.text.toString() != long) bad += "$at: '${t.text}' обрезан"
-                if (t.textSize < 16 * look.font * dp - 1) bad += "$at: '${t.text}' мельче, чем просили: ${t.textSize / dp} dp"
+                if (t.textSize < android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 16f, t.resources.displayMetrics) - 1) bad += "$at: '${t.text}' мельче, чем просили: ${t.textSize / dp} dp"
             }
         }
         // меню закрывает касание мимо него

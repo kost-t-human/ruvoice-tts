@@ -258,6 +258,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
             val more: View = v.findViewById(R.id.more)
+            fun remeasure() { for (t in listOf(title, author, meta)) t.requestLayout() }   // см. BooksActivity
         }
         override fun getItemCount() = rows.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false))
@@ -278,6 +279,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.row.clearActions(); for ((name, run) in acts(r)) h.row.action(a.getString(name), run)
             h.row.setOnLongClickListener(if (b == null) null else View.OnLongClickListener { menu(h.more, r); true })
             h.more.visibility = if (b == null) View.GONE else View.VISIBLE
+            h.remeasure()
             h.more.contentDescription = a.getString(R.string.books_more, r.title)
             h.more.setOnClickListener { menu(h.more, r) }
         }
