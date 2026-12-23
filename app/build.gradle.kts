@@ -63,7 +63,10 @@ android {
         // перезапись эталона RuPathSnapshotTest: ./gradlew … -Druvoice.snapshot.write=true
         // ruvoice.library, ruvoice.library.out: прогон разбора по папке с книгами (LibraryProbeTest)
         // все тесты в одном процессе: на 512 МБ по умолчанию OfficeLimitTest.rtfSolidBytes в полном прогоне не хватало кучи
-        unitTests.all { t -> t.maxHeapSize = "1g"; for (k in listOf("ruvoice.snapshot.write", "ruvoice.library", "ruvoice.library.out")) System.getProperty(k)?.let { t.systemProperty(k, it) } }
+        unitTests.all { t -> t.maxHeapSize = "1g"; for (k in listOf("ruvoice.snapshot.write", "ruvoice.library", "ruvoice.library.out")) System.getProperty(k)?.let { t.systemProperty(k, it) }
+            // временные файлы тестов - в папке сборки, а не россыпью в /tmp; прошлые убираются
+            val tmp = layout.buildDirectory.dir("test-tmp/${t.name}").get().asFile
+            t.systemProperty("java.io.tmpdir", tmp.path); t.doFirst { tmp.deleteRecursively(); tmp.mkdirs() } }
     }
     // libfbjni/libc++_shared есть и в pytorch_android_lite, и в executorch; из lite годятся обоим
     packaging { jniLibs.useLegacyPackaging = false; jniLibs.pickFirsts += listOf("lib/*/libfbjni.so", "lib/*/libc++_shared.so") }
