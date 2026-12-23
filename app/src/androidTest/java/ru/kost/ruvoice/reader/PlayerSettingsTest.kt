@@ -18,6 +18,7 @@ import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -113,6 +114,89 @@ class PlayerSettingsTest : BookScreen() {
                 waitFor("готовое удалено") { !root.exists() }
             }
         } finally { Ahead.testRoot = null; root.deleteRecursively() }
+    }
+
+    private fun marked(title: Int) = main { row(title).findViewById<TextView>(R.id.title).run { assertEquals(contentDescription != null, "●" in text); contentDescription?.toString() } } == str(R.string.ps_changed, str(title))
+    /** Прошлая плашка могла еще уезжать, а "Отменить" есть и на ней. */
+    private fun undo() { Thread.sleep(700); tapOn(withText(R.string.undo), RootMatchers.DEFAULT) }
+    private fun raw() = listOf("player", "reading").flatMap { n -> ctx.getSharedPreferences(n, android.content.Context.MODE_PRIVATE).all.entries.map { it.key to it.value } }.toMap()
+
+    /** Точка и слово "изменено", пока значение не исходное; долгое нажатие и действие чтеца возвращают, "Отменить" - обратно. */
+    @Test fun changedRowGoesBack() = settings {
+        assertFalse(marked(R.string.ps_clear)); assertFalse(main { row(R.string.ps_clear).isLongClickable })
+        flip(R.string.ps_clear); assertTrue(marked(R.string.ps_clear))
+        main { row(R.string.ps_clear).performLongClick() }; assertFalse(p.clearVoice); assertFalse(marked(R.string.ps_clear))
+        undo(); assertTrue(p.clearVoice); assertTrue(marked(R.string.ps_clear))
+        flip(R.string.ps_clear); assertFalse("вернули сами", marked(R.string.ps_clear))
+        // ползунок: жмут на название, чтецу слово в имени ползунка, а действие у кнопок по бокам
+        slide(R.string.ps_loud, 2f); assertTrue(marked(R.string.ps_loud))
+        fun said() = main { row(R.string.ps_loud).findViewById<View>(R.id.slider).contentDescription.toString() }
+        assertEquals(str(R.string.ps_changed, str(R.string.ps_loud)), said())
+        fun action(v: Int) = main { row(R.string.ps_loud).findViewById<View>(v).let { b -> b.createAccessibilityNodeInfo().actionList.firstOrNull { it.label?.toString() == str(R.string.ps_back) }?.let { b.performAccessibilityAction(it.id, null) } } }
+        assertEquals(true, action(R.id.less)); assertEquals(1f, p.loudness); assertEquals(str(R.string.ps_loud), said()); assertNull("нечего возвращать", action(R.id.greater))
+        // темп уходит и плееру
+        slide(R.string.reader_tempo, 1.5f); assertTrue(marked(R.string.reader_tempo)); main { row(R.string.reader_tempo).findViewById<View>(R.id.head).performLongClick() }; assertEquals(1f, p.tempo)
+        undo(); assertEquals(1.5f, p.tempo)
+    }
+
+    /** Все настройки не такие, как были: отмечена каждая строка, кроме голоса, жестов и измеренных сил; вкладка целиком возвращается к
+     * исходному, а "Отменить" - до последнего ключа, хотя из-за темы экран построен заново. */
+    @Test fun wholeTabGoesBack() {
+        val names = Voices.voiceNames(ctx)
+        p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
+            skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true
+            aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3 }
+        r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            pageNotes = true; tidySpaces = true; tapZonesMirrored = true }
+        // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
+        val plain = setOf(R.string.ps_voice, R.string.ps_gestures, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
+        Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
+        try {
+            settings { for (t in VOICE..BOOKS) {
+                tab(t)
+                fun rows() = main { all(a.findViewById(R.id.rows), View::class.java).filter { it.tag is Int && it.findViewById<View>(R.id.title) != null }.map { it.tag as Int } }
+                assertEquals("вкладка $t", emptyList<String>(), rows().filter { marked(it) == it in plain }.map { str(it) })
+                val was = raw(); val old = a
+                // тема книги темная, исходная светлая: экран строится заново и на возврате, и на отмене
+                val rebuilt = t == SCREEN && main { ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES }
+                fun again(old: PlayerSettingsActivity) { if (rebuilt) waitFor("построен заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== old }?.also { a = it } != null } }
+                main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.ps_reset).performClick() }
+                assertEquals(rows().count { it !in plain }, main { (a.dialog as AlertDialog).listView.count })
+                tapOn(withText(R.string.ps_reset_do), isDialog())
+                again(old)
+                assertEquals("вкладка $t", emptyList<String>(), rows().filter(::marked).map { str(it) })
+                assertEquals(names[0], p.voice)
+                val light = a; undo(); waitFor("вкладка $t: все как было") { raw() == was }; again(light)
+            } }
+        } finally { Ahead.testRoot!!.deleteRecursively(); Ahead.testRoot = null }
+    }
+
+    /** Галочка снята - строка остается; измеренная сила движений не сбрасывается; менять нечего - так и сказано. */
+    @Test fun resetAsksAndSparesCalibration() {
+        p.motion = true; p.motionThreshold = 1.3f; p.stirThreshold = 0.33f
+        settings(TIMER) {
+            flip(R.string.ps_timer_every); pick(R.string.ps_warn, 1); assertFalse(marked(R.string.ps_power)); assertFalse(marked(R.string.ps_stir_power))
+            main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.ps_reset).performClick() }
+            choice(1); tapOn(withText(R.string.ps_reset_do), isDialog())
+            assertFalse(p.timerEveryStart); assertEquals("галочку сняли", 1, p.timerWarning); assertEquals(1.3f, p.motionThreshold); assertEquals(0.33f, p.stirThreshold)
+            pick(R.string.ps_warn, 2)
+            main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.ps_reset).performClick() }
+            waitFor("нечего возвращать") { main { all(a.window.decorView, TextView::class.java).any { it.text == str(R.string.ps_reset_none) } } }
+        }
+    }
+
+    /** Свой список сроков без обычных 30 минут: исходный срок - ближайший; вернули список - срок снова из него. Кнопки наушников - по одной. */
+    @Test fun compositeRowsGoBack() = settings(TIMER, more = true) {
+        p.timerTerms = listOf(5, 25, 100); p.timerMinutes = 100; main { a.recreate() }; waitFor("заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
+        assertTrue(marked(R.string.ps_timer)); main { row(R.string.ps_timer).performLongClick() }; assertEquals(25, p.timerMinutes); assertFalse(marked(R.string.ps_timer))
+        main { row(R.string.ps_terms).performLongClick() }; assertEquals(PlayerRules.TIMER_TERMS, p.timerTerms); assertTrue(p.timerMinutes in p.timerTerms)
+        undo(); assertEquals(listOf(5, 25, 100), p.timerTerms); assertEquals(25, p.timerMinutes)
+        tab(CONTROL)
+        pick(R.string.ps_headset_next, HeadsetAct.MARK.ordinal); pick(R.string.ps_headset_previous, HeadsetAct.NOTHING.ordinal)
+        main { row(R.string.ps_headset_next).performLongClick() }
+        assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals("чужая кнопка сброшена", HeadsetAct.NOTHING, p.headset[HeadsetKey.PREVIOUS])
     }
 
     /** Список остается в памяти до смены файла: запись та же самая, а не равная. */

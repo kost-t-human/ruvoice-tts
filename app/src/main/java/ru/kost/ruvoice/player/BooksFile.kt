@@ -16,6 +16,7 @@ import ru.kost.ruvoice.reader.ScreenOrientation
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import kotlin.math.abs
 
 /** Файл мест и закладок для другого телефона: записи о книгах без самих книг, настройки плеера и вида страницы. Отдельно
  * от экспорта настроек: тот выкладывают на форумы, а здесь названия книг и слова из них. */
@@ -92,8 +93,10 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun known(keys: Map<String, (Any) -> Any?>, value: (String) -> Any?): Map<String, Any> =
             keys.entries.mapNotNull { (k, take) -> value(k)?.let(take)?.let { k to it } }.toMap()
 
-        private fun put(p: SharedPreferences, values: Map<String, Any>) = p.edit().run {
+        /** null - ключ убрать: дальше действует умолчание. */
+        internal fun put(p: SharedPreferences, values: Map<String, Any?>) = p.edit().run {
             for ((k, v) in values) when (v) {
+                null -> remove(k)
                 is Boolean -> putBoolean(k, v); is Int -> putInt(k, v); is Float -> putFloat(k, v); is String -> putString(k, v)
             }
             apply()
@@ -130,5 +133,11 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "dimImagesAtNight" to true, "pageNotes" to false, "tidySpaces" to false, "panelHidden" to false, "panelTold" to false, "tapZonesMirrored" to false)
+
+        /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */
+        internal fun changed(key: String, v: Any?): Boolean {
+            val usual = PLAYER_DEFAULTS[key] ?: READING_DEFAULTS.getValue(key)
+            return v != null && if (v is Float && usual is Float) abs(v - usual) > 1e-4f else v != usual
+        }
     }
 }

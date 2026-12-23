@@ -1148,6 +1148,21 @@
     <string name="ps_less">%s: меньше</string>
     <string name="ps_greater">%s: больше</string>
     <string name="ps_change">изменить</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s, изменено</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">вернуть как было</string>
+    <string name="ps_reset">Вернуть вкладку к исходному</string>
+    <string name="ps_reset_hint">Точкой отмечено то, что вы меняли. Долгое нажатие на такую строку вернёт её как было.</string>
+    <string name="ps_reset_ask">Что вернуть к исходному</string>
+    <string name="ps_reset_do">Вернуть</string>
+    <string name="ps_reset_none">На этой вкладке всё и так как было</string>
+    <plurals name="ps_restored">
+        <item quantity="one">Возвращена %d настройка</item>
+        <item quantity="few">Возвращено %d настройки</item>
+        <item quantity="many">Возвращено %d настроек</item>
+        <item quantity="other">Возвращено %d настройки</item>
+    </plurals>
     <string name="ps_done">Готово</string>
     <string name="ps_voice">Голос книги</string>
     <string name="ps_voice_main">Как в RuVoice: %s</string>

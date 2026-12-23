@@ -1097,6 +1097,18 @@
     <string name="ps_less">%s：减小</string>
     <string name="ps_greater">%s：增大</string>
     <string name="ps_change">更改</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s，已更改</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">恢复默认</string>
+    <string name="ps_reset">恢复此页的默认设置</string>
+    <string name="ps_reset_hint">圆点表示您更改过的设置。长按该行可恢复默认。</string>
+    <string name="ps_reset_ask">选择要恢复默认的设置</string>
+    <string name="ps_reset_do">恢复</string>
+    <string name="ps_reset_none">此页没有更改过的设置</string>
+    <plurals name="ps_restored">
+        <item quantity="other">已恢复 %d 项设置</item>
+    </plurals>
     <string name="ps_done">完成</string>
     <string name="ps_voice">图书语音</string>
     <string name="ps_voice_main">与 RuVoice 相同：%s</string>
