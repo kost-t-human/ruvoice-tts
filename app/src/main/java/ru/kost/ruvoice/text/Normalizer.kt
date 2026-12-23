@@ -187,6 +187,22 @@ object Normalizer {
     private val hyphenPrefixes = setOf("кое", "кой", "из", "по", "во", "в")
     // Разрядка подчёркиваниями: «в_н_е в_с_я_к_о_г_о» → «вне всякого»
     private val spacedLettersRe = Regex("""(?<![\p{L}_])\p{L}(?:_\p{L}){2,}(?![\p{L}_])""")
+    // Разрядка пробелами: «С Т О Й», «о щ у щ е н и е м» — слово, а не буквы по одной; новое слово видно по заглавной. Перечень букв
+    // («А Б В Г», «а о у ы») и подряд идущие однобуквенные слова — как были.
+    private val spacedWordRe = Regex("""(?<![\p{L}\d+])[А-ЯЁа-яё](?: [А-ЯЁа-яё]){3,}(?![\p{L}\d+])""")
+    private val spacedWordStart = Regex("(?<=[а-яё])(?=[А-ЯЁ])")
+    private fun joinSpaced(s: String): String {
+        val t = s.replace(" ", ""); val low = t.lowercase()
+        val list = low.none { it in "аеёиоуыэюя" } || low.all { it in "аеёиоуыэюяьъ" } || low.all { it in "авикосуя" } ||
+            low.zipWithNext().all { (a, b) -> a < b }
+        return if (list) s else spacedWordStart.split(t).joinToString(" ")
+    }
+    // Тире реплики, слипшееся со словом или знаком: «- Привет,- сказал он», «-Да?-Нет!», «Привет,—сказал» — без пробелов пропадали и
+    // пауза, и граница реплик. Дефис: в начале фразы — только перед заглавной («-то» — обрывок слова), после точки — с пробелом хоть
+    // с одной стороны («С.-Петербург», «Ж.-Ж. Руссо»), после кавычки тоже («Газель»-фургон).
+    private const val CYR = "[А-ЯЁІЎЄЇҐа-яёіўєїґ]"
+    private val dashOpenRe = Regex("""(?<=^|[.!?…:] |[«“„(]|(?:^| )")(?:-(?=\+?[А-ЯЁІЎЄЇҐ])|[–—](?=\+?$CYR))""")
+    private val dashGluedRe = Regex("""(?<=[,!?…])(?! [-–—] ) ?[-–—] ?(?=\+?$CYR)|(?<=\p{L}{2}\.|[»"”])(?: [-–—]|[-–—] |[–—])(?=\+?$CYR)|(?<=:)[-–—] ?(?=\+?$CYR{2})""")
     // Растяжка гласной через дефис: «бра-а-а-а-т» → «браааат», «Не-е-ет» → «Нееет» — с дефисами модель читает по слогам.
     // Только одиночная гласная между дефисами или в конце («по-обезьяньи» не трогаем); согласные («Р-р-р») — нет:
     // слитно звучит не лучше (проверено на слух 03.12.2026). «і», «ї», «є» — для украинского и белорусского («Ні-і-і»).
@@ -201,6 +217,8 @@ object Normalizer {
             if (a.lowercase() in hyphenPrefixes || b.lowercase() in hyphenParticles || compound) "$a-$b" else a + b
         } else text
         if ('_' in s) s = spacedLettersRe.replace(s) { it.value.replace("_", "") }
+        s = spacedWordRe.replace(s) { joinSpaced(it.value) }
+        if (s.any { it in "-–—" }) s = outsideUrls(s) { dashGluedRe.replace(dashOpenRe.replace(it, "– "), " – ") }
         if ('-' in s && rules.on("stretch")) s = stretchRe.replace(s) { it.value.replace("-", "").let { v -> v[0] + v.substring(1).lowercase() } }
         s = multiExclQuestRe.replace(s) { if ('?' in it.value && '!' in it.value) "?!" else it.value.first().toString() }
         s = ellipsisRe.replace(s, "…")
@@ -517,7 +535,8 @@ object Normalizer {
             prevOnlyWordRe.find(text.substring(0, m.range.first))?.groupValues?.get(1)?.lowercase()
                 ?.let { w -> morph?.tags(w)?.let { Morph.isNoun(it) && !Morph.isAdjective(it) } } == true
         val case1 = if (range) prepCase ?: Case.GEN else if (accPrep) Case.ACC else nounCase ?: prepCase ?: if (nounBehind) Case.GEN else Case.NOM
-        val case2 = when (conn.lowercase()) { "по" -> nounCase ?: Case.ACC; "до" -> Case.GEN; else -> case1 }
+        // «XIX – начало XX в.» — начало чего: родительный, и век один
+        val case2 = if (mid.isNotEmpty()) Case.GEN else when (conn.lowercase()) { "по" -> nounCase ?: Case.ACC; "до" -> Case.GEN; else -> case1 }
         val suf = ordSuffixByCase.getValue(gender)
         val sb = StringBuilder()
         if (prep.isNotEmpty()) sb.append(prep).append(' ')
@@ -532,7 +551,7 @@ object Normalizer {
             val nounCaseIdx = (if (v2 != null) case2 else case1).ordinal
             val word = when (a) {
                 "в." -> centurySg[nounCaseIdx]
-                "вв." -> (if (plural) centuryPl else centurySg)[nounCaseIdx]
+                "вв." -> (if (plural && mid.isEmpty()) centuryPl else centurySg)[nounCaseIdx]
                 "кв." -> quarterSg[nounCaseIdx]
                 "стол." -> centuryN[nounCaseIdx]
                 else -> after
@@ -555,7 +574,7 @@ object Normalizer {
     // Латинское слово следом («Название I Am Legend») — это английская фраза, не номер.
     // Имя слитно с заглавной внутри («ЛжеДмитрий II», «ЛжеДмитрий I») — тоже имя (жалоба 28.10.2026).
     private val romanAfterNameRe = Regex(
-        """(?<![\p{L}])((?:[А-ЯЁ][а-яё]+)+)\s+([IVX]+)(?:-(?:$ordSuffixAlt))?(?![\p{L}\d])(?!\s+[A-Za-z])(?!\s*(?:и|[-–—,])\s*[IVX]+(?![\p{L}\d]))""")
+        """(?<![\p{L}])((?:[А-ЯЁ][а-яё]+)+)\s+([IVX]+)(?:-(?:$ordSuffixAlt))?(?![\p{L}\d])(?!\s+[A-Za-z])(?!\s*(?:и|[-–—,])\s*(?:(?:начал|кон[ец]|середин|половин)\p{L}*\s+)?[IVX]+(?![\p{L}\d]))""")
     // Предлог/союз с заглавной в начале предложения — не имя («За XV и XVI века», «Между XV и XVI»).
     private val notNames = setOf("за", "на", "но", "из", "под", "над", "от", "до", "по", "для", "без", "через", "около",
         "после", "вокруг", "среди", "между", "перед", "при", "про", "обо", "или", "как", "что", "это", "все", "уже", "ещё",
@@ -1409,7 +1428,11 @@ object Normalizer {
         put("л", u("литр")); put("мл", u("миллилитр")); put("ml", u("миллилитр")); put("мл/мин", u("миллилитр", " в минуту"))
         // масса
         put("кг", u("килограмм")); put("kg", u("килограмм")); put("г", u("грамм")); put("гр", u("грамм")); put("мг", u("миллиграмм"))
-        put("г/л", u("грамм", " на литр")); for (k in listOf("г/м²", "г/м2", "г/м^2")) put(k, u("грамм", " на квадратный метр"))
+        for ((m, w) in listOf("г" to "грамм", "кг" to "килограмм", "мг" to "миллиграмм", "мкг" to "микрограмм", "т" to "тонна"))
+            for ((v, n) in listOf("м³" to "кубический метр", "см³" to "кубический сантиметр", "дм³" to "кубический дециметр",
+                "м²" to "квадратный метр", "см²" to "квадратный сантиметр", "мм²" to "квадратный миллиметр"))
+                for (k in listOf(v, v.replace('³', '3').replace('²', '2'), v.replace("³", "^3").replace("²", "^2"))) put("$m/$k", u(w, " на $n"))
+        put("г/л", u("грамм", " на литр"));
         put("mg", u("миллиграмм")); put("мкг", u("микрограмм")); put("нг", u("нанограмм")); put("Мг", u("мегаграмм")); put("т", u("тонна"))
         put("мг/кг", u("миллиграмм", " на килограмм")); put("мг/мл", u("миллиграмм", " на миллилитр"))
         put("мкг/мл", u("микрограмм", " на миллилитр")); put("мг/л", u("миллиграмм", " на литр")); put("мг/дл", u("миллиграмм", " на децилитр"))
@@ -2156,10 +2179,13 @@ object Normalizer {
     private val halfScaleRe = Regex(
         """(?:(?<![\p{L}])(${halfScalePrepCase.keys.joinToString("|")})\s+)?(\d+)[.,]5(?!\d)\s*""" +
             """(тыс\.?|тысяч[аи]?|млн\.?|миллион(?:а|ов)?|млрд\.?|миллиард(?:а|ов)?|трлн\.?|триллион(?:а|ов)?)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+    private fun halfOdd(n: Long) = n == 0L || n % 10 == 1L && n % 100 != 11L && n != 1L   // «ноль с половиной», «двадцать один с половиной» не говорят
+    private fun halfNumber(n: Long, case: Case, fem: Boolean) =
+        if (n == 1L) (if (case != Case.NOM) "полутора" else if (fem) "полторы" else "полтора") else Declension.cardinal(n, case, fem) + " с половиной"
     private fun halfScales(text: String) = halfScaleRe.replace(text) { m ->
         val (prep, num, word) = m.destructured
         val n = num.toLongOrNull() ?: return@replace m.value
-        if (n == 0L || n % 10 == 1L && n % 100 != 11L && n != 1L) return@replace m.value
+        if (halfOdd(n)) return@replace m.value
         val key = word.lowercase().take(3).let { if (it == "мил" && word.lowercase().startsWith("милл")) "мил" else it }
         val fem = key == "тыс"
         val case = halfScalePrepCase[prep.lowercase()] ?: Case.NOM
@@ -2167,9 +2193,44 @@ object Normalizer {
             val f = if (fem) Triple("тысяча", "тысячи", "тысяч") else scaleAbbrevForms.getValue(when (key) { "мил", "млн" -> "млн"; "млр" -> "млрд"; else -> "трлн" })
             if (n == 1L) f.second else plural(n, f)
         } else halfScaleForms.getValue(key)[case.ordinal]
-        val number = if (n == 1L) (if (case == Case.NOM) (if (fem) "полторы" else "полтора") else "полутора")
-            else Declension.cardinal(n, case, fem) + " с половиной"
-        (if (prep.isEmpty()) "" else "$prep ") + number + " " + noun + if (word.endsWith(".")) dotAfter(text, m) else ""
+        (if (prep.isEmpty()) "" else "$prep ") + halfNumber(n, case, fem) + " " + noun + if (word.endsWith(".")) dotAfter(text, m) else ""
+    }
+
+    // «1,5 часа» — «полтора часа», «около 2,5 лет» — «около двух с половиной лет», «в 1,5 метрах» — «в полутора метрах». Меры
+    // уже словом: «1,5 км» к этому месту раскрыл units(). Формы: ед. род., мн. род., дат., твор., предл.
+    private val halfNouns: List<Pair<List<String>, Boolean>> = listOf("час", "месяц", "метр", "километр", "сантиметр", "миллиметр", "литр",
+        "килограмм", "век", "дюйм", "фут").map { w -> listOf(w + "а", if (w == "месяц") "месяцев" else w + "ов", w + "ам", w + "ами", w + "ах") to false } +
+        listOf(listOf("года", "лет", "годам", "годами", "годах") to false, listOf("раза", "раз", "разам", "разами", "разах") to false,
+            listOf("столетия", "столетий", "столетиям", "столетиями", "столетиях") to false,
+            listOf("минуты", "минут", "минутам", "минутами", "минутах") to true, listOf("секунды", "секунд", "секундам", "секундами", "секундах") to true,
+            listOf("недели", "недель", "неделям", "неделями", "неделях") to true, listOf("тонны", "тонн", "тоннам", "тоннами", "тоннах") to true,
+            listOf("мили", "миль", "милям", "милями", "милях") to true, listOf("версты", "вёрст", "верстам", "верстами", "верстах") to true)
+    private val halfNounOf = halfNouns.flatMap { e -> e.first.map { it to e } }.toMap()
+    private val halfGenPreps = setOf("около", "до", "от", "из", "более", "менее", "больше", "меньше", "свыше", "порядка", "без", "для", "у", "после",
+        "кроме", "среди", "с", "со", "течение")
+    private val halfPreps = halfGenPreps.associateWith { Case.GEN } + listOf("к", "ко").associateWith { Case.DAT } +
+        listOf("перед", "над", "под", "между").associateWith { Case.INS } + mapOf("при" to Case.PRE)
+    private val halfHead = """(?:(?<![\p{L}])(${halfPreps.keys.joinToString("|")})\s+)?(?<![\p{L}\d.,:/–—-])(\d{1,3})[.,]5"""
+    private val halfNounAlt = """(${halfNounOf.keys.sortedByDescending { it.length }.joinToString("|")})(?![\p{L}])"""
+    private val halfNounRe = Regex("""$halfHead\s+$halfNounAlt""", RegexOption.IGNORE_CASE)
+    // «от 1,5 до 2 часов», «1,5–2 часа» — первое число тем же счётом, что второе
+    private val halfRangeRe = Regex("""$halfHead(?:(\s+(?:до|или|и)\s+)|\s*[-–—]\s*)(?=\d{1,3}(?:[.,]\d)?\s+$halfNounAlt)""", RegexOption.IGNORE_CASE)
+    private fun halfNouns(text: String) = halfNounRe.replace(halfRangeRe.replace(text) { m ->
+        val (prep, num, conn, word) = m.destructured
+        val n = num.toLong()
+        if (halfOdd(n)) return@replace m.value
+        (if (prep.isEmpty()) "" else "$prep ") + halfNumber(n, halfPreps[prep.lowercase()] ?: Case.NOM, halfNounOf.getValue(word.lowercase()).second) + conn.ifEmpty { " – " }
+    }) { m ->
+        val (prep, num, word) = m.destructured
+        val n = num.toLong()
+        if (halfOdd(n)) return@replace m.value
+        val (f, fem) = halfNounOf.getValue(word.lowercase())
+        val case = when (f.indexOf(word.lowercase())) {
+            2 -> Case.DAT; 3 -> Case.INS; 4 -> Case.PRE
+            else -> halfPreps[prep.lowercase()] ?: if (word.equals(f[1], true) && n < 5) Case.GEN else Case.NOM
+        }
+        val noun = when (case) { Case.GEN -> f[1]; Case.DAT -> f[2]; Case.INS -> f[3]; Case.PRE -> f[4]; else -> if (n == 1L) f[0] else plural(n, Triple(f[0], f[0], f[1])) }
+        (if (prep.isEmpty()) "" else "$prep ") + halfNumber(n, case, fem) + " " + noun
     }
 
     // «им.» — «имени» только рядом с учреждением или перед именем собственным (следом слово с заглавной
@@ -2399,13 +2460,18 @@ object Normalizer {
         "с" to NounAbbr(nf("страница", "страницы", "странице", "страницу", "страницей", "странице"), false, false),
     )
     private val villageForms = nf("деревня", "деревни", "деревне", "деревню", "деревней", "деревне")
+    private val seloForms = nf("село", "села", "селу", "село", "селом", "селе")
+    private val stationForms = nf("станция", "станции", "станции", "станцию", "станцией", "станции")
+    private val stationPreps = setOf("на", "до", "от", "к", "через", "со")   // «в ст. Кавказская» — станица, «ст. Петров» — старший
+    private val placeAheadRe = Regex("""^\s*[«"]?([А-ЯЁ][а-яё]{2,})""")
+    private val letterDotBehindRe = Regex("""\p{L}\.\s*$""")
     private val buildingForms = nf("строение", "строения", "строению", "строение", "строением", "строении")
     private val nounAbbrPrepCase = abbrevPrepCase + mapOf("близ" to Case.GEN, "за" to Case.INS, "между" to Case.INS, "напротив" to Case.GEN)
     // однобуквенные — только строчные («Т.» — ещё и том в выходных данных, его отдельно), «стр.» — строение после «д. N».
     // Регистр: IGNORE_CASE на всё, регистрозависимое — в (?-i:): встроенного (?iu) ICU на Android не знает.
     private val nounAbbrRe = Regex(
         """(?:(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+)?(?<![\p{L}\d-])(?<!\d\s?)""" +
-            """((?:корп|влд|вл|пом|оф|эт|кн|разд|подп|прил|прим|изд|ул|пл|пер|просп|мкр|наб|дер|пос|туп|оз|респ)\.|(?:б-р|пр-т|пр-кт|кв-л)\.?|(?-i:[тчгдшс]\.|Т\.|стр\.))""" +
+            """((?:корп|влд|вл|пом|оф|эт|кн|разд|подп|прил|прим|изд|ул|пл|пер|просп|мкр|наб|дер|пос|туп|оз|респ)\.|(?:б-р|пр-т|пр-кт|кв-л)\.?|(?-i:[тчгдшс]\.|Т\.|стр\.|ст\.))""" +
             """(?=\s*(?:№\s*)?\d|\s*[«"]?(?-i:[А-ЯЁ])|\s+(?-i:[IVXLC]+|[ivx]+)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
     private val romanRangeAheadRe = Regex("""^\s+[IVXLC]+\s*[-–—]\s*[IVXLC]+""")
     private val romanLooseAfterRe = Regex("""^\s+([IVXLC]+|[ivx]+)(?![\p{L}\d])""")
@@ -2423,6 +2489,10 @@ object Normalizer {
         val before = text.substring(0, m.range.first)
         val forms: Array<String> = when {
             key == "стр" -> if (digit && houseBehindRe.containsMatchIn(before + prep + (if (prep.isEmpty()) "" else " "))) buildingForms else return@replace m.value
+            key == "ст" -> if (!digit && !roman && prep.lowercase() in stationPreps && placeAheadRe.containsMatchIn(rest)) stationForms else return@replace m.value
+            // «в с. Покровское»; не «1130 л. с. Максимальная», не «… с. Он»
+            key == "с" && !digit && !roman -> if (letterDotBehindRe.containsMatchIn(before) && prep.isEmpty() ||
+                placeAheadRe.find(rest)?.let { it.groupValues[1] in RuLayer.sentenceStarts } != false) return@replace m.value else seloForms
             // «и т. д. Потом» — «так далее», не деревня
             key == "д" && !digit -> if (etcBehindRe.containsMatchIn(before + prep)) return@replace m.value else villageForms
             // «д. 5» — дом только в адресе (улица перед ним или квартира/корпус следом): «в д. 5 архива» — дело
@@ -2489,9 +2559,55 @@ object Normalizer {
     // «Шафарик. Т. I. С. 315.», «Т. 3. С. 45.» — «С.» после тома в выходных данных — страница (сам по себе «С. 6» — инициал)
     private val pageAfterTomeRe = Regex("""(?<=(?:том|Том|т\.|Т\.)\s(?:[IVXLC]{1,8}|\d{1,4})\.?,?\s)С\.\s*(?=\d)""")
     private val pageRangeAheadRe = Regex("""^\d+\s*[-–—]\s*\d+""")
+    // «в кон. XIX в.», «сер. XX в.», «во 2-й пол. XVII в.», «нач. 1990-х» — «в конце», «середина», «во второй половине». Только перед
+    // веком, десятилетием или годом: «нач. штаба», «сер. крест» — другое. Splitter по тому же [partOfTimeAhead] не рвёт здесь фразу.
+    private const val CENT = "(?:[IVX]|[ХІ]){1,6}"
+    internal val partOfTimeAhead = Regex("""^\s*(?:$CENT(?![\p{L}\d])\s*(?:вв?\.|век|стол|[-–—,]|(?:и|до|по) )|\d{1,2}(?:-?го)?\s*(?:вв?\.|век)|\d{4}(?:-х|\s*(?:г\.|гг\.|год))|\d0-х)""")
+    private val partForms = mapOf(
+        "кон" to nf("конец", "конца", "концу", "конец", "концом", "конце"), "нач" to nf("начало", "начала", "началу", "начало", "началом", "начале"),
+        "сер" to nf("середина", "середины", "середине", "середину", "серединой", "середине"),
+        "пол" to nf("половина", "половины", "половине", "половину", "половиной", "половине"),
+        "четв" to nf("четверть", "четверти", "четверти", "четверть", "четвертью", "четверти"))
+    private val partOfTimeRe by lazy { Regex("""(?:(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+)?(?<![\p{L}\d-])(?:(?:([1-4])-?(я|й|ю|ая|ую|ой)|(перв|втор)\.)\s+(пол|четв)|(кон|нач|сер))\.(?=\s*[\dIVXХІ])""", RegexOption.IGNORE_CASE) }
+    // «в кон. XIX – нач. XX в.», «в XIX – нач. XX в.» — вторая часть в падеже первой: «в конце … – начале»
+    private val centuryBetweenRe = Regex("""^\s*$CENT(?:\s*вв?\.)?\s*[-–—]\s*$""")
+    private val centuryBehindRe by lazy { Regex("""(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+$CENT(?:\s*вв?\.)?\s*[-–—]\s*$""", RegexOption.IGNORE_CASE) }
+    private fun partsOfTime(text: String): String { var last = 0 to Case.NOM; return partOfTimeRe.replace(text) { m ->
+        val (prep, digit, end, ordAbbr, ordPart, part) = m.destructured
+        if (!partOfTimeAhead.containsMatchIn(text.substring(m.range.last + 1))) return@replace m.value
+        val p = prep.lowercase()
+        val case = when {
+            end.endsWith("я") -> Case.NOM; end.endsWith("ю") || p == "на" -> Case.ACC
+            p.isNotEmpty() -> nounAbbrPrepCase.getValue(p)
+            last.first > 0 && centuryBetweenRe.matches(text.substring(last.first, m.range.first)) -> last.second
+            centuryBehindRe.containsMatchIn(text.substring(0, m.range.first)) ->
+                nounAbbrPrepCase.getValue(centuryBehindRe.find(text.substring(0, m.range.first))!!.groupValues[1].lowercase())
+            // «храм кон. XIX в.», «портрет 1-й пол. XVII в.» — чего: родительный
+            else -> prevOnlyWordRe.find(text.substring(0, m.range.first))?.let { w -> morph?.tags(w.groupValues[1])?.takeIf { Morph.isNoun(it) } }?.let { Case.GEN } ?: Case.NOM
+        }
+        last = m.range.last + 1 to case
+        val n = digit.ifEmpty { when (ordAbbr.lowercase()) { "перв" -> "1"; "втор" -> "2"; else -> "" } }
+        val word = partForms.getValue((ordPart + part).lowercase())[case.ordinal]
+        (if (prep.isEmpty()) "" else "$prep ") + (if (n.isEmpty()) "" else "$n-${ordSuffixByCase.getValue('f')[case.ordinal]} ") +
+            if (n.isEmpty() && prep.isEmpty() && m.value[0].isUpperCase()) word.replaceFirstChar(Char::uppercase) else word
+    } }
+
+    // «2-я гв. танковая армия» — «гвардейская», «гв. сержант» — «гвардии сержант» (было «гэ вэ»)
+    private val guardRe = Regex("""(?:(\d-?(?:ая|ую|ой|ый|го|му|[яюйм]))\s+)?(?<![\p{L}\d])[Гг]в\.(?=\s*\p{L})""")
+    private fun guards(text: String) = guardRe.replace(text) { m ->
+        val num = m.groupValues[1]
+        val end = when (num.dropWhile { it.isDigit() || it == '-' }) {
+            "" -> return@replace "гвардии"
+            "я", "ая" -> "ая"; "ю", "ую" -> "ую"; "ой" -> "ой"; "го" -> "ого"; "му" -> "ому"; "м" -> "ом"
+            else -> if (femTailRe.containsMatchIn(text.substring(m.range.last + 1))) "ой" else "ий"
+        }
+        "$num гвардейск$end"
+    }
+
     private fun nounAbbrevs(text: String): String {
-        var s = primWhoseRe.replace(text) { m ->
-            m.groupValues[1] + "римечание " + (if (m.groupValues[2].isEmpty()) "" else "научного ") + primWhose.getValue(m.groupValues[3]) + dotAfter(text, m)
+        var s = guards(partsOfTime(text))
+        s = primWhoseRe.replace(s) { m ->
+            m.groupValues[1] + "римечание " + (if (m.groupValues[2].isEmpty()) "" else "научного ") + primWhose.getValue(m.groupValues[3]) + dotAfter(s, m)
         }
         s = primWordRe.replace(s) { m ->
             val (v, p) = m.destructured
@@ -3727,6 +3843,7 @@ object Normalizer {
         // после abbreviations: «п. 2.10.3» должно сначала стать «пункт», а уже потом раскрыть номер
         s = step("sections", ::sectionNumbers)(s)
         s = step("numbers", ::halfScales)(s)
+        s = step("numbers", ::halfNouns)(s)
         s = step("cases", ::cases)(s)
         s = step("abbrev", ::scales)(s)
         s = step("latin", ::greek)(s)
@@ -4058,7 +4175,19 @@ object Normalizer {
     // всё как раньше (review t17 round2 п.1).
     // Abbrev до latin(): latin() лоуэркейсит текст, а аббревиатуры узнаются по КАПСУ.
     fun prepare(text: String, allowed: String, rules: Rules = Rules()): String =
-        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark(text, rules), rules), rules), rules), rules), rules), allowed, rules)
+        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark(if (rules.on("homoglyphs")) oldLetters(text) else text, rules), rules), rules), rules), rules), rules), allowed, rules)
+
+    // Старая орфография и украинские слова в русском тексте: «вѣра», «міръ», «Ѳедоръ», «Січ». Этих букв у модели нет, и они выпадали:
+    // «вра», «мр». Твёрдый знак в конце слова немой. Кириллическая «І» в римском числе («ХІV», «І съезд») остаётся.
+    private val oldLetterRe = Regex("[ѢѣѲѳѴѵІіЇїЄєҐґЎў]|[бвгджзйклмнпрстфхцчшщ]ъ(?![\\p{L}+])", RegexOption.IGNORE_CASE)
+    private val oldWordRe = Regex("[\\p{L}+]+")
+    private val romanLike = Regex("[IVXLCDMХСМІ]+")
+    private const val OLD = "ѢѣѲѳѴѵІіЇїЄєҐґЎў"; private const val NEW = "ЕеФфИиИиИиЕеГгУу"
+    private val mutedHardRe = Regex("(?<=[бвгджзйклмнпрстфхцчшщ])ъ$", RegexOption.IGNORE_CASE)
+    private fun oldLetters(text: String): String = if (!oldLetterRe.containsMatchIn(text)) text else oldWordRe.replace(text) { m ->
+        if (romanLike.matches(m.value)) m.value
+        else mutedHardRe.replace(m.value, "").map { c -> OLD.indexOf(c).let { if (it < 0) c else NEW[it] } }.joinToString("")
+    }
 
     // Пометка картинки от AlReaderX «(- Иллюстрация -)»: с дефисами вокруг модель на быстром темпе комкала слово
     // (жалоба 08.10.2026). Чистым словом с точкой, по drop_images — не читаем вовсе.

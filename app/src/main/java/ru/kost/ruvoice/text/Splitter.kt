@@ -17,7 +17,7 @@ object Splitter {
     // и сокращения перед номером или назвай ([BelNormalizer]: «п. 2 арт. 15», «на воз. Нарач», «кн. II», «мм рт. ст.»):
     // кусок, разрезанный после них, нормализатор уже не разворачивал — «воз» читалось словом, «ст.» станцыей
     private val abbrevStopWordsLower = setOf("зн", "інш", "зв", "пп", "арт", "мал", "дад", "заўв", "кн", "разд", "пав", "пад",
-        "тэл", "пл", "пас", "воз", "мкр", "зав", "бул", "праф", "дац", "вобл", "рт", "хв", "гадз", "шт", "кап", "чал", "экз")
+        "тэл", "гв", "пл", "пас", "воз", "мкр", "зав", "бул", "праф", "дац", "вобл", "рт", "хв", "гадз", "шт", "кап", "чал", "экз")
     // Перед сокращением может стоять скобка или кавычка («[прим. ред.]», «(см. ниже)»). «і», «ў» — белорусские («інш»),
     // «є», «ї», «ґ» — украинские.
     private val abbrevWordAtEndRe = Regex("""(?:^|[\s(\[«"])([а-яёіўєїґa-z]+)\.$""", RegexOption.IGNORE_CASE)
@@ -27,13 +27,15 @@ object Splitter {
     // куска. Иначе на длинной цепочке «род. род. …» без конца фразы каждый find шёл с начала — квадрат (повторное ревью M-c)
     private const val ABBR_TAIL = 64
     private fun endsWithAbbrev(piece: String, next: String, layer: TextLayer): Boolean {
-        if (goesOn(piece, next)) return true
+        if (goesOn(piece, next) || partOfTime.containsMatchIn(piece.takeLast(6)) && Normalizer.partOfTimeAhead.containsMatchIn(next)) return true
         val from = maxOf(0, piece.length - ABBR_TAIL)
         return abbrevWordAtEndRe.find(piece, from)?.groups?.get(1)
         ?.let { g -> val w = g.value
             w.lowercase() in abbrevStopWords && wordIsAbbrev(w, piece.substring(maxOf(0, g.range.first - HOST_TAIL), g.range.first), next) || w in abbrevStopWordsLower || layer.keepsSentence(w, next, piece.substring(0, g.range.first)) } == true ||
         numberAbbrevAtEndRe.find(piece, from)?.groups?.get(1)?.let { g -> layer.keepsSentence(g.value, next, piece.substring(0, g.range.first)) } == true
     }
+    // «в кон. XIX в.», «во 2-й пол. XVII в.», «в нач. 1990-х» — см. Normalizer.partsOfTime
+    private val partOfTime = Regex("(?<!\\p{L})(?:кон|нач|сер|пол|четв)\\.$", RegexOption.IGNORE_CASE)
     /** Хозяин перед «им.» («завод», «парк культуры и отдыха», «МГУ», «школа № 5») — общий с [Normalizer], там он в lookbehind:
      * длина ограничена; обоим нужен IGNORE_CASE. Короткие основы — только с начала слова: «ведомое», «залюбовалась». */
     internal const val NAME_HOST = """(?:(?<!\p{L})(?:роддом|дом|сквер|парк|центр|фонд|клуб|зал|порт|цирк|канал|полк|лице)\p{L}{0,3}|""" +

@@ -249,7 +249,7 @@ class RulesTest {
     @Test fun dateDigitsBeforeUnitIsFractionNotDate() {
         // финальный fix-раунд п.8: «N.N» перед единицей измерения — дробь, не дата без года.
         val out = n("12.5 км/ч")
-        assertEquals("двенадцать целых пять десятых километра в час", out)
+        assertEquals("двенадцать с половиной километров в час", out)
         assert(!out.contains("мая")) { out }
     }
 
@@ -446,7 +446,7 @@ class RulesTest {
         assertEquals("три километра в час", n("3 км/ч"))
         assertEquals("одна минута", n("1 мин"))
         assertEquals("две минуты", n("2 мин"))
-        assertEquals("одна целая пять десятых литра", n("1,5 л"))
+        assertEquals("полтора литра", n("1,5 л"))
         assertEquals("пятое мая", n("5 мая"))
     }
 
