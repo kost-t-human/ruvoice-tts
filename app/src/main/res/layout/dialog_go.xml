@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Перейти к проценту или странице (reader/GoDialog): где я, ползунок, два поля (крупным шрифтом и на узком экране одно под другим), выбранное место.
+<!-- Перейти к проценту или странице (reader/GoDialog): где я, ползунок, два поля (крупным шрифтом и на узком экране одно под другим),
+     страница бумажного издания, если она в книге отмечена, выбранное место.
      Прокрутка берет фокус на себя: иначе он достался бы полю, и низкое окно открылось бы не с начала. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -67,6 +68,20 @@
                     android:layout_height="wrap_content" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/goPrintedBox"
+            android:visibility="gone"
+            android:hint="@string/reader_printed"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/goPrinted"
+                android:inputType="text"
+                android:selectAllOnFocus="true"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
         <TextView
             android:id="@+id/place"
             android:paddingVertical="12dp"

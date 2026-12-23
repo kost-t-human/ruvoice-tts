@@ -31,12 +31,17 @@ data class Chapter(val title: String, val paras: List<Para>, val level: Int = 0,
     val start: Int get() = paras.firstOrNull()?.start ?: 0
 }
 
+/** Страница бумажного издания: номер как в книге ("vi", "55") и место, с которого она идет. */
+data class PrintPage(val label: String, val offset: Int)
+
 data class BookDoc(
     val title: String, val author: String, val lang: String,
     val chapters: List<Chapter>, val notes: Map<String, List<Para>>,
     val cover: ByteArray?,
     /** Картинки IMAGE-абзацев по Para.start. */
     val images: Map<Int, ImageRef> = emptyMap(),
+    /** Страницы бумажного издания по порядку в тексте; пусто - книга их не отмечает. */
+    val printed: List<PrintPage> = emptyList(),
 ) {
     /** Сквозная длина: сумма (text.length + 1) по всем абзацам глав. */
     val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
@@ -64,6 +69,6 @@ data class BookDoc(
     }
 
     override fun equals(other: Any?) = other is BookDoc && title == other.title && author == other.author && lang == other.lang &&
-        chapters == other.chapters && notes == other.notes && images == other.images && (cover contentEquals other.cover)
-    override fun hashCode() = listOf(title, author, lang, chapters, notes, images, cover?.contentHashCode()).hashCode()
+        chapters == other.chapters && notes == other.notes && images == other.images && printed == other.printed && (cover contentEquals other.cover)
+    override fun hashCode() = listOf(title, author, lang, chapters, notes, images, printed, cover?.contentHashCode()).hashCode()
 }

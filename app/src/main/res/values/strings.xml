@@ -41,6 +41,8 @@
     <string name="audit_scan_pick">Выбрать файл</string>
     <string name="audit_scan_help">Файл книги (txt, fb2, fb2.zip, epub) читается без озвучки, имена собираются так же, как при чтении вслух: слова с заглавной буквы не в начале предложения, в которых хотя бы две гласные.\n\nНе берутся слова, которые модель и так знает: из её словарей и таблицы морфологии (Паук, Верхушка, Москва), из ваших списков ударений, включая системный, и уже скрытые здесь свайпом. Ударение в каждом имени такое, как его угадала модель, проверять на слух.\n\nСобранное добавляется к списку, не заменяя его, всего до двух тысяч записей. Ход разбора показывается в процентах; его можно прервать, собранное до этого места останется.</string>
     <string name="audit_scan_done">Новых имён: %d</string>
+    <string name="audit_scan_book">Имён в этой книге: %d</string>
+    <string name="audit_empty_book">Имён на проверку в этой книге нет: незнакомые слова с заглавной буквы не встретились, исправленные раньше уже в словаре, скрытые видны по галочке «Скрытые».</string>
     <string name="audit_scan_not_ru">Имена из книги собираются только для русских голосов: словари и правила проверки русские. Выберите русский голос на вкладке «Голос».</string>
     <string name="accent_book">Книга с ударениями</string>
     <string name="accent_book_caption">Расстановка ударений по всей книге</string>
@@ -910,6 +912,8 @@
     <string name="reader_to_page">Перейти к странице</string>
     <string name="reader_place_slider">Место в книге</string>
     <string name="reader_percent">Процент</string>
+    <string name="reader_printed">Страница книги</string>
+    <string name="reader_no_printed">Нет такой страницы. Есть от %1$s до %2$s</string>
     <string name="reader_range">От %1$d до %2$d</string>
     <plurals name="reader_percents">
         <item quantity="one">%1$d процент</item>
@@ -1050,6 +1054,7 @@
     <string name="pron_skip_hint">Голос пропустит это место</string>
     <string name="pron_where">Где действует</string>
     <string name="pron_para">Только здесь</string>
+    <string name="pron_book">Только в этой книге</string>
     <string name="pron_all">Во всех книгах</string>
     <string name="pron_stop">Остановить</string>
     <string name="pron_main_off">Список \"%s\" выключен, правка не будет слышна</string>
@@ -1057,6 +1062,8 @@
     <string name="pron_book_stress">Ударение стоит в самой книге. Чтобы поправить, выберите \"Только здесь\"</string>
     <string name="pron_lost">После сохранения пропадёт прежняя правка \"%1$s\": %2$s</string>
     <string name="pron_silent">Без этого слова здесь читать нечего</string>
+    <string name="pron_remove">Убрать правку</string>
+    <string name="pron_removed">Правка убрана</string>
     <string name="pron_saved">Сохранено, читается: %s</string>
     <string name="pron_saved_skip">Сохранено, \"%s\" не читается</string>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->

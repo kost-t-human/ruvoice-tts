@@ -132,6 +132,46 @@ class PronounceTest {
         assertEquals("пропуск остается пропуском", "Он дом на горе.", read(word.put(listOf(old.edit("")), listOf(word.edit("дом")))).replace(Regex(" +"), " "))
     }
 
+    /** "Только в этой книге": каждое такое слово, с большой буквы тоже; место со своей правкой и другое слово целы. */
+    @Test fun editOfBook() {
+        val a = para("Замок на горе, за\u0301мок у реки. Замочек. Старый\u00A0замок, что стоял.", 100); val b = para("В замке. Не замок.", 200)
+        val d = doc(a, b); fun read(p: Para, e: List<ParaEdit>) = TtsTexts.build(p, 0, d, false, e, "", "", "").text
+        val first = Pronounce(a, 0..4); val second = Pronounce.wordAt(a.text, 15)!!.let { Pronounce(a, it) }
+        val e = second.save(emptyList(), "зам+ок", Pronounce.Scope.BOOK)
+        assertEquals(1, e.size); assertTrue(e[0].whole)
+        assertEquals("Зам+ок на горе, зам+ок у реки. Замочек. Старый\u00A0зам+ок, что стоял.", read(a, e)); assertEquals("В замке. Не зам+ок.", read(b, e))
+        assertEquals("окно открывается на действующей правке", listOf("Зам+ок"), first.read(Pronounce.at(a, e)))
+        val here = first.save(e, "Дворец", Pronounce.Scope.PARA)
+        assertEquals("Дворец на горе, зам+ок у реки. Замочек. Старый\u00A0зам+ок, что стоял.", read(a, here))
+        // новая для всей книги заменяет прежнюю, а место с заменой становится как все
+        val again = first.save(here, "крепость", Pronounce.Scope.BOOK); assertEquals(1, again.size)
+        assertEquals("Крепость на горе, крепость у реки. Замочек. Старый\u00A0крепость, что стоял.", read(a, again))
+        assertEquals("во всех книгах: правка этой ее не глушит", emptyList<ParaEdit>(), first.save(again, "з+амок", Pronounce.Scope.ALL))
+        assertEquals("не читать", "В замке. Не .", read(b, first.save(e, "", Pronounce.Scope.BOOK)))
+    }
+
+    /** Фраза на всю книгу сильнее слова из нее; то, что записывают здесь, здесь слышно всегда, а фраза в других местах цела. */
+    @Test fun phraseOfBook() {
+        val a = para("Старый замок на горе. Старый. Замок.", 100); val b = para("Он видел старый  замок, старый, замок.", 200)
+        val d = doc(a, b); fun read(p: Para, e: List<ParaEdit>) = TtsTexts.build(p, 0, d, false, e, "", "", "").text
+        val f = Pronounce(a, 0..11); val word = f.without(false)!!
+        val e = f.save(word.save(emptyList(), "дворец", Pronounce.Scope.BOOK), "Стар+ый з+амок", Pronounce.Scope.BOOK)
+        assertEquals("Стар+ый З+амок".lowercase(), read(a, e).substringBefore(" на").lowercase()); assertEquals("Он видел стар+ый з+амок, старый, дворец.", read(b, e))
+        for (s in Pronounce.Scope.values()) {
+            val n = word.save(listOf(f.edit("крепость", Pronounce.Scope.BOOK)), "зам+ок", s)
+            assertTrue("$s ${read(a, n)}", read(a, n).startsWith("Старый зам+ок на горе.")); assertTrue(read(b, n), "видел крепость" in read(b, n))
+        }
+        assertEquals("о пропаже известно", "крепость", word.lost(Pronounce.at(a, listOf(f.edit("крепость", Pronounce.Scope.BOOK))))?.replacement?.lowercase())
+    }
+
+    /** "Убрать правку": сначала своя у места, потом у книги. */
+    @Test fun removeEdit() {
+        val a = para("Старый замок. Замок.", 100); val p = Pronounce(a, 7..11); val f = Pronounce(a, 0..11); val other = ParaEdit(500, 0, 2, "x")
+        val whole = p.save(listOf(other), "зам+ок", Pronounce.Scope.BOOK); val both = p.save(whole, "дом", Pronounce.Scope.PARA)
+        assertEquals(whole, p.remove(both)); assertEquals(listOf(other), p.remove(whole)); assertEquals(listOf(other), p.remove(listOf(other)))
+        val phrase = f.save(whole, "Стар+ый замок", Pronounce.Scope.BOOK); assertEquals("фразу, а не слово из нее", whole, f.remove(phrase))
+    }
+
     /** Прежняя правка была ударением, а в поле само слово: убывает и оно. */
     @Test fun fieldShrinksAfterStress() {
         val p = at("Он видел старый замок.", "старый").with(r = 1); val e = listOf(p.edit("стар+ый зам+ок"))
@@ -173,7 +213,7 @@ class PronounceTest {
         assertEquals("армии сша = +армии сша", p.line(p.say(listOf("+армии", p.parts[1]))).second)
     }
 
-    private fun doc(p: Para) = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(p))), emptyMap(), null)
+    private fun doc(vararg p: Para) = BookDoc("t", "a", "ru", listOf(Chapter("", p.toList())), emptyMap(), null)
 
     /** [right]: слово вместе с соседом справа. [r], [s] - списки по порядку: замены и ударения после "Основного". Как в [ru.kost.ruvoice.DictCache]. */
     private fun blocker(text: String, right: Boolean, say: String = "зам+ок", r: List<Pair<String, List<String>>> = emptyList(),

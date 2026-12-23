@@ -131,6 +131,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
             <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/scopeBook"
+                android:minHeight="48dp"
+                android:text="@string/pron_book"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
                 android:id="@+id/scopeAll"
                 android:minHeight="48dp"
                 android:text="@string/pron_all"
@@ -152,6 +159,14 @@
             android:accessibilityLiveRegion="polite"
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:textColor="?attr/colorError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/remove"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:visibility="gone"
+            android:minHeight="48dp"
+            android:text="@string/pron_remove"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </LinearLayout>

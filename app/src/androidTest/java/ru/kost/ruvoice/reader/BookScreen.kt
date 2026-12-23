@@ -26,8 +26,11 @@ import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.restorePrefs
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Общее у тестов экранов плеера: список книг во временном файле, без звука, prefs и файлы возвращаются как были. */
 abstract class BookScreen {
@@ -117,6 +120,13 @@ abstract class BookScreen {
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><author><last-name>Петров</last-name></author>" +
             "<book-title>$title</book-title><lang>ru</lang></title-info></description><body>$body</body>$notes$extra</FictionBook>"
     }
+
+    /** Epub с метками страниц издания: iv, 1, 2, ... - по одной перед каждым из [n] абзацев. */
+    protected fun printed(n: Int): ByteArray = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z ->
+        val body = paras(n, 9).mapIndexed { i, t -> "<p><span epub:type=\"pagebreak\" title=\"${if (i == 0) "iv" else "$i"}\"/>$t</p>" }.joinToString("")
+        for ((name, t) in listOf("content.opf" to "<package><metadata><dc:title>Мост</dc:title></metadata><manifest><item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c\"/></spine></package>",
+            "c.xhtml" to "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>$body</body></html>")) { z.putNextEntry(ZipEntry(name)); z.write(t.toByteArray()); z.closeEntry() }
+    } }.toByteArray()
 
     companion object {
         private val phrases = listOf("Поздним вечером старый смотритель запер ворота.", "Над рекой поднимался туман.", "Собака лаяла у сарая.",

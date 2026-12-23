@@ -224,6 +224,14 @@ class ReaderRulesTest {
         for ((note, label) in listOf("Слово." to "[1]", "1812 год." to "1", "Слово." to "", "2. Слово." to "1", "аист." to "а")) assertFalse(note, ReaderRules.numbered(note, label))
     }
 
+    /** Страница бумажного издания: где идет сейчас и куда ведет набранное. */
+    @Test fun printedPages() {
+        val p = listOf(PrintPage("vi", 10), PrintPage("1", 20), PrintPage("2", 30), PrintPage("1", 400))
+        assertEquals(listOf(null, "vi", "vi", "1", "2", "1"), listOf(9, 10, 19, 20, 399, 900).map { ReaderRules.printedAt(p, it)?.label })
+        assertEquals(10, ReaderRules.printedTyped(p, " VI ", 500)!!.offset); assertNull(ReaderRules.printedTyped(p, "3", 0)); assertNull(ReaderRules.printedTyped(p, "", 0))
+        assertEquals("два тома в книге: ближняя", listOf(20, 400), listOf(100, 300).map { ReaderRules.printedTyped(p, "1", it)!!.offset })
+    }
+
     /** Слова вставленной сноски стоят на ее метке, слова книги - нет. */
     @Test fun spokenNoteByItsMark() {
         val text = "Слово[1], дело.[2]"

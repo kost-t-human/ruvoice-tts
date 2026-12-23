@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 17
+    const val VERSION = 18
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -153,23 +153,35 @@ object BookParser {
     }
 
     /** Вырезает переносы, застрявшие в абзацах ("по- вести"); стили и сноски сдвигаются. */
-    private fun unbreak(chapters: List<Chapter>, isWord: (String) -> Boolean): List<Chapter> {
+    private fun unbreak(chapters: List<Chapter>, pages: List<PageMark>, isWord: (String) -> Boolean): List<Chapter> {
         val cuts = Hyphens.inside(chapters.flatMap { c -> c.paras.map { it.text } }, isWord); var n = 0
+        val marks = if (cuts.isEmpty()) emptyMap() else pages.groupBy { it.para }
         return if (cuts.isEmpty()) chapters else chapters.map { c -> c.copy(paras = c.paras.map { p ->
-            val rs = cuts[n++] ?: return@map p
+            val k = n++; val rs = cuts[k] ?: return@map p
             fun to(x: Int) = x - rs.sumOf { r -> (minOf(x, r.last + 1) - r.first).coerceAtLeast(0) }
+            marks[k]?.forEach { it.at = to(it.at) }
             val sb = StringBuilder(); var a = 0; for (r in rs) { sb.append(p.text, a, r.first); a = r.last + 1 }
             p.copy(text = sb.append(p.text, a, p.text.length).toString(), styles = p.styles.map { it.copy(start = to(it.start), end = to(it.end)) }, notes = p.notes.map { it.copy(at = to(it.at)) })
         }) }
     }
 
-    private fun assemble(title: String, author: String, lang: String, src: List<Chapter>, notes: Map<String, List<Para>>, refs: List<ImageRef> = emptyList(), pics: Pics? = null, isWord: ((String) -> Boolean)? = null): BookDoc {
-        val chapters = if (isWord == null) src else unbreak(src, isWord)
+    private fun assemble(title: String, author: String, lang: String, src: List<Chapter>, notes: Map<String, List<Para>>, refs: List<ImageRef> = emptyList(), pics: Pics? = null, isWord: ((String) -> Boolean)? = null, pages: List<PageMark> = emptyList()): BookDoc {
+        val chapters = if (isWord == null) src else unbreak(src, pages, isWord)
         val own = pics?.cover?.let(pics.bytes)
         val (shown, found) = if (pics == null || refs.isEmpty()) refs to null else silence(chapters.flatMap { it.paras }, refs, pics, own == null)
         var off = 0; var ri = 0; val images = LinkedHashMap<Int, ImageRef>()
         val chs = chapters.flatMap(::splitChapter).map { c -> c.copy(paras = c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = shown[ri++]; off += p.text.length + 1 } }) }
-        return BookDoc(title, author, lang, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images)
+        return BookDoc(title, author, lang, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images, printed(pages, chs))
+    }
+
+    /** Места страниц в готовой книге: на первом знаке страницы, а не на пробеле перед ним и не в хвосте прошлого абзаца. */
+    private fun printed(pages: List<PageMark>, chapters: List<Chapter>): List<PrintPage> {
+        val paras = if (pages.isEmpty()) return emptyList() else chapters.flatMap { it.paras }
+        return pages.mapNotNull { m ->
+            val p = paras.getOrNull(m.para) ?: return@mapNotNull null
+            var at = m.at; while (at < p.text.length && p.text[at] == ' ') at++
+            (if (at == 0 || at < p.text.length) p.start + at else paras.getOrNull(m.para + 1)?.start)?.let { PrintPage(m.label!!, it) }
+        }.sortedBy { it.offset }.distinct()
     }
 
     // ---------- epub ----------
@@ -267,7 +279,8 @@ object BookParser {
         val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
             { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))
         val (title, author) = epubNames(opf)
-        return pages(htmls, tocs(files, items, dirOf(opfName), navs), title, author, dc(opf, "language").substringBefore('-'), pics, isWord)
+        val (tocs, lists) = tocs(files, items, dirOf(opfName), navs)
+        return pages(htmls, tocs, title, author, dc(opf, "language").substringBefore('-'), pics, isWord, lists)
     }
     private fun dc(opf: String, n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
     /** Название, автор и серия из opf, пусто - нет. */
@@ -292,40 +305,50 @@ object BookParser {
             Pics(emptyList(), { checkStop(); get(it, ImageHead.LIMIT)?.let(ImageHead::size) }, { k -> get(k, MAX_COVER + 1)?.takeIf { it.size <= MAX_COVER } }, b.coverKey), isWord)
     }
 
-    /** [htmls] - страницы книги по порядку, имя и html; [tocs] - оглавления по порядку доверия. */
-    private fun pages(htmls: List<Pair<String, String>>, tocs: List<List<TocPoint>>, title: String, author: String, lang: String, pics: Pics, isWord: (String) -> Boolean): BookDoc {
+    /** [htmls] - страницы книги по порядку, имя и html; [tocs] - оглавления, [lists] - списки страниц бумажного издания, по порядку доверия. */
+    private fun pages(htmls: List<Pair<String, String>>, tocs: List<List<TocPoint>>, title: String, author: String, lang: String, pics: Pics, isWord: (String) -> Boolean, lists: List<List<TocPoint>> = emptyList()): BookDoc {
         // Цели всех noteref книги: у InDesign сноска - <div id="footnote-069"> без epub:type, ее узнаем только по ссылке.
         val targets = HashSet<String>()
         for ((name, html) in htmls) for (m in aOpenRe.findAll(html))
             if (norefRe.containsMatchIn(m.value)) hrefRe.find(m.value)?.groupValues?.get(1)?.let { noteKey(name, it) }?.let(targets::add)
-        val tocIds = tocs.flatten().map { p -> p.id?.let { "${p.file}#$it" } ?: p.file }.toSet()
+        val tocIds = tocs.flatten().map { it.key }.toSet()
+        val pageIds = lists.flatten().filter { it.id != null }.associate { it.key to it.title }; val pages = ArrayList<PageMark>()
         val marks = EpubNotes.find(htmls, targets, tocIds)
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
             checkStop(); val toks = tokenize(html)
-            var w = EpubWalker(name, targets, toks, marks[name], tocIds)
+            var w = EpubWalker(name, targets, toks, marks[name], tocIds, pageIds)
             w.run()
             // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
-            if (w.idOnly > 0 && (w.headInIdNote || w.bigIdNote || w.textAfterIdNote)) { w = EpubWalker(name, emptySet(), toks, marks[name], tocIds); w.run() }
+            if (w.idOnly > 0 && (w.headInIdNote || w.bigIdNote || w.textAfterIdNote)) { w = EpubWalker(name, emptySet(), toks, marks[name], tocIds, pageIds); w.run() }
             notes.putAll(w.notes)
             // Файл сносок с одним заголовком ("Примечания редакции") главой не считаем.
             if (w.paras.isEmpty() || w.notes.isNotEmpty() && w.paras.all { it.kind == ParaKind.TITLE || it.kind == ParaKind.SCENE }) continue
             starts[name] = count; for ((id, at) in w.anchors) anchors["$name#$id"] = if (at < w.paras.size) count + at else null   // null - якорь за концом файла, глава следующего файла не его
             for ((i, level) in w.heads) { heads += count + i; levels += level }
+            for (m in w.pages) { m.para = count + minOf(m.para, w.paras.size); pages += m }
             byFile += Chapter(w.title ?: "", w.paras); refs += w.refs; count += w.paras.size
         }
+        // список страниц важнее номеров в самих метках: их пишут не везде и не всегда так, как на бумаге
+        val places = HashMap<String, PageMark>(); for (m in pages) if (m.key != null) places.getOrPut(m.key) { m }
+        val printed = lists.map { l -> l.filter { it.title.isNotEmpty() }.mapNotNull { p ->
+            if (p.id == null) starts[p.file]?.let { PageMark(null, p.title, it, 0) } else places[p.key]?.let { PageMark(null, p.title, it.para, it.at) }
+        } }.firstOrNull { it.isNotEmpty() } ?: pages.filter { it.label != null }
         val chapters = tocs.firstNotNullOfOrNull { cut(byFile, it, starts, anchors, title) }
             ?: byFile.singleOrNull()?.paras?.let { ps -> byHeads(ps, heads, heads.indices.map { TocPoint(ps[heads[it]].text, "", null, levels[it]) }, title) } ?: byFile
-        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord)
+        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed)
     }
 
-    /** Оглавления книги по порядку доверия: nav.xhtml, потом toc.ncx. */
-    private fun tocs(files: Map<String, ByteArray>, items: List<String>, dir: String, navs: Set<String>): List<List<TocPoint>> {
+    /** Оглавления книги и ее списки страниц по порядку доверия: nav.xhtml, потом toc.ncx. */
+    private fun tocs(files: Map<String, ByteArray>, items: List<String>, dir: String, navs: Set<String>): Pair<List<List<TocPoint>>, List<List<TocPoint>>> {
         fun read(path: String) = files.entries.firstOrNull { Book.normalize(it.key) == path }?.let { noJunk(Book.decode(it.value)) }
         val ncx = items.firstOrNull { "dtbncx" in it }?.let { Book.attr(it, "href") }?.let { Book.normalize(dir + urlDecode(it)) }
             ?: files.keys.firstOrNull { it.lowercase().endsWith(".ncx") }?.let(Book::normalize)
-        return navs.mapNotNull { f -> read(f)?.let { EpubToc.nav(f, it) } } + listOfNotNull(ncx?.let { f -> read(f)?.let { EpubToc.ncx(f, it) } })
+        val nav = navs.mapNotNull { f -> read(f)?.let { f to it } }; val old = listOfNotNull(ncx?.let { f -> read(f)?.let { f to it } })
+        val lists = nav.map { (f, s) -> EpubToc.navPages(f, s) } + old.map { (f, s) -> EpubToc.ncx(f, s, "pagetarget") }
+        return nav.map { (f, s) -> EpubToc.nav(f, s) } + old.map { (f, s) -> EpubToc.ncx(f, s) } to
+            lists.map { l -> l.map { TocPoint(EpubToc.pageLabel(it.title), it.file, it.id, 0) } }
     }
 
     /** Главы по оглавлению: книга режется на абзацах, куда ведут пункты. null - живых пунктов меньше двух. Текст до первого
@@ -379,9 +402,12 @@ object BookParser {
     }
 
     /** file - путь файла в архиве, targets - ключи "файл#id" всех noteref книги, tokens - весь файл, marks - его сноски без
-     *  epub:type, tocIds - места из оглавления, "файл#id" или "файл". */
+     *  epub:type, tocIds - места из оглавления, "файл#id" или "файл", pageIds - места и номера из списков страниц. */
     private class EpubWalker(private val file: String, private val targets: Set<String>, private val tokens: Tokens,
-                             private val marks: NoteMarks?, private val tocIds: Set<String>) {
+                             private val marks: NoteMarks?, private val tocIds: Set<String>, private val pageIds: Map<String, String>) {
+        /** Начала страниц бумажного издания. */
+        val pages = ArrayList<PageMark>()
+        private val inPages = ArrayList<PageMark>()           // они же в открытом абзаце
         val paras = ArrayList<Para>(); val refs = ArrayList<ImageRef>()
         /** Заголовки h1-h3: номер абзаца и вложенность с нуля. */
         val heads = ArrayList<Pair<Int, Int>>()
@@ -410,11 +436,17 @@ object BookParser {
             if (text.isNotEmpty() && id == null && kind == ParaKind.TITLE && hr && paras.lastOrNull()?.kind == ParaKind.SCENE) {   // линия перед заголовком - украшение
                 paras.removeAt(paras.size - 1); hr = false
                 for (e in anchors.entries) if (e.value > paras.size) e.setValue(paras.size)
+                for (m in pages) if (m.para > paras.size) m.para = paras.size
             }
             val first = paras.size
             if (text.isNotEmpty()) add(text, b, id)
             // якорь в хвосте абзаца стоит перед следующим, а в хвосте заголовка - у самого заголовка
             if (id == null) for ((a, at) in inPara) anchors[a] = if (at >= text.length && kind != ParaKind.TITLE) paras.size else first
+            if (inPages.isNotEmpty()) {
+                var c = 0; val cuts = paras.subList(first, paras.size).map { q -> text.indexOf(q.text, c).also { c = it + q.text.length } }   // длинный абзац разрезан: место - в своем куске
+                for (m in inPages) { val k = cuts.indexOfLast { it <= m.at }; if (k < 0) m.at = 0 else m.at -= cuts[k]; m.para = first + maxOf(k, 0) }
+                pages += inPages; inPages.clear()
+            }
             inPara.clear()
             pics.forEach(::show); pics.clear()
         }
@@ -465,7 +497,28 @@ object BookParser {
 
         private fun scene() { if (paras.lastOrNull()?.kind != ParaKind.SCENE) { paras += SCENE; hr = false } }
 
-        private fun anchor(t: String, name: String, at: Int = paras.size) {
+        /** Тег [i] - номер бумажной страницы: так и сказано или на него ведет список страниц, а внутри только этот номер. */
+        private fun pageNumber(i: Int, t: String, name: String): Boolean {
+            if ("pagebreak" in t && pageRe.containsMatchIn(t)) return true
+            if (pageIds.isEmpty() || name in blockTags) return false
+            val key = "$file#" + (idOf(t, name) ?: return false); val label = pageIds[key]
+            return !label.isNullOrEmpty() && key !in tocIds && pageLabel(i) == label
+        }
+        /** Номер из текста элемента [i]; пусто - там не номер. */
+        private fun pageLabel(i: Int): String {
+            val sb = StringBuilder(); for (j in i..elemEnd(tokens, i)) { if (!tokens[j].startsWith("<")) sb.append(tokens[j]); if (sb.length > 100) return "" }
+            return EpubToc.pageLabel(unent(sb.toString())).takeIf { it.length <= 20 }.orEmpty()
+        }
+        private fun page(t: String, name: String, label: String?, at: Int = paras.size) {
+            if (noteId != null || pageIds.isEmpty() && label.isNullOrEmpty()) return
+            val key = if (pageIds.isEmpty()) null else idOf(t, name)?.let { "$file#$it" }?.takeIf { it in pageIds }
+            if (key == null && label.isNullOrEmpty()) return
+            val len = pb?.sb?.length ?: 0
+            (if (len == 0) pages else inPages) += PageMark(key, label?.ifEmpty { null }, at, len)
+        }
+
+        private fun anchor(t: String, name: String, at: Int = paras.size, label: String? = null) {
+            page(t, name, label, at)
             if (noteId != null || tocIds.isEmpty()) return
             val id = idOf(t, name)?.takeIf { "$file#$it" in tocIds && it !in anchors } ?: return
             // ponytail: якорь посреди абзаца начинает главу с начала абзаца; понадобится точнее - резать абзац
@@ -510,7 +563,10 @@ object BookParser {
                 }
                 val name = nameOf(t) ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
-                if (!closing && "pagebreak" in t && pageRe.containsMatchIn(t)) { anchor(t, name); i = maxOf(i, elemEnd(tokens, i)); continue }  // номер бумажной страницы
+                if (!closing && pageNumber(i, t, name)) {
+                    val said = (Book.attr(t, "title") ?: Book.attr(t, "aria-label"))?.takeIf { it.isNotBlank() }
+                    anchor(t, name, label = said?.let { EpubToc.pageLabel(unent(it)) } ?: pageLabel(i)); i = maxOf(i, elemEnd(tokens, i)); continue
+                }
                 if (!closing && i > hidden && isHidden(t)) hidden = maxOf(i, elemEnd(tokens, i))
                 // Сноска - блок с id, на который ведет noteref, или <aside epub:type="footnote">; конец - парный закрывающий тег.
                 // Спрятанное не читается, кроме сносок внутри: всплывающие сноски прячут как раз атрибутом hidden.

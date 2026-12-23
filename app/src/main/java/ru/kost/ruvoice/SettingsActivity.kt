@@ -37,6 +37,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import java.util.Locale
+import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.BooksActivity
 import ru.kost.ruvoice.reader.NowReading
@@ -61,6 +62,9 @@ class SettingsActivity : AppCompatActivity() {
     )
     private val prefs by lazy { Prefs(this) }
     private var tts: TextToSpeech? = null
+    /** Книга, из меню которой открыли "Имена из книги" ([names]); вкладка имен забирает ее себе. */
+    internal var namesOf: BookDoc? = null
+    internal var namesShown: Set<String>? = null
     /** Профиль сменили не отсюда (плитка в шторке) — поля страниц от прежнего, окно пересоздаётся. */
     private val profileWatch = ProfileWatch(this) { restartForProfile(getString(R.string.profile_switched, Profiles(this).active().name)) }
 
@@ -106,7 +110,11 @@ class SettingsActivity : AppCompatActivity() {
         if (intent.action == TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA ||
             Speaker.names(SileroModels.data(this), Packs.installed(filesDir)).isEmpty()) root.post { showPacks() }
 
-        if (!prefs.setupShown) { prefs.setupShown = true; root.post { showSetupHelp() } }
+        // книгу взять сейчас: экран плеера закроется, и плеер на паузе ее отпустит
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_NAMES, false)) PlayerService.doc?.let {
+            namesOf = it; setTitle(R.string.audit_scan); findViewById<MaterialToolbar>(R.id.toolbar).setTitle(R.string.audit_scan)
+        }
+        if (!prefs.setupShown && namesOf == null) { prefs.setupShown = true; root.post { showSetupHelp() } }
 
         findViewById<MaterialToolbar>(R.id.toolbar).wholeTitle()
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
@@ -526,6 +534,10 @@ class SettingsActivity : AppCompatActivity() {
         internal const val EXTRA_TAB = "tab"
         /** Номер вкладки «Профили» в pages — для плитки в шторке. */
         internal const val TAB_PROFILES = 5
+        private const val TAB_AUDIT = 4
+        private const val EXTRA_NAMES = "names"
+        /** Имена открытой в плеере книги; "назад" - обратно в нее. */
+        fun names(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_AUDIT).putExtra(EXTRA_NAMES, true)
     }
 }
 

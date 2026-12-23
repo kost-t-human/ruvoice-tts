@@ -11,11 +11,18 @@ import ru.kost.ruvoice.book.BookParser.tokenize
 import ru.kost.ruvoice.book.BookParser.unent
 
 /** Пункт оглавления epub: файл в архиве, id места в нем (null - начало файла), вложенность с нуля. */
-internal class TocPoint(val title: String, val file: String, val id: String?, val level: Int)
+internal class TocPoint(val title: String, val file: String, val id: String?, val level: Int) {
+    val key get() = if (id == null) file else "$file#$id"
+}
+
+/** Начало страницы бумажного издания: абзац и место в нем. [key] - "файл#id", если на него ведет список страниц, [label] - номер из
+ *  самой метки. */
+internal class PageMark(val key: String?, val label: String?, var para: Int, var at: Int)
 
 internal object EpubToc {
     private val tocRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*\\b(doc-)?toc\\b")
     private val otherRe = Regex("epub:type\\s*=\\s*[\"'][^\"']*\\b(landmarks|page-list|lo[aivt])\\b")
+    private val listRe = Regex("(epub:type|role)\\s*=\\s*[\"'][^\"']*\\b(page-list|doc-pagelist)\\b")
     private val srcRe = Regex("\\bsrc\\s*=\\s*[\"']([^\"']*)")
     private val spaces = Regex("\\s+")
 
@@ -30,7 +37,16 @@ internal object EpubToc {
     /** nav.xhtml: только nav с типом toc (landmarks и page-list - не главы), вложенность по ol. */
     fun nav(file: String, html: String): List<TocPoint> {
         val toks = tokenize(html); val navs = toks.indices.filter { toks[it].startsWith("<nav") }
-        val from = navs.firstOrNull { tocRe.containsMatchIn(toks[it]) } ?: navs.firstOrNull { !otherRe.containsMatchIn(toks[it]) } ?: return emptyList()
+        return links(file, toks, navs.firstOrNull { tocRe.containsMatchIn(toks[it]) } ?: navs.firstOrNull { !otherRe.containsMatchIn(toks[it]) } ?: return emptyList())
+    }
+
+    /** Страницы бумажного издания из nav.xhtml: номер и его место. */
+    fun navPages(file: String, html: String): List<TocPoint> {
+        val toks = tokenize(html)
+        return links(file, toks, toks.indices.firstOrNull { toks[it].startsWith("<nav") && listRe.containsMatchIn(toks[it]) } ?: return emptyList())
+    }
+
+    private fun links(file: String, toks: BookParser.Tokens, from: Int): List<TocPoint> {
         val to = elemEnd(toks, from).let { if (it < 0) toks.size - 1 else it }
         val out = ArrayList<TocPoint>(); var depth = 0; var href: String? = null; val label = StringBuilder()
         for (i in from..to) {
@@ -46,14 +62,18 @@ internal object EpubToc {
         return out
     }
 
-    /** toc.ncx: navPoint в navMap, вложенность по ним же; pageList не берется. */
-    fun ncx(file: String, xml: String): List<TocPoint> {
+    /** Номер страницы без слов вокруг: "Page 12." и "[стр. 12]" - "12"; непохожее на номер остается как есть, пусто - номера нет. */
+    fun pageLabel(s: String): String = s.replace(spaces, " ").trim().let { t -> labelRe.matchEntire(t)?.groupValues?.get(1) ?: t }
+    private val labelRe = Regex("[^\\p{L}\\d]*(?:(?:page|pg|p|страница|стр|с)\\.?\\s*)?(\\d+|[ivxlcdm]+)[^\\p{L}\\d]*", RegexOption.IGNORE_CASE)
+
+    /** toc.ncx: navPoint в navMap, вложенность по ним же; pageList - только с [item] "pagetarget". */
+    fun ncx(file: String, xml: String, item: String = "navpoint"): List<TocPoint> {
         val out = ArrayList<TocPoint>(); var depth = 0; var inText = false; val label = StringBuilder()
         for (t in tokenize(xml)) {
             if (!t.startsWith("<")) { if (inText) label.append(t); continue }
             val closing = t.startsWith("</")
             when (nameOf(t)?.substringAfter(':')) {
-                "navpoint" -> if (closing) depth-- else { depth++; label.setLength(0) }
+                item -> if (closing) depth-- else { depth++; label.setLength(0) }
                 "text" -> inText = !closing && depth > 0
                 "content" -> if (depth > 0 && !closing) srcRe.find(t)?.let { out += point(label, it.groupValues[1], file, depth - 1) }
             }

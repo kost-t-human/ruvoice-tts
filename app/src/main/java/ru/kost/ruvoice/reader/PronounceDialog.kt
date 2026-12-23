@@ -61,11 +61,13 @@ import java.util.concurrent.Executors
 
 /** Как читать слово или фразу: ударение, замена или не читать; где это действует. Касание гласной и кнопка в поле замены
  * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
- * книгу, ничего не записывая. [known] - правки этой книги. [pause] - остановить книгу перед первым звуком, true - она
- * читала; закроют окно - [resume]. [save] - записать фразу: как читать и где; продолжить книгу после записи - дело того, кто
- * пишет ([goOn]). */
-class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, private val known: List<ParaEdit>,
-                      private val pause: () -> Boolean, private val resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String) -> Unit) {
+ * книгу, ничего не записывая. [edits] - правки этой книги, [whole] - можно ли править всю ее. [pause] - остановить книгу перед
+ * первым звуком, true - она читала; закроют окно - [resume]. [save] - записать фразу: как читать (null - убрать прежнюю правку)
+ * и где; продолжить книгу после записи - дело того, кто пишет ([goOn]). */
+class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, edits: List<ParaEdit>, whole: Boolean,
+                      private val pause: () -> Boolean, private val resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?) -> Unit) {
+    /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
+    private val known = Pronounce.at(place.para, edits)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
     private val phrase: ChipGroup = view.findViewById(R.id.phrase)
     private val mode: MaterialButtonToggleGroup = view.findViewById(R.id.mode)
@@ -124,6 +126,13 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         } }
         readAs.doAfterTextChanged { picked() }
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
+        view.findViewById<View>(R.id.scopeBook).visibility = if (whole) View.VISIBLE else View.GONE
+        if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
+        view.findViewById<View>(R.id.remove).run {
+            visibility = if (before == null) View.GONE else View.VISIBLE
+            val old = p
+            setOnClickListener { saving = true; save(old, scope(), null); dialog.dismiss() }
+        }
         scopes.setOnCheckedChangeListener { _, _ ->
             pin(); unasked(); changed()
             // на низком экране совет появился бы за краем
@@ -277,7 +286,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, known, words, r, st).also { last = q to it } } to off
     }
 
-    private fun scope() = if (scopes.checkedRadioButtonId == R.id.scopeAll) Pronounce.Scope.ALL else Pronounce.Scope.PARA
+    private fun scope() = when (scopes.checkedRadioButtonId) { R.id.scopeAll -> Pronounce.Scope.ALL; R.id.scopeBook -> Pronounce.Scope.BOOK; else -> Pronounce.Scope.PARA }
 
     /** Поле замены без того, что сломало бы строку списка; null - пусто. */
     private fun written() = readAs.text.toString().trim().filter { it != '=' && it != '\n' }.ifBlank { null }
@@ -321,9 +330,9 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         for ((box, m) in listOf(R.id.stressBox to R.id.modeStress, R.id.readAsBox to R.id.modeReplace, R.id.skipBox to R.id.modeSkip))
             view.findViewById<View>(box).visibility = if (mode.checkedButtonId == m) View.VISIBLE else View.INVISIBLE
         view.findViewById<View>(R.id.inDict).run { visibility = if (tag == p.word) View.VISIBLE else View.GONE }
-        view.findViewById<View>(R.id.twoWays).visibility = if (scope() == Pronounce.Scope.ALL && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.twoWays).visibility = if (scope() != Pronounce.Scope.PARA && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE
         buttons()
-        if (s == null || scope() == Pronounce.Scope.PARA) { tell(null); return }
+        if (s == null || scope() != Pronounce.Scope.ALL) { tell(null); return }
         blocked(s) { if (at == turn) tell(it) }
     }
     private fun buttons() {
@@ -344,7 +353,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     /** Почему запись здесь не прозвучит, словами; null - прозвучит или неизвестно. Правил сотни, поэтому не на главном потоке. */
     private fun blocked(say: String, then: (String?) -> Unit) {
         val r = rules; val q = p
-        if (r == null || scope() == Pronounce.Scope.PARA) { then(null); return }
+        if (r == null || scope() != Pronounce.Scope.ALL) { then(null); return }
         val (kind, line) = q.line(say)
         if (kind in mainOff) { then(ctx.getString(R.string.pron_main_off, ctx.dictLabel(Dicts.MAIN))); return }
         work.execute {

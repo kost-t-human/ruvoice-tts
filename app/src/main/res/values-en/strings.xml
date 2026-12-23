@@ -40,6 +40,8 @@
     <string name="audit_scan_pick">Choose file</string>
     <string name="audit_scan_help">The book file (txt, fb2, fb2.zip, epub) is scanned silently, and names are picked the same way as while reading aloud: capitalized words, not at the start of a sentence, with at least two vowels.\n\nWords the model already knows are left out: those in its dictionaries and morphology table (Паук “spider”, Верхушка “top”, Москва “Moscow”), in your stress lists including the system one, and words you already hid here by swiping. The stress shown for each name is the model\'s guess, check it by ear.\n\nNew names are added to the list, not replacing it, up to 2,000 entries in total. Progress is shown in percent. You can stop at any time, and the names found so far are kept.</string>
     <string name="audit_scan_done">New names: %d</string>
+    <string name="audit_scan_book">Names in this book: %d</string>
+    <string name="audit_empty_book">No names to check in this book: there are no unknown capitalized words, the ones you fixed are already in a dictionary, and the hidden ones appear when you tick “Hidden”.</string>
     <string name="audit_scan_not_ru">Names from a book are collected only for Russian voices: the dictionaries and checks are Russian. Choose a Russian voice on the Voice tab.</string>
     <string name="accent_book">Book with stress marks</string>
     <string name="accent_book_caption">Add stress marks to a whole book</string>
@@ -889,6 +891,8 @@
     <string name="reader_to_page">Go to page</string>
     <string name="reader_place_slider">Place in the book</string>
     <string name="reader_percent">Percent</string>
+    <string name="reader_printed">Printed page</string>
+    <string name="reader_no_printed">No such page. Pages run from %1$s to %2$s</string>
     <string name="reader_range">From %1$d to %2$d</string>
     <plurals name="reader_percents">
         <item quantity="one">%1$d percent</item>
@@ -1015,6 +1019,7 @@
     <string name="pron_skip_hint">The voice will skip this</string>
     <string name="pron_where">Where it applies</string>
     <string name="pron_para">Only here</string>
+    <string name="pron_book">Only in this book</string>
     <string name="pron_all">In all books</string>
     <string name="pron_stop">Stop</string>
     <string name="pron_main_off">The \"%s\" list is off, the fix will not be heard</string>
@@ -1022,6 +1027,8 @@
     <string name="pron_book_stress">The stress is set in the book itself. To fix it, choose \"Only here\"</string>
     <string name="pron_lost">Saving will remove the earlier fix for \"%1$s\": %2$s</string>
     <string name="pron_silent">Without this word there is nothing to read here</string>
+    <string name="pron_remove">Remove the fix</string>
+    <string name="pron_removed">Fix removed</string>
     <string name="pron_saved">Saved, reads as: %s</string>
     <string name="pron_saved_skip">Saved, \"%s\" is not read</string>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
