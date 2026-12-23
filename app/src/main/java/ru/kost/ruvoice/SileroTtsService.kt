@@ -521,7 +521,7 @@ class SileroTtsService : TextToSpeechService() {
                 (s.callerPkg?.let { ", от $it" + if (s.screenReader) " (экранный чтец)" else "" } ?: ""))
         } catch (e: Throwable) {   // и нехватка памяти (огромный словарь): без фразы, но процесс жив
             Log.e(SileroModels.TAG, "onSynthesizeText", e)
-            callback.error()
+            callback.error(); callback.done()   // см. CallbackSink.error
         } finally {
             if (otherSpokeAt == Long.MAX_VALUE) otherSpokeAt = SystemClock.elapsedRealtime()
             scheduleUnload()
@@ -556,7 +556,8 @@ class SileroTtsService : TextToSpeechService() {
         }
 
         override fun done() { callback.done() }
-        override fun error(code: Int) { callback.error(code) }
+        /** done - обязательно: error только запоминает код, и без done читалка об ошибке до первого звука не узнала бы, ждала бы ответа. */
+        override fun error(code: Int) { callback.error(code); callback.done() }
         /** Тишина lead_in не первый звук: «первый звук через» в журнале — от речи. */
         override fun leadInDone() { firstAudioAt = 0L }
     }
