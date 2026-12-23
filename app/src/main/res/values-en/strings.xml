@@ -1742,8 +1742,12 @@
     <string name="ps_screen_never">Turn off as usual</string>
     <string name="ps_volume">Turn pages with volume buttons</string>
     <string name="ps_volume_hint">When the book is silent</string>
-    <string name="ps_volume_reader">Turn pages with volume and a screen reader on</string>
-    <string name="ps_volume_reader_hint">While the book is silent, these buttons turn pages and do not change the screen reader volume.</string>
+    <string name="ps_volume_aloud">Volume buttons while reading aloud</string>
+    <string name="ps_volume_aloud_hint">Up goes back, down goes forward. To change the volume, turn the screen off or leave the book.</string>
+    <string name="ps_volume_aloud_usual">Volume</string>
+    <string name="ps_volume_aloud_step">Skip: %s</string>
+    <string name="ps_volume_reader">Volume buttons with a screen reader on</string>
+    <string name="ps_volume_reader_hint">They turn pages and skip as chosen above, and then do not change the screen reader volume.</string>
     <string name="ps_mirror">Left edge turns forward</string>
     <string name="ps_mirror_hint">For the left hand, the right edge turns back</string>
     <string name="ps_tap_center">Tap the middle of the page</string>
@@ -1938,6 +1942,7 @@
     <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
     <string name="help_volume">Volume buttons</string>
     <string name="help_volume_text">Turn pages while the book is silent</string>
+    <string name="help_volume_aloud">While reading aloud: up goes back, down goes forward, by %s</string>
     <string name="help_buttons">Buttons and book list</string>
     <string name="help_steps">Back and forward buttons</string>
     <string name="help_steps_text">Tap for %1$s, hold for %2$s</string>

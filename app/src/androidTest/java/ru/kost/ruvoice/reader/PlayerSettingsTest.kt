@@ -183,7 +183,7 @@ class PlayerSettingsTest : BookScreen() {
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; markFixes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
+            volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; markFixes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
             tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
@@ -325,6 +325,9 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals("строка про чтец без него", ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader))
         flip(R.string.ps_volume_reader); assertTrue(r.volumeKeysWithReader)
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages); assertFalse(shown(R.string.ps_volume_reader))
+        assertEquals(str(R.string.ps_volume_aloud_usual), value(R.string.ps_volume_aloud))
+        for (v in VolumeAloud.entries.reversed()) { pick(R.string.ps_volume_aloud, v.ordinal); assertEquals(v, r.volumeKeysAloud); assertEquals("чтецу есть о чем", v.act != null && ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader)) }
+        pick(R.string.ps_volume_aloud, 1); assertEquals("шаг короткой перемотки", str(R.string.ps_volume_aloud_step, ctx.resources.getQuantityString(R.plurals.ps_sentences, 5, 5)), value(R.string.ps_volume_aloud))
         for ((i, n) in listOf(0, 5, 10, -1).withIndex().reversed()) { pick(R.string.ps_image, i); assertEquals(n, p.imageStop) }
         flip(R.string.ps_face_down); assertTrue(p.faceDownPause)
         pick(R.string.ps_bar, 1); assertTrue(p.barChapter); assertEquals(str(R.string.ps_bar_chapter), value(R.string.ps_bar))

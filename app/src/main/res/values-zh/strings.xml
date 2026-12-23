@@ -1714,8 +1714,12 @@
     <string name="ps_screen_never">照常熄屏</string>
     <string name="ps_volume">用音量键翻页</string>
     <string name="ps_volume_hint">图书未朗读时</string>
-    <string name="ps_volume_reader">使用读屏时也用音量键翻页</string>
-    <string name="ps_volume_reader_hint">图书未朗读时，这些按键用于翻页，不调节读屏音量。</string>
+    <string name="ps_volume_aloud">朗读时的音量键</string>
+    <string name="ps_volume_aloud_hint">上键后退，下键前进。此时要调节音量，请熄屏或离开图书页面。</string>
+    <string name="ps_volume_aloud_usual">音量</string>
+    <string name="ps_volume_aloud_step">跳转：%s</string>
+    <string name="ps_volume_reader">使用读屏时音量键也照此工作</string>
+    <string name="ps_volume_reader_hint">按上面的选择翻页和跳转，此时不调节读屏音量。</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
     <string name="ps_tap_center">点按页面中间</string>
@@ -1906,6 +1910,7 @@
     <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
     <string name="help_volume">音量键</string>
     <string name="help_volume_text">未朗读时用于翻页</string>
+    <string name="help_volume_aloud">朗读时：上键后退，下键前进，每次%s</string>
     <string name="help_buttons">按钮和图书列表</string>
     <string name="help_steps">后退和前进按钮</string>
     <string name="help_steps_text">点按：%1$s，长按：%2$s</string>
