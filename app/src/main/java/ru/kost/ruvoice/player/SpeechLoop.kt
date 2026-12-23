@@ -649,7 +649,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         edge = false
                     }
                     // в треке еще есть звук: ждать на lock (nap), чтобы не проспать границу и просьбу таймера
-                    else if (playing) { if (edge && short(t)) { if (soon()) continue; fill(t) }; nap(t) }
+                    else if (playing) { if (edge && short(t)) { if (soon(t)) continue; fill(t) }; nap(t) }
                     else queue.awaitReady(0, 0, POLL_MS)
                     continue
                 }
@@ -846,8 +846,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private fun short(t: AudioTrack) = frames < fillFrom + t.bufferSizeInFrames
 
         /** Следующая часть того же предложения вот вот придет: тишина легла бы посреди фразы. */
-        private fun soon(): Boolean {
-            repeat(6) { if (interrupted() || queue.awaitReady(0, 0, POLL_MS)) return true }
+        private fun soon(t: AudioTrack): Boolean {
+            val till = SystemClock.elapsedRealtime() + SOON_MS
+            while (SystemClock.elapsedRealtime() < till) {
+                val end = stopBoundary()?.let { (it.frame - head(t)) * 1000 / sr } ?: POLL_MS   // границу таймера не проспать
+                if (interrupted() || queue.awaitReady(0, 0, end.coerceIn(SLICE_MS, POLL_MS))) return true
+                tick(t)
+            }
             return false
         }
 
@@ -922,6 +927,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private const val KEEP_MS = 120_000
         private const val KEEP_LOW_RAM_MS = 30_000
         private const val POLL_MS = 50L
+        private const val SOON_MS = 300L
         private const val SLICE_MS = 10L
         private const val NAP_MAX_MS = 200L
         private const val HISTORY_MAX = 64

@@ -1580,7 +1580,7 @@ object Normalizer {
         """(?<![\p{L}])(?:на|за|через|про|спустя|сто(?:ит|ил[аио]?|ят)|вес(?:ит|ил[аио]?|ят)|ждал[аио]?|ждать|занял[аио]?|занимает|""" +
         """длит(?:ся|ься)|длил(?:ся|ась|ось)|каждую|всю|целую|ещё|еще)\s+$""", RegexOption.IGNORE_CASE)
     // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
-    private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать(?:[яиею]|ей|ям|ях)|(?:глав|книг)(?:[аеуиы]|ой|ам|ах)|(?:том|раздел|пункт)(?:[ауеы]|ом|ов|ам|ах)?)(?!\p{L}))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*ч\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""", RegexOption.IGNORE_CASE)
+    private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать(?:[яиею]|[её]й|ям|ях)|(?:глав|книг)(?:[аеуиы]|ой|ам|ах)|(?:том|раздел|пункт)(?:[ауеы]|ом|ов|ам|ах)?)(?!\p{L}))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*ч\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""", RegexOption.IGNORE_CASE)
     private val headingNumBehindRe = Regex("""(?<![\p{L}])$romanNounBeforeAlt\s+$""", RegexOption.IGNORE_CASE)
     private val unitTriggerAlt = unitTriggerCase.keys.joinToString("|") { it.replace(" ", "\\s+") }
     private val unitRe = Regex(
