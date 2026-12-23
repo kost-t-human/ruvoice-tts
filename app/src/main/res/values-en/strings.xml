@@ -1149,6 +1149,19 @@
     <string name="pron_removed">Fix removed</string>
     <string name="pron_saved">Saved, reads as: %s</string>
     <string name="pron_saved_skip">Saved, \"%s\" is not read</string>
+    <string name="pron_saved_forms">%1$s. Other cases: %2$d</string>
+    <string name="pron_forms">Other cases: %d</string>
+    <string name="pron_forms_title">Other cases</string>
+    <string name="pron_forms_hint">The ticked ones are saved together with the word. Those already read correctly are not shown</string>
+    <string name="pron_forms_listen">Listen: %s</string>
+    <string name="pron_forms_absent">Not in this book</string>
+    <string name="pron_forms_stress">Check the stress: in this case it may fall on another syllable</string>
+    <string name="pron_forms_other">Careful: another word is spelled the same</string>
+    <string name="pron_forms_own">You already have a fix for it</string>
+    <plurals name="pron_forms_times">
+        <item quantity="one">%d time in the book</item>
+        <item quantity="other">%d times in the book</item>
+    </plurals>
     <string name="why_now">Read now as: %s</string>
     <string name="why_silent">Not read now</string>
     <string name="why_unknown">How it will sound cannot be shown separately</string>

@@ -84,12 +84,14 @@ object Dicts {
     internal val writing = Any()
 
     /** Дописать строку в конец списка [name] (нет файла - создать). Возвращает прежний текст для «Отменить», null — файла не было. */
-    fun appendLine(root: File, kind: Kind, name: String, line: String): String? = synchronized(writing) {
+    fun appendLine(root: File, kind: Kind, name: String, line: String): String? = appendLines(root, kind, name, listOf(line))
+    /** То же с несколькими: легли все или, если место на диске кончилось, ни одной. В недавние правки идет первая, остальные - из нее. */
+    fun appendLines(root: File, kind: Kind, name: String, lines: List<String>): String? = synchronized(writing) {
         val f = file(root, kind, name)
         val before = if (f.exists()) f.readText() else null
         f.parentFile!!.mkdirs()
-        f.appendText((if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + line + "\n")
-        remember(root, kind, name, line)
+        replace(f, before.orEmpty() + (if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + lines.joinToString("") { it + "\n" })
+        remember(root, kind, name, lines[0])
         before
     }
 
@@ -124,12 +126,13 @@ object Dicts {
     }
 
     /** Убрать последнюю строку, равную [line], остальные как есть: «Отменить» для [appendLine]. Ее уже поправили - ничего не делать. */
-    fun removeLine(root: File, kind: Kind, name: String, line: String): Unit = synchronized(writing) {
+    fun removeLine(root: File, kind: Kind, name: String, line: String) = removeLines(root, kind, name, listOf(line))
+    /** То же с каждой из [lines]. */
+    fun removeLines(root: File, kind: Kind, name: String, lines: List<String>): Unit = synchronized(writing) {
         val f = file(root, kind, name).takeIf { it.exists() } ?: return
-        val l = f.readText().split('\n').toMutableList()
-        val i = l.lastIndexOf(line); if (i < 0) return
-        l.removeAt(i); f.writeText(l.joinToString("\n"))
-        forget(root, kind, name, line)
+        val l = f.readText().split('\n').toMutableList(); val n = l.size
+        for (line in lines) l.lastIndexOf(line).let { if (it >= 0) { l.removeAt(it); forget(root, kind, name, line) } }
+        if (l.size < n) replace(f, l.joinToString("\n"))
     }
 
     /** С этого начинается выключенная строка своего списка: она остается на своем месте комментарием, и прежние версии ее тоже не читают. */
@@ -165,7 +168,7 @@ object Dicts {
         replace(f, was); spare.delete()
         true
     }
-    /** Через временный файл: не хватило места - прежний цел. */
+    /** Через временный файл: не хватило места - прежний цел, а сразу после удачной записи его хватит и на обратную. */
     private fun replace(f: File, text: String) {
         val tmp = File(f.path + ".tmp")
         try { tmp.writeText(text); if (!tmp.renameTo(f)) throw IOException("не переименован ${tmp.path}") } finally { tmp.delete() }
