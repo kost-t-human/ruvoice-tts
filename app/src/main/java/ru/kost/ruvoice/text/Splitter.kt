@@ -31,9 +31,40 @@ object Splitter {
         val from = maxOf(0, piece.length - ABBR_TAIL)
         return abbrevWordAtEndRe.find(piece, from)?.groups?.get(1)
         ?.let { g -> val w = g.value
-            w.lowercase() in abbrevStopWords || w in abbrevStopWordsLower || layer.keepsSentence(w, next, piece.substring(0, g.range.first)) } == true ||
+            w.lowercase() in abbrevStopWords && wordIsAbbrev(w, piece.substring(from, maxOf(from, g.range.first)), next) || w in abbrevStopWordsLower || layer.keepsSentence(w, next, piece.substring(0, g.range.first)) } == true ||
         numberAbbrevAtEndRe.find(piece, from)?.groups?.get(1)?.let { g -> layer.keepsSentence(g.value, next, piece.substring(0, g.range.first)) } == true
     }
+    /** Хозяин перед «им.» («завод», «парк культуры и отдыха», «МГУ», «школа № 5») — общий с [Normalizer], там он в lookbehind:
+     * длина ограничена; обоим нужен IGNORE_CASE. Короткие основы — только с начала слова: «ведомое», «залюбовалась». */
+    internal const val NAME_HOST = """(?:(?<!\p{L})(?:роддом|дом|сквер|парк|центр|фонд|клуб|зал|порт|цирк|канал|полк)\p{L}{0,3}|""" +
+        """(?:школ|завод|институт|ин-т|университет|ун-т|театр|библиотек|музе|улиц|площад|фабрик|академи|больниц|клиник|стадион|преми|""" +
+        """училищ|лице|гимнази|колледж|дворц|дворец|проспект|станци|общеж|аэропорт|бульвар|набережн|колхоз|совхоз|орден|медал|галере|""" +
+        """консерватори|обсерватори|комбинат|шахт|депо|стипенди|санатори|типографи|издательств|изд-во|дивизи|""" +
+        """культуры|отдыха|этнографии|балета|хозяйства|художеств|музыки|драмы|войск)\p{L}{0,12}|(?-i:[А-ЯЁ]{2,8}[а-яё]?))(?:\s?№\s?\d{1,5})?"""
+    private val nameHostAtEnd = Regex("$NAME_HOST\\s*$", RegexOption.IGNORE_CASE)
+    private val initialsAhead = Regex("""^[А-ЯЁ]\.\s*[А-ЯЁ]""")
+    private val latinAhead = Regex("""^[«"„“]?[A-Za-z]""")
+    private val fromLang = setOf("от", "с", "від", "з")   // «від лат.», «з лат.» — украинские
+    private val aboutHim = setOf("о", "об", "обо", "в", "во", "на", "при", "по")
+
+    /** «им.», «нем.», «лат.» — сокращения, а не слова в конце фразы («овладело им. Потом», «о нем. Какое», «без лат. Он»).
+     * «им.» — перед инициалами или за хозяином [NAME_HOST], «нем.» и «лат.» — после «от», «с», другого сокращения и перед
+     * латиницей; за скобкой — все («(нем. Haus)»). */
+    private fun wordIsAbbrev(w: String, before: String, next: String): Boolean {
+        val lw = w.lowercase()
+        if (lw != "им" && lw != "нем" && lw != "лат" || before.endsWith('(') || before.endsWith('[')) return true
+        if (lw == "им" && initialsAhead.containsMatchIn(next)) return true
+        val first = next.takeWhile(Char::isLetter)
+        // «передаче войск им. К вечеру», «подарил дом им. Они»: предлогом и местоимением начинают фразу
+        if (first in RuLayer.sentenceStarts || first.length == 1 && next.getOrNull(1) != '.') return false
+        if (lw == "им") return nameHostAtEnd.containsMatchIn(before)
+        val b = before.trimEnd()
+        // «указ. лат. слово», «fert — лат. «поднимается»»
+        if (b.endsWith('.') || next.take(1) in "«\"„“" && b.isNotEmpty() && b.last() in "—–,;:") return true
+        val prev = b.takeLastWhile(Char::isLetter).lowercase()
+        return prev in fromLang || latinAhead.containsMatchIn(next) && prev !in aboutHim
+    }
+
     /** Точка не кончает фразу, и список сокращений для этого не нужен: дальше строчная («указ. соч.», «21 млн. человек»; «д'Артаньян» - имя) или перед
      * точкой одна буква, пусть и слитно с прошлой или за скобкой: «т.е. 360», «И.И. Иванов», «Ж.-Ж. Руссо», «(т. е.». «До н.э. Потом» и «P.S. Привет» - конец. */
     private fun goesOn(piece: String, next: String): Boolean {
