@@ -788,6 +788,9 @@ class ReaderActivityTest : BookScreen() {
         waitFor("промежуточный") { now.tempo == 1.55f }
         onView(withId(R.id.slower)).inRoot(isDialog()).check { v, _ -> v.performClick() }; assertEquals(listOf(1.5f), marked())
         waitFor("назад") { now.tempo == 1.5f }
+        main { s.value = 5.95f }
+        repeat(2) { onView(withId(R.id.faster)).inRoot(isDialog()).check { v, _ -> v.performClick() } }
+        waitFor("самый быстрый") { now.tempo == 6f }
         pressBack()
     }
 
