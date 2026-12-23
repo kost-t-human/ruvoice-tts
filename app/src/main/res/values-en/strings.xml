@@ -1148,6 +1148,7 @@
     <string name="ps_group_display">Rotation and screen timeout</string>
     <string name="ps_group_look">Page look</string>
     <string name="ps_group_list">Book list</string>
+    <string name="ps_group_next">When a book ends</string>
     <string name="ps_group_ahead">Audio in advance</string>
     <string name="ps_group_words">Bookmarks and words</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1338,6 +1339,16 @@
     <string name="ps_keep_filter">Remember the list filter</string>
     <string name="ps_keep_filter_hint">If you choose \"Started\" in the book list, for example, it opens the same way next time. When off, all books are shown every time. The order is always remembered.</string>
     <string name="ps_synth">RuVoice settings</string>
+    <string name="ps_icon">The books icon on the home screen opens</string>
+    <string name="ps_icon_book">The last book</string>
+    <string name="ps_icon_list">The book list</string>
+    <string name="ps_next_file">The next of the opened files</string>
+    <string name="ps_next_file_hint">When several files are opened at once, chapters of a book for example</string>
+    <string name="ps_next_series">The next book in the series</string>
+    <string name="ps_next_series_hint">Books from the library folders. The sleep timer still applies and stops reading here too.</string>
+    <string name="ps_next_go">Read right away</string>
+    <string name="ps_next_ask">Offer and wait</string>
+    <string name="ps_next_never">Do not offer</string>
     <string name="ps_theme">Theme</string>
     <string name="ps_own_bg">Background color</string>
     <string name="ps_own_text">Text color</string>
@@ -1474,6 +1485,8 @@
     <string name="ps_words_turn">orientation, portrait, landscape, lying down</string>
     <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
     <string name="ps_words_books">slow, takes long, lags</string>
+    <string name="ps_words_open">launch, shortcut, last, start</string>
+    <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
@@ -1506,6 +1519,7 @@
     <string name="player_opening">Opening the book</string>
     <string name="player_next_failed">The file \"%1$s\" did not open. %2$s</string>
     <string name="player_next_series">Next: %1$s, book %2$s</string>
+    <string name="player_next_file">Next file: %s</string>
     <string name="player_no_title">Untitled</string>
     <string name="book_err_drm">The book is copy-protected and cannot be opened</string>
     <string name="book_err_password">The file is password-protected</string>

@@ -717,6 +717,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun booksRows() {
         val p = player
         section(R.string.ps_group_list)
+        choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
@@ -737,6 +738,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 asked = ahead()
             }
         })
+        rare {
+            section(R.string.ps_group_next)
+            fun next(title: Int, hint: Int, names: List<Int>, at: () -> Int, back: Back, set: (Int) -> Unit) = names.map { getString(it) }.let { n ->
+                pick(title, { n[at()] }, back, note = { getString(hint) }) { choose(title, n, at(), set) } }
+            next(R.string.ps_next_file, R.string.ps_next_file_hint, listOf(R.string.ps_next_go, R.string.ps_next_ask), { if (p.nextFile) 0 else 1 }, keys("nextFile")) { p.nextFile = it == 0 }
+            next(R.string.ps_next_series, R.string.ps_next_series_hint, listOf(R.string.ps_next_ask, R.string.ps_next_go, R.string.ps_next_never), p::nextSeries, keys("nextSeries")) { p.nextSeries = it }
+        }
     }
 
     // --- голос, темп, движение ---

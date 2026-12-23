@@ -356,6 +356,19 @@ class PlayerRulesTest {
         assertNull("одна из двух дочитана, а которая раньше, все равно неясно", next(one, *rest, b("b2", 2.0), read = setOf("b2")))
     }
 
+    /** Конец книги: таймер важнее настроек, а "сама" начинает книгу серии, только пока человек хочет слушать. */
+    @Test fun atEndBySettings() {
+        fun at(file: Boolean = false, series: Boolean = false, sleep: Boolean = false, stopped: Boolean = false, go: Boolean = true, nextFile: Boolean = true, nextSeries: Int = PlayerRules.SERIES_OFFER) =
+            PlayerRules.atEnd(file, series, sleep, stopped, go, nextFile, nextSeries)
+        val self = PlayerRules.SERIES_SELF
+        assertEquals(PlayerRules.AtEnd.STOP, at()); assertEquals("как всегда: пачка идет сама", PlayerRules.AtEnd.GO, at(file = true)); assertEquals("а серию предлагают", PlayerRules.AtEnd.OFFER, at(series = true))
+        assertEquals(PlayerRules.AtEnd.OFFER, at(file = true, nextFile = false)); assertEquals(PlayerRules.AtEnd.GO, at(series = true, nextSeries = self))
+        assertEquals("поставили паузу", PlayerRules.AtEnd.WAIT, at(file = true, go = false)); assertEquals(PlayerRules.AtEnd.OFFER, at(series = true, go = false, nextSeries = self))
+        for (n in listOf(true, false)) assertEquals(PlayerRules.AtEnd.SLEEP, at(file = true, sleep = true, nextFile = n))
+        for (s in 0..2) assertEquals("уснувшему серию не читают", PlayerRules.AtEnd.STOP, at(series = true, sleep = true, nextSeries = s))
+        assertEquals(PlayerRules.AtEnd.STOP, at(file = true, stopped = true)); assertEquals(PlayerRules.AtEnd.STOP, at(series = true, stopped = true, nextSeries = self))
+    }
+
     /** Отметка "дочитана" у файла библиотеки, который здесь не открывали. */
     @Test fun markedTakesKnownBook() {
         val mark = Place(9, 90, "Он встал"); val other = book("z", 5)

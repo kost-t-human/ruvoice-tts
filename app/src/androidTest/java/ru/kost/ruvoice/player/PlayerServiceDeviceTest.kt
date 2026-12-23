@@ -867,6 +867,20 @@ class PlayerServiceDeviceTest {
             waitFor("конец по таймеру") { onMain { controller.playbackState } == Player.STATE_ENDED }
             assertNull("уснувшему не предлагают", now.next)
             playTo(); assertEquals("${book(1)}", now.uri)
+
+            // так настроено: начинается сама, но не после таймера
+            PlayerPrefs(ctx).nextSeries = PlayerRules.SERIES_SELF
+            open(book(1)); send(PlayerService.TIMER, -1); playTo()
+            waitFor("таймер важнее") { onMain { controller.playbackState } == Player.STATE_ENDED }
+            Thread.sleep(1500); assertEquals("${book(1)}", now.uri); assertFalse(now.playing); assertNull(now.next)
+            open(book(2)); playTo()
+            waitFor("третья сама") { now.uri == "${book(3)}" && now.playing && now.wordEnd > now.offset }
+            waitFor("серия кончилась") { onMain { controller.playbackState } == Player.STATE_ENDED }; assertNull(now.next)
+
+            PlayerPrefs(ctx).nextSeries = PlayerRules.SERIES_NEVER
+            PlayerService.store(ctx).all().forEach { e -> PlayerService.store(ctx).update(e.uri) { it.copy(finishedAt = 0, position = 0, view = 0) } }   // короткая книга дочитана и по месту
+            open(book(1)); playTo()
+            waitFor("конец") { onMain { controller.playbackState } == Player.STATE_ENDED }; Thread.sleep(500); assertNull("не предлагать", now.next); assertEquals("${book(1)}", now.uri)
         } finally { onMain { Library.stop() }; docs.finish() }
     }
 
@@ -2089,6 +2103,18 @@ class PlayerServiceDeviceTest {
         waitFor("конец пачки") { onMain { controller.playbackState } == Player.STATE_ENDED }
         assertFalse(now.playing); assertEquals(b.uri, now.uri)
         waitFor("первый дочитан и не играет", 5000) { PlayerService.store(ctx).all().none { it.playing } }
+    }
+
+    /** Так настроено: следующий файл называют и ждут, play начинает его; таймер до конца главы важнее. */
+    @Test fun queueAsksForNext() {
+        PlayerPrefs(ctx).nextFile = false
+        val (a, b) = two()
+        send(PlayerService.TIMER, -1); playTo()
+        waitFor("таймер") { !now.playing && now.timerLeftMs == 0L }; Thread.sleep(1000); assertNull("уснувшему не предлагают", now.next)
+        playTo(); waitFor("конец файла") { onMain { controller.playbackState } == Player.STATE_ENDED }
+        assertEquals(ctx.getString(R.string.player_next_file, b.title), now.next)
+        Thread.sleep(1000); assertEquals("сам не начинается", a.uri, now.uri); assertFalse(now.playing)
+        onMain { controller.play() }; waitFor("второй") { reading && now.uri == b.uri }; assertNull(now.next)
     }
 
     /** Время вышло на последней фразе, пауза на ней же, "до конца главы": второй файл не начинается, а "играть" ведет к нему. */

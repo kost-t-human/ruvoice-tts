@@ -1134,6 +1134,7 @@
     <string name="ps_group_display">旋转与熄屏</string>
     <string name="ps_group_look">页面外观</string>
     <string name="ps_group_list">书单</string>
+    <string name="ps_group_next">一本书读完时</string>
     <string name="ps_group_ahead">提前生成语音</string>
     <string name="ps_group_words">书签与词语</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1318,6 +1319,16 @@
     <string name="ps_keep_filter">记住书单筛选</string>
     <string name="ps_keep_filter_hint">例如在书单中选择“在读”后，下次打开仍是这个筛选。关闭时，每次都显示全部书籍。排序始终会被记住。</string>
     <string name="ps_synth">RuVoice 设置</string>
+    <string name="ps_icon">主屏幕上的书籍图标打开</string>
+    <string name="ps_icon_book">上次阅读的书</string>
+    <string name="ps_icon_list">书单</string>
+    <string name="ps_next_file">已打开文件中的下一个</string>
+    <string name="ps_next_file_hint">同时打开多个文件时，例如一本书的各章</string>
+    <string name="ps_next_series">系列中的下一本</string>
+    <string name="ps_next_series_hint">来自书库文件夹的书。睡眠定时器仍然有效，到时会停止朗读。</string>
+    <string name="ps_next_go">直接朗读</string>
+    <string name="ps_next_ask">提示并等待</string>
+    <string name="ps_next_never">不提示</string>
     <string name="ps_theme">主题</string>
     <string name="ps_own_bg">背景颜色</string>
     <string name="ps_own_text">文字颜色</string>
@@ -1453,6 +1464,8 @@
     <string name="ps_words_turn">方向, 竖屏, 横屏, 躺着</string>
     <string name="ps_words_screen">熄屏, 变黑, 锁屏</string>
     <string name="ps_words_books">慢, 打开很久, 卡顿</string>
+    <string name="ps_words_open">启动, 快捷方式</string>
+    <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
@@ -1482,6 +1495,7 @@
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>
     <string name="player_next_series">下一本：%1$s，第 %2$s 本</string>
+    <string name="player_next_file">下一个文件：%s</string>
     <string name="player_no_title">无标题</string>
     <string name="book_err_drm">该书受版权保护，无法打开</string>
     <string name="book_err_password">文件有密码保护</string>

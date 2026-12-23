@@ -885,7 +885,8 @@ class ReaderActivity : AppCompatActivity() {
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = controls()
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_ENDED) Toast.makeText(this@ReaderActivity, R.string.reader_finished, Toast.LENGTH_LONG).show()
+            // дальше есть файл пачки: он назван строкой на экране, а книга не кончилась
+            if (state == Player.STATE_ENDED && kept.part?.let { it.ahead > 0 } != true) Toast.makeText(this@ReaderActivity, R.string.reader_finished, Toast.LENGTH_LONG).show()
         }
     }
 

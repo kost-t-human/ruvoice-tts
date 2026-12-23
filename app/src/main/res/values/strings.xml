@@ -1188,6 +1188,7 @@
     <string name="ps_group_display">Поворот и гашение</string>
     <string name="ps_group_look">Вид страницы</string>
     <string name="ps_group_list">Список книг</string>
+    <string name="ps_group_next">Когда книга кончилась</string>
     <string name="ps_group_ahead">Звук заранее</string>
     <string name="ps_group_words">Закладки и слова</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1390,6 +1391,16 @@
     <string name="ps_keep_filter">Помнить фильтр списка</string>
     <string name="ps_keep_filter_hint">Выбрали в списке книг, например, \"Начатые\" - в следующий раз он откроется таким же. Выключено: каждый раз показываются все книги. Порядок книг запоминается всегда.</string>
     <string name="ps_synth">Настройки RuVoice</string>
+    <string name="ps_icon">Значок книг на рабочем столе открывает</string>
+    <string name="ps_icon_book">Последнюю книгу</string>
+    <string name="ps_icon_list">Список книг</string>
+    <string name="ps_next_file">Следующий из открытых файлов</string>
+    <string name="ps_next_file_hint">Когда сразу открыто несколько файлов, например главы книги</string>
+    <string name="ps_next_series">Следующая книга серии</string>
+    <string name="ps_next_series_hint">Книги из папок библиотеки. Таймер сна не обходится: он остановит чтение и здесь.</string>
+    <string name="ps_next_go">Читать сразу</string>
+    <string name="ps_next_ask">Предложить и ждать</string>
+    <string name="ps_next_never">Не предлагать</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_own_bg">Цвет фона</string>
     <string name="ps_own_text">Цвет текста</string>
@@ -1528,6 +1539,8 @@
     <string name="ps_words_turn">ориентация, вертикально, горизонтально, лёжа</string>
     <string name="ps_words_screen">гаснет, выключается, блокировка</string>
     <string name="ps_words_books">медленно, долго открывается, тормозит</string>
+    <string name="ps_words_open">запуск, ярлык, последняя, при входе</string>
+    <string name="ps_words_next">автоматически, само, дальше, продолжение, цикл, глава, пачка</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
@@ -1567,6 +1580,7 @@
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>
     <string name="player_next_series">Следующая: %1$s, книга %2$s</string>
+    <string name="player_next_file">Следующий файл: %s</string>
     <string name="player_no_title">Без названия</string>
     <string name="book_err_drm">Книга защищена от копирования, открыть её нельзя</string>
     <string name="book_err_password">Файл закрыт паролем</string>

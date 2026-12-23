@@ -220,6 +220,18 @@ class PlayerPrefs(ctx: Context) {
     var recentSort: LibOrder
         get() = LibOrder.of(int("recentSort"), LibSort.OPENED)
         set(v) { p.edit().putInt("recentSort", v.code).apply() }
+    /** Значок "Книги" открывает список, а не последнюю книгу. */
+    var openList: Boolean
+        get() = bool("openList")
+        set(v) { p.edit().putBoolean("openList", v).apply() }
+    /** Следующий файл пачки начинается сам; выключено - его называют, а включает play. */
+    var nextFile: Boolean
+        get() = bool("nextFile")
+        set(v) { p.edit().putBoolean("nextFile", v).apply() }
+    /** Следующая книга серии: [PlayerRules.SERIES_OFFER] и соседи. */
+    var nextSeries: Int
+        get() = int("nextSeries")
+        set(v) { p.edit().putInt("nextSeries", v).apply() }
     /** Фильтр обеих вкладок списка живет дольше экрана; выключено - при новом запуске снова все книги. */
     var keepFilter: Boolean
         get() = bool("keepFilter")

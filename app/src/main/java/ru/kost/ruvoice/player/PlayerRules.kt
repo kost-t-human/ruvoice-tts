@@ -324,6 +324,22 @@ object PlayerRules {
         return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
     }
 
+    /** Книга кончилась: [STOP] - это конец, [OFFER] - конец, но play начнет следующую, [SLEEP] - остановил таймер, [WAIT] - пауза, [GO] -
+     * открыть следующую и читать. */
+    enum class AtEnd { STOP, OFFER, SLEEP, WAIT, GO }
+    /** [file] - дальше есть файл пачки, иначе [series] - есть следующая книга серии. [sleep]: таймер кончился вместе с книгой, и дальше
+     * не читают никакую. [go]: играть все еще хотят. [nextFile] и [nextSeries] - как настроено ([PlayerPrefs]). */
+    fun atEnd(file: Boolean, series: Boolean, sleep: Boolean, stopped: Boolean, go: Boolean, nextFile: Boolean, nextSeries: Int): AtEnd = when {
+        stopped || !file && (!series || sleep) -> AtEnd.STOP
+        sleep -> AtEnd.SLEEP
+        if (file) !nextFile else nextSeries != SERIES_SELF || !go -> AtEnd.OFFER
+        else -> if (go) AtEnd.GO else AtEnd.WAIT
+    }
+    /** [PlayerPrefs.nextSeries]. */
+    const val SERIES_OFFER = 0
+    const val SERIES_SELF = 1
+    const val SERIES_NEVER = 2
+
     /** Что предложить после [book]: в той же серии недочитанная с ближайшим большим номером. null - нет ее, у [book] номера нет
      * или этот либо следующий номер стоит у двух книг (две копии, два издания): которая дальше, неясно. */
     fun nextInSeries(book: LibBook, all: List<LibBook>, finished: (LibBook) -> Boolean): LibBook? {
