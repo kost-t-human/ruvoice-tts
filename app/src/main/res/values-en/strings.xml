@@ -1086,7 +1086,26 @@
     <string name="ps_tab_control">Controls</string>
     <string name="ps_tab_text">Text</string>
     <string name="ps_tab_screen">Screen</string>
+    <string name="ps_tab_books">Books</string>
     <string name="ps_more">More</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">Sound</string>
+    <string name="ps_group_aloud">What is read aloud</string>
+    <string name="ps_group_start">When to start by itself</string>
+    <string name="ps_group_stop">Stopping</string>
+    <string name="ps_group_asleep">After falling asleep</string>
+    <string name="ps_group_motion">Phone movement</string>
+    <string name="ps_group_clock">Time and lengths</string>
+    <string name="ps_group_skip">Skipping</string>
+    <string name="ps_group_others">Music and navigation</string>
+    <string name="ps_group_page">Turning pages and gestures</string>
+    <string name="ps_group_shade">Notifications and lock screen</string>
+    <string name="ps_group_lines">Lines and margins</string>
+    <string name="ps_group_light">Screen brightness</string>
+    <string name="ps_group_voice_place">Where the voice is now</string>
+    <string name="ps_group_display">Rotation and screen timeout</string>
+    <string name="ps_group_list">Book list</string>
+    <string name="ps_group_ahead">Audio in advance</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: less</string>
     <string name="ps_greater">%s: more</string>

@@ -55,7 +55,7 @@ class PlayerSettingsTest : BookScreen() {
     private val r by lazy { ReadingPrefs(ctx) }
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
 
-    private val VOICE = 0; private val TIMER = 1; private val CONTROL = 2; private val TEXT = 3; private val SCREEN = 4
+    private val VOICE = 0; private val TIMER = 1; private val CONTROL = 2; private val TEXT = 3; private val SCREEN = 4; private val BOOKS = 5
 
     private fun settings(tab: Int = VOICE, more: Boolean = false, test: (ActivityScenario<PlayerSettingsActivity>) -> Unit) =
         ActivityScenario.launch(PlayerSettingsActivity::class.java).use { sc ->
@@ -103,7 +103,7 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun aheadSettingPersists() {
         val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root
         try {
-            settings {
+            settings(BOOKS) {
                 assertEquals(0, p.aheadMinutes); assertFalse(shown(R.string.ps_ahead_term)); assertFalse(shown(R.string.ps_ahead_ready))
                 flip(R.string.ps_ahead); assertEquals(60, p.aheadMinutes); assertEquals(ctx.resources.getQuantityString(R.plurals.ps_hours, 1, 1), value(R.string.ps_ahead_term))
                 waitFor("сколько готово") { main { a.findViewById<View>(R.id.rows).findViewWithTag<TextView>(R.string.ps_ahead_ready).text.toString() } == str(R.string.ps_ahead_ready, 0, 0) }
@@ -115,7 +115,23 @@ class PlayerSettingsTest : BookScreen() {
         } finally { Ahead.testRoot = null; root.deleteRecursively() }
     }
 
-    @Test fun controlSettingsPersist() = settings(CONTROL) {
+    /** Список остается в памяти до смены файла: запись та же самая, а не равная. */
+    @Test fun keepBooksPersists() = settings(BOOKS) {
+        fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
+        assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
+        flip(R.string.ps_keep_books); assertFalse(kept())
+    }
+
+    /** Группы на каждой вкладке - заголовки для чтеца; у группы, где все скрыто, заголовка нет. */
+    @Test fun groupsAreHeadings() = settings {
+        fun heads() = main { all(a.findViewById(R.id.rows), TextView::class.java).filter { it.isShown && androidx.core.view.ViewCompat.isAccessibilityHeading(it) }.map { it.text.toString() } }
+        for ((t, want) in mapOf(VOICE to R.string.ps_group_sound, TIMER to R.string.ps_group_asleep, CONTROL to R.string.ps_headset, TEXT to R.string.ps_group_lines, SCREEN to R.string.ps_group_light, BOOKS to R.string.ps_group_list)) {
+            tab(t); assertTrue("вкладка $t: ${heads()}", str(want) in heads())
+        }
+        tab(CONTROL); assertFalse("свернуто, а заголовок виден", str(R.string.ps_group_shade) in heads()); more(); assertTrue(str(R.string.ps_group_shade) in heads())
+    }
+
+    @Test fun controlSettingsPersist() = settings(CONTROL, more = true) {
         slide(R.string.ps_skip_short, 5f); assertEquals(5, p.skipShort); slide(R.string.ps_skip_long, 50f); assertEquals(50, p.skipLong)
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
@@ -128,10 +144,6 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
-        // список остается в памяти до смены файла: запись та же самая, а не равная
-        fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
-        assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
-        flip(R.string.ps_keep_books); assertFalse(kept())
     }
 
     /** У каждой кнопки наушников свое действие, остальные кнопки оно не трогает; про звук закладки - только если ее кто-то ставит. */
@@ -147,7 +159,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */
     @Test fun engineSettingsFromEveryTab() = settings {
-        for (t in VOICE..SCREEN) {
+        for (t in VOICE..BOOKS) {
             tab(t)
             onView(withId(R.id.engine_settings)).check(matches(isCompletelyDisplayed())).check(matches(withContentDescription(R.string.ps_synth))).perform(click())
             waitFor("настройки движка") { resumed() is SettingsActivity }
@@ -157,7 +169,7 @@ class PlayerSettingsTest : BookScreen() {
         }
     }
 
-    @Test fun timerSettingsPersist() = settings(TIMER) {
+    @Test fun timerSettingsPersist() = settings(TIMER, more = true) {
         pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(ReaderSheets.term(ctx, 15), value(R.string.ps_timer))
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
         assertFalse("ночь выключена, а часы видны", shown(R.string.ps_night_from))
@@ -353,7 +365,7 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_size, 40f)
         waitFor("крупнее") { size() > was * 1.8f }
         assertFalse("образец мешает чтецу", main { pv.isImportantForAccessibility })
-        for (t in VOICE..SCREEN) { tab(t); assertEquals("вкладка $t", t >= TEXT, main { pv.isShown }) }
+        for (t in VOICE..BOOKS) { tab(t); assertEquals("вкладка $t", t == TEXT || t == SCREEN, main { pv.isShown }) }
     }
 
     /** Датчик подменен: тестовые значения идут в тот же слушатель. */
@@ -513,26 +525,27 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
+        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {
             for (s in listOf("1.0", "2.0")) {
                 sh("settings put system font_scale $s"); waitFor("шрифт") { ctx.resources.configuration.fontScale == s.toFloat() }
-                for (land in listOf(false, true)) for (t in VOICE..SCREEN) settings(t, more = t == TEXT) { sc ->
+                for (land in listOf(false, true)) for (t in VOICE..BOOKS) settings(t, more = t in rare) { sc ->
                     // и стоя явно: после прохода лежа экран так и остается на боку
                     val turn = if (land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
                     sc.onActivity { it.requestedOrientation = if (land) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                     waitFor("поворот") { (resumed() as? PlayerSettingsActivity)?.takeIf { it.resources.configuration.orientation == turn }?.also { a = it } != null }
                     assertEquals("вкладка после поворота", t, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
-                    if (t == TEXT) {
-                        assertTrue("раскрытое после поворота", shown(R.string.ps_widows))
+                    rare[t]?.let {
+                        assertTrue("раскрытое после поворота", shown(it))
                         // касание прокручивает к кнопке и запускает проверки доступности всего окна
                         onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click())
-                        ins.waitForIdleSync(); assertFalse(shown(R.string.ps_widows))
+                        ins.waitForIdleSync(); assertFalse(shown(it))
                     }
                     // без "Дополнительно" не длиннее двух экранов
                     if (s == "1.0" && !land) main { val h = a.findViewById<View>(R.id.rows).height; val screen = a.findViewById<View>(R.id.scroll).height; assertTrue("вкладка $t: $h при экране $screen", h <= 2 * screen) }
-                    if (t == TEXT) { onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click()); ins.waitForIdleSync() }
+                    if (t in rare) { onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click()); ins.waitForIdleSync() }
                     main { check("шрифт $s, лежа $land, вкладка $t") }
                     if (t == TIMER) {
                         main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_done), isDialog())   // обрезанную кнопку Espresso не нажмет

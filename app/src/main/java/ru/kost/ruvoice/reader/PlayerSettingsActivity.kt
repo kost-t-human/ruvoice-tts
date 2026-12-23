@@ -54,6 +54,7 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.asButton
+import ru.kost.ruvoice.asHeading
 import ru.kost.ruvoice.asSwitchRow
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
@@ -111,18 +112,26 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private val rows: LinearLayout by lazy { findViewById(R.id.rows) }
     private val main = Handler(Looper.getMainLooper())
 
-    /** Вкладки и их строки. */
-    private val tabs = listOf(R.string.ps_tab_voice to ::voiceRows, R.string.ps_tab_timer to ::timerRows, R.string.ps_tab_control to ::controlRows,
-        R.string.ps_tab_text to ::textRows, R.string.ps_tab_screen to ::screenRows)
+    /** Вкладка: название и ее строки; [seen] - она про вид страницы, с образцом. */
+    private class Tab(val name: Int, val seen: Boolean, val rows: () -> Unit)
+    private val tabs = listOf(Tab(R.string.ps_tab_voice, false, ::voiceRows), Tab(R.string.ps_tab_timer, false, ::timerRows), Tab(R.string.ps_tab_control, false, ::controlRows),
+        Tab(R.string.ps_tab_text, true, ::textRows), Tab(R.string.ps_tab_screen, true, ::screenRows), Tab(R.string.ps_tab_books, false, ::booksRows))
     private var tab = 0
-    /** Вкладка про вид страницы: с образцом. */
-    private val seen get() = tab >= 3
+    private val seen get() = tabs[tab].seen
     /** Раскрыто ли "Дополнительно". */
     private var more = false
+
+    /** Строки, которые сейчас собираются. */
+    private class Page(var into: LinearLayout) {
+        /** По одному на строку: показать нынешнее значение. Строки зависят друг от друга, поэтому после каждой правки все. */
+        val syncs = ArrayList<() -> Unit>()
+        /** Видны ли строки под последним заголовком. */
+        var group = ArrayList<() -> Boolean>()
+    }
+    private lateinit var page: Page
     /** Куда добавляются строки: сам список или блок "Дополнительно" под ним. */
-    private lateinit var into: LinearLayout
-    /** По одному на строку: показать нынешнее значение. Строки зависят друг от друга, поэтому после каждой правки все. */
-    private val syncs = ArrayList<() -> Unit>()
+    private val into get() = page.into
+    private val syncs get() = page.syncs
     private var syncing = false
     @VisibleForTesting internal var dialog: Dialog? = null
         set(v) { field = v; v?.window?.decorView?.dim(look) }
@@ -158,7 +167,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         savedInstanceState?.let { tab = it.getInt("tab"); more = it.getBoolean("more") }
         layOutSample()
         findViewById<TabLayout>(R.id.tabs).run {
-            for ((i, t) in tabs.withIndex()) addTab(newTab().setText(t.first), i == tab)
+            for ((i, t) in tabs.withIndex()) addTab(newTab().setText(t.name), i == tab)
             addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(t: TabLayout.Tab) { tab = t.position; more = false; fill(); this@PlayerSettingsActivity.findViewById<View>(R.id.scroll).scrollTo(0, 0) }
                 override fun onTabUnselected(t: TabLayout.Tab) {}
@@ -194,9 +203,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
     // --- строки ---
 
     private fun fill() {
-        rows.removeAllViews(); syncs.clear(); into = rows
+        rows.removeAllViews(); page = Page(rows)
         findViewById<View>(R.id.sample).visibility = if (seen) View.VISIBLE else View.GONE
-        tabs[tab].second()
+        tabs[tab].rows()
         sync(); window.bright(look)
         if (seen) relayout()
     }
@@ -219,8 +228,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun row(layout: Int, title: Int, visible: () -> Boolean): View = layoutInflater.inflate(layout, into, false).also {
         it.findViewById<TextView>(R.id.title).setText(title)
         it.tag = title
+        page.group += visible
         syncs += { it.visibility = if (visible()) View.VISIBLE else View.GONE }
         into.addView(it)
+    }
+
+    /** Заголовок группы: строки под ним до следующего заголовка. Все они скрыты - скрыт и он. */
+    private fun section(title: Int) {
+        val mine = ArrayList<() -> Boolean>(); page.group = mine
+        into.addView(TextView(this, null, 0, R.style.Section).apply {
+            setText(title); setPadding(0, dp(16), 0, dp(4)); asHeading()
+            syncs += { visibility = if (mine.any { it() }) View.VISIBLE else View.GONE }
+        })
     }
 
     /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
@@ -264,9 +283,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
      * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы. */
-    private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float,
+    private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
                        visible: () -> Boolean = { true }, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible)
+        if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
         v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
         s.contentDescription = getString(title)
@@ -300,9 +320,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             b.say(getString(if (more) R.string.state_expanded else R.string.state_collapsed))
         }
         b.setOnClickListener { more = !more; show() }
-        rows.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        rows.addView(block)
-        into = block; add(); into = rows
+        val top = into
+        top.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        top.addView(block)
+        page.into = block; add(); page.into = top
         show()
     }
 
@@ -325,24 +346,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             syncs += { text = ReaderSheets.total(context, tempo ?: p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
         })
-        slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness) { p.loudness = it }
-        into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_loud_hint) })
+        section(R.string.ps_group_sound)
+        slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = it }
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
+        section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.notesChanged() }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it; PlayerService.notesChanged() }
-        val on = { p.aheadMinutes > 0 }
-        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, on) { p.aheadMinutes = if (it) 60 else 0; AheadJob.changed(this) }
-        choice(R.string.ps_ahead_term, AHEAD.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) },
-            { AHEAD.indexOfLast { it <= p.aheadMinutes }.coerceAtLeast(0) }, on) { p.aheadMinutes = AHEAD[it]; AheadJob.changed(this) }
-        into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
-            tag = R.string.ps_ahead_ready
-            var asked = false   // файлов бывают тысячи: считать не на каждый шаг ползунка
-            syncs += {
-                visibility = if (on()) View.VISIBLE else View.GONE
-                if (on() && !asked) thread { val t = Ahead.total(Ahead.root(applicationContext)); main.post { text = getString(R.string.ps_ahead_ready, t.ms / 60_000, t.bytes / 1_000_000) } }
-                asked = on()
-            }
-        })
     }
 
     private fun timerRows() {
@@ -354,18 +363,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 setNeutralButton(R.string.ps_terms_edit) { _, _ -> dialog = ReaderSheets.terms(this@PlayerSettingsActivity, p, ::sync) }
             }
         }
+        section(R.string.ps_group_start)
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         toggle(R.string.ps_night, R.string.ps_night_hint, p::timerNight, idle = { if (p.timerEveryStart) R.string.ps_night_idle else 0 }) { p.timerNight = it }
         val night = { p.timerNight && !p.timerEveryStart }; val hours = (0..23).map { "$it:00" }
         choice(R.string.ps_night_from, hours, p::timerNightFrom, night) { p.timerNightFrom = it }
         choice(R.string.ps_night_to, hours, p::timerNightTo, night) { p.timerNightTo = it }
-        toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
+        section(R.string.ps_group_stop)
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val shakes = { sensor && p.motion }
         val stirs = { sensor && p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
+        section(R.string.ps_group_asleep)
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
             val min = p.asleepBackMin
             val back = if (min > 0) getString(R.string.ps_from_back_hint, resources.getQuantityString(R.plurals.ps_minutes_back, min, min))
@@ -373,54 +384,63 @@ class PlayerSettingsActivity : AppCompatActivity() {
             (if (p.resumeFromAsleep) getString(if (stirs()) R.string.ps_from_quiet_hint else if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
                 "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
-        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, { p.resumeFromAsleep && p.asleepBackMin == 0 }) { p.asleepBack = it.toInt() }
-        val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
-        val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
-        pick(R.string.ps_asleep_back_min, { names[chosen()] }, p::resumeFromAsleep, { getString(R.string.ps_asleep_back_min_hint) }) {
-            choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
-        }
+        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, visible = { p.resumeFromAsleep && p.asleepBackMin == 0 }) { p.asleepBack = it.toInt() }
+        section(R.string.ps_group_motion)
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, shakes) {
             tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }
         }
-        choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
-        toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
         toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, { sensor }) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
         pick(R.string.ps_stir_power, { power(STIRS, p.stirThreshold) }, stirs) {
             // сильнее встряхивания ворочание не бывает
             tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, p::stirThreshold) { p.stirThreshold = it }
         }
-        pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
+        rare {
+            choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes) { p.motionMode = it }
+            toggle(R.string.ps_vibrate, 0, p::motionVibrate, shakes) { p.motionVibrate = it }
+            pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, shakes) { measure() }
+            section(R.string.ps_group_clock)
+            val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
+            val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
+            pick(R.string.ps_asleep_back_min, { names[chosen()] }, p::resumeFromAsleep, { getString(R.string.ps_asleep_back_min_hint) }) {
+                choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
+            }
+            toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
+            pick(R.string.ps_terms, { p.timerTerms.joinToString(", ") }) { dialog = ReaderSheets.terms(this, p, ::sync) }
+        }
     }
 
     private fun controlRows() {
         val p = player; val r = look
+        section(R.string.ps_group_skip)
         slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
         slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
+        section(R.string.ps_group_others)
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
         // без фокуса о подсказках книга не знает
         val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
         pick(R.string.ps_navigator, { speaks[spoken()] }, { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
+        section(R.string.ps_group_page)
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
         row(R.layout.item_rule, R.string.ps_gestures) { true }.run {   // только пояснение
             findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
             ViewCompat.setScreenReaderFocusable(this, true)
         }
-        toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
-        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
-        into.addView(TextView(this, null, 0, R.style.Section).apply { setText(R.string.ps_headset); setPadding(0, dp(24), 0, dp(4)); ViewCompat.setAccessibilityHeading(this, true) })
+        section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
         headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
         toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, { HeadsetAct.MARK in p.headset.values }) { p.headsetMarkSound = it }
-        toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
-        val secs = listOf(5, 10, 20, 30)
-        choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress) { p.secondPressSec = secs[it] }
         rare {
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
             headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
             headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
+            toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
+            val secs = listOf(5, 10, 20, 30)
+            choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress) { p.secondPressSec = secs[it] }
+            section(R.string.ps_group_shade)
+            toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
         }
     }
 
@@ -455,10 +475,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_size, { if (r.large) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp) { r.fontSizeSp = it }
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large) { r.large = it }
         toggle(R.string.ps_bold, 0, r::bold, { !r.large }) { r.bold = it }
+        toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
+        section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
         slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }) { r.marginDp = it.toInt() }
-        toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
         rare {
             slider(R.string.ps_top, { 0f }, 64f, 2f, ::number, { r.marginTopDp.toFloat() }) { r.marginTopDp = it.toInt() }
             slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }) { r.marginBottomDp = it.toInt() }
@@ -475,17 +496,41 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val themes = ReaderTheme.entries.filter { it != ReaderTheme.LARGE || r.theme == it }
         // с прежней темы "Крупно" уходят на другую: шрифт остается крупным
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }) { val big = r.large; r.theme = themes[it]; r.large = big }
+        toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
+        section(R.string.ps_group_light)
         toggle(R.string.ps_bright_system, 0, { r.brightness <= -1f }) {
             r.brightness = if (it) -1f else (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         }
         slider(R.string.ps_bright, { -60f }, 100f, 5f, { if (it < 0) getString(R.string.ps_bright_dim, -it.toInt()) else getString(R.string.ps_bright_value, it.toInt().coerceAtLeast(1)) },
-            { r.brightness * 100 }, { r.brightness > -1f }) { r.brightness = it / 100 }
+            { r.brightness * 100 }, visible = { r.brightness > -1f }) { r.brightness = it / 100 }
+        section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }) { r.highlight = it > 0; p.highlightWord = it == 2 }
         choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, r::highlight) { r.highlightColor = it }
+        section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
-        toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
+    }
+
+    private fun booksRows() {
+        val p = player
+        // сюда же "Помнить фильтр списка"
+        section(R.string.ps_group_list)
+        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
+        section(R.string.ps_group_ahead)
+        val on = { p.aheadMinutes > 0 }
+        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, on) { p.aheadMinutes = if (it) 60 else 0; AheadJob.changed(this) }
+        choice(R.string.ps_ahead_term, AHEAD.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) },
+            { AHEAD.indexOfLast { it <= p.aheadMinutes }.coerceAtLeast(0) }, on) { p.aheadMinutes = AHEAD[it]; AheadJob.changed(this) }
+        into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
+            tag = R.string.ps_ahead_ready
+            var asked = false   // файлов бывают тысячи: считать не на каждую правку
+            syncs += {
+                visibility = if (on()) View.VISIBLE else View.GONE
+                if (on() && !asked) thread { val t = Ahead.total(Ahead.root(applicationContext)); main.post { text = getString(R.string.ps_ahead_ready, t.ms / 60_000, t.bytes / 1_000_000) } }
+                asked = on()
+            }
+        })
     }
 
     // --- голос, темп, движение ---

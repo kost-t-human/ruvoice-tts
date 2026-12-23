@@ -1073,7 +1073,26 @@
     <string name="ps_tab_control">操作</string>
     <string name="ps_tab_text">文字</string>
     <string name="ps_tab_screen">屏幕</string>
+    <string name="ps_tab_books">图书</string>
     <string name="ps_more">更多</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">声音效果</string>
+    <string name="ps_group_aloud">朗读内容</string>
+    <string name="ps_group_start">何时自动启动</string>
+    <string name="ps_group_stop">停止</string>
+    <string name="ps_group_asleep">入睡之后</string>
+    <string name="ps_group_motion">手机移动</string>
+    <string name="ps_group_clock">时间与时长</string>
+    <string name="ps_group_skip">快进和快退</string>
+    <string name="ps_group_others">音乐与导航</string>
+    <string name="ps_group_page">翻页与手势</string>
+    <string name="ps_group_shade">通知栏与锁屏</string>
+    <string name="ps_group_lines">行与页边距</string>
+    <string name="ps_group_light">屏幕亮度</string>
+    <string name="ps_group_voice_place">当前朗读位置</string>
+    <string name="ps_group_display">旋转与熄屏</string>
+    <string name="ps_group_list">书单</string>
+    <string name="ps_group_ahead">提前生成语音</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
     <string name="ps_greater">%s：增大</string>
