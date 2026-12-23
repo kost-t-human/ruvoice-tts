@@ -97,6 +97,14 @@ class TtsTextTest {
         assertEquals("слово", t.text)
     }
 
+    /** Правка всей книги действует и в сноске. */
+    @Test fun bookEditInFootnote() {
+        val note = Para(ParaKind.TEXT, "Замок сгорел.", emptyList(), emptyList(), 0)
+        val p = para("Это замок1 у реки.", listOf(NoteRef(10, "n", "1")))
+        assertEquals("Это зам+ок сноска Зам+ок сгорел. конец у реки.", TtsTexts.build(p, 0, doc().copy(notes = mapOf("n" to listOf(note))), true,
+            listOf(ParaEdit(ParaEdit.BOOK, 0, 0, "зам+ок", "замок")), "сноска", "конец", "").text.replace(Regex(" +"), " "))
+    }
+
     /** Разбор книги сменился, и на месте правки другое слово: чужие буквы она не заменяет. */
     @Test fun editOfMovedWordSilent() {
         val e = listOf(ParaEdit(100, 0, 5, "сл+ово", "слово"))

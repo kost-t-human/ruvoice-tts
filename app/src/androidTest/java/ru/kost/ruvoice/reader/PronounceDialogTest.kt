@@ -366,6 +366,22 @@ class PronounceDialogTest : BookScreen() {
         waitFor("читает") { now.playing }
     }
 
+    /** "Только в этой книге": звучит и в другом абзаце, у другого места окно открывается уже с ней, "Убрать правку" снимает ее и
+     * отменяется. Своей книге текста такой выбор не дается - см. OwnText. */
+    @Test fun editOfWholeBook() = reader {
+        fix("замок", 0); onView(withId(R.id.remove)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
+        tapVowel(3); tapOn(withId(R.id.scopeBook), isDialog()); save()
+        waitFor("записано") { store.all().single().edits.singleOrNull()?.whole == true }
+        assertEquals("", stress.readText() + replace.readText())
+        val edits = store.all().single().edits; val m = model()
+        assertEquals(m, 2, Regex("зам\\+ок").findAll(m).count()); assertFalse(m, "з+амок" in m)
+        main { a.findViewById<View>(R.id.play).performClick() }
+        fix("замок", 1); vowel(3).check(matches(isChecked())); onView(withId(R.id.scopeBook)).inRoot(isDialog()).check(matches(isChecked()))
+        tapOn(withId(R.id.remove), isDialog()); closed()
+        waitFor("убрана") { store.all().single().edits.isEmpty() && bar() == str(R.string.pron_removed) }
+        undo(); waitFor("вернулась") { store.all().single().edits == edits }
+    }
+
     /** Омограф во всех книгах: совет добавить соседнее слово; с ним совета нет. Записи совет не мешает. */
     @Test fun homographAdvised() = reader {
         fun advice(on: Boolean) = tryFor { onView(withId(R.id.twoWays)).inRoot(isDialog()).check(matches(withEffectiveVisibility(if (on) Visibility.VISIBLE else Visibility.GONE))) }

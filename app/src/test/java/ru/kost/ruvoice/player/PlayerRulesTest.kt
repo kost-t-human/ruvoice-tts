@@ -126,6 +126,8 @@ class PlayerRulesTest {
         assertEquals(n.at("Хозяйка"), e.position); assertEquals(listOf(n.at("Над рекой")), e.bookmarks.map { it.offset }); assertEquals(n.at("Хозяйка"), e.marks.single().offset)
         assertEquals(1.5f to "aidar", e.tempo to e.voice); assertEquals(listOf(story[3]), n.edited(e))
         val cut = open(listOf(a), "u", doc(story - story[3]), "h2").entry
+        val whole = ParaEdit(ParaEdit.BOOK, 0, 0, "предисл+овие", "предисловие")
+        assertEquals("правка всей книги ни к какому абзацу не привязана", whole, open(listOf(a.copy(edits = a.edits + whole)), "u", n, "h2").entry.edits.last())
         assertEquals("правка молчит", emptyList<String>(), doc(story - story[3]).edited(cut)); assertEquals(1, cut.edits.size)
     }
 

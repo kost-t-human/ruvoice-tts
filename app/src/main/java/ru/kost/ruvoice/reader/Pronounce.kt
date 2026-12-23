@@ -12,7 +12,7 @@ import ru.kost.ruvoice.text.Replacements
 /** Поправка произношения слова или фразы из книги, решения без Android. [range] - от начала первого слова до конца последнего
  * в тексте абзаца [para]. */
 class Pronounce(val para: Para, val range: IntRange) {
-    enum class Scope { /** Только это место книги. */ PARA, /** Во всех книгах. */ ALL }
+    enum class Scope { /** Только это место книги. */ PARA, /** Все такие места этой книги. */ BOOK, /** Во всех книгах. */ ALL }
 
     private val all by lazy { WORD.findAll(para.text).map { it.range }.toList() }
     private val words by lazy { all.filter { it.first >= range.first && it.last <= range.last } }
@@ -46,8 +46,15 @@ class Pronounce(val para: Para, val range: IntRange) {
     /** Слово [i] с ударением на гласной [vowel] (место в слове). */
     fun stressed(vowel: Int, i: Int = 0) = parts[i].replaceRange(vowel, vowel, "+")
 
-    /** Что записать: замена места в книге. */
-    fun edit(say: String) = ParaEdit(para.start, range.first, range.last + 1, say, para.text.substring(range))
+    /** Что записать: замена места в книге или, со [scope] BOOK, всех таких мест. */
+    fun edit(say: String, scope: Scope = Scope.PARA) = if (scope == Scope.BOOK) ParaEdit(ParaEdit.BOOK, 0, 0, say, word.lowercase()) else ParaEdit(para.start, range.first, range.last + 1, say, para.text.substring(range))
+
+    /** Чтение [say], записанное с другого места книги: регистр здешний, по нему конвейер видит начало предложения. */
+    private fun cased(say: String): String {
+        if (say.replace("+", "").equals(word, true)) { var k = 0; return say.map { if (it == '+') it else word[k++] }.joinToString("") }
+        val i = say.indexOfFirst { it != '+' }
+        return if (i < 0 || !word[0].isUpperCase()) say else say.replaceRange(i, i + 1, say[i].uppercase())
+    }
 
     /** Прежние правки этого места. */
     fun here(edits: List<ParaEdit>) = edits.filter { it.paraStart == para.start && it.fits(para.text) && it.to > range.first && it.from <= range.last }
@@ -73,7 +80,7 @@ class Pronounce(val para: Para, val range: IntRange) {
 
     /** Правки книги, когда на этом месте встают [new]: прежние уходят, а от фразы, которая шире, остаток живет своей правкой. */
     fun put(edits: List<ParaEdit>, new: List<ParaEdit>): List<ParaEdit> {
-        val old = here(edits)
+        val old = here(at(para, edits))
         val rest = old.filter { !inside(it) }.flatMap { e ->
             split(e).orEmpty().partition { it.first.first < range.first }.toList().map { side -> side.filter { (w, _) -> w.last < range.first || w.first > range.last } }
                 .filter { side -> side.isNotEmpty() && side.any { (w, s) -> s != clean(para.text.substring(w)) } }
@@ -81,6 +88,21 @@ class Pronounce(val para: Para, val range: IntRange) {
         }
         return edits - old.toSet() + rest + new
     }
+    /** Правки книги после "Сохранить"; со [scope] ALL - без тех, что заглушили бы здесь новую строку списка. */
+    fun save(edits: List<ParaEdit>, say: String, scope: Scope): List<ParaEdit> {
+        if (scope == Scope.PARA) return put(edits, listOf(edit(say)))
+        val key = word.lowercase()
+        val got = put(edits.filterNot { it.whole && it.word == key }, emptyList()) + (if (scope == Scope.BOOK) listOf(edit(say, scope)) else emptyList())
+        // фраза или слово из нее уже правлены на всю книгу: там они нужны, а здесь новое закрепляется своей правкой
+        val now = here(at(para, got))
+        return if (if (scope == Scope.BOOK) now.singleOrNull()?.let { it.from == range.first && it.to == range.last + 1 } == true else now.isEmpty()) got else got + edit(say)
+    }
+    /** Правки книги без той, что здесь действует: своей у этого места, а если ее нет - на всю книгу. */
+    fun remove(edits: List<ParaEdit>): List<ParaEdit> = here(edits).ifEmpty {
+        val keys = here(at(para, edits)).map { Pronounce(para, it.from until it.to).word.lowercase() }
+        edits.filter { it.whole && it.word in keys }
+    }.let { edits - it.toSet() }
+
     /** Прежняя правка шире этого места, которую [put] не поделит: с записью она пропадет вся. */
     fun lost(edits: List<ParaEdit>): ParaEdit? = here(edits).firstOrNull { !inside(it) && split(it) == null }
 
@@ -101,6 +123,20 @@ class Pronounce(val para: Para, val range: IntRange) {
         val WORD = Regex("\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*(?:[-'\u2019]\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*)*")
         private val GAP = Regex(",?[\\s\\p{Z}]+")
         private fun clean(s: String) = s.filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
+
+        /** Правки [edits], которые действуют в абзаце [para]: свои и на всю книгу, каждая на своих местах. Своя сильнее, из остальных
+         * сильнее та, где больше слов. */
+        fun at(para: Para, edits: List<ParaEdit>): List<ParaEdit> {
+            val own = edits.filter { it.paraStart == para.start && it.fits(para.text) }; val whole = edits.filter { it.whole }
+            if (whole.isEmpty()) return own
+            val all = WORD.findAll(para.text).map { it.range }.toList(); val low = all.map { clean(para.text.substring(it)).lowercase() }; val out = own.toMutableList()
+            for ((e, key) in whole.map { it to it.word.split(GAP) }.sortedByDescending { it.second.size }) for (i in 0..all.size - key.size) {
+                if (low[i] != key[0] || (1 until key.size).any { !GAP.matches(para.text.substring(all[i + it - 1].last + 1, all[i + it].first)) }) continue
+                val p = Pronounce(para, all[i].first..all[i + key.size - 1].last)
+                if (p.word.equals(e.word, true) && out.none { it.from <= p.range.last && it.to > p.range.first }) out += p.edit(p.cased(e.replacement))
+            }
+            return out
+        }
 
         /** Слово, на которое показали: [at] - место в тексте абзаца, конец слова тоже считается. */
         fun wordAt(text: String, at: Int): IntRange? = WORD.findAll(text).firstOrNull { at in it.range.first..it.range.last + 1 }?.range

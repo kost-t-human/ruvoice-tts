@@ -4,6 +4,7 @@ import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.reader.Pronounce
 
 /** Текст абзаца для синтеза. map[i] - смещение в тексте абзаца для символа i текста, map[text.length] - конец. */
 class TtsText(val text: String, private val map: IntArray) {
@@ -19,7 +20,7 @@ object TtsTexts {
 
     /** Текст абзаца с [from]: метки сносок пропускаются, сноски вставляются словами на их место, картинка читается как [image]
      *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
-     *  украшение молчит, правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
+     *  украшение молчит, правки [edits] этого абзаца и всей книги подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
      *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана.
      *  Куски по правилам [skips] пропускаются вместе со своими сносками; остались от абзаца одни знаки - пропускаются и они.
      *  [tidy]: без лишних пробелов книги ([Spaces]). */
@@ -37,14 +38,16 @@ object TtsTexts {
         val sb = StringBuilder(); val map = ArrayList<Int>()
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text; val seen = if (tidy) Spaces.hide(src) else src
-        val mine = edits.filter { it.paraStart == para.start && it.fits(src) }
+        val whole = edits.filter { it.whole }   // в сносках действуют только они
+        val mine = Pronounce.at(para, edits)
         val labels = labels(para)
         val mute = SkipRules.spans(para, skips)
         val refs = if (footnotes) para.notes.filter { r -> doc.notes[r.id] != null && mute.none { r.at - 1 in it } } else emptyList()
         // "слово [1]." -> "слово.": пробел перед пропавшим не отрывает знак
         fun close(i: Int) { if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) } }
+        fun said(p: Para) = whole.let { if (it.isEmpty()) p.text else Pronounce.at(p, it).sortedByDescending { e -> e.from }.fold(p.text) { t, e -> t.replaceRange(e.from, e.to, e.replacement) } }
         fun note(at: Int) {
-            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(it.text) else it.text }} $noteEnd", at)
+            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(said(it)) else said(it) }} $noteEnd", at)
         }
         var i = from.coerceIn(0, src.length)
         while (i < src.length) {

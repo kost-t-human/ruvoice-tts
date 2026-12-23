@@ -1139,7 +1139,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, refocus: () -> Unit) {
         val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
-        w = PronounceDialog(this, doc, word, edits,
+        w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri),
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке
@@ -1147,19 +1147,23 @@ class ReaderActivity : AppCompatActivity() {
             fun write(work: () -> (() -> Unit), done: () -> Unit = {}, then: (() -> Unit) -> Unit) =
                 disk(work, { sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
             write({
-                val edit = if (scope == Pronounce.Scope.PARA) listOf(p.edit(say).let { if (OwnText.mine(uri)) it.copy(word = "") else it }) else emptyList()   // слов своего текста в books.json нет
-                if (edit.isNotEmpty() && store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия: правке некуда лечь
-                val line = if (edit.isEmpty()) p.line(say) else null
+                if (scope != Pronounce.Scope.ALL && store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия: правке некуда лечь
+                val line = if (say != null && scope == Pronounce.Scope.ALL) p.line(say) else null
                 line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
-                var old = emptyList<ParaEdit>()   // прежняя правка этого места заглушила бы новую строку списка
-                var mine = edit; var wide = p     // вместе с остатком прежней фразы
-                store.update(uri) { old = p.here(it.edits); wide = p.over(old); p.put(it.edits, edit).let { new -> mine = wide.here(new); it.copy(edits = new) } };
+                var was = emptyList<ParaEdit>(); var new = was
+                store.update(uri) { e ->
+                    was = e.edits; new = if (say == null) p.remove(was) else p.save(was, say, scope)
+                    if (OwnText.mine(uri)) new = new.map { if (it in was) it else it.copy(word = "") }   // слов своего текста в books.json нет
+                    e.copy(edits = new)
+                }
+                // место вместе с остатком прежней фразы: как здесь читается по правкам [l]
+                fun here(l: List<ParaEdit>) = Pronounce.at(p.para, was).let(p::over).here(Pronounce.at(p.para, l));
                 {   // убрать только свое: списки и правки за это время могли поменять
                     line?.let { (kind, l) -> Dicts.removeLine(filesDir, kind, Dicts.MAIN, l) }
-                    store.update(uri) { if (wide.here(it.edits) == mine) it.copy(edits = it.edits - mine.toSet() + old) else it }
+                    store.update(uri) { if (here(it.edits) == here(new)) it.copy(edits = it.edits - (new - was.toSet()).toSet() + (was - new.toSet())) else it }
                 }
             }, done = w::goOn) { undo ->
-                val text = if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
+                val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
                 bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }

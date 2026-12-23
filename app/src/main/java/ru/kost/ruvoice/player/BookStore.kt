@@ -12,7 +12,11 @@ data class AwakeMark(val offset: Int, val at: Long, val stir: Boolean = false)
 data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacement: String, val word: String = "") {
     /** Другая версия разбора сдвинула текст - на месте [from] уже не то слово, и правка молчит. */
     fun fits(paraText: String) = word.isEmpty() || paraText.startsWith(word, from)
+    /** Правка "только в этой книге": каждое место, где стоит [word] (строчными), их находит [ru.kost.ruvoice.reader.Pronounce.at]. */
+    val whole get() = paraStart == BOOK
     companion object {
+        /** Вместо paraStart у правки всей книги. */
+        const val BOOK = -1
         /** Вместо [word], когда разбор сменился, а слово не записано: сверить нечем, правка хранится и молчит. */
         const val UNKNOWN = "\u0000"
     }
@@ -166,7 +170,7 @@ class BookStore(private val file: File) {
             o.getBoolean("stoppedByTimer"),
             o.getJSONArray("edits").let { a ->
                 List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3), r.optString(4)) } }
-            }.filter { it.paraStart >= 0 && it.from in 0..it.to },
+            }.filter { (it.paraStart >= 0 || it.whole && it.word.isNotEmpty()) && it.from in 0..it.to },
             o.optLong("pausedAt", 0).coerceAtMost(now), o.optString("content"),
             places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), now),
             length = o.optInt("length", 0).coerceAtLeast(0),

@@ -364,7 +364,7 @@ object PlayerRules {
         fun at(p: Place) = p.copy(offset = found[p] ?: by(p.offset))
         val starts = doc.chapters.flatMap { it.paras }.associateBy { it.start }
         // правка идет за своим абзацем, если ее слово стоит в нем на том же месте; иначе остается и молчит
-        fun edit(x: ParaEdit) = found.entries.sortedBy { abs(it.key.offset - x.paraStart) }.map { x.paraStart + it.value - it.key.offset }.distinct()
+        fun edit(x: ParaEdit) = if (x.whole) x else found.entries.sortedBy { abs(it.key.offset - x.paraStart) }.map { x.paraStart + it.value - it.key.offset }.distinct()
             .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x
         val got = now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
             slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit),

@@ -25,6 +25,14 @@ class BookStoreTest {
         assertEquals(listOf(b), BookStore(f).all())
     }
 
+    /** Правка всей книги хранится рядом с правками мест; старая запись, где у правки нет слова, читается как была. */
+    @Test fun editOfBook() {
+        val f = tmp.newFile("books.json"); val a = entry("content://a", 1).copy(edits = listOf(ParaEdit(40, 1, 4, "х", "сло"), ParaEdit(ParaEdit.BOOK, 0, 0, "зам+ок", "замок")))
+        BookStore(f).put(a); assertEquals(a, BookStore(f).all().single())
+        val o = BookStore.toJson(a).put("edits", org.json.JSONArray("[[40,1,4,\"ударение\"],[-1,0,0,\"без слова\"]]"))
+        assertEquals(listOf(ParaEdit(40, 1, 4, "ударение")), BookStore.fromJson(o).edits)
+    }
+
     @Test fun corruptFileGivesEmpty() {
         val f = tmp.newFile("books.json"); f.writeText("\u0000{мусор[[")
         assertTrue(BookStore(f).all().isEmpty())
