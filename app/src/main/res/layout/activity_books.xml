@@ -120,6 +120,34 @@
                 android:layout_weight="1"
                 android:layout_height="match_parent" />
         </LinearLayout>
+        <!-- вместо них, пока выбирают несколько книг -->
+        <LinearLayout
+            android:id="@+id/pickBar"
+            android:visibility="gone"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginVertical="12dp"
+            android:baselineAligned="false"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/pickAll"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_marginEnd="8dp"
+                android:minHeight="56dp"
+                android:paddingHorizontal="12dp"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:layout_width="wrap_content"
+                android:layout_weight="1"
+                android:layout_height="match_parent" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/pickRemove"
+                android:minHeight="56dp"
+                android:paddingHorizontal="12dp"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:layout_width="wrap_content"
+                android:layout_weight="1"
+                android:layout_height="match_parent" />
+        </LinearLayout>
     </LinearLayout>
 
     <include layout="@layout/library" />

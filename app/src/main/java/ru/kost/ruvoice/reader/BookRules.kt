@@ -13,6 +13,12 @@ import kotlin.math.roundToInt
 object BookRules {
     enum class Day { TODAY, YESTERDAY, EARLIER }
 
+    /** Выбрано [picked], касаются книги [uri]. */
+    fun pick(picked: Set<String>, uri: String): Set<String> = if (uri in picked) picked - uri else picked + uri
+    /** "Выбрать все": только видимые [shown], а выбранные раньше остаются, хоть их и закрыл фильтр. Видимые выбраны все - снять их. */
+    fun pickAll(picked: Set<String>, shown: List<String>): Set<String> = if (allPicked(picked, shown)) picked - shown.toSet() else picked + shown
+    fun allPicked(picked: Set<String>, shown: List<String>) = shown.isNotEmpty() && picked.containsAll(shown)
+
     /** 0..100, null - длина книги неизвестна. Начатая не меньше 1, 100 не бывает: конец говорит [finished]. */
     fun percent(e: BookEntry): Int? = when {
         e.length <= 0 -> null

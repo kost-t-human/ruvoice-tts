@@ -110,9 +110,12 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** То же для книги, открытой как [open]: записи нет - заводится ([PlayerRules.change]). */
     fun update(open: BookEntry, change: (BookEntry) -> BookEntry) = edit { PlayerRules.change(it, open, change) }
     /** Человек убрал книгу из списка. */
-    fun remove(uri: String, now: Long = System.currentTimeMillis()) = rewrite { k ->
-        val hash = k.books.firstOrNull { it.uri == uri }?.content.orEmpty()
-        Kept(k.books.filter { it.uri != uri }, if (hash.isEmpty()) k.gone else k.gone.filterValues { now - it < PlayerRules.GONE_MS } + (hash to now))
+    fun remove(uri: String, now: Long = System.currentTimeMillis()) = remove(setOf(uri), now)
+    /** То же с несколькими, одной записью: пропадут все или, если место на диске кончилось, ни одна. */
+    fun remove(uris: Set<String>, now: Long = System.currentTimeMillis()) = rewrite { k ->
+        val (out, stay) = k.books.partition { it.uri in uris }
+        val hashes = out.map { it.content }.filter { it.isNotEmpty() }
+        if (out.isEmpty()) k else Kept(stay, if (hashes.isEmpty()) k.gone else k.gone.filterValues { now - it < PlayerRules.GONE_MS } + hashes.associateWith { now })
     }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
     fun edit(change: (List<BookEntry>) -> List<BookEntry>) = rewrite { k -> change(k.books).let { if (it === k.books) k else Kept(it, k.gone) } }

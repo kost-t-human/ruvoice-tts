@@ -1648,14 +1648,27 @@ class PlayerService : MediaLibraryService() {
 
         fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"), PlayerPrefs(ctx).keepBooks)
 
+        /** Закрыть книгу, если открыта одна из [uris]: место записывается, остальное цело. */
+        fun close(uris: Collection<Uri>) = onMain { self?.takeIf { it.bookUri in uris }?.let { it.closeBook(); it.changed() } }
+
         /** Убрать книгу из списка вместе с ее копией; открытая закрывается. */
-        fun remove(ctx: Context, uri: Uri) = onMain {
-            self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
-            val app = ctx.applicationContext; val store = store(app)
-            // сначала файл: на полном диске список без него не записать
-            io.execute { try { BookFiles.delete(app, uri); val ahead = Ahead.root(app); val id = uri.toString(); Ahead.forget(ahead, id); store.remove(id)
-                Ahead.forget(ahead, id) }   // пока книга была в списке, звук впрок мог начаться заново
-            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
+        fun remove(ctx: Context, uri: Uri) = remove(ctx, listOf(uri)) {}
+        /** То же с несколькими. [done] - на главном потоке. */
+        fun remove(ctx: Context, uris: Collection<Uri>, done: (Result<Unit>) -> Unit) = onMain {
+            close(uris)   // раньше, чем io: закрываясь, книга пишет свое место
+            val app = ctx.applicationContext; val store = store(app); val ids = uris.mapTo(HashSet()) { "$it" }
+            io.execute {
+                val r = runCatching {
+                    // сначала копии: на полном диске список без них не записать. Права - после: не записался, и чужие файлы открываются, как раньше
+                    val (copies, others) = uris.partition { it.scheme == "file" }
+                    val ahead = Ahead.root(app); fun forget() = ids.forEach { Ahead.forget(ahead, it) }
+                    copies.forEach { BookFiles.delete(app, it) }; forget()
+                    store.remove(ids)
+                    others.forEach { BookFiles.delete(app, it) }
+                    forget()   // пока книга была в списке, звук впрок мог начаться заново
+                }.onFailure { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", it) }
+                onMain { done(r) }
+            }
         }
 
         /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.

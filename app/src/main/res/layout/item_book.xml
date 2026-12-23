@@ -57,6 +57,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </LinearLayout>
+        <!-- вместо "⋮", пока выбирают несколько; касание и речь - у всей строки -->
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/picked"
+            android:visibility="gone"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
     </LinearLayout>
     <ImageButton
         android:id="@+id/more"
