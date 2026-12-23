@@ -344,7 +344,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         private fun builtinBackbone(context: Context): File = synchronized(backboneLock) {
             val f = File(context.filesDir, "backbone.pte")
             val len = context.assets.openFd("silero/backbone.pte").use { it.length }
-            refreshCopy(f, len, context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime, context.filesDir.usableSpace) { context.assets.open("silero/backbone.pte") }
+            refreshCopy(f, len, Prefs.installTime(context), context.filesDir.usableSpace) { context.assets.open("silero/backbone.pte") }
             f
         }
         private val backboneLock = Any()
@@ -381,8 +381,10 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         const val TAG = "RuVoice"
         // json (2.5 МБ) разбирается один раз на процесс — не на каждый SileroModels(context).
         @Volatile private var shared: SileroData? = null
+        /** Свой: замок companion нужен [shared] и [player] на главном потоке, а разбор - почти секунда. */
+        private val dataLock = Any()
         // shared — только когда загружены и словари: кто получил data, сразу читает с «ё» и твёрдым «э».
-        fun data(context: Context): SileroData = shared ?: synchronized(this) {
+        fun data(context: Context): SileroData = shared ?: synchronized(dataLock) {
             shared ?: run {
                 val ctx = context.applicationContext
                 val t = System.nanoTime()
@@ -411,7 +413,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
         @Volatile private var speakerNames: Set<String>? = null
         /** Имена штатных голосов из заголовка stress.bin — без data(): система при подключении читалки спрашивает
-         * голос по умолчанию и шлёт первую фразу только после ответа, а data() ещё и инициализирует Normalizer (~1,4 с). */
+         * голос по умолчанию и шлёт первую фразу только после ответа, а data() ещё и инициализирует Normalizer (~0,7 с). */
         fun speakers(context: Context): Set<String> = shared?.speakers?.keys ?: speakerNames
             ?: org.json.JSONObject(StressBin.File(asset(context.applicationContext, "silero/stress.bin")).head).getJSONObject("speakers")
                 .keys().asSequence().toSet().also { speakerNames = it }

@@ -77,7 +77,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         val e = PlayerService.store(app).last() ?: return false
         val models = SileroModels.player(app); val engine = Prefs(app); val pool = Executors.newSingleThreadExecutor { Thread(it, "ahead-pool").apply { isDaemon = true } }
         val stats = LoopStats(); var made = 0
-        models.hold()
+        models.hold(); now = this
         try {
             val doc = open?.takeIf { it.first == e.uri }?.second ?: BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc
             val ahead = Ahead(root, doc)
@@ -108,7 +108,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         } catch (x: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
             Log.e(SileroModels.TAG, BookSynth.failure("звук впрок", x)); return false
         } finally {
-            pool.shutdown()
+            pool.shutdown(); now = null
             models.unhold(); SpeechLoop.unloadLater(app, engine)
             if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
             SileroTtsService.note("звук впрок: посчитано абзацев $made, готово ${Ahead.total(root).let { "${it.ms / 60_000} мин, ${it.bytes shr 20} МБ" }}")
@@ -141,17 +141,21 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         return all.filter { !it.paraEnd && !it.last }.takeIf { all.lastOrNull()?.run { last && error == null } == true && all.none { it.skip } }
     }
 
-    private companion object {
+    companion object {
+        @Volatile private var now: AheadMaker? = null
+        /** Началось чтение, [PlayerService.reading] это уже говорит: недосчитанное предложение держало бы модели до конца. */
+        fun giveWay() { now?.run?.cancel() }
+
         /** Ключи абзацев, которые не вышли: сбой или английский, прочитанный по-русски вместо другого движка. Озвучит их само чтение, а
          * здесь до конца плана не повторяются: иначе каждый запуск службы ушел бы на них же. Под замком [run]. */
-        val failed = HashSet<String>()
-        const val POLL_MS = 200L
+        private val failed = HashSet<String>()
+        private const val POLL_MS = 200L
         /** Столько тишины после речи экранного чтеца. */
-        const val QUIET_MS = 5_000L
+        private const val QUIET_MS = 5_000L
         /** Абзац держится в памяти целиком: этот - минут шесть, 35 МБ. */
         // ponytail: длиннее не готовим, читаются синтезом; понадобятся - писать файл по куску
-        const val LONG = 5_000
+        private const val LONG = 5_000
         /** Столько же памяти, но пауз между предложениями. */
-        const val LONG_MS = 6 * 60_000
+        private const val LONG_MS = 6 * 60_000
     }
 }

@@ -413,9 +413,10 @@ class PlayerService : MediaLibraryService() {
                 if (self !== this || book !== b) return@post
                 val asked = reopening
                 if (same && asked == null) return@post
+                val go = asked?.play == true || !same && playing   // файл заменили посреди чтения - читаем дальше
                 if (!same) closeBook()
                 reopening = null
-                openBook(Request(r.uri, null, asked?.play == true, same = true))
+                openBook(Request(r.uri, null, go, same = true))
             }
         }
     }
@@ -901,7 +902,7 @@ class PlayerService : MediaLibraryService() {
             if (removed.none { it.isSink }) return
             unduck()
             if (shakeFrom != null) shakeExpired.run()
-            else if (playWhenLoaded || reopening?.play == true) pause()   // книга открывается или читается следующий файл пачки
+            else if (playWhenLoaded || atImage || reopening?.play == true) pause()   // книга открывается, стоит на картинке или читается следующий файл пачки
         }
     }
 
@@ -1451,7 +1452,9 @@ class PlayerService : MediaLibraryService() {
                 back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin,
                 asleep = !playing && fromAsleep && slept != null && !just, voice = loop?.otherVoice,
                 touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first, next = offer())
+        val began = playing && !state.playing
         state = s
+        if (began) AheadMaker.giveWay()
         if (watchers.isNotEmpty()) killed = null
         watchers.toList().forEach { it.onState(s) }
     }
@@ -1824,7 +1827,7 @@ class PlayerService : MediaLibraryService() {
 
         /** Окну нужен звук: остановить книгу; true - она читала или вот-вот начала бы. Продолжит [goOn]. Главный поток. */
         fun giveWay(): Boolean = self?.run { (playing || playWhenLoaded).also { if (it) pause() } } == true
-        fun goOn() = onMain { self?.run { if (bookUri != null && error == null) play() } }
+        fun goOn() = onMain { self?.run { if (bookUri != null && error == null) userPlay() } }
 
         /** Сменилось [PlayerPrefs.footnotes]. */
         fun notesChanged() = onMain { self?.userNotes() }

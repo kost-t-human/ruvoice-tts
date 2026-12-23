@@ -47,6 +47,8 @@ interface Sink {
     /** Только у задач плеера: дальше звук сегмента, который начинается здесь в тексте запроса, или [error] на нем.
      * -1 — места не нашлось (слова подменили замены). */
     fun segment(start: Int) {}
+    /** Готового звука мало, и его ждут: длинный сегмент пусть идет частями ([Pipeline.headFirst]). */
+    val hurry: Boolean get() = false
 }
 
 /** [player] — запрос плеера книги: мимо кэша фраз, без fast_start, без заготовки, не экранный чтец. */
@@ -282,7 +284,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun planOf(t: String, before: String? = null) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else tone.sentenceMs, if (noPauses) 0 else tone.paragraphMs, replacements, rules, enWords,
                 maxOf(tone.commaMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, rules, layer, sym.allowed)) }
             // в сообщении исключения бывает текст книги (Ssml: <break time="…">): плееру — своя строка журнала и error()
-            val segments = try { planOf(reqText, req.before) } catch (e: Exception) {
+            var segments = try { planOf(reqText, req.before) } catch (e: Exception) {
                 if (!req.player) throw e
                 Log.e(SileroModels.TAG, playerFailure("разбор", e, reqText, emptyList(), null))
                 if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS)
@@ -488,14 +490,18 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             if (cached != null) { pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return null }
             var next: Future<SegOut?>? = null
             // выход посреди запроса (чтец перебил) — заранее поставленный сегмент не нужен
-            try { for ((si, seg) in segments.withIndex()) {
+            try { var si = -1; while (++si < segments.size) {
+                if (next == null && sink.hurry) segments = Pipeline.headFirst(segments, si)
+                val seg = segments[si]
                 if (gone()) { next?.cancel(false); break }
                 val res = (next ?: ready(si) ?: pool.submit(Callable { unit(seg) }))
                     .also { if (segments.size == 1) startPrefetch() }.get()
                 if (req.player) segmentStart(seg).let { if (res != null) sink.segment(it) }
                 if (res is SegOut.Failed) { if (!gone()) sink.error(res.code); return null }
                 if (si == segments.lastIndex) endUrgent()
-                next = if (si + 1 < segments.size) (ready(si + 1) ?: pool.submit(Callable { unit(segments[si + 1]) }))
+                if (sink.hurry) segments = Pipeline.headFirst(segments, si + 1)
+                val after = segments.getOrNull(si + 1)
+                next = if (after != null) (ready(si + 1) ?: pool.submit(Callable { unit(after) }))
                     .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
                 if (res is SegOut.Proxied) {
                     val words = res.words.mapNotNull { (key, at) ->

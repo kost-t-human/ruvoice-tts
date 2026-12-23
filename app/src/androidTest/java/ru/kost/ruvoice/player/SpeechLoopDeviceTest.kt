@@ -350,6 +350,19 @@ class SpeechLoopDeviceTest {
         assertTrue("старт на двух кусках раньше 3000 мс запаса", l.stats.firstAudioMs < l.stats.fill3sMs)
     }
 
+    /** Длинные предложения в начале чтения идут частями: слова все, по порядку, место после паузы - начало предложения. */
+    @Test fun longSentenceInParts() {
+        val long = List(3) { "Когда над рекой поднялся густой туман, старый смотритель медленно запер ворота, за сараем долго лаяла собака, хозяйка поставила лампу на окно, а мимо дома прошел человек с пустым ведром, и часы на стене пробили девять." }
+        val text = "Да. " + long.joinToString(" "); val d = doc(listOf(text))
+        val r = Rec(); val l = loop(d, r); l.play(0)
+        waitFor("второе длинное") { r.starts().any { it > 4 + long[0].length + 150 } }
+        assertEquals(4 + long[0].length + 1, l.pause())
+        val chunks = synchronized(r.progress) { r.progress.size }; assertTrue("$chunks", chunks > 3)
+        val n = r.starts().size; l.resume(); r.await()
+        assertEquals(Regex("[А-Яа-я]+").findAll(text).map { it.range.first }.toList().take(n), r.starts().take(n))
+        assertEquals(Regex("[А-Яа-я]+").findAll(text).map { it.range.first }.filter { it > 4 + long[0].length }.toList(), r.starts().drop(n))
+    }
+
     /** Стык абзацев внутри главы и стык глав с одинаковыми словами по краям: от начала последнего слова "конец" до
      * начала "Дальше". Внутри главы это само слово + настроенные паузы; стык глав не длиннее его больше чем на 300 мс. */
     @Test fun chapterBoundaryNoGap() {

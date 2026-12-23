@@ -132,6 +132,25 @@ class AheadDeviceTest {
         assertTrue("$n", n >= 3); assertNull(PlayerService.store(ctx).get(URI)); assertEquals(emptyList<String>(), root.walk().filter { it.isFile }.map { it.name }.toList())
     }
 
+    /** С середины абзаца готовое тоже годится: со второго предложения те же слова и звук без счета. */
+    @Test fun middleOfParagraph() {
+        entry(); make(); val s = book.chapters[0].paras[0].text.indexOf("Над рекой")
+        val whole = read(); val (got, n) = mels { read(s) }
+        assertEquals("синтез запускался", 0L, n)
+        val k = whole.indexOfFirst { it.sourceStart >= s }
+        assertEquals(marks(whole.drop(k)), marks(got))
+        assertTrue("не с начала предложения - сами", mels { read(s + 4) }.second > 0)
+    }
+
+    /** Начали читать книгу: недосчитанное предложение бросаем сразу, а не после него. */
+    @Test fun givesWayToReading() {
+        entry(); val m = AheadMaker(ctx, URI to book); var n = 0
+        SileroModels.beforeMel = { if (++n == 2) { m.cancel(); AheadMaker.giveWay() } }
+        try { m.run() } finally { SileroModels.beforeMel = null }
+        assertTrue(ready().size <= 1); assertFalse(make()); assertEquals(starts(), ready())
+        AheadMaker.giveWay()
+    }
+
     /** Английский, который другой движок не отдал, по-русски на диск не ложится и работу по кругу не гоняет. Движок не выбран -
      * русское чтение обычное, оно сохраняется. */
     @Test fun missedEnglishIsNotSaved() {

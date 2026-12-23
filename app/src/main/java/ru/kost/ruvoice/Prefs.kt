@@ -171,7 +171,7 @@ class Prefs(private val context: Context) {
         // Системный список кладём раз на установку/обновление APK, а не на каждый Prefs():
         // у каждой страницы настроек свой Prefs, а чтение 4 МБ из assets в init давало
         // 300–600 мс фриза на каждую вкладку и проскок ViewPager2 мимо нужной страницы.
-        val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val installedAt = installTime(context)
         if (p.getLong("system_dicts_at", -1) != installedAt) {
             // места нет - читаем по прежним спискам, а эти положим в следующий раз
             val laid = try { Dicts.installSystem(context.filesDir) { path -> runCatching { context.assets.open(path).bufferedReader().readText() }.getOrNull() }; true }
@@ -318,6 +318,9 @@ class Prefs(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var installed = 0L
+        /** Когда поставлена эта сборка: пока процесс жив, не меняется, а Prefs заводят на каждую фразу. */
+        fun installTime(ctx: Context): Long = installed.takeIf { it != 0L } ?: ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime.also { installed = it }
         /** Один на процесс: сервис пишет, настройки читают. */
         @Volatile private var AUDIT: Audit? = null
         /** Пример для вкладки «Замены»: «ё» там, где в тексте её не пишут, а модель без неё читает не то. */

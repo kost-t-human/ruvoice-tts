@@ -181,16 +181,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         return a.lastOrNull { it < s } ?: (i - 1 downTo 0).firstOrNull(::voiced)?.let { startsOf(it).last() } ?: s
     }
     private fun sentenceEnd(s: Int): Int = book.sentenceEnd(s)
-    /** Между [a] и [b] в книге читать нечего. Метка сноски без букв ("[1]") не читается. */
-    private fun bare(a: Int, b: Int): Boolean {
-        val j = paraIndex(b)
-        return a <= b && (paraIndex(a)..j).all { i ->
-            val p = paras[i]; val n = p.text.length; val off = SkipRules.spans(p, skips())
-            (i == j || p.kind != ParaKind.IMAGE) && ((a - p.start).coerceIn(0, n) until (b - p.start).coerceIn(0, n)).none { k ->
-                p.text[k].isLetterOrDigit() && p.notes.none { k in it.at - it.label.length until it.at && it.label.none(Char::isLetter) } && off.none { k in it }
-            }
-        }
-    }
+    private fun bare(a: Int, b: Int) = book.bare(a, b)
     /** Предложение, в котором [offset]. */
     fun sentenceAt(offset: Int): IntRange = sentenceStart(offset).let { it until sentenceEnd(it) }
     /** Начало предложения через [n] от того, в котором [offset]; n < 0 - назад. */

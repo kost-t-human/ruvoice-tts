@@ -25,6 +25,17 @@ class AudioQueueTest {
         assertEquals(800, q.bufferedMs)
     }
 
+    /** Торопимся, пока впереди мало и чтение недавно началось; синтез, который не успевает всегда, - не повод. */
+    @Test fun hurriesOnlyAfterStart() {
+        val q = AudioQueue(45_000, sr, 60_000)
+        assertTrue(q.hurry)
+        q.put(ms(9000)); assertTrue(q.hurry)
+        q.put(ms(2000)); assertFalse("запас есть", q.hurry)
+        q.take(); assertTrue(q.hurry)
+        q.put(ms(20_000)); q.take(); q.take(); assertEquals(0, q.bufferedMs); assertFalse("читаем давно", q.hurry)
+        q.seek { l, _, _ -> Spot(l.lastIndex) }; q.take(); assertTrue("место сменили", q.hurry)
+    }
+
     @Test fun closeUnblocksAndRejects() {
         val q = AudioQueue(1000, sr)
         q.close()

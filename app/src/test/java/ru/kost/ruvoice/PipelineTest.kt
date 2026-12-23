@@ -284,6 +284,20 @@ class PipelineTest {
         assertEquals(off[1], on[2])
     }
 
+    /** Длинный сегмент - головой и хвостом: слова те же и в том же порядке, пауза и абзац у хвоста. */
+    @Test fun headFirst() {
+        val s = "ночь прошла тихо и без ветра, ".repeat(10).trim(' ', ',') + "."
+        val all = listOf(Segment("Да.", breakMs = 100), Segment(s, breakMs = 400, paragraph = true, speech = true), Segment("Нет."))
+        val cut = Pipeline.headFirst(all, 1)
+        assertEquals(4, cut.size); assertEquals(all[0], cut[0]); assertEquals(all[2], cut[3])
+        assertTrue("${cut[1].text.length}", cut[1].text.length in 50..150)
+        assertEquals(Segment(cut[1].text, speech = true), cut[1]); assertEquals(all[1].copy(text = cut[2].text), cut[2])
+        assertEquals(s, cut[1].text + ", " + cut[2].text)
+        for (one in listOf(Segment("Коротко."), Segment(s.take(200)), Segment(s, en = true), Segment("{prosody:1:1}$s"), Segment("а".repeat(300))))
+            assertEquals(listOf(one), Pipeline.headFirst(listOf(one), 0))
+        assertEquals(all, Pipeline.headFirst(all, 3))
+    }
+
     @Test fun screenReaderFastStartByDefault() {
         // сообщение из чата без точек — у чтеца первый кусок режется по запятой, у книг по умолчанию нет
         val msg = "Иван Петров, ребята кто знает где можно купить нормальный зарядник для редми ноут тринадцать а то мой сдох вчера, 19:05"

@@ -33,6 +33,10 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
 
     /** Сэмплов речи, поставленных за жизнь очереди (замер "накоплено 3000 мс"). */
     @Volatile var speechPut = 0L; private set
+    private var put = 0L        // поставлено после начала чтения или последнего seek
+    /** Чтение только началось или место сменили, а впереди мало: человек ждет звука или вот вот пойдет дальше. Дальше по книге - нет,
+     * даже если синтез не успевает: иначе он резал бы каждое предложение. */
+    val hurry: Boolean get() = lock.withLock { samples < HURRY_MS / 1000 * sampleRate && put < FRESH_MS / 1000 * sampleRate }
 
     @Volatile var capacityMs: Int = capacityMs
         set(v) { field = v; lock.withLock { changed.signalAll() } }
@@ -50,7 +54,7 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
             try { changed.await() } finally { waiting-- }
         }
         if (!mine()) return false
-        items.addLast(c); samples += c.pcm.size
+        items.addLast(c); samples += c.pcm.size; put += c.pcm.size
         if (c.speech) speechPut += c.pcm.size
         changed.signalAll()
         true
@@ -76,7 +80,7 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
         if (s == null || closed) return false
         pos = s.i
         if (s.at > 0) { val (a, b) = Tape.split(items[pos], minOf(s.at, items[pos].pcm.size), sampleRate); items[pos] = a; items.add(++pos, b) }
-        floor = pos
+        floor = pos; put = 0
         behind = items.subList(0, pos).sumOf { it.pcm.size.toLong() }; samples = items.sumOf { it.pcm.size.toLong() } - behind
         trim(); changed.signalAll()
         true
@@ -112,6 +116,8 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
     }
 
     fun close() = lock.withLock { closed = true; items.clear(); pos = 0; floor = 0; samples = 0; behind = 0; changed.signalAll() }
+
+    private companion object { const val HURRY_MS = 10_000L; const val FRESH_MS = 30_000L }
 }
 
 /** Где на ленте начинается то, к чему переходят. bare(a, b): в книге между a и b нечего читать (ни букв, ни цифр, ни картинок).
@@ -165,7 +171,7 @@ object ChunkTiming {
  * put вернет false, задача остановится, ее слова в новую очередь не попадут. [delayFactor] - отладка: ждать долю
  * длины куска перед put (синтез медленнее). */
 class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int, private val delayFactor: Float = 0f, private val para: Int = -1,
-                 private val by: Any? = null) : Sink {
+                 private val by: Any? = null, private val live: Boolean = false) : Sink {
     private var written = 0L        // сэмплов задачи до текущего куска
     private val words = ArrayList<Triple<Int, Int, Int>>()
     @Volatile var failed = false; private set
@@ -176,6 +182,7 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
     var spoke = false; private set
     var sounded = -1; private set
 
+    override val hurry get() = live && queue.hurry
     override fun segment(start: Int) { at = if (start < 0) -1 else toBook(start) }
     override fun start(sampleRate: Int): Boolean {
         if (sampleRate != queue.sampleRate) { failed = true; Log.e(SileroModels.TAG, "плеер: частота задачи $sampleRate, очереди ${queue.sampleRate}") }

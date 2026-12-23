@@ -78,9 +78,11 @@ class PhraseCache(private val budgetBytes: Long = 12L shl 20, private val diskBy
     }
 
     private fun trimDisk(d: File) {
-        val files = d.listFiles()?.sortedBy { it.lastModified() } ?: return
+        val files = d.listFiles() ?: return
         var total = files.sumOf { it.length() }
-        for (f in files) { if (total <= diskBytes) break; total -= f.length(); f.delete() }
+        if (total <= diskBytes) return
+        // время файла - по разу: сортировка по нему самому спрашивала бы диск на каждом сравнении
+        for ((f, _) in files.map { it to it.lastModified() }.sortedBy { it.second }) { if (total <= diskBytes) break; total -= f.length(); f.delete() }
     }
 
     @get:Synchronized val size get() = map.size

@@ -100,6 +100,9 @@ class BookPages(
         if (!screenOn) return@Runnable
         val gen = generation
         val (c, layoutOnly) = nextWork() ?: return@Runnable
+        // главу, которую ждет экран, - обычным потоком: фоновому рядом с загрузкой голоса достаются крохи процессора
+        val nice = if (c == focus) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_BACKGROUND
+        if (nice != Process.getThreadPriority(Process.myTid())) Process.setThreadPriority(nice)
         // this.: в инициализаторе свойства голое width - параметр конструктора (первоначальный размер), relayout его не меняет
         val w = this.width; val h = this.height
         val cl = ChapterLayout(c, doc, w, paint, prefs, images, h)

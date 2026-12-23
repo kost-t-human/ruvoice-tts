@@ -69,15 +69,25 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
 
+    /** Между [a] и [b] в книге читать нечего. Метка сноски без букв ("[1]") не читается. */
+    internal fun bare(a: Int, b: Int): Boolean {
+        val j = paraIndex(b)
+        return a <= b && (paraIndex(a)..j).all { i ->
+            val p = paras[i]; val n = p.text.length; val off = SkipRules.spans(p, skips())
+            (i == j || p.kind != ParaKind.IMAGE) && ((a - p.start).coerceIn(0, n) until (b - p.start).coerceIn(0, n)).none { k ->
+                p.text[k].isLetterOrDigit() && p.notes.none { k in it.at - it.label.length until it.at && it.label.none(Char::isLetter) } && off.none { k in it }
+            }
+        }
+    }
+
     /** Текст абзаца [p] с [from] для синтеза. */
     internal fun text(p: Para, from: Int, afterNote: Boolean = false): TtsText {
         val note = player.noteWords; val pic = player.imageWords
         return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic < 2) image else "", afterNote, skips(), tidy, caption = pic == 0)
     }
-    private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = chosen.let { c ->
-        listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
+        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
             if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
     }
     /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
@@ -99,7 +109,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
 
     /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
-     * меткой в [from] уже прочитана. [fast] - первый абзац ждут: его начало считать коротким куском. [strict] - не загрузился
+     * меткой в [from] уже прочитана. [fast] - звука ждут: начало первого абзаца и длинные предложения, пока готового мало, считать короткими кусками. [strict] - не загрузился
      * пак голоса, так это сбой, а не штатный голос. [onJob] - перед каждой задачей синтеза, [onSegment] - перед загрузкой голоса
      * и каждым предложением ([SynthJob]), [delay] - отладка ([PlayerSink]). */
     inner class Run(private val queue: AudioQueue, private val from: Int, private val afterNote: Boolean = false,
@@ -122,14 +132,16 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                 while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
                     val tts = text(p, off, afterNote && p.start + off == from)
-                    val saved = if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) } else null
+                    // с середины - только с начала предложения; после пропуска и сноски считаем сами
+                    val saved = if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) }
+                        else if (failed < 0 && !afterNote && sentenceStart(p.start + off) == p.start + off) ahead?.read(p.start) { Ahead.key(text(p, 0), sound()) }?.let { middle(it, p.start + off) } else null
                     if (saved != null) {
                         for (c in saved) if (!alive || !queue.put(c, this)) return
                         first = false; row = 0
                     } else if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
-                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this)
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast)
                         val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
@@ -166,6 +178,18 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                 }
             } catch (e: Throwable) { giveUp(e, paras[i].start, aloud = false); return }
             if (alive) queue.put(Chunk(ShortArray(0), false, emptyList(), -1, last = true), this)
+        }
+
+        /** Готовый абзац с предложения [s]; null - где оно в звуке, не видно. */
+        private fun middle(all: Sequence<Chunk>, s: Int): Sequence<Chunk>? {
+            val left = all.iterator()
+            while (left.hasNext()) {
+                val c = left.next()
+                if (c.sourceStart < s && c.ranges.none { it.second >= s }) continue
+                val at = Tape.sentence(listOf(c), s, ::bare)?.at ?: return null
+                return sequenceOf(if (at == 0) c else Tape.split(c, at, sr).second) + left.asSequence()
+            }
+            return null
         }
 
         /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */

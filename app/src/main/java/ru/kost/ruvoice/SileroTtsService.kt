@@ -134,7 +134,8 @@ object Pipeline {
         val segments = if (rules.on("ssml") && Ssml.isSsml(src)) Ssml.parse(src) else
             Splitter.paragraphs(src, rules, layer).mapIndexed { i, p -> Segment(p, paragraph = true) }.let { if (it.isEmpty()) it else it.dropLast(1) + it.last().copy(paragraph = false) }
         // длина куска для модели: у чтеца предел куска меряется ею (Splitter.sentences), у быстрого старта — всегда
-        val measure = { s: String -> layer.prepare(Marks.parse(s, 0).text, allowed, rules).length }
+        val measured = HashMap<String, Int>()   // предел куска и быстрый старт спрашивают об одном и том же
+        val measure = { s: String -> measured.getOrPut(s) { layer.prepare(Marks.parse(s, 0).text, allowed, rules).length } }
         val out = ArrayList<Segment>()
         for ((si, seg) in segments.withIndex()) {
             // Реплика в абзаце тянется через предложения, пока её не закроет авторский хвост или кавычка.
@@ -224,6 +225,16 @@ object Pipeline {
         if (c + 1 >= t.length) return   // запрос короче порога без запятой и пробела — резать негде
         out[i] = seg.copy(text = t.substring(c + 1).trim())
         out.add(i, Segment(Splitter.head(t, c), speech = seg.speech, en = seg.en))
+    }
+
+    /** Сегмент [i] длиннее двух коротких - головой и хвостом, без паузы между ними: голова прозвучит раньше, и отмена ждет не
+     * все предложение. Лучше по запятой, пусть и дальше: на ней стык не слышен. С пометками внутри не режем. */
+    internal fun headFirst(segments: List<Segment>, i: Int): List<Segment> {
+        val seg = segments.getOrNull(i) ?: return segments; val t = seg.text
+        if (seg.en || t.length <= Rules.FAST_START_LEN * 2 || t.any { it == '{' || it == '*' } || Chess.marked(t)) return segments
+        val c = Splitter.cut(t, Rules.FAST_START_LEN * 3 / 2).takeIf { t[it] == ',' && it >= Rules.FAST_START_LEN / 2 } ?: Splitter.cut(t, Rules.FAST_START_LEN)
+        if (c + 1 >= t.length || t[c] != ' ' && t[c] != ',') return segments   // слово и ссылку не рвем
+        return segments.take(i) + Segment(Splitter.head(t, c), speech = seg.speech) + seg.copy(text = t.substring(c + 1).trim()) + segments.drop(i + 1)
     }
 
     /** Текст сегмента → слова для модели с ударениями (до Stress.forModel), тем же путём, что synthSegment. */
@@ -326,7 +337,7 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     private fun warmUp() {
-        // Первая фраза после запуска процесса ждёт данные с Normalizer (~1,3 с на A32), модель с акцентором (~1,6 с) и
+        // Первая фраза после запуска процесса ждёт данные с Normalizer (~0,75 с на A32), модель с акцентором (~1,6 с) и
         // словари замен (~0,7 с). Модель — здесь сразу (нативная загрузка, GC не мешает), словари — вторым потоком,
         // данные готовит поток самой фразы. Больше потоков на Java-разборе на A32 выходило медленнее: упирается в GC.
         val dicts = Thread { runCatching {
@@ -521,7 +532,7 @@ class SileroTtsService : TextToSpeechService() {
                 (s.callerPkg?.let { ", от $it" + if (s.screenReader) " (экранный чтец)" else "" } ?: ""))
         } catch (e: Throwable) {   // и нехватка памяти (огромный словарь): без фразы, но процесс жив
             Log.e(SileroModels.TAG, "onSynthesizeText", e)
-            callback.error(); callback.done()   // см. CallbackSink.error
+            fail(callback, TextToSpeech.ERROR_SYNTHESIS)
         } finally {
             if (otherSpokeAt == Long.MAX_VALUE) otherSpokeAt = SystemClock.elapsedRealtime()
             scheduleUnload()
@@ -556,13 +567,15 @@ class SileroTtsService : TextToSpeechService() {
         }
 
         override fun done() { callback.done() }
-        /** done - обязательно: error только запоминает код, и без done читалка об ошибке до первого звука не узнала бы, ждала бы ответа. */
-        override fun error(code: Int) { callback.error(code); callback.done() }
+        override fun error(code: Int) = fail(callback, code)
         /** Тишина lead_in не первый звук: «первый звук через» в журнале — от речи. */
         override fun leadInDone() { firstAudioAt = 0L }
     }
 
     companion object {
+        /** Ошибка читалке. До первого звука error только запоминает код, и без done читалка ждала бы ответа; а начатому запросу
+         * done до конца обработки сказал бы, что фраза дочитана. */
+        private fun fail(callback: SynthesisCallback, code: Int) { callback.error(code); if (!callback.hasStarted()) callback.done() }
         /** Когда договорила чужая программа, не экранный чтец (elapsedRealtime): MAX_VALUE - говорит сейчас, 0 - не говорила. */
         @Volatile internal var otherSpokeAt = 0L
         /** Чужая программа, не экранный чтец, начала говорить; зовется на главном потоке. Ставит плеер, пока жив: его класс

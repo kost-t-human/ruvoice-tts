@@ -521,6 +521,17 @@ class PlayerServiceDeviceTest {
         assertEquals("один раз", listOf(true, false), List(2) { onMain { PlayerService.tellUpdated() } })
     }
 
+    /** Файл заменили посреди чтения: новая версия читается дальше сама. */
+    @Test fun updatedFileReadsOn() {
+        open(file("a.fb2")); val uri = now.uri!!
+        playTo()
+        file("a.fb2", chapters = arrayOf(p("Предисловие к новому изданию.", "Автор благодарит читателей за письма."), ch1, ch2))
+        File(books, "a.fb2").copyTo(File(Uri.parse(uri).path!!), overwrite = true)
+        PlayerService.open(ctx, Uri.parse(uri), null, false)
+        waitFor("новая версия", 10_000) { now.uri != null && PlayerService.doc?.toc?.size == 3 }
+        waitFor("читает дальше", 10_000) { now.playing }
+    }
+
     @Test fun brokenBookReportsError() {
         books.mkdirs()
         val f = File(books, "z.zip").apply { writeBytes("PK\u0003\u0004мусор".toByteArray()) }
@@ -2263,6 +2274,15 @@ class PlayerServiceDeviceTest {
         } finally { onMain { PlayerService.screenForTest(ctx, true) } }
         send(PlayerService.TIMER, 1); stand(); expire(); waitFor("таймер кончился на картинке", 3000) { now.timerLeftMs == 0L }; assertFalse(now.playing)
         waitFor("остановил таймер", 3000) { entry().stoppedByTimer }
+    }
+
+    /** Стоит на картинке, наушники сняли, экран погас: в кармане из динамика не заиграет. */
+    @Test fun noPlugAtImage() {
+        PlayerPrefs(ctx).imageStop = -1
+        openPictures(); send(PlayerService.SEEK, 0); playTo(); waitFor("встала") { !now.playing }
+        onMain { PlayerService.devicesForTest(false); PlayerService.screenForTest(ctx, false) }
+        try { Thread.sleep(13_000); assertFalse(onMain { controller.playWhenReady }); assertFalse(now.playing) }
+        finally { onMain { PlayerService.screenForTest(ctx, true) } }
     }
 
     /** Картинка сменилась на паузе: сервис остается на переднем плане, гарнитура работает. */
