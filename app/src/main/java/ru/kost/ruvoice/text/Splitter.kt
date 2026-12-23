@@ -27,7 +27,7 @@ object Splitter {
     // куска. Иначе на длинной цепочке «род. род. …» без конца фразы каждый find шёл с начала — квадрат (повторное ревью M-c)
     private const val ABBR_TAIL = 64
     private fun endsWithAbbrev(piece: String, next: String, layer: TextLayer): Boolean {
-        if (goesOn(piece, next) || partOfTime.containsMatchIn(piece.takeLast(6)) && Normalizer.partOfTimeAhead.containsMatchIn(next)) return true
+        if (goesOn(piece, next) || partOfTime.containsMatchIn(piece.takeLast(20)) && Normalizer.partOfTimeAhead.containsMatchIn(next)) return true
         val from = maxOf(0, piece.length - ABBR_TAIL)
         return abbrevWordAtEndRe.find(piece, from)?.groups?.get(1)
         ?.let { g -> val w = g.value
@@ -35,7 +35,7 @@ object Splitter {
         numberAbbrevAtEndRe.find(piece, from)?.groups?.get(1)?.let { g -> layer.keepsSentence(g.value, next, piece.substring(0, g.range.first)) } == true
     }
     // «в кон. XIX в.», «во 2-й пол. XVII в.», «в нач. 1990-х» — см. Normalizer.partsOfTime
-    private val partOfTime = Regex("(?<!\\p{L})(?:кон|нач|сер|пол|четв)\\.$", RegexOption.IGNORE_CASE)
+    private val partOfTime = Regex("(?<!\\p{L})(?:кон|нач|сер|(?:[1-4]-?(?:я|й|ю|ая|ую|ой)|(?:перв|втор)\\.)\\s+(?:пол|четв))\\.$", RegexOption.IGNORE_CASE)
     /** Хозяин перед «им.» («завод», «парк культуры и отдыха», «МГУ», «школа № 5») — общий с [Normalizer], там он в lookbehind:
      * длина ограничена; обоим нужен IGNORE_CASE. Короткие основы — только с начала слова: «ведомое», «залюбовалась». */
     internal const val NAME_HOST = """(?:(?<!\p{L})(?:роддом|дом|сквер|парк|центр|фонд|клуб|зал|порт|цирк|канал|полк|лице)\p{L}{0,3}|""" +

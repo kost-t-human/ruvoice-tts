@@ -195,8 +195,17 @@ object Normalizer {
         val t = s.replace(" ", ""); val low = t.lowercase()
         val list = low.none { it in "аеёиоуыэюя" } || low.all { it in "аеёиоуыэюяьъ" } || low.all { it in "авикосуя" } ||
             low.zipWithNext().all { (a, b) -> a < b }
-        return if (list) s else spacedWordStart.split(t).joinToString(" ")
+        if (list) return s
+        // «Я в ш о к е», «Он в д о м е» — впереди обычные слова в одну букву: целиком такого слова в таблице нет, а без них есть.
+        // Глаголов в таблице нет, поэтому «с т о й», «у п а л» по окончанию остаются словом
+        val m = morph
+        if (m != null && t.any { it.isLowerCase() } && m.tags(low) == 0 && !verbLikeRe.containsMatchIn(low)) for (k in 1..2) {
+            if (low.length - k < 3 || low.take(k).any { it !in "явксуоиа" }) break
+            if (m.tags(low.drop(k)) != 0) return t.take(k).toList().joinToString(" ") + " " + t.drop(k)
+        }
+        return spacedWordStart.split(t).joinToString(" ")
     }
+    private val verbLikeRe = Regex("(?:л[аои]?|л?ся|сь|ть|т|й|йте)$")
     // Тире реплики, слипшееся со словом или знаком: «- Привет,- сказал он», «-Да?-Нет!», «Привет,—сказал» — без пробелов пропадали и
     // пауза, и граница реплик. Дефис: в начале фразы — только перед заглавной («-то» — обрывок слова), после точки — с пробелом хоть
     // с одной стороны («С.-Петербург», «Ж.-Ж. Руссо»), после кавычки тоже («Газель»-фургон).
@@ -2574,16 +2583,17 @@ object Normalizer {
     private val centuryBehindRe by lazy { Regex("""(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+$CENT(?:\s*вв?\.)?\s*[-–—]\s*$""", RegexOption.IGNORE_CASE) }
     private fun partsOfTime(text: String): String { var last = 0 to Case.NOM; return partOfTimeRe.replace(text) { m ->
         val (prep, digit, end, ordAbbr, ordPart, part) = m.destructured
-        if (!partOfTimeAhead.containsMatchIn(text.substring(m.range.last + 1))) return@replace m.value
+        // окна вместо хвоста и начала строки целиком: иначе на длинной строке со многими «кон. XIX в.» — квадрат
+        if (!partOfTimeAhead.containsMatchIn(text.substring(m.range.last + 1, minOf(text.length, m.range.last + 41)))) return@replace m.value
+        val before = text.substring(maxOf(0, m.range.first - 60), m.range.first)
         val p = prep.lowercase()
         val case = when {
             end.endsWith("я") -> Case.NOM; end.endsWith("ю") || p == "на" -> Case.ACC
             p.isNotEmpty() -> nounAbbrPrepCase.getValue(p)
-            last.first > 0 && centuryBetweenRe.matches(text.substring(last.first, m.range.first)) -> last.second
-            centuryBehindRe.containsMatchIn(text.substring(0, m.range.first)) ->
-                nounAbbrPrepCase.getValue(centuryBehindRe.find(text.substring(0, m.range.first))!!.groupValues[1].lowercase())
+            last.first > 0 && m.range.first - last.first < 40 && centuryBetweenRe.matches(text.substring(last.first, m.range.first)) -> last.second
+            centuryBehindRe.containsMatchIn(before) -> nounAbbrPrepCase.getValue(centuryBehindRe.find(before)!!.groupValues[1].lowercase())
             // «храм кон. XIX в.», «портрет 1-й пол. XVII в.» — чего: родительный
-            else -> prevOnlyWordRe.find(text.substring(0, m.range.first))?.let { w -> morph?.tags(w.groupValues[1])?.takeIf { Morph.isNoun(it) } }?.let { Case.GEN } ?: Case.NOM
+            else -> prevOnlyWordRe.find(before)?.let { w -> morph?.tags(w.groupValues[1])?.takeIf { Morph.isNoun(it) } }?.let { Case.GEN } ?: Case.NOM
         }
         last = m.range.last + 1 to case
         val n = digit.ifEmpty { when (ordAbbr.lowercase()) { "перв" -> "1"; "втор" -> "2"; else -> "" } }
@@ -2599,7 +2609,7 @@ object Normalizer {
         val end = when (num.dropWhile { it.isDigit() || it == '-' }) {
             "" -> return@replace "гвардии"
             "я", "ая" -> "ая"; "ю", "ую" -> "ую"; "ой" -> "ой"; "го" -> "ого"; "му" -> "ому"; "м" -> "ом"
-            else -> if (femTailRe.containsMatchIn(text.substring(m.range.last + 1))) "ой" else "ий"
+            else -> if (femTailRe.containsMatchIn(text.substring(m.range.last + 1, minOf(text.length, m.range.last + 61)))) "ой" else "ий"
         }
         "$num гвардейск$end"
     }
