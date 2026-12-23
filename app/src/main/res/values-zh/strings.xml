@@ -832,6 +832,8 @@
     <string name="reader_panel_here">底部按钮已显示</string>
     <string name="reader_panel_told">按钮已隐藏。在页面上向上滑动即可恢复</string>
     <string name="reader_panel_back">恢复</string>
+    <string name="reader_font_now">字号 %d</string>
+    <string name="reader_font_back">恢复</string>
     <string name="reader_books">图书列表</string>
     <string name="reader_on_screen">屏幕上：%s</string>
     <string name="reader_chapter_n">第%1$d章</string>

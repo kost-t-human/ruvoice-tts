@@ -17,6 +17,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.round
 
 /** Экран книги: решения без Android. */
 object ReaderRules {
@@ -75,6 +76,10 @@ object ReaderRules {
     fun printedAt(pages: List<PrintPage>, offset: Int): PrintPage? = pages.lastOrNull { it.offset <= offset }
     /** Набранная страница издания; таких две (два тома в книге) - ближняя к [near]. null - такой нет. */
     fun printedTyped(pages: List<PrintPage>, text: String, near: Int): PrintPage? = text.trim().let { t -> pages.filter { it.label.equals(t, true) } }.minByOrNull { abs(it.offset - near) }
+
+    /** Размер шрифта [size] после щипка, раздвинувшего пальцы в [by] раз: шаг и границы как у ползунка в настройках, дрожание пальцев не в счет. null - прежний. */
+    fun pinched(size: Float, by: Float, large: Boolean): Float? =
+        if (by.isNaN() || abs(by - 1) < 0.08f) null else (size * by).coerceIn(if (large) 28f else 12f, 64f).let(::round).takeIf { it != size }
 
     /** Словарик книги по запросу: само слово, потом начинающиеся с него, другие его формы, потом те, где оно в объяснении. Пустой запрос - весь. */
     fun terms(all: List<Term>, query: String): List<Term> {

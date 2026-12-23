@@ -852,6 +852,8 @@
     <string name="reader_panel_here">Кнопки внизу снова видны</string>
     <string name="reader_panel_told">Кнопки скрыты. Чтобы вернуть, проведите по странице снизу вверх</string>
     <string name="reader_panel_back">Вернуть</string>
+    <string name="reader_font_now">Шрифт %d</string>
+    <string name="reader_font_back">Вернуть</string>
     <string name="reader_books">Список книг</string>
     <string name="reader_on_screen">На экране: %s</string>
     <string name="reader_chapter_n">Глава %1$d</string>

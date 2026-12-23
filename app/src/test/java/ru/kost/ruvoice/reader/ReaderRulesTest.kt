@@ -242,6 +242,13 @@ class ReaderRulesTest {
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
 
+    @Test fun pinchedFont() {
+        assertEquals(30f, ReaderRules.pinched(20f, 1.5f, false)); assertEquals(18f, ReaderRules.pinched(20f, 0.91f, false))
+        assertNull("дрожание", ReaderRules.pinched(20f, 1.07f, false)); assertNull(ReaderRules.pinched(20f, Float.NaN, false))
+        assertEquals(12f, ReaderRules.pinched(20f, 0.1f, false)); assertEquals("крупный шрифт не мельче 28", 28f, ReaderRules.pinched(40f, 0.1f, true))
+        assertEquals(64f, ReaderRules.pinched(40f, 9f, true)); assertNull("дальше некуда", ReaderRules.pinched(64f, 2f, false)); assertNull(ReaderRules.pinched(28f, 0.5f, true))
+    }
+
     @Test fun glossarySearch() {
         val all = listOf(Term("Алтарь", "Часть храма, где стоит престол."), Term("Престо\u0301л", "Стол в алтаре."), Term("Ёлка", "Дерево."), Term("Малая ектения", "Прошения."), Term("Кот", "Зверь."))
         fun words(q: String) = ReaderRules.terms(all, q).map { it.word }

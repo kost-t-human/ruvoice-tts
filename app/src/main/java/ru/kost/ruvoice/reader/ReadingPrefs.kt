@@ -159,6 +159,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */
     var panelHidden: Boolean get() = getB("panelHidden"); set(v) = putB("panelHidden", v)
     var panelTold: Boolean get() = getB("panelTold"); set(v) = putB("panelTold", v)
+    /** Размер шрифта щипком по странице; с экранным чтецом жеста нет. */
+    var pinchFont: Boolean get() = getB("pinchFont"); set(v) = putB("pinchFont", v)
     /** Левая треть листает вперед, правая назад (для левши). */
     var tapZonesMirrored: Boolean get() = getB("tapZonesMirrored"); set(v) = putB("tapZonesMirrored", v)
 

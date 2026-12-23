@@ -146,6 +146,9 @@ class PageView(ctx: Context) : View(ctx) {
     var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
     /** Коснулись метки закладки, у TalkBack - действие на абзаце, и закладок в нем может быть несколько. */
     var onMark: ((at: List<Int>) -> Unit)? = null
+    /** Щипок закончен: во сколько раз раздвинули пальцы. [pinches] - есть ли сейчас такой жест. */
+    var onPinch: ((Float) -> Unit)? = null
+    var pinches: () -> Boolean = { false }
     /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
     /** Провели по середине страницы сверху вниз (down) или снизу вверх, раз за жест. */
@@ -649,7 +652,25 @@ class PageView(ctx: Context) : View(ctx) {
     }).apply { setOnDoubleTapListener(null) }  // иначе второй быстрый тап (листают подряд) уходит в onDoubleTap и теряется
 
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
-    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
+    override fun onTouchEvent(e: MotionEvent): Boolean = pinch(e) || gestures.onTouchEvent(e)
+
+    /** Между пальцами в начале щипка, px; 0 - щипка нет, -1 - палец уже сняли, ждем остальные. */
+    private var apart = 0f
+    /** Второй палец отменяет все, что начал первый: касание, долгое нажатие, листание, яркость. */
+    private fun pinch(e: MotionEvent): Boolean {
+        fun span() = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(24 * density)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) apart = 0f
+        if (apart == 0f) {
+            if (e.actionMasked != MotionEvent.ACTION_POINTER_DOWN || !pinches()) return false
+            apart = span()
+            MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; gestures.onTouchEvent(this); recycle() }
+        } else if (e.actionMasked == MotionEvent.ACTION_POINTER_UP && apart > 0) {
+            // третий палец - уже не щипок
+            val by = if (e.pointerCount == 2) span() / apart else 1f
+            apart = -1f; onPinch?.invoke(by)
+        }
+        return true
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val z = when (keyCode) {

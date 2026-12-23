@@ -835,6 +835,8 @@
     <string name="reader_panel_here">Buttons below are back</string>
     <string name="reader_panel_told">Buttons are hidden. To bring them back, swipe up on the page</string>
     <string name="reader_panel_back">Show</string>
+    <string name="reader_font_now">Font %d</string>
+    <string name="reader_font_back">Change back</string>
     <string name="reader_books">Book list</string>
     <string name="reader_on_screen">On screen: %s</string>
     <string name="reader_chapter_n">Chapter %1$d</string>

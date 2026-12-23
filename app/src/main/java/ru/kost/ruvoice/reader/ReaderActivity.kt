@@ -490,6 +490,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
         pv.onMiddleSwipe = ::hidePanel
+        pv.onPinch = ::resize
+        pv.pinches = { prefs.pinchFont && !ScreenReaders.anyActive(this) }
         bottom()
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         window.bright(prefs)
@@ -957,6 +959,13 @@ class ReaderActivity : AppCompatActivity() {
         if (!show && focused) focusPlay()
     }
     private var declined: IntRange? = null
+
+    /** Размер шрифта щипком: пальцы раздвинули в [by] раз. */
+    private fun resize(by: Float) {
+        val was = prefs.fontSizeSp; val new = ReaderRules.pinched(prefs.effFontSizeSp, by, prefs.large) ?: return
+        prefs.fontSizeSp = new; fit()
+        bar = snack(findViewById(R.id.root), getString(R.string.reader_font_now, new.toInt())) { low().setAction(R.string.reader_font_back) { prefs.fontSizeSp = was; fit() } }
+    }
 
     /** Спрятать или вернуть кнопки внизу: жест по странице, пункт меню. */
     private fun hidePanel(hide: Boolean) {

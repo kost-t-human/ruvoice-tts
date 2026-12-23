@@ -142,6 +142,38 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Щипок посередине страницы: между пальцами было [from], стало [to], доли ширины. */
+    private fun pinch(from: Float, to: Float) = main {
+        val t = SystemClock.uptimeMillis(); val w = pv.width; val y = pv.height / 2f
+        val ids = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun send(dt: Long, act: Int, n: Int, apart: Float) = MotionEvent.obtain(t, t + dt, act, n, ids, Array(2) { i -> MotionEvent.PointerCoords().apply { x = w * (0.5f + (i - 0.5f) * apart); this.y = y; pressure = 1f; size = 1f } }, 0, 0, 1f, 1f, 0, 0, 0, 0)
+            .let { pv.dispatchTouchEvent(it); it.recycle() }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(0, MotionEvent.ACTION_DOWN, 1, from); send(10, MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..10) send(10L + i * 15, MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 10)
+        send(170, MotionEvent.ACTION_POINTER_UP or second, 2, to); send(180, MotionEvent.ACTION_UP, 1, to)
+    }
+
+    /** Размер шрифта щипком: выключен - ничего; место то же, чтение не прервано, сам жест не листает и не ставит паузу, "Вернуть" возвращает. */
+    @Test fun pinchChangesFont() {
+        val p = ReadingPrefs(ctx); p.fontSizeSp = 20f; assertFalse(p.pinchFont)
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            seek(doc.chapters[1].start + 700); waitFor("место") { now.offset in page!!.run { startOffset until endOffset } }
+            val at = now.offset; val was = page!!
+            pinch(0.2f, 0.4f); Thread.sleep(300); assertEquals("выключен", 20f, p.fontSizeSp); assertEquals(was, page)
+            p.pinchFont = true; main { pv.pinches = { p.pinchFont } }   // на телефоне может быть включен чтец, а с ним жеста нет
+            press(R.id.play); playing()
+            pinch(0.2f, 0.3f); assertEquals(30f, p.fontSizeSp)
+            waitFor("крупнее, место то же") { page != was && now.offset in page!!.run { startOffset until endOffset } }; assertTrue("читает дальше", now.playing)
+            onView(withText(str(R.string.reader_font_now, 30))).check(matches(isDisplayed()))
+            // плашка скоро уйдет сама
+            tapOn(withText(R.string.reader_font_back), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+            assertEquals(20f, p.fontSizeSp); press(R.id.play); waitFor("пауза") { !now.playing }; waitFor("прежний размер") { now.offset in page!!.run { startOffset until endOffset } }
+            assertTrue("назад не ушли", now.offset >= at)
+        }
+    }
+
     private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
     private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
 
