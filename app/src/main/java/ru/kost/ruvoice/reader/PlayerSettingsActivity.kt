@@ -656,6 +656,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large, back = Back(r::large) { r.large = false }) { r.large = it }
         toggle(R.string.ps_bold, 0, r::bold, off(R.string.ps_large, r::large)) { r.bold = it }
         toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
+        slider(R.string.ps_note_size, { 70f }, 100f, 5f, { getString(R.string.books_percent, it.toInt()) }, { r.noteSize.toFloat() }, R.string.ps_note_size_hint, on(R.string.ps_page_notes, r::pageNotes), keys("noteSize")) { r.noteSize = it.toInt() }
         section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }

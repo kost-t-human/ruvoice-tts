@@ -152,7 +152,7 @@ class PlayerSettingsTest : BookScreen() {
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
+            volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -494,7 +494,8 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_hyphens, 2); assertEquals(Hyphenation.FULL, r.hyphenation)
         flip(R.string.ps_widows); assertFalse(r.widows)
         assertEquals(str(R.string.ps_headings_normal), value(R.string.ps_headings)); pick(R.string.ps_headings, 2); assertEquals(Headings.TEXT, r.headings); assertTrue(marked(R.string.ps_headings))
-        flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
+        assertFalse("сносок внизу нет", shown(R.string.ps_note_size)); flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
+        assertTrue(shown(R.string.ps_note_size)); slide(R.string.ps_note_size, 95f); assertEquals(95, r.noteSize)
         slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
         // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
         r.fontSizeSp = 14f; r.lineSpacing = 1f

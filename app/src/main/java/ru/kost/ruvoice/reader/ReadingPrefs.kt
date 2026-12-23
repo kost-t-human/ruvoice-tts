@@ -119,7 +119,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } +
+        listOf("notes$noteSize").filter { pageNotes && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
@@ -151,6 +152,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
+    /** Их размер, % от текста. */
+    var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
     /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются

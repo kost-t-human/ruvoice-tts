@@ -1367,6 +1367,8 @@
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
+    <string name="ps_note_size">脚注字号</string>
+    <string name="ps_note_size_hint">相对于正文字号。字号越小，脚注占用的页面越少。</string>
     <string name="ps_mark_notes">书签备注与标记</string>
     <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>

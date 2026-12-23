@@ -1439,6 +1439,8 @@
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
+    <string name="ps_note_size">Размер сносок</string>
+    <string name="ps_note_size_hint">От размера шрифта книги. Мельче - сноски занимают меньше страницы.</string>
     <string name="ps_mark_notes">Заметки и метки закладок</string>
     <string name="ps_mark_notes_hint">К закладке можно написать заметку, а её место отмечено на полях страницы</string>
     <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>

@@ -98,7 +98,7 @@ class ChapterLayout(
                 (keep && para.text.isEmpty() && !para.kind.stub)
             ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
         }
-        notePaint = TextPaint(p).apply { textSize *= NOTE_SIZE }
+        notePaint = TextPaint(p).apply { textSize *= prefs.noteSize / 100f }
         if (prefs.pageNotes) findNotes()
         foot = if (notes.isEmpty()) null else FootNotes(notes.map { IntArray(it.layout.lineCount, it.layout::getLineBottom) }, (p.textSize / 2).toInt(), pageHeight / 3) { i, line -> marks[i to line].orEmpty().map { it.first } }
     }
@@ -177,8 +177,6 @@ class ChapterLayout(
     private companion object {
         /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
         const val MIN_JUSTIFIED = 28
-        /** Размер сносок внизу страницы от основного. */
-        const val NOTE_SIZE = 0.8f
         const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
     }
 

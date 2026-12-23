@@ -1387,6 +1387,8 @@
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
+    <string name="ps_note_size">Footnote size</string>
+    <string name="ps_note_size_hint">Compared to the book font. Smaller footnotes take less of the page.</string>
     <string name="ps_mark_notes">Bookmark notes and marks</string>
     <string name="ps_mark_notes_hint">You can write a note to a bookmark, and its place is marked in the page margin</string>
     <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>

@@ -129,7 +129,9 @@ class ReadingPrefsTest {
     @Test fun pageNotesInLayoutKey() {
         val p = prefs(); assertFalse(p.pageNotes); val before = p.look()
         p.pageNotes = true; assertEquals("$before|notes", p.look())
-        p.pageNotes = false; assertEquals(before, p.look())
+        p.noteSize = 95; assertEquals("$before|notes|notes95", p.look()); p.noteSize = 80; assertEquals("обычный размер ключа не меняет", "$before|notes", p.look())
+        p.noteSize = 95; p.pageNotes = false; assertEquals("сносок внизу нет", before, p.look())
+        p.noteSize = 500; assertEquals(100, p.noteSize); assertEquals(80, prefs(mapOf("noteSize" to "крупно")).noteSize)
     }
 
     @Test fun headingsInLayoutKey() {
