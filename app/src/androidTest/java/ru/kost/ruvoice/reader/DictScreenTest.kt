@@ -64,7 +64,7 @@ class DictScreenTest : BookScreen() {
     @After fun dropLists() { Dicts.testRoot = null; root.deleteRecursively() }
 
     private fun screen(tab: Int = 2, test: (ActivityScenario<SettingsActivity>) -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, tab)).use { sc ->
-        sc.onActivity { a = it }; waitFor("вкладка") { page() != null }; test(sc)
+        sc.onActivity { a = it }; waitFor("вкладка") { tab == 0 || page() != null }; test(sc)
     }
     private fun <T : View> v(id: Int): T = page()!!.requireView().findViewById(id)
     private fun row(i: Int) = v<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(i)?.itemView
