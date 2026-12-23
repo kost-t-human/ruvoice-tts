@@ -681,7 +681,8 @@ class ReaderActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.stateText).text = if (error == null) getString(R.string.player_opening) else if (many) "" else why(error)
             // без книги "Читать" взялось бы за последнюю из списка, а просили эту
             for (id in listOf(R.id.pickAgain, R.id.toBooks)) findViewById<View>(id).visibility = if (error == null || many) View.GONE else View.VISIBLE
-            if (many) choose()
+            findViewById<View>(R.id.toPast).visibility = View.GONE
+            if (many) choose() else if (error != null) offerPast()
         } else chooser?.dismiss()
         if (s.uri == null) trouble.show(null) else fault(s, error?.message)
     }
@@ -785,6 +786,18 @@ class ReaderActivity : AppCompatActivity() {
         is SecurityException -> getString(R.string.reader_denied)
         // слова плеера - на языке системы, у экрана он может быть свой
         else -> getString(R.string.reader_failed, PlayerService.failure(kept.asked)?.let(::errorText) ?: e.message ?: "")
+    }
+
+    /** Книга не открылась: предложить ту, что была до нее. Откроется на своем месте и без звука. */
+    private fun offerPast() {
+        val asked = kept.asked ?: return; val shown = kept.uri?.takeIf { it != asked.toString() }
+        disk({ PlayerService.store(this).run { shown?.let(::get) ?: last(asked.toString()) } }) { e ->
+            if (e == null || !hidden || kept.asked != asked || link.controller?.playerError == null) return@disk   // уже открывают другую
+            findViewById<MaterialButton>(R.id.toPast).run {
+                text = getString(R.string.reader_past, e.title.ifBlank { getString(R.string.player_no_title) }); visibility = View.VISIBLE
+                setOnClickListener { open(Uri.parse(e.uri)) }
+            }
+        }
     }
 
     /** Просили архив, а книг в нем несколько. */

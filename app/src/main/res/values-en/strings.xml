@@ -914,6 +914,7 @@
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
+    <string name="reader_past">Back to “%s”</string>
     <string name="reader_lost">The book file was not found. Your place is kept, pick the file again.</string>
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>
     <string name="reader_failed">The book did not open. %s</string>

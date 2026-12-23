@@ -97,6 +97,16 @@ class BookStoreTest {
         s.put(entry("content://b", 5)); assertEquals("content://b", s.last()!!.uri)
     }
 
+    /** Книга не открылась - вернуться можно к прошлой, а не к ней самой и не к соседу по ее пачке, которого еще не читали. */
+    @Test fun pastBook() {
+        val s = BookStore(tmp.newFile("books.json"))
+        s.put(entry("content://a", 9)); assertNull("других нет", s.last("content://a")); assertEquals("ее в списке нет", "content://a", s.last("content://x")!!.uri)
+        s.put(entry(PlayerRules.LOST + "h", 8)); s.put(entry("content://z", 0)); assertNull("без файла и не открывали", s.last("content://a"))
+        s.put(entry("content://b", 5)); assertEquals("content://b", s.last("content://a")!!.uri)
+        s.put(entry("content://1", 20).copy(queue = "q")); s.put(entry("content://2", 19).copy(queue = "q", order = 1))
+        assertEquals("content://a", s.last("content://1")!!.uri); assertEquals("content://1", s.last("content://a")!!.uri)
+    }
+
     @Test fun viewKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         s.put(entry("content://a", 1).copy(view = 500))

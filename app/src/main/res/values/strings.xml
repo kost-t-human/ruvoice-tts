@@ -937,6 +937,7 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_failed">Книга не открылась. %s</string>
