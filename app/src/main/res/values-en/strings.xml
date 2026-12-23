@@ -1040,6 +1040,7 @@
     </plurals>
     <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
     <string name="reader_copy">Copy phrase</string>
+    <string name="reader_signs">Read character by character</string>
     <string name="reader_copied">Phrase copied</string>
     <string name="reader_marks_send">Send as text</string>
     <string name="reader_marks_cut">Not all bookmarks fit: %1$d of %2$d</string>
@@ -1761,7 +1762,7 @@
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_hold">Hold a word</string>
-    <string name="help_hold_text">Menu: read from here, fix the pronunciation or see why it reads so, look up or translate the word, copy the phrase</string>
+    <string name="help_hold_text">Menu: read from here, fix the pronunciation or see why it reads so, look up or translate the word, copy the phrase, read the word character by character</string>
     <string name="help_hold_read">Read aloud from here</string>
     <string name="help_hold_fix">Fix its pronunciation or see why it reads so</string>
     <string name="help_edge">Slide up or down at the edge</string>
@@ -1800,7 +1801,7 @@
     <string name="help_thrice">Three presses</string>
     <string name="help_reader">With a screen reader</string>
     <string name="help_para">A paragraph on the page</string>
-    <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup and copying are in the screen reader actions</string>
+    <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup, copying and reading a word character by character are in the screen reader actions</string>
     <string name="help_scroll">Scroll gesture</string>
     <string name="help_scroll_text">Turns the page</string>
     <string name="help_actions_text">Other steps through the book are in the screen reader actions</string>

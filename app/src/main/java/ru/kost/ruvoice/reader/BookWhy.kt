@@ -91,6 +91,9 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     }
 }
 
+/** Язык голоса, которым звучит открытая книга. */
+internal fun bookLang(ctx: Context) = Speaker.lang(PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))
+
 /** "з+амок" с ударениями над буквами; слов может быть несколько. */
 internal fun accents(said: String) = said.split(' ').joinToString(" ") { w -> w.split('-').joinToString("-", transform = DictLines::accentDisplay) }
 

@@ -8,10 +8,11 @@
     <item name="reader_pronounce" type="id" />
     <!-- Действие TalkBack "Читать отсюда" на узле картинки (клик там открывает картинку). -->
     <item name="reader_read_here" type="id" />
-    <!-- Действия TalkBack на абзаце: слово в другую программу и в словарик книги, скопировать фразу, не читать такое. -->
+    <!-- Действия TalkBack на абзаце: слово в другую программу и в словарик книги, скопировать фразу, прочитать слово по знакам, не читать такое. -->
     <item name="reader_lookup" type="id" />
     <item name="reader_term" type="id" />
     <item name="reader_copy" type="id" />
+    <item name="reader_signs" type="id" />
     <item name="reader_skip" type="id" />
     <!-- Там же: заметка к закладке, которая стоит в этом абзаце. -->
     <item name="reader_mark_note" type="id" />

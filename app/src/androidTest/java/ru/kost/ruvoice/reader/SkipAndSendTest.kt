@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.player.Place
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
 import java.util.concurrent.CopyOnWriteArrayList
@@ -164,6 +165,27 @@ class SkipAndSendTest : BookScreen() {
             sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { main { pv.page } != null }
             assertTrue("чтецу", info(node("Старик")).actionList.any { it.id == R.id.reader_term })
         }
+    }
+
+    /** Слово по знакам: книга встает и после окна читает дальше с того же места, таймер сна и правки книги прежние. */
+    @Test fun signBySign() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор \u00ABА0-01\u00BB стоит в углу. " + paras(1, 9)[0], "Он молчит."))))) {
+        val sent = CopyOnWriteArrayList<String>()
+        fun loop() = main { a.trial?.loop }
+        PlayerPrefs(ctx).run { timerMinutes = 60; timerEveryStart = true; pauseBack = 0 }
+        main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup())
+        waitFor("книга ждет") { !now.playing }; val at = now.offset; val left = now.timerLeftMs; assertTrue("$left", left > 0)
+        SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
+        tapUntil("А0-01"); waitFor("прозвучало", 60_000) { loop() == null }
+        sent.clear(); tapOn(withText(R.string.lead_again), isDialog()); waitFor("еще раз", 60_000) { sent.isNotEmpty() && loop() == null }
+        val said = sent.joinToString(" "); assertEquals(said, 2, Regex("ноль").findAll(said).count()); assertTrue(said, "дефис" in said && "заглавная" in said && "прибор" !in said)
+        assertEquals("место прежнее", at, now.offset)
+        val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
+        assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); assertTrue("таймер не заведен заново", now.timerLeftMs in 1..left); assertTrue(store.all().single().edits.isEmpty())
+        // чтецом: слова абзаца списком, как в книге
+        main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
+        act(node("Прибор"), R.id.reader_signs); tapOn(withText("А0-01"), isDialog()); tapUntil("А0-01"); waitFor("звучит") { loop() != null }
+        main { a.trial!!.leave() }; assertEquals(null, loop()); tapOn(withText(R.string.close), isDialog()); Thread.sleep(500); assertFalse("сама не заиграла", now.playing)
     }
 
     private fun tapUntil(text: String) { waitFor("в окне '$text'") { runCatching { onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess } }

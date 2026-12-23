@@ -1026,6 +1026,7 @@
     </plurals>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
+    <string name="reader_signs">逐字符朗读</string>
     <string name="reader_copied">句子已复制</string>
     <string name="reader_marks_send">以文本发送</string>
     <string name="reader_marks_cut">书签未全部包含：%1$d / %2$d</string>
@@ -1733,7 +1734,7 @@
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子、逐字符朗读词语</string>
     <string name="help_hold_read">从这里朗读</string>
     <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>
@@ -1771,7 +1772,7 @@
     <string name="help_thrice">按三次</string>
     <string name="help_reader">使用屏幕阅读器</string>
     <string name="help_para">页面上的段落</string>
-    <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
+    <string name="help_para_text">双击从该段朗读。读音、查词、复制和逐字符朗读在屏幕阅读器操作中</string>
     <string name="help_scroll">滚动手势</string>
     <string name="help_scroll_text">翻页</string>
     <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>

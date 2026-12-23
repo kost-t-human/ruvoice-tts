@@ -149,6 +149,7 @@ class PageView(ctx: Context) : View(ctx) {
     var onTerm: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
     var hasTerms: () -> Boolean = { false }
     var onCopy: ((from: Int, to: Int) -> Unit)? = null
+    var onSigns: ((from: Int, to: Int) -> Unit)? = null
     var onSkip: ((from: Int, to: Int) -> Unit)? = null
     var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
     /** Коснулись метки закладки, у TalkBack - действие на абзаце, и закладок в нем может быть несколько. */
@@ -842,6 +843,7 @@ class PageView(ctx: Context) : View(ctx) {
                 act(R.id.reader_lookup, lookupName(), onLookup != null)
                 act(R.id.reader_term, R.string.reader_term, hasTerms())
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
+                act(R.id.reader_signs, R.string.reader_signs, onSigns != null)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
                 val p = chapterLayout!!.paras[n.seg.para]
                 if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) said += R.string.reader_muted
@@ -863,6 +865,7 @@ class PageView(ctx: Context) : View(ctx) {
                 action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_term && n.note == null -> onTerm?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_copy && n.note == null -> onCopy?.invoke(n.offset, end(n))
+                action == R.id.reader_signs && n.note == null -> onSigns?.invoke(n.offset, end(n))
                 action == R.id.reader_skip && n.note == null -> onSkip?.invoke(n.offset, end(n))
                 action == R.id.reader_mark_note && marksOf(n).isNotEmpty() -> onMark?.invoke(marksOf(n))
                 else -> return false

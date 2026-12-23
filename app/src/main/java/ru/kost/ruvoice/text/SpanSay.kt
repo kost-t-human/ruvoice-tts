@@ -41,7 +41,7 @@ object SpanSay {
         }?.takeIf { it.isNotBlank() }
     }
 
-    private val digitWords = arrayOf("ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять")
+    internal val digitWords = arrayOf("ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять")
 
     /** По знаку: цифры словами, буквы по имени, прочее — по имени знака; пробел — пауза. */
     fun spell(v: String): String = v.mapNotNull { c ->
