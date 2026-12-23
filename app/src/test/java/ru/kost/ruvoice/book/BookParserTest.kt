@@ -138,6 +138,12 @@ class BookParserTest {
         assertTrue("раздел остался в книге", doc.chapters.flatMap { it.paras }.any { "главная" in it.text })
     }
 
+    /** Много слов с одним длинным объяснением: оно обрезано и в памяти одно. */
+    @Test fun glossaryManyWordsOneText() {
+        val got = glossary("<dl epub:type=\"glossary\">" + (1..200).joinToString("") { "<dt>Слово $it</dt>" } + "<dd>" + "Объяснение. ".repeat(20_000) + "</dd></dl>").glossary
+        assertEquals(200, got.size); assertEquals(4000, got[0].text.length); assertTrue(got.all { it.text === got[0].text })
+    }
+
     @Test fun glossaryUnclosedTags() = assertEquals(listOf(Term("Аз", "Первая."), Term("Буки", "Вторая.")),
         glossary("""<dl epub:type="glossary"><dt>Аз<dd>Первая.<dt>Буки<dd>Вторая.</dl>""").glossary)
 

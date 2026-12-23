@@ -219,6 +219,16 @@ class BooksFileTest {
         b.auto(later); assertEquals(emptyList<Place>(), b.all().single().bookmarks)
     }
 
+    /** Закладку с заметкой сняли и поставили заново, без слов: прежняя запись с другого телефона стертое не возвращает. */
+    @Test fun removedNoteStaysRemoved() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 9000, "Он встал")
+        val old = book("a", 1000).copy(bookmarks = listOf(m.copy(note = "Старое", noteAt = now - 8000)))
+        val new = PlayerRules.marked(PlayerRules.unmark(old, old.bookmarks[0], now - 5000), m.copy(at = now - 3000))!!
+        val a = store(); a.put(new); a.auto(old); val b = store(); b.put(old); b.auto(new)
+        for (s in listOf(a, b)) assertEquals(listOf(m.copy(at = now - 3000)), s.all().single().bookmarks)
+        assertEquals(0, a.auto(b.all().single())); assertEquals(0, b.auto(a.all().single()))
+    }
+
     /** Файл загрузили рукой: снятая закладка и убранная книга возвращаются, и сама папка их потом не снимет. */
     @Test fun loadedByHandComesBack() {
         val now = System.currentTimeMillis(); val m = Place(9, now - 5000, "Он встал"); val there = book("a", 1000).copy(bookmarks = listOf(m)); val gone = book("b", 1000)

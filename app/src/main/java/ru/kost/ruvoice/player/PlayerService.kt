@@ -1587,7 +1587,9 @@ class PlayerService : MediaLibraryService() {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
             // сначала файл: на полном диске список без него не записать
-            io.execute { try { BookFiles.delete(app, uri); Ahead.forget(Ahead.root(app), uri.toString()); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
+            io.execute { try { BookFiles.delete(app, uri); val ahead = Ahead.root(app); val id = uri.toString(); Ahead.forget(ahead, id); store.remove(id)
+                Ahead.forget(ahead, id) }   // пока книга была в списке, звук впрок мог начаться заново
+            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
         /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.
