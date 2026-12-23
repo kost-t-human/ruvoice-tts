@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.player
 
+import android.content.ContextWrapper
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -8,6 +9,9 @@ import org.junit.rules.TemporaryFolder
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.TestData
 import ru.kost.ruvoice.UserError
+import ru.kost.ruvoice.library.LibBy
+import ru.kost.ruvoice.library.LibSort
+import ru.kost.ruvoice.reader.FakePrefs
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -381,6 +385,29 @@ class BooksFileTest {
         assertEquals(keys("player/PlayerPrefs.kt"), BooksFile.PLAYER.keys)
         // panelTold: на другом телефоне, как вернуть кнопки, еще не говорили
         assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - "panelTold", BooksFile.READING.keys)
+    }
+
+    /** Умолчание есть у каждого ключа, того же типа, какой берет файл, и в его границах. */
+    @Test fun everyKeyHasDefault() {
+        assertEquals(BooksFile.PLAYER.keys, BooksFile.PLAYER_DEFAULTS.keys)
+        assertEquals(BooksFile.READING.keys + "panelTold", BooksFile.READING_DEFAULTS.keys)
+        for ((k, take) in BooksFile.PLAYER) assertEquals(k, BooksFile.PLAYER_DEFAULTS[k], take(BooksFile.PLAYER_DEFAULTS.getValue(k)))
+        for ((k, take) in BooksFile.READING) assertEquals(k, BooksFile.READING_DEFAULTS[k], take(BooksFile.READING_DEFAULTS.getValue(k)))
+        assertTrue("один ключ в двух файлах", (BooksFile.PLAYER_DEFAULTS.keys intersect BooksFile.READING_DEFAULTS.keys).isEmpty())
+    }
+
+    /** Пустые настройки: значения те же, что были до таблицы умолчаний. Вид страницы - ReadingPrefsTest. */
+    @Test fun emptyPlayerPrefs() {
+        val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = FakePrefs() })
+        assertEquals("", p.voice); assertEquals(1f, p.tempo); assertEquals(1f, p.loudness); assertFalse(p.clearVoice); assertFalse(p.withMusic); assertFalse(p.navigatorPause)
+        assertEquals(HeadsetKey.entries.associateWith { it.act }, p.headset); assertTrue(p.headsetMarkSound)
+        assertEquals(1, p.skipShort); assertEquals(10, p.skipLong); assertTrue(p.footnotes); assertFalse(p.highlightWord)
+        assertEquals(30, p.timerMinutes); assertEquals(listOf(10, 15, 20, 30, 45, 60, 90, 120), p.timerTerms); assertFalse(p.timerEveryStart)
+        assertFalse(p.timerNight); assertEquals(22, p.timerNightFrom); assertEquals(6, p.timerNightTo); assertTrue(p.timerSeconds); assertEquals(2, p.timerWarning); assertFalse(p.timerPause)
+        assertTrue(p.motion); assertEquals(2.5f, p.motionThreshold); assertEquals(0.4f, p.stirThreshold); assertEquals(0, p.motionMode); assertTrue(p.motionVibrate)
+        assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
+        assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
+        assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort)
     }
 
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */

@@ -9,6 +9,10 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.reader.Fonts
+import ru.kost.ruvoice.reader.Hyphenation
+import ru.kost.ruvoice.reader.KeepScreenOn
+import ru.kost.ruvoice.reader.ReaderTheme
+import ru.kost.ruvoice.reader.ScreenOrientation
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -113,5 +117,18 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
             "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "tidySpaces" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
+
+        /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
+        internal val PLAYER_DEFAULTS: Map<String, Any> = mapOf(
+            "voice" to "", "tempo" to 1f, "loudness" to 1f, "clearVoice" to false, "withMusic" to false, "navigatorPause" to false, "headset" to "", "headsetMarkSound" to true, "skipShort" to 1, "skipLong" to 10, "footnotes" to true, "highlightWord" to false,
+            "timerMinutes" to 30, "timerTerms" to PlayerRules.TIMER_TERMS.joinToString(","), "timerEveryStart" to false,
+            "timerNight" to false, "timerNightFrom" to 22, "timerNightTo" to 6, "timerSeconds" to true, "timerWarning" to 2, "timerPause" to false,
+            "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true,
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "keepBooks" to false, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to 0)
+        internal val READING_DEFAULTS: Map<String, Any> = mapOf(
+            "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
+            "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
+            "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
+            "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "dimImagesAtNight" to true, "pageNotes" to false, "tidySpaces" to false, "panelHidden" to false, "panelTold" to false, "tapZonesMirrored" to false)
     }
 }
