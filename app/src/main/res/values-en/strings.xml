@@ -434,6 +434,8 @@
     <string name="rule_fractions_hint">«3/4» is read as «три четвёртых», «1/2» as «одна вторая», «25/3» as «двадцать пять дробь три».</string>
     <string name="rule_fractions_hint_be">«3/4» is read as «тры чацвёртыя», «1/2 кг» as «адна другая кілаграма», «2½ кг» as «два з паловай кілаграмы», «24/7» as «дваццаць чатыры дроб сем».</string>
     <string name="rule_fractions_hint_uk">«3/4» is read as «три четвертих», «1/2 кг» as «одна друга кілограма», «2½ кг» as «два з половиною кілограми», «24/7» as «двадцять чотири на сім».</string>
+    <string name="rule_slash_of">«100/100» as «сто из ста»</string>
+    <string name="rule_slash_of_hint">For books with character stats: «Прочность: 100/100» is read as «Прочность: сто из ста», «Мана: 13/8499» as «Мана: тринадцать из восьми тысяч четырёхсот девяноста девяти». Without this rule you hear «сто сотых» and «тринадцать дробь восемь тысяч…». Works only after a colon; recipes («Соль: 1/2 ч. л.»), blood pressure and «24/7» are read as usual.</string>
     <string name="rule_spoons">Spoon measures</string>
     <string name="rule_spoons_hint">Teaspoons and tablespoons in recipes: «2 ч. л.» is read as «две чайные ложки», «1 ст. л.» as «одна столовая ложка».</string>
     <string name="rule_spoons_hint_be">Teaspoons and tablespoons in recipes: «2 ч. л.» is read as «дзве чайныя лыжкі», «1 ст. л.» as «адна сталовая лыжка».</string>

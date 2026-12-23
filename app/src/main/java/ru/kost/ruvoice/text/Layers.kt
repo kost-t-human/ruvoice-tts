@@ -95,7 +95,7 @@ object RuLayer : TextLayer {
     private val yearNomAheadRe = Regex("""^\d+\s+год(?![\p{L}])""")
     // «пос.» перед заглавной — название посёлка («в пос. Лесной»), как однобуквенное «г. Москва», которое не режет sentenceEnd;
     // но перед словом, которым начинают фразу, — конец («Мы приехали в пос. Он был пуст.»)
-    private val sentenceStarts = setOf("Он", "Она", "Оно", "Они", "Я", "Мы", "Вы", "Ты", "А", "Но", "И", "Да", "Нет", "Там", "Тут",
+    internal val sentenceStarts = setOf("Он", "Она", "Оно", "Они", "Я", "Мы", "Вы", "Ты", "А", "Но", "И", "Да", "Нет", "Там", "Тут",
         "Здесь", "Дальше", "Потом", "Затем", "Теперь", "Это", "Так", "Вот")
     // перед «ок.» в реплике: «Ну ок. 2 часа», «Хорошо, ок. 10 раз»
     private val okReplyWords = setOf("ну", "да", "ладно", "хорошо", "окей", "ага", "угу", "так", "ок", "отлично", "понятно",
@@ -147,7 +147,7 @@ object BeLayer : TextLayer {
      * Логическое ударение (focus, exclaim, question) — тоже: у белорусских голосов (cis_be, Pack.types = false) входа
      * focus_mask нет, метка `*слово*` до модели не доходит ([ru.kost.ruvoice.SileroModels.synthesize]). */
     override val unsupported = setOf(
-        "gram", "first_pl", "homo", "yo", "yo_text", "hard_e", "prefix_space", "double_k", "focus", "exclaim", "question", "class_letter")
+        "gram", "first_pl", "homo", "yo", "yo_text", "hard_e", "prefix_space", "double_k", "focus", "exclaim", "question", "class_letter", "slash_of")
     override fun prepare(text: String, allowed: String, rules: Rules): String = BelNormalizer.prepare(text, allowed, rules)
     override fun questions(d: SileroData): QuestionLists = BE_QUESTIONS
     override fun dictWord(w: String): String = w.replace(BelNormalizer.APOSTROPHE, "")
