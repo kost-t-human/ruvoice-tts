@@ -195,6 +195,8 @@ class PlayerService : MediaLibraryService() {
     /** Последние недоборы звука по часам [clock]. */
     private var underruns = emptyList<Long>()
     private var playing = false
+    /** Открыт ровно пока [playing]: оба места, где тот меняется, говорят и ему. */
+    private val effects by lazy { EffectSession.of(this) }
     /** Речь после play или перехода пошла. */
     private var sounding = false
     private var stopped = false
@@ -530,6 +532,7 @@ class PlayerService : MediaLibraryService() {
         endShake()
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false; atImage = false
         playing = true; sounding = false; duck = 1f
+        effects.set(true)
         unshare()
         val tempo = own(prefs.tempo)
         write { it.copy(tempo = tempo, view = -1, finishedAt = if (from == 0) 0 else it.finishedAt) }   // с начала - книгу читают заново
@@ -584,6 +587,7 @@ class PlayerService : MediaLibraryService() {
         reopening = null; dropTaps()
         val at = loop!!.pause()
         playing = false; sounding = false; firing = false; focusPaused = byFocus; atImage = false
+        effects.set(false)
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
         updateMotion()

@@ -479,7 +479,7 @@ class BooksFileTest {
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
         assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn)
         assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume); assertEquals(60, p.shakeSec); assertFalse(p.timerAgain)
-        assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter)
+        assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter); assertFalse(p.readShared)
     }
 
     /** Управление плеером: в пустых и старых настройках все как раньше, а чужой файл дает умолчание или край, но не падение. */

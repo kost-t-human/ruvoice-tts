@@ -3,19 +3,23 @@ package ru.kost.ruvoice.player
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.AudioManager
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Base64
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -169,6 +173,26 @@ class PlayerServiceDeviceTest {
         assertEquals("после паузы слов нет", n, states.size)
         playTo(s2)
         assertEquals("продолжение с того же предложения", s2, states.drop(n).first { it.wordEnd > it.offset }.offset)
+    }
+
+    /** Эквалайзеру говорят номер звука книги: открыт с чтением, закрыт на паузе; на переходе номер тот же и нового не объявляют. */
+    @Test fun effectSessionFollowsReading() {
+        val said = CopyOnWriteArrayList<Pair<Boolean, Int>>()
+        val hears = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) {
+            if (i.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME) == ctx.packageName) said += (i.action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION) to i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
+        } }
+        ContextCompat.registerReceiver(ctx, hears, IntentFilter(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply { addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION) }, ContextCompat.RECEIVER_EXPORTED)
+        try {
+            open(); assertTrue("книга молчит", said.isEmpty())
+            playTo(); val id = EffectSession.id(ctx); assertTrue(id > 0)
+            waitFor("открыт") { said == listOf(true to id) }
+            assertEquals(id, svc.loop!!.testTrack()!!.audioSessionId)
+            send(PlayerService.CHAPTER, 1); waitFor("новая глава читает") { now.chapter == 1 && now.wordEnd > now.offset }
+            assertEquals("после перехода номер тот же", id, svc.loop!!.testTrack()!!.audioSessionId)
+            onMain { controller.pause() }; waitFor("закрыт") { said == listOf(true to id, false to id) }
+            onMain { controller.play() }; waitFor("снова открыт") { said.size == 3 && said.last() == true to id }
+            onMain { controller.stop() }; waitFor("закрыт на остановке") { said.size == 4 && said.last() == false to id }
+        } finally { ctx.unregisterReceiver(hears) }
     }
 
     @Test fun nextPrevSkipSentences() {

@@ -261,6 +261,10 @@
     <string name="ts_crash_copy">Copy report</string>
     <string name="ts_crash_copied">Report copied to the clipboard</string>
     <string name="ts_delay_text">The player gets audio only after a whole chunk of text is synthesized, so on a slow phone a long sentence can mean seconds of silence before the first word. The “Fast start in books and apps” rule in the “Miscellaneous” section helps (on the RuVoice main screen, More options menu (⋮) at the top right → “Reading rules”): the first chunk is cut to 100 characters and starts playing while the rest is being synthesized. If it is still slow, reduce “Maximum chunk length for books” in the same place.</string>
+    <string name="ts_screen_title">The reader app goes silent when the screen is off</string>
+    <string name="ts_screen_text">To save power, the phone may stop an app while the screen is off. It can stop the reader app as well as RuVoice, so remove the restrictions from both. This is what forums advise for other reader apps and engines; it has not been tested separately with RuVoice.\n\nThe button below opens the list of apps the phone saves power on. Show all apps in it, find your reader app and RuVoice, and turn power saving off for each. If the RuVoice page opens instead of the list, go to “Battery” there, then do the same on the page of the reader app.</string>
+    <string name="ts_other_title">RuVoice cannot be selected, or another voice reads</string>
+    <string name="ts_other_text">Try these in order and start reading after each step:\n1. Open RuVoice and tap “Listen” on the Voice tab. If you hear no voice, sort that out first: the reader app will be silent too.\n2. In the phone\'s text-to-speech settings (button below), play the sample.\n3. In the same place, select another engine and then RuVoice again.\n4. In the settings of the reader app itself, select the RuVoice engine and its voice. Some reader apps have their own choice and ignore the phone setting.\n\nOn forums these steps helped with other engines. Which of them helps with RuVoice has not been tested separately.</string>
     <string name="troubleshoot_sound">Sound settings</string>
     <string name="sound_settings_missing">Sound settings screen not found</string>
     <string name="about_title">About</string>
@@ -1395,6 +1399,7 @@
     <string name="ps_need_other">Hidden now. First change: %s</string>
     <string name="ps_need_mark">Hidden now. First choose the bookmark for one of the headset buttons</string>
     <string name="ps_need_sensor">This phone has no motion sensor</string>
+    <string name="ps_need_equalizer">No equalizer that opens from other apps was found on this phone</string>
     <string name="ps_need_reader">Shown while a screen reader is on</string>
     <string name="ps_need_android">Needs Android 8 or newer</string>
     <plurals name="ps_restored">
@@ -1524,6 +1529,9 @@
     <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
     <string name="ps_clear">Clearer in noise</string>
     <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
+    <string name="ps_equalizer">Phone equalizer</string>
+    <string name="ps_equalizer_hint">Built in or installed separately. The player tells it about its sound while a book is being read.</string>
+    <string name="ps_equalizer_closed">The equalizer could not be opened</string>
     <string name="ps_tone">Pauses and pitch as in RuVoice</string>
     <string name="ps_tone_hint">Turn off to give books their own. They apply from the next sentence.</string>
     <string name="ps_tempos">Speed buttons</string>
@@ -1643,6 +1651,8 @@
     <string name="ps_icon">The books icon on the home screen opens</string>
     <string name="ps_icon_book">The last book</string>
     <string name="ps_icon_list">The book list</string>
+    <string name="ps_shared">Read shared items right away</string>
+    <string name="ps_shared_hint">Send a text or a book to the player with \"Share\", and reading starts by itself. When off, it only opens.</string>
     <string name="ps_next_file">The next of the opened files</string>
     <string name="ps_next_file_hint">When several files are opened at once, chapters of a book for example</string>
     <string name="ps_next_series">The next book in the series</string>
@@ -1786,6 +1796,7 @@
     <string name="ps_words_voice">narrator, speaker</string>
     <string name="ps_words_tempo">speed, rate, faster, slower</string>
     <string name="ps_words_loud">quiet, louder, boost, sound</string>
+    <string name="ps_words_equalizer">equalizer, bass, treble, viper, amplifier</string>
     <string name="ps_words_clear">equalizer, noise, street</string>
     <string name="ps_words_notes">footnotes, remarks</string>
     <string name="ps_words_image">illustrations, images, caption</string>
@@ -1828,6 +1839,7 @@
     <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
     <string name="ps_words_books">slow, takes long, lags</string>
     <string name="ps_words_open">launch, shortcut, last, start</string>
+    <string name="ps_words_shared">share, send, article, received, automatically</string>
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>

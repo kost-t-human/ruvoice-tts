@@ -261,6 +261,10 @@
     <string name="ts_crash_copy">复制报告</string>
     <string name="ts_crash_copied">报告已复制到剪贴板</string>
     <string name="ts_delay_text">播放器要等整段合成完才能拿到音频，在较慢的手机上，一个长句意味着第一个词之前有好几秒静音。“其他”部分中的“书籍和应用中快速出声”规则可以解决（在 RuVoice 主屏幕上右上角的“更多选项”菜单（⋮）中的“朗读规则”里）：第一段被截到 100 个字符以内，在合成其余部分的同时就开始播放。如果仍然很慢，请在同一处调小“书籍的最大分段长度”。</string>
+    <string name="ts_screen_title">屏幕关闭后阅读器停止朗读</string>
+    <string name="ts_screen_text">为了省电，手机可能会在屏幕关闭时停止应用。被停止的可能是阅读器，也可能是 RuVoice，因此两者的限制都要解除。这是论坛上针对其他阅读器和引擎的建议，尚未专门用 RuVoice 验证。\n\n下方按钮会打开手机省电管理的应用列表。请在其中显示全部应用，找到您的阅读器和 RuVoice，并分别关闭省电优化。如果打开的不是列表而是 RuVoice 的应用页面，请进入其中的“电池”，然后在阅读器的应用页面做同样的设置。</string>
+    <string name="ts_other_title">无法选择 RuVoice，或朗读的是其他语音</string>
+    <string name="ts_other_text">请按顺序尝试，每一步之后都试着朗读：\n1. 打开 RuVoice，在“语音”标签页点按“试听”。如果听不到声音，请先解决这个问题：阅读器同样不会出声。\n2. 在手机的文字转语音设置（下方按钮）中播放示例。\n3. 在同一处先选择其他引擎，再重新选择 RuVoice。\n4. 在阅读器自身的设置中选择 RuVoice 引擎及其语音。有些阅读器有自己的选项，不理会手机的设置。\n\n论坛上这些步骤对其他引擎有效。其中哪一步对 RuVoice 有效，尚未专门验证。</string>
     <string name="troubleshoot_sound">声音设置</string>
     <string name="sound_settings_missing">未找到声音设置页面</string>
     <string name="about_title">关于</string>
@@ -1373,6 +1377,7 @@
     <string name="ps_need_other">当前已隐藏。请先更改：%s</string>
     <string name="ps_need_mark">当前已隐藏。请先将某个耳机按键设为书签</string>
     <string name="ps_need_sensor">此手机没有运动传感器</string>
+    <string name="ps_need_equalizer">此手机上没有可从其他应用打开的均衡器</string>
     <string name="ps_need_reader">开启屏幕阅读器后才会显示</string>
     <string name="ps_need_android">需要 Android 8 或更高版本</string>
     <plurals name="ps_restored">
@@ -1497,6 +1502,9 @@
     <string name="ps_loud_hint">在手机音量和 RuVoice 设置之上再加大，与 RuVoice 合计不超过 ×3。不影响录制到文件。</string>
     <string name="ps_clear">嘈杂环境中更清晰</string>
     <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
+    <string name="ps_equalizer">手机均衡器</string>
+    <string name="ps_equalizer_hint">手机自带或另外安装的均衡器。朗读图书时，播放器会把自己的声音告知它。</string>
+    <string name="ps_equalizer_closed">均衡器拒绝打开</string>
     <string name="ps_tone">停顿和音调与 RuVoice 相同</string>
     <string name="ps_tone_hint">关闭后可为图书单独设置，从下一句开始生效。</string>
     <string name="ps_tempos">语速按钮</string>
@@ -1615,6 +1623,8 @@
     <string name="ps_icon">主屏幕上的书籍图标打开</string>
     <string name="ps_icon_book">上次阅读的书</string>
     <string name="ps_icon_list">书单</string>
+    <string name="ps_shared">立即朗读分享的内容</string>
+    <string name="ps_shared_hint">通过“分享”把文本或图书发送到播放器后，会自动开始朗读。关闭时只会打开。</string>
     <string name="ps_next_file">已打开文件中的下一个</string>
     <string name="ps_next_file_hint">同时打开多个文件时，例如一本书的各章</string>
     <string name="ps_next_series">系列中的下一本</string>
@@ -1757,6 +1767,7 @@
     <string name="ps_words_voice">朗读者, 发音人</string>
     <string name="ps_words_tempo">语速, 速度, 快, 慢</string>
     <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
+    <string name="ps_words_equalizer">均衡器, 低音, 频率, viper, 放大</string>
     <string name="ps_words_clear">均衡器, 噪音, 街上</string>
     <string name="ps_words_notes">脚注, 注释</string>
     <string name="ps_words_image">插图, 说明</string>
@@ -1799,6 +1810,7 @@
     <string name="ps_words_screen">熄屏, 变黑, 锁屏</string>
     <string name="ps_words_books">慢, 打开很久, 卡顿</string>
     <string name="ps_words_open">启动, 快捷方式</string>
+    <string name="ps_words_shared">分享, 发送, 文章, 自动</string>
     <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
