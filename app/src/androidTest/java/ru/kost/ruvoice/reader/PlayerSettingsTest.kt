@@ -37,6 +37,7 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.player.Ahead
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
@@ -96,6 +97,22 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_clear); assertTrue(p.clearVoice)
         flip(R.string.reader_read_notes); assertFalse(p.footnotes)
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
+    }
+
+    /** Звук впрок: выключен, со сроком и строкой о готовом, пока включен; выключили - файлов нет. */
+    @Test fun aheadSettingPersists() {
+        val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root
+        try {
+            settings {
+                assertEquals(0, p.aheadMinutes); assertFalse(shown(R.string.ps_ahead_term)); assertFalse(shown(R.string.ps_ahead_ready))
+                flip(R.string.ps_ahead); assertEquals(60, p.aheadMinutes); assertEquals(ctx.resources.getQuantityString(R.plurals.ps_hours, 1, 1), value(R.string.ps_ahead_term))
+                waitFor("сколько готово") { main { a.findViewById<View>(R.id.rows).findViewWithTag<TextView>(R.string.ps_ahead_ready).text.toString() } == str(R.string.ps_ahead_ready, 0, 0) }
+                pick(R.string.ps_ahead_term, 0); assertEquals(30, p.aheadMinutes); pick(R.string.ps_ahead_term, 3); assertEquals(480, p.aheadMinutes)
+                File(root, "x").apply { mkdirs() }.resolve("0.k").writeText("звук")
+                flip(R.string.ps_ahead); assertEquals(0, p.aheadMinutes); assertFalse(shown(R.string.ps_ahead_term))
+                waitFor("готовое удалено") { !root.exists() }
+            }
+        } finally { Ahead.testRoot = null; root.deleteRecursively() }
     }
 
     @Test fun controlSettingsPersist() = settings(CONTROL) {

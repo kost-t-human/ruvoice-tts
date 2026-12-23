@@ -67,6 +67,8 @@ class LoopStats {
     @Volatile var fill3sMs = -1L
     @Volatile var synthMs = 0L
     @Volatile var audioMs = 0L
+    /** Задач, где английский должен был прочитать другой движок, а прочитан он по-русски. */
+    @Volatile var enMissed = 0
     @Volatile var tracks = 0
 }
 
@@ -87,7 +89,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, skips = skips)
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, skips = skips, ahead = Ahead(Ahead.root(app), doc))
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()

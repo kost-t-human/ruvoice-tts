@@ -61,6 +61,8 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
+import ru.kost.ruvoice.player.Ahead
+import ru.kost.ruvoice.player.AheadJob
 import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.Haptics
 import ru.kost.ruvoice.player.HeadsetAct
@@ -75,6 +77,7 @@ import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.wholeTitle
 import java.io.File
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** Ближайшее к [v] значение, на которое ползунок может встать: с чужим он падает при разметке. */
@@ -327,6 +330,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.notesChanged() }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it; PlayerService.notesChanged() }
+        val on = { p.aheadMinutes > 0 }
+        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, on) { p.aheadMinutes = if (it) 60 else 0; AheadJob.changed(this) }
+        choice(R.string.ps_ahead_term, AHEAD.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) },
+            { AHEAD.indexOfLast { it <= p.aheadMinutes }.coerceAtLeast(0) }, on) { p.aheadMinutes = AHEAD[it]; AheadJob.changed(this) }
+        into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
+            tag = R.string.ps_ahead_ready
+            var asked = false   // файлов бывают тысячи: считать не на каждый шаг ползунка
+            syncs += {
+                visibility = if (on()) View.VISIBLE else View.GONE
+                if (on() && !asked) thread { val t = Ahead.total(Ahead.root(applicationContext)); main.post { text = getString(R.string.ps_ahead_ready, t.ms / 60_000, t.bytes / 1_000_000) } }
+                asked = on()
+            }
+        })
     }
 
     private fun timerRows() {
@@ -686,6 +702,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Насколько вперед готовить звук, минут. */
+        private val AHEAD = listOf(30, 60, 180, 480)
         private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)

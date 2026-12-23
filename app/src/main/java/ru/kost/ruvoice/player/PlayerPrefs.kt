@@ -120,6 +120,10 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** На сколько минут вперед готовить звук книги, пока телефон на зарядке ([AheadMaker]); 0 - не готовить. */
+    var aheadMinutes: Int
+        get() = p.getInt("aheadMinutes", 0)
+        set(v) { p.edit().putInt("aheadMinutes", v).apply() }
     /** Первые [secondPressSec] секунд после подключения наушников или машины книгу запускает только второе нажатие. Выключено - никакое, 10 с. */
     var secondPress: Boolean
         get() = p.getBoolean("secondPress", false)
