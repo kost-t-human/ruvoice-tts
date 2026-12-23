@@ -28,7 +28,7 @@ internal object Pairs {
         """(?<!\p{L})(?<!(?<!\p{L})(?:за|на|в)\s)сч[её]т(?:а|у|ом)?\s+(?:(?:стал|был|вырос|дош[её]л|дов[её]л[аи]?|изменил\p{L}{1,3}|увеличил\p{L}{0,3}|сравнял\p{L}{0,3})\s+)?(?:до|с|к|на|после|около)\s+$|""" +
             """(?<!\p{L})(?:сете|тайме|гейме|матче)\s[^.!?;\d]{0,30}(?:дов[её]л|дош[её]?л|сравня|увелич)\p{L}*\s[^.!?;\d]{0,15}до\s+$""", RegexOption.IGNORE_CASE)
     /** Счет без предлога: время и так прочло бы два числа, а настройка "Время" или "Отношение" - нет. */
-    private val scoreWordRe = Regex("""(?<!\p{L})(?:сч[её]т(?:а|у|ом|е)?|вничью|ничья)\s*[,:]?\s+(?:(?:стал|был)\s+)?$""", RegexOption.IGNORE_CASE)
+    private val scoreWordRe = Regex("""(?<!\p{L})(?:сч[её]т(?:а|у|ом|е)?|вничью|ничья)\s*[,:]?\s+(?:(?:стал|был)\s+)?["«“„]?$""", RegexOption.IGNORE_CASE)
     private val favourRe = Regex("""^["»”]?\s+(?:не\s+)?в\s+(?:\p{L}+\s+)?пользу(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val setAheadRe = Regex("""^\s+в\s+(?:\p{L}+\s+)?(?:сете|тайме|гейме|матче|тай-брейке)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val dayPartRe = Regex("""^\s*(?:утра|утром|дня|вечера|ночи|час|мин)""", RegexOption.IGNORE_CASE)
@@ -50,9 +50,9 @@ internal object Pairs {
         val own = when { rules.on("pair_time") -> Kind.TIME; rules.on("pair_score") -> Kind.SCORE; rules.on("pair_ratio") -> Kind.RATIO; else -> null }
         if (rows.isEmpty() || !times && !arith && own == null) return text
         kinds(text, rows)
-        for (r in rows) if (r.kind == null) r.kind = if (arith && r.sum()) Kind.DIVIDE else if (r.day || r.loose) null
-            else if (own == null) Kind.DIVIDE.takeIf { arith && rules.on("arith_always") && r.parts.size == 2 && r.prep == null && !r.zero && !r.verse() }
-            else if (r.verse()) Kind.VERSE else if (r.parts.size > 2 || own == Kind.TIME && !r.clock) null else own
+        for (r in rows) if (r.kind == null) r.kind = if (arith && r.sum()) Kind.DIVIDE else if (own == Kind.TIME && r.minutes && r.prep == null) Kind.VERSE else if (r.day || r.loose) null
+            else if (own == null) Kind.DIVIDE.takeIf { arith && rules.on("arith_always") && r.parts.size == 2 && !r.clock && r.prep == null && !r.zero && "0" !in r.parts && !r.verse() }
+            else if (r.verse()) Kind.VERSE else if (r.parts.size > 2 || own == Kind.TIME && !r.clock || own == Kind.RATIO && r.zero) null else own   // "7:05" - не отношение
         val sb = StringBuilder(); var from = 0
         for (r in rows) {
             sb.append(text, from, r.from)
@@ -72,6 +72,8 @@ internal object Pairs {
         val clock = clockRe.matches(value)
         val prep = timePrepRe.find(before)?.groupValues?.get(1)?.lowercase()
         val day = dayPartRe.find(after) != null
+        /** "Комната на 7:30 минут" - слово уже есть. */
+        val minutes = minutesRe.find(after) != null
         /** "Глава 3: 10 способов" - пробел только после двоеточия: пара, лишь когда рядом слово. */
         val loose = looseRe.containsMatchIn(value)
         val zero = parts.any { it.length > 1 && it[0] == '0' && ',' !in it }
@@ -80,6 +82,7 @@ internal object Pairs {
         fun sum() = !zero && !(clock && (parts.size > 2 || prep != null)) && (signAheadRe.find(after) != null || signBehindRe.find(before) != null)
         fun verse() = verseBehindRe.find(before) != null || verseAheadRe.find(after) != null
     }
+    private val minutesRe = Regex("""^\s*(?:час|мин)""", RegexOption.IGNORE_CASE)
     private val looseRe = Regex("""\d: """)
 
     /** Отношение и счет - по слову во фразе; соседняя пара ("4:3 или 5:4", "с 15:15 до 21:15 в пользу") - тем же. */
@@ -123,7 +126,7 @@ internal object Pairs {
         !times || r.kind == Kind.TIME || r.kind == null && (r.clock || r.loose) -> r.value
         // счет без предлога время и так читает двумя числами
         r.clock && !own && (r.kind != Kind.SCORE || r.prep == null) -> r.value
-        else -> row(r.parts, r.after)
+        else -> row(if (r.clock) listOf(r.parts[0].toInt().toString()) + r.parts.drop(1) else r.parts, r.after)   // "09:31" - "девять", как у времени
     }
 
     private fun ratio(a: String, b: String): String {
@@ -144,19 +147,20 @@ internal object Pairs {
 
     // --- правило arith_always ---
     /** "7-5", "7 - 5" - минус, если это не годы и за числом нет слова ("10-15 минут"), номера и страницы перед ним тоже нет. */
-    private val minusRe = Regex("""(?<![\d.,:/\p{L}-])(\d+(?:,\d+)?)\s?[-–—]\s?(?=(\d+(?:,\d+)?)(?![\d:/]|[.,]\d|-|\s?[%\p{L}]))""")
+    private val minusRe = Regex("""(?<![\d.,:/\p{L}-])(?<!\d: )(\d+(?:,\d+)?)\s?[-–—]\s?(?=(\d+(?:,\d+)?)(?![\d:/]|[.,]\d|-|\s?[%\p{L}]))""")
     private val pagesRe = Regex("""(?:№|§|(?<!\p{L})(?:с|стр|гл|рис|табл|п|пп|тт?|главы|страницы|пункты|задачи|упражнения))\.?\s*$""", RegexOption.IGNORE_CASE)
     /** Знаки у латинских букв: "x + y = z", "a - 5". С цифрами с обеих сторон их читает arithmetic(). */
     private val letterRe = Regex("""(?<=(?<![\p{L}\d])[A-Za-z]|[\d)]) ?([+×*÷=]|(?<= )[-–—](?= )) ?(?=\(?(?:[A-Za-z](?!\p{L})|\d))""")
     /** Буква рядом со знаком: "икс", "игрек", а не "кс" и "й", как у буквы в обычном тексте. */
     private val nameRe = Regex("""(?<![\p{L}'])[A-Za-z](?=\)? (?:плюс|минус|равно|умножить на|разделить на) )|(?<= (?:плюс|минус|равно|умножить на|разделить на) \(?\d{0,9})[A-Za-z](?![\p{L}'])""")
     private val names = "а бэ цэ дэ е эф же аш и йот ка эль эм эн о пэ ку эр эс тэ у вэ дубль-вэ икс игрек зет".split(' ')
-    fun always(text: String): String {
-        val s = minusRe.replace(text) { m ->
-            val a = m.groupValues[1]; val b = m.groupValues[2]
-            if (a.length == 4 && b.length == 4 || pagesRe.containsMatchIn(text.substring(0, m.range.first))) m.value else "$a минус "
-        }
-        val signed = letterRe.replace(s) { m -> when (m.groupValues[1]) { "+" -> " плюс "; "×", "*" -> " умножить на "; "÷" -> " разделить на "; "=" -> " равно "; else -> " минус " } }
+    /** До [read]: потом "3:16-18" не узнать. */
+    fun minus(text: String): String = minusRe.replace(text) { m ->
+        val a = m.groupValues[1]; val b = m.groupValues[2]
+        if (a.length == 4 && b.length == 4 || pagesRe.containsMatchIn(text.substring(0, m.range.first))) m.value else "$a минус "
+    }
+    fun letters(text: String): String {
+        val signed = letterRe.replace(text) { m -> when (m.groupValues[1]) { "+" -> " плюс "; "×", "*" -> " умножить на "; "÷" -> " разделить на "; "=" -> " равно "; else -> " минус " } }
         return nameRe.replace(signed) { m -> (if (signed.getOrNull(m.range.first - 1)?.isDigit() == true) " " else "") + names[m.value[0].lowercaseChar() - 'a'] }
     }
 }

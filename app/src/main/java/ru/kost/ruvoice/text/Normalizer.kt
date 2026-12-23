@@ -804,8 +804,9 @@ object Normalizer {
             measuredNounAhead(rest)) m.value
         else "${m.groupValues[1]}:${m.groupValues[2]}"
     }
+    private val timeGenRe = Regex("""(?<!\p{L})(?:от|раньше|ранее|позже|позднее)\s+$""", RegexOption.IGNORE_CASE)
     // always — «чч:мм» всегда время (правило pair_time), и без слова рядом
-    private fun times(text: String, always: Boolean) = timeRe.replace(timeDots(text)) { m ->
+    private fun times(text: String, always: Boolean): String { val t = timeDots(text); return timeRe.replace(t) { m ->
         val (prep, h, mi, sec, frac, after) = m.destructured
         val hour = h.toInt(); val minute = mi.toInt()
         // «24:00» — полночь, «24:15» — уже не время
@@ -813,7 +814,7 @@ object Normalizer {
         val second = sec.toIntOrNull()
         if (sec.isNotEmpty() && (second == null || second !in 0..59)) return@replace m.value
         val hasTrigger = always || prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
-        val case = timePrepCase[prep.lowercase()] ?: Case.NOM
+        val case = timePrepCase[prep.lowercase()] ?: if (always && timeGenRe.containsMatchIn(t.substring(maxOf(0, m.range.first - 10), m.range.first))) Case.GEN else Case.NOM
         val sb = StringBuilder()
         if (prep.isNotEmpty()) sb.append(prep).append(' ')
         if (hasTrigger) {
@@ -829,7 +830,7 @@ object Normalizer {
         }
         if (after.isNotEmpty()) sb.append(' ').append(after)
         sb.toString()
-    }
+    } }
 
     // 6. Годы с «г.»/«гг.»: сначала диапазоны и «-х гг.», потом одиночные «г.» с предлогом/без.
     // Граммы против годов. Сильные признаки граммов: слово-продукт в Р.п. следом («500 г муки»),
@@ -3927,8 +3928,10 @@ object Normalizer {
         s = step("abbrev", ::bio)(s)
         s = step("dates", ::dates)(s)
         // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
+        val signs = rules.on("arith") && rules.on("arith_always")
+        if (signs) s = Pairs.minus(s)
         s = Pairs.read(s, rules)
-        if (rules.on("arith") && rules.on("arith_always")) s = Pairs.always(s)
+        if (signs) s = Pairs.letters(s)
         if (rules.on("times") || rules.on("pair_time")) s = times(s, rules.on("pair_time"))
         s = step("years", ::yearsWithG)(s)
         s = step("abbrev", ::cityAbbrev)(s)
