@@ -52,7 +52,12 @@ class AccentBatchDeviceTest : BookScreen() {
         AccentBatch.pick(ctx, books.toList(), look, false) { n -> n!! to n.substringBefore('.') + " (ударения).fb2" }
         waitFor("выбрано") { state?.queue?.books?.size == books.size }
     }
-    private fun start(folder: Uri? = docs.pickToWrite("mem:out", tree = true), again: Boolean = false) { AccentBatch.start(ctx, folder, again); waitFor("пошла") { AccentBatch.job != null } }
+    private fun start(folder: Uri? = docs.pickToWrite("mem:out", tree = true), again: Boolean = false) {
+        // короткая очередь кончается между двумя взглядами
+        var went = false; val watch = androidx.lifecycle.Observer<AccentBatch.State?> { if (it?.running == true) went = true }
+        main { AccentBatch.state.observeForever(watch) }
+        try { AccentBatch.start(ctx, folder, again); waitFor("пошла") { main { went } } } finally { main { AccentBatch.state.removeObserver(watch) } }
+    }
     private fun end() = waitFor("кончилась", 300_000) { AccentBatch.job == null && state?.running == false }
 
     /** Книги рядом с битой и чужой: обе размечены, неудачные с причинами, исходники прежние, чужой файл цел, права отданы. */

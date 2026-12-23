@@ -86,6 +86,8 @@ class BookPages(
     private fun nextWork(): Pair<Int, Boolean>? {  // (глава, true = только layout)
         val f = focus
         val next = nonEmpty.firstOrNull { it > f }
+        // эту ждет экран, соседи - после нее
+        if (pagesBy.containsKey(f) && synchronized(layoutsBy) { f !in layoutsBy }) return f to true
         val head = listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, next)
         head.firstOrNull { !pagesBy.containsKey(it) }?.let { return it to false }
         val ln = synchronized(layoutsBy) { neighbors(f).firstOrNull { pagesBy.containsKey(it) && !layoutsBy.containsKey(it) } }

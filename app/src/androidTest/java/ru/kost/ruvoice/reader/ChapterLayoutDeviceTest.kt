@@ -406,6 +406,18 @@ class ChapterLayoutDeviceTest {
         bp.close()
     }
 
+    /** Страницы глав уже посчитаны: верстается сначала та глава, которую ждут, соседи после. */
+    @Test fun farJumpFirstOfNeighbours() {
+        val doc = book(40, 60); val bp = pages(doc); fun at(c: Int) = doc.chapters[c].paras[3].start
+        val end = System.currentTimeMillis() + 60_000
+        while (bp.laidOutChapters.size < 40 && System.currentTimeMillis() < end) Thread.sleep(20)
+        val before = awaitPage(bp, at(19)); awaitPage(bp, at(2)); Thread.sleep(500)
+        assertNull(bp.layoutIfReady(before))
+        val p = bp.pageAt(at(20))!!
+        while (bp.layoutIfReady(p) == null && System.currentTimeMillis() < end) if (bp.layoutIfReady(before) != null) { fail("сначала сосед"); break }
+        assertNotNull(bp.layoutIfReady(p)); bp.close()
+    }
+
     @Test fun onReadyNotAfterClose() {
         val doc = book(40, 6)
         val ready = AtomicInteger()

@@ -1580,7 +1580,7 @@ object Normalizer {
         """(?<![\p{L}])(?:на|за|через|про|спустя|сто(?:ит|ил[аио]?|ят)|вес(?:ит|ил[аио]?|ят)|ждал[аио]?|ждать|занял[аио]?|занимает|""" +
         """длит(?:ся|ься)|длил(?:ся|ась|ось)|каждую|всю|целую|ещё|еще)\s+$""", RegexOption.IGNORE_CASE)
     // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
-    private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать|глав|том|книг|раздел|пункт)\p{L}{0,3})\s*\d+(?:\.\d+)?)\s*ч\.\s*(?=\d+(?!\d|\s*мин))""", RegexOption.IGNORE_CASE)
+    private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать(?:[яиею]|ей|ям|ях)|(?:глав|книг)(?:[аеуиы]|ой|ам|ах)|(?:том|раздел|пункт)(?:[ауеы]|ом|ов|ам|ах)?)(?!\p{L}))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*ч\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""", RegexOption.IGNORE_CASE)
     private val headingNumBehindRe = Regex("""(?<![\p{L}])$romanNounBeforeAlt\s+$""", RegexOption.IGNORE_CASE)
     private val unitTriggerAlt = unitTriggerCase.keys.joinToString("|") { it.replace(" ", "\\s+") }
     private val unitRe = Regex(
@@ -1693,7 +1693,7 @@ object Normalizer {
         if (m.groupValues[1].any { it == ',' || it == '.' } || secondsBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.groupValues[1] + " сек" else m.value
     }
     // text — уже с раскрытыми секундами и слитыми дробями: правила ниже смотрят вокруг числа по индексам этой строки
-    private fun units(source: String) = unitSepSpaceRe.replace(seconds(articlePartRe.replace(source, "$1 часть "))) { m ->
+    private fun units(source: String) = unitSepSpaceRe.replace(seconds(articlePartRe.replace(source, "$1, часть "))) { m ->
         val (left, sep, right) = m.destructured
         if (sep.isNotEmpty()) return@replace if (unitOf(left + sep + right) != null) left + sep + right else m.value
         if (right.equals("с", true) || right == "c") return@replace m.value
@@ -2115,7 +2115,7 @@ object Normalizer {
     }
 
     // «$2,5 млрд», «$1–2 млрд», «5 млн $»: слово валюты за множителем, точка конца предложения остаётся («два с половиной миллиарда долларов»), не между ними
-    private const val MONEY_SCALE = """(?:тыс|млн|млрд|трлн)(?!\p{L})(?:\.(?!\s*(?:$|(?-i:[А-ЯЁA-Z]))))?|(?:тысяч|миллион|миллиард|триллион)\p{L}{0,3}"""
+    private const val MONEY_SCALE = """(?:тыс|млн|млрд|трлн)(?!\p{L})(?:\.(?!\s*(?:$|(?-i:[А-ЯЁA-Z]))))?|(?:тысяч|миллион|миллиард|триллион)(?!ер)\p{L}{0,3}"""
     private val moneyScalePrefixRe = Regex("""(?<!\d)(?<!\d )([$€£₽])\s?((?:$moneyNumRe\s?[-–—]\s?)?$moneyNumRe\s?(?:$MONEY_SCALE))(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val moneyScaleSuffixRe = Regex("""($moneyNumRe\s?(?:$MONEY_SCALE))\s?([$€£₽])(?!\s?\d)""", RegexOption.IGNORE_CASE)
     private fun moneyScale(text: String): String {
