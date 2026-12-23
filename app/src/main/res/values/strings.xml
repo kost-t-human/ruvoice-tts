@@ -1141,6 +1141,9 @@
     <string name="ps_voice_own">%s, только у этой книги</string>
     <string name="ps_voice_only">Только для этой книги</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>
+    <string name="voice_try">Прослушать: %s</string>
+    <string name="voice_hush">Остановить: %s</string>
+    <string name="voice_absent">Голоса %s на телефоне нет. Скачать его можно в настройках RuVoice</string>
     <string name="ps_voice_tip">Для книги лучше другой голос, чем у экранного чтеца, но из того же пака: так вы их не спутаете, а телефону не придётся держать в памяти две модели.</string>
     <string name="ps_highlight">Подсветка</string>
     <string name="ps_highlight_none">Нет</string>

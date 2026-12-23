@@ -1103,6 +1103,9 @@
     <string name="ps_voice_own">%s, only for this book</string>
     <string name="ps_voice_only">Only for this book</string>
     <string name="ps_voice_missing">The voice %1$s is not on this phone, the book is read by %2$s</string>
+    <string name="voice_try">Listen: %s</string>
+    <string name="voice_hush">Stop: %s</string>
+    <string name="voice_absent">The voice %s is not on this phone. You can download it in the RuVoice settings</string>
     <string name="ps_voice_tip">For books it is better to use a different voice from the screen reader\'s, but from the same pack: you will not mix them up, and the phone does not have to keep two models in memory.</string>
     <string name="ps_highlight">Highlighting</string>
     <string name="ps_highlight_none">None</string>

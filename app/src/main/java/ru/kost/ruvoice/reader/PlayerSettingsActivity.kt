@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -53,6 +54,7 @@ import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
+import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.asSwitchRow
 import ru.kost.ruvoice.book.BookDoc
@@ -68,6 +70,7 @@ import ru.kost.ruvoice.player.Haptics
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.MotionListener
+import ru.kost.ruvoice.player.NoVoiceException
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.STIR_GAP_MS
@@ -177,6 +180,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
+        trial?.run { if (isChangingConfigurations) { close(); goOn() } else leave() }   // поворот закроет окно, и книга продолжит
         if (untold) { main.removeCallbacks(tell); tell.run() }
         link.release()
         super.onStop()
@@ -254,11 +258,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }) { set(enumValues<E>()[it]) }
 
-    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}): Unit = choose(title, names.toTypedArray(), at, set, also)
-    /** [names] окно держит у себя: сменить подпись - записать в них и сказать списку. */
-    private fun choose(title: Int, names: Array<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit) {
+    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
-            .setSingleChoiceItems(names, at) { d, i -> d.dismiss(); change { set(i) } }
+            .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
             .setNegativeButton(R.string.cancel, null).apply(also).show()
     }
 
@@ -524,14 +526,44 @@ class PlayerSettingsActivity : AppCompatActivity() {
         // с галкой первая строка ведет себя иначе: дает книге нынешний голос насовсем, и дальше он от общего не зависит
         fun first() = getString(if (only?.isChecked == true) R.string.ps_voice_pin else R.string.ps_voice_main, Speaker.label(base))
         val names = all.map { if (it.isEmpty()) first() else Speaker.label(it) }.toTypedArray()
-        choose(R.string.ps_voice, names, at(), {
-            if (only?.isChecked == true) PlayerService.setOwnVoice(all[it].ifEmpty { base })
-            else { player.voice = all[it]; PlayerService.setOwnVoice("") }
-            PlayerService.refresh()
-        }) { if (only != null) setCustomTitle(titled(context, R.string.ps_voice, only)) }
+        lateinit var list: VoiceList; lateinit var t: SoundTrial; var picked = false
+        fun sound(row: Int) { (dialog as? AlertDialog)?.listView?.let { list.sound(it, row) } }
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sound(-1) }
+        dialog = MaterialAlertDialogBuilder(this).run {
+            list = VoiceList(context, names) { i -> if (list.sounding == i) t.stop() else if (tryVoice(t, all[i].ifEmpty { base })) sound(i) }
+            if (only == null) setTitle(R.string.ps_voice) else setCustomTitle(titled(context, R.string.ps_voice, only))
+            setSingleChoiceItems(list, at()) { d, i ->
+                picked = true; d.dismiss(); t.close()
+                change {
+                    if (only?.isChecked == true) PlayerService.setOwnVoice(all[i].ifEmpty { base })
+                    else { player.voice = all[i]; PlayerService.setOwnVoice("") }
+                    PlayerService.refresh(t::goOn)   // книга ждала - дальше уже новым голосом
+                }
+            }
+            setNegativeButton(R.string.cancel, null).setOnDismissListener { trial = null; t.close(); if (!picked) t.goOn() }.show()
+        }
+        trial = t
         if (only == null) return
         dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
         only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
+    }
+
+    /** Звук окна "Голос книги". */
+    @VisibleForTesting internal var trial: SoundTrial? = null
+
+    /** Прочитать голосом [name] предложение с нынешнего места книги, а без него готовую фразу; false - не звучит, и сказано почему. */
+    private fun tryVoice(t: SoundTrial, name: String): Boolean {
+        fun say(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
+        val absent = getString(R.string.voice_absent, Speaker.label(name))
+        t.silence()
+        if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
+        if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
+        var at = 0; PlayerService.watch { at = ReaderRules.place(it) }()   // нынешнее состояние приходит сразу
+        val doc = PlayerService.doc
+        val text = doc?.let { d -> PlayerService.phrases(at).firstOrNull()?.let { ReaderRules.sample(d, it) } }
+        val book = if (text != null) SoundTrial.one(text, doc.lang) else SoundTrial.one(getString(R.string.ps_sample).substringBefore('\n'), "ru")
+        t.play(t.reader(book, voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
+        return true
     }
 
     /** Заголовок окна, а под ним [under]: в самом списке строка сдвинула бы номера. */

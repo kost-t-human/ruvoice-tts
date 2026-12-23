@@ -1617,7 +1617,11 @@ class PlayerService : MediaLibraryService() {
         fun awake() = onMain { self?.touched() }
 
         /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
-        fun refresh() = onMain { self?.userRefresh() }
+        fun refresh(done: () -> Unit = {}) = onMain { self?.userRefresh(done) }
+
+        /** Окну нужен звук: остановить книгу; true - она читала или вот-вот начала бы. Продолжит [goOn]. Главный поток. */
+        fun giveWay(): Boolean = self?.run { (playing || playWhenLoaded).also { if (it) pause() } } == true
+        fun goOn() = onMain { self?.run { if (bookUri != null && error == null) play() } }
 
         /** Сменилось [PlayerPrefs.footnotes]. */
         fun notesChanged() = onMain { self?.userNotes() }

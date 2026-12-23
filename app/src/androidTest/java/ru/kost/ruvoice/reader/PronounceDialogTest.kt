@@ -59,7 +59,7 @@ class PronounceDialogTest : BookScreen() {
         Dicts.testRoot = root
         for (k in Dicts.Kind.values()) Prefs(ctx).setOff(k, emptySet())
     }
-    @After fun dropLists() { SynthJob.toModel = null; Dicts.testRoot = null; PronounceDialog.testOldFocus = false; root.deleteRecursively() }
+    @After fun dropLists() { SynthJob.toModel = null; Dicts.testRoot = null; SoundTrial.testOldFocus = false; root.deleteRecursively() }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
     /** Первый абзац длинный: книга не уйдет дальше, пока открывают окно. */
@@ -569,7 +569,7 @@ class PronounceDialogTest : BookScreen() {
 
     /** Android 6-7: фокус просится по-старому. Настоящий запрос, звук выключен. */
     @Test fun previewWithOldFocus() {
-        PronounceDialog.testOldFocus = true
+        SoundTrial.testOldFocus = true
         val audio = ctx.getSystemService(android.media.AudioManager::class.java)
         var lost = 0
         val other = android.media.AudioManager.OnAudioFocusChangeListener { lost = it }

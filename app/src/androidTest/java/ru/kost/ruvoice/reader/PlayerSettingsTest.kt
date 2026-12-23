@@ -238,6 +238,47 @@ class PlayerSettingsTest : BookScreen() {
         settings { assertEquals(str(R.string.ps_voice_missing, Speaker.label("net_paka/golos"), label(3)), value(R.string.ps_voice)) }
     }
 
+    /** "Прослушать" у голоса: предложение с места книги, выбор и место прежние; книга ждет закрытия окна. */
+    @Test fun voiceSample() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        fun row(i: Int): View? = main { (a.dialog as AlertDialog).listView.run { getChildAt(i - firstVisiblePosition) } }
+        fun button(i: Int): Button { waitFor("строка $i") { row(i) != null }; return row(i)!!.findViewById(R.id.listen) }
+        fun loop() = main { a.trial!!.loop }
+        fun words(s: String) = s.lowercase().replace("+", "").replace('ё', 'е').split(Regex("[^а-я]+")).filter { it.isNotEmpty() }
+        try {
+            settings {
+                voiceWindow(); ru.kost.ruvoice.SynthJob.toModel = { sent += it }
+                tapOn(sameInstance(button(1)), isDialog()); waitFor("готовая фраза без книги", 90_000) { sent.isNotEmpty() && loop() == null }
+                assertEquals("поздним", words(sent.joinToString(" ")).first()); assertEquals("", p.voice)
+                tapOn(withText(R.string.cancel), isDialog())
+
+                openBook(); PlayerService.open(ctx, uriOf("a.fb2"), 200, false); waitFor("место") { now.offset in 100..200 }
+                val at = now.offset; val said = main { ReaderRules.text(PlayerService.doc!!, PlayerService.phrases(at).first()) }
+                voiceWindow(); sent.clear()
+                assertEquals(str(R.string.voice_try, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                tapOn(sameInstance(button(2)), isDialog()); assertEquals(str(R.string.voice_hush, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                waitFor("прозвучало", 90_000) { sent.isNotEmpty() && loop() == null }
+                assertEquals(said, words(said), words(sent.joinToString(" ")))
+                assertEquals(str(R.string.voice_try, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                assertTrue("окно открыто", main { a.dialog!!.isShowing }); assertEquals("", p.voice); assertEquals(at, now.offset)
+                tapOn(sameInstance(button(1)), isDialog()); assertNotNull(loop()); tapOn(sameInstance(button(1)), isDialog()); assertNull("второе касание - тишина", loop())
+                tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(1000); assertFalse("стояла на паузе", now.playing)
+
+                fun read() { PlayerService.goOn(); waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset } }
+                read(); voiceWindow(); Thread.sleep(300); assertTrue("окно само книгу не трогает", now.playing)
+                tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                tapOn(withText(R.string.cancel), isDialog()); waitFor("читает после отмены") { now.playing }
+                voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                choice(1); waitFor("читает после выбора") { now.playing }; assertEquals(Voices.voiceNames(ctx)[0], p.voice)
+                voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                main { a.trial!!.leave() }   // onStop зовет его, когда уходят с экрана
+                tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(1000); assertFalse("после ухода с экрана", now.playing)
+                read(); voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                it.recreate(); waitFor("читает после поворота") { now.playing }
+            }
+        } finally { ru.kost.ruvoice.SynthJob.toModel = null }
+    }
+
     @Test fun screenSettingsPersist() = settings(SCREEN) {
         pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color))
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
@@ -542,7 +583,15 @@ class PlayerSettingsTest : BookScreen() {
                     }
                     if (t == VOICE) {
                         voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isCompletelyDisplayed()))
-                        main { (a.dialog as AlertDialog).listView.let { l -> assertTrue("шрифт $s, лежа $land: список ${l.height}", l.height >= 96 * a.resources.displayMetrics.density) } }
+                        main { (a.dialog as AlertDialog).listView.let { l ->
+                            assertTrue("шрифт $s, лежа $land: список ${l.height}", l.height >= 96 * a.resources.displayMetrics.density)
+                            for (v in all(l, VoiceRow::class.java)) {
+                                val n = v.getChildAt(0) as TextView; val b = v.getChildAt(1); val min = 48 * a.resources.displayMetrics.density - 1
+                                assertTrue("шрифт $s, лежа $land: ${n.text}, кнопка ${b.width}x${b.height}", b.width >= min && b.height >= min && b.right <= v.width && b.bottom <= v.height)
+                                assertFalse("слово разорвано: ${n.text}", (1 until n.lineCount).map { n.layout.getLineStart(it) }.any { n.text[it - 1].isLetter() && n.text[it].isLetter() })
+                                v.createAccessibilityNodeInfo().let { i -> assertEquals(n.text.toString(), i.text.toString()); assertTrue(i.isCheckable); assertEquals(v.isChecked, i.isChecked) }
+                            }
+                        } }
                         choice(Voices.voiceNames(ctx).size)
                     }
                 }
