@@ -486,6 +486,20 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Бока на выбор: оба вперед, ничего, уже; середину забирает хозяин, а Enter и двойной тап чтеца по-прежнему читают. */
+    @Test fun tapsAsChosen() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        val zones = ArrayList<Zone>(); var own = 0
+        main { pv.onZone = { zones += it } }
+        val y = pv.height / 2f
+        fun taps(vararg x: Float): List<Zone> { zones.clear(); for (k in x) tap(pv, pv.width * k, y); return zones.toList() }
+        prefs.tapSides = TapSides.FORWARD; prefs.tapZonesMirrored = true; assertEquals(listOf(Zone.NEXT, Zone.NEXT), taps(0.1f, 0.9f))
+        prefs.tapSides = TapSides.NOTHING; assertEquals(listOf(Zone.CENTER), taps(0.1f, 0.5f, 0.9f))
+        prefs.tapSides = TapSides.TURN; prefs.tapZonesMirrored = false; assertEquals(listOf(Zone.PREV, Zone.NEXT), taps(0.3f, 0.7f))
+        prefs.tapEdge = 4; assertEquals(listOf(Zone.PREV, Zone.CENTER, Zone.CENTER, Zone.NEXT), taps(0.2f, 0.3f, 0.7f, 0.8f))
+        main { pv.onTapCenter = { own++; true } }; assertEquals(emptyList<Zone>(), taps(0.5f)); assertEquals(1, own)
+        main { pv.performClick() }; assertEquals(listOf(Zone.CENTER), zones.toList()); assertEquals(1, own)
+    }
+
     @Test fun contrastThemeOutlineHighlight() {
         val doc = book(ParaKind.TEXT to long)
         withView(doc) { pv, _ ->

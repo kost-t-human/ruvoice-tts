@@ -338,6 +338,18 @@ class PronounceDialogTest : BookScreen() {
         waitFor("окно") { main { a.pronouncing !== old } }; tryFor { assertEquals(whole, words()) }
     }
 
+    /** Долгое нажатие без меню: окно произношения сразу, а где слова нет - меню; или чтение с этого предложения. */
+    @Test fun holdDoesChosen() = reader(*long) {
+        fun hold(at: Int) = main { pv.onLongPress!!(at, pv.width / 2f, pv.height / 2f) }
+        val prefs = ReadingPrefs(ctx); val at = paras[1].start + paras[1].text.indexOf("замок")
+        prefs.holdText = HoldText.FIX
+        hold(at + 1); title("замок"); tapOn(withText(R.string.cancel), isDialog()); closed()
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        hold(paras[1].start + paras[1].text.length); onView(withText(R.string.reader_read_from_here)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        prefs.holdText = HoldText.READ
+        hold(at + 1); waitFor("читает отсюда", 90_000) { now.playing && now.offset >= paras[1].start }
+    }
+
     /** Слово сохраненной фразы убрали и вернули: окно цело, чтение то же. */
     @Test fun savedWordDropsAndReturns() = reader {
         savePhrase(); openIn("замок", "Старый замок")

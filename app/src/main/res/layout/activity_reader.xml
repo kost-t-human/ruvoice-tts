@@ -137,13 +137,31 @@
             android:accessibilityTraversalBefore="@id/header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/pill"
-                android:layout_marginBottom="8dp"
-                android:minHeight="56dp"
-                android:visibility="gone"
+            <!-- Кнопка возврата, а когда она стоит без срока, рядом крестик; вес - чтобы длинная подпись ужалась и крестик остался. -->
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pill"
+                    android:layout_marginBottom="8dp"
+                    android:minHeight="56dp"
+                    android:visibility="gone"
+                    android:layout_width="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pillClose"
+                    style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                    android:contentDescription="@string/reader_back_close"
+                    android:layout_marginBottom="8dp"
+                    android:layout_marginStart="4dp"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_close"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
             <!-- Сноска, которая звучит. Чтецу не объявляется: ее и так слышно. Цвета - по теме чтения. -->
             <LinearLayout
                 android:id="@+id/noteCard"
@@ -184,77 +202,83 @@
          этой страницы" во время чтения, после сна слева "С места, где уснул". Невидимая держит высоту: появись лишняя строка, страница переверсталась бы. -->
     <LinearLayout
         android:id="@+id/panel"
-        android:orientation="horizontal"
-        android:gravity="top"
+        android:orientation="vertical"
         android:paddingVertical="4dp"
         android:importantForAccessibility="yes"
         android:accessibilityTraversalBefore="@id/over"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="match_parent">
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/back"
-                style="@style/ReaderStep"
-                android:text="@string/reader_back"
-                app:drawableTopCompat="@drawable/ic_step_back" />
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/toVoice"
-                style="@style/ReaderStep"
-                android:text="@string/reader_to_voice"
-                android:visibility="invisible" />
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/asleep"
-                style="@style/ReaderStep"
-                android:text="@string/reader_asleep"
-                android:visibility="invisible" />
-        </FrameLayout>
-        <FrameLayout
-            android:layout_width="100dp"
-            android:layout_gravity="center_vertical"
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="top"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.progressindicator.CircularProgressIndicator
-                android:id="@+id/preparing"
-                android:indeterminate="true"
-                android:importantForAccessibility="no"
-                android:layout_gravity="center"
-                android:visibility="invisible"
-                app:indicatorSize="76dp"
-                app:trackThickness="3dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/play"
-                style="@style/Widget.Material3.Button.IconButton.Filled"
-                android:layout_gravity="center"
-                android:contentDescription="@string/player_play"
-                android:insetLeft="0dp"
-                android:insetTop="0dp"
-                android:insetRight="0dp"
-                android:insetBottom="0dp"
-                app:icon="@drawable/ic_play"
-                app:iconSize="36dp"
-                app:iconGravity="textStart"
-                app:cornerRadius="34dp"
-                android:layout_width="68dp"
-                android:layout_height="68dp" />
-        </FrameLayout>
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="match_parent">
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/forward"
-                style="@style/ReaderStep"
-                android:text="@string/reader_forward"
-                app:drawableTopCompat="@drawable/ic_step_forward" />
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/fromPage"
-                style="@style/ReaderStep"
-                android:text="@string/reader_from_page"
-                android:visibility="invisible" />
-        </FrameLayout>
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="match_parent">
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/back"
+                    style="@style/ReaderStep"
+                    android:text="@string/reader_back"
+                    app:drawableTopCompat="@drawable/ic_step_back" />
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/toVoice"
+                    style="@style/ReaderStep"
+                    android:text="@string/reader_to_voice"
+                    android:visibility="invisible" />
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/asleep"
+                    style="@style/ReaderStep"
+                    android:text="@string/reader_asleep"
+                    android:visibility="invisible" />
+            </FrameLayout>
+            <FrameLayout
+                android:layout_width="100dp"
+                android:layout_gravity="center_vertical"
+                android:layout_height="wrap_content">
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/preparing"
+                    android:indeterminate="true"
+                    android:importantForAccessibility="no"
+                    android:layout_gravity="center"
+                    android:visibility="invisible"
+                    app:indicatorSize="76dp"
+                    app:trackThickness="3dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/play"
+                    style="@style/Widget.Material3.Button.IconButton.Filled"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/player_play"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    app:icon="@drawable/ic_play"
+                    app:iconSize="36dp"
+                    app:iconGravity="textStart"
+                    app:cornerRadius="34dp"
+                    android:layout_width="68dp"
+                    android:layout_height="68dp" />
+            </FrameLayout>
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="match_parent">
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/forward"
+                    style="@style/ReaderStep"
+                    android:text="@string/reader_forward"
+                    app:drawableTopCompat="@drawable/ic_step_forward" />
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/fromPage"
+                    style="@style/ReaderStep"
+                    android:text="@string/reader_from_page"
+                    android:visibility="invisible" />
+            </FrameLayout>
+        </LinearLayout>
+        <!-- Сюда из шапки переезжает таймер, если так выбрано (ReaderActivity.timerPlace). -->
     </LinearLayout>
 </LinearLayout>

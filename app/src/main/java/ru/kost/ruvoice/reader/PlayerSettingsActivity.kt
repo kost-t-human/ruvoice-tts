@@ -89,6 +89,7 @@ import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.STIR_GAP_MS
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
@@ -397,11 +398,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
-    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: If = If(), back: Back? = named(at), set: (Int) -> Unit) =
-        pick(title, { names[at()] }, back, visible) { choose(title, names, at(), set) }
+    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: If = If(), back: Back? = named(at), hint: Int = 0, set: (Int) -> Unit) =
+        pick(title, { names[at()] }, back, visible, if (hint == 0) null else ({ getString(hint) })) { choose(title, names, at(), set) }
 
-    private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
-        choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get)) { set(enumValues<E>()[it]) }
+    private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, hint: Int = 0, noinline set: (E) -> Unit) =
+        choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get), hint = hint) { set(enumValues<E>()[it]) }
 
     /** Одно из чисел [all] с пояснением [hint] под строкой; [words] - число словами. */
     private fun <T : Number> oneOf(title: Int, hint: Int, all: List<T>, words: (T) -> String, get: KProperty0<T>, visible: If = If(), set: (T) -> Unit) =
@@ -636,18 +637,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_others)
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
         // без фокуса о подсказках книга не знает
-        val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
-        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause"), off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
+        val speaks = listOf(R.string.ps_navigator_half, R.string.ps_navigator_quiet, R.string.ps_navigator_faint, R.string.ps_navigator_pause).map { getString(it) }
+        val ducks = listOf(50, 20, 0); val spoken = { if (p.navigatorPause) 3 else ducks.indexOfFirst { it <= p.duckPercent } }
+        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause", "duckPercent"), off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) }) {
+            choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 3; if (it < 3) p.duckPercent = maxOf(ducks[it], 10) })
+        }
         section(R.string.ps_group_pause)
-        val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
-        val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
-        pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
-        toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
+        val backs = listOf(PlayerRules.BACK_AUTO, PlayerRules.BACK_MORE, 0, 1, 2, 3, 5, 10); val back = { backs.indexOfLast { it == p.pauseBack || it in 0..p.pauseBack } }
+        val backNames = backs.map { if (it > 0) sentences(it.toFloat()) else if (it == 0) getString(R.string.ps_pause_back_none) else getString(R.string.ps_pause_back_auto, PlayerRules.rewind(Long.MAX_VALUE, it)) }
+        pick(R.string.ps_pause_back, { backNames[back()] }, keys("pauseBack"), note = { getString(R.string.ps_pause_back_hint) }) { choose(R.string.ps_pause_back, backNames, back(), { p.pauseBack = backs[it] }) }
+        toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
         section(R.string.ps_group_page)
+        choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume, r::volumeKeysTurnPages) + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
-        toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
-        toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -662,7 +665,44 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             val secs = listOf(5, 10, 20, 30)
             choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, on(R.string.ps_second, p::secondPress), keys("secondPressSec")) { p.secondPressSec = secs[it] }
+            val befores = (0..2).map { if (it == 0) getString(R.string.ps_mark_back_none) else resources.getQuantityString(R.plurals.ps_sentences_before, it, it) }
+            pick(R.string.ps_mark_back, { befores[p.markBack] }, keys("markBack"), note = { getString(R.string.ps_mark_back_hint) }) { choose(R.string.ps_mark_back, befores, p.markBack, { p.markBack = it }) }
+            toggle(R.string.ps_mark_vibrate, R.string.ps_mark_vibrate_hint, p::markVibrate) { p.markVibrate = it }
+            section(R.string.ps_group_gestures)
+            choice(R.string.ps_tap_sides, listOf(R.string.ps_tap_sides_turn, R.string.ps_tap_sides_forward, R.string.ps_headset_nothing), r::tapSides, R.string.ps_tap_sides_hint) { r.tapSides = it }
+            toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
+            choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }
+            choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
+            choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight) { r.edgeLight = it }
+            toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel) { r.swipePanel = it }
+            toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
+            section(R.string.ps_group_bottom)
+            val steps = listOf(R.string.ps_skip_short, R.string.ps_side_para, R.string.ps_skip_long, R.string.ps_shade_chapter).map { getString(it) }   // как HeadsetAct.SIDES
+            choice(R.string.ps_side_short, steps, { HeadsetAct.SIDES.indexOf(p.sideShort) }, back = keys("sideShort")) { p.sideShort = HeadsetAct.SIDES[it] }
+            choice(R.string.ps_side_long, steps, { HeadsetAct.SIDES.indexOf(p.sideLong) }, back = keys("sideLong")) { p.sideLong = HeadsetAct.SIDES[it] }
+            toggle(R.string.ps_panel_timer, R.string.ps_panel_timer_hint, p::panelTimer) { p.panelTimer = it }
+            val stays = listOf(5, 10, 30, -1); val stay = { stays.indexOfLast { it == p.backSeconds || it in 0..p.backSeconds }.coerceAtLeast(0) }
+            val stayNames = stays.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(R.string.ps_back_stays) }
+            pick(R.string.ps_back_shown, { stayNames[stay()] }, keys("backSeconds"), note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { choose(R.string.ps_back_shown, stayNames, stay(), { p.backSeconds = stays[it] }) }
+            section(R.string.ps_group_stops)
+            val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
+            val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
+            pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
+            toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
+            val holds = listOf(10, 30, 60, 180); val hold = { holds.indexOfLast { it <= p.holdMinutes }.coerceAtLeast(0) }
+            val holdNames = holds.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) }
+            pick(R.string.ps_hold, { holdNames[hold()] }, keys("holdMinutes"), note = { getString(R.string.ps_hold_hint) }) { choose(R.string.ps_hold, holdNames, hold(), { p.holdMinutes = holds[it] }) }
             section(R.string.ps_group_shade)
+            val shade = HeadsetAct.SHADE.map { Help.act(this, it) }
+            choice(R.string.ps_shade_first, shade, { HeadsetAct.SHADE.indexOf(p.shadeFirst) }, back = keys("shadeFirst")) { p.shadeFirst = HeadsetAct.SHADE[it] }
+            choice(R.string.ps_shade_second, shade, { HeadsetAct.SHADE.indexOf(p.shadeSecond) }, back = keys("shadeSecond"), hint = R.string.ps_shade_hint) { p.shadeSecond = HeadsetAct.SHADE[it] }
+            val parts = listOf(R.string.ps_shade_sleep, R.string.ps_shade_percent, R.string.ps_shade_left, R.string.library_author, R.string.ps_shade_chapter).map { getString(it) }
+            pick(R.string.ps_shade_line, { p.shadeLine.joinToString(", ") { parts[it.ordinal] }.ifEmpty { getString(R.string.ps_shade_empty) } }, keys("shadeLine")) {
+                val take = BooleanArray(parts.size) { ShadePart.entries[it] in p.shadeLine }
+                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_shade_line).setMultiChoiceItems(parts.toTypedArray(), take) { _, i, on -> take[i] = on }
+                    .setPositiveButton(R.string.save) { _, _ -> change { p.shadeLine = ShadePart.entries.filterTo(HashSet()) { take[it.ordinal] } } }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
         }
@@ -1053,7 +1093,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
          * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
         fun open(from: ComponentActivity, row: Int = 0) {
             val look = ReadingPrefs(from); val player = PlayerPrefs(from)
-            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong)
+            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
             val before = seen()
             var l: ActivityResultLauncher<Intent>? = null
             // имя каждый раз новое: под прежним мог остаться ответ, которого не дождался пересозданный экран
