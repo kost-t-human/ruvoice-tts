@@ -609,6 +609,28 @@ class PlayerServiceDeviceTest {
         p.headset += HeadsetKey.STOP to HeadsetAct.NOTHING; val at = now; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertEquals(at.offset, now.offset)
     }
 
+    /** Нажали паузу единственной кнопкой и тут же выдернули наушники: отложенное нажатие книгу из динамика не пустит. "Стоп" и чужой
+     * звук - так же. Двойное нажатие считается целиком и тогда, когда второе пришло в срок защиты после подключения. */
+    @Test fun waitingTapDroppedOnPause() {
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        fun press(code: Int) = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code))) }
+        open()
+        for (stop in listOf<() -> Unit>({ onMain { PlayerService.noisyForTest(ctx) } }, { press(KeyEvent.KEYCODE_MEDIA_STOP) },
+            { focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); focus(AudioManager.AUDIOFOCUS_GAIN) })) {
+            playTo(); press(KeyEvent.KEYCODE_HEADSETHOOK); stop()
+            Thread.sleep(700); assertFalse("заиграла сама", now.playing)
+        }
+        val uri = now.uri!!; shutDown()
+        PlayerService.store(ctx).update(uri) { it.copy(position = 0, pausedAt = System.currentTimeMillis() - 31 * 60_000L) }
+        open(); PlayerPrefs(ctx).run { secondPress = true; headset += HeadsetKey.NEXT to HeadsetAct.NEXT_CHAPTER }
+        onMain { PlayerService.devicesForTest(true) }
+        assertTrue("машина", press(KeyEvent.KEYCODE_HEADSETHOOK)); Thread.sleep(500); assertFalse(now.playing)
+        shift += 2000; press(KeyEvent.KEYCODE_HEADSETHOOK); press(KeyEvent.KEYCODE_HEADSETHOOK)
+        waitFor("два нажатия", 2000) { now.offset == chapter(1) }; assertFalse("а не одно", now.playing)
+    }
+
     /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
     @Test fun markWaitsForDisk() {
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
