@@ -171,7 +171,7 @@ object ReaderRules {
      * ([shown] - та же); закрытая крестиком [shut] второй раз не лезет. */
     fun noteCard(spoken: Int?, playing: Boolean, shown: Int?, shut: Int?): Int? = spoken?.takeIf { it != shut && (playing || it == shown) }
 
-    fun para(doc: BookDoc, offset: Int): Para =doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
+    fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
     /** Текст куска книги внутри одного абзаца; у иллюстрации - ее описание. */
     fun text(doc: BookDoc, r: IntRange): String {
