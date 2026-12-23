@@ -111,6 +111,20 @@ object ReaderRules {
     }
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
+    /** Сколько из [parts] показать в шапке шириной [room]: больше двух, только если все они влезают в две строки обычным шрифтом,
+     * иначе первые две. [wide] - ширина текста; строка рвется только между частями, точка остается на прежней. */
+    fun headFits(parts: List<String>, room: Float, wide: (String) -> Float): Int {
+        if (parts.size <= 2) return parts.size
+        var lines = 1; var line = ""
+        for ((i, p) in parts.withIndex()) {
+            val s = if (i < parts.size - 1) "$p ·" else p
+            if (line.isNotEmpty() && wide("$line $s") > room) { lines++; line = "" }
+            line = if (line.isEmpty()) s else "$line $s"
+            if (lines > 2 || wide(line) > room) return 2
+        }
+        return parts.size
+    }
+
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
 

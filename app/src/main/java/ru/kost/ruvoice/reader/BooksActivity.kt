@@ -138,7 +138,7 @@ class BooksActivity : AppCompatActivity() {
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
         savedInstanceState?.let { library.restore(it); shelf.restore(it, RECENT); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
-        if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON) toLast() }
+        if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON && !PlayerPrefs(this).openList) toLast() }
     }
 
     /** Открыли значком: сразу последняя книга, список под ней по "Назад". */

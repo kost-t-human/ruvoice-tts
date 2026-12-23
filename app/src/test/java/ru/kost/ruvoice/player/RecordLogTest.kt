@@ -21,8 +21,15 @@ class RecordLogTest {
         val log = RecordLog.start(dir.root, head, listOf(mark(5, 0))); assertEquals(head, read()!!.head); assertEquals(mark(5, 0), read()!!.last)
         log.add(mark(40, 12)); log.add(mark(90, 30).copy(name = "", chapter = "", toc = -1, whole = true))
         assertEquals(mark(90, 30).copy(name = "", chapter = "", toc = -1, whole = true), read()!!.last)
-        val bare = head.copy(voice = null, folder = null, blank = false)
+        val bare = head.copy(voice = null, folder = null, blank = false, kbps = 128)
         RecordLog.start(dir.root, bare, listOf(mark(5, 0), mark(90, 30))); assertEquals(bare, read()!!.head); assertEquals(mark(90, 30), read()!!.last)
+    }
+
+    /** Дневник прошлой версии качества не знает - там было 64; продолжают с прежним, какое бы ни стояло теперь. */
+    @Test fun oldLogAndQuality() {
+        RecordLog.start(dir.root, head, listOf(mark(5, 0))); file.writeText(file.readText().replace(",\"kbps\":64", "")); assertFalse("kbps" in file.readText())
+        assertEquals(head, read()!!.head); assertEquals(64, read()!!.head.kbps)
+        assertTrue(head.fits(head.copy(kbps = 128))); assertFalse(head.fits(head.copy(tempo = 1f)))
     }
 
     /** Обрыв на любом байте: место - из последней целой строки, а без целого начала дневника нет. */

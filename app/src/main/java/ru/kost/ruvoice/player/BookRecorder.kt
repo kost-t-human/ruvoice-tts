@@ -47,6 +47,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     /** Название для уведомления; "" - книга еще открывается или без названия. */
     @Volatile var title = r.title; private set
     private var files = 0
+    private var kbps = r.kbps
     private var skipped = 0
     private var last: RecordState? = null
     private val stats = LoopStats()
@@ -101,8 +102,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val parts = if (r.split == RecordSplit.CHAPTERS || spans.isEmpty()) spans else listOf(BookRecording.Span(spans[0].chapter, spans[0].from, spans.last().until))
         val voice = if (rest != null) rest.head.voice else voice
         val now = RecordLog.Head(r.uri, r.chapters.first, r.chapters.last, r.split, r.tempo, "${r.target}", title, doc.author, voice, rest?.head?.rate ?: engine.sampleRate,
-            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size)
+            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate))
         if (rest?.head?.fits(now) == false) throw Changed()
+        kbps = now.kbps
         fun name(i: Int) = if (r.split == RecordSplit.CHAPTERS) BookRecording.fileName(doc, parts[i].chapter) else ""
         // m - докуда дошли; последняя, после всех файлов, никуда не ведет
         fun start(i: Int, percent: Int) = parts.getOrNull(i).let { p -> RecordLog.Mark(p?.from ?: 0, 0, i, files, skipped, percent, p?.chapter ?: 0, false, if (p == null) "" else name(i), if (p == null) "" else chapter(doc, p.from).second) }
@@ -187,7 +189,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     private class Busy : IOException()
     private class Changed : IOException()
     /** Остаток потока и собранный из него файл, а потом, уже без потока, этот файл и он же на месте; главы копятся на месте. */
-    private fun room(p: BookRecording.Span, from: Int) { if (free() < BookRecording.bytes(p.until - from, r.tempo) + BookRecording.bytes(p.until - p.from, r.tempo)) throw NoSpace() }
+    private fun room(p: BookRecording.Span, from: Int) { if (free() < BookRecording.bytes(p.until - from, r.tempo, kbps) + BookRecording.bytes(p.until - p.from, r.tempo, kbps)) throw NoSpace() }
 
     private fun reason(e: Throwable): RecordError = when {
         e is NoVoiceException -> RecordError.NO_VOICE
@@ -225,7 +227,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         report(false)
         thread(name = "record-synth", isDaemon = true) { synth.run() }
         try {
-            AacFile(out).use { aac ->
+            AacFile(out, kbps).use { aac ->
                 while (true) {
                     check()
                     if (PlayerService.reading) { report(true); Thread.sleep(POLL_MS); continue }

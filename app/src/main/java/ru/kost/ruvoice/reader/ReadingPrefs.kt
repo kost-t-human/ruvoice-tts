@@ -18,6 +18,9 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BooksFile
 import java.io.File
 
+/** Цвета страницы: готовой темы или своей ([ReadingPrefs.colors]). */
+class ThemeColors(val bg: Int, val text: Int, val dark: Boolean, val accent: Int = 0, val outline: Boolean = false)
+
 /** Тема страницы. [accent] 0 - акцент берется из Material (день/ночь по [dark]). [outline]: подсветка читаемого
  *  контуром вместо заливки, без серого. */
 enum class ReaderTheme(@StringRes val label: Int, val bg: Int, val text: Int, val dark: Boolean, val accent: Int = 0, val outline: Boolean = false) {
@@ -32,7 +35,11 @@ enum class ReaderTheme(@StringRes val label: Int, val bg: Int, val text: Int, va
     LARGE(R.string.reader_theme_large, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), false),
     CONTRAST(R.string.reader_theme_contrast, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), false, accent = 0xFF000000.toInt(), outline = true),
     WHITE_ON_BLACK(R.string.reader_theme_white_on_black, 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), true, accent = 0xFFFFFFFF.toInt(), outline = true),
-    YELLOW_ON_BLACK(R.string.reader_theme_yellow_on_black, 0xFF000000.toInt(), 0xFFFFFF00.toInt(), true, accent = 0xFFFFFF00.toInt(), outline = true);
+    YELLOW_ON_BLACK(R.string.reader_theme_yellow_on_black, 0xFF000000.toInt(), 0xFFFFFF00.toInt(), true, accent = 0xFFFFFF00.toInt(), outline = true),
+    /** Цвета выбирает человек, они в [ReadingPrefs.ownBg] и рядом; здесь - с чего он начинает. */
+    OWN(R.string.reader_theme_own, 0xFFFAF7F0.toInt(), 0xFF1B1B1B.toInt(), false);
+
+    val colors = ThemeColors(bg, text, dark, accent, outline)
 
     fun resolve(systemNight: Boolean): ReaderTheme = if (this == SYSTEM) (if (systemNight) BLACK else PAPER) else this
 }
@@ -49,6 +56,21 @@ enum class Hyphenation(@StringRes val label: Int, val frequency: Int) {
 
 /** Размер заголовков и подзаголовков относительно текста. */
 enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f), LARGER(1.6f, 1.35f), TEXT(1f, 1f) }
+
+/** Как видно читаемое: заливка предложения и слова (из 255), у тем с контуром - во сколько раз он толще. У [STRONG] заливка обычная, а
+ *  сверху рамка: гуще заливка - на темных темах слова под ней не прочесть. [LINE] - черта под строками вместо заливки. */
+enum class Marking(val sentence: Int, val word: Int, val thick: Float) { WEAK(20, 51, 0.67f), NORMAL(38, 89, 1f), STRONG(38, 89, 1.6f), LINE(0, 0, 1f) }
+
+/** Что стоит в шапке книги вместо номера страницы; порядок в ней этот. */
+enum class HeadPart(@StringRes val label: Int) {
+    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book);
+
+    companion object {
+        fun join(parts: Collection<HeadPart>): String = parts.distinct().sorted().joinToString(",") { it.name }
+        /** Записанное [join]; "" - ничего, null - там что-то другое. */
+        fun parse(s: String): List<HeadPart>? = s.split(',').filter { it.isNotEmpty() }.map { n -> entries.firstOrNull { it.name == n } ?: return null }.distinct().sorted()
+    }
+}
 
 /** Применяет хозяин экрана чтения (план 5). */
 enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
@@ -109,17 +131,31 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         get() = enumOf("theme")
         set(v) { sp.edit().putString("theme", v.name).apply() }
 
+    /** Цвета темы [ReaderTheme.OWN]. Прозрачных не бывает. */
+    var ownBg: Int get() = own("ownBg"); set(v) = putI("ownBg", v)
+    var ownText: Int get() = own("ownText"); set(v) = putI("ownText", v)
+    /** Подсветка читаемого и кнопки. */
+    var ownMark: Int get() = own("ownMark"); set(v) = putI("ownMark", v)
+    private fun own(k: String) = getI(k, Int.MIN_VALUE, Int.MAX_VALUE) or (0xFF shl 24)
+
+    /** Чем рисовать: [systemNight] - что сейчас у "как в системе". Своя тема темная, если на ее фоне белое виднее черного. */
+    fun colors(systemNight: Boolean, of: ReaderTheme = theme): ThemeColors =
+        if (of == ReaderTheme.OWN) ownBg.let { ThemeColors(it, ownText, darkBg(it), accent = ownMark) } else of.resolve(systemNight).colors
+    /** Темная ли выбранная тема; "как в системе" - нет. */
+    val dark: Boolean get() = colors(false).dark
+
     /** Ночь или день одной кнопкой: с дневной темы на последнюю ночную и обратно; [systemNight] - что сейчас у "как в системе". */
     fun toggleNight(systemNight: Boolean) {
-        val now = theme; val dark = now.resolve(systemNight).dark
+        val now = theme; val dark = colors(systemNight, now).dark
         sp.edit().putString(if (dark) "nightTheme" else "dayTheme", now.name).apply()
         val back = enumOf<ReaderTheme>(if (dark) "dayTheme" else "nightTheme")
-        theme = if (back.resolve(systemNight).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
+        theme = if (colors(systemNight, back).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
     }
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } +
+        listOf("notes$noteSize").filter { pageNotes && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
@@ -130,6 +166,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Индекс в [HIGHLIGHT_COLORS]. */
     var highlightColor: Int get() = getI("highlightColor", 0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
+    var head: List<HeadPart>
+        get() = sp.getString("head", null)?.let(HeadPart::parse) ?: HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!
+        set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
+    var marking: Marking get() = enumOf("marking"); set(v) { sp.edit().putString("marking", v.name).apply() }
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при
      *  минимуме яркости, как в AlReader ([bright], [dim]). */
@@ -151,6 +191,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
+    /** Их размер, % от текста. */
+    var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
     /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются
@@ -187,7 +229,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 /** Цвет метки сноски и контура подсветки: [c] темнеет на светлом фоне и светлеет на темном, пока контраст с [bg] не
  *  достигнет [min] (4.5; у CONTRAST метки черные, 7). Заливка подсветки остается исходным цветом пресета. */
 fun readableColor(c: Int, bg: Int, min: Double = 4.5): Int {
-    val toward = if (luminance(bg) > 0.5) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    val toward = if (darkBg(bg)) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
     var out = c
     for (i in 1..20) {
         if (contrast(out, bg) >= min) return out
@@ -195,6 +237,9 @@ fun readableColor(c: Int, bg: Int, min: Double = 4.5): Int {
     }
     return toward
 }
+
+/** Белое на фоне [bg] виднее черного: у средних цветов граница далеко не посередине. */
+fun darkBg(bg: Int): Boolean = luminance(bg) < 0.179
 
 /** WCAG: чистая арифметика, без android.graphics.Color (в unit-тестах он заглушка). */
 fun luminance(c: Int): Double {
@@ -215,7 +260,7 @@ private fun blend(a: Int, b: Int, t: Float): Int {
 /** Экраны рядом с книгой: на темной теме книги темные и они, на светлой - как в системе. Сменилось - true, и видимый экран система
  *  строит заново. [base] - пока своего контекста у экрана нет. */
 fun AppCompatActivity.nightWithBook(base: Context = this): Boolean {
-    val mode = if (ReadingPrefs(base).theme.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+    val mode = if (ReadingPrefs(base).dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
     return (delegate.localNightMode != mode).also { if (it) delegate.localNightMode = mode }
 }
 

@@ -147,12 +147,12 @@ class PlayerSettingsTest : BookScreen() {
         val names = Voices.voiceNames(ctx)
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
-            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true; openList = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -251,6 +251,10 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
         assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
+        pick(R.string.ps_icon, 1); assertTrue(p.openList); pick(R.string.ps_icon, 0); assertFalse(p.openList)
+        more(); assertTrue(p.nextFile); pick(R.string.ps_next_file, 1); assertFalse(p.nextFile)
+        assertEquals(PlayerRules.SERIES_OFFER, p.nextSeries); pick(R.string.ps_next_series, 1); assertEquals(PlayerRules.SERIES_SELF, p.nextSeries); pick(R.string.ps_next_series, 2); assertEquals(PlayerRules.SERIES_NEVER, p.nextSeries)
+        assertEquals(64, p.recordKbps); assertEquals(str(R.string.ps_record_kbps, 64, 30), value(R.string.ps_record)); pick(R.string.ps_record, 0); assertEquals(48, p.recordKbps)
         assertFalse(r.markNotes); flip(R.string.ps_mark_notes); assertTrue(r.markNotes)
         assertFalse(r.wordApps); flip(R.string.reader_word_apps); assertTrue(r.wordApps)
         assertTrue(p.covers); flip(R.string.ps_covers); assertFalse(p.covers)
@@ -452,8 +456,9 @@ class PlayerSettingsTest : BookScreen() {
         } finally { ru.kost.ruvoice.SynthJob.toModel = null }
     }
 
-    @Test fun screenSettingsPersist() = settings(SCREEN) {
-        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color))
+    @Test fun screenSettingsPersist() = settings(SCREEN, more = true) {
+        pick(R.string.ps_marking, Marking.LINE.ordinal); assertEquals(Marking.LINE, r.marking)
+        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color)); assertFalse(shown(R.string.ps_marking))
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
         pick(R.string.ps_highlight, 1); assertTrue(r.highlight); assertFalse(p.highlightWord)
         pick(R.string.ps_color, 3); assertEquals(3, r.highlightColor)
@@ -467,6 +472,43 @@ class PlayerSettingsTest : BookScreen() {
         r.large = true
         pick(R.string.ps_theme, ReaderTheme.WHITE_ON_BLACK.ordinal - 1); assertEquals(ReaderTheme.WHITE_ON_BLACK, r.theme)   // прежней "Крупно" в списке нет
         assertTrue("тема шрифт не меняет", r.large)
+    }
+
+    /** Шапка книги: галочки пишутся сразу, снятые все - "Ничего". */
+    @Test fun headerParts() = settings(SCREEN, more = true) {
+        fun names(vararg p: HeadPart) = p.joinToString(", ") { str(it.label) }
+        assertEquals(names(HeadPart.PERCENT, HeadPart.PAGE), value(R.string.ps_head))
+        main { row(R.string.ps_head).performClick() }
+        choice(HeadPart.CHAPTER.ordinal); choice(HeadPart.PAGE.ordinal); tapOn(withText(R.string.ps_done), isDialog())
+        assertEquals(listOf(HeadPart.PERCENT, HeadPart.CHAPTER), r.head); assertEquals(names(HeadPart.PERCENT, HeadPart.CHAPTER), value(R.string.ps_head)); assertTrue(marked(R.string.ps_head))
+        main { row(R.string.ps_head).performClick() }
+        choice(HeadPart.PERCENT.ordinal); choice(HeadPart.CHAPTER.ordinal); tapOn(withText(R.string.ps_done), isDialog())
+        assertEquals(emptyList<HeadPart>(), r.head); assertEquals(str(R.string.ps_head_none), value(R.string.ps_head))
+    }
+
+    /** Своя тема: строки цветов только у нее, образец и ползунки, предупреждение без запрета; темный фон - темный и экран. */
+    @Test fun ownThemeColors() = settings(SCREEN) {
+        fun note(title: Int) = main { all(row(title), TextView::class.java).last().text.toString() }
+        /** Окно цвета: нажать образец [name], подвинуть [slide], [note] - что оно сказало; "Готово". */
+        fun color(title: Int, name: Int, note: String, slide: Pair<Int, Float>? = null) {
+            main { row(title).performClick() }
+            main { val root = a.dialog!!.window!!.decorView
+                all(root, com.google.android.material.chip.Chip::class.java).first { it.text.toString() == str(name) }.performClick()
+                slide?.let { (s, v) -> all(root, Slider::class.java).first { it.tag == s }.value = v }
+                assertTrue(note, all(root, TextView::class.java).any { it.isShown && it.text.toString() == note }) }
+            tapOn(withText(R.string.ps_done), isDialog())
+        }
+        assertFalse(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_color))
+        pick(R.string.ps_theme, ReaderTheme.OWN.ordinal - 1); assertEquals(ReaderTheme.OWN, r.theme)
+        assertTrue(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_own_text)); assertTrue(shown(R.string.ps_own_mark)); assertFalse("цвет подсветки здесь свой", shown(R.string.ps_color))
+        color(R.string.ps_own_text, R.string.ps_color_light_gray, str(R.string.ps_own_faint)); waitFor("цвет текста") { r.ownText == 0xFFD6D6D6.toInt() }
+        assertEquals(str(R.string.ps_color_light_gray), value(R.string.ps_own_text)); assertEquals(str(R.string.ps_own_faint), note(R.string.ps_own_text))
+        color(R.string.ps_own_mark, R.string.ps_color_black, str(R.string.ps_own_mark_faint), R.string.ps_own_light to 98f); waitFor("подсветка") { r.ownMark == 0xFFFAFAFA.toInt() }
+        assertEquals(str(R.string.ps_own_other, "#FAFAFA"), value(R.string.ps_own_mark))
+        val old = a; val night = main { a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
+        color(R.string.ps_own_bg, R.string.ps_color_night, str(R.string.ps_own_fine)); waitFor("фон") { r.ownBg == 0xFF14213A.toInt() }
+        if (!night) waitFor("экран темный") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== old }?.also { a = it } != null }
+        assertEquals(str(R.string.ps_own_fine), note(R.string.ps_own_text))
     }
 
     /** Темная тема книги - темные и настройки, светлая - как в системе; экран строится заново один раз и на той же вкладке. */
@@ -494,7 +536,8 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_hyphens, 2); assertEquals(Hyphenation.FULL, r.hyphenation)
         flip(R.string.ps_widows); assertFalse(r.widows)
         assertEquals(str(R.string.ps_headings_normal), value(R.string.ps_headings)); pick(R.string.ps_headings, 2); assertEquals(Headings.TEXT, r.headings); assertTrue(marked(R.string.ps_headings))
-        flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
+        assertFalse("сносок внизу нет", shown(R.string.ps_note_size)); flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
+        assertTrue(shown(R.string.ps_note_size)); slide(R.string.ps_note_size, 95f); assertEquals(95, r.noteSize)
         slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
         // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
         r.fontSizeSp = 14f; r.lineSpacing = 1f
@@ -728,7 +771,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows)
+        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking, BOOKS to R.string.ps_next_series)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {

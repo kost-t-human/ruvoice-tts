@@ -57,6 +57,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -194,8 +195,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
 
-    /** Экран строится заново из-за темы: вернуть чтеца на ее строку. */
-    private var themed = false
+    /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
+    private var themed = 0
     override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -230,14 +231,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
             })
         }
         fill()
-        if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
+        savedInstanceState?.getInt("themed")?.let { if (it != 0) focusRow(it) }
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
         if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putInt("tab", tab); out.putBoolean("more", more); out.putBoolean("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
+        out.putInt("tab", tab); out.putBoolean("more", more); out.putInt("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
     }
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
@@ -290,7 +291,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sync()
         if (seen) relayout()
         // "Отменить" нажимают и на другой вкладке
-        if (seen || moved("theme", "largeText", "brightness")) { window.bright(look); themed = nightWithBook() }
+        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else R.string.ps_theme }
         if (!seen || moved(*BooksFile.PLAYER_DEFAULTS.keys.toTypedArray())) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
@@ -656,6 +657,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large, back = Back(r::large) { r.large = false }) { r.large = it }
         toggle(R.string.ps_bold, 0, r::bold, off(R.string.ps_large, r::large)) { r.bold = it }
         toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
+        slider(R.string.ps_note_size, { 70f }, 100f, 5f, { getString(R.string.books_percent, it.toInt()) }, { r.noteSize.toFloat() }, R.string.ps_note_size_hint, on(R.string.ps_page_notes, r::pageNotes), keys("noteSize")) { r.noteSize = it.toInt() }
         section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
@@ -679,6 +681,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun theme(set: () -> Unit) { val big = r.large; set(); r.large = big }
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
+        val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
+        fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
+            pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
+        color(ColorDialog.Part.BG, "ownBg", r::ownBg, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownBg = it }
+        color(ColorDialog.Part.TEXT, "ownText", r::ownText, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownText = it }
+        color(ColorDialog.Part.MARK, "ownMark", r::ownMark, { ColorDialog.markNote(this, r.ownMark, r.ownBg) }) { r.ownMark = it }
         toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
         section(R.string.ps_group_light)
         // исходное - "как в системе": отметка здесь, а не у ползунка
@@ -690,15 +698,27 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
-        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight)) { r.highlightColor = it }
+        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
+        rare {
+            section(R.string.ps_group_look)
+            pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
+                val all = HeadPart.entries
+                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_head)
+                    .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
+                    .setPositiveButton(R.string.ps_done, null).show()
+            }
+            choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
+                { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
+        }
     }
 
     private fun booksRows() {
         val p = player
         section(R.string.ps_group_list)
+        choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
@@ -719,7 +739,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 asked = ahead()
             }
         })
+        rare {
+            section(R.string.ps_group_next)
+            fun next(title: Int, hint: Int, names: List<Int>, at: () -> Int, back: Back, set: (Int) -> Unit) = names.map { getString(it) }.let { n ->
+                pick(title, { n[at()] }, back, note = { getString(hint) }) { choose(title, n, at(), set) } }
+            next(R.string.ps_next_file, R.string.ps_next_file_hint, listOf(R.string.ps_next_go, R.string.ps_next_ask), { if (p.nextFile) 0 else 1 }, keys("nextFile")) { p.nextFile = it == 0 }
+            next(R.string.ps_next_series, R.string.ps_next_series_hint, listOf(R.string.ps_next_ask, R.string.ps_next_go, R.string.ps_next_never), p::nextSeries, keys("nextSeries")) { p.nextSeries = it }
+            section(R.string.ps_group_record)
+            choice(R.string.ps_record, records.map { getString(R.string.ps_record_kbps, it, (AacFile.bytesPerS(it) * 3600 / 1e6).roundToInt()) },
+                { records.indexOfLast { it <= p.recordKbps }.coerceAtLeast(0) }, back = keys("recordKbps")) { p.recordKbps = records[it] }
+        }
     }
+    /** Качество записи, которое берет кодировщик этого телефона. */
+    private val records by lazy { AacFile.able(Prefs(this).sampleRate) }
 
     // --- голос, темп, движение ---
 

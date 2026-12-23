@@ -1,8 +1,10 @@
 package ru.kost.ruvoice.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
@@ -62,6 +64,15 @@ class BookRecordingTest {
         val (ms, bytes) = BookRecording.estimate(d, 0..1, 1f)
         assertEquals(180_000L, ms); assertEquals(180L * 8200, bytes)
         assertEquals(60_000L, BookRecording.estimate(d, 1..1, 2f).first)
+        assertEquals(180L * 16200, BookRecording.estimate(d, 0..1, 1f, 128).second); assertEquals(180L * 6200, BookRecording.estimate(d, 0..1, 1f, 48).second)
+    }
+
+    /** Кадр AAC не резиновый: на низкой частоте битрейт меньше просимого; 64 кбит/с - как всегда писали. */
+    @Test fun bitRates() {
+        assertEquals(listOf(48_000, 64_000, 96_000, 128_000), AacFile.KBPS.map { AacFile.bitRate(it, 24000) }); assertEquals(listOf(48_000, 64_000, 96_000, 128_000), AacFile.KBPS.map { AacFile.bitRate(it, 48000) })
+        assertEquals(32_000, AacFile.bitRate(64, 8000))
+        for (r in listOf(8000, 16000, 24000, 48000)) for (k in AacFile.KBPS) assertTrue("$k на $r", AacFile.bitRate(k, r) <= 6 * r)
+        val take = BooksFile.PLAYER["recordKbps"]!!; assertEquals(96, take(96)); assertNull(take(100)); assertNull(take("64"))
     }
 
     /** Обработка звука своим типом - с Android 15, раньше его нет: 1 и 8192 из документации Android. */

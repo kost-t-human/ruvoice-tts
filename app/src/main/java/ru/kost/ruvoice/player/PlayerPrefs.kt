@@ -7,6 +7,7 @@ import ru.kost.ruvoice.library.LibOrder
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.Tone
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
 
@@ -220,6 +221,28 @@ class PlayerPrefs(ctx: Context) {
     var recentSort: LibOrder
         get() = LibOrder.of(int("recentSort"), LibSort.OPENED)
         set(v) { p.edit().putInt("recentSort", v.code).apply() }
+    /** Запись в аудиофайл: качество из [AacFile.KBPS]; деление на главы и темп книги - как в прошлый раз. */
+    var recordKbps: Int
+        get() = int("recordKbps").takeIf { it in AacFile.KBPS } ?: AacFile.USUAL
+        set(v) { p.edit().putInt("recordKbps", v).apply() }
+    var recordByChapter: Boolean
+        get() = bool("recordByChapter")
+        set(v) { p.edit().putBoolean("recordByChapter", v).apply() }
+    var recordTempo: Boolean
+        get() = bool("recordTempo")
+        set(v) { p.edit().putBoolean("recordTempo", v).apply() }
+    /** Значок "Книги" открывает список, а не последнюю книгу. */
+    var openList: Boolean
+        get() = bool("openList")
+        set(v) { p.edit().putBoolean("openList", v).apply() }
+    /** Следующий файл пачки начинается сам; выключено - его называют, а включает play. */
+    var nextFile: Boolean
+        get() = bool("nextFile")
+        set(v) { p.edit().putBoolean("nextFile", v).apply() }
+    /** Следующая книга серии: [PlayerRules.SERIES_OFFER] и соседи. */
+    var nextSeries: Int
+        get() = int("nextSeries")
+        set(v) { p.edit().putInt("nextSeries", v).apply() }
     /** Фильтр обеих вкладок списка живет дольше экрана; выключено - при новом запуске снова все книги. */
     var keepFilter: Boolean
         get() = bool("keepFilter")
