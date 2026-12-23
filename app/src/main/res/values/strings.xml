@@ -1124,6 +1124,30 @@
     <string name="why_open_line">Открыть строку: %s</string>
     <string name="why_off_line">Выключить: %s</string>
     <string name="why_on_line">Включить: %s</string>
+    <string name="fixes_title">Исправления в этой книге</string>
+    <string name="fixes_counting">Идёт подсчёт: %d %%</string>
+    <string name="fixes_none">Ваши строки словарей и правки в этой книге ни разу не сработали</string>
+    <string name="fixes_failed">Не удалось подсчитать</string>
+    <string name="fixes_edit">%1$s. Правка этой книги, %2$s</string>
+    <string name="fixes_row">%1$s. Список \"%2$s\", %3$s</string>
+    <string name="fixes_off">%1$s. Список \"%2$s\", выключено</string>
+    <string name="fixes_places">показать места</string>
+    <string name="fixes_back">К списку исправлений</string>
+    <string name="fixes_first">Места в книге. Показаны первые %d</string>
+    <string name="fixes_all">Места в книге</string>
+    <string name="fixes_done">Строка выключена, книга читает без неё</string>
+    <plurals name="fixes_times">
+        <item quantity="one">%d раз</item>
+        <item quantity="few">%d раза</item>
+        <item quantity="many">%d раз</item>
+        <item quantity="other">%d раза</item>
+    </plurals>
+    <plurals name="fixes_lines">
+        <item quantity="one">%d строка</item>
+        <item quantity="few">%d строки</item>
+        <item quantity="many">%d строк</item>
+        <item quantity="other">%d строки</item>
+    </plurals>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">Записать в аудиофайл</string>
     <string name="rec_menu_percent">Запись: %1$d %%</string>

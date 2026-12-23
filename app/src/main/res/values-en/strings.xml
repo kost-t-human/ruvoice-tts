@@ -1087,6 +1087,26 @@
     <string name="why_open_line">Open line: %s</string>
     <string name="why_off_line">Turn off: %s</string>
     <string name="why_on_line">Turn on: %s</string>
+    <string name="fixes_title">Fixes in this book</string>
+    <string name="fixes_counting">Counting: %d%%</string>
+    <string name="fixes_none">None of your dictionary lines or fixes has worked in this book</string>
+    <string name="fixes_failed">Could not count</string>
+    <string name="fixes_edit">%1$s. Fix in this book, %2$s</string>
+    <string name="fixes_row">%1$s. List \"%2$s\", %3$s</string>
+    <string name="fixes_off">%1$s. List \"%2$s\", turned off</string>
+    <string name="fixes_places">show places</string>
+    <string name="fixes_back">Back to fixes</string>
+    <string name="fixes_first">Places in the book. The first %d are shown</string>
+    <string name="fixes_all">Places in the book</string>
+    <string name="fixes_done">The line is off, the book reads without it</string>
+    <plurals name="fixes_times">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <plurals name="fixes_lines">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">Record to an audio file</string>
     <string name="rec_menu_percent">Recording: %1$d%%</string>

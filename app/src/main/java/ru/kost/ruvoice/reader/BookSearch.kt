@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 
 /** Поиск по книге проходом по абзацам: без учета регистра, е = ё, пробелы любые. Не на главном потоке.
@@ -27,7 +28,7 @@ class BookSearch(private val doc: BookDoc, query: String, private val stop: () -
         if (q.isEmpty()) return out
         for (i in order) {
             if (stop()) return emptyList()
-            for (k in at(i)) { out += hit(i, k); if (out.size == limit) return out }
+            for (k in at(i)) { out += hit(paras[i], k, q.length); if (out.size == limit) return out }
         }
         return out
     }
@@ -39,18 +40,18 @@ class BookSearch(private val doc: BookDoc, query: String, private val stop: () -
         return out
     }
 
-    private fun hit(i: Int, k: Int): Hit {
-        val t = paras[i].text; val end = k + q.length
-        var a = (k - AROUND).coerceAtLeast(0); var b = (end + AROUND).coerceAtMost(t.length)
-        // до границы слова, но не внутрь совпадения
-        if (a > 0) a = t.indexOf(' ', a).let { if (it in 0 until k) it + 1 else a }
-        if (b < t.length) b = t.lastIndexOf(' ', b).let { if (it > end) it else b }
-        val pre = if (a > 0) "…" else ""
-        return Hit(paras[i].start + k, pre + t.substring(a, b) + if (b < t.length) "…" else "", (pre.length + k - a) until (pre.length + end - a))
-    }
-
     companion object {
         private const val AROUND = 40
+        /** Место [k] длиной [n] в абзаце [p] со словами вокруг. */
+        fun hit(p: Para, k: Int, n: Int): Hit {
+            val t = p.text; val end = k + n
+            var a = (k - AROUND).coerceAtLeast(0); var b = (end + AROUND).coerceAtMost(t.length)
+            // до границы слова, но не внутрь совпадения
+            if (a > 0) a = t.indexOf(' ', a).let { if (it in 0 until k) it + 1 else a }
+            if (b < t.length) b = t.lastIndexOf(' ', b).let { if (it > end) it else b }
+            val pre = if (a > 0) "…" else ""
+            return Hit(p.start + k, pre + t.substring(a, b) + if (b < t.length) "…" else "", (pre.length + k - a) until (pre.length + end - a))
+        }
         /** Той же длины, что исходный: смещения совпадают. */
         fun fold(s: String) = String(CharArray(s.length) { i -> when (val c = s[i].lowercaseChar()) { 'ё' -> 'е'; else -> if (c.isWhitespace()) ' ' else c } })
     }

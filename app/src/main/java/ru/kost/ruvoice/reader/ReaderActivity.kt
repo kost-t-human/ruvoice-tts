@@ -1182,6 +1182,7 @@ class ReaderActivity : AppCompatActivity() {
             if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
             // там имена слушают: книга говорила бы поверх
             item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
+            item(R.string.fixes_title, ::fixes)
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1283,6 +1284,16 @@ class ReaderActivity : AppCompatActivity() {
         })
     }
     @VisibleForTesting internal var pronouncing: PronounceDialog? = null
+
+    /** Какие свои строки сработали в книге; книгу сменили - окно закрывается вместе с остальными и счет бросает. */
+    private fun fixes() {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        val refocus = returning(); val turn = kept.turn
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) {
+            if (kept.doc === doc && kept.turn == turn && unwatch != null) FixesDialog(this, doc, it, PlayerService.mute, { at -> jump(at) }, refocus).also { w -> fixing = w }.dialog.own()
+        }
+    }
+    @VisibleForTesting internal var fixing: FixesDialog? = null; private set
 
     // --- запись в аудиофайл ---
 

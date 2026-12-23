@@ -1074,6 +1074,24 @@
     <string name="why_open_line">打开该行：%s</string>
     <string name="why_off_line">关闭：%s</string>
     <string name="why_on_line">开启：%s</string>
+    <string name="fixes_title">本书中的修正</string>
+    <string name="fixes_counting">正在统计：%d%%</string>
+    <string name="fixes_none">您的词典行和修正在本书中从未生效</string>
+    <string name="fixes_failed">无法统计</string>
+    <string name="fixes_edit">%1$s。本书的修正，%2$s</string>
+    <string name="fixes_row">%1$s。列表\"%2$s\"，%3$s</string>
+    <string name="fixes_off">%1$s。列表\"%2$s\"，已关闭</string>
+    <string name="fixes_places">显示位置</string>
+    <string name="fixes_back">返回修正列表</string>
+    <string name="fixes_first">书中的位置，仅显示前 %d 处</string>
+    <string name="fixes_all">书中的位置</string>
+    <string name="fixes_done">该行已关闭，本书不再使用它</string>
+    <plurals name="fixes_times">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <plurals name="fixes_lines">
+        <item quantity="other">%d 行</item>
+    </plurals>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">录制为音频文件</string>
     <string name="rec_menu_percent">录制：%1$d%%</string>
