@@ -21,6 +21,25 @@ class PipelineTest {
         assertEquals("Эмма впала в к+ому.", Pipeline.plan("Эмма впала\u00a0в\u00a0кому.", d, 0, 0, r).single().text)
     }
 
+    /** «Года шли», «в ады» — фразами с контекстом: «два года шли дожди» и «в адах» ударения от них не получают. */
+    @Test fun systemYearsAndHells() {
+        val r = Replacements.parse(File(TestData.root(), "app/src/main/assets/dicts/replace/Системный.txt").readLines())
+        fun p(t: String) = Pipeline.plan(t, d, 0, 0, r).single().text
+        assertEquals("Год+а шли, а он не менялся.", p("Года шли, а он не менялся."))
+        assertEquals("Два года шли дожди.", p("Два года шли дожди."))
+        assertEquals("Он верил в ад+ы.", p("Он верил в ады."))
+        assertEquals("Он бывал в адах.", p("Он бывал в адах."))
+    }
+
+    /** Коды html от чужой читалки и из txt — знаками до деления на фразы; неполный код и чтец экрана — как написано. */
+    @Test fun htmlCodesBecomeSigns() {
+        fun p(t: String, rules: Rules = Rules()) = Pipeline.plan(t, d, 0, 0, rules = rules).map { it.text }
+        assertEquals(p("Ел M&Ms и «сыр» — оба."), p("Ел M&amp;Ms и &laquo;сыр&#187;&nbsp;&#x2014; оба."))
+        assertEquals(p("Он замолчал… Потом ушёл."), p("Он замолчал&hellip; Потом ушёл."))
+        assertEquals(listOf("AT&T; и R&D, &amp без точки."), p("AT&T; и R&D, &amp без точки."))
+        assertEquals(listOf("код &amp; тут"), p("код &amp; тут", Rules().with(Rules.SCREEN_READER, true)))
+    }
+
     /** «то есть = т+оесть» из системного словаря не цепляет «-то» перед «есть» (жалоба 14.12.2026). */
     @Test fun systemToEstNotAfterHyphen() {
         val r = Replacements.parse(File(TestData.root(), "app/src/main/assets/dicts/replace/Системный.txt").readLines())

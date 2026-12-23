@@ -1419,7 +1419,7 @@ object Normalizer {
         for (k in listOf("см³", "см3", "см^3")) put(k, cu("сантиметр"))
         for (k in listOf("мм²", "мм2", "мм^2")) put(k, sq("миллиметр"))
         for (k in listOf("мм³", "мм3", "мм^3")) put(k, cu("миллиметр"))
-        put("км/ч", u("километр", " в час")); put("м/с", u("метр", " в секунду"))
+        for (k in listOf("км/ч", "km/h")) put(k, u("километр", " в час")); put("м/с", u("метр", " в секунду"))
         // «м/сек», «км/час», «мм рт. ст.» — жалоба пользователя 06.10.2026: читалось «м сек», «ээр тэ ст»; точку в конце
         // ключа не берём: перед строчной её съедает unitRe, в конце предложения она остаётся точкой предложения
         put("м/сек", u("метр", " в секунду")); put("км/сек", u("километр", " в секунду")); put("км/час", u("километр", " в час"))
@@ -1435,7 +1435,7 @@ object Normalizer {
             for ((v, n) in listOf("м³" to "кубический метр", "см³" to "кубический сантиметр", "дм³" to "кубический дециметр",
                 "м²" to "квадратный метр", "см²" to "квадратный сантиметр", "мм²" to "квадратный миллиметр"))
                 for (k in listOf(v, v.replace('³', '3').replace('²', '2'), v.replace("³", "^3").replace("²", "^2"))) put("$m/$k", u(w, " на $n"))
-        put("г/л", u("грамм", " на литр"));
+        put("г/л", u("грамм", " на литр")); put("ц", u("центнер")); put("ц/га", u("центнер", " с гектара"))
         put("mg", u("миллиграмм")); put("мкг", u("микрограмм")); put("нг", u("нанограмм")); put("Мг", u("мегаграмм")); put("т", u("тонна"))
         put("мг/кг", u("миллиграмм", " на килограмм")); put("мг/мл", u("миллиграмм", " на миллилитр"))
         put("мкг/мл", u("микрограмм", " на миллилитр")); put("мг/л", u("миллиграмм", " на литр")); put("мг/дл", u("миллиграмм", " на децилитр"))
@@ -1507,8 +1507,8 @@ object Normalizer {
         put("¢", u("цент"))
     }
     // «М»/«мкМ» с заглавной — молярность, не метры: не трогаем (корпус ru-normalizr).
-    // Строчный фолбэк — не для слова с заглавной: «13 См.: с. 22» — «смотри», не «сантиметров».
-    private fun unitOf(key: String): UnitForms? = if (key == "М" || key == "мкМ") null else unitTable[key] ?:
+    // Строчный фолбэк — не для слова с заглавной: «13 См.: с. 22» — «смотри», не «сантиметров». «10 Ц» — буква, не центнеры.
+    private fun unitOf(key: String): UnitForms? = if (key == "М" || key == "мкМ" || key == "Ц") null else unitTable[key] ?:
         unitTable[key.lowercase()]?.takeUnless { key.length > 1 && key[0].isUpperCase() && key.drop(1).any { it.isLowerCase() } }
     private val unitAltPattern = unitTable.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     // Единица сразу после «N.N» (review final-fix п.8) — используется в dates() выше, чтобы не
@@ -1979,6 +1979,8 @@ object Normalizer {
     private val dollarSuffixRe = Regex("""($moneyNumRe)\s?(?:\$|долл\.)""", RegexOption.IGNORE_CASE)
     private val euroPrefixRe = Regex("""(?<!\d)(?<!\d )€($moneyNumRe)""")
     private val euroSuffixRe = Regex("""($moneyNumRe)\s?€""")
+    private val poundForms = Triple("фунт", "фунта", "фунтов")
+    private val poundPrefixRe = Regex("""(?<!\d)(?<!\d )£\s?($moneyNumRe)""")
     private val rubleSuffixRe = Regex("""($moneyNumRe)\s?(?:₽|руб\.|р\.)""", RegexOption.IGNORE_CASE)
     private val kopeckSuffixRe = Regex("""($moneyNumRe)\s?коп\.""", RegexOption.IGNORE_CASE)
 
@@ -2072,6 +2074,7 @@ object Normalizer {
         var s = text
         s = dollarPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" }
         s = dollarSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" + dotAfter(s, m) }
+        s = poundPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], poundForms)}" }
         s = euroPrefixRe.replace(s) { m -> "${m.groupValues[1]} евро" }
         s = euroSuffixRe.replace(s) { m -> "${m.groupValues[1]} евро" }
         s = rubleSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], rubleForms)}" + dotAfter(s, m) }
@@ -3922,11 +3925,11 @@ object Normalizer {
         s = step("letter_digit", ::cyrCodes)(s)
         s = step("abbrev", ::bio)(s)
         s = step("dates", ::dates)(s)
+        // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
+        s = Pairs.read(s, rules)
         s = step("times", ::times)(s)
         s = step("years", ::yearsWithG)(s)
         s = step("abbrev", ::cityAbbrev)(s)
-        // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
-        s = Pairs.read(s, rules)
         s = step("units", ::cardinalGenitiveSuffixUnit)(s)
         // сложные прилагательные — раньше «-ти»: «17-ти-летняя» иначе «семнадцати летняя»
         s = step("numbers", ::compounds)(s)
