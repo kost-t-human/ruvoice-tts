@@ -163,7 +163,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val filterLayout = v.findViewById<TextInputLayout>(R.id.filterLayout)
         val scopeTitles = resources.getStringArray(R.array.search_scopes)
         fun showScope() {
-            val scope = prefs.searchScope(kind)
+            val scope = scope()
             filterLayout.hint = getString(R.string.filter_scope_hint, scopeTitles[scope.ordinal])
             filterLayout.endIconContentDescription = getString(R.string.search_scope_now, scopeTitles[scope.ordinal]) // цвет значка TalkBack не видит
             filterLayout.setEndIconTintList(ColorStateList.valueOf(MaterialColors.getColor(filterLayout,
@@ -172,9 +172,9 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         showScope()
         filterLayout.setEndIconOnClickListener { anchor ->
             val popup = PopupMenu(requireContext(), anchor)
-            for (s in Dicts.Scope.values()) popup.menu.add(0, s.ordinal, s.ordinal, scopeTitles[s.ordinal].replaceFirstChar { it.uppercase() }).isChecked = s == prefs.searchScope(kind)
+            for (s in Dicts.Scope.values()) popup.menu.add(0, s.ordinal, s.ordinal, scopeTitles[s.ordinal].replaceFirstChar { it.uppercase() }).isChecked = s == scope()
             popup.menu.setGroupCheckable(0, true, true)
-            popup.setOnMenuItemClickListener { prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
+            popup.setOnMenuItemClickListener { asked = null; prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
             popup.show()
         }
         // шапка выше страницы (телефон лежа, крупный шрифт): поиск наверх, иначе он под нижним краем. Набирают - не трогать
@@ -202,7 +202,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         recycler.layoutManager = LinearLayoutManager(requireContext())
         recycler.adapter = createAdapter()
-        filterField.doAfterTextChanged { refresh() }
+        filterField.doAfterTextChanged { if (asked != null) { if (it.toString() != asked) asked = null; showScope() }; refresh() }
         addButton = v.findViewById<FloatingActionButton>(R.id.add).apply { contentDescription = getString(addLabelRes); setOnClickListener { showDialog(null) } }
         attachSwipeToDelete()
         // Файл могли поменять извне (импорт настроек + recreate, Task 25) — читаем заново,
@@ -211,9 +211,18 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         warm()
         // открыли ради одной строки (из книги): сразу она
         (activity as? SettingsActivity)?.run { toOpen?.takeIf { it.first == kind }?.also { toOpen = null } }?.let { (_, l) ->
-            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) showDialog(i) } }
+            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) if (readOnly) search(l) else showDialog(i) } }
         }
     }
+
+    /** Показать поиском строки с ключом строки [line]: на правку ее не открыть. */
+    private fun search(line: String) {
+        val key = Dicts.key(kind, line)?.removePrefix("~") ?: return
+        asked = key; filterField.setText(key)
+    }
+    /** Что ищет само приложение: по всем спискам, какую бы область ни выбрали на вкладке. */
+    private var asked: String? = null
+    private fun scope() = if (asked != null) Dicts.Scope.ALL else prefs.searchScope(kind)
 
     override fun save(v: View) { persist(quiet = true) }
 
@@ -281,7 +290,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             .let { if (sorted) it.sortedWith(compareBy(Dicts.COLLATOR) { sortKey(parsedLines[it]!!) }) else it }
             .also { order = it }
         val query = filterField.text?.toString()?.trim().orEmpty()
-        val scope = prefs.searchScope(kind)
+        val scope = scope()
         val name = Dicts.name(file)
         shown = when {
             query.isEmpty() -> all

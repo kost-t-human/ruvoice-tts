@@ -38,6 +38,20 @@
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
+        <!-- строки с тем же ключом в других списках -->
+        <Button
+            android:id="@+id/whyMore"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:visibility="gone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <LinearLayout
+            android:id="@+id/whyRivals"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <!-- не влезает в строку - код ставит кнопки столбиком -->
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/mode"

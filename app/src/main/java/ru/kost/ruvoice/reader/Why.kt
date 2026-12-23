@@ -27,14 +27,17 @@ data class DictRow(val kind: Dicts.Kind, val list: String, val line: String) {
     val own get() = !Dicts.isSystem(list)
 
     companion object {
-        /** Строки включенных списков [files] (по порядку чтения), которые дали ключи [keys]: у одинаковых сильнее последняя, как при слиянии. */
-        fun find(kind: Dicts.Kind, files: List<File>, keys: Set<String>, layer: TextLayer, stop: () -> Boolean = { false }): Map<String, DictRow> {
-            val out = HashMap<String, DictRow>()
+        /** Все строки включенных списков [files] (по порядку чтения) с ключами [keys], сильная первой: при слиянии действует последняя. */
+        fun all(kind: Dicts.Kind, files: List<File>, keys: Set<String>, layer: TextLayer, stop: () -> Boolean = { false }): Map<String, List<DictRow>> {
+            val out = HashMap<String, ArrayList<DictRow>>()
             if (keys.isNotEmpty()) for (f in files) if (f.exists()) f.useLines { lines ->
-                for (line in lines) { if (stop()) break; key(kind, line, layer)?.let { if (it in keys) out[it] = DictRow(kind, Dicts.name(f), line) } }
+                for (line in lines) { if (stop()) break; key(kind, line, layer)?.let { if (it in keys) out.getOrPut(it) { ArrayList() } += DictRow(kind, Dicts.name(f), line) } }
             }
-            return out
+            return out.mapValues { it.value.asReversed().distinct() }
         }
+        /** Только действующие из [all]. */
+        fun find(kind: Dicts.Kind, files: List<File>, keys: Set<String>, layer: TextLayer, stop: () -> Boolean = { false }): Map<String, DictRow> =
+            all(kind, files, keys, layer, stop).mapValues { it.value[0] }
         /** Ключ строки так, как его называет цепочка чтения. */
         private fun key(kind: Dicts.Kind, line: String, layer: TextLayer): String? =
             if (kind == Dicts.Kind.STRESS) DictLines.parseStress(line)?.first?.let { layer.dictWord(it.lowercase()) }
@@ -43,9 +46,18 @@ data class DictRow(val kind: Dicts.Kind, val list: String, val line: String) {
 }
 
 /** Откуда чтение: правка этой книги, "Не читать такое", скобки во всех книгах, строка списка ([kind] и [key], сама она в [row]), ударение в тексте
- * книги, правила движка, его словарь ударений, нейросеть, английский движок. */
-data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null) {
+ * книги, правила движка, его словарь ударений, нейросеть, английский движок. [rivals] - все строки этого ключа, сильная первой, если их несколько. */
+data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null, val rivals: List<DictRow> = emptyList()) {
     enum class Who { EDIT, SKIP, BRACKETS, ROW, BOOK, RULE, WORDS, NEURAL, ENGLISH }
+}
+/** Те же источники со строками списков. [files] - включенные списки вида по порядку чтения; они читаются один раз на все ключи: в системном
+ * 100 тысяч строк. О регулярных выражениях соперников не называем: на одном месте работают и разные. */
+fun List<Source>.withRows(layer: TextLayer, files: (Dicts.Kind) -> List<File>): List<Source> {
+    val all = filter { it.kind != null }.groupBy({ it.kind!! }, { it.key }).mapValues { (k, keys) -> DictRow.all(k, files(k), keys.toSet(), layer) }
+    return map { s ->
+        val rows = s.kind?.let { all.getValue(it)[s.key] } ?: return@map s
+        s.copy(row = rows[0], rivals = if (rows.size > 1 && !s.key.startsWith("~")) rows else emptyList())
+    }
 }
 /** [said] - как прозвучит, с "+" перед ударной; "" - промолчит, null - по словам не разобрать. */
 class Reason(val said: String?, val from: List<Source>)

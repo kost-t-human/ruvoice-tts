@@ -1100,6 +1100,8 @@
     <string name="why_open_line">Open line: %s</string>
     <string name="why_off_line">Turn off: %s</string>
     <string name="why_on_line">Turn on: %s</string>
+    <string name="why_more">Also in lists: %d</string>
+    <string name="why_acting">In effect. %s</string>
     <string name="fixes_title">Fixes in this book</string>
     <string name="fixes_counting">Counting: %d%%</string>
     <string name="fixes_none">None of your dictionary lines or fixes has worked in this book</string>

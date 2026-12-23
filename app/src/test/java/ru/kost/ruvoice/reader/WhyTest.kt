@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.TestData
 import ru.kost.ruvoice.book.*
@@ -109,6 +110,34 @@ class WhyTest {
         assertEquals(listOf(0, 12, 17, 100, 130), all[0].at); assertEquals("скот = ", all[1].edit)
         // изменилось только слово с ударением, а не вся фраза
         assertEquals(100 + b.text.indexOf("бармаглот"), all[3].at[0])
+    }
+
+    /** Соперники "замка": первым всегда тот, кого читает движок; системный читается один раз на вопрос. */
+    @Test fun rivalsInOrderOfStrength() {
+        val root = tmp.newFolder(); val stress = Dicts.Kind.STRESS; val off = HashSet<String>(); var asked = 0
+        Dicts.dir(root, stress).mkdirs()
+        fun put(name: String, text: String) = Dicts.file(root, stress, name).writeText(text)
+        put(Dicts.SYSTEM, "берег б+ерег\nзамок з+амок\n"); put("Альфа", "Замок зам+ок\n"); put("Бета", "замок замо+к\nзамок з+амок\nзамок з+амок\n#off замок замок\n")
+        fun files() = Dicts.files(root, stress).filter { Dicts.name(it) !in off }
+        fun rows(key: String = "замок", kind: Dicts.Kind = stress) =
+            listOf(Source(Who.NEURAL), Source(Who.ROW, kind, key), Source(Who.ROW, kind, "берег")).withRows(ru.kost.ruvoice.text.Layers.RU) { asked++; files() }
+        fun check(vararg want: String) {
+            asked = 0; val (neural, s, other) = rows(); assertEquals("файлы на вопрос", 1, asked)
+            val all = if (want.size > 1) s.rivals else { assertTrue(s.rivals.isEmpty()); listOf(s.row!!) }
+            assertEquals(want.toList(), all.map { "${it.list}: ${it.line}" }); assertEquals(all[0], s.row)
+            assertEquals("читается сильнейшая", DictCache.stress(files())["замок"], ru.kost.ruvoice.DictLines.parseStress(s.row!!.line)!!.second)
+            assertEquals(Source(Who.NEURAL), neural); assertTrue(other.rivals.isEmpty())
+        }
+        check("Бета: замок з+амок", "Бета: замок замо+к", "Альфа: Замок зам+ок", "Системный: замок з+амок")
+        assertTrue(Dicts.switchLine(root, stress, "Бета", "замок з+амок", false))
+        check("Бета: замок замо+к", "Альфа: Замок зам+ок", "Системный: замок з+амок")
+        off += "Бета"; check("Альфа: Замок зам+ок", "Системный: замок з+амок")
+        off.clear(); assertTrue(Dicts.file(root, stress, "Альфа").renameTo(Dicts.file(root, stress, "Гамма")))
+        check("Гамма: Замок зам+ок", "Бета: замок замо+к", "Системный: замок з+амок")
+        off += listOf("Бета", "Гамма"); check("Системный: замок з+амок")
+        // одинаковое регулярное выражение в двух списках - еще не спор
+        off.clear(); put("Бета", "~за(мок) = з+а\$1\n"); put("Гамма", "~за(мок) = за\$1\n")
+        rows("~за(мок)", Dicts.Kind.REPLACE)[1].let { assertEquals("Гамма", it.row!!.list); assertTrue(it.rivals.isEmpty()) }
     }
 
     /** Выключенная строка молчит, но лежит на месте и включается прежней. */
