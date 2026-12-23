@@ -53,6 +53,7 @@ import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.uiLocale
+import ru.kost.ruvoice.text.Signs
 import java.io.File
 
 /** Настройки плеера: каждая строка пишет свое значение, чтение берет его на ходу. Prefs пользователя возвращает BookScreen. */
@@ -122,6 +123,9 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.reader_read_notes); assertFalse("сноски не читают, а слова вокруг видны", shown(R.string.ps_note_words)); flip(R.string.reader_read_notes)
         pick(R.string.ps_image_words, 1); assertEquals(1, p.imageWords)
         pick(R.string.ps_brackets, 3); assertEquals(listOf(SkipRule.Brackets(false), SkipRule.Brackets(true)), p.brackets)
+        assertEquals(str(R.string.signs_chess_auto), value(R.string.signs_chess))
+        pick(R.string.signs_pairs, Signs.SCORE); pick(R.string.signs_math, Signs.MATH_OFF); pick(R.string.signs_chess, Signs.CHESS_ON); assertEquals(Signs(Signs.SCORE, Signs.MATH_OFF, Signs.CHESS_ON), p.signs)
+        assertEquals(str(R.string.signs_score), value(R.string.signs_pairs))
         pick(R.string.ps_breaks, 2); assertEquals(2, p.breakPauses)
         assertEquals(str(R.string.ps_lead_auto), value(R.string.ps_lead)); pick(R.string.ps_lead, 1); assertEquals(0, p.leadIn); pick(R.string.ps_lead, 5); assertEquals(1500, p.leadIn); assertEquals(str(R.string.ps_ms, 1500), value(R.string.ps_lead))
         var sheet: android.app.Dialog? = null; var got = 0f
@@ -182,7 +186,7 @@ class PlayerSettingsTest : BookScreen() {
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
-            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false

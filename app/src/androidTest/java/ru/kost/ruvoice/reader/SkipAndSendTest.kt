@@ -13,6 +13,7 @@ import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.startsWith
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,7 @@ import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
+import ru.kost.ruvoice.text.Signs
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** "Не читать такое", слово, фраза и закладки в другие программы: то, чего не видно без экрана и голоса. */
@@ -81,7 +83,7 @@ class SkipAndSendTest : BookScreen() {
         waitFor("строка вернулась") { skips() == listOf(SkipRule.Brackets(false)) && PlayerService.mute.size == 1 }
     }
 
-    /** Книга с партиями: ходы словами сразу, пункт меню выключает их для этой книги и помнит; у обычной книги пункта нет. */
+    /** Книга с партиями: ходы словами сразу, "Числа и знаки" в меню выключают их для этой книги и помнят. */
     @Test fun chessBookReadsMoves() {
         val game = "1. e4 e5 2. Кf3 Кc6 3. Сb5 a6 4. Сa4 Кf6 5. 0-0 Сe7 6. Лe1 b5 7. Сb3 d6 8. c3 0-0 9. h3 Кa5 10. Сc2 c5 11. d4 Фc7 " +
             "12. Кd2 Сb7 13. Кf1 Лc8 14. Сd3 d5 15. Кg3 f5 16. Кh4 g6 17. Кf3 Кe4 18. Фe2 Фd7 19. Сe3 Лd8 20. Лd1 Крh8 21. Фc2 Фc7"
@@ -95,17 +97,42 @@ class SkipAndSendTest : BookScreen() {
             waitFor("ход словами", 120_000) { "конь эф три" in said() }
             main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
             main { a.findViewById<View>(R.id.menu).performClick() }
-            tapOn(withText(R.string.reader_chess), isPlatformPopup())
-            waitFor("выключено и записано") { store.all().single().noChess && !PlayerService.chess }
+            tapOn(withText(R.string.signs_title), isPlatformPopup())
+            tapOn(withText(R.string.signs_chess), isDialog())
+            tapOn(withText(startsWith(ctx.getString(R.string.signs_chess_off))), isDialog())
+            waitFor("выключено и записано") { store.all().single().signs == Signs(chess = Signs.CHESS_OFF) && PlayerService.signs.chess == Signs.CHESS_OFF }
+            tapOn(withText(R.string.close), isDialog())
             sent.clear()
             main { a.findViewById<View>(R.id.play).performClick() }
             waitFor("дальше как раньше", 120_000) { said().isNotBlank() }
             Thread.sleep(3000); assertFalse(said(), "конь" in said() || "ход:" in said())
         }
-        reader {
-            assertFalse(PlayerService.doc!!.chess)
+    }
+
+    /** "10:10" в обычной книге: выбор плеера, потом свой выбор книги - слышны со следующей фразы, место не уходит. */
+    @Test fun signsAreHeardAtOnce() {
+        val sent = CopyOnWriteArrayList<String>()
+        fun said() = sent.joinToString(" ")
+        SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
+        PlayerPrefs(ctx).signPairs = Signs.RATIO
+        reader(file("pairs.fb2", fb2("Пары", listOf(List(30) { "Стояли долго, и на табло горело 10:10. Потом все разошлись по домам и легли спать." })))) {
+            main { a.findViewById<View>(R.id.play).performClick() }
+            waitFor("отношение", 120_000) { "десять к десяти" in said() }
+            main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
+            val at = now.offset
             main { a.findViewById<View>(R.id.menu).performClick() }
-            seen(withText(R.string.player_settings), isPlatformPopup()); androidx.test.espresso.Espresso.onView(withText(R.string.reader_chess)).inRoot(isPlatformPopup()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+            tapOn(withText(R.string.signs_title), isPlatformPopup())
+            seen(withText(ctx.getString(R.string.signs_common, ctx.getString(R.string.signs_ratio).lowercase())), isDialog())
+            tapOn(withText(R.string.signs_pairs), isDialog())
+            tapOn(withText(startsWith(ctx.getString(R.string.signs_score))), isDialog())
+            waitFor("записано") { store.all().single().signs == Signs(pair = Signs.SCORE) && PlayerService.signs.pair == Signs.SCORE }
+            seen(withText(R.string.signs_score_eg), isDialog())
+            tapOn(withText(R.string.close), isDialog())
+            assertEquals("место", at, now.offset)
+            sent.clear()
+            main { a.findViewById<View>(R.id.play).performClick() }
+            waitFor("счет", 120_000) { "десять десять" in said() }
+            assertFalse(said(), "десять к десяти" in said())
         }
     }
 

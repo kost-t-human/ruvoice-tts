@@ -96,6 +96,7 @@ import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
+import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.wholeTitle
 import java.io.File
@@ -293,7 +294,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
-        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets", "breakPauses")) PlayerService.notesChanged()
+        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets", "breakPauses", "signPairs", "signMath", "signChess")) PlayerService.notesChanged()
         if (moved("aheadMinutes")) AheadJob.changed(this)
         sync()
         if (seen) relayout()
@@ -558,6 +559,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
             words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
             words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
+            section(R.string.signs_title)
+            fun signs(title: Int, hint: Int, kinds: List<Pair<Int, Int>>, zero: () -> String, get: KProperty0<Int>, set: (Int) -> Unit) =
+                oneOf(title, hint, (0..kinds.size).toList(), { if (it == 0) zero() else getString(kinds[it - 1].first) }, get) { set(it) }
+            fun engine(kinds: List<Pair<Int, Int>>, get: (Signs) -> Int) = getString(R.string.signs_engine, getString(kinds[get(Signs.of(Prefs(this).rules())) - 1].first).replaceFirstChar { it.lowercase() })
+            signs(R.string.signs_pairs, R.string.signs_pairs_hint, SignsDialog.PAIRS, { engine(SignsDialog.PAIRS) { it.pair } }, p::signPairs) { p.signPairs = it }
+            signs(R.string.signs_math, R.string.signs_math_hint, SignsDialog.MATH, { engine(SignsDialog.MATH) { it.math } }, p::signMath) { p.signMath = it }
+            signs(R.string.signs_chess, R.string.signs_chess_hint, SignsDialog.CHESS, { getString(R.string.signs_chess_auto) }, p::signChess) { p.signChess = it }
             section(R.string.ps_group_pauses)
             words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
             pick(R.string.ps_chapter, { chapterSound()?.let { ChapterSound.name(it.name) } ?: getString(R.string.ps_warn_none) }, keys("chapterSound"), note = { getString(R.string.ps_chapter_hint) }) { pickChapterSound() }

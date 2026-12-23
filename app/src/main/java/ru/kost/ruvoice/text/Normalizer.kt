@@ -806,14 +806,17 @@ object Normalizer {
             measuredNounAhead(rest)) m.value
         else "${m.groupValues[1]}:${m.groupValues[2]}"
     }
-    private fun times(text: String) = timeRe.replace(timeDots(text)) { m ->
+    private val timeGenRe = Regex("""(?<!\p{L})(?:от|раньше|ранее|позже|позднее)\s+$""", RegexOption.IGNORE_CASE)
+    // always — «чч:мм» всегда время (правило pair_time), и без слова рядом
+    private fun times(text: String, always: Boolean): String { val t = timeDots(text); return timeRe.replace(t) { m ->
         val (prep, h, mi, sec, frac, after) = m.destructured
         val hour = h.toInt(); val minute = mi.toInt()
-        if (hour !in 0..23 || minute !in 0..59) return@replace m.value
+        // «24:00» — полночь, «24:15» — уже не время
+        if (hour !in 0..23 && !(hour == 24 && minute == 0) || minute !in 0..59) return@replace m.value
         val second = sec.toIntOrNull()
         if (sec.isNotEmpty() && (second == null || second !in 0..59)) return@replace m.value
-        val hasTrigger = prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
-        val case = timePrepCase[prep.lowercase()] ?: Case.NOM
+        val hasTrigger = always || prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
+        val case = timePrepCase[prep.lowercase()] ?: if (always && timeGenRe.containsMatchIn(t.substring(maxOf(0, m.range.first - 10), m.range.first))) Case.GEN else Case.NOM
         val sb = StringBuilder()
         if (prep.isNotEmpty()) sb.append(prep).append(' ')
         if (hasTrigger) {
@@ -829,7 +832,7 @@ object Normalizer {
         }
         if (after.isNotEmpty()) sb.append(' ').append(after)
         sb.toString()
-    }
+    } }
 
     // 6. Годы с «г.»/«гг.»: сначала диапазоны и «-х гг.», потом одиночные «г.» с предлогом/без.
     // Граммы против годов. Сильные признаки граммов: слово-продукт в Р.п. следом («500 г муки»),
@@ -1364,8 +1367,6 @@ object Normalizer {
     private val pressureRe = Regex("""(?<![\d/])(\d{2,3})/(\d{2,3})(?![\d/])""")
     private val pressureContextRe = Regex("""давлени\p{L}*[^.!?]{0,40}$""", RegexOption.IGNORE_CASE)
     private val pressurePrepRe = Regex("""(?<![\p{L}])(с|со|до|от|около|выше|ниже|свыше)\s+$""", RegexOption.IGNORE_CASE)
-    // «в пропорции 1:4», «в масштабе 1:50 000», «соотношение 2:1» — «один к четырём»
-    private val ratioRe = Regex("""(?<=(?:пропорци|масштаб|соотношени|отношени)\p{L}{0,3}\s)(\d+)\s?:\s?(\d{1,3}(?: \d{3})*|\d+)(?![\d:])""", RegexOption.IGNORE_CASE)
     private fun arithmetic(text: String): String {
         var s = timesSizeRe.replace(text, " на ")
         s = compareSigns(s, compareWords)
@@ -1380,11 +1381,6 @@ object Normalizer {
             val case = if (pressurePrepRe.containsMatchIn(before)) Case.GEN else Case.NOM
             // второе число цифрами: следом «мм рт. ст.» раскрывает units()
             Declension.cardinal(a.toLong(), case) + " на " + b
-        }
-        s = ratioRe.replace(s) { m ->
-            val a = m.groupValues[1].toLongOrNull() ?: return@replace m.value
-            val b = m.groupValues[2].replace(" ", "").toLongOrNull() ?: return@replace m.value
-            cardinal(a) + " к " + Declension.cardinal(b, Case.DAT)
         }
         s = minusBeforeEqualsRe.replace(equalsMinusRe.replace(s, " равно минус "), " минус ")
         s = arithRe.replace(s) { m -> " ${arithOps.getValue(m.groupValues[1])} " }
@@ -1461,7 +1457,7 @@ object Normalizer {
         for (k in listOf("см³", "см3", "см^3")) put(k, cu("сантиметр"))
         for (k in listOf("мм²", "мм2", "мм^2")) put(k, sq("миллиметр"))
         for (k in listOf("мм³", "мм3", "мм^3")) put(k, cu("миллиметр"))
-        put("км/ч", u("километр", " в час")); put("м/с", u("метр", " в секунду"))
+        for (k in listOf("км/ч", "km/h")) put(k, u("километр", " в час")); put("м/с", u("метр", " в секунду"))
         // «м/сек», «км/час», «мм рт. ст.» — жалоба пользователя 06.10.2026: читалось «м сек», «ээр тэ ст»; точку в конце
         // ключа не берём: перед строчной её съедает unitRe, в конце предложения она остаётся точкой предложения
         put("м/сек", u("метр", " в секунду")); put("км/сек", u("километр", " в секунду")); put("км/час", u("километр", " в час"))
@@ -1477,7 +1473,7 @@ object Normalizer {
             for ((v, n) in listOf("м³" to "кубический метр", "см³" to "кубический сантиметр", "дм³" to "кубический дециметр",
                 "м²" to "квадратный метр", "см²" to "квадратный сантиметр", "мм²" to "квадратный миллиметр"))
                 for (k in listOf(v, v.replace('³', '3').replace('²', '2'), v.replace("³", "^3").replace("²", "^2"))) put("$m/$k", u(w, " на $n"))
-        put("г/л", u("грамм", " на литр"));
+        put("г/л", u("грамм", " на литр")); put("ц", u("центнер")); put("ц/га", u("центнер", " с гектара"))
         put("mg", u("миллиграмм")); put("мкг", u("микрограмм")); put("нг", u("нанограмм")); put("Мг", u("мегаграмм")); put("т", u("тонна"))
         put("мг/кг", u("миллиграмм", " на килограмм")); put("мг/мл", u("миллиграмм", " на миллилитр"))
         put("мкг/мл", u("микрограмм", " на миллилитр")); put("мг/л", u("миллиграмм", " на литр")); put("мг/дл", u("миллиграмм", " на децилитр"))
@@ -1547,8 +1543,8 @@ object Normalizer {
         put("¢", u("цент"))
     }
     // «М»/«мкМ» с заглавной — молярность, не метры: не трогаем (корпус ru-normalizr).
-    // Строчный фолбэк — не для слова с заглавной: «13 См.: с. 22» — «смотри», не «сантиметров».
-    private fun unitOf(key: String): UnitForms? = if (key == "М" || key == "мкМ") null else unitTable[key] ?:
+    // Строчный фолбэк — не для слова с заглавной: «13 См.: с. 22» — «смотри», не «сантиметров». «10 Ц» — буква, не центнеры.
+    private fun unitOf(key: String): UnitForms? = if (key == "М" || key == "мкМ" || key == "Ц") null else unitTable[key] ?:
         unitTable[key.lowercase()]?.takeUnless { key.length > 1 && key[0].isUpperCase() && key.drop(1).any { it.isLowerCase() } }
     private val unitAltPattern = unitTable.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     // Единица сразу после «N.N» (review final-fix п.8) — используется в dates() выше, чтобы не
@@ -2019,6 +2015,8 @@ object Normalizer {
     private val dollarSuffixRe = Regex("""($moneyNumRe)\s?(?:\$|долл\.)""", RegexOption.IGNORE_CASE)
     private val euroPrefixRe = Regex("""(?<!\d)(?<!\d )€($moneyNumRe)""")
     private val euroSuffixRe = Regex("""($moneyNumRe)\s?€""")
+    private val poundForms = Triple("фунт", "фунта", "фунтов")
+    private val poundPrefixRe = Regex("""(?<!\d)(?<!\d )£\s?($moneyNumRe)""")
     private val rubleSuffixRe = Regex("""($moneyNumRe)\s?(?:₽|руб\.|р\.)""", RegexOption.IGNORE_CASE)
     private val kopeckSuffixRe = Regex("""($moneyNumRe)\s?коп\.""", RegexOption.IGNORE_CASE)
 
@@ -2112,6 +2110,7 @@ object Normalizer {
         var s = text
         s = dollarPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" }
         s = dollarSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" + dotAfter(s, m) }
+        s = poundPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], poundForms)}" }
         s = euroPrefixRe.replace(s) { m -> "${m.groupValues[1]} евро" }
         s = euroSuffixRe.replace(s) { m -> "${m.groupValues[1]} евро" }
         s = rubleSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], rubleForms)}" + dotAfter(s, m) }
@@ -3963,7 +3962,12 @@ object Normalizer {
         s = step("letter_digit", ::cyrCodes)(s)
         s = step("abbrev", ::bio)(s)
         s = step("dates", ::dates)(s)
-        s = step("times", ::times)(s)
+        // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
+        val signs = rules.on("arith") && rules.on("arith_always")
+        if (signs) s = Pairs.minus(s)
+        s = Pairs.read(s, rules)
+        if (signs) s = Pairs.letters(s)
+        if (rules.on("times") || rules.on("pair_time")) s = times(s, rules.on("pair_time"))
         s = step("years", ::yearsWithG)(s)
         s = step("abbrev", ::cityAbbrev)(s)
         s = step("units", ::cardinalGenitiveSuffixUnit)(s)

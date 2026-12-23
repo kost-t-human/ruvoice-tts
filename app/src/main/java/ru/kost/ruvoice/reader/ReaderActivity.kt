@@ -1295,7 +1295,7 @@ class ReaderActivity : AppCompatActivity() {
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
-        if (now.uri != null && kept.doc?.chess == true) item(R.string.reader_chess, ::chess).setCheckable(true).isChecked = PlayerService.chess
+        if (now.uri != null && kept.doc?.let { Layers.of(it.lang) === Layers.RU } == true) item(R.string.signs_title, ::signs)
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         item(R.string.reader_books) { toBooks() }
@@ -1771,10 +1771,11 @@ class ReaderActivity : AppCompatActivity() {
         disk({ store.update(uri) { it.copy(skips = change(it.skips)) } }, { command(PlayerService.REFRESH, 0) }) { then() }
     }
 
-    /** Ходы этой книги словами или как обычный текст. */
-    private fun chess() {
-        val uri = kept.uri ?: return; val store = PlayerService.store(this); val off = PlayerService.chess
-        disk({ store.update(uri) { it.copy(noChess = off) } }, { command(PlayerService.REFRESH, 0) }) {}
+    /** Как эта книга читает "10:10", математику и ходы партий: новый выбор слышен со следующей фразы. */
+    private fun signs() {
+        val uri = kept.uri ?: return; val doc = kept.doc ?: return; val store = PlayerService.store(this)
+        SignsDialog(this, PlayerService.signs, doc.chess, { s -> disk({ store.update(uri) { it.copy(signs = s) } }, { command(PlayerService.REFRESH, 0) }) {} },
+            { PlayerSettingsActivity.open(this, R.string.signs_pairs) }) { it.own() }
     }
 
     /** Чего книга не читает: снятая отметка возвращает. */

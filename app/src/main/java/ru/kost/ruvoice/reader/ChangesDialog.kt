@@ -34,6 +34,7 @@ import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
+import ru.kost.ruvoice.text.Signs
 import java.util.concurrent.Executors
 
 /** Что изменит правка строки, пока она не записана: места текущей главы открытой книги, а без нее - последней открытой, "было" и "станет", то и
@@ -43,7 +44,7 @@ import java.util.concurrent.Executors
 class ChangesDialog(private val ctx: Context, private val kind: Dicts.Kind, private val list: String, button: Int, private val change: (String) -> String,
                     private val at: Int? = null, private val edits: (List<ParaEdit>) -> List<ParaEdit> = { it }, save: () -> Unit) {
     /** Книга, на которой проверяем. */
-    private class Where(val doc: BookDoc, val at: Int, val edits: List<ParaEdit>, val skips: List<SkipRule>, val voice: String, val chess: Boolean)
+    private class Where(val doc: BookDoc, val at: Int, val edits: List<ParaEdit>, val skips: List<SkipRule>, val voice: String, val signs: Signs)
     /** [now] null - список выключен. */
     private class Outcome(val where: Where, val chapter: String, val now: Lists?, val all: List<Pair<Change, IntRange>>)
 
@@ -82,18 +83,18 @@ class ChangesDialog(private val ctx: Context, private val kind: Dicts.Kind, priv
 
     private fun where(open: Triple<String, BookDoc, Int>?): Where? {
         val app = ctx.applicationContext; val store = PlayerService.store(app)
-        if (open != null) return store.get(open.first).let { Where(open.second, at ?: open.third, it?.edits.orEmpty(), PlayerService.mute, PlayerService.ownVoice, PlayerService.chess) }
+        if (open != null) return store.get(open.first).let { Where(open.second, at ?: open.third, it?.edits.orEmpty(), PlayerService.mute, PlayerService.ownVoice, PlayerService.signs) }
         val e = store.last() ?: return null
-        return Where(BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc.takeIf { it.length > 0 } ?: return null, e.position, e.edits, e.skips, e.voice, !e.noChess)
+        return Where(BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc.takeIf { it.length > 0 } ?: return null, e.position, e.edits, e.skips, e.voice, e.signs)
     }
 
     private fun count(w: Where): Outcome {
         val toc = ReaderRules.toc(w.doc); val i = ReaderRules.tocIndex(toc, w.at)
         val chapter = toc[i].start until (toc.getOrNull(i + 1)?.start ?: w.doc.length)
         val name = ReaderRules.chapterName(toc, i) { ctx.getString(R.string.reader_chapter_n, it) }
-        val was = BookWhy(ctx, w.doc, w.edits, w.skips, w.voice, w.chess)
+        val was = BookWhy(ctx, w.doc, w.edits, w.skips, w.voice, w.signs)
         val lists = Prefs(ctx).tried(kind, list, was.lang, change) ?: return Outcome(w, name, null, emptyList())
-        val all = was.changes(BookWhy(ctx, w.doc, edits(w.edits), w.skips, w.voice, w.chess, lists), chapter, { p -> main.post { if (result == null && dialog.isShowing) found.text = ctx.getString(R.string.changes_counting, p) } }) { closed }
+        val all = was.changes(BookWhy(ctx, w.doc, edits(w.edits), w.skips, w.voice, w.signs, lists), chapter, { p -> main.post { if (result == null && dialog.isShowing) found.text = ctx.getString(R.string.changes_counting, p) } }) { closed }
         return Outcome(w, name, lists, all.orEmpty())
     }
 
@@ -126,7 +127,7 @@ class ChangesDialog(private val ctx: Context, private val kind: Dicts.Kind, priv
         fun trouble(text: Int) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
         if (!trial.take()) { trouble(R.string.reader_trouble_focus); return }
         val r = result!!; val w = r.where; val s = rows[i].second
-        val l = trial.reader(w.doc, if (new) edits(w.edits) else w.edits, { w.voice }, lists = if (new) r.now else null, skips = w.skips + PlayerPrefs(ctx).brackets, chess = { w.chess }) { trouble(R.string.reader_trouble_failed) }
+        val l = trial.reader(w.doc, if (new) edits(w.edits) else w.edits, { w.voice }, lists = if (new) r.now else null, skips = w.skips + PlayerPrefs(ctx).brackets, signs = { w.signs }) { trouble(R.string.reader_trouble_failed) }
         l.stopAt = s.last + 1
         trial.play(l, s.first)
         sounds = i to new; hits.adapter!!.notifyItemChanged(i, Unit)   // кнопка меняется на месте: фокус чтеца с нее не уходит

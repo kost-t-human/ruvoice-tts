@@ -431,6 +431,7 @@ class BooksFileTest {
         assertNull(take("tempoShared", 1))
         assertEquals(2, take("noteWords", 2.0)); for (k in listOf("noteWords", "imageWords")) { assertNull(take(k, 3)); assertNull(take(k, "1")) }
         assertEquals(3, take("skipBrackets", 3)); assertNull(take("skipBrackets", -1))
+        assertEquals(4, take("signPairs", 4)); assertNull(take("signPairs", 5)); assertEquals(3, take("signMath", 3)); assertNull(take("signMath", 4)); assertEquals(2, take("signChess", 2)); assertNull(take("signChess", 3))
         assertEquals(0, take("breakPauses", 0)); assertNull(take("breakPauses", 7)); assertEquals(-1, take("leadIn", -1)); assertNull(take("leadIn", 60_000))
         assertEquals(15, take("timerWarnSec", 15.0)); assertNull(take("timerWarnSec", 0)); assertEquals(5, take("timerMoreMin", 5)); assertNull(take("timerMoreMin", -5)); assertNull(take("timerMoreMin", "5"))
         assertEquals(2, take("timerTouch", 2)); assertNull(take("timerTouch", true)); assertNull(take("timerTouch", 9)); assertNull(take("timerVolume", 0))
@@ -477,7 +478,7 @@ class BooksFileTest {
         assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
-        assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn)
+        assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn); assertEquals(ru.kost.ruvoice.text.Signs(), p.signs)
         assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume); assertEquals(60, p.shakeSec); assertFalse(p.timerAgain)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter); assertFalse(p.readShared)
     }

@@ -81,6 +81,7 @@ import ru.kost.ruvoice.reader.ReaderActivity
 import ru.kost.ruvoice.reader.ReaderRules
 import ru.kost.ruvoice.reader.ReaderSheets
 import ru.kost.ruvoice.reader.hours
+import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
@@ -421,7 +422,7 @@ class PlayerService : MediaLibraryService() {
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri; entry = e.copy(playing = false); noted = e.bookmarks.map { it.offset }
-        edits = e.edits; mute = e.skips; chess = !e.noChess; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
+        edits = e.edits; mute = e.skips; signs = e.signs; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
         val asked = askedTempo; askedTempo = null
         ownTempo = e.tempo; shared = prefs.tempoShared
         if (asked != null) { prefs.tempo = asked; own(asked).let { t -> write { it.copy(tempo = t) } } }
@@ -454,7 +455,7 @@ class PlayerService : MediaLibraryService() {
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate; toned = prefs.tone
         val ears = Ears().also { this.ears = it }
-        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, chess = { chess }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume(); loadChime(it) }
+        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, signs = { signs }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume(); loadChime(it) }
     }
     private fun loadChime(l: SpeechLoop) { chimed = prefs.chapterSound; io.execute { l.loadChime() } }
 
@@ -1149,7 +1150,7 @@ class PlayerService : MediaLibraryService() {
     }
     private fun reread(e: BookEntry) {
         edits = e.edits; toned = prefs.tone
-        val turned = chess == e.noChess; chess = !e.noChess
+        val turned = signs != e.signs; signs = e.signs
         mute = e.skips; revision++; push()   // страница показывает, что молчит и что исправлено
         val l = loop!!
         if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
@@ -1785,8 +1786,8 @@ class PlayerService : MediaLibraryService() {
         @Volatile var ownVoice = ""; private set
         /** Что в открытой книге не читается. */
         @Volatile var mute = emptyList<SkipRule>(); private set
-        /** Читать ли ходы открытой книги словами, если она шахматная ([BookDoc.chess]). */
-        @Volatile var chess = true; private set
+        /** Свой выбор открытой книги для "10:10", математики и ходов партий. */
+        @Volatile var signs = Signs(); private set
         /** Растет, когда книга начинает читаться по новым правкам, спискам или голосу ([REFRESH]). Главный поток. */
         var revision = 0; private set
         /** Предложения книги с [from] до [to]; пусто, если книга не открыта. С любого потока. */

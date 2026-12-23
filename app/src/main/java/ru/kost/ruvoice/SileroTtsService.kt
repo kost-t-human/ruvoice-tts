@@ -57,6 +57,11 @@ object Pipeline {
     private val wordSpaceRe = Regex("(?<![0-9])[\u00a0\u202f\u2000-\u200a](?![0-9])")
     fun wordSpaces(t: String): String = if (t.none { it == '\u00a0' || it == '\u202f' || it in '\u2000'..'\u200a' }) t else wordSpaceRe.replace(t, " ")
 
+    /** Коды html в тексте читалки и в txt («M&amp;Ms», «&laquo;», «&#171;») — знаками, до деления на фразы. Только полный код,
+     * с точкой с запятой. Чтецу экрана — как написано: код правят и вслух; SSML раскрывает свои коды сам. */
+    private fun htmlCodes(t: String, rules: Rules): String = if ('&' !in t || rules.on(Rules.SCREEN_READER) || Ssml.isSsml(t)) t
+        else Book.entityRe.replace(t) { m -> Book.entity(m.groupValues[1]) ?: m.value }
+
     private val authorStart = Regex("^[—–-]\\s+\\p{Ll}")
     // Реплика с авторской вставкой: «— Пойдём, — сказал он, — нам пора.» режется по « — » на
     // куски, чётные — речь, нечётные — автор. Перед таким тире всегда стоит знак («, —», «! —»,
@@ -108,7 +113,7 @@ object Pipeline {
              replacements: Replacements = Replacements.parse(emptyList()), rules: Rules = Rules(), englishWords: Int = 0,
              englishJoinMs: Int = English.JOIN_PUNCT_MS, layer: TextLayer = Layers.RU, allowed: String = d.allowed,
              replyOpen: Boolean = false): List<Segment> {
-        val src = wordSpaces(text.toString()).let { t ->
+        val src = wordSpaces(htmlCodes(text.toString(), rules)).let { t ->
             if (!rules.on("letter_name")) t else loneLetter.matchEntire(t)?.let { m ->
                 m.groupValues[2][0].let { c -> layer.letterName(c, lone = m.groupValues[1].isEmpty() && m.groupValues[3].isEmpty()) }
                     ?.let { name ->

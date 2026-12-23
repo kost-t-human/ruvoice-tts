@@ -21,6 +21,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.Signs
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
@@ -28,19 +29,20 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
- * [footnotes], [edits], [skips], [voice] и [chess] (ходы партий словами, спрашивают только у шахматной книги) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее.
+ * [footnotes], [edits], [skips], [voice] и [signs] (выбор книги для "10:10", математики и ходов) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее.
  * [lists] - читать по этим спискам, а не по включенным. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
                 private val stats: LoopStats, private val pool: ExecutorService = playerPool,
-                private val ahead: Ahead? = null, private val lists: Lists? = null, private val chess: () -> Boolean = { true }, private val skips: () -> List<SkipRule> = { emptyList() }) {
+                private val ahead: Ahead? = null, private val lists: Lists? = null, private val signs: () -> Signs = { Signs() }, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
     private val rules by lazy { engine.rules() }
-    /** null - книга не шахматная, решает правило движка. */
-    private val moves: Boolean? get() = if (doc.chess) chess() else null
-    /** Номер абзаца вдвое (нечетный - ходы словами), а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
+    /** Действующий выбор: книги, за ним - плеера. Шахматную книгу узнаем сами, остальное без выбора решают правила движка.
+     * У белорусского и украинского этих правил нет. */
+    internal val chosen: Signs get() = (if (layer === Layers.RU) signs().or(player.signs) else Signs()).let { if (doc.chess && it.chess == 0) it.copy(chess = Signs.CHESS_ON) else it }
+    /** Номер абзаца втрое и выбор ходов ([Signs.chess]), а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
     private val starts = HashMap<Int, IntArray>()
     private val look = ReadingPrefs(app)
     private val player = PlayerPrefs(app)
@@ -61,8 +63,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         return (if (i >= 0) i else -i - 2).coerceIn(0, paras.lastIndex)
     }
     fun startsOf(i: Int): IntArray = synchronized(starts) {
-        val tidy = tidy; val moves = moves; val k = i * 2 + if (moves == true) 1 else 0
-        starts.getOrPut(if (tidy) k.inv() else k) { Sentences.starts(paras[i].text, moves?.let { rules.with("chess", it) } ?: rules, layer, tidy).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
+        val tidy = tidy; val moves = Signs(chess = chosen.chess); val k = i * 3 + moves.chess
+        starts.getOrPut(if (tidy) k.inv() else k) { Sentences.starts(paras[i].text, moves.rules(rules), layer, tidy).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
     }
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
@@ -74,7 +76,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
     private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
-    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg, moves)
+    fun sound(): List<Any?> = chosen.let { c ->
+        listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
+            if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
+    }
     /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
     fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound) }
 
@@ -171,7 +176,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, chess = moves), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

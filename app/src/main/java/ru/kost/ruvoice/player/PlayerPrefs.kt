@@ -10,6 +10,7 @@ import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
+import ru.kost.ruvoice.text.Signs
 
 /** Настройки плеера, prefs "player". Умолчания - в [BooksFile.PLAYER_DEFAULTS]. Голос "" = голос из prefs "ruvoice". */
 class PlayerPrefs(ctx: Context) {
@@ -190,6 +191,17 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putInt("skipBrackets", v).apply() }
     /** То же правилами, к своим у книги. */
     val brackets: List<SkipRule> get() = skipBrackets.let { b -> listOf(false, true).filterIndexed { i, _ -> b shr i and 1 == 1 }.map(SkipRule::Brackets) }
+    /** "10:10", математика и ходы партий во всех книгах, номера вариантов - в [Signs]; 0 - решают правила движка. */
+    var signPairs: Int
+        get() = int("signPairs")
+        set(v) { p.edit().putInt("signPairs", v).apply() }
+    var signMath: Int
+        get() = int("signMath")
+        set(v) { p.edit().putInt("signMath", v).apply() }
+    var signChess: Int
+        get() = int("signChess")
+        set(v) { p.edit().putInt("signChess", v).apply() }
+    val signs: Signs get() = Signs(signPairs, signMath, signChess)
     var highlightWord: Boolean
         get() = bool("highlightWord")
         set(v) { p.edit().putBoolean("highlightWord", v).apply() }

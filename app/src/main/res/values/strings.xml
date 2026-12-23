@@ -465,6 +465,12 @@
     <string name="rule_years_hint_uk">«у 1812 р.» → «у тисяча вісімсот дванадцятому році», «у 1990-х роках» → «у тисяча дев’ятсот дев’яностих роках», «1941-1945 роки».</string>
     <string name="rule_times">Время</string>
     <string name="rule_times_hint">«в 21:30» → «в двадцать один час тридцать минут». Только с предлогом или словом «утра/вечера» рядом, «Иоанна 3:16» не трогается.</string>
+    <string name="rule_pair_time">«10:10» всегда как время</string>
+    <string name="rule_pair_time_hint">«10:10» → «десять часов десять минут» и без предлога рядом. Включается что-то одно из трёх: время, счёт или отношение. Если всё выключено, решают слова рядом: «в 10:10», «со счётом 10:10», «в масштабе 1:10».</string>
+    <string name="rule_pair_score">«10:10» как счёт</string>
+    <string name="rule_pair_score_hint">Для книг о спорте: «10:10» → «десять десять». «10:10 утра», «21:10:45» и «Иоанна 3:16» читаются как обычно.</string>
+    <string name="rule_pair_ratio">«10:10» как отношение</string>
+    <string name="rule_pair_ratio_hint">Для рецептов, фотографии и масштабов: «10:10» → «десять к десяти». «10:10 утра», «21:10:45» и «Иоанна 3:16» читаются как обычно.</string>
     <string name="rule_times_hint_be">«21:30» → «дваццаць адна гадзіна трыццаць хвілін», «у 7.30» → «у сем гадзін трыццаць хвілін».</string>
     <string name="rule_times_hint_uk">«21:30» → «двадцять одна година тридцять хвилин», «о 7.30» → «о сьомій тридцять».</string>
     <string name="rule_phones">Телефоны</string>
@@ -509,6 +515,8 @@
     <string name="rule_sections_hint_uk">«2.10.3» → «два крапка десять крапка три», «п. 4.12» — номер пункта, а не дата. Два числа через точку без метки («1.2») остаются дробью или датой.</string>
     <string name="rule_arith">Арифметика</string>
     <string name="rule_arith_hint">«2 + 3 = 5» → «два плюс три равно пять», также «×», «÷», «^» и минус перед «=».</string>
+    <string name="rule_arith_always">Арифметика всегда</string>
+    <string name="rule_arith_always_hint">Для задачников: знаки между числами и буквами читаются всегда. «7-5» → «семь минус пять», «x - y» → «икс минус игрек», «12:4» → «двенадцать разделить на четыре». В обычной книге так прочтутся и промежутки вроде «7-5». Нужна включённая «Арифметика».</string>
     <string name="rule_arith_hint_be">«2 + 3 = 5» → «два плюс тры роўна пяць», «10²» → «дзесяць у квадраце», «x > 5» → «экс больш за пяць», также «×», «÷», «√» и размер «5х10».</string>
     <string name="rule_arith_hint_uk">«2 + 3 = 5» → «два плюс три дорівнює п’ять», «10²» → «десять у квадраті», «x > 5» → «екс більше за п’ять», также «×», «÷», «√» и размер «5х10».</string>
     <string name="rule_thousands">Разряды тысяч</string>
@@ -1001,7 +1009,6 @@
     <string name="reader_night">Ночная тема</string>
     <string name="reader_day">Дневная тема</string>
     <string name="reader_read_notes">Читать сноски</string>
-    <string name="reader_chess">Шахматная нотация</string>
     <string name="reader_note_title">Сноска</string>
     <string name="reader_note_close">Закрыть сноску</string>
     <string name="reader_prev_chapter">Предыдущая глава</string>
@@ -1642,6 +1649,34 @@
     <string name="ps_brackets_round">Круглые</string>
     <string name="ps_brackets_square">Квадратные</string>
     <string name="ps_brackets_both">Круглые и квадратные</string>
+    <string name="signs_title">Числа и знаки</string>
+    <string name="signs_pairs">Числа через двоеточие, «10:10»</string>
+    <string name="signs_pairs_hint">«Время»: десять часов десять минут. «Счёт»: десять десять. «Отношение»: десять к десяти. «По смыслу» решают слова рядом. «10:10 утра», «21:10:45» и «Иоанна 3:16» от выбора не зависят. Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_math">Математика</string>
+    <string name="signs_math_hint">«По смыслу» читает примеры вроде «2 + 3 = 5», «Всегда словами» ещё и «7-5» как «семь минус пять». Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_chess">Шахматы</string>
+    <string name="signs_chess_hint">«12. Кf3» → «двенадцатый ход: конь эф три». Шахматную книгу плеер узнаёт сам. Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_chess_auto">Узнавать по книге</string>
+    <string name="signs_common">Как для всех книг: %s</string>
+    <string name="signs_engine">Как в правилах движка: %s</string>
+    <string name="signs_all">Для всех книг</string>
+    <string name="signs_sense">По смыслу</string>
+    <string name="signs_sense_eg">«в 10:10» → «в десять часов десять минут», «счёт 2:1» → «счёт два один», «масштаб 1:10» → «масштаб один к десяти»</string>
+    <string name="signs_time">Время</string>
+    <string name="signs_time_eg">«10:10» → «десять часов десять минут»</string>
+    <string name="signs_score">Счёт</string>
+    <string name="signs_score_eg">«10:10» → «десять десять»</string>
+    <string name="signs_ratio">Отношение</string>
+    <string name="signs_ratio_eg">«10:10» → «десять к десяти»</string>
+    <string name="signs_math_eg">«2 + 3 = 5» → «два плюс три равно пять»</string>
+    <string name="signs_math_always">Всегда словами</string>
+    <string name="signs_math_always_eg">«7-5» → «семь минус пять», «12:4» → «двенадцать разделить на четыре»</string>
+    <string name="signs_math_off">Нет</string>
+    <string name="signs_math_off_eg">Знаки действий словами не читаются</string>
+    <string name="signs_chess_on">Ходы словами</string>
+    <string name="signs_chess_on_eg">«12. Кf3» → «двенадцатый ход: конь эф три»</string>
+    <string name="signs_chess_off">Как обычный текст</string>
+    <string name="signs_chess_off_eg">«12. Кf3» читается без слов «ход» и «конь»</string>
     <string name="ps_breaks">Паузы у заголовков и глав</string>
     <string name="ps_breaks_hint">Обычные вдвое длиннее паузы абзаца после заголовка, втрое между сценами и вчетверо перед главой. Действует и на запись в файл.</string>
     <string name="ps_breaks_plain">Как между абзацами</string>
@@ -1902,6 +1937,9 @@
     <string name="ps_words_notes">примечания, комментарии</string>
     <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
     <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
+    <string name="ps_words_pairs">двоеточие, время, счёт, спорт, масштаб, отношение, часы</string>
+    <string name="ps_words_math">арифметика, формулы, примеры, плюс, минус, задачник</string>
+    <string name="ps_words_chess">ходы, партия, нотация, фигуры</string>
     <string name="ps_words_breaks">тишина, сцена, между главами</string>
     <string name="ps_words_chapter">гонг, мелодия, сигнал, звонок, заставка, глава</string>
     <string name="ps_words_lead">съедает, глотает, начало слова, блютуз, наушники</string>

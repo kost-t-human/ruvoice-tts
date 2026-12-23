@@ -11,6 +11,7 @@ import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.text.Signs
 
 /** "Не читать такое": что предлагается, что молчит, что доходит до голоса. */
 class SkipRulesTest {
@@ -131,15 +132,20 @@ class SkipRulesTest {
         assertEquals("новая версия файла", rules, opened("Т")); assertTrue("другая книга - без правил", opened("Другая").isEmpty())
     }
 
-    /** "Шахматная нотация" выключается для одной книги: запись, файл мест, встреча двух телефонов; у прежней записи включена. */
-    @Test fun chessOffIsKept() {
-        val e = BookEntry("u", "Т", "А", 5, 10, emptyList(), null, false, emptyList(), content = "c", length = 100, noChess = true)
-        assertTrue(BookStore.fromJson(BookStore.toJson(e)).noChess)
-        assertFalse(BookStore.fromJson(BookStore.toJson(e).apply { remove("noChess") }).noChess)
+    /** "Числа и знаки" книги: запись, файл мест, встреча двух телефонов. В прежней записи знали только "ходы не читать". */
+    @Test fun signsAreKept() {
+        val signs = Signs(pair = Signs.SCORE, chess = Signs.CHESS_OFF)
+        val e = BookEntry("u", "Т", "А", 5, 10, emptyList(), null, false, emptyList(), content = "c", length = 100, signs = signs)
+        val o = BookStore.toJson(e)
+        assertEquals(signs, BookStore.fromJson(o).signs); assertTrue("для прежних версий", o.getBoolean("noChess"))
+        assertEquals("запись прежней версии", Signs(chess = Signs.CHESS_OFF), BookStore.fromJson(BookStore.toJson(e).apply { remove("signs") }).signs)
+        assertEquals(Signs(), BookStore.fromJson(BookStore.toJson(e).apply { remove("signs"); remove("noChess") }).signs)
+        assertEquals("незнакомый вариант - не выбирали", Signs(math = Signs.MATH_OFF), BookStore.fromJson(BookStore.toJson(e).put("signs", org.json.JSONArray(listOf(9, 3, -1)))).signs)
+        BookStore.toJson(e.copy(signs = Signs())).let { assertFalse("signs" in it.keys().asSequence() || "noChess" in it.keys().asSequence()) }
         val there = BooksFile.parse(BooksFile.build(listOf(e), emptyMap<String, Any>(), emptyMap<String, Any>())).books.single()
-        assertTrue(there.noChess)
-        val here = e.copy(noChess = false)
-        for (at in listOf(1L, 1000L)) assertTrue(PlayerRules.merge(listOf(here), listOf(there.copy(openedAt = at)), 100).single().noChess)
-        assertFalse("общая папка настройку не меняет", PlayerRules.merge(listOf(here), listOf(there), 100, PlayerRules.Auto(emptyMap(), null)).single().noChess)
+        assertEquals(signs, there.signs)
+        val here = e.copy(signs = Signs(pair = Signs.TIME))
+        for (at in listOf(1L, 1000L)) assertEquals("свой выбор старше", Signs(pair = Signs.TIME, chess = Signs.CHESS_OFF), PlayerRules.merge(listOf(here), listOf(there.copy(openedAt = at)), 100).single().signs)
+        assertEquals("общая папка настройку не меняет", here.signs, PlayerRules.merge(listOf(here), listOf(there), 100, PlayerRules.Auto(emptyMap(), null)).single().signs)
     }
 }

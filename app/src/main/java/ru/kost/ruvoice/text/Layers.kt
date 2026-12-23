@@ -163,7 +163,7 @@ object BeLayer : TextLayer {
      * Логическое ударение (focus, exclaim, question) — тоже: у белорусских голосов (cis_be, Pack.types = false) входа
      * focus_mask нет, метка `*слово*` до модели не доходит ([ru.kost.ruvoice.SileroModels.synthesize]). */
     override val unsupported = setOf(
-        "gram", "first_pl", "homo", "yo", "yo_text", "hard_e", "prefix_space", "double_k", "focus", "exclaim", "question", "class_letter", "slash_of", "chess")
+        "gram", "first_pl", "homo", "yo", "yo_text", "hard_e", "prefix_space", "double_k", "focus", "exclaim", "question", "class_letter", "slash_of", "chess", "arith_always") + Rules.PAIRS
     override fun prepare(text: String, allowed: String, rules: Rules): String = BelNormalizer.prepare(text, allowed, rules)
     override fun questions(d: SileroData): QuestionLists = BE_QUESTIONS
     override fun dictWord(w: String): String = w.replace(BelNormalizer.APOSTROPHE, "")
