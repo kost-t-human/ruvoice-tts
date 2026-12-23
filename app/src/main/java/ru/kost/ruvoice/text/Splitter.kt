@@ -26,8 +26,8 @@ object Splitter {
     // Поиск только в хвосте куска: сокращение у конца короче ABBR_TAIL, а `^` при startIndex всё равно значит начало всего
     // куска. Иначе на длинной цепочке «род. род. …» без конца фразы каждый find шёл с начала — квадрат (повторное ревью M-c)
     private const val ABBR_TAIL = 64
-    private fun endsWithAbbrev(piece: String, next: String, layer: TextLayer): Boolean {
-        if (goesOn(piece, next) || partOfTime.containsMatchIn(piece.takeLast(20)) && Normalizer.partOfTimeAhead.containsMatchIn(next)) return true
+    private fun endsWithAbbrev(piece: String, next: String, layer: TextLayer, noCaps: Boolean): Boolean {
+        if (goesOn(piece, next, noCaps) || partOfTime.containsMatchIn(piece.takeLast(20)) && Normalizer.partOfTimeAhead.containsMatchIn(next)) return true
         val from = maxOf(0, piece.length - ABBR_TAIL)
         return abbrevWordAtEndRe.find(piece, from)?.groups?.get(1)
         ?.let { g -> val w = g.value
@@ -71,6 +71,8 @@ object Splitter {
      * латиницей; за скобкой — все («(нем. Haus)»). */
     private fun wordIsAbbrev(w: String, before: String, next: String): Boolean {
         val lw = w.lowercase()
+        // «сказал Дж. — И», «поединок с Дж. В те времена»: персонаж, а не инициал; «Дж. Смит», «Дж. Р. Р.» идут дальше
+        if (lw == "дж") return next.first() !in "—–-" && !startsPhrase(next)
         if (lw != "им" && lw != "нем" && lw != "лат" || before.endsWith('(') || before.endsWith('[')) return true
         if (lw == "им" && initialsAhead.containsMatchIn(next)) return true
         val first = next.takeWhile(Char::isLetter)
@@ -85,14 +87,30 @@ object Splitter {
     }
 
     /** Точка не кончает фразу, и список сокращений для этого не нужен: дальше строчная («указ. соч.», «21 млн. человек»; «д'Артаньян» - имя) или перед
-     * точкой одна буква, пусть и слитно с прошлой или за скобкой: «т.е. 360», «И.И. Иванов», «Ж.-Ж. Руссо», «(т. е.». «До н.э. Потом» и «P.S. Привет» - конец. */
-    private fun goesOn(piece: String, next: String): Boolean {
+     * точкой одна буква, пусть и слитно с прошлой или за скобкой: «т.е. 360», «И.И. Иванов», «Ж.-Ж. Руссо», «(т. е.». «До н.э. Потом», «P.S. Привет»,
+     * «в Л.-А. Однако» и «кабина 5-Б. Если» - конец. [noCaps]: заглавных в абзаце нет («привет. как дела. я дома»), строчная ни о чем не говорит. */
+    private fun goesOn(piece: String, next: String, noCaps: Boolean): Boolean {
         val n = piece.length
         if (n < 2 || piece[n - 1] != '.' || !piece[n - 2].isLetter()) return false
         val c = next.firstOrNull() ?: return false
-        if (c.isLowerCase() && next.getOrNull(1).let { it == null || it !in "'’ʼ`" }) return true
-        val b = piece.getOrNull(n - 3) ?: return false
-        return b in "([«„“\"" || alwaysOn.containsMatchIn(piece.takeLast(5)) || (b == '.' || b == '-') && piece[n - 2].isUpperCase() && c.isUpperCase() && !piece.endsWith("P.S.") || b == '.' && c.isDigit()
+        val b = piece.getOrNull(n - 3)
+        if (c.isLowerCase() && next.getOrNull(1).let { it == null || it !in "'’ʼ`" }) return !noCaps || b?.isLetter() != true
+        if (b == null || phraseEnd.containsMatchIn(piece.takeLast(9))) return false
+        if (alwaysOn.containsMatchIn(piece.takeLast(5)) || b == '.' && c.isDigit()) return true
+        val initial = b in "([«„“\"" || (b == '.' || b == '-' && piece.getOrNull(n - 4) == '.') && piece[n - 2].isUpperCase() && c.isUpperCase()
+        return initial && !startsPhrase(next)
+    }
+    // S в «Р.S.» и K в «О.K.» - латинские, «Р» и «О» бывают русскими: «Р.С. Иванов», «О.К. Петров» - инициалы
+    private val phraseEnd = Regex("(?<!\\p{L})(?:(?:[PР]\\.)+S|O\\.[KК]|О\\.K|N\\.B|Q\\.E\\.D|S\\.W\\.A\\.T)\\.$")
+    // Слова, с которых фраза начинается, а фамилия нет; по books/lib после «Дж.» и инициалов
+    private val phraseStarts = RuLayer.sentenceStarts + notSurnames + ("В Во К Ко С Со У О Об На По За Из Изо От До Для Под При Про Над Без Через После Перед Не Ни Как Так Что Чтобы Чем Кто Где " +
+        "Куда Почему Зачем Если Когда Пока Хоть Только Лишь Еще Ещё Уже Все Всё Весь Сам Сама Сами Его Ее Её Ему Ей Им Мне Нам Вам Нас Вас Мой Моя Мое Моё Мои Твой Твоя Ваш Ваше Ваши Наш Наше Наши " +
+        "Этот Эти Этого Этому Этой Тот Та То Те Того Тому Такая Такое Такого Такие Один Одна Однако Впрочем Итак Или Либо Был Была Было Были Будет Есть Может Можно Можешь Нужно Надо Разве Неужели " +
+        "Несомненно Вероятно Возможно Видимо Конечно Поэтому Очень Слишком Скорее Почти Затем Наконец Вдруг Сейчас Вскоре Тоже Также Поскольку Кроме Вместо Среди Между Спасибо").split(' ')
+    /** Фраза началась со слова из [phraseStarts]; одна буква - предлог или местоимение, а не инициал («А. Крылов», «О'Нил»). */
+    private fun startsPhrase(next: String): Boolean {
+        val w = next.takeWhile(Char::isLetter)
+        return w in phraseStarts && (w.length > 1 || next.getOrNull(1) == ' ')
     }
     private val alwaysOn = Regex("(?<!\\p{L})[Тт]\\.[екн]\\.$")   // «т.е. Иван»: эти фразу не кончают и перед заглавной
     /** Сокращение за числом через дефис («в 16-пов. будинку») — только сокращения слоя. */
@@ -139,11 +157,13 @@ object Splitter {
         // шахматные ходы - до знаков: "!!" слилось бы в "!", а точка номера рвала бы ход
         val cleaned = Normalizer.punctuation(if (rules.on("chess") && "chess" !in layer.unsupported) Chess.shield(text) else text, rules, layer.mathMinus)
         val maxLen = rules.maxLen
-        val merged = mutableListOf<String>()
-        for (piece in sentenceEnd.split(cleaned.trim())) {
-            if (merged.isNotEmpty() && endsWithAbbrev(merged.last(), piece, layer)) merged[merged.size - 1] += " $piece"
-            else merged += piece
+        val pieces = sentenceEnd.split(cleaned.trim())
+        fun merge(noCaps: Boolean) = mutableListOf<String>().also { out ->
+            for (p in pieces) if (out.isNotEmpty() && endsWithAbbrev(out.last(), p, layer, noCaps)) out[out.size - 1] += " $p" else out += p
         }
+        // Сообщение без заглавных («привет. как дела. я дома»): фразы кончает точка. В книге одно такое место - опечатка или сокращение
+        var merged = merge(false)
+        if (text.none(Char::isUpperCase)) merge(true).let { if (it.size > merged.size + (if (rules.on(Rules.SCREEN_READER)) 0 else 1)) merged = it }
         return merged.filter { it.isNotBlank() }.flatMap { limit(it.trim(), maxLen, measure) }
     }
 
