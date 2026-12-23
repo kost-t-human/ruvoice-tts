@@ -108,6 +108,12 @@ object RuLayer : TextLayer {
         """^\d[\d\s]*(?:[.,]\d+)?\s*(?:(?:гг?|тыс|чел)\.|года(?![\p{L}])|до\s+н\.|н\.\s*э|(?:км|м|мм|см|кг|г|га|л|млн|млрд)(?![\p{L}])|[%°)])""" +
             // «— ок. 397/400)» — нет: дробь через «/» раскрывается раньше «ок.», и «ок» осталось бы без паузы
             """|^\d{3,4}\s*(?:[—–\-]\s*(?:ок\.\s*)?\d|[,;]|$)""")
+    private val placePreps = setOf("в", "во", "на", "по", "до", "от", "из", "к", "с", "со", "у", "через", "за", "около", "возле", "угол", "углу")
+    // имя или название: заглавная, инициал или слово от трех букв, каким фразу не начинают
+    private fun nameAhead(next: String) = next.trimStart('«', '"', '„').let { n ->
+        val first = n.takeWhile(Char::isLetter)
+        first.isNotEmpty() && first[0].isUpperCase() && (if (first.length == 1) n.getOrNull(1) == '.' else first.length > 2 && first !in sentenceStarts && first !in Splitter.notSurnames)
+    }
     override fun keepsSentence(word: String, next: String, before: String) = word.replaceFirstChar(Char::lowercaseChar).let { w ->
         val c = next.firstOrNull()
         when {
@@ -118,13 +124,23 @@ object RuLayer : TextLayer {
             // «около пяти»)
             // слово реплики берём и через знак («Хорошо, ок. 10 км», «— Ну, ок. 5 кг»), тире в начале куска — тоже реплика
             // («— Ок. 100 км, — ответил»; ревью ru-fixes-2 I-3)
+            // первым словом фразы без тире и кавычки — «около»: «Ок. 30 человек погибли» (план 23)
             w == "ок" -> c?.isLowerCase() == true || c?.isDigit() == true && before.trimEnd().let { b ->
                 val core = b.trimEnd(',', '—', '–', '-', ':', ' ')
                 // тире в начале куска — реплика, если «Ок.» с заглавной; строчное «— ок. 60 н. э.)» — второй край дат жизни
                 // после «до н.э.», где кусок разрезан
-                b.isNotEmpty() && (core.trimStart('—', '–', '-', ' ').isNotEmpty() || word[0].isLowerCase()) &&
+                b.isEmpty() || (core.trimStart('—', '–', '-', ' ').isNotEmpty() || word[0].isLowerCase()) &&
                     core.takeLastWhile(Char::isLetter).lowercase() !in okReplyWords &&
                     (b.last() !in ",—–-:«\"„" || b.last() in ",—–-:" && okMeasureAheadRe.containsMatchIn(next))
+            }
+            // «тов. Иванов», «в пер. Кривом», «на наб. Мойки», «(пер. Б. Рябова)»; «Пер», «Наб» с заглавной — имена, «в Тишинском
+            // пер. Окна» и «примеч. пер. Иванов» — конец фразы
+            w == "тов" -> nameAhead(next)
+            w == "пер" || w == "наб" -> nameAhead(next) && before.trimEnd().let { b ->
+                val by = w == "пер" && next.getOrNull(1) == '.'   // инициалы переводчика; без них в скобках не склеиваем: «(пер. Бобы)»
+                if (word[0].isUpperCase()) by && (b.isEmpty() || b.last() in "([")
+                else by && b.lastOrNull() != '.' || b.takeLastWhile(Char::isLetter).lowercase() in placePreps ||
+                    b.isEmpty() || b.last() == ',' && b.count { it == '(' } <= b.count { it == ')' }
             }
             // «род.» перед цифрой — только в пометке: в скобках, после знака или имени не первым словом фразы; «Древний род. 1200
             // лет истории», «Его род. 5 веков правил» — конец фразы, как было (ревью ru-fixes-2 M-1)
