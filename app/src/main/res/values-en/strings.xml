@@ -761,6 +761,27 @@
         <item quantity="one">%1$d pronunciation edit</item>
         <item quantity="other">%1$d pronunciation edits</item>
     </plurals>
+    <string name="books_pick_many">Select several</string>
+    <string name="books_pick_all">Select all</string>
+    <string name="books_pick_none">Clear selection</string>
+    <string name="books_pick_end">Stop selecting</string>
+    <string name="books_picked">Selected: %1$d</string>
+    <!-- Row state and double-tap label for the screen reader while selecting -->
+    <string name="books_pick_on">Selected</string>
+    <string name="books_pick_off">Not selected</string>
+    <string name="books_unpick">deselect</string>
+    <string name="books_remove_n">Remove from the list: %1$d</string>
+    <plurals name="books_remove_many">
+        <item quantity="one">Remove %1$d book from the list?</item>
+        <item quantity="other">Remove %1$d books from the list?</item>
+    </plurals>
+    <string name="books_remove_texts">The book files stay on the phone.</string>
+    <string name="books_remove_unseen">Hidden right now by the search or filter: %1$d.</string>
+    <string name="books_remove_record">If recording the book to an audio file was interrupted, it may be impossible to continue it later. What is already recorded stays.</string>
+    <string name="books_lose_places">your reading places</string>
+    <string name="books_lose_texts">the pasted texts</string>
+    <string name="books_removed">Removed from the list: %1$d</string>
+    <string name="books_remove_failed">Could not remove from the list. The phone storage may be full</string>
     <string name="list_comma">", "</string>
     <string name="books_paste">Paste and play</string>
     <string name="books_no_text">There is no text in the clipboard</string>

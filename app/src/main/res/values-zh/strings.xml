@@ -759,6 +759,26 @@
     <plurals name="books_lose_edits">
         <item quantity="other">%1$d 处发音修正</item>
     </plurals>
+    <string name="books_pick_many">选择多本</string>
+    <string name="books_pick_all">全选</string>
+    <string name="books_pick_none">取消全选</string>
+    <string name="books_pick_end">结束选择</string>
+    <string name="books_picked">已选择：%1$d</string>
+    <!-- 选择时供屏幕阅读器使用的行状态和双击说明 -->
+    <string name="books_pick_on">已选中</string>
+    <string name="books_pick_off">未选中</string>
+    <string name="books_unpick">取消选择</string>
+    <string name="books_remove_n">从列表中移除：%1$d</string>
+    <plurals name="books_remove_many">
+        <item quantity="other">从列表中移除 %1$d 本书？</item>
+    </plurals>
+    <string name="books_remove_texts">图书文件仍保留在手机上。</string>
+    <string name="books_remove_unseen">其中因搜索或筛选而未显示：%1$d。</string>
+    <string name="books_remove_record">如果将图书录制为音频文件的过程曾中断，之后可能无法继续录制，已录制的部分会保留。</string>
+    <string name="books_lose_places">阅读位置</string>
+    <string name="books_lose_texts">粘贴的文本</string>
+    <string name="books_removed">已从列表中移除：%1$d</string>
+    <string name="books_remove_failed">无法从列表中移除。手机存储空间可能已满</string>
     <string name="list_comma">、</string>
     <string name="books_paste">粘贴并朗读</string>
     <string name="books_no_text">剪贴板中没有文本</string>

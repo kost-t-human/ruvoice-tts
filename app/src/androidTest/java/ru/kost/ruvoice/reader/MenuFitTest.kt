@@ -329,6 +329,21 @@ class MenuFitTest : BookScreen() {
         }
     }
 
+    /** Выбор нескольких книг: обе кнопки целы, списку есть место, меню книги с пунктом о выборе помещается. */
+    @Test fun pickBar() {
+        for (i in 1..3) store.put(BookEntry("content://gone/$i.fb2", "Книга $i", "Петров", 1, i * 1000L, emptyList(), null, false, emptyList(), finishedAt = 1))
+        everyLook(Intent(ctx, BooksActivity::class.java), { main { shown(R.id.more) } != null }) {
+            Thread.sleep(500)
+            check("меню книги в списке", 5) { shown(R.id.more)!!.performClick() }
+            main { a.findViewById<Toolbar>(R.id.toolbar).menu.run { (0 until size()).map(::getItem).single { it.title == a.getString(R.string.books_pick_many) }.let { (it as androidx.appcompat.view.menu.MenuItemImpl).invoke() } } }
+            Thread.sleep(500); main { a.findViewById<View>(R.id.pickAll).performClick() }; Thread.sleep(500)
+            for (b in listOf(R.id.pickAll, R.id.pickRemove).map { a.findViewById<TextView>(it) }) {
+                finger("${b.text}", b); main { if (b.layout.lineCount > 2 || torn(b)) bad += "$look: кнопка '${b.text}' не помещается"; val r = Rect(); if (!b.getGlobalVisibleRect(r) || r.width() < b.width || r.height() < b.height) bad += "$look: кнопка '${b.text}' уехала" }
+            }
+            main { val list = a.findViewById<View>(R.id.books).height / a.resources.displayMetrics.density; if (list < 48) bad += "$look: списку осталось ${list.toInt()} dp" }
+        }
+    }
+
     /** Кнопки над библиотекой: стоя видны все, лежа при самом крупном шрифте до них прокручивают шапку. */
     @Test fun libraryMenus() {
         val docs = Docs(ctx); docs.start(); var seen = 0

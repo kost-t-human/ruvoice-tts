@@ -776,6 +776,29 @@
         <item quantity="many">%1$d правок произношения</item>
         <item quantity="other">%1$d правки произношения</item>
     </plurals>
+    <string name="books_pick_many">Выбрать несколько</string>
+    <string name="books_pick_all">Выбрать все</string>
+    <string name="books_pick_none">Снять выбор</string>
+    <string name="books_pick_end">Закончить выбор</string>
+    <string name="books_picked">Выбрано: %1$d</string>
+    <!-- Состояние строки и подпись к двойному тапу для чтеца, пока выбирают -->
+    <string name="books_pick_on">Выбрана</string>
+    <string name="books_pick_off">Не выбрана</string>
+    <string name="books_unpick">снять выбор</string>
+    <string name="books_remove_n">Убрать из списка: %1$d</string>
+    <plurals name="books_remove_many">
+        <item quantity="one">Убрать из списка %1$d книгу?</item>
+        <item quantity="few">Убрать из списка %1$d книги?</item>
+        <item quantity="many">Убрать из списка %1$d книг?</item>
+        <item quantity="other">Убрать из списка %1$d книги?</item>
+    </plurals>
+    <string name="books_remove_texts">Файлы книг останутся на телефоне.</string>
+    <string name="books_remove_unseen">Сейчас не видно из-за поиска или фильтра: %1$d.</string>
+    <string name="books_remove_record">Прерванную запись книги в аудиофайл потом может не получиться продолжить, записанное останется.</string>
+    <string name="books_lose_places">места чтения</string>
+    <string name="books_lose_texts">вставленные тексты</string>
+    <string name="books_removed">Убрано из списка: %1$d</string>
+    <string name="books_remove_failed">Не удалось убрать из списка. Возможно, память телефона заполнена</string>
     <string name="list_comma">", "</string>
     <string name="books_paste">Вставить и читать</string>
     <string name="books_no_text">В буфере нет текста</string>

@@ -156,9 +156,10 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
         acted = null; focus(true) { minOf(at, new.size - 1) }
     }
 
-    /** Фокус чтеца на строку [at]. [gently] - если человек еще ничем не занят: не в списке и не в поиске. */
+    /** Фокус чтеца на строку [at], а строк нет - на то, что можно нажать. [gently] - если человек еще ничем не занят: не в списке и не в поиске. */
     fun focus(gently: Boolean, at: () -> Int) = list.postDelayed({
-        if (!gently || !busy()) (list.findViewHolderForAdapterPosition(at())?.itemView?.findViewById(R.id.book) ?: root.findViewById<View>(R.id.shelfNoneAll).takeIf { it.isShown })
+        if (!gently || !busy()) (list.findViewHolderForAdapterPosition(at())?.itemView?.findViewById(R.id.book)
+            ?: listOf(R.id.shelfNoneAll, R.id.open).firstNotNullOfOrNull { id -> root.findViewById<View?>(id)?.takeIf { it.isShown } })
             ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }, 500)
     private fun busy() = input.hasFocus() || (list.descendants + head.descendants).any { it.isAccessibilityFocused }
