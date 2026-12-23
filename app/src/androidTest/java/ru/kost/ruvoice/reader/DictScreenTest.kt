@@ -153,17 +153,17 @@ class DictScreenTest : BookScreen() {
     }
     /** Импорт еще пишет, а окно создали заново (сменилась тема): новое ждет его и само уступает место, прежние поля поверх не записаны. */
     @Test fun windowRecreatedDuringImport() {
-        val json = File(root, "settings.json"); val p = Prefs(ctx); val text = p.previewText
+        val json = File(root, "settings.json"); val p = Prefs(ctx); val rate = p.rate
         fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
-        try { p.previewText = "из файла"; json.writeText(p.exportJson()); p.previewText = "прежний"; screen(0) { sc ->
+        try { p.rate = 1.25f; json.writeText(p.exportJson()); p.rate = 0.75f; screen(0) { sc ->
             main { a.importFrom(Uri.fromFile(json)) }; seen(withText(R.string.import_confirm_yes), isDialog())
             val g = busy(Later.IO); tapOn(withText(R.string.import_confirm_yes), isDialog())
             sc.recreate(); val second = top()!!; assertNotSame(a, second)
             seen(withText(R.string.settings_file_wait), isDialog()); g.countDown()
-            waitFor("третье окно") { top().let { it != null && it !== second } }; assertEquals("из файла", p.previewText)
-            main { top()!!.saveAllVisiblePages() }; assertEquals("поля уже новые", "из файла", p.previewText)
+            waitFor("третье окно") { top().let { it != null && it !== second } }; assertEquals(1.25f, p.rate, 0.01f)
+            main { top()!!.saveAllVisiblePages() }; assertEquals("поля уже новые", 1.25f, p.rate, 0.01f)
         } } finally {
-            p.previewText = text
+            p.rate = rate
             main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } }
         }
     }
