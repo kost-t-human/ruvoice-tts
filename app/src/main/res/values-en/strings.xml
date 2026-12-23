@@ -1338,6 +1338,8 @@
     <string name="ps_image_hint">The book goes silent so that you can look at the picture. The Play button continues right away.</string>
     <string name="ps_face_down">Pause when the phone is put face down</string>
     <string name="ps_face_down_hint">Picking the phone up does not resume the book. Press Play.</string>
+    <string name="ps_hold">How long the book waits when paused</string>
+    <string name="ps_hold_hint">All this time a headset button and the notification continue it at once. The longer, the more battery and memory it takes.</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_bar">Progress bar in notifications</string>
@@ -1439,6 +1441,7 @@
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
     <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>
+    <string name="ps_words_hold">battery, memory, notification disappears, background</string>
     <string name="ps_words_second">car, speaker, bluetooth, starts by itself</string>
     <string name="ps_words_art">picture, notification, lock screen</string>
     <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>

@@ -638,6 +638,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
             pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
             toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
+            val holds = listOf(10, 30, 60, 180); val hold = { holds.indexOfLast { it <= p.holdMinutes }.coerceAtLeast(0) }
+            val holdNames = holds.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) }
+            pick(R.string.ps_hold, { holdNames[hold()] }, keys("holdMinutes"), note = { getString(R.string.ps_hold_hint) }) { choose(R.string.ps_hold, holdNames, hold(), { p.holdMinutes = holds[it] }) }
             section(R.string.ps_group_shade)
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }

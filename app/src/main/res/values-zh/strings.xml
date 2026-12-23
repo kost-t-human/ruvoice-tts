@@ -1317,6 +1317,8 @@
     <string name="ps_image_hint">图书会停下来让您看图片，按“播放”可立即继续。</string>
     <string name="ps_face_down">手机屏幕朝下放置时暂停</string>
     <string name="ps_face_down_hint">拿起手机后不会自动继续，请按“播放”。</string>
+    <string name="ps_hold">暂停后等待多久</string>
+    <string name="ps_hold_hint">在此期间，按耳机按键或通知栏按钮可立即继续。时间越长，耗电和占用内存越多。</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_bar">通知栏进度条</string>
@@ -1417,6 +1419,7 @@
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
+    <string name="ps_words_hold">电池, 内存, 通知消失, 后台</string>
     <string name="ps_words_second">汽车, 车载, 蓝牙, 自动播放</string>
     <string name="ps_words_art">图片, 通知, 锁屏</string>
     <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>

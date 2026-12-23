@@ -1392,6 +1392,8 @@
     <string name="ps_image_hint">Книга замолкает, чтобы вы рассмотрели картинку. Кнопка \"Читать\" продолжит сразу.</string>
     <string name="ps_face_down">Пауза, если положить телефон экраном вниз</string>
     <string name="ps_face_down_hint">Когда поднимете телефон, книга сама не заиграет: нажмите \"Читать\".</string>
+    <string name="ps_hold">Сколько книга ждёт на паузе</string>
+    <string name="ps_hold_hint">Всё это время кнопка наушников и шторка продолжат её сразу. Чем дольше, тем больше уходит батареи и памяти.</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_bar">Полоса в шторке</string>
@@ -1495,6 +1497,7 @@
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
+    <string name="ps_words_hold">батарея, память, уведомление пропадает, фон, выгружать</string>
     <string name="ps_words_second">машина, автомобиль, блютуз, bluetooth, сама включается</string>
     <string name="ps_words_art">картинка, уведомление, блокировка</string>
     <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>

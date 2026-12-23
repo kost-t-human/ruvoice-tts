@@ -450,11 +450,12 @@ class BooksFileTest {
     @Test fun controlKeysFromAnyFile() {
         val sp = FakePrefs(); val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = sp })
         fun usual() { assertEquals(PlayerRules.BACK_AUTO, p.pauseBack); assertTrue(p.callResume); assertEquals(20, p.duckPercent)
-            assertEquals(0, p.markBack); assertTrue(p.markVibrate) }
+            assertEquals(0, p.markBack); assertTrue(p.markVibrate); assertEquals(10, p.holdMinutes) }
         usual()
         fun take(vararg v: Pair<String, Any>) = BooksFile.put(sp, v.associate { (k, x) -> k to BooksFile.PLAYER.getValue(k)(x) })
         take("pauseBack" to "три", "callResume" to 1, "duckPercent" to "тихо", "markBack" to true, "markVibrate" to "нет"); usual()
         take("pauseBack" to -9, "duckPercent" to 0); assertEquals(PlayerRules.BACK_MORE, p.pauseBack); assertEquals(5, p.duckPercent)
+        take("holdMinutes" to -5); assertEquals("без срока чтение закрылось бы сразу", 1, p.holdMinutes); take("holdMinutes" to 1e12); assertEquals(180, p.holdMinutes)
         take("pauseBack" to 99, "duckPercent" to 900, "markBack" to 7); assertEquals(10, p.pauseBack); assertEquals(100, p.duckPercent); assertEquals(2, p.markBack)
     }
 

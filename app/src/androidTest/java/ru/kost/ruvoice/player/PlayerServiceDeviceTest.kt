@@ -1074,6 +1074,14 @@ class PlayerServiceDeviceTest {
         waitFor("срок паузы вышел", 5000) { !foreground }
     }
 
+    /** Срок паузы сменили, пока она идет: действует новый. */
+    @Test fun holdTermChangesOnPause() {
+        PlayerService.testHoldMs = 60_000
+        open(); playTo(); onMain { controller.pause() }; Thread.sleep(700); assertTrue(foreground)
+        PlayerService.testHoldMs = 300; onMain { PlayerService.prefsChanged() }
+        waitFor("новый срок вышел", 5000) { !foreground }
+    }
+
     /** Экран ушел: сервис держится только на своем started. */
     private fun leaveScreen() { onMain { controller.release() }; unwatch?.invoke(); unwatch = null; onMain {} }
     private fun comeBack() { unwatch = PlayerService.watch { states += it }; connect() }

@@ -86,6 +86,10 @@ class PlayerPrefs(ctx: Context) {
     var pauseBack: Int
         get() = int("pauseBack")
         set(v) { p.edit().putInt("pauseBack", v).apply() }
+    /** Сколько минут на паузе сервис остается на переднем плане, а цикл чтения - готовым продолжить ([PlayerService], [SpeechLoop]). */
+    var holdMinutes: Int
+        get() = int("holdMinutes")
+        set(v) { p.edit().putInt("holdMinutes", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
         get() = HeadsetKey.acts(string("headset"), whereAloud)

@@ -101,7 +101,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val keepMs = if (app.getSystemService(ActivityManager::class.java).isLowRamDevice) KEEP_LOW_RAM_MS else KEEP_MS
     /** Последняя команда - переход: его задержку в журнал. Под lock. */
     private var moving = false
-    /** Позиция, с которой resume() начнет после автостопа (10 минут паузы), -1 нет. */
+    /** Позиция, с которой resume() начнет после автостопа ([PlayerPrefs.holdMinutes] паузы), -1 нет. */
     private var autoResume = -1
     /** Когда в последний раз звучало (lead_in после тишины). */
     @Volatile private var soundAt = 0L
@@ -254,7 +254,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
      * колбэке это поколение его сессии. */
     @Volatile var generation = 0; private set
 
-    /** Чтение идет, на паузе или встало само после 10 минут паузы: [seekTo] и [refresh] оставят его там же. false: не
+    /** Чтение идет, на паузе или встало само после долгой паузы: [seekTo] и [refresh] оставят его там же. false: не
      * начато, остановлено, кончилась книга или была ошибка, seekTo и refresh запустили бы звук. */
     val active: Boolean get() = synchronized(lock) { session != null || autoResume >= 0 }
 
@@ -879,14 +879,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         edge = queue.bufferedMs < START_MS
                         return (if (replay || sounded) NONE else START).also { replay = false }
                     }
-                    if (SystemClock.elapsedRealtime() - pausedAt >= (testAutoStopMs ?: AUTO_STOP_MS)) {
-                        // 10 минут паузы: как stop() с запоминанием места, resume() начнет с него заново
+                    val idle = SystemClock.elapsedRealtime() - pausedAt
+                    if (idle >= (testAutoStopMs ?: (prefs.holdMinutes * 60_000L))) {
+                        // срок паузы вышел: как stop() с запоминанием места, resume() начнет с него заново
                         val s = if (picture) nextSentence(pauseSentence) else pauseSentence
                         close()
                         if (session === this) { session = null; autoResume = s; finish() }
                         return NONE
                     }
-                    lock.wait(POLL_MS)
+                    lock.wait(if (idle < 60_000) POLL_MS else 1000)   // команда разбудит и так, а пауза бывает часами
                 }
             }
         }
@@ -950,7 +951,6 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
         private const val LEAD_IN_A2DP_MS = 600
         private const val PHRASE_WAIT_MS = 20_000L
-        private const val AUTO_STOP_MS = 10 * 60_000L
         private const val WAKE_MS = 10 * 60_000L
     }
 }

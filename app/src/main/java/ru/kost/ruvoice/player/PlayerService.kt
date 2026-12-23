@@ -203,7 +203,7 @@ class PlayerService : MediaLibraryService() {
     private val listening get() = playing || focusPaused || atImage
     private var duck = 1f
     private var screenOn = true
-    /** После паузы сервис еще 10 минут на переднем плане: кнопка гарнитуры и шторка запускают чтение сразу, из фона
+    /** После паузы сервис еще [PlayerPrefs.holdMinutes] на переднем плане: кнопка гарнитуры и шторка запускают чтение сразу, из фона
      * система не дала бы. */
     private var holdForeground = false
 
@@ -1005,7 +1005,8 @@ class PlayerService : MediaLibraryService() {
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
     /** Закладка на предложение ([at] null - звучащее или раньше него, [PlayerPrefs.markBack]); еще одна на том же месте не
-     * заводится. Место - на миг нажатия, а вибрация и ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. [aloud] - и сигнал: телефон в кармане. null - книги нет. */
+     * заводится. Место - на миг нажатия, а вибрация и ответ - когда записано: место закладки есть и в отказе, повтор ставит
+     * туда же. [aloud] - и сигнал: телефон в кармане. null - книги нет. */
     private fun userBookmark(at: Int?, aloud: Boolean = false): ListenableFuture<SessionResult>? {
         val b = book ?: return null
         val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here().let { if (prefs.markBack > 0) loop!!.skipFrom(it, -prefs.markBack) else it })
@@ -1399,7 +1400,7 @@ class PlayerService : MediaLibraryService() {
     private fun hold(on: Boolean) {
         holdForeground = on
         main.removeCallbacks(release)
-        if (!stopped) main.postDelayed(release, testHoldMs ?: HOLD_MS)
+        if (!stopped) main.postDelayed(release, testHoldMs ?: (prefs.holdMinutes * 60_000L))
     }
     /** Срок без чтения вышел или через движок заговорила чужая программа ([SileroTtsService.onOtherReads]): сервиса не
      * остается, и сессии тоже, дальше кнопку берет PlayerButtonReceiver. Уходить надо до ее первого звука: позже кнопка уже
@@ -1511,7 +1512,6 @@ class PlayerService : MediaLibraryService() {
         private const val MODE_MS = 1000L
         /** Сколько прочитано вслух, пока жив процесс. */
         @Volatile var listenedMs = 0L; private set
-        private const val HOLD_MS = 10 * 60_000L
         /** Вечерний таймер не должен остановить книгу утром. */
         private const val LEFT_TIMER_MS = 60 * 60_000L
         private const val LOAD_MS = 5 * 60_000L
@@ -1723,6 +1723,7 @@ class PlayerService : MediaLibraryService() {
             // чтение не прерывается: фокус берется или отдается на ходу. На паузе от звонка - когда она кончится
             if (playing && asked != beside()) { unduck(); if (!requestFocus()) pause() }
             if (duck < 1f) { duck = prefs.duckPercent / 100f; loop?.volume = volume() }
+            if (holdForeground) hold(true)   // срок паузы мог смениться
             if (book != null) loadArt()
             showButtons(); changed()
         } }
