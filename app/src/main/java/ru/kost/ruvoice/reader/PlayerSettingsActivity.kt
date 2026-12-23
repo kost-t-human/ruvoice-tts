@@ -416,13 +416,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
-     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы. */
+     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы.
+     * [wide] - у какого деления самая длинная подпись, если не у края. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
-                       visible: If = If(), back: Back? = named(get), set: (Float) -> Unit) {
+                       visible: If = If(), back: Back? = named(get), wide: Float = to, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { format(get()) } ?: return
         if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
-        v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
+        v.findViewById<TitleValue>(R.id.head).widest = listOf(from(), to, wide).maxOf { value.paint.measureText(format(it)) }
         s.contentDescription = getString(title)
         s.setLabelFormatter { format(it) }
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
@@ -529,8 +530,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
             slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back) { set(it.toInt()) }
-        pause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
-        pause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
+        fun seconds(sec: Int) = resources.getQuantityString(R.plurals.ps_seconds, sec, sec)
+        // ползунок ходит по делениям: короткие паузы точно, длинные по секунде
+        fun longPause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
+            slider(title, { 0f }, PlayerRules.PAUSE_STEPS.toFloat(), 1f, { s -> PlayerRules.pauseAt(s.toInt()).let { if (it > PlayerPrefs.MAX_PAUSE) seconds(it / 1000) else getString(R.string.ps_ms, it) } },
+                { PlayerRules.pauseStep(get()).toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back, wide = PlayerRules.PAUSE_FINE.toFloat()) { set(PlayerRules.pauseAt(it.toInt())) }
+        longPause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
+        longPause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
         pause(R.string.ps_pause_comma, p::pauseComma, keys("pauseComma")) { p.pauseComma = it }
         pause(R.string.ps_pause_dash, p::pauseDash, keys("pauseDash")) { p.pauseDash = it }
         slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = off(R.string.ps_tone, p::engineTone)) { p.pitch = it }

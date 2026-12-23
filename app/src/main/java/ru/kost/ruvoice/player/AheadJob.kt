@@ -89,7 +89,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
             }
             for ((i, key) in plan) {
                 val p = book.paras[i]
-                if (ahead.ms(p.start, key) != null || p.text.length > LONG || key in failed) continue
+                if (ahead.ms(p.start, key) != null || p.text.length > LONG || book.startsOf(i).size * prefs.tone.sentenceMs > LONG_MS || key in failed) continue
                 if (off) return !PlayerService.reading
                 if (!ahead.room) return false
                 val missed = stats.enMissed
@@ -151,5 +151,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         /** Абзац держится в памяти целиком: этот - минут шесть, 35 МБ. */
         // ponytail: длиннее не готовим, читаются синтезом; понадобятся - писать файл по куску
         const val LONG = 5_000
+        /** Столько же памяти, но пауз между предложениями. */
+        const val LONG_MS = 6 * 60_000
     }
 }

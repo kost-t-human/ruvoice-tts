@@ -497,6 +497,18 @@ class BooksFileTest {
         take("pauseBack" to 99, "duckPercent" to 900, "markBack" to 7, "backSeconds" to -7); assertEquals(-1, p.backSeconds); assertEquals(10, p.pauseBack); assertEquals(100, p.duckPercent); assertEquals(2, p.markBack)
     }
 
+    /** Паузы: прежние значения читаются как были, предложение и абзац до 20 с, запятая и тире до 3; медленное чтение с ними запоминается. */
+    @Test fun pausesFromAnyFile() {
+        val sp = FakePrefs(); val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = sp })
+        fun take(vararg v: Pair<String, Any>) = BooksFile.put(sp, v.associate { (k, x) -> k to BooksFile.PLAYER.getValue(k)(x) })
+        take("engineTone" to false, "pauseSentence" to 175, "pauseParagraph" to 3000, "pauseComma" to 3000, "pauseDash" to 0)
+        assertEquals(listOf(175, 3000, 3000, 0), p.tone.run { listOf(sentenceMs, paragraphMs, commaMs, dashMs) })
+        val far = 99_000; take("pauseSentence" to far, "pauseParagraph" to 15_000, "pauseComma" to far, "pauseDash" to far)
+        assertEquals(listOf(20_000, 15_000, 3000, 3000), p.tone.run { listOf(sentenceMs, paragraphMs, commaMs, dashMs) })
+        p.pauseSentence = far; p.pauseComma = far; assertEquals(20_000, p.pauseSentence); assertEquals(3000, p.pauseComma)
+        p.charsPerMin = 60; assertEquals(60, p.charsPerMin); p.charsPerMin = 1; assertEquals(20, p.charsPerMin)
+    }
+
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */
     @Test fun backupRules() {
         fun excluded(xml: String, tag: String, domain: String = "file", path: String = "books"): Boolean {

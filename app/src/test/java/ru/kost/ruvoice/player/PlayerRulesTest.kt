@@ -769,6 +769,22 @@ class PlayerRulesTest {
         assertEquals("молчащая смена сцены своей паузы не добавляет", 0, PlayerRules.pauseAfter(ParaKind.SCENE, read = false, muted = false, beforeChapter = false, breaks = 0))
     }
 
+    /** Обычные паузы в прежнее число раз; двадцать секунд перед главой не становятся парой минут, а выбранное не укорачивается. */
+    @Test fun longPauseIsCapped() {
+        for (f in 1..8) assertEquals(300 * f, PlayerRules.pauseMs(300, f, false))
+        assertEquals("прежний предел", 24_000, PlayerRules.pauseMs(3000, 8, false))
+        assertEquals(20_000, PlayerRules.pauseMs(20_000, 1, false)); assertEquals(24_000, PlayerRules.pauseMs(20_000, 4, false)); assertEquals(60_000, PlayerRules.pauseMs(60_000, 2, false))
+        assertEquals("конец книги ждать нечего", 3000, PlayerRules.pauseMs(20_000, 1, true)); assertEquals(300, PlayerRules.pauseMs(300, 1, true))
+    }
+
+    /** Деления ползунка: все прежние значения на месте, дальше по секунде до 20; старое не по шагу - к ближайшему. */
+    @Test fun pauseSlider() {
+        val all = (0..PlayerRules.PAUSE_STEPS).map(PlayerRules::pauseAt)
+        assertEquals((0..3000 step 50).toList() + (4000..20_000 step 1000), all)
+        assertEquals(all.indices.toList(), all.map(PlayerRules::pauseStep))
+        assertEquals(150, PlayerRules.pauseAt(PlayerRules.pauseStep(170))); assertEquals(5000, PlayerRules.pauseAt(PlayerRules.pauseStep(5400)))
+    }
+
     @Test fun lastImageBeforePosition() {
         val at = intArrayOf(100, 500, 900)
         assertEquals(listOf(null, 100, 100, 500, 900), listOf(99, 100, 499, 500, 5000).map { PlayerRules.lastImage(at, it) })

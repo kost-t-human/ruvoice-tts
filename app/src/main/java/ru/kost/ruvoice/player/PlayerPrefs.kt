@@ -58,10 +58,10 @@ class PlayerPrefs(ctx: Context) {
         }
     var pauseSentence: Int
         get() = int("pauseSentence")
-        set(v) { p.edit().putInt("pauseSentence", v.coerceIn(0, MAX_PAUSE)).apply() }
+        set(v) { p.edit().putInt("pauseSentence", v.coerceIn(0, LONG_PAUSE)).apply() }
     var pauseParagraph: Int
         get() = int("pauseParagraph")
-        set(v) { p.edit().putInt("pauseParagraph", v.coerceIn(0, MAX_PAUSE)).apply() }
+        set(v) { p.edit().putInt("pauseParagraph", v.coerceIn(0, LONG_PAUSE)).apply() }
     var pauseComma: Int
         get() = int("pauseComma")
         set(v) { p.edit().putInt("pauseComma", v.coerceIn(0, MAX_PAUSE)).apply() }
@@ -320,7 +320,7 @@ class PlayerPrefs(ctx: Context) {
     /** С какой скоростью звучала последняя книга, знаков в минуту на темпе 1 ([ReadSpeed.base]): остаток времени в списке книг. */
     var charsPerMin: Int
         get() = int("charsPerMin")
-        set(v) { p.edit().putInt("charsPerMin", v.coerceIn(100, 5000)).apply() }
+        set(v) { p.edit().putInt("charsPerMin", v.coerceIn(ReadSpeed.MIN, 5000)).apply() }
     /** То же при нынешнем темпе RuVoice: на него множится темп книги ([pace]). */
     val bookPerMin: Int get() = (charsPerMin * engine.rate).toInt()
     /** Как разложена библиотека, порядок книг в ней и в последних. */
@@ -370,5 +370,6 @@ class PlayerPrefs(ctx: Context) {
         get() = LibFilter.parse(string("recentFilter"))
         set(v) { p.edit().putString("recentFilter", v.text()).apply() }
 
-    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000 }
+    /** [MAX_PAUSE] - запятая и тире, [LONG_PAUSE] - предложение и абзац, мс. */
+    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000; const val LONG_PAUSE = 20_000 }
 }

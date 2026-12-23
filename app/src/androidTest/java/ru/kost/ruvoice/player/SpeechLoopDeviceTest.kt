@@ -1513,6 +1513,45 @@ class SpeechLoopDeviceTest {
         p.engineTone = true; assertEquals("вернули общие", common, p.tone); p.engineTone = false; assertEquals("свои помнятся", 2500, p.pauseParagraph)
     }
 
+    /** Двадцать секунд тишины после предложения: пауза, переход, таймер и смена самой паузы ее не пережидают, вывод не считает себя
+     * вставшим, а следующая фраза к концу тишины готова. */
+    @Test fun longPauseIsNotWaitedOut() {
+        val all = reference(); val s = sentences(three, 0); val end = all.last { it < s[1] }
+        val p = PlayerPrefs(ctx); p.engineTone = false
+        fun silent(what: String, run: (SpeechLoop, Rec) -> Unit) {
+            p.pauseSentence = PlayerPrefs.LONG_PAUSE
+            val r = Rec(); val l = loop(three, r); l.play(0)
+            waitFor("$what: первое предложение") { end in r.starts() }; Thread.sleep(3000)
+            assertEquals("$what: тишина", end, r.starts().last()); assertEquals("$what: место прежнее", end, l.heardOffset)
+            assertTrue("$what: следующая фраза готова", l.aheadMs > 500)
+            run(l, r)
+            assertEquals(what, 0, r.errors); assertEquals(what, 0, l.stats.underruns); l.stop()
+        }
+        silent("переход") { l, r -> l.seekTo(s[2]); waitFor("переход", 8000) { r.starts().last() >= s[2] } }
+        silent("пауза") { l, r ->
+            val n = r.starts().size; assertEquals("вернется к началу услышанного", s[0], l.pause()); assertTrue(l.waiting)
+            assertTrue(l.resume()); waitFor("снова звучит", 8000) { r.starts().size > n }
+        }
+        silent("таймер") { l, r ->
+            val n = r.starts().size; l.stopAtSentenceEnd(); waitFor("встала", 3000) { r.ends == 1 }; assertTrue(l.waiting)
+            assertTrue(l.resume()); waitFor("дальше", 8000) { r.starts().size > n }; assertEquals("со следующего предложения", all.first { it >= s[1] }, r.starts()[n])
+        }
+        silent("паузу сменили") { l, r ->
+            p.pauseSentence = 200; l.notesChanged(); waitFor("следующее предложение", 8000) { r.starts().last() >= s[1] }
+            r.await(); assertEquals("слова книги все и по порядку", all, r.starts())
+        }
+    }
+
+    /** Тишину длиннее, чем терпит сторож вывода, книга просто дослушивает. */
+    @Test fun longPauseSounds() {
+        val all = reference(); val s = sentences(three, 0)
+        PlayerPrefs(ctx).run { engineTone = false; pauseSentence = 12_000; pauseParagraph = 0 }
+        val d = doc(listOf(P[0].substring(0, s[2]).trim())); val r = Rec(); val l = loop(d, r); l.play(0); r.await()
+        assertEquals(all.filter { it < s[2] }, r.starts()); assertEquals(0, r.errors); assertEquals(0, l.stats.underruns)
+        val gap = synchronized(r.words) { r.words.first { it.start >= s[1] }.at - r.words.last { it.start < s[1] }.at }
+        assertTrue("пауза $gap мс", gap in 12_000..16_000)
+    }
+
     /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */
     @Test fun moveAfterNoteBeforeSign() {
         PlayerPrefs(ctx).footnotes = true

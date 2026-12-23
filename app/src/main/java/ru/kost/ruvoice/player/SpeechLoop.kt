@@ -729,20 +729,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             // без слов: число (концы равны) или место пропущенного предложения (-1)
             if (ranges.isEmpty() && c.sourceStart >= 0) words.addLast(Word(base, c.sourceStart, if (c.skip) -1 else c.sourceStart))
             drained = false
-            if (!frames(t, pcm)) return
+            if (!frames(t, pcm, !c.speech && c.para >= 0 && pcm.size > sr * PlayerPrefs.MAX_PAUSE / 1000)) return
             if (c.speech && ranges.isNotEmpty()) synchronized(lock) {
                 if (alive && !interrupted()) listener.onProgress(ranges.last().third - ranges.first().second, c.pcm.size * 1000L / sr)
             }
         }
 
-        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
-        private fun frames(t: AudioTrack, raw: ShortArray): Boolean {
+        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. [idle] - длинная
+         * пауза книги: таймер попросил встать или ее саму сменили - остаток не ждать. */
+        private fun frames(t: AudioTrack, raw: ShortArray, idle: Boolean = false): Boolean {
             var off = 0; var s = sound
             val before = filter.copyOf()
             fun shape() = s.apply(raw, sr, before.copyInto(filter))
             var pcm = shape()
-            val stall = Stall(STALL_MS)
+            val stall = Stall(STALL_MS); val swapping = swap
             while (off < pcm.size) {
+                if (idle && (stopHead >= 0 || swap && !swapping)) return true
                 if (s != sound) { s = sound; pcm = Pcm.join(pcm, shape(), off, sr * FADE_MS.toInt() / 1000) }
                 synchronized(lock) {
                     if (!alive || interrupted()) return false

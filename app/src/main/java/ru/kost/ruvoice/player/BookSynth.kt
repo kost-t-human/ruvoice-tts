@@ -82,13 +82,15 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     fun say(text: String): List<Chunk>? {
         val q = AudioQueue(60_000, sr)
         val sink = PlayerSink(q, { -1 })
+        // длинные паузы - для книги: ответа с ними не дождаться, а очередь, которую здесь никто не читает, встала бы полной
+        val tone = player.tone.let { it.copy(sentenceMs = minOf(it.sentenceMs, PlayerPrefs.MAX_PAUSE), paragraphMs = minOf(it.paragraphMs, PlayerPrefs.MAX_PAUSE)) }
         try {
             SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
-                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr, tone = player.tone), sink, who = voice() to null)
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr, tone = tone), sink, who = voice() to null)
         } catch (e: Throwable) { Log.e(SileroModels.TAG, failure("своя фраза", e)); return null }   // и нехватка памяти: из-за фразы процесс не падает
         if (sink.failed) return null
         return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
-            Chunk(ShortArray(sr * player.tone.paragraphMs / 1000), false, emptyList(), -1)
+            Chunk(ShortArray(sr * tone.paragraphMs / 1000), false, emptyList(), -1)
     }
 
     /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
@@ -154,7 +156,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     if (tts.text.isBlank() && p.kind == ParaKind.IMAGE && player.imageStop != 0 && doc.images[p.start]?.decorative == false &&
                         !queue.put(Chunk(ShortArray(0), false, emptyList(), p.start, paraEnd = pause == 0, para = p.start), this)) return
                     if (pause > 0 &&
-                        !queue.put(Chunk(ShortArray(sr * player.tone.paragraphMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
+                        !queue.put(Chunk(ShortArray((sr.toLong() * PlayerRules.pauseMs(player.tone.paragraphMs, pause, next == null) / 1000).toInt()), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
                     i++; off = 0
                 }
             } catch (e: Throwable) { giveUp(e, paras[i].start, aloud = false); return }
