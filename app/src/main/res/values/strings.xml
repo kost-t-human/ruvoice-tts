@@ -1202,6 +1202,8 @@
     <string name="ps_asleep_back">Отступить назад от места, где уснули</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
+    <string name="ps_keep_books">Держать список книг в памяти</string>
+    <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
     <string name="ps_synth">Настройки RuVoice</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_large">Крупный шрифт</string>

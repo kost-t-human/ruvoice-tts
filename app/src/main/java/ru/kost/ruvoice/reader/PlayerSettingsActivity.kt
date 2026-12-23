@@ -366,6 +366,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             ViewCompat.setScreenReaderFocusable(this, true)
         }
         toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
+        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
     }
 
     private fun textRows() {

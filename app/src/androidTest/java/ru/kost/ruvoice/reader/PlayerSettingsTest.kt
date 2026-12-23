@@ -36,6 +36,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
@@ -100,6 +101,10 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertTrue(shown(R.string.ps_gestures))
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
+        // список остается в памяти до смены файла: запись та же самая, а не равная
+        fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
+        assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
+        flip(R.string.ps_keep_books); assertFalse(kept())
     }
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */

@@ -78,6 +78,10 @@ class PlayerPrefs(ctx: Context) {
     var illustrationArtwork: Boolean
         get() = p.getBoolean("illustrationArtwork", true)
         set(v) { p.edit().putBoolean("illustrationArtwork", v).apply() }
+    /** [BookStore]: разобранный список книг остается в памяти. */
+    var keepBooks: Boolean
+        get() = p.getBoolean("keepBooks", false)
+        set(v) { p.edit().putBoolean("keepBooks", v).apply() }
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }

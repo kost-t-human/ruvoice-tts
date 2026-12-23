@@ -1,9 +1,12 @@
 package ru.kost.ruvoice.player
 
+import android.annotation.SuppressLint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Отметка бодрствования: где звучало чтение, когда трогали плеер. [stir] - телефон только шевельнулся: человек ворочался. */
 data class AwakeMark(val offset: Int, val at: Long, val stir: Boolean = false)
@@ -69,9 +72,12 @@ data class Place(val offset: Int, val at: Long, val words: String)
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
  * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
- * (как и массив, где не разобралась ни одна запись) а перед первой перезаписью сохраняется как <файл>.bak. */
-class BookStore(private val file: File) {
-    private val lock = locks.getOrPut(file.canonicalPath) { Any() }
+ * (как и массив, где не разобралась ни одна запись) а перед первой перезаписью сохраняется как <файл>.bak. [keep] - разобранный
+ * список остается в памяти, пока файл не сменился ([stamp]); пишется все равно сразу. */
+class BookStore(private val file: File, private val keep: Boolean = false) {
+    private val lock = locks.getOrPut(file.canonicalPath) { Memory() }
+    /** Замок файла, он же разобранный список и какой это был файл. */
+    private class Memory { var kept: Kept? = null; var stamp: Any? = null }
 
     /** [gone] - хеши убранных книг и когда убрали: общая папка ([PlacesFolder]) их не вернет. В файле это еще один элемент массива, прежняя
      * версия пропускает его как битую запись. */
@@ -114,8 +120,18 @@ class BookStore(private val file: File) {
         return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt) }.mapTo(HashSet()) { it.first.uri }
     }
 
-    /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
+    /** Какой файл лежит под именем: после каждой записи он новый. null - файла нет или узнать нельзя (Android до 8). */
+    @SuppressLint("NewApi")
+    private fun stamp(f: File): Any? = if (!keep) null else runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java).run { listOf(fileKey(), lastModifiedTime(), size()) } }.getOrNull()
+    private fun remember(k: Kept?, stamp: Any?) { lock.stamp = stamp.takeIf { k != null }; lock.kept = k.takeIf { stamp != null } }
+
     private fun load(): Kept? {
+        val stamp = stamp(file)   // до чтения: сменят между ними - в следующий раз прочтем снова
+        return if (stamp != null && stamp == lock.stamp) lock.kept else read().also { remember(it, stamp) }
+    }
+
+    /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
+    private fun read(): Kept? {
         if (!file.exists()) return Kept()
         val a = try { JSONArray(file.readText(Charsets.UTF_8)) } catch (e: Exception) { return null }
         val gone = HashMap<String, Long>()
@@ -134,12 +150,14 @@ class BookStore(private val file: File) {
         try {
             val gone = if (k.gone.isEmpty()) emptyList() else listOf(JSONObject().put(GONE, JSONObject(k.gone)))
             tmp.writeText(JSONArray(k.books.map(::toJson) + gone).toString(), Charsets.UTF_8)
+            val stamp = stamp(tmp)   // под именем списка его уже могли бы сменить
             if (!tmp.renameTo(file)) throw IOException("rename ${tmp.path}")
+            remember(k, stamp)
         } catch (e: Exception) { tmp.delete(); throw e }
     }
 
     internal companion object {
-        private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        private val locks = java.util.concurrent.ConcurrentHashMap<String, Memory>()
         private const val GONE = "gone"
 
         fun toJson(e: BookEntry): JSONObject = JSONObject()
