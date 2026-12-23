@@ -937,6 +937,7 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">返回第 %1$d 页</string>
     <string name="reader_back_place">返回：%s</string>
+    <string name="reader_back_close">移除返回按钮</string>
     <string name="reader_marked">书签。%1$s：%2$s</string>
     <string name="reader_mark_failed">书签未保存</string>
     <string name="reader_mark_full">书签未保存：手机存储空间已满</string>
@@ -1125,6 +1126,7 @@
     <string name="ps_group_stops">何时自动停下</string>
     <string name="ps_group_page">翻页与手势</string>
     <string name="ps_group_gestures">边缘与滑动</string>
+    <string name="ps_group_bottom">图书页面上的按钮</string>
     <string name="ps_group_shade">通知栏与锁屏</string>
     <string name="ps_group_lines">行与页边距</string>
     <string name="ps_group_light">屏幕亮度</string>
@@ -1402,6 +1404,10 @@
     <string name="ps_edge_right">右侧边缘</string>
     <string name="ps_swipe_panel">向下滑动隐藏底部按钮</string>
     <string name="ps_swipe_panel_hint">关闭后，向上滑动仍可恢复按钮。</string>
+    <string name="ps_back_shown">返回按钮显示多久</string>
+    <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
+    <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
+    <string name="ps_back_stays">直到我关闭</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
@@ -1443,6 +1449,7 @@
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
     <string name="ps_words_hold">电池, 内存, 通知消失, 后台</string>
+    <string name="ps_words_back_shown">返回, 页, 撤销跳转</string>
     <string name="ps_words_second">汽车, 车载, 蓝牙, 自动播放</string>
     <string name="ps_words_art">图片, 通知, 锁屏</string>
     <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>

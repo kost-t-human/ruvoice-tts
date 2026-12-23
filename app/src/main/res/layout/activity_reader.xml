@@ -136,13 +136,31 @@
             android:accessibilityTraversalBefore="@id/header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/pill"
-                android:layout_marginBottom="8dp"
-                android:minHeight="56dp"
-                android:visibility="gone"
+            <!-- Кнопка возврата, а когда она стоит без срока, рядом крестик; вес - чтобы длинная подпись ужалась и крестик остался. -->
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pill"
+                    android:layout_marginBottom="8dp"
+                    android:minHeight="56dp"
+                    android:visibility="gone"
+                    android:layout_width="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pillClose"
+                    style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                    android:contentDescription="@string/reader_back_close"
+                    android:layout_marginBottom="8dp"
+                    android:layout_marginStart="4dp"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_close"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
             <!-- Сноска, которая звучит. Чтецу не объявляется: ее и так слышно. Цвета - по теме чтения. -->
             <LinearLayout
                 android:id="@+id/noteCard"

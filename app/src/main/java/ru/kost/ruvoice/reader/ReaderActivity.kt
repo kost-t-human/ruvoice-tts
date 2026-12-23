@@ -136,6 +136,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Просили открыть, а плеер еще держит прежнюю книгу [before]. */
         var asked: Uri? = null
         var before: BookDoc? = null
+        /** Кнопка возврата стоит, пока ее не нажмут или не уберут ([PlayerPrefs.backSeconds] без срока). */
+        var backStays = false
         /** Открыта своя иллюстрация: после нее вернуться на ту же страницу, а не к чтению. */
         var inPicture = false
         /** Место голоса, когда уходили с экрана. */
@@ -195,6 +197,7 @@ class ReaderActivity : AppCompatActivity() {
     private val forward: TextView by lazy { findViewById(R.id.forward) }
     private val panel: View by lazy { findViewById(R.id.panel) }
     private val pill: MaterialButton by lazy { findViewById(R.id.pill) }
+    private val pillClose: MaterialButton by lazy { findViewById(R.id.pillClose) }
     private val noteText: TextView by lazy { findViewById(R.id.noteText) }
     private val noteClose: MaterialButton by lazy { findViewById(R.id.noteClose) }
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
@@ -332,7 +335,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Книга на экране сменяется: окна и недоделанные переходы прежней к новой не относятся. */
-    private fun forget() { closeWindows(); keepFocus(); landing = false; backUntil = 0 }
+    private fun forget() { closeWindows(); keepFocus(); landing = false; dropBack() }
 
     private fun toBooks(pick: Boolean = false, link: Boolean = false) { BooksActivity.open(this, pick, link); finish() }
 
@@ -413,7 +416,7 @@ class ReaderActivity : AppCompatActivity() {
         for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
-        if (t.accent != 0) for (b in listOf(play, pill)) {
+        if (t.accent != 0) for (b in listOf(play, pill, pillClose)) {
             b.backgroundTintList = ColorStateList.valueOf(t.accent); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
         }
         val dp = resources.displayMetrics.density
@@ -472,6 +475,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
+        pillClose.setOnClickListener { dropBack(); pill() }
         noteClose.setOnClickListener { kept.noteShut = kept.note; noteCard(null) }
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
@@ -542,7 +546,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
     /** Еще один прыжок той же серии: точка возврата прежняя, кнопка держится дальше. */
-    private fun sameSeries() { if (SystemClock.uptimeMillis() < backUntil) offerBack() }
+    private fun sameSeries() { if (backShown()) offerBack() }
 
     /** С какого места читать видимую страницу: первое предложение, которое на ней началось. */
     private fun pageStart(): Int? = pv.page?.let { p -> PlayerService.sentenceFrom(p.startOffset).takeIf { it < p.endOffset } ?: p.startOffset }
@@ -574,13 +578,16 @@ class ReaderActivity : AppCompatActivity() {
     /** Сколько держать то, что закрывает текст: с экранным чтецом дольше, до него еще дойти. */
     private fun noticeMs() = if (ScreenReaders.anyActive(this)) 30_000L else 10_000L
 
-    /** Прыжок состоялся: плеер запомнил, откуда, а кнопка возврата видна [noticeMs], дальше тот же возврат в меню. */
+    /** Прыжок состоялся: плеер запомнил, откуда, а кнопка возврата видна сколько выбрано (чтецу не меньше [noticeMs]), дальше тот же возврат в меню. */
     private fun offerBack() {
-        val ms = noticeMs()
+        kept.backStays = player.backSeconds < 0; if (kept.backStays) return
+        val ms = (player.backSeconds.coerceAtLeast(1) * 1000L).let { if (ScreenReaders.anyActive(this)) maxOf(it, noticeMs()) else it }
         backUntil = SystemClock.uptimeMillis() + ms
         pv.postDelayed(::pill, ms + 50)
     }
-    private fun goBack() { backUntil = 0; follow(land = true); command(PlayerService.BACK, 0) }
+    private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < backUntil
+    private fun dropBack() { backUntil = 0; kept.backStays = false }
+    private fun goBack() { dropBack(); follow(land = true); command(PlayerService.BACK, 0) }
 
     /** "Вернуться к стр. N"; пока номер неточен - глава и первые слова. */
     private fun backLabel(to: Int): String {
@@ -1040,11 +1047,13 @@ class ReaderActivity : AppCompatActivity() {
      * Молчащую книгу читают глазами, надолго ей текст ничего не закрывает: см. [sides]. */
     private fun pill() {
         sides()
-        val back = now.back?.takeIf { SystemClock.uptimeMillis() < backUntil }
+        val back = now.back?.takeIf { backShown() }
         val label = if (hidden || now.uri == null || kept.doc == null) 0 else if (!kept.follow && now.playing) R.string.reader_to_reading
             else if (back != null) R.string.reader_back_page else 0
         val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); else -> getString(label) }
         val had = pill.tag as? Int ?: 0
+        val closes = label == R.string.reader_back_page && kept.backStays; val focused = pill.isAccessibilityFocused || pillClose.isAccessibilityFocused
+        pillClose.visibility = if (closes) View.VISIBLE else View.GONE
         if (label == had && (label == 0 || pill.text.toString() == text)) return
         pill.tag = label
         if (label != 0) {
@@ -1059,7 +1068,6 @@ class ReaderActivity : AppCompatActivity() {
             if (label == R.string.reader_back_page && label != had) tell(text)
             return
         }
-        val focused = pill.isAccessibilityFocused
         pill.visibility = View.GONE
         if (had == R.string.reader_to_reading && kept.follow) tell(getString(R.string.reader_to_reading_gone))
         if (focused) focusPlay()

@@ -903,6 +903,20 @@ class ReaderActivityTest : BookScreen() {
         reader(Uri.parse(e.uri)) { returns(from) }
     }
 
+    /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
+    @Test fun backStaysUntilClosed() = reader { sc ->
+        PlayerPrefs(ctx).backSeconds = -1
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        assertFalse("крестик без кнопки", shown(R.id.pillClose))
+        fun jump() { press(R.id.contents); tapOn(withText("Глава 3"), isDialog()); waitFor("кнопка возврата") { shown(R.id.pill) } }
+        jump(); assertTrue(shown(R.id.pillClose))
+        recreate(sc); waitFor("после поворота") { shown(R.id.pill) && shown(R.id.pillClose) }
+        press(R.id.pillClose); waitFor("убрана") { !shown(R.id.pill) && !shown(R.id.pillClose) }
+        assertNotNull("возврат в меню", now.back)
+        val n = main { pv.book!!.number(now.back!!.offset)!!.first }
+        press(R.id.menu); tapOn(withText(str(R.string.reader_back_page, n)), isPlatformPopup()); waitFor("вернулись") { now.back == null }
+    }
+
     private fun returns(from: Int) {
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         assertNull(now.back)

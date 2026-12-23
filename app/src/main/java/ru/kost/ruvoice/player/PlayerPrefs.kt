@@ -90,6 +90,10 @@ class PlayerPrefs(ctx: Context) {
     var holdMinutes: Int
         get() = int("holdMinutes")
         set(v) { p.edit().putInt("holdMinutes", v).apply() }
+    /** Сколько секунд после прыжка на экране книги стоит кнопка возврата; -1 - пока ее не уберут. */
+    var backSeconds: Int
+        get() = int("backSeconds")
+        set(v) { p.edit().putInt("backSeconds", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
         get() = HeadsetKey.acts(string("headset"), whereAloud)

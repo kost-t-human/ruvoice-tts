@@ -640,6 +640,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight) { r.edgeLight = it }
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel) { r.swipePanel = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
+            section(R.string.ps_group_bottom)
+            val stays = listOf(5, 10, 30, -1); val stay = { stays.indexOfLast { it == p.backSeconds || it in 0..p.backSeconds }.coerceAtLeast(0) }
+            val stayNames = stays.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(R.string.ps_back_stays) }
+            pick(R.string.ps_back_shown, { stayNames[stay()] }, keys("backSeconds"), note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { choose(R.string.ps_back_shown, stayNames, stay(), { p.backSeconds = stays[it] }) }
             section(R.string.ps_group_stops)
             val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
             val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }

@@ -966,6 +966,7 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">Вернуться к стр.&#160;%1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
+    <string name="reader_back_close">Убрать кнопку возврата</string>
     <string name="reader_marked">Закладка. %1$s: %2$s</string>
     <string name="reader_mark_failed">Закладка не сохранена</string>
     <string name="reader_mark_full">Закладка не сохранена: память телефона заполнена</string>
@@ -1179,6 +1180,7 @@
     <string name="ps_group_stops">Когда книга встаёт сама</string>
     <string name="ps_group_page">Листание и жесты</string>
     <string name="ps_group_gestures">Края и движения</string>
+    <string name="ps_group_bottom">Кнопки на экране книги</string>
     <string name="ps_group_shade">Шторка и экран блокировки</string>
     <string name="ps_group_lines">Строки и поля</string>
     <string name="ps_group_light">Яркость экрана</string>
@@ -1477,6 +1479,10 @@
     <string name="ps_edge_right">По правому</string>
     <string name="ps_swipe_panel">Прятать кнопки внизу движением вниз</string>
     <string name="ps_swipe_panel_hint">Движение вверх возвращает их и с выключенной.</string>
+    <string name="ps_back_shown">Сколько видна кнопка возврата</string>
+    <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
+    <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
+    <string name="ps_back_stays">Пока не закрою</string>
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
@@ -1521,6 +1527,7 @@
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
     <string name="ps_words_hold">батарея, память, уведомление пропадает, фон, выгружать</string>
+    <string name="ps_words_back_shown">вернуться, стр., плашка, назад, отмена перехода</string>
     <string name="ps_words_second">машина, автомобиль, блютуз, bluetooth, сама включается</string>
     <string name="ps_words_art">картинка, уведомление, блокировка</string>
     <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>
