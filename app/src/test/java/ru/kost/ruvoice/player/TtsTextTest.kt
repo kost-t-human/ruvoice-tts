@@ -21,6 +21,15 @@ class TtsTextTest {
         assertEquals(9, t.toSource(4))
     }
 
+    /** Предложения, которые и не собирались читать, непрочитанными не считаются. */
+    @Test fun saysOnlySpoken() {
+        val p = para("Раз. (Смех.) «Три». Метка."); val all = listOf(0..4, 5..12, 13..19, 20..25)
+        fun says(skips: List<SkipRule> = emptyList(), from: Int = 0) = TtsTexts.build(p, from, doc(), true, emptyList(), "", "", "", skips = skips).let { t -> all.map(t::says) }
+        assertEquals(listOf(true, true, true, true), says())
+        assertEquals(listOf(true, false, true, true), says(listOf(SkipRule.Brackets(false))))
+        assertEquals("сказанное раньше не потеряно", listOf(false, true, true, true), says(from = 5))
+    }
+
     @Test fun footnoteInserted() {
         val d = doc(mapOf("n1" to listOf(para("Текст сноски."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), d = d)

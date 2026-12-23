@@ -65,6 +65,24 @@ class RecordLogTest {
         RecordLog.start(dir.root, head, listOf(mark(90, 30).copy(whole = true))); assertEquals(90, read()!!.at(0)!!.place)
     }
 
+    /** Места непрочитанного: сбой до обрыва и сбой после него - два места, откат перед вторым оставляет одно, и повтор его не удваивает. */
+    @Test fun lostPlaces() {
+        val one = 20..29; val two = 70..88
+        val l = RecordLog.start(dir.root, head, listOf(mark(5, 0))); l.add(mark(40, 12) + listOf(one))
+        fun lost() = read()!!.last.run { skipped to lost }
+        assertEquals(2 to listOf(one), lost())
+        val again = RecordLog.start(dir.root, head, read()!!.let { it.upTo(it.last) }); again.add(mark(60, 20) + listOf(one)); again.add((again.last + listOf(two)).copy(place = 90, frames = 30))
+        assertEquals(3 to listOf(one, two), lost())
+        val back = read()!!.at(29)!!; assertEquals(listOf(one), back.lost)
+        RecordLog.start(dir.root, head, read()!!.upTo(back)).run { assertEquals(2 to listOf(one), lost()); add((last + listOf(two)).copy(place = 90, frames = 31)) }
+        assertEquals(3 to listOf(one, two), lost())
+        // мест не больше двухсот, а счет полный
+        val many = List(150) { it * 10..it * 10 + 9 }; assertEquals(301 to 200, (mark(5, 0) + many + many).run { skipped to lost.size })
+        // дневник без мест: строка кончается на главе
+        file.writeText(file.readText().replace(Regex("\t[^\t]*\n"), "\n")); assertEquals(3 to emptyList<IntRange>(), lost()); assertEquals(mark(90, 0).chapter.substringBefore('«'), read()!!.last.chapter.substringBefore('«'))
+        file.writeText(file.readText() + "1\t2\t0\t0\t0\t0\t0\t0\t\t\t5-\n"); assertEquals("испорченное место - не строка", 3, read()!!.last.skipped)
+    }
+
     /** Продолжать есть что, когда хоть кадр записан или хоть глава готова. */
     @Test fun worth() {
         for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))

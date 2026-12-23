@@ -565,6 +565,35 @@ class BookRecorderDeviceTest {
         } finally { SynthJob.beforePrepare = null }
     }
 
+    private val gaps = doc("Туман", "Вечер" to listOf("Поздним вечером смотритель запер ворота. Собака забилась под крыльцо. Над рекой поднимался туман."),
+        "Утро" to listOf("Утром туман ушел. Почтальон пришел к обеду. Хозяйка зажгла лампу на кухне. Сосед прошел мимо с ведром. Письмо лежало на столе."))
+    /** Предложение книги [gaps] со словами [words]. */
+    private fun gap(words: String) = gaps.chapters.flatMap { it.paras }.first { words in it.text }.let { p -> val i = p.text.indexOf(words); val end = p.text.indexOf('.', i) + 1
+        p.start + i..p.start + (if (end < p.text.length) end else end - 1) }
+
+    /** Два сбоя в разных главах, между ними запись оборвали и продолжили: в дневнике ровно два места. Звука оказалось меньше, и второй сбой
+     * повторился: снова два, а не три. */
+    @Test fun lostPlacesSurviveResume() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE, gaps); val one = gap("Собака забилась"); val two = gap("Почтальон пришел")
+        val seen = CopyOnWriteArrayList<Pair<Int, List<IntRange>>>(); fun left() = BookRecorder.left(ctx)!!.last.run { skipped to lost }
+        /** Писать, пока не станет [stop], и сразу встать. */
+        fun until(mode: RecordMode, stop: () -> Boolean) {
+            var rec: BookRecorder? = null
+            BookRecorder.testPcm = { if (stop()) rec!!.cancel() }
+            rec = recorder(r, gaps, mode = mode); isStopped(rec.run(), null, 0); BookRecorder.testPcm = null; seen += left()
+        }
+        try {
+            SynthJob.toModel = { t -> t.lowercase().replace("+", "").let { if ("собака" in it || "почтальон" in it) throw IllegalStateException("test") } }
+            until(RecordMode.NEW) { left().first == 1 }
+            until(RecordMode.RESUME) { left().first == 2 }
+            assertEquals(listOf(1 to listOf(one), 2 to listOf(one, two)), seen.toList())
+            // последние кадры до диска не дошли: место раньше второго сбоя
+            val log = BookRecorder.left(ctx)!!; val before = (log.last.frames downTo 0).first { log.at(it)!!.lost.size == 1 }
+            AdtsFile(File(work, "stream.aac"), log.head.rate).use { it.cut(before) }
+            assertEquals(RecordState.Done(r, 1, skipped = 2), recorder(r, gaps, mode = RecordMode.RESUME).run()); clean()
+        } finally { SynthJob.toModel = null }
+    }
+
     /** Заглянуть в папку нельзя - не удаляем: в ней может быть чужое. */
     @Test fun unknownFolderStays() {
         docs.write("blind/Мост/чужое.txt", "x")

@@ -24,8 +24,13 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
 
     /** Все до места [place] книги - в первых [frames] кадрах потока. [part] - который файл пишется, с нуля, [name] - его имя, если
      * он не один; [files] и [skipped] - сколько файлов уже готово и предложений не прочитано. [toc] - глава места, индекс doc.toc,
-     * [percent] и [chapter] - как в [RecordState.Running]. [whole] - файл уже собран, потока больше нет. */
-    data class Mark(val place: Int, val frames: Long, val part: Int, val files: Int, val skipped: Int, val percent: Int, val toc: Int, val whole: Boolean, val name: String, val chapter: String)
+     * [percent] и [chapter] - как в [RecordState.Running]. [whole] - файл уже собран, потока больше нет. [lost] - места
+     * непрочитанных предложений, первые [LOST]; [skipped] - сколько их всего. */
+    data class Mark(val place: Int, val frames: Long, val part: Int, val files: Int, val skipped: Int, val percent: Int, val toc: Int, val whole: Boolean, val name: String, val chapter: String,
+                    val lost: List<IntRange> = emptyList()) {
+        /** То же место, но не прочитаны еще и предложения [more]. */
+        operator fun plus(more: List<IntRange>) = copy(skipped = skipped + more.size, lost = (lost + more).take(LOST))
+    }
 
     val last: Mark get() = marks.last()
     /** Есть что продолжать или сохранять. */
@@ -45,7 +50,9 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
 
     companion object {
         private const val NAME = "log"
-        private fun line(m: Mark) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter).joinToString("\t") + "\n").toByteArray()
+        internal const val LOST = 200
+        // ponytail: места пропусков целиком в каждой строке, их единицы; станет много - писать только новые
+        private fun line(m: Mark) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter, m.lost.joinToString(" ") { "${it.first}-${it.last}" }).joinToString("\t") + "\n").toByteArray()
 
         private const val ASKED = "asked"
         private const val ASKS = 2
@@ -82,8 +89,10 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             return if (marks.isEmpty()) null else RecordLog(f, head, marks.toMutableList())
         }
         private fun mark(s: String): Mark? {
-            val p = s.split('\t', limit = 10); val n = p.take(8).map { it.toLongOrNull() ?: return null }
-            return if (p.size < 10) null else Mark(n[0].toInt(), n[1], n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt(), n[7] == 1L, p[8], p[9])
+            val p = s.split('\t'); val n = p.take(8).map { it.toLongOrNull() ?: return null }
+            // в дневниках до 1.2 мест нет, только число
+            val lost = p.getOrNull(10).orEmpty().split(' ').filter { it.isNotEmpty() }.map { r -> r.split('-').map { it.toIntOrNull() ?: return null }.let { if (it.size == 2) it[0]..it[1] else return null } }
+            return if (p.size < 10) null else Mark(n[0].toInt(), n[1], n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt(), n[7] == 1L, p[8], p[9], lost)
         }
     }
 }
