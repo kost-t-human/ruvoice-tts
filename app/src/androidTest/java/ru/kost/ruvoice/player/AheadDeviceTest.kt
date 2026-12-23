@@ -13,8 +13,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.NoteRef
@@ -120,6 +122,26 @@ class AheadDeviceTest {
         assertTrue("$n", ready().size < starts().size)
         for (f in root.walk().filter { it.isFile && it.name != Ahead.OWNER }) assertFalse(f.name, f.name.endsWith(".tmp"))
         assertFalse(make()); assertEquals(starts(), ready())
+    }
+
+    /** Английский, который другой движок не отдал, по-русски на диск не ложится и работу по кругу не гоняет. Движок не выбран -
+     * русское чтение обычное, оно сохраняется. */
+    @Test fun missedEnglishIsNotSaved() {
+        val en = EnglishProxy.suggest(ctx, ""); assumeTrue("нет английского движка", en != null)
+        val d = doc("Собака лаяла.", "Он сказал: hello my dear friend, how are you.", "Стемнело."); val at = starts(d)
+        Prefs(ctx).run { setRule("en_proxy_books", true); enEngine = en!!.pkg }
+        val english = EnglishProxy.player(ctx); val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        entry()
+        try {
+            val m = AheadMaker(ctx, URI to d)
+            SynthJob.toModel = { if ("темнело" in it.replace("+", "")) m.cancel() }
+            english.fail(en!!.pkg); assertTrue("прервали на последнем", m.run()); assertEquals(at.take(1), ready())
+            SynthJob.toModel = { said += it }
+            english.fail(en.pkg); assertFalse(make(d)); assertEquals("только последний: $said", 1, said.size)
+            assertEquals(listOf(at[0], at[2]), ready())
+            english.fail(null); make(d); assertEquals("движок ожил", at, ready())
+            Prefs(ctx).enEngine = ""; make(d); assertEquals("движка нет", at, ready())
+        } finally { SynthJob.toModel = null; english.fail(null) }
     }
 
     /** Служба с настоящим планировщиком: поставлена с условием зарядки, выключили - снята. */

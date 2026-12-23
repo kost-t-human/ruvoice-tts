@@ -174,7 +174,8 @@ class EnglishProxy private constructor(private val context: Context) {
         synth("a", pkg, voice, 1f, 1f, WARM) { false }
     }
 
-    private fun fail(pkg: String) { failedPkg = pkg; failedUntil = SystemClock.elapsedRealtime() + FAIL_PAUSE_MS }
+    /** null — забыть о сбое, для тестов. */
+    @androidx.annotation.VisibleForTesting internal fun fail(pkg: String?) { failedPkg = pkg; failedUntil = SystemClock.elapsedRealtime() + FAIL_PAUSE_MS }
 
     @Synchronized fun release() = shutdown()
 

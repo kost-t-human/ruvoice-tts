@@ -76,20 +76,22 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         if (off) return !PlayerService.reading
         val e = PlayerService.store(app).last() ?: return false
         val models = SileroModels.player(app); val engine = Prefs(app); val pool = Executors.newSingleThreadExecutor { Thread(it, "ahead-pool").apply { isDaemon = true } }
-        var made = 0
+        val stats = LoopStats(); var made = 0
         models.hold()
         try {
             val doc = open?.takeIf { it.first == e.uri }?.second ?: BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc
             val ahead = Ahead(root, doc)
-            val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, LoopStats(), pool) { e.skips }
+            val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, stats, pool) { e.skips }
             val plan = plan(book, ahead, e, prefs)
             ahead.keep(plan.map { (i, key) -> book.paras[i].start to key }, e.uri)
             for ((i, key) in plan) {
                 val p = book.paras[i]
-                if (ahead.ms(p.start, key) != null || p.text.length > LONG) continue
+                if (ahead.ms(p.start, key) != null || p.text.length > LONG || key in failed) continue
                 if (off) return !PlayerService.reading
                 if (!ahead.room) return false
-                val chunks = synth(book, i, engine.sampleRate) ?: if (off) return !PlayerService.reading else continue
+                val missed = stats.enMissed
+                val chunks = synth(book, i, engine.sampleRate)?.takeIf { stats.enMissed == missed }
+                if (chunks == null) { if (off) return !PlayerService.reading; failed += key; continue }
                 synchronized(Ahead) {
                     if (prefs.aheadMinutes == 0) return false
                     if (book.key(i) != key) return true   // настройки сменили на ходу: план уже не тот
@@ -97,6 +99,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
                 }
                 made++
             }
+            failed.clear()   // дошли до конца: следующая пауза книги даст им еще попытку
             return false
         } catch (x: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
             Log.e(SileroModels.TAG, BookSynth.failure("звук впрок", x)); return false
@@ -135,6 +138,9 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
     }
 
     private companion object {
+        /** Ключи абзацев, которые не вышли: сбой или английский, прочитанный по-русски вместо другого движка. Озвучит их само чтение, а
+         * здесь до конца плана не повторяются: иначе каждый запуск службы ушел бы на них же. Под замком [run]. */
+        val failed = HashSet<String>()
         const val POLL_MS = 200L
         /** Столько тишины после речи экранного чтеца. */
         const val QUIET_MS = 5_000L

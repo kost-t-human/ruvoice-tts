@@ -9,6 +9,7 @@ import android.os.Process
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import ru.kost.ruvoice.AudioClock
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
@@ -62,8 +63,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     /** Текст абзаца [p] с [from] для синтеза. */
     private fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
     private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
-    /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. */
-    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(), sr, installedAt)
+    /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
+    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg)
     /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
     fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound) }
 
@@ -154,7 +155,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
                     player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names), sink, who = voice to null)
-                if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs }
+                if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {
                     TextToSpeech.ERROR_NOT_INSTALLED_YET -> NoVoiceException()

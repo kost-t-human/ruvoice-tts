@@ -65,6 +65,8 @@ class LoopStats {
     @Volatile var fill3sMs = -1L
     @Volatile var synthMs = 0L
     @Volatile var audioMs = 0L
+    /** Задач, где английский должен был прочитать другой движок, а прочитан он по-русски. */
+    @Volatile var enMissed = 0
     @Volatile var tracks = 0
 }
 

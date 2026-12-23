@@ -68,10 +68,12 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
 
-/** Что сервису нужно для итоговой строки журнала. [fromPrefetch] -1 — заготовки не было. */
+/** Что сервису нужно для итоговой строки журнала. [fromPrefetch] -1 — заготовки не было. [enMissed] — английский кусок до другого
+ * движка не дошёл и прочитан по-русски. */
 class SynthStats(val chars: Int, val segments: Int, val audioMs: Long, val synthMs: Long,
                  val fromPrefetch: Int, val enCount: Int, val enPkg: String?, val callerPkg: String?, val screenReader: Boolean,
-                 val perf: Perf.Snap?)   // не null — в журнал замер Perf.describe от этого снимка
+                 val perf: Perf.Snap?,   // не null — в журнал замер Perf.describe от этого снимка
+                 val enMissed: Boolean)
 
 /** Голоса по именам, без SileroData. */
 internal object Voices {
@@ -533,7 +535,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             audit.flush()
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
-                perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs })
+                perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs }, enFallback)
         } finally { endUrgent() }
     }
 
