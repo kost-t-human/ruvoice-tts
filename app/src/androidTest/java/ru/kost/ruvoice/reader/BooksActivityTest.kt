@@ -190,18 +190,23 @@ class BooksActivityTest : BookScreen() {
         fun rows() = a.findViewById<android.view.ViewGroup>(R.id.books).let { l -> (0 until l.childCount).map { l.getChildAt(it) as android.view.ViewGroup } }
         fun name(r: View) = r.findViewById<TextView>(R.id.title).text.toString()
         fun focused() = main { rows().filter { r -> (0 until r.childCount).any { r.getChildAt(it).isAccessibilityFocused } || r.isAccessibilityFocused }.map(::name) }
+        fun View.all(): List<View> = listOf(this) + ((this as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } }.orEmpty())
+        fun View.id() = if (id == View.NO_ID) javaClass.simpleName else resources.getResourceEntryName(id)
+        /** Не дождались: где фокус чтеца и обычный. */
+        fun stands(what: String, title: String) = runCatching { waitFor(what, 5000) { focused() == listOf(title) } }.getOrElse { throw AssertionError("$what: чтец " +
+            main { "${a.window.decorView.all().filter { it.isAccessibilityFocused }.map { it.id() }}, обычный ${a.currentFocus?.id()}, касания ${a.window.decorView.isInTouchMode}, окно ${a.hasWindowFocus()}, строки ${rows().map(::name)}" }, it) }
         fun more(title: String, item: Int) { main { rows().single { name(it) == title }.findViewById<View>(R.id.more).performClick() }; tapOn(withText(item), isPlatformPopup()) }
         asReader { recent {
             waitFor("строки") { all().size == 6 }
             choose(R.id.shelfFilter, n(stages[2], 2)); waitFor("начатые") { all() == listOf("Остров", "Сон") }
             Thread.sleep(1500); more("Остров", R.string.books_mark); waitFor("дочитана") { all() == listOf("Сон") }
-            waitFor("на соседней", 5000) { focused() == listOf("Сон") }
+            stands("на соседней", "Сон")
             more("Сон", R.string.books_remove); tapOn(withText(R.string.books_remove), isDialog())
             waitFor("пусто, и сказано почему") { seen(R.id.shelfNoneAll) && main { a.findViewById<TextView>(R.id.shelfNoneText).text.toString() } == ctx.getString(R.string.shelf_none, stages[2]) }
             assertFalse("книги есть, приглашения нет", seen(R.id.empty)); assertTrue("под фильтром кнопки видны и у пяти", seen(R.id.shelfTools))
             waitFor("на кнопке", 5000) { main { a.findViewById<View>(R.id.shelfNoneAll).isAccessibilityFocused } }
             press(R.id.shelfNoneAll); waitFor("все пять") { all() == listOf("Солярис", "Остров", "Мост", "Туман", "Ночь") && !seen(R.id.shelfTools) }
-            waitFor("на первой", 5000) { focused() == listOf("Солярис") }
+            stands("на первой", "Солярис")
         } }
     }
 
