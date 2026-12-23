@@ -53,9 +53,12 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
          * Другие чтецы пользователь дописывает сам, по строке на фразу. */
         const val EDIT_FIELD_MARKERS = "Окно редактирования\nредактор"
         /** Запрос чтеца о поле ввода: в нём есть одна из фраз [markers] (по строке), целыми словами, регистр не важен. */
-        fun isEditField(request: String, markers: String): Boolean = markers.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
-            .any { m -> Regex("(?<![\\p{L}\\d])" + m.split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) } + "(?![\\p{L}\\d])",
-                RegexOption.IGNORE_CASE).containsMatchIn(request) }
+        fun isEditField(request: String, markers: String): Boolean =
+            (editMarkers.takeIf { it.first == markers } ?: (markers to markers.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                .map { m -> Regex("(?<![\\p{L}\\d])" + m.split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) } + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) })
+                .also { editMarkers = it }).second.any { it.containsMatchIn(request) }
+        /** Собранные [EDIT_FIELD_MARKERS] или слова пользователя: проверка идет на каждый запрос чтеца. */
+        @Volatile private var editMarkers: Pair<String, List<Regex>> = "" to emptyList()
         const val MAX_LEN_DEFAULT = 400
         const val SR_MAX_LEN_DEFAULT = 200
         const val MAX_LEN_MIN = 100

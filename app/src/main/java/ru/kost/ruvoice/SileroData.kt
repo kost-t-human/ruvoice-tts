@@ -3,6 +3,7 @@ package ru.kost.ruvoice
 import org.json.JSONObject
 import ru.kost.ruvoice.bin.StressBin
 import ru.kost.ruvoice.text.QuestionLists
+import ru.kost.ruvoice.text.Stress
 import java.nio.ByteBuffer
 
 /** Словарь из stress.bin (StressBin): по ключу, без разбора в память. Его и используют только так — get, in, isEmpty. */
@@ -31,6 +32,10 @@ class SileroData(bin: StressBin.File) : QuestionLists {
     val homodict: Lookup<List<String>>
     /** Фразы Silero Stress: слово → [(фраза, вариант с «+»)], порядок важен — длинные фразы раньше. */
     val phrases: Lookup<List<Pair<String, String>>>
+    /** Собранные выражения фраз, последние 64 слова: у частых омографов в них сотни фраз. */
+    internal val phraseRes: MutableMap<String, Stress.Phrases> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Stress.Phrases>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Stress.Phrases>) = size > 64
+    })
     /** Грамматические омографы (AOT): форма → {g: род. ед., p: им./вин. мн., l: второй предложный, n: сущ., v: глагол,
      * i: инфинитив несов. вида} с «+». */
     val gram: Lookup<Map<String, String>>
