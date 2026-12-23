@@ -297,7 +297,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Чтению - через 300 мс после последней правки: ползунок шлет их на каждый шаг, а датчик и речь пришлось бы начинать заново. */
     private var untold = false
-    private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged() }
+    private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged(); sync() }   // выключили общий темп - ползунок встает на свой у книги
 
     /** Каждая настройка проходит здесь: отсюда у нее отметка "изменено", возврат к исходному и место в поиске. null - вид не нужен, только
      * перечисляем. */

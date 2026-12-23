@@ -205,7 +205,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
             finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
             pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"), readAt = o.optLong("readAt").coerceIn(0, now),
-            timer = o.optInt("timer").takeIf { it in -PlayerRules.MAX_CHAPTERS..24 * 60 } ?: 0,
+            timer = o.optInt("timer").takeIf { it in -PlayerRules.MAX_CHAPTERS..24 * 60 || it == PlayerRules.TO_MARK } ?: 0,
             skips = o.optJSONArray("skips")?.let { a -> List(a.length()) { a.optString(it) }.mapNotNull(::skip) }.orEmpty(),
             removed = places(o.optJSONArray("removed"), now), unfinishedAt = o.optLong("unfinishedAt", 0).coerceIn(0, now),
             anchor = o.optJSONArray("anchor")?.let { place(it, now) },
