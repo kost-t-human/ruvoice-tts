@@ -11,11 +11,14 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -84,6 +87,30 @@ class PageA11yTest : BookScreen() {
         val book = PlayerService.doc!!.chapters.flatMap { it.paras }.joinToString(" ") { it.text }
         fun String.flat() = filterNot { it.isWhitespace() || it == '\u00A0' }
         assertEquals(book.flat(), heard.joinToString("").flat())
+    }
+
+    /** Громкость при чтеце листает, только если попросили: фокус встает на первый абзац новой страницы, где бы ни стоял. */
+    @Test fun volumeKeysTurnWithReader() = reader(file("w.fb2", fb2("Обход", chapters))) {
+        fun key(code: Int) = main { a.onKeyDown(code, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)) }
+        val down = android.view.KeyEvent.KEYCODE_VOLUME_DOWN; val up = android.view.KeyEvent.KEYCODE_VOLUME_UP
+        val first = page
+        key(down); assertEquals("без настройки это громкость", first, page)
+        ReadingPrefs(ctx).volumeKeysWithReader = true
+        main { a.findViewById<View>(R.id.menu).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        key(down); assertEquals(first.endOffset, page.startOffset)
+        waitFor("фокус на странице", 3000) { main { a.pv.focusedNode } == paras().first() }
+        key(up); assertEquals(first, page); assertEquals("и обратно", paras().first(), main { a.pv.focusedNode })
+    }
+
+    /** "Где я" из меню при чтеце говорит он сам, книга молчит. Без настройки пункта нет. */
+    @Test fun whereAmISaidByReader() {
+        PlayerPrefs(ctx).whereAloud = true
+        reader(file("w.fb2", fb2("Обход", chapters))) {
+            main { a.findViewById<View>(R.id.menu).performClick() }
+            seen.clear(); tapOn(withText(R.string.reader_where), isPlatformPopup())
+            waitFor("сказано") { said().any { ctx.getString(R.string.reader_left_book, "").trim() in it } }
+            assertFalse(PlayerService.reading)
+        }
     }
 
     /** Следующая глава верстается заранее: из глав в одну строку, на которые у чтеца уходит две секунды, он попадает в большую

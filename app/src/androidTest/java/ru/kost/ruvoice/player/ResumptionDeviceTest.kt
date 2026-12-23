@@ -67,7 +67,7 @@ class ResumptionDeviceTest : BookScreen() {
     /** media3 пускает назвавшегося шторкой мимо onConnect: пока он подключен, карточка молчит. */
     @Test fun impostorIsNoticed() = browse { _ ->
         val shade = "com.android.systemui"; val uid = ctx.packageManager.getApplicationInfo(shade, 0).uid; val app = android.os.Process.myUid()
-        fun c(pkg: String, uid: Int) = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, -1, uid, 0, 0, true, Bundle.EMPTY)
+        fun c(pkg: String, uid: Int) = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, -1, uid, 0, 0, true, Bundle.EMPTY, false)
         fun found(vararg l: MediaSession.ControllerInfo) = main { PlayerService.selfForTest!!.impostor(l.toList()) }
         assertFalse(found()); assertFalse(found(c(shade, uid), c(ctx.packageName, app), c("com.android.bluetooth", 1002))); assertFalse(found(c(shade, 1_000_000 + uid)))
         assertTrue(found(c(shade, app + 1))); assertTrue(found(c(shade, uid), c(shade, app + 1))); assertTrue(found(c(shade, -1)))
@@ -77,7 +77,7 @@ class ResumptionDeviceTest : BookScreen() {
     /** Каталог - только своим и шторке; назваться шторкой мало, смотрим uid. */
     @Test fun strangersHaveNoLibrary() = browse { _ ->
         val shade = "com.android.systemui"; val uid = ctx.packageManager.getApplicationInfo(shade, 0).uid
-        fun commands(pkg: String, uid: Int, trusted: Boolean = true) = main { PlayerService.connectForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, 1, 0, trusted, Bundle.EMPTY)) }
+        fun commands(pkg: String, uid: Int, trusted: Boolean = true) = main { PlayerService.connectForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, 1, 0, trusted, Bundle.EMPTY, false)) }
         val library = listOf(SessionCommand.COMMAND_CODE_LIBRARY_GET_LIBRARY_ROOT, SessionCommand.COMMAND_CODE_LIBRARY_GET_CHILDREN, SessionCommand.COMMAND_CODE_LIBRARY_SUBSCRIBE,
             SessionCommand.COMMAND_CODE_LIBRARY_GET_ITEM, SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
         val chapter = SessionCommand(PlayerService.CHAPTER, Bundle.EMPTY)

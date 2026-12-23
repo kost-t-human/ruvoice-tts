@@ -300,7 +300,7 @@ class PlayerServiceDeviceTest {
     /** Вторая строка шторки. */
     private val line get() = plain(onMain { controller.mediaMetadata.artist })
     /** Сессия глазами системы: по ней рисуют шторка и экран блокировки. */
-    private fun platform() = onMain { android.media.session.MediaController(ctx, svc.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)).platformToken) }
+    private fun platform() = onMain { android.media.session.MediaController(ctx, svc.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY, false)).platformToken) }
 
     /** Полоса шторки: доля равна проценту, на паузе стоит, при чтении идет сама; двинуть ее нельзя. */
     @Test fun shadeBarShowsPlace() {
@@ -326,6 +326,23 @@ class PlayerServiceDeviceTest {
         waitFor("пауза") { !now.playing }
         waitFor("точно на месте", 3000) { kotlin.math.abs(share() - now.offset.toDouble() / doc.length) < 0.005 && p.playbackState!!.playbackSpeed == 0f }
         val at = onMain { controller.currentPosition }; Thread.sleep(1200); assertEquals("на паузе пошла", at, onMain { controller.currentPosition })
+    }
+
+    /** Полоса - глава: с ее начала и до следующей, у последней до конца книги. Вернули всю книгу - как было. */
+    @Test fun shadeBarShowsChapter() {
+        open(); val p = platform()
+        fun duration() = p.metadata!!.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+        fun at() = p.playbackState!!.position.toDouble() / duration()
+        waitFor("длительность", 3000) { p.metadata != null && duration() > 0 }
+        val book = duration()
+        fun part(c: Int) = ((if (c == 0) chapter(1) else doc.length) - chapter(c)).toDouble() / doc.length
+        PlayerPrefs(ctx).barChapter = true; PlayerService.prefsChanged()
+        waitFor("первая глава", 3000) { kotlin.math.abs(duration() / book.toDouble() - part(0)) < 0.01 && at() < 0.005 }
+        val s = starts(4)[0]; send(PlayerService.SEEK, s)
+        waitFor("место во второй", 3000) { kotlin.math.abs(duration() / book.toDouble() - part(1)) < 0.01 && kotlin.math.abs(at() - (s - chapter(1)).toDouble() / (doc.length - chapter(1))) < 0.01 }
+        assertFalse("не перетаскивается", onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) })
+        PlayerPrefs(ctx).barChapter = false; PlayerService.prefsChanged()
+        waitFor("снова книга", 3000) { duration() == book && kotlin.math.abs(at() - s.toDouble() / doc.length) < 0.005 }
     }
 
     /** Вторая строка: сколько до сна, процент, автор, глава. "+10" видно сразу, на паузе срок стоит. */
@@ -571,7 +588,7 @@ class PlayerServiceDeviceTest {
         val said = CopyOnWriteArrayList<Boolean>(); PlayerService.testSignal = { said += it }
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
         fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, uid: Int = 1002, repeat: Int = 0) = onMain {
-            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY),
+            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY, false),
                 Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
         fun taps(n: Int) = repeat(n) { assertTrue(press(code = KeyEvent.KEYCODE_HEADSETHOOK)) }
@@ -1111,7 +1128,7 @@ class PlayerServiceDeviceTest {
     /** Кнопка гарнитуры достается нам, пока чужая читалка говорит нашим голосом: книга на паузе молчит, играющая встает. */
     @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
         fun press() = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))) }
         open(); playTo()
         SileroTtsService.otherSpokeAt = Long.MAX_VALUE
@@ -1660,6 +1677,75 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** Книга затихает, и на наушниках нажали паузу: читает дальше, срок полный, громкость прежняя; второе нажатие - пауза. "Стоп",
+     * который шлет и машина, выключенная настройка и нажатие раньше последней минуты - обычная пауза. */
+    @Test fun headsetPauseWhileFadingExtends() {
+        timed(30)
+        fun press(code: Int) = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code))) }
+        fun almost() { shift += now.timerLeftMs - 40_000; tick(); waitFor("затихает", 5000) { onMain { PlayerService.volumeForTest } < 0.9f } }
+        val full = 29 * 60_000L..30 * 60_000L
+        almost(); assertTrue(press(KeyEvent.KEYCODE_MEDIA_PAUSE)); assertTrue(now.playing); assertTrue("срок: ${now.timerLeftMs}", now.timerLeftMs in full)
+        assertEquals(1f, onMain { PlayerService.volumeForTest }, 0.001f)
+        assertFalse("второе отдано плееру: пауза", press(KeyEvent.KEYCODE_MEDIA_PAUSE))
+        almost(); press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("одна кнопка", 3000) { now.timerLeftMs in full }; assertTrue(now.playing)
+        press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("и вторая пауза", 3000) { !now.playing }
+        playTo(); almost(); press(KeyEvent.KEYCODE_MEDIA_STOP); assertFalse("стоп - пауза", now.playing)
+        PlayerPrefs(ctx).pressExtends = false
+        playTo(); almost(); assertFalse("выключено", press(KeyEvent.KEYCODE_MEDIA_PAUSE)); press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("пауза", 3000) { !now.playing }
+    }
+
+    /** Положили экраном вниз - пауза, и сама она не кончится. Датчик слушают, только пока читают и просили. */
+    @Test fun faceDownPauses() {
+        open(); playTo()
+        assertFalse("выключено - датчик не нужен", onMain { PlayerService.faceDownForTest() })
+        PlayerPrefs(ctx).faceDownPause = true; PlayerService.prefsChanged()
+        assertTrue(onMain { PlayerService.faceDownForTest(up = false) }); assertTrue("и до того лежал так же", now.playing)
+        assertTrue(onMain { PlayerService.faceDownForTest() }); waitFor("пауза", 3000) { !now.playing }
+        assertFalse("на паузе датчик отпущен", onMain { PlayerService.faceDownForTest() })
+        Thread.sleep(1500); assertFalse(now.playing)
+    }
+
+    /** "Где я": глава, процент и остаток словами, в последней главе до конца главы не говорится; кнопка наушников и команда ни чтения, ни
+     * паузы не меняют. Выключили настройку - кнопка снова обычная. */
+    @Test fun saysWhereWeAre() {
+        val p = PlayerPrefs(ctx); p.whereAloud = true; p.headset += HeadsetKey.STOP to HeadsetAct.WHERE
+        timed(30)
+        fun text() = onMain { svc.whereForTest() }
+        assertTrue(text(), Regex("Глава 1\\. \\d+ процент(а|ов)?, до конца главы \\d+ минут[аы]?, до конца книги \\d+ минут[аы]?\\.").matches(text()))
+        fun press() = onMain { PlayerService.buttonForTest(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))) }
+        assertTrue(press()); assertTrue(now.playing)
+        val at = now.offset; waitFor("предложение снова с начала") { now.offset == starts(1).last { it <= at } || now.offset > starts(1)[2] }
+        send(PlayerService.SEEK, chapter(1)); onMain { controller.pause() }; waitFor("пауза", 5000) { !now.playing }
+        assertTrue(text(), Regex("Глава 2\\. \\d+ процент(а|ов)?, до конца книги \\d+ минут[аы]?\\.").matches(text()))
+        val stood = now.offset; send(PlayerService.WHERE); Thread.sleep(6000); assertFalse(now.playing); assertEquals(stood, now.offset)
+        p.whereAloud = false; assertEquals(HeadsetAct.PAUSE, p.headset.getValue(HeadsetKey.STOP))
+    }
+
+    /** За минуту до конца срока от главы осталось немного: вместо затихания она дочитывается. Касание возвращает срок в минутах, а
+     * после остановки он же заводится снова. До конца главы дольше выбранного - затихает и встает, как без настройки. */
+    @Test fun timerFinishesShortChapter() {
+        PlayerPrefs(ctx).apply { motion = true; timerPause = true; timerChapterMin = 5 }
+        timed(30)
+        fun almost() { tick(); shift += now.timerLeftMs - 50_000; tick() }
+        almost(); assertEquals("до конца главы", -1L, now.timerLeftMs)
+        assertEquals("не затихает", 1f, onMain { PlayerService.volumeForTest }, 0.001f)
+        PlayerService.awake(); waitFor("срок снова", 2000) { now.timerLeftMs in 29 * 60_000L..30 * 60_000L }
+        almost(); assertEquals(-1L, now.timerLeftMs)
+        val n = states.size
+        shift += 120_000; tick(); assertTrue("старый срок вышел, глава читается", now.playing)
+        waitFor("остановка") { !now.playing }
+        assertEquals("глава дочитана", chapter(1), now.offset); assertTrue(states.drop(n).none { it.playing && it.offset >= chapter(1) })
+        assertTrue(onMain { PlayerService.motionForTest() }); assertTrue(now.playing)
+        assertTrue("встряхнули: срок в минутах: ${now.timerLeftMs}", now.timerLeftMs in 29 * 60_000L..30 * 60_000L)
+        open(file("long.fb2", "Долгая", (1..60).joinToString("") { ch1 })); playTo(); send(PlayerService.TIMER, 30)
+        almost(); assertTrue("глава длинная: ${now.timerLeftMs}", now.timerLeftMs in 1..50_000)
+        waitFor("затихает", 3000) { onMain { PlayerService.volumeForTest } < 0.95f }
+    }
+
     /** До закладки: встает перед ее предложением посреди абзаца. Ближнюю сняли - до следующей, снова завели и прыгнули за последнюю - таймера нет,
      * чтение идет. Привычный срок прежний. */
     @Test fun timerToBookmark() {
@@ -1734,7 +1820,7 @@ class PlayerServiceDeviceTest {
     @Test fun stopKeyPauses() {
         timed(10)
         fun press(pkg: String) = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))) }
         assertFalse("своя карточка - как прежде", press(ctx.packageName)); assertTrue(now.playing)
         assertTrue(press("com.android.bluetooth")); assertFalse(now.playing)
@@ -1853,7 +1939,7 @@ class PlayerServiceDeviceTest {
     /** Сервис жив и видел подключение. Поднятый самой кнопкой его не видел и играет всегда. */
     @Test fun autoPlayAfterConnectIgnoredWhileServiceAlive() {
         fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY, repeat: Int = 0) = onMain {
-            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY, false)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
         val bt = "com.android.bluetooth"
@@ -1876,7 +1962,7 @@ class PlayerServiceDeviceTest {
     /** "Второе нажатие после подключения": машина шлет play дважды подряд и молчит, человек нажимает еще раз и слышит книгу. */
     @Test fun secondPressAfterConnectStarts() {
         fun press(repeat: Int = 0, action: Int = KeyEvent.ACTION_DOWN) = onMain {
-            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY)
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, KeyEvent.KEYCODE_MEDIA_PLAY, repeat)))
         }
         PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
@@ -1931,6 +2017,26 @@ class PlayerServiceDeviceTest {
         waitFor("обложка", 5000) { red(art()) }
     }
 
+    /** "Ждать меня" на картинке: стоит, а таймер идет и может кончиться; играть и ход по книге ведут дальше, погасший экран - тоже, через 10 с. */
+    @Test fun waitsAtImage() {
+        PlayerPrefs(ctx).apply { imageStop = -1; timerPause = true }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        openPictures(); send(PlayerService.TIMER, 30)
+        val at = doc.images.keys.single(); val after = at + 1
+        fun stand() { send(PlayerService.SEEK, 0); playTo(); waitFor("встала") { !now.playing }; assertEquals("на картинке", at, now.offset) }
+        stand(); val left = now.timerLeftMs
+        shift += 60_000; tick(); assertTrue("таймер идет: ${now.timerLeftMs}", now.timerLeftMs <= left - 60_000)
+        playTo(after); waitFor("книга кончилась") { !now.playing }
+        stand(); send(PlayerService.SEEK, after); waitFor("ход ведет дальше", 5000) { now.playing && now.offset >= after }
+        stand(); onMain { PlayerService.screenForTest(ctx, false) }
+        try {
+            Thread.sleep(5000); assertFalse(now.playing)
+            waitFor("экран погас: дальше сама", 10_000) { onMain { controller.playWhenReady } }
+        } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+        send(PlayerService.TIMER, 1); stand(); expire(); waitFor("таймер кончился на картинке", 3000) { now.timerLeftMs == 0L }; assertFalse(now.playing)
+        waitFor("остановил таймер", 3000) { entry().stoppedByTimer }
+    }
+
     /** Картинка сменилась на паузе: сервис остается на переднем плане, гарнитура работает. */
     @Test fun artworkOnPauseKeepsForeground() {
         openPictures()
@@ -1943,7 +2049,7 @@ class PlayerServiceDeviceTest {
         // готовая сразу картинка и есть защита: дождавшись ее, media3 снял бы передний план; маленькая успевает и так
         val noise = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { val r = java.util.Random(1); setPixels(IntArray(512 * 512) { r.nextInt() }, 0, 512, 0, 0, 512, 512) }
         val jpeg = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.JPEG, 100, it) }.toByteArray()
-        val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)
+        val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY, false)
         assertTrue("картинка для уведомления не готова сразу", onMain { svc.onGetSession(c).bitmapLoader.decodeBitmap(jpeg).isDone })
     }
 

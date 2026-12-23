@@ -88,6 +88,6 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_lines to R.string.ps_words_lines, R.string.ps_sides to R.string.ps_words_sides, R.string.ps_top to R.string.ps_words_sides, R.string.ps_bottom to R.string.ps_words_sides,
             R.string.ps_theme to R.string.ps_words_theme, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
             R.string.ps_highlight to R.string.ps_words_mark, R.string.ps_color to R.string.ps_words_mark, R.string.ps_turn to R.string.ps_words_turn, R.string.ps_screen to R.string.ps_words_screen,
-            R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_keep_filter to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead)
+            R.string.ps_covers to R.string.ps_words_covers, R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_keep_filter to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead)
     }
 }

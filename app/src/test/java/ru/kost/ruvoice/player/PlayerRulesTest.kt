@@ -107,6 +107,24 @@ class PlayerRulesTest {
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
     }
 
+    /** "Ждать меня" - только при включенном экране; погас - обычные 10 секунд. */
+    @Test fun imageStopWithoutScreen() {
+        assertEquals(listOf(0, 5, 10, -1), listOf(0, 5, 10, -1).map { PlayerRules.imageStop(it, screenOn = true) })
+        assertEquals(listOf(0, 5, 10, 10), listOf(0, 5, 10, -1).map { PlayerRules.imageStop(it, screenOn = false) })
+    }
+
+    /** Продлевает только нажатие, когда книга затихает: не раньше последней минуты, не на паузе, не при предупреждении голосом. */
+    @Test fun pressExtendsWhileFading() {
+        assertTrue(PlayerRules.pressExtends(on = true, playing = true, warning = 2, warned = true))
+        assertFalse(PlayerRules.pressExtends(false, true, 2, true)); assertFalse(PlayerRules.pressExtends(true, false, 2, true))
+        assertFalse(PlayerRules.pressExtends(true, true, 1, true)); assertFalse(PlayerRules.pressExtends(true, true, 2, false))
+    }
+
+    @Test fun shortChapterIsFinished() {
+        assertEquals("ровно, чуть дольше, уже конец, выключено", listOf(true, false, false, false),
+            listOf(10 * min to 10, 10 * min + 1 to 10, 0L to 10, 1L to 0).map { (left, max) -> PlayerRules.finishChapter(left, max) })
+    }
+
     /** Свой список сроков таймера: что набрали пальцем, то и понятно, а негодное не берется целиком. */
     @Test fun ownTimerTerms() {
         assertEquals(listOf(5, 25, 40), PlayerRules.timerTerms("40, 5;25"))
@@ -521,6 +539,7 @@ class PlayerRulesTest {
         assertEquals("из любого куска - к следующей главе", listOf<Int?>(9, 9, 9, null), listOf(0, 3, 7, 12).map { Chapters.near(d, it, 1) })
         assertEquals(listOf<Int?>(null, 0), listOf(7, 12).map { Chapters.near(d, it, -1) })
         assertEquals(setOf(0, 9), Chapters.starts(d))
+        assertEquals("глава целиком, со всеми кусками", listOf(0 to 9, 0 to 9, 9 to d.length), listOf(0, 7, 12).map { Chapters.span(d, it) })
         assertEquals("куски не в счет", listOf(0, 1, -1), listOf(0 to 0, 0 to 3, 3 to 0).map { (a, b) -> Chapters.between(d, a, b) })
         val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)
         assertEquals("оглавление с теми же главами", Chapters.starts(d), toc.map { it.start }.toSet())
@@ -632,6 +651,8 @@ class PlayerRulesTest {
         val own = usual + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.STOP to HeadsetAct.NOTHING)
         assertEquals(own, HeadsetKey.acts(HeadsetKey.save(own))); assertEquals("", HeadsetKey.save(usual))
         assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.TIMER), HeadsetKey.acts("NEXT=ЧТО,=,STOP=TIMER,ДРУГАЯ=MARK"))
+        assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.WHERE), HeadsetKey.acts("STOP=WHERE"))
+        assertEquals("\"Где я\" выключили: кнопка снова обычная", usual, HeadsetKey.acts("STOP=WHERE", where = false))
     }
 
     @Test fun buttonWaitsForOtherReader() {

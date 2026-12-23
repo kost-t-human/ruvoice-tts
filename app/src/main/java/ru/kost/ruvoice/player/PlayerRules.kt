@@ -73,6 +73,13 @@ object PlayerRules {
     /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
     fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
 
+    /** Нажали паузу на наушниках, пока книга затихает: человек не спит, и таймер заводится заново вместо паузы. [warning] -
+     * [PlayerPrefs.timerWarning], [warned] - последняя минута уже идет. */
+    fun pressExtends(on: Boolean, playing: Boolean, warning: Int, warned: Boolean): Boolean = on && playing && warning == 2 && warned
+
+    /** Таймер предупреждает о конце, а до конца главы [leftMs]: дочитать ее, если это не дольше [maxMin] минут; 0 - не дочитывать. */
+    fun finishChapter(leftMs: Long, maxMin: Int): Boolean = leftMs in 1..maxMin * MIN
+
     /** Встряхивание продолжает чтение только минуту после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
      * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
@@ -115,6 +122,10 @@ object PlayerRules {
         kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE -> 2
         else -> 1
     }
+
+    /** Сколько секунд стоять на картинке: [set] - [PlayerPrefs.imageStop], 0 - нисколько, -1 - пока не попросят дальше. При погашенном
+     * экране смотреть не на что и ждать некого. */
+    fun imageStop(set: Int, screenOn: Boolean): Int = if (set < 0 && !screenOn) 10 else set
 
     /** Пауза после абзаца, 0 - нет: [read] - из него что то прозвучало, [muted] - его кусок молчит по просьбе человека. Весь
      * молчащий абзац своей паузы не дает: между соседями одна обычная. */
@@ -442,7 +453,7 @@ object PlayerRules {
 
 /** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
 enum class HeadsetAct(val step: Boolean = false) {
-    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, PAUSE, NOTHING
+    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, WHERE, PAUSE, NOTHING
 }
 
 /** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */
@@ -459,10 +470,10 @@ enum class HeadsetKey(val act: HeadsetAct, vararg val codes: Int) {
         const val TAPS = 3
         /** Единственная кнопка нажата [n] раз подряд; null - один раз, это пуск и пауза. */
         fun taps(n: Int): HeadsetKey? = when (n) { 2 -> NEXT; TAPS -> PREVIOUS; else -> null }
-        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. */
-        fun acts(saved: String): Map<HeadsetKey, HeadsetAct> {
+        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. [where] false - и "Где я". */
+        fun acts(saved: String, where: Boolean = true): Map<HeadsetKey, HeadsetAct> {
             val own = saved.split(',').associate { it.substringBefore('=') to it.substringAfter('=') }
-            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] } ?: k.act }
+            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] && (where || it != HeadsetAct.WHERE) } ?: k.act }
         }
         fun save(acts: Map<HeadsetKey, HeadsetAct>): String = acts.filter { (k, a) -> a != k.act }.entries.joinToString(",") { (k, a) -> "$k=$a" }
     }
@@ -476,6 +487,8 @@ object Chapters {
     fun at(doc: BookDoc, offset: Int): Int = real(doc).run { lastOrNull { doc.chapters[it].start <= offset } ?: firstOrNull() ?: 0 }
     /** Начало главы через [step] от той, в которой [offset]; null - такой нет. */
     fun near(doc: BookDoc, offset: Int, step: Int): Int? = real(doc).run { getOrNull(indexOf(at(doc, offset)) + step) }?.let { doc.chapters[it].start }
+    /** Откуда и докуда глава, в которой [offset]: до начала следующей, у последней - до конца книги. */
+    fun span(doc: BookDoc, offset: Int): Pair<Int, Int> = (near(doc, offset, 0) ?: 0) to (near(doc, offset, 1) ?: doc.length)
     /** На сколько глав [to] дальше [from]; оба - номера из [at]. */
     fun between(doc: BookDoc, from: Int, to: Int): Int = real(doc).run { indexOf(to) - indexOf(from) }
     fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()

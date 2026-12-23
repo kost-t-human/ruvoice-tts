@@ -34,8 +34,10 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
+import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.player.Ahead
@@ -145,11 +147,12 @@ class PlayerSettingsTest : BookScreen() {
         val names = Voices.voiceNames(ctx)
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
-            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; keepFilter = true
-            aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3 }
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true
+            aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
+            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            pageNotes = true; tidySpaces = true; tapZonesMirrored = true }
+            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -194,7 +197,7 @@ class PlayerSettingsTest : BookScreen() {
         main { row(R.string.ps_terms).performLongClick() }; assertEquals(PlayerRules.TIMER_TERMS, p.timerTerms); assertTrue(p.timerMinutes in p.timerTerms)
         undo(); assertEquals(listOf(5, 25, 100), p.timerTerms); assertEquals(25, p.timerMinutes)
         tab(CONTROL)
-        pick(R.string.ps_headset_next, HeadsetAct.MARK.ordinal); pick(R.string.ps_headset_previous, HeadsetAct.NOTHING.ordinal)
+        pick(R.string.ps_headset_next, act(HeadsetAct.MARK)); pick(R.string.ps_headset_previous, act(HeadsetAct.NOTHING))
         main { row(R.string.ps_headset_next).performLongClick() }
         assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals("чужая кнопка сброшена", HeadsetAct.NOTHING, p.headset[HeadsetKey.PREVIOUS])
     }
@@ -250,6 +253,7 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
         assertFalse(r.markNotes); flip(R.string.ps_mark_notes); assertTrue(r.markNotes)
         assertFalse(r.wordApps); flip(R.string.reader_word_apps); assertTrue(r.wordApps)
+        assertTrue(p.covers); flip(R.string.ps_covers); assertFalse(p.covers)
     }
 
     /** Группы на каждой вкладке - заголовки для чтеца; у группы, где все скрыто, заголовка нет. */
@@ -268,7 +272,12 @@ class PlayerSettingsTest : BookScreen() {
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
         pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
-        flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
+        assertEquals("строка про чтец без него", ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader))
+        flip(R.string.ps_volume_reader); assertTrue(r.volumeKeysWithReader)
+        flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages); assertFalse(shown(R.string.ps_volume_reader))
+        for ((i, n) in listOf(0, 5, 10, -1).withIndex().reversed()) { pick(R.string.ps_image, i); assertEquals(n, p.imageStop) }
+        flip(R.string.ps_face_down); assertTrue(p.faceDownPause)
+        pick(R.string.ps_bar, 1); assertTrue(p.barChapter); assertEquals(str(R.string.ps_bar_chapter), value(R.string.ps_bar))
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertFalse(r.pinchFont); flip(R.string.ps_pinch); assertTrue(r.pinchFont)
         assertTrue(shown(R.string.help_title))
@@ -281,11 +290,30 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun headsetButtonsPersist() = settings(CONTROL, more = true) {
         slide(R.string.ps_skip_short, 5f)
         assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, 5, 5), value(R.string.ps_headset_previous)); assertFalse(shown(R.string.ps_headset_sound))
-        pick(R.string.ps_headset_previous, HeadsetAct.MARK.ordinal); assertEquals(str(R.string.player_mark), value(R.string.ps_headset_previous))
+        pick(R.string.ps_headset_previous, act(HeadsetAct.MARK)); assertEquals(str(R.string.player_mark), value(R.string.ps_headset_previous))
         flip(R.string.ps_headset_sound); assertFalse(p.headsetMarkSound)
-        pick(R.string.ps_headset_rewind, HeadsetAct.NOTHING.ordinal)
+        pick(R.string.ps_headset_rewind, act(HeadsetAct.NOTHING))
         assertEquals(HeadsetKey.entries.associateWith { it.act } + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.REWIND to HeadsetAct.NOTHING), p.headset)
         assertEquals(str(R.string.player_pause), value(R.string.ps_headset_stop))
+        // "Где я" в списке, только пока включено; выключили - кнопка снова делает свое обычное
+        flip(R.string.ps_where); assertTrue(p.whereAloud)
+        pick(R.string.ps_headset_next, act(HeadsetAct.WHERE)); assertEquals(HeadsetAct.WHERE, p.headset[HeadsetKey.NEXT]); assertEquals(str(R.string.reader_where), value(R.string.ps_headset_next))
+        flip(R.string.ps_where); assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals(HeadsetAct.MARK, p.headset[HeadsetKey.PREVIOUS])
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_forward, 5, 5), value(R.string.ps_headset_next))
+    }
+    /** Номер действия в списке кнопки. */
+    private fun act(a: HeadsetAct) = HeadsetAct.entries.filter { it != HeadsetAct.WHERE || p.whereAloud }.indexOf(a)
+
+    /** Паузы и высота книг: выключили "как в RuVoice" - начинают с тех, что звучат; включили - свои не забыты. */
+    @Test fun ownTonePersists() = settings {
+        val engine = Prefs(ctx).tone
+        assertTrue(p.engineTone); assertFalse(shown(R.string.ps_pause_sentence)); assertFalse(shown(R.string.ps_pitch))
+        flip(R.string.ps_tone); assertFalse(p.engineTone); assertEquals(engine, p.tone); assertTrue(shown(R.string.ps_pause_dash))
+        slide(R.string.ps_pause_sentence, 250f); slide(R.string.ps_pause_paragraph, 900f); slide(R.string.ps_pause_comma, 50f); slide(R.string.ps_pause_dash, 0f); slide(R.string.ps_pitch, 0.9f)
+        assertEquals(Tone(250, 900, 50, 0, 0.9f), p.tone)
+        assertEquals(str(R.string.ps_ms, 250), main { row(R.string.ps_pause_sentence).findViewById<TextView>(R.id.value).text.toString() })
+        flip(R.string.ps_tone); assertEquals(engine, p.tone); assertFalse(shown(R.string.ps_pause_sentence))
+        flip(R.string.ps_tone); assertEquals(Tone(250, 900, 50, 0, 0.9f), p.tone)
     }
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */
@@ -312,8 +340,10 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(str(R.string.ps_night_idle), value(R.string.ps_night)); assertFalse(main { row(R.string.ps_night).isEnabled }); assertFalse(shown(R.string.ps_night_from))
         flip(R.string.ps_night); assertTrue(p.timerNight)
         flip(R.string.ps_timer_seconds); assertFalse(p.timerSeconds)
-        pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning)
+        assertTrue(p.pressExtends); flip(R.string.ps_press); assertFalse(p.pressExtends)
+        pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning); assertFalse("звук не затихает, а строка про это видна", shown(R.string.ps_press))
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)
+        assertEquals(str(R.string.ps_warn_none), value(R.string.ps_timer_chapter)); pick(R.string.ps_timer_chapter, 3); assertEquals(15, p.timerChapterMin)
         assertFalse("датчик выключен, а строки силы видны", shown(R.string.ps_power))
         flip(R.string.ps_shake); assertTrue(p.motion); assertTrue(shown(R.string.ps_power))
         pick(R.string.ps_mode, 1); assertEquals(1, p.motionMode)

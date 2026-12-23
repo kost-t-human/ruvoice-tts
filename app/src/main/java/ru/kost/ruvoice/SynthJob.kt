@@ -63,7 +63,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** пак голоса не загрузился - исключение, а не штатный голос (запись книги) */
                    val strictVoice: Boolean = false,
                    /** ударения имен из самой книги ([NameStress]) */
-                   val names: Map<String, String> = emptyMap())
+                   val names: Map<String, String> = emptyMap(),
+                   /** паузы и высота вместо настроек RuVoice (свои у книги) */
+                   val tone: Tone? = null)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -171,7 +173,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" }).joinToString("\u0001")
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
             val rate = (req.rateOverride ?: (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate))).coerceIn(0.5f, SR_MAX_RATE)
-            val pitch = (req.pitch / 100f * (if (screenReader) prefs.srPitch else prefs.pitch)).coerceIn(0.5f, 2f)
+            val tone = req.tone ?: prefs.tone
+            val pitch = (req.pitch / 100f * (if (screenReader) prefs.srPitch else tone.pitch)).coerceIn(0.5f, 2f)
             // громкость читалки (KEY_PARAM_VOLUME) применяет сам плеер Android; наша — поверх, в звуке модели.
             // У чтеца своя громкость — множитель поверх общей: крутят общую, слышно и в TalkBack
             val volume = (prefs.volume * (if (screenReader) prefs.srVolume else 1f)).coerceIn(0.25f, Pcm.MAX_GAIN)
@@ -201,7 +204,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // в конце куска, засчитываем и добавляем только остаток; тишину в начале куска после паузы срезаем до
             // LEAD_KEEP_MS — иначе длина паузы гуляла бы вместе с краями звука модели. Реплику с тире не трогаем:
             // пауза перед ней намеренная (dashPauseMs). При нулевой паузе предложения правило ничего не меняет.
-            val pauseMin = rules.on("pause_min") && !screenReader && prefs.sentencePauseMs > 0
+            val pauseMin = rules.on("pause_min") && !screenReader && tone.sentenceMs > 0
             val keep = sr * LEAD_KEEP_MS / 1000
             fun dash(t: String) = t.trimStart().firstOrNull()?.let { it in "–—-" } == true
             var cutNext = pauseMin && continuous && !dash(reqText) // срезать тишину в начале следующего звука
@@ -270,8 +273,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val enWords = if (enEngine == null) 0 else if (askedEnglish) English.MIN_WORDS
                 else (if (screenReader) prefs.enMinWordsSr else prefs.enMinWords).coerceIn(English.MIN_WORDS, English.MAX_WORDS)
             // withMorph — до загрузки акцентора и мимо монитора моделей: первый абзац книги готовится той же таблицей, что и остальные
-            fun planOf(t: String, before: String? = null) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else prefs.sentencePauseMs, if (noPauses) 0 else prefs.paragraphPauseMs, replacements, rules, enWords,
-                maxOf(prefs.commaPauseMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, rules, layer, sym.allowed)) }
+            fun planOf(t: String, before: String? = null) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else tone.sentenceMs, if (noPauses) 0 else tone.paragraphMs, replacements, rules, enWords,
+                maxOf(tone.commaMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, rules, layer, sym.allowed)) }
             // в сообщении исключения бывает текст книги (Ssml: <break time="…">): плееру — своя строка журнала и error()
             val segments = try { planOf(reqText, req.before) } catch (e: Exception) {
                 if (!req.player) throw e
@@ -287,8 +290,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // ноль — как решит модель. Дефис/минус в пробелах Normalizer.punctuation уже свёл к «–».
             val pauseFrames = HashMap<Int, Long>()
             fun pause(ms: Int, vararg chars: Char) { if (ms > 0) for (c in chars) sym.symbolToId[c]?.let { pauseFrames[it] = Marks.frames(ms) } }
-            pause(prefs.commaPauseMs, ',', *(if (rules.on("pause_semicolon")) charArrayOf(';', ':') else charArrayOf()))
-            pause(prefs.dashPauseMs, '–', '—')
+            pause(tone.commaMs, ',', *(if (rules.on("pause_semicolon")) charArrayOf(';', ':') else charArrayOf()))
+            pause(tone.dashMs, '–', '—')
             // Слова запроса для подсветки читаемого слова (rangeStart): ключ и смещения в тексте.
             // SSML-теги и маркеры заменяются пробелами той же длины, чтобы смещения не поехали.
             val srcText = reqText.let { if (rules.on("ssml") && Ssml.isSsml(it)) Ssml.blankTags(it) else it }

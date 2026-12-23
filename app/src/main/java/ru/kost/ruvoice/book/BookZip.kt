@@ -7,7 +7,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.io.RandomAccessFile
 import java.util.zip.CRC32
 import java.util.zip.DataFormatException
 import java.util.zip.GZIPInputStream
@@ -20,8 +19,8 @@ import java.util.zip.Inflater
  * Размеры в архиве врут, поэтому в память идет не больше четверти кучи ([read]), остальное потоком ([copy], [temp]). limit -
  * сколько распаковать на одну книгу, tmp - каталог временных файлов (по умолчанию системный).
  */
-class BookZip internal constructor(private val file: RandomAccessFile?, private val mem: ByteArray?, private val limit: Long, private val tmp: File?, private val own: File? = null) : Closeable {
-    constructor(file: File, limit: Long = LIMIT, tmp: File? = null) : this(RandomAccessFile(file, "r"), null, limit, tmp)
+class BookZip internal constructor(private val file: BookBytes?, private val mem: ByteArray?, private val limit: Long, private val tmp: File?, private val own: File? = null) : Closeable {
+    constructor(file: File, limit: Long = LIMIT, tmp: File? = null) : this(FileBytes(file), null, limit, tmp)
     constructor(bytes: ByteArray, limit: Long = LIMIT, tmp: File? = null) : this(null, bytes, limit, tmp)
 
     /** [size] - размер по каталогу, -1 не известен; верить ему нельзя. */
@@ -78,7 +77,7 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
     @Volatile var damaged = false
         private set
     private var used = 0L; private val counted = HashSet<Entry>()
-    internal val length: Long = mem?.size?.toLong() ?: file!!.length()
+    internal val length: Long = mem?.size?.toLong() ?: file!!.length
 
     /** Почему запись не прочесть: пароль или незнакомое сжатие. null - читается. */
     fun problem(e: Entry): BookError? = if (e.encrypted) BookError(BookError.Reason.PASSWORD, "zip")
@@ -140,7 +139,7 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
     fun temp(e: Entry): File = toTemp(tmp) { copy(e, it) }
 
     /** Архив внутри архива, живет во временном файле до [close]. Предел у него свой. */
-    fun nested(e: Entry): BookZip = temp(e).let { f -> try { BookZip(RandomAccessFile(f, "r"), null, limit, tmp, f) } catch (x: Throwable) { f.delete(); throw x } }
+    fun nested(e: Entry): BookZip = temp(e).let { f -> try { BookZip(FileBytes(f), null, limit, tmp, f) } catch (x: Throwable) { f.delete(); throw x } }
 
     /** Не бросает: файл только читали, а тем, кто закрывает архивы по цепочке, надо дойти до конца. */
     override fun close() { try { file?.close() } catch (_: IOException) {}; own?.delete() }
@@ -152,7 +151,7 @@ class BookZip internal constructor(private val file: RandomAccessFile?, private 
         if (pos < 0 || pos >= length) return 0
         val n = minOf(len.toLong(), length - pos).toInt()
         if (mem != null) { System.arraycopy(mem, pos.toInt(), b, off, n); return n }
-        synchronized(file!!) { file.seek(pos); var k = 0; while (k < n) { val r = file.read(b, off + k, n - k); if (r < 0) break; k += r }; return k }
+        return file!!.read(pos, b, off, n)
     }
     private fun part(pos: Long, n: Int): ByteArray? = ByteArray(n).takeIf { at(pos, it) == n }
 

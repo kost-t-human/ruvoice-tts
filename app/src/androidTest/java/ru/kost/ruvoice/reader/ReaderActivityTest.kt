@@ -1083,6 +1083,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
+        waitFor("страниц столько-то") { main { pv.book!!.number(page!!) } != null }
         press(R.id.pageNumber)
         inWindow(withId(R.id.where)).check { v, _ ->
             val t = (v as TextView).text.toString()
@@ -1301,19 +1302,22 @@ class ReaderActivityTest : BookScreen() {
             sc.onActivity { a = it }; waitFor("не открылась") { shown(R.id.pickAgain) }
             Thread.sleep(500); assertFalse("возвращаться некуда", shown(R.id.toPast))
         }
-        reader { sc ->
+        reader {
             seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0)
             main { ReaderActivity.open(a, gone) }
             waitFor("прошлая предложена") { shown(R.id.toPast) }
             assertEquals(str(R.string.reader_past, "Старый мост"), text(R.id.toPast)); assertTrue("причина сказана", text(R.id.stateText).isNotBlank())
             assertTrue(main { v<View>(R.id.toPast).height } >= 48 * a.resources.displayMetrics.density - 1)
             main { a.intent = Intent(a.intent).setData(threeChapters) }
-            sc.recreate(); sc.onActivity { a = it }
+            // sc.recreate() не годится: новый адрес он проглядел и экран считает остановленным
+            val old = a; main { old.recreate() }
+            waitFor("новый экран") { main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull { it !== old } as? ReaderActivity }?.also { a = it } != null }
             waitFor("и после поворота") { shown(R.id.toPast) }
             press(R.id.toPast)
             waitFor("прошлая открыта") { now.uri == threeChapters.toString() && main { pv.isShown } && page != null }
             assertEquals("на своем месте", at, now.offset); assertFalse(shown(R.id.toPast))
             Thread.sleep(1000); assertFalse("на паузе", now.playing)
+            main { a.intent = Intent(a.intent).setData(threeChapters) }   // по нему ActivityScenario узнает экран, чтобы закрыть
         }
     }
 

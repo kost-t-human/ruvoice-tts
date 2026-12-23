@@ -277,7 +277,8 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         return shown[i]
     }
 
-    private fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
+    /** Ключ обложки, работает и без [convert]. */
+    fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
         ?.takeIf { pdb.len(firstImage + it - 1) > 0 }?.let(::picture)?.takeIf { it.isNotEmpty() }
 
     private fun huff(): Huff {
