@@ -409,6 +409,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
         toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
+        toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         into.addView(TextView(this, null, 0, R.style.Section).apply { setText(R.string.ps_headset); setPadding(0, dp(24), 0, dp(4)); ViewCompat.setAccessibilityHeading(this, true) })
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)

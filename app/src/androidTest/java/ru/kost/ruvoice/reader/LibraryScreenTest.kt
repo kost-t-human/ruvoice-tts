@@ -1,6 +1,5 @@
 package ru.kost.ruvoice.reader
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
@@ -16,7 +15,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ListView
@@ -69,7 +67,8 @@ class LibraryScreenTest : BookScreen() {
     private lateinit var a: BooksActivity
     private fun screen(test: (ActivityScenario<BooksActivity>) -> Unit) = ActivityScenario.launch(BooksActivity::class.java).use { sc -> sc.onActivity { a = it }; tab(1); test(sc) }
     private fun tab(i: Int) = main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(i)) } }
-    private fun <V : View> v(id: Int): V = a.findViewById(id)
+    /** Поиск и кнопки над списком есть у обеих вкладок под одними id: здесь нужны библиотечные. */
+    private fun <V : View> v(id: Int): V = a.findViewById<View>(R.id.library).findViewById<V?>(id) ?: a.findViewById(id)
     /** Строки на экране: название и подпись. */
     private fun rows() = main { v<RecyclerView>(R.id.libraryRows).run { (0 until childCount).map { getChildAt(it) }.map { r -> r.findViewById<TextView>(R.id.title).text.toString() to r.findViewById<TextView>(R.id.meta).run { if (visibility == View.VISIBLE) text.toString() else "" } } } }
     private fun titles() = rows().map { it.first }
@@ -82,7 +81,7 @@ class LibraryScreenTest : BookScreen() {
         docs.write("Books/Лем/Том 10.fb2", Docs.fb2("Непобедимый", "Лем")); docs.write("Books/Лем/Том 2.fb2", Docs.fb2("Солярис", "Лем")); docs.write("Books/мост.fb2", fb2("Старый мост", listOf(paras(4))))
         val copies = File(ctx.filesDir, "books").list().orEmpty().toSet()
         screen {
-            waitFor("приглашение") { main { v<View>(R.id.libraryEmpty).isShown && v<View>(R.id.libraryPick).isShown && !v<View>(R.id.librarySearch).isShown } }
+            waitFor("приглашение") { main { v<View>(R.id.libraryEmpty).isShown && v<View>(R.id.libraryPick).isShown && !v<View>(R.id.shelfSearch).isShown } }
             pick("mem:Books")
             waitFor("книги") { titles() == listOf("Лем", "Старый мост") }
             assertTrue(rows()[0].second, books(2) in rows()[0].second)
@@ -90,7 +89,7 @@ class LibraryScreenTest : BookScreen() {
             tap("Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }
             assertEquals("Лем", main { v<TextView>(R.id.libraryWhere).run { assertTrue(isShown); text.toString() } })
             back(); waitFor("назад") { titles() == listOf("Лем", "Старый мост") }
-            main { v<EditText>(R.id.libraryQuery).setText("лем непоб") }; waitFor("поиск") { titles() == listOf("Непобедимый") }
+            main { v<EditText>(R.id.shelfQuery).setText("лем непоб") }; waitFor("поиск") { titles() == listOf("Непобедимый") }
             assertEquals(ctx.getString(R.string.library_found, books(1)), main { v<TextView>(R.id.libraryStatus).text.toString() })
             back(); waitFor("поиск убран") { titles().size == 2 }
             tap("Старый мост"); waitFor("книга открыта", 60_000) { states.lastOrNull()?.uri != null }
@@ -151,9 +150,9 @@ class LibraryScreenTest : BookScreen() {
             pick("mem:Books"); waitFor("на первой строке") { focused() == listOf("Книга Books") }
             main { row("Книга Books").performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null) }
             pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }
-            main { v<EditText>(R.id.libraryQuery).requestFocus() }; Thread.sleep(1500)
+            main { v<EditText>(R.id.shelfQuery).requestFocus() }; Thread.sleep(1500)
             assertEquals("печатает в поиске", emptyList<String>(), focused())
-            main { v<EditText>(R.id.libraryQuery).clearFocus() }
+            main { v<EditText>(R.id.shelfQuery).clearFocus() }
             pick("mem:Texts"); waitFor("три папки") { titles() == listOf("Audio", "Books", "Texts") }
             main { row("Books").performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }; Thread.sleep(1500)
             assertEquals("читает список", listOf("Books"), focused())
@@ -164,30 +163,20 @@ class LibraryScreenTest : BookScreen() {
         for (n in 1..3) docs.write("Books/$n.fb2", Docs.fb2("Книга $n"))
         asReader { screen {
             pick("mem:Books"); waitFor("на первой строке") { focused() == listOf("Книга 1") }
-            choose(R.id.libraryStage, ctx.resources.getStringArray(R.array.library_stages)[1]); waitFor("новые") { titles().size == 3 }
+            choose(R.id.shelfFilter, ctx.resources.getStringArray(R.array.library_stages)[1]); waitFor("новые") { titles().size == 3 }
             main { row("Книга 2").performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }; waitFor("на второй") { focused() == listOf("Книга 2") }
             act("Книга 2", R.string.books_mark); waitFor("на соседней", 5000) { focused() == listOf("Книга 3") }
         } }
     }
     private fun focused() = main { v<ViewGroup>(R.id.libraryRows).children.filter { r -> (r as ViewGroup).descendants.any { it.isAccessibilityFocused } }.map { it.findViewById<TextView>(R.id.title).text.toString() }.toList() }
-    /** Как при включенном чтеце: без этого режима система фокус чтеца не дает. */
-    private fun asReader(test: () -> Unit) {
-        val ui = ins.uiAutomation; val flags = ui.serviceInfo.flags
-        fun touch(f: Int) { ui.serviceInfo = ui.serviceInfo.apply { this.flags = f } }
-        try {
-            touch(flags or AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE)
-            waitFor("режим чтеца") { ctx.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled }
-            test()
-        } finally { touch(flags) }
-    }
 
-    /** Выбрать [label] на кнопке [id] над списком. Возвращает пункты меню и отмечен ли каждый, как меню открылось. */
+    /** Выбрать [label] на кнопке [id] над списком, в меню фильтра за ним бывает число книг. Возвращает пункты меню и отмечен ли каждый, как меню открылось. */
     private fun choose(id: Int, label: String): List<Pair<String, Boolean>> {
         main { assertTrue(v<View>(id).run { isShown && performClick() }) }
         lateinit var list: ListView
         waitFor("меню") { runCatching { onView(isAssignableFrom(ListView::class.java)).inRoot(isPlatformPopup()).check { v, _ -> list = v as ListView } }.isSuccess && main { list.childCount } > 0 }
         val items = main { list.children.map { r -> (r as ViewGroup).descendants.run { texts(r).first { it.text.isNotEmpty() }.text.toString() to filterIsInstance<RadioButton>().single().isChecked } }.toList() }
-        tapOn(withText(label), isPlatformPopup())
+        tapOn(withText(items.map { it.first }.first { it == label || it.startsWith(ctx.getString(R.string.shelf_count, label, 0).dropLast(1)) }), isPlatformPopup())
         waitFor("меню закрыто") { main { a.hasWindowFocus() } }
         return items
     }
@@ -208,7 +197,7 @@ class LibraryScreenTest : BookScreen() {
         val said = CopyOnWriteArrayList<String>()
         ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
         try { screen { sc ->
-            assertFalse("без книг выбирать нечего", main { v<View>(R.id.libraryTools).isShown })
+            assertFalse("без книг выбирать нечего", main { v<View>(R.id.shelfTools).isShown })
             pick("mem:Books"); waitFor("папки") { rows().contains("Сон" to ctx.getString(R.string.library_in_series, "Дронго", "12")) }
             val (bys, sorts) = listOf(R.array.library_bys, R.array.library_sorts).map { ctx.resources.getStringArray(it) }
             assertEquals(listOf(true, false, false), choose(R.id.libraryBy, bys[1]).map { it.second })
@@ -222,8 +211,8 @@ class LibraryScreenTest : BookScreen() {
             back(); waitFor("все серии") { titles() == listOf("Дронго", "Одна", "Солярис") }
             assertEquals(listOf(false, true, false), choose(R.id.libraryBy, bys[2]).map { it.second })
             waitFor("авторы") { titles() == listOf("Абдуллаев", "Верн", "Лем") }
-            choose(R.id.librarySort, sorts[2]); waitFor("порядок") { ctx.getString(R.string.library_shown, sorts[2], books(5)) in said }
-            main { v<EditText>(R.id.libraryQuery).setText("дронго") }; waitFor("поиск по серии") { titles().sorted() == listOf("Ночь", "Сон", "Холод") }
+            choose(R.id.shelfSort, sorts[2]); waitFor("порядок") { ctx.getString(R.string.library_shown, sorts[2], books(5)) in said }
+            main { v<EditText>(R.id.shelfQuery).setText("дронго") }; waitFor("поиск по серии") { titles().sorted() == listOf("Ночь", "Сон", "Холод") }
         } } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
         screen { waitFor("авторы и на новом экране") { titles().toSet() == setOf("Абдуллаев", "Верн", "Лем") } }
     }
@@ -245,22 +234,43 @@ class LibraryScreenTest : BookScreen() {
             waitFor("осталось") { rows() == listOf("Солярис" to "", "Старый мост" to state, "Туман" to "") }
             assertEquals(names(R.string.books_mark), actions("Солярис")); assertEquals(names(R.string.books_mark, R.string.books_restart), actions("Старый мост"))
 
-            choose(R.id.libraryStage, stages[1]); waitFor("новые") { titles() == listOf("Солярис", "Туман") }
+            choose(R.id.shelfFilter, stages[1]); waitFor("новые") { titles() == listOf("Солярис", "Туман") }
             assertEquals(ctx.getString(R.string.library_shown, stages[1], books(2)), status())
             act("Солярис", R.string.books_mark); waitFor("ушла из новых") { titles() == listOf("Туман") }
             assertEquals(1, recent())
-            choose(R.id.libraryStage, stages[3]); waitFor("дочитанные") { rows() == listOf("Солярис" to ctx.getString(R.string.books_finished)) }
+            choose(R.id.shelfFilter, stages[3]); waitFor("дочитанные") { rows() == listOf("Солярис" to ctx.getString(R.string.books_finished)) }
             main { a.recreate() }; again(); waitFor("отбор пережил поворот") { titles() == listOf("Солярис") }
-            assertEquals(ctx.getString(R.string.library_show, stages[3]), main { v<View>(R.id.libraryStage).contentDescription })
+            assertEquals(ctx.getString(R.string.library_show, stages[3]), main { v<View>(R.id.shelfFilter).contentDescription })
             act("Солярис", R.string.books_unmark); waitFor("отбор пуст, приглашения нет") { titles().isEmpty() && status() == ctx.getString(R.string.library_shown, stages[3], books(0)) && !main { v<View>(R.id.libraryEmpty).isShown } }
             assertEquals("неоткрытую продолжать нечего", uri, store.last()!!.uri)
 
-            choose(R.id.libraryStage, stages[2]); waitFor("начатые") { titles() == listOf("Старый мост") }
+            choose(R.id.shelfFilter, stages[2]); waitFor("начатые") { titles() == listOf("Старый мост") }
             main { row("Старый мост").performLongClick() }; tapOn(withText(R.string.books_mark), isPlatformPopup()); waitFor("дочитана") { titles().isEmpty() }
             assertEquals("место прежнее", half, store.get(uri)!!.position)
-            choose(R.id.libraryStage, stages[0]); waitFor("все") { titles().size == 3 }
+            waitFor("сказано, почему пусто") { main { v<View>(R.id.shelfNoneAll).isShown && v<TextView>(R.id.shelfNoneText).text.toString() == ctx.getString(R.string.shelf_none, stages[2]) } }
+            main { v<View>(R.id.shelfNoneAll).performClick() }; waitFor("все") { titles().size == 3 && !main { v<View>(R.id.shelfNone).isShown } }
             act("Старый мост", R.string.books_restart); waitFor("снова новая") { rows().all { it.second == "" } }
             assertEquals(listOf(half), store.get(uri)!!.run { assertEquals(0, position); assertEquals(0L, finishedAt); places.map { it.offset } })
+        }
+    }
+
+    /** Формат вместе с состоянием: числа в меню, папка без подходящих книг спрятана, в остальных считаются только подходящие, снимается одним касанием. */
+    @Test fun formatAndCounts() {
+        docs.write("Books/Лем/a.fb2", Docs.fb2("Солярис")); docs.write("Books/Лем/b.txt", "Записки."); docs.write("Books/Верн/c.fb2", Docs.fb2("Остров")); docs.write("Books/d.txt", "Пьеса.")
+        val stages = ctx.resources.getStringArray(R.array.library_stages); fun n(s: String, n: Int) = ctx.getString(R.string.shelf_count, s, n)
+        screen {
+            pick("mem:Books"); waitFor("книги") { titles() == listOf("Верн", "Лем", "d") }
+            waitFor("названия") { Library.index.books.all { it.read } }; Thread.sleep(1000)
+            assertFalse("снимать нечего", main { v<View>(R.id.shelfAll).isShown })
+            val items = choose(R.id.shelfFilter, "TXT")
+            assertEquals(listOf(n(stages[0], 4), n(stages[1], 4), n(stages[2], 0), n(stages[3], 0), n(stages[4], 0), n(stages[5], 0), n(ctx.getString(R.string.shelf_formats), 4), n("FB2", 2), n("TXT", 2)), items.map { it.first })
+            assertEquals("отмечены все книги и все форматы", listOf(0, 6), items.indices.filter { items[it].second })
+            waitFor("только txt") { titles() == listOf("Лем", "d") }; assertTrue(rows()[0].second, rows()[0].second.endsWith(books(1)))
+            choose(R.id.shelfFilter, stages[1]); val both = listOf(stages[1], "TXT").joinToString(ctx.getString(R.string.list_comma))
+            waitFor("вместе") { main { v<TextView>(R.id.libraryStatus).text.toString() } == ctx.getString(R.string.library_shown, both, books(2)) }
+            assertEquals(ctx.getString(R.string.library_show, both), main { v<View>(R.id.shelfFilter).contentDescription })
+            main { assertTrue(v<View>(R.id.shelfAll).run { isShown && performClick() }) }; waitFor("все") { titles() == listOf("Верн", "Лем", "d") }
+            main { v<View>(R.id.shelfBack).performClick() }; waitFor("обратный порядок") { titles() == listOf("Лем", "Верн", "d") }
         }
     }
 
@@ -359,13 +369,13 @@ class LibraryScreenTest : BookScreen() {
                 main { v<RecyclerView>(R.id.libraryRows).run { scrollToPosition(adapter!!.itemCount - 1) } }; shot("$n-3-книги")
                 main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(0) }; waitFor("наверх") { ("Станислав Лем" in titles()).also { if (!it) main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(2) } } }
                 tap("Станислав Лем"); waitFor("в папке") { titles().sorted() == listOf("Непобедимый", "Солярис") }; shot("$n-4-внутри папки")
-                main { v<EditText>(R.id.libraryQuery).setText("лем") }; waitFor("найдено") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_found, books(2)) } } }; shot("$n-5-поиск")
-                main { v<EditText>(R.id.libraryQuery).setText("") }; waitFor("поиск убран") { main { v<TextView>(R.id.libraryStatus).run { !isShown } } }
+                main { v<EditText>(R.id.shelfQuery).setText("лем") }; waitFor("найдено") { main { v<TextView>(R.id.libraryStatus).run { isShown && text.toString() == ctx.getString(R.string.library_found, books(2)) } } }; shot("$n-5-поиск")
+                main { v<EditText>(R.id.shelfQuery).setText("") }; waitFor("поиск убран") { main { v<TextView>(R.id.libraryStatus).run { !isShown } } }
                 val bys = ctx.resources.getStringArray(R.array.library_bys); val stages = ctx.resources.getStringArray(R.array.library_stages)
                 choose(R.id.libraryBy, bys[1]); waitFor("серии") { titles().first() == "Библиотека современной фантастики" }; shot("$n-8-серии")
                 tap(titles().first()); waitFor("в серии") { titles() == listOf("Непобедимый", "Солярис") }; shot("$n-9-внутри серии")
-                choose(R.id.libraryBy, bys[0]); choose(R.id.libraryStage, stages[2]); waitFor("начатые") { titles() == listOf("Таинственный остров") }; shot("$n-10-начатые")
-                choose(R.id.libraryStage, stages[0]); waitFor("все") { "Станислав Лем" in titles() }; tap("Станислав Лем"); waitFor("в папке") { titles().size == 2 }
+                choose(R.id.libraryBy, bys[0]); choose(R.id.shelfFilter, stages[2]); waitFor("начатые") { titles() == listOf("Таинственный остров") }; shot("$n-10-начатые")
+                choose(R.id.shelfFilter, stages[0]); waitFor("все") { "Станислав Лем" in titles() }; tap("Станислав Лем"); waitFor("в папке") { titles().size == 2 }
                 turn(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); waitFor("лежа") { titles().isNotEmpty() }; shot("$n-6-лежа")
                 // короткий список сам не прокручивается, чтец листает весь экран вместе с шапкой
                 assertTrue(main { v<View>(R.id.library).performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) }); shot("$n-7-лежа, прокручено")

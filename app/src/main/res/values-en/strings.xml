@@ -804,11 +804,19 @@
     <string name="library_sort">Order: %s</string>
     <string name="library_choose">choose</string>
     <string name="library_shown">%1$s: %2$s</string>
+    <string name="shelf_all">Show all</string>
+    <string name="shelf_back">Reverse order</string>
+    <string name="shelf_order_back">%s, reversed</string>
+    <string name="shelf_formats">All formats</string>
+    <string name="shelf_count">%1$s, %2$d</string>
+    <string name="shelf_none">Nothing found with the filter \"%s\"</string>
     <string-array name="library_stages">
         <item>All</item>
         <item>New</item>
         <item>Started</item>
         <item>Finished</item>
+        <item>With bookmarks</item>
+        <item>With pronunciation edits</item>
     </string-array>
     <string-array name="library_bys">
         <item>Folders</item>
@@ -819,6 +827,11 @@
         <item>By title</item>
         <item>By author</item>
         <item>Recently added</item>
+        <item>Recently opened</item>
+        <item>By series</item>
+        <item>Most read first</item>
+        <item>Least left first</item>
+        <item>Longest first</item>
     </string-array>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
@@ -1213,6 +1226,8 @@
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
     <string name="ps_keep_books_hint">With hundreds of books, the list and bookmarks open faster, but the app takes more memory. With only a few books there is no difference.</string>
+    <string name="ps_keep_filter">Remember the list filter</string>
+    <string name="ps_keep_filter_hint">If you choose \"Started\" in the book list, for example, it opens the same way next time. When off, all books are shown every time. The order is always remembered.</string>
     <string name="ps_synth">RuVoice settings</string>
     <string name="ps_theme">Theme</string>
     <string name="ps_large">Large text</string>

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Поиск, фильтр и порядок над списком книг: одни и те же у обеих вкладок (reader/Shelf). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/shelfSearch"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp"
+        android:hint="@string/library_search"
+        android:visibility="gone"
+        app:endIconMode="clear_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/shelfQuery"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:maxLines="1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <!-- Не чипы: у чипа подпись в одну строку. Группа переносит кнопки, которым не хватило ширины -->
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/shelfTools"
+        android:paddingHorizontal="12dp"
+        android:visibility="gone"
+        app:chipSpacingVertical="0dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/shelfFilter"
+            style="@style/LibraryTool"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <!-- снимает фильтр одним касанием, виден, только когда он включен -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/shelfAll"
+            style="@style/LibraryTool"
+            android:text="@string/shelf_all"
+            android:visibility="gone"
+            app:icon="@drawable/ic_close"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/libraryBy"
+            style="@style/LibraryTool"
+            android:visibility="gone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/shelfSort"
+            style="@style/LibraryTool"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/shelfBack"
+            style="@style/LibraryBack"
+            android:contentDescription="@string/shelf_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+    </com.google.android.material.chip.ChipGroup>
+</LinearLayout>

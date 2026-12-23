@@ -40,6 +40,9 @@ import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.library.LibBook
+import ru.kost.ruvoice.library.LibOrder
+import ru.kost.ruvoice.library.LibRules
+import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.library.LibStage
 import ru.kost.ruvoice.library.LibState
 import ru.kost.ruvoice.library.Library
@@ -65,7 +68,18 @@ class BooksActivity : AppCompatActivity() {
     /** [twin] - чем отличить от книги с тем же названием и автором ([BookRules.twins]), "" - такой нет. */
     private class Row(val book: BookEntry, val lost: Boolean, val twin: String)
 
+    /** Строки на экране. */
     private var rows = emptyList<Row>()
+    /** Все последние книги; только для потока [io]. */
+    private var all = emptyList<Row>()
+    /** Записи прочесть заново. */
+    @Volatile private var stale = true
+    /** Номер просьбы: строки по прежней не показываются. */
+    @Volatile private var turn = 0
+    /** Что показывают [rows]: поиск, фильтр и порядок. */
+    private var view: Any? = null
+    private val prefs by lazy { PlayerPrefs(this) }
+    private val shelf by lazy { Shelf(this, findViewById(R.id.recent), findViewById(R.id.books), findViewById(R.id.recentStatus), prefs::recentFilter, prefs::recentSort) { fill() } }
     private val adapter = Adapter()
     /** Книга, открытая в плеере, и звучит ли она. */
     private var live: Pair<String, Boolean>? = null
@@ -102,7 +116,7 @@ class BooksActivity : AppCompatActivity() {
             insets
         }
         // система по "Назад" только прячет экран со значка, и значок показал бы снова список. Раньше library: там свой "Назад" по папкам
-        onBackPressedDispatcher.addCallback(this) { finish() }
+        onBackPressedDispatcher.addCallback(this) { if (tabs.selectedTabPosition == 0 && shelf.query.isNotEmpty()) shelf.clearQuery() else finish() }
         // itemAnimator null: строка меняется на месте, и фокус чтеца остается на ней
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter; it.itemAnimator = null }
         findViewById<LinearLayout>(R.id.buttons).stackIfTight()
@@ -116,13 +130,13 @@ class BooksActivity : AppCompatActivity() {
             add(R.string.places_folder).setOnMenuItemClickListener { askShare(); true }
         }
         findViewById<View>(R.id.paste).setOnClickListener { paste() }
-        fun tab(i: Int) { findViewById<View>(R.id.recent).visibility = if (i == 0) View.VISIBLE else View.GONE; refresh.isVisible = i == 1; library.show(i == 1) }
+        fun tab(i: Int) { shelf.hideKeys(); findViewById<View>(R.id.recent).visibility = if (i == 0) View.VISIBLE else View.GONE; refresh.isVisible = i == 1; library.show(i == 1) }
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) = tab(t.position)
             override fun onTabUnselected(t: TabLayout.Tab) {}
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
-        savedInstanceState?.let { library.restore(it); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
+        savedInstanceState?.let { library.restore(it); shelf.restore(it, RECENT); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
         if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON) toLast() }
     }
 
@@ -144,14 +158,14 @@ class BooksActivity : AppCompatActivity() {
         if (i.getBooleanExtra(LINK, false)) { i.removeExtra(LINK); linkOnly() }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState); shelf.save(outState, RECENT) }
 
     override fun onStart() {
         super.onStart(); nightWithBook(); window.bright(look)   // тему и яркость могли сменить в книге
         now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
         PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
     }
-    override fun onStop() { PlacesFolder.push(this); library.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }
+    override fun onStop() { PlacesFolder.push(this); library.stop(); shelf.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }
 
     /** Состояние приходит на каждое слово; строки перерисовываются, только когда сменилась книга или пауза, и только ее. */
     private fun onLive(s: LiveState) {
@@ -167,29 +181,60 @@ class BooksActivity : AppCompatActivity() {
         tabs.getTabAt(i)?.run { if (contentDescription != say) contentDescription = say }
     }
 
-    private fun load() {
-        val app = applicationContext
+    private fun load() { stale = true; fill() }
+
+    private fun fill() {
+        val app = applicationContext; val me = ++turn; val f = shelf.filter; val o = shelf.order; val q = shelf.query; val speed = prefs.bookPerMin; val tempo = prefs.tempo
         io.execute {
-            val granted = granted(app)
-            val all = PlayerService.store(app).all()
-            // отмеченная дочитанной без открытия видна только в библиотеке
-            val shown = all.filter { it.openedAt > 0 }; val twins = BookRules.twins(shown, ::about)
-            val list = shown.map { Row(it, lost(it.uri, granted), twins[it.uri].orEmpty()) }
-            val read = all.asReversed().mapNotNull { e -> Library.file(e.uri)?.let { it to e } }.toMap()   // у одного файла две записи - верх за последней
-            runOnUiThread { show(list); library.progress = read }
+            if (me != turn) return@execute
+            if (stale) {
+                stale = false
+                val granted = granted(app)
+                val saved = PlayerService.store(app).all()
+                // отмеченная дочитанной без открытия видна только в библиотеке
+                val shown = saved.filter { it.openedAt > 0 }; val twins = BookRules.twins(shown, ::about)
+                all = shown.map { Row(it, lost(it.uri, granted), twins[it.uri].orEmpty()) }
+                val read = saved.asReversed().mapNotNull { e -> Library.file(e.uri)?.let { it to e } }.toMap()   // у одного файла две записи - верх за последней
+                runOnUiThread { library.progress = read }
+            }
+            // мало книг - выбирать не из чего: ни кнопок, ни чужого порядка
+            val bar = all.size >= FEW || f.on || q.isNotEmpty(); val order = if (bar) o else LibOrder(LibSort.OPENED)
+            // серию и день добавления знает только библиотека, ее индекс читается с диска
+            val known = if (bar && (q.isNotEmpty() || order.by == LibSort.SERIES || order.by == LibSort.ADDED)) Library.now(app).books.associateBy { it.file } else emptyMap()
+            val by = all.associateBy { it.book.uri }; val seen = by.mapValues { BookRules.seen(it.value.book, speed, tempo) }
+            val read = { b: LibBook -> seen.getValue(b.id) }
+            val books = all.map { r -> r.book.run { val b = Library.file(uri)?.let(known::get); LibBook("", uri, "", name(uri), b?.size ?: -1, -1, title, author, true, b?.series.orEmpty(), b?.number, b?.added ?: 0) } }
+            val found = if (q.isEmpty()) books else LibRules.found(books, q)
+            val list = LibRules.sorted(found.filter { f.fits(it, read(it)) }, order, read).map { by.getValue(it.id) }; val total = all.size
+            runOnUiThread { if (me == turn && !isDestroyed) { show(list, total, bar, listOf(f, order, q)) } }
+            if (!bar) return@execute
+            val counts = LibRules.counts(found, f, read)
+            runOnUiThread { if (me == turn) shelf.counts = counts }
+            // по номеру из "Загрузок" формата не видно: спросить имена, показ их не ждет
+            val nameless = all.filter { r -> r.book.uri.let { !r.lost && it.startsWith("content:") && it !in names && BookRules.format(name(it)).isEmpty() } }
+            for (r in nameless) { if (me != turn) return@execute; names[r.book.uri] = BookFiles.name(app, Uri.parse(r.book.uri)) }
+            if (nameless.any { BookRules.format(name(it.book.uri)).isNotEmpty() }) runOnUiThread { if (me == turn && !isDestroyed) fill() }
         }
     }
+    /** Имя файла без запроса к его программе: последнее из пути. */
+    private fun name(uri: String) = names[uri] ?: (Library.file(uri)?.substringAfter('\n') ?: Uri.parse(uri).lastPathSegment.orEmpty()).substringAfterLast('/')
 
     /** Формат, папка и когда открывали. Имя файла спрашивают у его программы, поэтому не на главном потоке. */
     private fun about(e: BookEntry) = listOf(BookRules.format(BookFiles.name(applicationContext, Uri.parse(e.uri))),
         Library.file(e.uri)?.let { BookRules.folder(it.substringAfter('\n')) }.orEmpty().let { if (it.isEmpty()) "" else getString(R.string.books_in_folder, it) },
         getString(R.string.books_opened, day(this, e.openedAt), DateFormat.getTimeFormat(this).format(Date(e.openedAt))))
 
-    private fun show(list: List<Row>) {
-        rows = list
-        adapter.notifyDataSetChanged()
-        count(0, R.string.library_recent, list.size)
-        findViewById<View>(R.id.empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    /** [total] - книг в списке без фильтра и поиска, [bar] - видны ли над ним кнопки, [to] - вид, который показывают строки. */
+    private fun show(list: List<Row>, total: Int, bar: Boolean, to: Any) {
+        val old = rows.map { it.book.uri }; val new = list.map { it.book.uri }; val was = view
+        rows = list; view = to
+        // те же строки меняются на месте, и фокус чтеца не прыгает
+        if (new == old) adapter.notifyItemRangeChanged(0, new.size) else adapter.notifyDataSetChanged()
+        count(0, R.string.library_recent, total)
+        shelf.bar(bar, bar); shelf.shown(list.size, shelf.result(list.size), total > 0)
+        if (was != null && was != to) shelf.scroll(0)
+        shelf.moved(old, new)
+        findViewById<View>(R.id.empty).visibility = if (total == 0) View.VISIBLE else View.GONE
     }
 
     private fun pick() = choose { picker.launch(arrayOf("*/*")) }
@@ -270,7 +315,8 @@ class BooksActivity : AppCompatActivity() {
             .setMessage(loses(r.book))
             .setPositiveButton(R.string.books_remove) { _, _ ->
                 PlayerService.remove(this, Uri.parse(r.book.uri))
-                show(rows.filter { it.book.uri != r.book.uri })
+                shelf.acted = r.book.uri
+                io.execute { all = all.filter { it.book.uri != r.book.uri } }; fill()
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
@@ -309,13 +355,15 @@ class BooksActivity : AppCompatActivity() {
             } else null)
     }
 
+    private fun acts(r: Row) = acts(r.book, lost = r.lost).map { (name, run) -> name to { shelf.acted = r.book.uri; run() } }
+
     private fun title(e: BookEntry) = e.title.ifBlank { getString(R.string.player_no_title) }
     private fun fullTitle(r: Row) = title(r.book) + if (r.twin.isEmpty()) "" else " (${r.twin})"
 
     private fun meta(r: Row): String {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
-        val read = state(this, BookRules.state(e, PlayerPrefs(this).bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
+        val read = state(this, BookRules.state(e, prefs.bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
         return listOfNotNull(live?.takeIf { it.first == e.uri }?.let { sound(this, it.second) }, read, day(this, e.openedAt)).joinToString(" · ")
     }
 
@@ -340,7 +388,7 @@ class BooksActivity : AppCompatActivity() {
             h.book.clickLabel(getString(if (r.lost) R.string.books_pick_again else R.string.books_open_this))
             h.book.setOnLongClickListener { menu(h.more, r); true }
             h.book.clearActions()
-            for ((name, run) in acts(r.book, lost = r.lost)) h.book.action(getString(name), run)
+            for ((name, run) in acts(r)) h.book.action(getString(name), run)
             h.book.action(getString(R.string.books_remove)) { askRemove(r) }
             h.more.contentDescription = getString(R.string.books_more, fullTitle(r))
             h.more.setOnClickListener { menu(h.more, r) }
@@ -349,7 +397,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun menu(anchor: View, r: Row) = PopupMenu(this, anchor).run {
         if (r.lost) menu.add(R.string.books_pick_again).setOnMenuItemClickListener { pick(); true }
-        for ((name, run) in acts(r.book, lost = r.lost)) menu.add(name).setOnMenuItemClickListener { run(); true }
+        for ((name, run) in acts(r)) menu.add(name).setOnMenuItemClickListener { run(); true }
         menu.add(R.string.books_remove).setOnMenuItemClickListener { askRemove(r); true }
         show()
     }
@@ -358,6 +406,11 @@ class BooksActivity : AppCompatActivity() {
         private const val PICK = "pick"
         private const val LINK = "link"
         private const val TAB = "tab"
+        private const val RECENT = "recent"
+        /** С какого числа последних книг над ними есть поиск и кнопки. */
+        @VisibleForTesting internal const val FEW = 6
+        /** Имена файлов, за которыми пришлось сходить к их программам, по uri; только для потока [io]. */
+        private val names = HashMap<String, String>()
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
 
         /** День словами: сегодня, вчера или дата. */
