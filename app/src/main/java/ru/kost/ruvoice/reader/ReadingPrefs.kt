@@ -15,6 +15,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.BooksFile
 import java.io.File
 
 /** Тема страницы. [accent] 0 - акцент берется из Material (день/ночь по [dark]). [outline]: подсветка читаемого
@@ -64,48 +65,50 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
             sp.edit().putString("hyphenation", (if (sp.getBoolean("hyphenate", true)) Hyphenation.NORMAL else Hyphenation.NONE).name).remove("hyphenate").apply()
     }
 
-    private fun getF(k: String, d: Float, lo: Float, hi: Float): Float = sp.getFloat(k, d).let { if (it.isNaN()) d else it.coerceIn(lo, hi) }
-    private fun getI(k: String, d: Int, lo: Int, hi: Int): Int = sp.getInt(k, d).coerceIn(lo, hi)
+    // умолчания - в [BooksFile.READING_DEFAULTS]
+    private fun getF(k: String, lo: Float, hi: Float): Float = (BooksFile.READING_DEFAULTS.getValue(k) as Float).let { d -> sp.getFloat(k, d).let { if (it.isNaN()) d else it.coerceIn(lo, hi) } }
+    private fun getI(k: String, lo: Int, hi: Int): Int = sp.getInt(k, BooksFile.READING_DEFAULTS.getValue(k) as Int).coerceIn(lo, hi)
+    private fun getB(k: String): Boolean = sp.getBoolean(k, BooksFile.READING_DEFAULTS.getValue(k) as Boolean)
     private fun putF(k: String, v: Float) = sp.edit().putFloat(k, v).apply()
     private fun putI(k: String, v: Int) = sp.edit().putInt(k, v).apply()
     private fun putB(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
-    private inline fun <reified E : Enum<E>> enumOf(k: String, d: E): E = sp.getString(k, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: d
+    private inline fun <reified E : Enum<E>> enumOf(k: String): E = sp.getString(k, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: enumValueOf(BooksFile.READING_DEFAULTS.getValue(k) as String)
 
-    var fontSizeSp: Float get() = getF("fontSizeSp", 20f, 12f, 64f); set(v) = putF("fontSizeSp", v.coerceIn(12f, 64f))
+    var fontSizeSp: Float get() = getF("fontSizeSp", 12f, 64f); set(v) = putF("fontSizeSp", v.coerceIn(12f, 64f))
     /** "serif" | "sans" | "mono" | путь к ttf в filesDir/fonts; любой другой путь - "serif" */
-    var typeface: String get() = sp.getString("typeface", null)?.takeIf { Fonts.known(fontDir, it) } ?: "serif"; set(v) { sp.edit().putString("typeface", v).apply() }
-    var lineSpacing: Float get() = getF("lineSpacing", 1.15f, 0.9f, 2f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
-    var paraSpacingEm: Float get() = getF("paraSpacingEm", 0.3f, 0f, 1f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
+    var typeface: String get() = sp.getString("typeface", null)?.takeIf { Fonts.known(fontDir, it) } ?: BooksFile.READING_DEFAULTS.getValue("typeface") as String; set(v) { sp.edit().putString("typeface", v).apply() }
+    var lineSpacing: Float get() = getF("lineSpacing", 0.9f, 2f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
+    var paraSpacingEm: Float get() = getF("paraSpacingEm", 0f, 1f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
     /** Боковые поля. */
-    var marginDp: Int get() = getI("marginDp", 16, 0, 64); set(v) = putI("marginDp", v.coerceIn(0, 64))
-    var marginTopDp: Int get() = getI("marginTopDp", 16, 0, 64); set(v) = putI("marginTopDp", v.coerceIn(0, 64))
-    var marginBottomDp: Int get() = getI("marginBottomDp", 16, 0, 64); set(v) = putI("marginBottomDp", v.coerceIn(0, 64))
-    var redLineEm: Float get() = getF("redLineEm", 1.5f, 0f, 3f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
-    var justify: Boolean get() = sp.getBoolean("justify", true); set(v) = putB("justify", v)
-    var bold: Boolean get() = sp.getBoolean("bold", false); set(v) = putB("bold", v)
+    var marginDp: Int get() = getI("marginDp", 0, 64); set(v) = putI("marginDp", v.coerceIn(0, 64))
+    var marginTopDp: Int get() = getI("marginTopDp", 0, 64); set(v) = putI("marginTopDp", v.coerceIn(0, 64))
+    var marginBottomDp: Int get() = getI("marginBottomDp", 0, 64); set(v) = putI("marginBottomDp", v.coerceIn(0, 64))
+    var redLineEm: Float get() = getF("redLineEm", 0f, 3f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
+    var justify: Boolean get() = getB("justify"); set(v) = putB("justify", v)
+    var bold: Boolean get() = getB("bold"); set(v) = putB("bold", v)
     /** Крупный шрифт: не мельче 28 sp, межстрочный от 1.4, жирнее (см. eff*). */
-    var large: Boolean get() = theme == ReaderTheme.LARGE || sp.getBoolean("largeText", false)
+    var large: Boolean get() = theme == ReaderTheme.LARGE || getB("largeText")
         set(v) { putB("largeText", v); if (!v && theme == ReaderTheme.LARGE) theme = ReaderTheme.WHITE }
     /** Расстояние между буквами, доля размера шрифта. */
-    var letterSpacingEm: Float get() = getF("letterSpacingEm", 0f, 0f, 0.12f); set(v) = putF("letterSpacingEm", v.coerceIn(0f, 0.12f))
+    var letterSpacingEm: Float get() = getF("letterSpacingEm", 0f, 0.12f); set(v) = putF("letterSpacingEm", v.coerceIn(0f, 0.12f))
     /** Не оставлять первую строку абзаца одну внизу страницы и последнюю одну вверху. */
-    var widows: Boolean get() = sp.getBoolean("widows", true); set(v) = putB("widows", v)
+    var widows: Boolean get() = getB("widows"); set(v) = putB("widows", v)
 
     /** Старый ключ hyphenate (Boolean) переносится в init: false -> NONE. */
     var hyphenation: Hyphenation
-        get() = enumOf("hyphenation", Hyphenation.NORMAL)
+        get() = enumOf("hyphenation")
         set(v) { sp.edit().putString("hyphenation", v.name).apply() }
 
     /** Вместо старого night: true -> BLACK (ключ night переносится в init). */
     var theme: ReaderTheme
-        get() = enumOf("theme", ReaderTheme.PAPER)
+        get() = enumOf("theme")
         set(v) { sp.edit().putString("theme", v.name).apply() }
 
     /** Ночь или день одной кнопкой: с дневной темы на последнюю ночную и обратно; [systemNight] - что сейчас у "как в системе". */
     fun toggleNight(systemNight: Boolean) {
         val now = theme; val dark = now.resolve(systemNight).dark
         sp.edit().putString(if (dark) "nightTheme" else "dayTheme", now.name).apply()
-        val back = enumOf(if (dark) "dayTheme" else "nightTheme", if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK)
+        val back = enumOf<ReaderTheme>(if (dark) "dayTheme" else "nightTheme")
         theme = if (back.resolve(systemNight).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
     }
 
@@ -118,38 +121,38 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     fun look(vararg page: Any): String = (layoutKey + page).joinToString("|")
 
     /** Подсвечивать читаемое предложение; слово внутри него - PlayerPrefs.highlightWord. */
-    var highlight: Boolean get() = sp.getBoolean("highlight", true); set(v) = putB("highlight", v)
+    var highlight: Boolean get() = getB("highlight"); set(v) = putB("highlight", v)
     /** Индекс в [HIGHLIGHT_COLORS]. */
-    var highlightColor: Int get() = sp.getInt("highlightColor", 0).coerceIn(0, HIGHLIGHT_COLORS.size - 1)
+    var highlightColor: Int get() = getI("highlightColor", 0, HIGHLIGHT_COLORS.size - 1)
         set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при
      *  минимуме яркости, как в AlReader ([bright], [dim]). */
-    var brightness: Float get() = sp.getFloat("brightness", -1f).let { if (it.isNaN()) -1f else if (it <= -1f) -1f else if (it < 0f) it.coerceAtLeast(-0.6f) else it.coerceIn(0.01f, 1f) }
+    var brightness: Float get() = getF("brightness", -1f, 1f).let { if (it <= -1f) -1f else if (it < 0f) it.coerceAtLeast(-0.6f) else it.coerceIn(0.01f, 1f) }
         set(v) = putF("brightness", if (v <= -1f) -1f else if (v < 0f) v.coerceAtLeast(-0.6f) else v.coerceIn(0.01f, 1f))
 
     /** Непрозрачность черного поверх окна, 0 - затемнения нет. Полной темноты нет: максимум 200 из 255. */
     fun dimAlpha(): Int = brightness.let { if (it < 0f && it > -1f) (-it / 0.6f * 200f).toInt().coerceAtLeast(1) else 0 }
 
-    var orientation: ScreenOrientation get() = enumOf("orientation", ScreenOrientation.SYSTEM)
+    var orientation: ScreenOrientation get() = enumOf("orientation")
         set(v) { sp.edit().putString("orientation", v.name).apply() }
-    var keepScreenOn: KeepScreenOn get() = enumOf("keepScreenOn", KeepScreenOn.WHILE_READING)
+    var keepScreenOn: KeepScreenOn get() = enumOf("keepScreenOn")
         set(v) { sp.edit().putString("keepScreenOn", v.name).apply() }
     /** Листание кнопками громкости, только когда книга не читается вслух. */
-    var volumeKeysTurnPages: Boolean get() = sp.getBoolean("volumeKeysTurnPages", true); set(v) = putB("volumeKeysTurnPages", v)
+    var volumeKeysTurnPages: Boolean get() = getB("volumeKeysTurnPages"); set(v) = putB("volumeKeysTurnPages", v)
     /** Картинки на темных темах (GRAY, BLACK) притушены до 85 %, как "Снижать яркость изображений" у AlReaderX. */
-    var dimImagesAtNight: Boolean get() = sp.getBoolean("dimImagesAtNight", true); set(v) = putB("dimImagesAtNight", v)
+    var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
-    var pageNotes: Boolean get() = sp.getBoolean("pageNotes", false); set(v) = putB("pageNotes", v)
+    var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
     /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */
-    var tidySpaces: Boolean get() = sp.getBoolean("tidySpaces", false); set(v) = putB("tidySpaces", v)
+    var tidySpaces: Boolean get() = getB("tidySpaces"); set(v) = putB("tidySpaces", v)
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */
-    var panelHidden: Boolean get() = sp.getBoolean("panelHidden", false); set(v) = putB("panelHidden", v)
-    var panelTold: Boolean get() = sp.getBoolean("panelTold", false); set(v) = putB("panelTold", v)
+    var panelHidden: Boolean get() = getB("panelHidden"); set(v) = putB("panelHidden", v)
+    var panelTold: Boolean get() = getB("panelTold"); set(v) = putB("panelTold", v)
     /** Про жесты и справку при первой книге сказано. */
-    var helpTold: Boolean get() = sp.getBoolean("helpTold", false); set(v) = putB("helpTold", v)
+    var helpTold: Boolean get() = getB("helpTold"); set(v) = putB("helpTold", v)
     /** Левая треть листает вперед, правая назад (для левши). */
-    var tapZonesMirrored: Boolean get() = sp.getBoolean("tapZonesMirrored", false); set(v) = putB("tapZonesMirrored", v)
+    var tapZonesMirrored: Boolean get() = getB("tapZonesMirrored"); set(v) = putB("tapZonesMirrored", v)
 
     /** Значения с учетом [large]: их берет верстка. */
     val effFontSizeSp: Float get() = if (large) maxOf(fontSizeSp, 28f) else fontSizeSp

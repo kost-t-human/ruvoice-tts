@@ -245,7 +245,7 @@ class MenuFitTest : BookScreen() {
 
     /** Настройки плеера: шапка с кнопкой в настройки движка и подписи вкладок целиком, до последней вкладки можно дойти. */
     @Test fun playerSettingsHeader() = everyLook(Intent(ctx, PlayerSettingsActivity::class.java), { true }) {
-        header(1); finger("RuVoice", a.findViewById(R.id.engine_settings))
+        header(2); finger("RuVoice", a.findViewById(R.id.engine_settings)); finger("поиск", a.findViewById(R.id.settings_search))
         val tabs = a.findViewById<TabLayout>(R.id.tabs)
         for (i in 0 until tabs.tabCount) {
             main { tabs.selectTab(tabs.getTabAt(i)) }; Thread.sleep(500)
