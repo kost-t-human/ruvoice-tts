@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Темп, высота и громкость экранного чтеца (секция «Чтение с экрана», RulesFragment): множители поверх темпа и
+<!-- Темп с пределом, высота и громкость экранного чтеца (секция «Чтение с экрана», RulesFragment): множители поверх темпа и
      высоты самого TalkBack, вместо ползунков «Голоса». Подпись «×1.00» над ползунком TalkBack не
      слышит — название и значение у самого ползунка (rateSlider). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -39,6 +39,39 @@
         android:stepSize="0.05"
         app:tickVisible="false"
         app:labelBehavior="floating" />
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            style="?attr/textAppearanceBodyMedium"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="@string/sr_max_rate" />
+        <TextView
+            android:id="@+id/srMaxRateValue"
+            style="?attr/textAppearanceBodyMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <com.google.android.material.slider.Slider
+        android:id="@+id/srMaxRate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:valueFrom="1.0"
+        android:valueTo="6.0"
+        android:stepSize="0.05"
+        app:tickVisible="false"
+        app:labelBehavior="floating" />
+    <TextView
+        style="@style/SectionHint"
+        android:text="@string/sr_max_rate_hint" />
+
+    <TextView
+        android:id="@+id/srNow"
+        style="@style/SectionHint" />
 
     <LinearLayout
         android:orientation="horizontal"

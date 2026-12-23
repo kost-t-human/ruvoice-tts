@@ -330,6 +330,12 @@
     <string name="sr_keep_loaded_pauses_hint">读屏软件开启时不卸载模型，即使上面开启了卸载。右上角“更多选项”菜单（⋮）中的“朗读规则”里的“读屏（TalkBack）”部分也有同一设置。</string>
     <string name="sr_sliders_hint">语速和音调是叠加在 TalkBack 自身语速和音调之上的倍数，代替“语音”标签页的滑块。音量是叠加在“语音”标签页总音量之上的倍数。书籍不受这些滑块影响。读屏软件和书籍的最终语速最高均可达 6 倍。</string>
     <string name="sr_rate">读屏语速</string>
+    <string name="sr_max_rate">读屏语速上限</string>
+    <string name="sr_max_rate_none">不限</string>
+    <string name="sr_max_rate_hint">无论读屏软件里设置了多快，朗读都不会超过这个语速。书籍不受影响。</string>
+    <string name="sr_now">读屏软件当前请求的语速为 %1$s，加上滑块后为 %2$s。</string>
+    <string name="sr_now_limited">上限将其限制为 %1$s。</string>
+    <string name="sr_now_none">读屏软件通过 RuVoice 朗读后，这里会显示最终语速。</string>
     <string name="sr_pitch">读屏音调</string>
     <string name="sr_volume">读屏音量</string>
     <string name="callers_title">谁在通过引擎朗读</string>

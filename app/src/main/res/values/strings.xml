@@ -337,6 +337,12 @@
     <string name="sr_keep_loaded_pauses_hint">Пока включён экранный чтец, модели не выгружаются, даже если выше включена выгрузка. Та же настройка есть в меню «Ещё» (⋮) справа вверху → «Правила чтения» → «Чтение с экрана (TalkBack)».</string>
     <string name="sr_sliders_hint">Темп и высота — множители поверх темпа и высоты самого TalkBack, вместо ползунков вкладки «Голос». Громкость — множитель поверх общей громкости с вкладки «Голос». Книги этих ползунков не чувствуют. Итоговый темп у экранного чтеца и у книг доходит до ×6.</string>
     <string name="sr_rate">Темп чтения с экрана</string>
+    <string name="sr_max_rate">Читать с экрана не быстрее</string>
+    <string name="sr_max_rate_none">Без предела</string>
+    <string name="sr_max_rate_hint">Быстрее этого экранный чтец не заговорит, какой бы темп ни стоял в нём самом. Книг не касается.</string>
+    <string name="sr_now">Сейчас чтец просит темп %1$s, вместе с ползунком выходит %2$s.</string>
+    <string name="sr_now_limited">Предел оставит %1$s.</string>
+    <string name="sr_now_none">Здесь будет итоговый темп, когда чтец заговорит через RuVoice.</string>
     <string name="sr_pitch">Высота чтения с экрана</string>
     <string name="sr_volume">Громкость чтения с экрана</string>
     <string name="callers_title">Кто читает через движок</string>

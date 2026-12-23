@@ -172,7 +172,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val stamps = if (req.player || screenReader && reqText.length > PhraseCache.MAX_TEXT) "" else listOf(prefs.stamp(), prefs.dictStamp(), wantedName,
                 Voices.packs(context).joinToString(",") { "${it.id}:${java.io.File(it.dir, "pack.json").lastModified()}" }).joinToString("\u0001")
             // TalkBack шлёт темп до ×6 (и умножает на системный) — потолок ×6, книгам тот же (ползунок «Голос» до ×6)
-            val rate = (req.rateOverride ?: (req.speechRate / 100f * (if (screenReader) prefs.srRate else prefs.rate))).coerceIn(0.5f, SR_MAX_RATE)
+            val rate = if (screenReader) SrSpeed.of(prefs, req.speechRate / 100f) else (req.rateOverride ?: (req.speechRate / 100f * prefs.rate)).coerceIn(0.5f, SR_MAX_RATE)
             val tone = req.tone ?: prefs.tone
             val pitch = (req.pitch / 100f * (if (screenReader) prefs.srPitch else tone.pitch)).coerceIn(0.5f, 2f)
             // громкость читалки (KEY_PARAM_VOLUME) применяет сам плеер Android; наша — поверх, в звуке модели.

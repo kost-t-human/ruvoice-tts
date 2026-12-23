@@ -66,16 +66,17 @@ private fun snap(raw: Float, from: Float, to: Float) = (Math.round((raw - from) 
 
 /** Слайдер темпа/высоты: подпись «×1.25» над ним, поплавок «1,25» (по-английски «1.25») при перетаскивании. TalkBack
  * слышит один элемент — слайдер с названием [label] и значением из поплавка: строка подписи над
- * ним скрыта, а «×» из значения голос не произносит (или называет «знак умножения»). */
-internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: String, from: Float = 0.5f, to: Float = 2f): Slider {
+ * ним скрыта, а «×» из значения голос не произносит (или называет «знак умножения»). [top] - слова вместо числа у правого края. */
+internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: String, from: Float = 0.5f, to: Float = 2f, top: String? = null): Slider {
     val valueView = findViewById<TextView>(valueId)
-    fun format(v: Float) = "×%.2f".format(Locale.ROOT, v)
+    fun words(v: Float) = top?.takeIf { v > to - 0.01f }
+    fun format(v: Float) = words(v) ?: "×%.2f".format(Locale.ROOT, v)
     val value = snap(raw, from, to)
     valueView.text = format(value)
     (valueView.parent as View).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     return findViewById<Slider>(sliderId).apply {
         contentDescription = label
-        setLabelFormatter { "%.2f".format(context.uiLocale, it) }
+        setLabelFormatter { words(it) ?: "%.2f".format(context.uiLocale, it) }
         this.value = value
         addOnChangeListener { _, v, _ -> valueView.text = format(v) }
     }
@@ -344,10 +345,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             // под правилами «Чтение с экрана» — темп и высота чтеца и кто обращался к движку
             if (key == "sr_keep_loaded") {
                 extra(inflater.inflate(R.layout.item_sr_sliders, list, false).apply {
-                    rateSlider(R.id.srRate, R.id.srRateValue, prefs.srRate, getString(R.string.sr_rate))
+                    speedRows(this)
                     rateSlider(R.id.srPitch, R.id.srPitchValue, prefs.srPitch, getString(R.string.sr_pitch))
                     rateSlider(R.id.srVolume, R.id.srVolumeValue, prefs.srVolume, getString(R.string.sr_volume))
-                }, getString(R.string.sr_rate) + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
+                }, listOf(R.string.sr_rate, R.string.sr_max_rate, R.string.sr_max_rate_hint).joinToString(" ") { getString(it) } + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
                 extra(callersBlock(inflater, list), getString(R.string.callers_title) + " " + getString(R.string.callers_hint) + " " + prefs.recentCallers().joinToString(" ") { it.first.label + " " + it.first.pkg })
             }
             // английский другим движком: при включении — предупреждение; под каждым тумблером — свой порог слов,
@@ -400,6 +401,28 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         // поиск — внутри вкладки; «Найдено N» живой области обновится и на новой вкладке
         filter(v, v.findViewById<EditText>(R.id.rulesFilter).text.toString())
     }
+
+    /** Темп чтеца и его предел, под ними - что выходит вместе с темпом самого чтеца, по его последнему запросу. */
+    private fun speedRows(box: View) {
+        val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, prefs.srRate, getString(R.string.sr_rate))
+        val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, prefs.srMaxRate, getString(R.string.sr_max_rate), 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
+        val now = box.findViewById<TextView>(R.id.srNow)
+        fun show() {
+            val asked = SrSpeed.asked
+            fun num(v: Float) = java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols(requireContext().uiLocale)).format(v)
+            val all = SrSpeed.mix(asked, rate.value, SrSpeed.NO_LIMIT); val kept = SrSpeed.mix(asked, rate.value, max.value)
+            val text = if (asked == 0f) getString(R.string.sr_now_none) else
+                getString(R.string.sr_now, num(asked), num(all)) + if (kept < all - 0.005f) " " + getString(R.string.sr_now_limited, num(kept)) else ""
+            if (now.text.toString() != text) now.text = text
+        }
+        for (s in listOf(rate, max)) s.addOnChangeListener { _, _, _ -> show() }
+        refreshSpeed = { if (isAdded) show() }
+        SrSpeed.onAsked = askedChanged
+        show()
+    }
+    private var refreshSpeed: () -> Unit = {}
+    private val askedChanged: () -> Unit = { activity?.runOnUiThread { refreshSpeed() } }
+    override fun onDestroyView() { if (SrSpeed.onAsked === askedChanged) SrSpeed.onAsked = null; refreshSpeed = {}; super.onDestroyView() }
 
     // Прямая речь (перенесена с вкладки «Голос»): голос из того же движка, что основной (prefs.voice —
     // вкладка «Голос» сохранила его в onPause до открытия этого окна).
@@ -693,6 +716,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         if (!english) prefs.srMaxLen = (v.findViewById<EditText>(R.id.srMaxLen).str().toIntOrNull() ?: Rules.SR_MAX_LEN_DEFAULT)
             .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX)
         v.findViewById<Slider>(R.id.srRate)?.let { prefs.srRate = it.value }
+        v.findViewById<Slider>(R.id.srMaxRate)?.let { prefs.srMaxRate = it.value }
         v.findViewById<Slider>(R.id.srPitch)?.let { prefs.srPitch = it.value }
         v.findViewById<Slider>(R.id.srVolume)?.let { prefs.srVolume = it.value }
         v.findViewById<EditText>(R.id.enMinWords)?.let { prefs.enMinWords = (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS) }

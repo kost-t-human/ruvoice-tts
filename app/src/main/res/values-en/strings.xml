@@ -329,6 +329,12 @@
     <string name="sr_keep_loaded_pauses_hint">While a screen reader is on, models are not unloaded, even if unloading is turned on above. The same setting is in the More options menu (⋮) at the top right, under “Reading rules”, “Screen reading (TalkBack)”.</string>
     <string name="sr_sliders_hint">Rate and pitch multiply TalkBack\'s own rate and pitch and are used instead of the Voice tab sliders. Volume multiplies the overall volume from the Voice tab. These sliders do not affect books. The resulting rate goes up to 6 times normal for both the screen reader and books.</string>
     <string name="sr_rate">Screen reading rate</string>
+    <string name="sr_max_rate">Screen reading no faster than</string>
+    <string name="sr_max_rate_none">No limit</string>
+    <string name="sr_max_rate_hint">The screen reader will never speak faster than this, whatever rate is set in it. Books are not affected.</string>
+    <string name="sr_now">The screen reader now asks for rate %1$s, together with the slider that makes %2$s.</string>
+    <string name="sr_now_limited">The limit keeps it at %1$s.</string>
+    <string name="sr_now_none">The resulting rate will appear here once the screen reader speaks through RuVoice.</string>
     <string name="sr_pitch">Screen reading pitch</string>
     <string name="sr_volume">Screen reading volume</string>
     <string name="callers_title">Apps that use the engine</string>

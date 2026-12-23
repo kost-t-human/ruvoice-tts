@@ -757,7 +757,7 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun bookStampFollowsOnlySound() {
         val q = Prefs(ctx); val was = q.bookStamp()
         q.previewText = "проба"; q.dictPreviewText = "проба"; q.setCurrent(Dicts.Kind.STRESS, Dicts.NAMES); q.setSearchScope(Dicts.Kind.STRESS, Dicts.Scope.CURRENT)
-        q.auditSortAlpha = !q.auditSortAlpha; q.accentBookTxt = !q.accentBookTxt; q.srRate = 1.7f
+        q.auditSortAlpha = !q.auditSortAlpha; q.accentBookTxt = !q.accentBookTxt; q.srRate = 1.7f; q.srMaxRate = 2.5f
         for (k in listOf("sr_symbols", "sr_pauses_off", "en_proxy_sr")) q.setRule(k, !q.rules().on(k))
         q.commaPauseMs = q.commaPauseMs; q.pitch = q.pitch; q.quoteRate = q.quoteRate   // умолчания впервые записаны в файл
         assertEquals(was, q.bookStamp())

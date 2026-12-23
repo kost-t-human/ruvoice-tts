@@ -100,6 +100,8 @@ class Prefs(private val context: Context) {
     var volume: Float get() = p.getFloat("volume", 1f); set(v) = p.edit().putFloat("volume", v).apply()
     var srVolume: Float get() = p.getFloat("sr_volume", 1f); set(v) = p.edit().putFloat("sr_volume", v).apply()
     var srRate: Float get() = p.getFloat("sr_rate", 1f); set(v) = p.edit().putFloat("sr_rate", v).apply()
+    /** Предел темпа чтеца после умножения на [srRate] (SrSpeed). Нет предела - нет и ключа: отпечаток [stamp], а с ним и готовые фразы прежние. */
+    var srMaxRate: Float get() = p.getFloat("sr_max_rate", SrSpeed.NO_LIMIT); set(v) = p.edit().run { if (v < SrSpeed.NO_LIMIT - 0.01f) putFloat("sr_max_rate", v) else remove("sr_max_rate") }.apply()
     var srPitch: Float get() = p.getFloat("sr_pitch", 1f); set(v) = p.edit().putFloat("sr_pitch", v).apply()
     /** Распознавать прямую речь (отдельный голос/темп/высота); по умолчанию выключено. */
     var quoteOn: Boolean get() = p.getBoolean("quote_on", false); set(v) = p.edit().putBoolean("quote_on", v).apply()
@@ -211,6 +213,7 @@ class Prefs(private val context: Context) {
             "volume" to volume.toDouble(),
             "sr_volume" to srVolume.toDouble(),
             "sr_rate" to srRate.toDouble(),
+            "sr_max_rate" to srMaxRate.toDouble(),
             "sr_pitch" to srPitch.toDouble(),
             "quote_on" to quoteOn,
             "rules_off" to rulesOff.joinToString(","),
@@ -267,6 +270,7 @@ class Prefs(private val context: Context) {
         (prefsMap["volume"] as? Number)?.let { volume = it.toFloat().coerceIn(0.5f, 3f) }
         (prefsMap["sr_volume"] as? Number)?.let { srVolume = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["sr_rate"] as? Number)?.let { srRate = it.toFloat().coerceIn(0.5f, 2f) }
+        (prefsMap["sr_max_rate"] as? Number)?.let { srMaxRate = it.toFloat().coerceIn(1f, SrSpeed.NO_LIMIT) }
         (prefsMap["sr_pitch"] as? Number)?.let { srPitch = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["quote_on"] as? Boolean)?.let { quoteOn = it }
         (prefsMap["rules_off"] as? String)?.let { rulesOff = it.split(',').toSet() }
