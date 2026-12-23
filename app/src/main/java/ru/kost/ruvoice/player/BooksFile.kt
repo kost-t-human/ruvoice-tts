@@ -111,31 +111,33 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private val str = { v: Any -> v as? String }
         private val SORT = int(-LibSort.entries.size, LibSort.entries.size - 1)   // LibOrder.code
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
-            "voice" to str, "tempo" to num(0.5f, 3f), "loudness" to num(1f, 3f), "clearVoice" to bool, "withMusic" to bool, "navigatorPause" to bool, "headset" to str, "headsetMarkSound" to bool, "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
+            "voice" to str, "tempo" to num(0.5f, 3f), "engineTone" to bool, "pauseSentence" to int(0, PlayerPrefs.MAX_PAUSE), "pauseParagraph" to int(0, PlayerPrefs.MAX_PAUSE), "pauseComma" to int(0, PlayerPrefs.MAX_PAUSE), "pauseDash" to int(0, PlayerPrefs.MAX_PAUSE), "pitch" to num(0.5f, 2f),
+            "loudness" to num(1f, 3f), "clearVoice" to bool, "withMusic" to bool, "navigatorPause" to bool, "headset" to str, "headsetMarkSound" to bool, "whereAloud" to bool, "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,
-            "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
-            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 480), "secondPress" to bool, "secondPressSec" to int(5, 30), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
+            "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerChapterMin" to int(0, 15), "pressExtends" to bool, "timerPause" to bool,
+            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool, "faceDownPause" to bool,
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 10), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 480), "secondPress" to bool, "secondPressSec" to int(5, 30), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
             "recentSort" to SORT, "keepFilter" to bool, "libraryFilter" to str, "recentFilter" to str,
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "tidySpaces" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
+            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "tidySpaces" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
         internal val PLAYER_DEFAULTS: Map<String, Any> = mapOf(
-            "voice" to "", "tempo" to 1f, "loudness" to 1f, "clearVoice" to false, "withMusic" to false, "navigatorPause" to false, "headset" to "", "headsetMarkSound" to true, "skipShort" to 1, "skipLong" to 10, "footnotes" to true, "highlightWord" to false,
+            "voice" to "", "tempo" to 1f, "engineTone" to true, "pauseSentence" to 0, "pauseParagraph" to 300, "pauseComma" to 100, "pauseDash" to 150, "pitch" to 1f,
+            "loudness" to 1f, "clearVoice" to false, "withMusic" to false, "navigatorPause" to false, "headset" to "", "headsetMarkSound" to true, "whereAloud" to false, "skipShort" to 1, "skipLong" to 10, "footnotes" to true, "highlightWord" to false,
             "timerMinutes" to 30, "timerTerms" to PlayerRules.TIMER_TERMS.joinToString(","), "timerEveryStart" to false,
-            "timerNight" to false, "timerNightFrom" to 22, "timerNightTo" to 6, "timerSeconds" to true, "timerWarning" to 2, "timerPause" to false,
-            "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true,
-            "resumeFromAsleep" to true, "illustrationArtwork" to true, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
+            "timerNight" to false, "timerNightFrom" to 22, "timerNightTo" to 6, "timerSeconds" to true, "timerWarning" to 2, "timerChapterMin" to 0, "pressExtends" to true, "timerPause" to false,
+            "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true, "faceDownPause" to false,
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
-            "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "dimImagesAtNight" to true, "pageNotes" to false, "tidySpaces" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
+            "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "tidySpaces" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */
         internal fun changed(key: String, v: Any?): Boolean {

@@ -144,6 +144,35 @@ class SpeechLoopDeviceTest {
         assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
     }
 
+    /** На картинке чтение стоит столько, сколько выбрано, или до resume, и идет дальше нее, а не снова с нее, хоть и простояло до
+     * автостопа. Картинка в конце главы таймеру встать не мешает. */
+    @Test fun standsAtImage() {
+        val a = "Собака лаяла."; val at = a.length + 1; val b = "Утром пришел сосед."
+        val paras = listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at), Para(ParaKind.TEXT, b, emptyList(), emptyList(), at + 1))
+        fun doc(vararg ch: Chapter) = BookDoc("t", "a", "ru", ch.toList(), emptyMap(), null, mapOf(at to ImageRef("#u", "")))
+        val one = doc(Chapter("", paras)); val p = PlayerPrefs(ctx)
+        fun gap(r: Rec) = synchronized(r.words) { r.words.first { it.start > at }.at - r.words.last { it.start < at }.at }
+        fun run(stop: Int): Long { p.imageStop = stop; val r = Rec(); loop(one, r).play(0); r.await(); return gap(r) }
+        val usual = run(0); val five = run(5)
+        assertTrue("$usual и $five мс", five - usual in 4000..7000)
+
+        p.imageStop = -1
+        class Eyes : Rec() { val seen = CountDownLatch(1); override fun onImage(waits: Boolean) { assertTrue(waits); seen.countDown() } }
+        try {
+            for (auto in listOf(false, true)) {
+                if (auto) SpeechLoop.testAutoStopMs = 500
+                val r = Eyes(); val l = loop(one, r); l.play(0)
+                assertTrue(r.seen.await(60, TimeUnit.SECONDS)); Thread.sleep(1500)
+                assertTrue(l.waiting); assertEquals("место - картинка", at, l.pause()); assertEquals("дальше не читает", 2, r.starts().size)
+                SpeechLoop.testAutoStopMs = null
+                assertTrue(l.resume()); r.await(); assertEquals(listOf(at + 1), r.starts().drop(2).take(1)); assertEquals(1, r.numbers.count { it == at })
+            }
+        } finally { SpeechLoop.testAutoStopMs = null }
+
+        val r = Rec(); val l = loop(doc(Chapter("", paras.take(2)), Chapter("", paras.drop(2))), r); l.stopAt = at + 1; l.play(0); r.await()
+        assertTrue(l.waiting); assertEquals("встал перед главой", at + 1, l.pause())
+    }
+
     @Test fun underrunWaitsAndResumes() {
         val want = reference()
         for (delay in listOf(0f, 1.2f)) {   // 1.2: синтез медленнее звука, недоборы на каждом куске
@@ -725,6 +754,32 @@ class SpeechLoopDeviceTest {
             assertTrue("между абзацами $gap мс", if (cancel) gap < 2500 else gap > 2500)
             l.stop()
         }
+    }
+
+    /** Своя фраза посреди чтения: прерванное предложение звучит снова с начала, дальше книга как шла. Переход раньше фразы ее отменяет. */
+    @Test fun tellInterruptsAndGoesOn() = readyTape { l, r ->
+        val s = sentences(three, 0)[1]
+        waitFor("второе предложение") { r.starts().last() > s }
+        l.tell("Глава первая. Сорок процентов.")
+        fun back() = synchronized(r.words) { r.words.zipWithNext().firstOrNull { (a, b) -> b.start <= a.start } }
+        waitFor("снова то же предложение") { back() != null }
+        val (last, again) = back()!!
+        assertEquals("с начала", l.sentenceStart(last.start), again.start)
+        assertTrue("между ними фраза: ${again.at - last.at} мс", again.at - last.at > 1500)
+        l.tell("Глава первая."); l.seekTo(0); val m = r.starts().size
+        r.await(); assertEquals("без повтора: фразу отменил переход", reference(), r.starts().drop(m).dropWhile { it != 0 })
+    }
+
+    /** На паузе фраза звучит своим треком, книга стоит и продолжает со своего места; "продолжить" посреди фразы ее обрывает. */
+    @Test fun tellOnPauseStaysPaused() = readyTape { l, r ->
+        val at = l.pause(); val made = tap(l); val n = r.starts().size
+        val over = CountDownLatch(1); l.tell("Глава первая. Сорок процентов.") { over.countDown() }
+        assertTrue(over.await(60, TimeUnit.SECONDS))
+        assertTrue("звучала", made.get() != null); assertTrue(l.waiting); assertEquals(at, l.pause()); assertEquals("слов книги нет", n, r.starts().size)
+        made.set(null); val cut = CountDownLatch(1); l.tell("Глава первая. Сорок процентов, до конца книги три часа двадцать минут.") { cut.countDown() }
+        waitFor("заговорила") { made.get() != null }
+        assertTrue(l.resume()); assertTrue("умолкла", cut.await(1500, TimeUnit.MILLISECONDS))
+        r.await(); assertEquals("с того же места", at, r.starts()[n])
     }
 
     @Test fun sentenceArithmetic() {
@@ -1419,6 +1474,25 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Свои паузы и высота вместо общих: сначала те же, что звучали; сменили на ходу - действуют со следующего предложения, чтение не
+     * начинается заново, а готовый звук книги по прежним не годится. */
+    @Test fun ownToneOnTheGo() {
+        player.edit().remove("engineTone").remove("pitch").commit()
+        val p = PlayerPrefs(ctx); val common = Prefs(ctx).tone
+        p.engineTone = false; assertEquals("начинают с общих", common, p.tone)
+        val synth = BookSynth(ctx, three, Prefs(ctx), Prefs(ctx).sampleRate, { false }, { emptyList() }, { null }, LoopStats())
+        val was = synth.sound(); p.engineTone = true; assertEquals("звук тот же", was, synth.sound()); p.engineTone = false
+        readyTape { l, r ->
+            val g = l.generation; val p2 = three.chapters[0].paras[1].start
+            p.pauseParagraph = 2500; p.pitch = 1.2f; assertNotEquals(was, synth.sound()); l.notesChanged(); r.await()
+            assertEquals("слова книги все и по порядку", reference(), r.starts()); assertEquals("чтение не начинали заново", g, l.generation)
+            val words = synchronized(r.words) { r.words.toList() }
+            val gap = words.first { it.start >= p2 }.at - words.last { it.start < p2 }.at
+            assertTrue("пауза после абзаца: $gap мс", gap > 2500)
+        }
+        p.engineTone = true; assertEquals("вернули общие", common, p.tone); p.engineTone = false; assertEquals("свои помнятся", 2500, p.pauseParagraph)
+    }
+
     /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */
     @Test fun moveAfterNoteBeforeSign() {
         PlayerPrefs(ctx).footnotes = true
@@ -1467,6 +1541,24 @@ class SpeechLoopDeviceTest {
                 val tape = SileroTtsService.journalSince(seq).count { "с ленты" in it }
                 out("BENCH переход $what $way: медиана ${ms.sorted()[2]} мс, $ms, с ленты $tape из 5")
             }
+            l.stop()
+        }
+    }
+
+    /** Проба темпа выше ×3: по 90 с на ×3, ×3,5 и ×4 с темпом RuVoice 1 и 1,5 (вместе не выше предела движка). Запас - секунд слушания
+     * впереди; он тает - телефон не успевает. Ничего не требует, только меряет: потолок темпа решают по числам. -e bench 1 */
+    @Test fun benchmarkFastTempo() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
+        val d = doc(List(200) { long })
+        for (engine in listOf(1f, 1.5f)) for (tempo in listOf(3f, 3.5f, 4f)) {
+            val pace = PlayerRules.pace(tempo, engine)
+            val r = Rec(); val l = loop(d, r); l.tempo = pace
+            l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+            val left = ArrayList<Float>()
+            repeat(90) { Thread.sleep(1000); left += l.aheadMs / pace / 1000 }
+            val s = l.stats
+            out("BENCH темп $tempo × $engine = $pace: первый звук ${s.firstAudioMs} мс, недоборов ${s.underruns}, RTF %.3f, запас через 10/30/60/90 с: %.1f %.1f %.1f %.1f с, наименьший после 10 с %.1f с".format(
+                s.synthMs.toDouble() / s.audioMs.coerceAtLeast(1), left[9], left[29], left[59], left[89], left.drop(10).min()))
             l.stop()
         }
     }

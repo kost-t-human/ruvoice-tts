@@ -6,6 +6,9 @@ import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Replacements
 import ru.kost.ruvoice.text.Rules
 
+/** Паузы (мс) и высота голоса: общие ([Prefs.tone]) или свои у книг (PlayerPrefs.tone). */
+data class Tone(val sentenceMs: Int, val paragraphMs: Int, val commaMs: Int, val dashMs: Int, val pitch: Float)
+
 class Prefs(private val context: Context) {
     private val p = context.getSharedPreferences("ruvoice", Context.MODE_PRIVATE)
     var voice: String get() = p.getString("voice", "xenia")!!; set(v) = p.edit().putString("voice", v).apply()
@@ -75,8 +78,8 @@ class Prefs(private val context: Context) {
 
     /** От чего зависит звук книги в плеере (SynthJob при req.player). Не [stamp]: там и тексты проб, и открытые списки, и
      * записанные впервые умолчания. Общего темпа и правил экранного чтеца нет: на книгу они не действуют. Паки есть: удалили
-     * голос книги - ей пора на запасной. */
-    fun bookStamp(): List<Any> = listOf(voice, sampleRate, sentencePauseMs, paragraphPauseMs, commaPauseMs, dashPauseMs, pitch, volume,
+     * голос книги - ей пора на запасной. [tone] - с какими паузами и высотой она звучит. */
+    fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
         rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
@@ -86,6 +89,7 @@ class Prefs(private val context: Context) {
     /** Множители темпа/высоты поверх того, что просит читалка; 1 — без изменений. */
     var rate: Float get() = p.getFloat("rate", 1f); set(v) = p.edit().putFloat("rate", v).apply()
     var pitch: Float get() = p.getFloat("pitch", 1f); set(v) = p.edit().putFloat("pitch", v).apply()
+    val tone get() = Tone(sentencePauseMs, paragraphPauseMs, commaPauseMs, dashPauseMs, pitch)
     /** Голос прямой речи; пустая строка — как основной. */
     var quoteVoice: String get() = p.getString("quote_voice", "")!!; set(v) = p.edit().putString("quote_voice", v).apply()
     var quoteRate: Float get() = p.getFloat("quote_rate", 1f); set(v) = p.edit().putFloat("quote_rate", v).apply()

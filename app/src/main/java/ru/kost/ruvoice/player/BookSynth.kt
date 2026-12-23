@@ -37,6 +37,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     /** Номер абзаца, а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
     private val starts = HashMap<Int, IntArray>()
     private val look = ReadingPrefs(app)
+    private val player = PlayerPrefs(app)
     private val tidy get() = look.tidySpaces
     private val clock = AudioClock()
     private val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
@@ -64,7 +65,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     private fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
     private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
-    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg)
+    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg)
     /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
     fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound) }
 
@@ -74,11 +75,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         val sink = PlayerSink(q, { -1 })
         try {
             SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
-                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr), sink, who = voice() to null)
-        } catch (e: Throwable) { Log.e(SileroModels.TAG, "плеер: своя фраза", e); return null }   // и нехватка памяти: из-за фразы процесс не падает
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr, tone = player.tone), sink, who = voice() to null)
+        } catch (e: Throwable) { Log.e(SileroModels.TAG, failure("своя фраза", e)); return null }   // и нехватка памяти: из-за фразы процесс не падает
         if (sink.failed) return null
         return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
-            Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000), false, emptyList(), -1)
+            Chunk(ShortArray(sr * player.tone.paragraphMs / 1000), false, emptyList(), -1)
     }
 
     /** Чтение подряд с [from] до абзаца с места [until] в [queue] (сквозь главы), в конце кусок [Chunk.last]. [afterNote]: сноска с
@@ -139,7 +140,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     val next = paras.getOrNull(i + 1)
                     val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts)
                     if (pause > 0 &&
-                        !queue.put(Chunk(ShortArray(sr * engine.paragraphPauseMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
+                        !queue.put(Chunk(ShortArray(sr * player.tone.paragraphMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
                     i++; off = 0
                 }
             } catch (e: Throwable) { giveUp(e, paras[i].start, aloud = false); return }
@@ -154,7 +155,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, tone = player.tone), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

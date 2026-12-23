@@ -38,6 +38,7 @@ object Help {
             HeadsetAct.PREVIOUS_CHAPTER -> ctx.getString(R.string.reader_prev_chapter)
             HeadsetAct.MARK -> ctx.getString(R.string.player_mark)
             HeadsetAct.TIMER -> ctx.getString(R.string.ps_headset_timer)
+            HeadsetAct.WHERE -> ctx.getString(R.string.reader_where)
             HeadsetAct.PAUSE -> ctx.getString(R.string.player_pause)
             HeadsetAct.NOTHING -> ctx.getString(R.string.ps_headset_nothing)
         }
@@ -60,6 +61,7 @@ object Help {
             R.string.help_steps to ctx.getString(R.string.help_steps_text, sentences(p.skipShort), sentences(p.skipLong)),
             row(R.string.help_number, R.string.help_number_text), row(R.string.reader_timer, R.string.help_timer_text),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
+            if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,
             row(R.string.help_book, R.string.help_book_text))
         val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),
             R.string.help_twice to act(ctx, p.headset.getValue(HeadsetKey.NEXT), p), R.string.help_thrice to act(ctx, p.headset.getValue(HeadsetKey.PREVIOUS), p))
