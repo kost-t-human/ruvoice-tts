@@ -97,6 +97,16 @@ class BookStoreTest {
         s.put(entry("content://b", 5)); assertEquals("content://b", s.last()!!.uri)
     }
 
+    /** Книга не открылась - вернуться можно к прошлой, а не к ней самой и не к соседу по ее пачке, которого еще не читали. */
+    @Test fun pastBook() {
+        val s = BookStore(tmp.newFile("books.json"))
+        s.put(entry("content://a", 9)); assertNull("других нет", s.last("content://a")); assertEquals("ее в списке нет", "content://a", s.last("content://x")!!.uri)
+        s.put(entry(PlayerRules.LOST + "h", 8)); s.put(entry("content://z", 0)); assertNull("без файла и не открывали", s.last("content://a"))
+        s.put(entry("content://b", 5)); assertEquals("content://b", s.last("content://a")!!.uri)
+        s.put(entry("content://1", 20).copy(queue = "q")); s.put(entry("content://2", 19).copy(queue = "q", order = 1))
+        assertEquals("content://a", s.last("content://1")!!.uri); assertEquals("content://1", s.last("content://a")!!.uri)
+    }
+
     @Test fun viewKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         s.put(entry("content://a", 1).copy(view = 500))
@@ -143,11 +153,11 @@ class BookStoreTest {
     @Test fun placesKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         val old = entry("content://a", 1)
-        val e = old.copy(places = listOf(Place(7, 70L, "Над рекой")), bookmarks = listOf(Place(9, 90L, "Он \"встал\"")), sessionStart = Place(3, 30L, "Да."), playing = true, queue = "17", order = 4, parser = 15)
+        val e = old.copy(places = listOf(Place(7, 70L, "Над рекой")), bookmarks = listOf(Place(9, 90L, "Он \"встал\"")), sessionStart = Place(3, 30L, "Да."), anchor = Place(5, 50L, "Утро вышло ясным"), playing = true, queue = "17", order = 4, parser = 15)
         s.put(e)
         assertEquals(e, s.get("content://a"))
         val o = org.json.JSONArray(f.readText()).getJSONObject(0)
-        for (k in listOf("places", "bookmarks", "sessionStart", "playing", "queue", "order", "parser")) assertNotNull(k, o.remove(k))
+        for (k in listOf("places", "bookmarks", "sessionStart", "anchor", "playing", "queue", "order", "parser")) assertNotNull(k, o.remove(k))
         o.getJSONArray("edits").getJSONArray(0).remove(4)   // правка без исходного слова
         f.writeText("[$o]")
         assertEquals(old, s.get("content://a"))

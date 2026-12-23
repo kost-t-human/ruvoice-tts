@@ -21,6 +21,8 @@
     <item name="settings_search" type="id" />
     <!-- "RuVoice" в их шапке: настройки движка. -->
     <item name="engine_settings" type="id" />
+    <!-- Прокрутка окна "Справка" плеера. -->
+    <item name="help" type="id" />
     <!-- Последняя плашка внизу экрана, тег корня окна (Snack.kt). -->
     <item name="snack" type="id" />
 </resources>

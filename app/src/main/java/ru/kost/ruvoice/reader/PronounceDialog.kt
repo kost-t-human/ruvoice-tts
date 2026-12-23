@@ -2,10 +2,6 @@ package ru.kost.ruvoice.reader
 
 import android.app.Activity
 import android.graphics.Rect
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -44,15 +40,10 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
-import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
-import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.dictLabel
 import ru.kost.ruvoice.player.ParaEdit
-import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
-import ru.kost.ruvoice.player.SpeechListener
-import ru.kost.ruvoice.player.SpeechLoop
 import ru.kost.ruvoice.player.TtsTexts
 import ru.kost.ruvoice.showStress
 import java.io.File
@@ -65,7 +56,7 @@ import java.util.concurrent.Executors
  * первым звуком, true - она читала; закроют окно - [resume]. [save] - записать фразу: как читать (null - убрать прежнюю правку)
  * и где; продолжить книгу после записи - дело того, кто пишет ([goOn]). */
 class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, edits: List<ParaEdit>, whole: Boolean,
-                      private val pause: () -> Boolean, private val resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?) -> Unit) {
+                      pause: () -> Boolean, resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?) -> Unit) {
     /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
     private val known = Pronounce.at(place.para, edits)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
@@ -95,13 +86,10 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     private var turn = 0
     /** Номер последней просьбы о звуке: предложение, которое еще сверяется со списками, более новую не перебивает. */
     private var asks = 0
-    @VisibleForTesting internal var preview: SpeechLoop? = null; private set
+    private val trial = SoundTrial(ctx, pause, resume) { asks++; if (dialog.isShowing) buttons() }
+    @VisibleForTesting internal val preview get() = trial.loop
     /** [preview] читает предложение, а не само слово. */
     private var sentence = false
-    /** Книга стоит из-за нас. */
-    private var held = false
-    /** Продолжать ее нельзя: звук забрали (звонок) или ушли с экрана. */
-    private var gone = false
     /** Нажали "Сохранить": книга продолжит после записи. */
     private var saving = false
     val dialog: AlertDialog
@@ -109,7 +97,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
             .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it) } }.setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { silence(); if (focused) abandonFocus(); work.shutdown(); if (!saving) goOn() }
+            .setOnDismissListener { asks++; trial.close(); work.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
@@ -138,13 +126,13 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             // на низком экране совет появился бы за краем
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
-        listen.setOnClickListener { if (preview != null && sentence) stop() else playSentence() }
+        listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
         // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
         work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
         look(p, first = before == null && p.parts.size == 1)
         // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
-        loop(one(p.word), emptyList()) {}.preload()
+        trial.reader(one(p.word)).preload()
         phrase.requestFocus()   // без касаний система отдала бы фокус "Прослушать", и низкое окно открылось бы с середины
     }
 
@@ -364,25 +352,6 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     // --- прослушать ---
 
-    private val audio = ctx.getSystemService(AudioManager::class.java)
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) { if (it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) gone = true; stop() } }
-    /** Фокус у нас: от касания к касанию, а если книга ждет - пока окно открыто, иначе ее место займет чужая музыка. */
-    private var focused = false
-    private val focusRequest by lazy {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setOnAudioFocusChangeListener(focusListener, main).build()
-    }
-    private val old = Build.VERSION.SDK_INT < 26 || testOldFocus
-    /** Тест без звука обходится без фокуса, кроме проверки старой ветки. */
-    private val needsFocus = !PlayerService.testMute || testOldFocus
-
-    @Suppress("DEPRECATION")
-    private fun requestFocus() = !needsFocus || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
-        if (old) audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) else audio.requestAudioFocus(focusRequest)
-    @Suppress("DEPRECATION")
-    private fun abandonFocus() { focused = false; if (needsFocus) { if (old) audio.abandonAudioFocus(focusListener) else audio.abandonAudioFocusRequest(focusRequest) } }
-
     /** Читает то же, что прочтет книга после записи: правку, а если здесь сильнее другое правило - без нее, и говорит, какое.
      * ponytail: правка списка звучит подстановкой в этом месте, а не через временный список. */
     private fun playSentence() {
@@ -397,47 +366,26 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     /** Только [text]: книга из одного абзаца. */
     private fun sound(text: String) { silence(); one(text).let { start(it, it.chapters[0].paras[0], 0, emptyList(), false) } }
-    private fun one(text: String) = BookDoc("", "", doc.lang, listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)
-
-    /** Чтец окна; [over] - дочитал или не смог, зовется не с главного потока. */
-    private fun loop(book: BookDoc, edits: List<ParaEdit>, over: (Throwable?) -> Unit) = SpeechLoop(ctx, book, PlayerPrefs(ctx), { edits }, object : SpeechListener {
-        override fun onWord(bookStart: Int, bookEnd: Int) {}
-        override fun onSentence(bookStart: Int, bookEnd: Int) {}
-        override fun onProgress(chars: Int, audioMs: Long) {}
-        override fun onEnd() = over(null)
-        override fun onError(e: Throwable) = over(e)
-    }, capacityMs = 10_000, ownVoice = { PlayerService.ownVoice })
+    private fun one(text: String) = SoundTrial.one(text, doc.lang)
 
     private fun start(book: BookDoc, para: Para, at: Int, all: List<ParaEdit>, whole: Boolean) {
-        if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова
-        if (!focused && !requestFocus()) { buttons(); tell(ctx.getString(R.string.reader_trouble_focus)); return }
-        focused = true
-        lateinit var l: SpeechLoop
-        l = loop(book, all) { e -> main.post { if (preview === l) { stop(); if (e != null) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) } } } }
+        if (!trial.take()) { buttons(); tell(ctx.getString(R.string.reader_trouble_focus)); return }
+        val l = trial.reader(book, all) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) }
         // читать нечего - чтение ушло бы в следующий абзац
         if (TtsTexts.build(para, l.sentenceStart(at) - para.start, book, false, all, "", "", "").text.none { it.isLetterOrDigit() }) {
-            l.stop(); free(); buttons(); if (whole) tell(ctx.getString(R.string.pron_silent)); return
+            l.stop(); trial.free(); buttons(); if (whole) tell(ctx.getString(R.string.pron_silent)); return
         }
-        if (PlayerService.testMute) l.volume = PlayerService.TEST_GAIN
         l.stopAt = book.chapters.flatMap { it.paras }.firstOrNull { it.start > para.start }?.start ?: -1
-        preview = l; sentence = whole
-        l.play(at)
+        sentence = whole
+        trial.play(l, at)
         buttons()
     }
 
-    /** Звук оборвать, фокус оставить: следующий начнется сразу. */
-    private fun silence() { asks++; preview?.stop(); preview = null }
-    private fun free() { if (focused && (!held || gone)) abandonFocus() }
-    private fun stop() { silence(); free(); if (dialog.isShowing) buttons() }
+    private fun silence() { asks++; trial.silence() }
 
     /** С экрана ушли: ни окно, ни книга сами больше не зазвучат. */
-    fun leave() { gone = true; stop() }
+    fun leave() = trial.leave()
 
     /** Книга ждала закрытия окна: читать дальше. */
-    fun goOn() { if (held && !gone) { held = false; resume() } }
-
-    companion object {
-        /** Проверка ветки Android 6-7: фокус просится по-старому и по-настоящему, звук при этом выключен. */
-        @VisibleForTesting internal var testOldFocus = false
-    }
+    fun goOn() = trial.goOn()
 }

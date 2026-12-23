@@ -161,6 +161,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var panelTold: Boolean get() = getB("panelTold"); set(v) = putB("panelTold", v)
     /** Размер шрифта щипком по странице; с экранным чтецом жеста нет. */
     var pinchFont: Boolean get() = getB("pinchFont"); set(v) = putB("pinchFont", v)
+    /** Про жесты и справку при первой книге сказано. */
+    var helpTold: Boolean get() = getB("helpTold"); set(v) = putB("helpTold", v)
     /** Левая треть листает вперед, правая назад (для левши). */
     var tapZonesMirrored: Boolean get() = getB("tapZonesMirrored"); set(v) = putB("tapZonesMirrored", v)
 

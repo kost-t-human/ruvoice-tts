@@ -13,6 +13,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -23,7 +24,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.library.LibOrder
+import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
@@ -101,6 +105,104 @@ class BooksActivityTest : BookScreen() {
                 }
             }
         } finally { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(watch) } }
+    }
+
+    // --- поиск, фильтр и порядок над последними книгами ---
+
+    private lateinit var a: BooksActivity
+    private val stages get() = ctx.resources.getStringArray(R.array.library_stages)
+    private val sorts get() = ctx.resources.getStringArray(R.array.library_sorts)
+    private fun books(n: Int) = ctx.resources.getQuantityString(R.plurals.library_books, n, n)
+    private fun n(what: String, n: Int) = ctx.getString(R.string.shelf_count, what, n)
+    /** Книги разных форматов: две новые, две начатые, две дочитанные; без шестой, [sixth], кнопок над списком нет. */
+    private fun shelf() {
+        fun put(file: String, title: String, author: String, position: Int, at: Long, marks: Int = 0, edits: Int = 0) =
+            store.put(entry("content://gone/$file", title, at).copy(author = author, position = position, bookmarks = List(marks) { Place(1, 1, "м") }, edits = List(edits) { ParaEdit(0, 0, 1, "а") }))
+        put("1.fb2", "Солярис", "Лем", 0, 7000); put("2.epub", "Остров", "Верн", 400, 6000); put("3.txt", "Мост", "", 900, 5000)
+        put("4.fb2", "Сон", "Абдуллаев", 100, 4000, marks = 1); put("5.fb2", "Туман", "Ким", 0, 3000, edits = 1)
+    }
+    private fun sixth() = store.put(entry("content://gone/6.fb2", "Ночь", 2000).copy(author = "Яров", position = 950))
+    private fun recent(test: (ActivityScenario<BooksActivity>) -> Unit) = ActivityScenario.launch(BooksActivity::class.java).use { sc -> sc.onActivity { a = it }; test(sc) }
+    /** Все строки по порядку, и те, что ниже экрана. */
+    @Suppress("UNCHECKED_CAST") private fun all() = main { a.findViewById<RecyclerView>(R.id.books).let { l -> (l.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>).run {
+        (0 until itemCount).map { i -> createViewHolder(l, 0).also { bindViewHolder(it, i) }.itemView.findViewById<TextView>(R.id.title).text.toString() } } } }
+    // у библиотеки кнопки с теми же id, но она на экране вторая
+    private fun seen(id: Int) = main { a.findViewById<View>(id).isShown }
+    private fun press(id: Int) = main { assertTrue(a.findViewById<View>(id).run { isShown && performClick() }) }
+    /** Меню открывается с числами, а они считаются вслед за строками. */
+    private fun choose(id: Int, label: String) { Thread.sleep(500); press(id); tapOn(withText(label), isPlatformPopup()); waitFor("меню закрыто") { main { a.hasWindowFocus() } } }
+    private fun status() = main { a.findViewById<TextView>(R.id.recentStatus).run { if (isShown) text.toString() else "" } }
+
+    @Test fun fewBooksHaveNoTools() {
+        shelf(); PlayerPrefs(ctx).recentSort = LibOrder(LibSort.NAME)
+        recent { sc ->
+            waitFor("пять книг, недавние сверху") { all() == listOf("Солярис", "Остров", "Мост", "Сон", "Туман") }
+            assertFalse(seen(R.id.shelfTools)); assertFalse(seen(R.id.shelfSearch))
+            sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); sixth(); sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            waitFor("шестая - и свой порядок") { all() == listOf("Мост", "Ночь", "Остров", "Солярис", "Сон", "Туман") }
+            assertTrue(seen(R.id.shelfTools)); assertTrue(seen(R.id.shelfSearch))
+        }
+        // одна книга - и та без автора
+        store.edit { l -> l.filter { it.title == "Мост" } }
+        recent { waitFor("одна") { all() == listOf("Мост") }; assertFalse(seen(R.id.shelfTools)) }
+    }
+
+    @Test fun searchFilterAndOrder() {
+        shelf(); sixth(); val usual = listOf("Солярис", "Остров", "Мост", "Сон", "Туман", "Ночь")
+        val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
+        try { recent { sc ->
+            waitFor("недавно открытые") { all() == usual }
+            main { a.findViewById<TextView>(R.id.shelfQuery).text = "лем" }; waitFor("по автору") { all() == listOf("Солярис") }
+            assertEquals(ctx.getString(R.string.library_found, books(1)), status())
+            main { a.onBackPressedDispatcher.onBackPressed() }; waitFor("поиск убран") { all() == usual }
+
+            choose(R.id.shelfFilter, n(stages[4], 1)); waitFor("с закладками") { all() == listOf("Сон") }
+            choose(R.id.shelfFilter, n(stages[5], 1)); waitFor("с правками") { all() == listOf("Туман") }
+            choose(R.id.shelfFilter, n(stages[2], 2)); waitFor("начатые") { all() == listOf("Остров", "Сон") }
+            waitFor("сказано") { ctx.getString(R.string.library_shown, stages[2], books(2)) in said }
+            choose(R.id.shelfFilter, n("FB2", 1)); waitFor("и fb2") { all() == listOf("Сон") }
+            assertEquals(ctx.getString(R.string.library_shown, listOf(stages[2], "FB2").joinToString(ctx.getString(R.string.list_comma)), books(1)), status())
+            press(R.id.shelfAll); waitFor("все") { all() == usual && !seen(R.id.shelfAll) }
+
+            choose(R.id.shelfSort, sorts[LibSort.AUTHOR.ordinal]); waitFor("по автору, неизвестный в конце") { all() == listOf("Сон", "Остров", "Туман", "Солярис", "Ночь", "Мост") }
+            press(R.id.shelfBack); waitFor("обратно, неизвестный в конце") { all() == listOf("Ночь", "Солярис", "Туман", "Остров", "Сон", "Мост") }
+            waitFor("сказано") { ctx.getString(R.string.library_shown, ctx.getString(R.string.shelf_order_back, sorts[LibSort.AUTHOR.ordinal]), books(6)) in said }
+
+            choose(R.id.shelfFilter, n(stages[1], 2)); waitFor("новые") { all() == listOf("Солярис", "Туман") }
+            main { a.findViewById<TextView>(R.id.shelfQuery).text = "туман" }; waitFor("поиск в новых") { all() == listOf("Туман") }
+            sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { all() == listOf("Туман") }
+            main {
+                assertEquals("туман", a.findViewById<TextView>(R.id.shelfQuery).text.toString()); assertTrue((a.findViewById<View>(R.id.shelfBack) as android.widget.Checkable).isChecked)
+                a.findViewById<View>(R.id.library).run { assertEquals("", findViewById<TextView>(R.id.shelfQuery).text.toString()); assertEquals(stages[0], findViewById<TextView>(R.id.shelfFilter).text.toString()) }
+            }
+        } } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
+        val prefs = PlayerPrefs(ctx); assertEquals(LibOrder(), prefs.librarySort)
+        recent { waitFor("порядок помнится, фильтр нет") { all() == listOf("Ночь", "Солярис", "Туман", "Остров", "Сон", "Мост") } }
+        prefs.keepFilter = true
+        recent { waitFor("строки") { all().size == 6 }; choose(R.id.shelfFilter, n(stages[1], 2)); waitFor("новые") { all().size == 2 } }
+        recent { waitFor("фильтр помнится") { all() == listOf("Солярис", "Туман") }; assertTrue(seen(R.id.shelfAll)) }
+    }
+
+    /** Книга ушла из-под фильтра: фокус чтеца на соседней, а не осталось ни одной - на "Показать все". Книг стало мало - на первой строке, кнопок больше нет. */
+    @Test fun bookLeavesFilter() {
+        shelf(); sixth()
+        fun rows() = a.findViewById<android.view.ViewGroup>(R.id.books).let { l -> (0 until l.childCount).map { l.getChildAt(it) as android.view.ViewGroup } }
+        fun name(r: View) = r.findViewById<TextView>(R.id.title).text.toString()
+        fun focused() = main { rows().filter { r -> (0 until r.childCount).any { r.getChildAt(it).isAccessibilityFocused } || r.isAccessibilityFocused }.map(::name) }
+        fun more(title: String, item: Int) { main { rows().single { name(it) == title }.findViewById<View>(R.id.more).performClick() }; tapOn(withText(item), isPlatformPopup()) }
+        asReader { recent {
+            waitFor("строки") { all().size == 6 }
+            choose(R.id.shelfFilter, n(stages[2], 2)); waitFor("начатые") { all() == listOf("Остров", "Сон") }
+            Thread.sleep(1500); more("Остров", R.string.books_mark); waitFor("дочитана") { all() == listOf("Сон") }
+            waitFor("на соседней", 5000) { focused() == listOf("Сон") }
+            more("Сон", R.string.books_remove); tapOn(withText(R.string.books_remove), isDialog())
+            waitFor("пусто, и сказано почему") { seen(R.id.shelfNoneAll) && main { a.findViewById<TextView>(R.id.shelfNoneText).text.toString() } == ctx.getString(R.string.shelf_none, stages[2]) }
+            assertFalse("книги есть, приглашения нет", seen(R.id.empty)); assertTrue("под фильтром кнопки видны и у пяти", seen(R.id.shelfTools))
+            waitFor("на кнопке", 5000) { main { a.findViewById<View>(R.id.shelfNoneAll).isAccessibilityFocused } }
+            press(R.id.shelfNoneAll); waitFor("все пять") { all() == listOf("Солярис", "Остров", "Мост", "Туман", "Ночь") && !seen(R.id.shelfTools) }
+            waitFor("на первой", 5000) { focused() == listOf("Солярис") }
+        } }
     }
 
     @Test fun emptyListInvites() {

@@ -100,6 +100,7 @@ import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.player.Trouble
+import ru.kost.ruvoice.reader.RecordedActivity.Companion.handOut
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
@@ -705,7 +706,8 @@ class ReaderActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.stateText).text = if (error == null) getString(R.string.player_opening) else if (many) "" else why(error)
             // без книги "Читать" взялось бы за последнюю из списка, а просили эту
             for (id in listOf(R.id.pickAgain, R.id.toBooks)) findViewById<View>(id).visibility = if (error == null || many) View.GONE else View.VISIBLE
-            if (many) choose()
+            findViewById<View>(R.id.toPast).visibility = View.GONE
+            if (many) choose() else if (error != null) offerPast()
         } else chooser?.dismiss()
         if (s.uri == null) trouble.show(null) else fault(s, error?.message)
     }
@@ -785,6 +787,16 @@ class ReaderActivity : AppCompatActivity() {
     /** Предложенная следующая книга, мимо которой листают глазами: строка текст больше не закрывает. */
     private var passed: String? = null
 
+    /** Первая книга: жесты страницы сами себя не показывают. Один раз и тем, кто видит экран, и тем, кто его слушает. */
+    private fun helpHint() {
+        if (prefs.helpTold) return
+        prefs.helpTold = true
+        val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        snack(findViewById(R.id.root), getString(if (spoken) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
+            low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
+        }
+    }
+
     /** Страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои. */
     private fun openBattery() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
@@ -809,6 +821,18 @@ class ReaderActivity : AppCompatActivity() {
         is SecurityException -> getString(R.string.reader_denied)
         // слова плеера - на языке системы, у экрана он может быть свой
         else -> getString(R.string.reader_failed, PlayerService.failure(kept.asked)?.let(::errorText) ?: e.message ?: "")
+    }
+
+    /** Книга не открылась: предложить ту, что была до нее. Откроется на своем месте и без звука. */
+    private fun offerPast() {
+        val asked = kept.asked ?: return; val shown = kept.uri?.takeIf { it != asked.toString() }
+        disk({ PlayerService.store(this).run { shown?.let(::get) ?: last(asked.toString()) } }) { e ->
+            if (e == null || !hidden || kept.asked != asked || link.controller?.playerError == null) return@disk   // уже открывают другую
+            findViewById<MaterialButton>(R.id.toPast).run {
+                text = getString(R.string.reader_past, e.title.ifBlank { getString(R.string.player_no_title) }); visibility = View.VISIBLE
+                setOnClickListener { open(Uri.parse(e.uri)) }
+            }
+        }
     }
 
     /** Просили архив, а книг в нем несколько. */
@@ -879,6 +903,7 @@ class ReaderActivity : AppCompatActivity() {
         want = null
         pv.turn(p, byVoice)
         number()
+        helpHint()
         Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) b.next(p)?.let(pv::prepare); false }
     }
 
@@ -1165,6 +1190,7 @@ class ReaderActivity : AppCompatActivity() {
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
+        item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         item(R.string.reader_books) { toBooks() }
         show(); dimPopup(prefs)
     }
@@ -1318,7 +1344,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = rec as? RecordState.Done ?: return
         if (s === recordTold || s === telling || !hasWindowFocus()) return
         telling = s
-        recordBar(of(s.request, RecordService.message(this, s))) {
+        recordBar(of(s.request, RecordService.message(this, s)), { duration = noticeMs().toInt(); handOut { recordTold = s } }) {
             if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
             if (telling === s) telling = null
         }
@@ -1345,9 +1371,9 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
+    private fun recordBar(text: String, also: Snackbar.() -> Unit = {}, gone: (Int) -> Unit = {}) {
         recordBar = snack(findViewById(R.id.root), text) {
-            low().setTextMaxLines(8).patient()
+            low().setTextMaxLines(8).patient().also()
             addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
         }
     }

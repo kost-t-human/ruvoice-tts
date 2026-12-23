@@ -43,6 +43,15 @@
         <item name="iconGravity">textEnd</item>
         <item name="iconPadding">0dp</item>
     </style>
+    <!-- "В обратном порядке" рядом с порядком: нажатая залита цветом. -->
+    <style name="LibraryBack" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="android:checkable">true</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+        <item name="android:insetLeft">4dp</item>
+        <item name="android:insetRight">4dp</item>
+        <item name="icon">@drawable/ic_swap_vert</item>
+    </style>
     <!-- Экран книги: кнопка-значок шапки, цвет ставит код по теме чтения. -->
     <style name="ReaderIcon" parent="Widget.Material3.Button.IconButton">
         <item name="android:minWidth">48dp</item>

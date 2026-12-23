@@ -289,6 +289,27 @@ class RecordDialogTest : BookScreen() {
         sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertNull("дочитали", bar())
     }
 
+    /** "Открыть" и "Поделиться" в плашке, при крупном шрифте целиком. Открыли - плашка ждет, поделились - дело сделано, больше не скажет. */
+    @Test fun doneIsHandedOut() = reader { sc ->
+        val sent = CopyOnWriteArrayList<String>()
+        val m = object : ActivityMonitor() { override fun onStartActivity(i: Intent) = if (i.component?.className != RecordedActivity::class.java.name) null else ActivityResult(0, null).also { sent += i.action!! } }
+        ins.addMonitor(m)
+        try {
+            main { redress(a) { fontScale = 2f } }
+            record(); set(running(99)); set(RecordState.Done(started[0], 1)); waitFor("записан") { bar() == done }
+            fun button(id: Int) = main { ArrayList<View>().also { a.window.decorView.findViewsWithText(it, str(id), View.FIND_VIEWS_WITH_TEXT) }.single { it.isClickable } as TextView }
+            Thread.sleep(600)
+            for (b in listOf(R.string.rec_open, R.string.rec_share).map(::button)) main {
+                val r = android.graphics.Rect(); assertTrue("${b.text} видна целиком", b.getGlobalVisibleRect(r) && r.height() == b.height && r.width() == b.width)
+                assertTrue("${b.text}: ${b.height}", b.height >= (48 * a.resources.displayMetrics.density).toInt()); assertEquals("${b.text} в строку", 1, b.lineCount)
+            }
+            button(R.string.rec_open).let { main { it.performClick() } }; assertEquals("плашка ждет", done, bar())
+            button(R.string.rec_share).let { main { it.performClick() } }; noBar()
+            assertEquals(listOf(false, true).map { RecordedActivity.intent(ctx, it).action }, sent.toList())
+            sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertNull("поделились", bar())
+        } finally { ins.removeMonitor(m) }
+    }
+
     /** Поверх экрана окно: плашка под ним пропала бы незамеченной и ждет, пока его закроют. */
     @Test fun doneWaitsForWindow() = reader {
         record(); set(running(50)); waitFor("ход записи") { main { a.recording } != null }

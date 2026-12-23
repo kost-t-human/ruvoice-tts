@@ -90,6 +90,7 @@ object Library {
                 val f = old?.takeIf { it.id == id } ?: LibFolder("$tree", id, name(app.contentResolver, tree, id))
                 synchronized(rights) { app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); index = index.add(f) }
                 save(app)
+                BookRecorder.handOver(app, tree)
                 null
             }
             main.post { done(r); refresh(app, byUser = r.isSuccess) }

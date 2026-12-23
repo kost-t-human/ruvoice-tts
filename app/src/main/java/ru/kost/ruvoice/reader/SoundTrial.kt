@@ -1,0 +1,99 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SpeechListener
+import ru.kost.ruvoice.player.SpeechLoop
+
+/** Звук из окна поверх книги, моделью плеера: на первый звук книга встает, окно закрыли - читает дальше. [pause] - остановить
+ * книгу, true - она читала; [resume] - продолжить; [stopped] - звук кончился или его оборвали. Главный поток. */
+class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, private val resume: () -> Unit, private val stopped: () -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    /** Что звучит. */
+    var loop: SpeechLoop? = null; private set
+    /** Книга стоит из-за нас. */
+    private var held = false
+    /** Продолжать ее нельзя: звук забрали (звонок) или ушли с экрана. */
+    private var gone = false
+
+    private val audio = ctx.getSystemService(AudioManager::class.java)
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) { if (it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) gone = true; stop() } }
+    /** Фокус у нас: от касания к касанию, а если книга ждет - пока окно открыто, иначе ее место займет чужая музыка. */
+    private var focused = false
+    private val focusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener(focusListener, main).build()
+    }
+    private val old = Build.VERSION.SDK_INT < 26 || testOldFocus
+    /** Тест без звука обходится без фокуса, кроме проверки старой ветки. */
+    private val needsFocus = !PlayerService.testMute || testOldFocus
+
+    @Suppress("DEPRECATION")
+    private fun requestFocus() = !needsFocus || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
+        if (old) audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) else audio.requestAudioFocus(focusRequest)
+    @Suppress("DEPRECATION")
+    private fun abandonFocus() { focused = false; if (needsFocus) { if (old) audio.abandonAudioFocus(focusListener) else audio.abandonAudioFocusRequest(focusRequest) } }
+
+    /** Остановить книгу и взять звук; false - он занят. */
+    fun take(): Boolean {
+        if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова
+        if (!focused) focused = requestFocus()
+        return focused
+    }
+
+    /** Чтец для [play]; [failed] - не смог. */
+    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, failed: (Throwable) -> Unit = {}): SpeechLoop {
+        lateinit var l: SpeechLoop
+        fun over(e: Throwable?) { main.post { if (loop === l) { stop(); if (e != null) failed(e) } } }
+        l = SpeechLoop(ctx, book, PlayerPrefs(ctx), { edits }, object : SpeechListener {
+            override fun onWord(bookStart: Int, bookEnd: Int) {}
+            override fun onSentence(bookStart: Int, bookEnd: Int) {}
+            override fun onProgress(chars: Int, audioMs: Long) {}
+            override fun onEnd() = over(null)
+            override fun onError(e: Throwable) = over(e)
+        }, capacityMs = 10_000, ownVoice = voice)
+        return l
+    }
+
+    /** Читать с [at]; перед этим [take]. */
+    fun play(l: SpeechLoop, at: Int = 0) {
+        silence()
+        if (PlayerService.testMute) l.volume = PlayerService.TEST_GAIN
+        loop = l
+        l.play(at)
+    }
+
+    /** Звук оборвать, фокус оставить: следующий начнется сразу. */
+    fun silence() { loop?.stop(); loop = null }
+    fun free() { if (focused && (!held || gone)) abandonFocus() }
+    fun stop() { silence(); free(); stopped() }
+
+    /** С экрана ушли: ни окно, ни книга сами больше не зазвучат. */
+    fun leave() { gone = true; stop() }
+    /** Окно закрыли. Книгу продолжит [goOn]. */
+    fun close() { silence(); if (focused) abandonFocus() }
+    /** Книга ждала закрытия окна: читать дальше. */
+    fun goOn() { if (held && !gone) { held = false; resume() } }
+
+    companion object {
+        /** Книга из одного абзаца [text]. */
+        fun one(text: String, lang: String) = BookDoc("", "", lang, listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)
+
+        /** Проверка ветки Android 6-7: фокус просится по-старому и по-настоящему, звук при этом выключен. */
+        @VisibleForTesting internal var testOldFocus = false
+    }
+}

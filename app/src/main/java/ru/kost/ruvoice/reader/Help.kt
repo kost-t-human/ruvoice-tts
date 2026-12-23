@@ -1,0 +1,100 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityManager
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.widget.TextViewCompat
+import com.google.android.material.R.attr.colorOnSurfaceVariant
+import com.google.android.material.R.attr.colorOutline
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.HeadsetAct
+import ru.kost.ruvoice.player.HeadsetKey
+import ru.kost.ruvoice.player.PlayerPrefs
+
+/** Справка плеера: жесты страницы, кнопки, наушники, экранный чтец. Слова собираются по нынешним настройкам: стороны листания,
+ * шаги, нажатия наушников у каждого свои. */
+object Help {
+    class Part(val title: String, val rows: List<Pair<String, String>>)
+
+    fun act(ctx: Context, a: HeadsetAct, p: PlayerPrefs = PlayerPrefs(ctx)): String {
+        fun steps(plural: Int, n: Int) = ctx.resources.getQuantityString(plural, n, n)
+        return when (a) {
+            HeadsetAct.FORWARD -> steps(R.plurals.player_forward, p.skipShort)
+            HeadsetAct.BACK -> steps(R.plurals.player_back, p.skipShort)
+            HeadsetAct.LONG_FORWARD -> steps(R.plurals.player_forward, p.skipLong)
+            HeadsetAct.LONG_BACK -> steps(R.plurals.player_back, p.skipLong)
+            HeadsetAct.NEXT_CHAPTER -> ctx.getString(R.string.reader_next_chapter)
+            HeadsetAct.PREVIOUS_CHAPTER -> ctx.getString(R.string.reader_prev_chapter)
+            HeadsetAct.MARK -> ctx.getString(R.string.player_mark)
+            HeadsetAct.TIMER -> ctx.getString(R.string.ps_headset_timer)
+            HeadsetAct.PAUSE -> ctx.getString(R.string.player_pause)
+            HeadsetAct.NOTHING -> ctx.getString(R.string.ps_headset_nothing)
+        }
+    }
+
+    /** [spoken] - включен экранный чтец: его раздел первым. */
+    fun parts(ctx: Context, spoken: Boolean): List<Part> {
+        val p = PlayerPrefs(ctx); val r = ReadingPrefs(ctx)
+        fun part(title: Int, vararg rows: Pair<Int, String>?) = Part(ctx.getString(title), rows.filterNotNull().map { ctx.getString(it.first) to it.second })
+        fun row(name: Int, text: Int) = name to ctx.getString(text)
+        fun sentences(n: Int) = ctx.resources.getQuantityString(R.plurals.help_sentences, n, n)
+        val page = part(R.string.help_page,
+            row(R.string.help_left, if (r.tapZonesMirrored) R.string.help_next else R.string.help_prev),
+            row(R.string.help_right, if (r.tapZonesMirrored) R.string.help_prev else R.string.help_next),
+            row(R.string.help_middle, R.string.help_play), row(R.string.help_swipe, R.string.help_swipe_text), row(R.string.help_hold, R.string.help_hold_text),
+            row(R.string.help_edge, R.string.help_edge_text), row(R.string.help_down, R.string.help_down_text),
+            row(R.string.help_note, R.string.help_note_text), row(R.string.help_image, R.string.help_image_text),
+            if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)
+        val buttons = part(R.string.help_buttons,
+            R.string.help_steps to ctx.getString(R.string.help_steps_text, sentences(p.skipShort), sentences(p.skipLong)),
+            row(R.string.help_number, R.string.help_number_text), row(R.string.reader_timer, R.string.help_timer_text),
+            if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
+            row(R.string.help_book, R.string.help_book_text))
+        val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),
+            R.string.help_twice to act(ctx, p.headset.getValue(HeadsetKey.NEXT), p), R.string.help_thrice to act(ctx, p.headset.getValue(HeadsetKey.PREVIOUS), p))
+        val reader = part(R.string.help_reader, row(R.string.help_para, R.string.help_para_text), row(R.string.help_scroll, R.string.help_scroll_text),
+            row(R.string.help_steps, R.string.help_actions_text), R.string.help_letters to ctx.getString(R.string.help_letters_text, ctx.getString(R.string.reader_phrase), ctx.getString(R.string.reader_paragraph)))
+        return if (spoken) listOf(reader, buttons, headset, page) else listOf(page, buttons, headset, reader)
+    }
+
+    fun show(ctx: Context): AlertDialog {
+        val b = MaterialAlertDialogBuilder(ctx); val c = b.context
+        val spoken = c.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        fun dp(n: Int) = (n * c.resources.displayMetrics.density).toInt()
+        val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        fun text(s: String, look: Int, top: Int) = TextView(c).apply { text = s; TextViewCompat.setTextAppearance(this, look); setPadding(0, dp(top), 0, 0) }
+        if (!spoken && c.resources.configuration.fontScale <= 1.5f) list.addView(zones(c, ::dp))   // крупнее слова в полосы не входят, а в списке они есть
+        for (part in parts(ctx, spoken)) {
+            list.addView(TextView(c, null, 0, R.style.Section).apply { text = part.title; setPadding(0, dp(20), 0, 0); ViewCompat.setAccessibilityHeading(this, true) })
+            // жест и что он делает - одна остановка чтеца
+            for ((name, what) in part.rows) list.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL; ViewCompat.setScreenReaderFocusable(this, true)
+                addView(text(name, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge, 12)); addView(text(what, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium, 0).apply { setTextColor(MaterialColors.getColor(this, colorOnSurfaceVariant)) })
+            })
+        }
+        return b.setTitle(R.string.help_title).setView(ScrollView(c).apply { id = R.id.help; addView(list) }).setPositiveButton(R.string.close, null).show()
+    }
+
+    /** Три полосы страницы картинкой; те же слова есть в списке, поэтому чтец ее не видит. */
+    private fun zones(c: Context, dp: (Int) -> Int) = LinearLayout(c).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        val names = listOf(R.string.help_zone_back, R.string.help_zone_play, R.string.help_zone_next).let { if (ReadingPrefs(c).tapZonesMirrored) it.asReversed() else it }
+        for (n in names) addView(TextView(c).apply {
+            setText(n); gravity = Gravity.CENTER; minHeight = dp(120); setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = GradientDrawable().apply { setStroke(dp(1), MaterialColors.getColor(c, colorOutline, 0)) }
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+    }
+}
