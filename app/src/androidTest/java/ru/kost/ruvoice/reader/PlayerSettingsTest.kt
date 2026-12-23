@@ -199,6 +199,19 @@ class PlayerSettingsTest : BookScreen() {
         assertTrue("тема шрифт не меняет", r.large)
     }
 
+    /** Темная тема книги - темные и настройки, светлая - как в системе; экран строится заново один раз и на той же вкладке. */
+    @Test fun darkWithBook() = settings(SCREEN) {
+        fun night() = main { a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
+        val system = night()
+        for ((theme, want) in listOf(ReaderTheme.BLACK to true, ReaderTheme.GRAY to true, ReaderTheme.SEPIA to system)) {
+            val old = a; val was = night()
+            pick(R.string.ps_theme, theme.ordinal); assertEquals(theme, r.theme)
+            if (was != want) waitFor("$theme: заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== old }?.also { a = it } != null }
+            Thread.sleep(1000); assertSame("$theme: строится по кругу", a, resumed()); assertEquals("$theme", want, night())
+            assertEquals(SCREEN, main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition })
+        }
+    }
+
     @Test fun textSettingsPersist() = settings(TEXT, more = true) {
         slide(R.string.ps_size, 31f); assertEquals(31f, r.fontSizeSp)
         pick(R.string.ps_font, 2); assertEquals("mono", r.typeface)

@@ -126,6 +126,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
 
+    /** Экран строится заново из-за темы: вернуть чтеца на ее строку. */
+    private var themed = false
+    override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
@@ -157,9 +161,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             })
         }
         fill()
+        if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putBoolean("more", more) }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putBoolean("more", more); out.putBoolean("themed", themed) }
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
     /** Пока нас не было, голос могли сменить в настройках RuVoice, а темп на экране книги или в шторке. */
@@ -199,7 +204,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         set(); sync(); apply()
     }
     private fun apply() {
-        if (seen) { relayout(); window.bright(look) } else { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
+        if (seen) { relayout(); window.bright(look); themed = nightWithBook() } else { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
     /** Чтению - через 300 мс после последней правки: ползунок шлет их на каждый шаг, а датчик и речь пришлось бы начинать заново. */

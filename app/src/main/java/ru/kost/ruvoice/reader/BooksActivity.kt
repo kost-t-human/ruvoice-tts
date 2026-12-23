@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
@@ -85,6 +86,11 @@ class BooksActivity : AppCompatActivity() {
     private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
     private val shared: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder()) { if (it != null) share(it) }
 
+    private val look by lazy { ReadingPrefs(this) }
+    override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
+    /** Поверх открылось меню или окно, а не другой экран: притушить и его. До Android 10 оно остается ярким. */
+    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (!on && lifecycle.currentState == Lifecycle.State.RESUMED) dimPopup(look) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
@@ -141,7 +147,8 @@ class BooksActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState) }
 
     override fun onStart() {
-        super.onStart(); now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
+        super.onStart(); nightWithBook(); window.bright(look)   // тему и яркость могли сменить в книге
+        now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
         PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
     }
     override fun onStop() { PlacesFolder.push(this); library.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }

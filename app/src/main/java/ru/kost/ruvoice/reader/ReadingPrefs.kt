@@ -12,6 +12,8 @@ import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import android.text.Layout
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import ru.kost.ruvoice.R
 import java.io.File
 
@@ -189,6 +191,13 @@ fun contrast(a: Int, b: Int): Double {
 private fun blend(a: Int, b: Int, t: Float): Int {
     fun m(sh: Int) = (((a shr sh) and 255) * (1 - t) + ((b shr sh) and 255) * t).toInt()
     return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
+}
+
+/** Экраны рядом с книгой: на темной теме книги темные и они, на светлой - как в системе. Сменилось - true, и видимый экран система
+ *  строит заново. [base] - пока своего контекста у экрана нет. */
+fun AppCompatActivity.nightWithBook(base: Context = this): Boolean {
+    val mode = if (ReadingPrefs(base).theme.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+    return (delegate.localNightMode != mode).also { if (it) delegate.localNightMode = mode }
 }
 
 /** Яркость окна из [p]; темнее минимума - все окно вместе с шапкой и кнопками. */
