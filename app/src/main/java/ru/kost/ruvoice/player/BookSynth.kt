@@ -141,7 +141,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     } else if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
-                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast, if (fast) player.tempo else 1f)
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast, if (fast) player.pace else 1f)
                         val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return

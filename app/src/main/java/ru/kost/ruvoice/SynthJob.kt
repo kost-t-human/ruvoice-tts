@@ -172,9 +172,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         val screenReader = !req.player && caller != null && ScreenReaders.isScreenReader(prefs, caller)
         // до load() и models.threads: пока чтец грузит модель и готовит текст, книга не берет следующий forward.
         // Отпускаем, как только модель чтецу больше не нужна: кэш-хит, последний сегмент посчитан, конец задачи
-        var urgent = screenReader
-        fun endUrgent() { if (urgent) { urgent = false; models.gate.urgentEnd() } }
-        if (urgent) models.gate.urgentBegin()
+        val urgent = java.util.concurrent.atomic.AtomicBoolean(screenReader)   // последний сегмент посчитан - узнает поток пула
+        fun endUrgent() { if (urgent.getAndSet(false)) models.gate.urgentEnd() }
+        if (screenReader) models.gate.urgentBegin()
         try {
             caller?.let { prefs.rememberCaller(it) }
             // TtsSpan (пунктуация TalkBack «Все») — текстом; смещения rangeStart считаются по нему же
@@ -209,9 +209,13 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // сбор имён («Проверка») идёт по русским словарям и морфологии: голосу другого языка не собираем
             val auditNames = prefs.auditNames && !noDict && lang == "ru"
             var written = 0L // сэмплов отдано читалке — точка отсчёта markerInFrames
-            var heardAt = 0L; var heardFrom = 0L // когда (nanoTime) и с какого written пошла речь
-            /** Сколько мс звука отдано вперед того, что уже отзвучало. */
-            fun ahead(): Int = if (heardAt == 0L) 0 else ((written - heardFrom) * 1000 / sr - (System.nanoTime() - heardAt) / 1_000_000).toInt().coerceAtLeast(0)
+            val soundsTo = java.util.concurrent.atomic.AtomicLong(System.nanoTime()) // когда отзвучит все отданное
+            val computed = java.util.concurrent.atomic.AtomicLong()                  // посчитано, но еще не отдано, сэмплов
+            /** До вызова sink: он стоит, пока слушают прежнее. */
+            fun giving(samples: Int) = soundsTo.set(maxOf(soundsTo.get(), System.nanoTime()) + samples * 1_000_000_000L / sr)
+            /** Сколько мс готового звука впереди того, что слушают. */
+            fun ahead(): Int = (maxOf(0L, soundsTo.get() - System.nanoTime()) / 1_000_000 + computed.get() * 1000 / sr).toInt()
+                .let { if (screenReader) minOf(it, SR_AHEAD_MS) else it }
             var audioMs = 0L // длительность отданного звука — для журнала
             // Чистое время синтеза: в него не входит ожидание плеера (audioAvailable блокирует, пока
             // непроигранного больше 500 мс), поэтому RTF = синтез / звук показывает, успевает ли телефон.
@@ -414,7 +418,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         val said = Marks.tokens(accented, sym); val segRate = rate * (if (seg.speech) quoteRate else 1f)
                         SegOut.Model(tts.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
                             dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } },
-                            live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { q.put(it) }) }), said)
+                            live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { computed.addAndGet((it.size / segRate).toLong()); q.put(it) }) }), said)
                     } catch (e: java.util.concurrent.CancellationException) {
                         null // запрос перебили между мелом и бэкбоном
                     } catch (e: Throwable) {
@@ -451,8 +455,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 return synthSegment(seg, live = live)
             }
             /** [unit] в пул; звук по частям идет в [live], за последней - [END], чем бы счет ни кончился. */
-            fun submit(seg: Segment, live: LinkedBlockingQueue<Any>): Future<SegOut?> =
-                object : FutureTask<SegOut?>(Callable { unit(seg, live) }) { override fun done() { live.offer(END) } }.also { pool.execute(it) }   // done - и у снятой, не начатой; put на прерванном потоке бросил бы
+            fun submit(seg: Segment, live: LinkedBlockingQueue<Any>, last: Boolean): Future<SegOut?> =
+                object : FutureTask<SegOut?>(Callable { unit(seg, live) }) { override fun done() { if (last) endUrgent(); live.offer(END) } }.also { pool.execute(it) }   // done - и у снятой, не начатой; put на прерванном потоке бросил бы
             // сегмент из заготовки, если она посчитана для этого же сегмента
             fun ready(i: Int) = pre?.takeIf { i < it.futures.size && it.texts[i] == segments[i].text }?.futures?.get(i)
             // Свои сегменты все в работе — заранее считаем начало следующего куска той же читалки, пока звучат наши.
@@ -483,7 +487,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val cut = leadCut(raw)
                 if (pauseMin) {
                     val pad = owed - (Pcm.silentEdges(raw).first - cut)
-                    if (pad > 0) { val sil = ShortArray(pad); recorder?.audio(sil); if (!sink.silence(sil.size)) return false; written += sil.size }
+                    if (pad > 0) { val sil = ShortArray(pad); recorder?.audio(sil); giving(pad); if (!sink.silence(sil.size)) return false; written += sil.size }
                     owed = 0
                 }
                 val pcm = if (cut > 0) raw.copyOfRange(cut, raw.size) else raw
@@ -493,7 +497,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     sink.range(written + (at - cut).coerceAtLeast(0), s, e)
                 }
                 recorder?.audio(if (firstAudio) raw else pcm)
-                if (heardAt == 0L) { heardFrom = written; heardAt = System.nanoTime() }
+                giving(pcm.size)
                 if (!sink.audio(pcm)) return false
                 written += pcm.size
                 audioMs += pcm.size * 1000L / sr
@@ -506,7 +510,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // нет в запросе (число, сокращение, латиница), подсветку не двигает.
             class Voiced(private val seg: Segment) {
                 var begun = false; private set
-                private val segRate = rate * (if (seg.speech) quoteRate else 1f)
+                val segRate = rate * (if (seg.speech) quoteRate else 1f)
                 private val tempo = Tempo.Stream(sr, segRate)
                 private var words = emptyList<Triple<Int, Int, Int>>()   // от начала сегмента
                 private var total = 0; private var got = 0               // сэмплов до Sonic: всего и пришло
@@ -546,29 +550,34 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val startPrefetch = { if (canPrefetch) { queue!!.prefetcher = req.callerUid to prefetchNext; prefetchNext() } }
             if (cached != null) { pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return null }
             var next: Future<SegOut?>? = null; var nextLive: LinkedBlockingQueue<Any>? = null
+            /** Сегмент [i] в счет, если есть. */
+            fun prepare(i: Int) {
+                val seg = segments.getOrNull(i)
+                nextLive = if (seg == null || ready(i) != null) null else LinkedBlockingQueue()
+                next = if (seg != null) (ready(i) ?: submit(seg, nextLive!!, i == segments.lastIndex)).also { if (i == segments.lastIndex) startPrefetch() } else null
+            }
             // выход посреди запроса (чтец перебил) — заранее поставленный сегмент не нужен
             try { var si = -1; while (++si < segments.size) {
                 if (next == null && sink.hurry) segments = Pipeline.headFirst(segments, si)
                 val seg = segments[si]
                 if (gone()) { next?.cancel(false); break }
-                val live = if (next != null) nextLive else if (ready(si) != null) null else LinkedBlockingQueue<Any>()
-                val work = (next ?: ready(si) ?: submit(seg, live!!)).also { if (segments.size == 1) startPrefetch() }
+                if (next == null) prepare(si)
+                val live = nextLive; val work = next!!; next = null
+                // следующий - до отдачи этого: sink стоит, пока не дослушают. Кому звука ждать, тому резать ли его, видно только после
+                val late = sink.hurry
+                if (!late) prepare(si + 1)
                 val voiced = Voiced(seg)
                 while (live != null) {
                     val x = live.take()
                     if (x === END) break
                     if (x is SegOut.Begun) { if (req.player) sink.segment(segmentStart(seg)); voiced.begin(x.durs, x.frames, x.tokens) }
-                    else if (!voiced.add(x as FloatArray)) return null
+                    else { computed.addAndGet(-((x as FloatArray).size / voiced.segRate).toLong()); if (!voiced.add(x)) return null }
                 }
                 val res = work.get()
                 if (req.player && !voiced.begun) segmentStart(seg).let { if (res != null) sink.segment(it) }
                 if (res is SegOut.Failed) { if (req.player) { if (!gone()) sink.error(res.code); return null } else broken = true }
                 if (si == segments.lastIndex) endUrgent()
-                if (sink.hurry) segments = Pipeline.headFirst(segments, si + 1)
-                val after = segments.getOrNull(si + 1)
-                nextLive = if (after == null || ready(si + 1) != null) null else LinkedBlockingQueue()
-                next = if (after != null) (ready(si + 1) ?: submit(after, nextLive!!))
-                    .also { if (si + 1 == segments.lastIndex) startPrefetch() } else null
+                if (late) { if (sink.hurry) segments = Pipeline.headFirst(segments, si + 1); prepare(si + 1) }
                 if (res is SegOut.Proxied) {
                     val words = res.words.mapNotNull { (key, at) ->
                         matcher.next(key).takeIf { it >= 0 }?.let { j -> Triple(Math.round(at * res.pcm.size).toInt(), srcWords[j].second, srcWords[j].third) }
@@ -586,7 +595,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (seg.breakMs > 0) {
                     val n = sr * seg.breakMs / 1000
                     if (pauseMin) { owed += (n - trail).coerceAtLeast(0); trail = 0; cutNext = !dash(segments.getOrNull(si + 1)?.text.orEmpty()) }
-                    else { val sil = ShortArray(n); recorder?.audio(sil); if (!sink.silence(sil.size)) return null; written += sil.size }
+                    else { val sil = ShortArray(n); recorder?.audio(sil); giving(n); if (!sink.silence(sil.size)) return null; written += sil.size }
                 }
             } } finally { next?.cancel(false); pre?.futures?.forEach { it.cancel(false) } }
             if (req.player && gone()) return null   // done() у плеера — только дочитанное (контракт Sink)
@@ -623,6 +632,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         private const val CALM_WINDOW = 600
         /** Меньше готового впереди - запас еще только набирается. */
         private const val CALM_AHEAD_MS = 5_000
+        /** Чтеца перебивают на каждом жесте, и новая фраза ждет конца окна: окна короткие, сколько бы ни было готово. */
+        private const val SR_AHEAD_MS = 500
         /** Запас к замеренной скорости. */
         private const val SPARE = 1.4f
         /** Сколько кадров считать дальше из [left]: чем больше готового звука впереди ([aheadMs]), тем больше, но чтобы успеть, пока он

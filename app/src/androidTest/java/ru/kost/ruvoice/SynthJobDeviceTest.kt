@@ -74,6 +74,43 @@ class SynthJobDeviceTest {
 
     private fun bookRequest(text: String) = SynthRequest(text, null, null, 100, 100, Process.myUid(), null, player = true)
 
+    /** Слушатель чужой читалки: стоит в audio(), пока впереди больше 500 мс, как плеер Android. */
+    private class Listener : Sink {
+        private var until = 0L
+        /** Сколько слушали тишину, потому что звука не было, мс; сэмплов в каждом куске; когда отпустил audio(). */
+        val holes = ArrayList<Long>(); val sizes = ArrayList<Int>(); val back = ArrayList<Long>()
+        private var sr = 0
+        override fun start(sampleRate: Int) = true.also { sr = sampleRate }
+        private fun play(n: Int): Boolean {
+            val now = SystemClock.elapsedRealtime()
+            if (until != 0L && now > until) holes += now - until
+            until = maxOf(until, now) + n * 1000L / sr
+            Thread.sleep(maxOf(0L, until - SystemClock.elapsedRealtime() - 500))
+            return true
+        }
+        override fun audio(pcm: ShortArray): Boolean { sizes += pcm.size; return play(pcm.size).also { back += SystemClock.elapsedRealtime() } }
+        override fun silence(samples: Int) = if (until == 0L) true else play(samples)
+        override fun range(sample: Long, start: Int, end: Int) {}
+        override fun done() {}
+        override fun error(code: Int) {}
+    }
+
+    /** Читалка слушает по мере счета: следующее предложение считается, пока звучит это, и пауз между длинными предложениями нет. */
+    @Test fun nextIsReadyWhileListening() {
+        val text = List(3) { TEN.replace(". ", ", ").replaceFirstChar(Char::uppercase).take(230 - it) + "." }.joinToString(" ")
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            fun run(sink: Sink, t: String) = SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(t, null, null, 100, 100, Process.myUid(), null, rateOverride = 1f), sink)
+            run(MemSink(), "Разогрев перед замером, чтобы скорость счета была известна.")
+            val started = java.util.concurrent.CopyOnWriteArrayList<Long>()
+            SynthJob.beforePrepare = { started += SystemClock.elapsedRealtime() }
+            val sink = Listener(); run(sink, text)
+            android.util.Log.i("RuVoice", "BENCH читалка: дыр ${sink.holes}, частей ${sink.sizes.size}, предложения начаты ${started.map { it - started[0] }}, части отданы ${sink.back.map { it - started[0] }}")
+            assertTrue("второе начато, когда первое почти дослушали", started[1] < started[0] + (sink.back.last() - started[0]) / 4)
+            assertTrue("паузы ${sink.holes}", sink.holes.sum() < 150)
+        } finally { SynthJob.beforePrepare = null; pool.shutdownNow() }
+    }
+
     /** Задача книги со своим пулом и AudioClock; две фразы экранного чтеца с QUEUE_FLUSH (вторая перебивает первую)
      * посреди нее отменяют только запрос сервиса: книга доходит до done(), и ее звук байт в байт как без помех.
      * Книга идет из того же uid, что и чтец (selfAs), — и чтецом не становится: паузы и lead_in у нее книжные. */

@@ -75,7 +75,7 @@ object Help {
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, R.string.help_edge_text) },
             if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
-            row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, row(R.string.help_image, R.string.help_image_text),
+            row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, row(R.string.help_slept, R.string.help_slept_text), row(R.string.help_image, R.string.help_image_text),
             volume.ifEmpty { null }?.let { R.string.help_volume to it })
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),

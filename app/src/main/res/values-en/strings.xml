@@ -2006,6 +2006,8 @@
     <string name="help_mark_text">Open its note</string>
     <string name="help_pinch">Spread or pinch two fingers</string>
     <string name="help_pinch_text">Font size</string>
+    <string name="help_slept">Bar in the left margin</string>
+    <string name="help_slept_text">This was read aloud when you may have been asleep: from your last touch until the sleep timer stopped the book. It goes away once you listen past its end</string>
     <string name="help_image">Tap the middle of a picture</string>
     <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
     <string name="help_volume">Volume buttons</string>

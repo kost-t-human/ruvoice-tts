@@ -1973,6 +1973,8 @@
     <string name="help_mark_text">打开书签备注</string>
     <string name="help_pinch">双指张开或捏合</string>
     <string name="help_pinch_text">字号</string>
+    <string name="help_slept">左侧页边的竖条</string>
+    <string name="help_slept_text">从您最后一次触摸到睡眠定时停止之间朗读的内容，那时您可能已经睡着。听完这一段后，竖条会自动消失</string>
     <string name="help_image">点按图片中间</string>
     <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
     <string name="help_volume">音量键</string>

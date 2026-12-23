@@ -649,7 +649,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                         edge = false
                     }
                     // в треке еще есть звук: ждать на lock (nap), чтобы не проспать границу и просьбу таймера
-                    else if (playing) { if (edge) fill(t); nap(t) }
+                    else if (playing) { if (edge && short(t)) { if (soon()) continue; fill(t) }; nap(t) }
                     else queue.awaitReady(0, 0, POLL_MS)
                     continue
                 }
@@ -692,7 +692,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
 
         /** Сколько звука накопить на старте: синтез успевает с запасом и отдает его частями - меньше. */
-        private fun startMs() = models.frameCost.let { c -> val tempo = maxOf(1f, prefs.tempo); if (c > 0 && c * QUICK * tempo < SileroModels.FRAME_MS) (START_QUICK_MS * tempo).toInt() else START_MS }
+        private fun startMs() = models.frameCost.let { c -> val k = maxOf(1f, tempo); if (c > 0 && c * QUICK * k < SileroModels.FRAME_MS) (START_QUICK_MS * k).toInt() else START_MS }
 
         /** Место куска в книге; у тишины - ее абзац, -1 не из книги. */
         private fun place(c: Chunk) = maxOf(c.para, c.sourceStart)
@@ -841,8 +841,14 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** После play, flush или простоя без данных трек молчит, пока не наберет полный буфер: короткий хвост ("Да." после
          * паузы или недобора) не зазвучал бы никогда, добить тишиной. */
         private fun fill(t: AudioTrack) {
-            val buf = t.bufferSizeInFrames
-            if (started && head(t) < frames && frames < fillFrom + buf) frames(t, ShortArray((fillFrom + buf - frames).toInt()))
+            if (started && head(t) < frames && short(t)) frames(t, ShortArray((fillFrom + t.bufferSizeInFrames - frames).toInt()))
+        }
+        private fun short(t: AudioTrack) = frames < fillFrom + t.bufferSizeInFrames
+
+        /** Следующая часть того же предложения вот вот придет: тишина легла бы посреди фразы. */
+        private fun soon(): Boolean {
+            repeat(6) { if (interrupted() || queue.awaitReady(0, 0, POLL_MS)) return true }
+            return false
         }
 
         /** Доиграть записанное; true: прервано паузой или переходом. Вывод встал совсем ([Stall]) - дальше не ждет. */

@@ -250,7 +250,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                     if (maxOf(c.sourceStart, c.para) > at) at = maxOf(c.sourceStart, c.para)
                     report(false)
                     val pcm = if (c.speech) Tempo.stretch(c.pcm, out.sampleRate, r.tempo) else c.pcm
-                    if (c.speech && c.sourceStart < 0) stray = true
+                    if (c.speech && c.sourceStart < 0) { if (!c.part) stray = true }   // продолжение без слов места не теряет
                     else if (c.speech) {
                         // длинное предложение приходит несколькими кусками: место - только у первого. Нет перед ним тишины - место
                         // будет у следующего, но не дольше минуты

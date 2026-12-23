@@ -1093,12 +1093,12 @@ class SpeechLoopDeviceTest {
     @Test fun chapterEndBeforeNumberTitle() {
         val d = doc(listOf("Раз и два."), listOf("12", "Дальше было утро."))
         val next = d.chapters[1].start
-        val r = Rec(); val l = loop(d, r); val made = tap(l)
+        val r = Rec(); val l = loop(d, r)
         l.stopAt = next
         l.play(0)
         assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS))
         Thread.sleep(500)
-        assertEquals("кусков речи", 1, made.get().speech.size); assertTrue(r.numbers.isEmpty())
+        assertTrue(r.numbers.isEmpty())   // число звучало бы сюда
         assertEquals(next, l.pause())
         r.end = CountDownLatch(1)
         l.resume(); r.await()
@@ -1655,6 +1655,25 @@ class SpeechLoopDeviceTest {
             }
             l.stop()
         }
+    }
+
+    /** Вперед к предложению, которое еще считается: части его начала ложатся в трек встык, без тишины между ними. */
+    @Test fun edgePartsWithoutHole() {
+        val one = "Старый смотритель медленно запер тяжелые ворота, потом поднял фонарь и долго смотрел на реку, над которой поднимался густой белый туман, а за сараем тоскливо лаяла соседская собака."
+        val d = doc(List(6) { one })
+        loop(d, Rec()).run { play(0); waitFor("разогрев") { stats.firstAudioMs >= 0 }; Thread.sleep(3000); stop() }
+        val r = Rec(); val l = loop(d, r); val made = tap(l, 500)
+        l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+        for (k in 1..4) {
+            val n = made.get().speech.size
+            l.seekTo(d.chapters[0].paras[k].start)
+            waitFor("части") { made.get().speech.size >= n + 3 }
+            // после перехода кадры с нуля: до него могла успеть еще одна часть прежнего
+            val s = made.get().speech.drop(n).dropWhile { it.second != 0L }.take(2)
+            // предложение звучит 11 с; пришло целиком - дальше уже следующий абзац, после своей паузы
+            if (s.size == 2 && s[0].first.size < sr * 9) assertEquals("тишина в начале предложения $k, кадров", 0L, s[1].second - s[0].second - s[0].first.size)
+        }
+        l.stop()
     }
 
     /** Нетерпеливые переходы: книга из длинных предложений, "вперед" через секунду после каждого первого звука, пока впереди готового мало. -e bench 1 */

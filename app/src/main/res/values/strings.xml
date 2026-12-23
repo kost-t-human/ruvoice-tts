@@ -2087,6 +2087,8 @@
     <string name="help_mark_text">Открыть её заметку</string>
     <string name="help_pinch">Развести или свести два пальца</string>
     <string name="help_pinch_text">Размер шрифта</string>
+    <string name="help_slept">Полоса на левом поле</string>
+    <string name="help_slept_text">Это прозвучало, пока вы, может быть, уже спали: от последнего касания до остановки таймером сна. Дочитаете до её конца, и она исчезнет</string>
     <string name="help_image">Коснуться середины картинки</string>
     <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
     <string name="help_volume">Кнопки громкости</string>

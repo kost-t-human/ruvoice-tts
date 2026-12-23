@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
@@ -95,10 +96,10 @@ class PlacesFolderTest : BookScreen() {
 
     /** Место с другого телефона берется до открытия книги, а открытую не двигает: ей достается только закладка. */
     @Test fun openingTakesPlace() {
-        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); fun open() { states.clear(); PlayerService.open(ctx, uri, null, false); waitFor("открыта") { states.lastOrNull()?.uri != null } }
+        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); fun open(u: Uri = uri) { states.clear(); PlayerService.open(ctx, u, null, false); waitFor("открыта") { states.lastOrNull()?.uri != null } }
         open(); val e = store.all().single(); share()
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
-        theirs(e.copy(position = 300, pausedAt = System.currentTimeMillis())); open()
+        theirs(e.copy(position = 300, pausedAt = System.currentTimeMillis())); open(Uri.parse(e.uri))   // из шторки и списка - по записи, не по файлу
         assertEquals("слушали там", 300, now.offset)
         theirs(e.copy(position = 600, pausedAt = System.currentTimeMillis(), bookmarks = listOf(Place(20, 5, "Их"))))
         assertTrue(pull()); assertEquals(300, now.offset); store.all().single().run { assertEquals(300, position); assertEquals(listOf(20), bookmarks.map { it.offset }) }

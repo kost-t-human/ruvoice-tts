@@ -150,7 +150,7 @@ class PlayerService : MediaLibraryService() {
     @Volatile private var edits: List<ParaEdit> = emptyList()
     /** Книга открыта или открывается. */
     internal var bookUri: Uri? = null; private set
-    private var loadId = 0
+    @Volatile private var loadId = 0
     /** Книга открывается; закрыли - разбор прерывается. */
     private var loading: Future<*>? = null
     /** Открытую книгу открывают снова, ее файл сверяется; любая команда за это время отменяет запрос. */
@@ -370,11 +370,12 @@ class PlayerService : MediaLibraryService() {
         }
         dropTaps()
         closeBook()
-        bookUri = r.uri; heldUri = "${r.uri}"; playWhenLoaded = r.play; queued = r.queued
+        bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
-        io.execute { PlacesFolder.pullFirst(app) }   // отдельно от разбора: отмена прервала бы ожидание, а не чтение папки
+        // отдельно от разбора: отмена прервала бы ожидание, а не чтение папки. Держим книгу только после него: ради места оттуда и ждали
+        io.execute { PlacesFolder.pullFirst(app); heldUri = "${r.uri}"; if (id != loadId) heldUri = null }
         loading = io.submit {
             val loaded = runCatching {
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
