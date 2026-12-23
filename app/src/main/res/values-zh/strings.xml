@@ -1214,6 +1214,8 @@
     <plurals name="take_done">
         <item quantity="other">已采用 %d 处修正</item>
     </plurals>
+    <string name="dict_loading">正在读取列表…</string>
+    <string name="dict_not_saved">修改未保存，手机可能空间不足。目前只显示在屏幕上，下次修改时会再次尝试保存。</string>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <string name="changes_title">会有哪些变化</string>
     <string name="changes_without">去掉该行会有哪些变化</string>

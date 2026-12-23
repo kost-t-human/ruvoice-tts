@@ -12,6 +12,7 @@ import android.util.Base64
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.matcher.RootMatchers.isDialog
@@ -26,6 +27,7 @@ import ru.kost.ruvoice.AudioClock
 import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Later
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
@@ -223,6 +225,11 @@ class HeavyDeviceTest : BookScreen() {
                     tapOn(withText(R.string.save), isDialog()); waitFor("записано", 60_000) { f.lastModified() != was }; main {}
                 }
                 say("$k: сохранение строки, главный поток стоял до $save мс"); was = f.lastModified()
+                var ask = 0L; val find = stall { ask = timed {   // первый поиск читает и системный список
+                    for (q in listOf("б", "ба", "бар")) main { page()!!.requireView().findViewById<TextView>(R.id.filter).text = q }
+                    Later.FIND.submit {}.get(); main {}
+                }.second }
+                say("$k: поиск из трех букв $ask мс, главный поток стоял до $find мс")
             } finally { sc?.close() }
             assertEquals("ушли без правок - файл не тронут, списки не разбираются заново", was, f.lastModified())
             assertTrue("строки целы (повтор правленого слова убирается)", f.readLines().size in 99_990..100_000)

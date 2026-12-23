@@ -3,8 +3,13 @@ package ru.kost.ruvoice.reader
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -28,8 +33,12 @@ import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.PlayerPrefs
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Later
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
@@ -51,8 +60,80 @@ class DictScreenTest : BookScreen() {
     }
     @After fun dropLists() { Dicts.testRoot = null; root.deleteRecursively() }
 
-    private fun screen(tab: Int = 2, test: () -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, tab)).use { sc ->
-        sc.onActivity { a = it }; waitFor("вкладка") { page() != null }; test()
+    private fun screen(tab: Int = 2, test: (ActivityScenario<SettingsActivity>) -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, tab)).use { sc ->
+        sc.onActivity { a = it }; waitFor("вкладка") { page() != null }; test(sc)
+    }
+    private fun <T : View> v(id: Int): T = page()!!.requireView().findViewById(id)
+    private fun row(i: Int) = v<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(i)?.itemView
+    private fun words() = main { v<RecyclerView>(R.id.list).run { if (visibility == View.VISIBLE) (0 until adapter!!.itemCount).map { row(it)?.findViewById<TextView>(R.id.word)?.text.toString() } else emptyList() } }
+    /** Поток занят, пока не отпустят (или 20 с): все, что вкладка делает на нем, стоит в очереди. */
+    private fun busy(io: ExecutorService) = CountDownLatch(1).also { g -> io.execute { g.await(20, TimeUnit.SECONDS) } }
+    private fun CountDownLatch.later(ms: Long) = Thread { Thread.sleep(ms); countDown() }.start()
+
+    /** Список читается долго: видно, что читается, "+" не нажать; прочли - обычная вкладка. */
+    @Test fun longReadIsSaid() {
+        stress.writeText("берег б+ерег\nзамок з+амок\n"); val g = busy(Later.IO)
+        try { screen {
+            waitFor("сказано") { main { v<TextView>(R.id.empty).run { isShown && text.toString() == ctx.getString(R.string.dict_loading) } } }
+            assertFalse(main { v<View>(R.id.add).isEnabled }); g.countDown()
+            waitFor("строки") { words() == listOf(accents("б+ерег"), accents("з+амок")) }; assertTrue(main { v<View>(R.id.add).isEnabled && !v<View>(R.id.empty).isShown })
+        } } finally { g.countDown() }
+    }
+
+    /** Окно правки открыто, список изменили в другом окне и он еще перечитывается: сохраненное встает на свою строку, чужое цело. */
+    @Test fun editWhileReading() {
+        stress.writeText("берег б+ерег\nзамок з+амок\n")
+        screen { sc ->
+            main { row(1)!!.performClick() }; tapOn(withTagValue(`is`(3 as Any)), isDialog())
+            sc.moveToState(Lifecycle.State.STARTED); stress.writeText("арка +арка\nберег б+ерег\nзамок з+амок\n"); val g = busy(Later.IO)
+            try {
+                sc.moveToState(Lifecycle.State.RESUMED); assertEquals("прежние строки на месте", 2, words().size)
+                g.later(1500); tapOn(withText(R.string.save), isDialog())
+                waitFor("записано") { stress.readText().trimEnd() == "арка +арка\nберег б+ерег\nзамок зам+ок" }; waitFor("показано") { words().size == 3 }
+            } finally { g.countDown() }
+        }
+    }
+
+    /** Сохранили и сразу ушли на другую вкладку, запись еще в очереди: когда вкладка ушла, правка на диске. */
+    @Test fun leaveRightAfterSave() {
+        stress.writeText("берег б+ерег\nзамок з+амок\n")
+        screen {
+            main { row(1)!!.performClick() }; tapOn(withTagValue(`is`(3 as Any)), isDialog()); val g = busy(Later.IO)
+            try {
+                tapOn(withText(R.string.save), isDialog()); waitFor("видно сразу") { words().lastOrNull() == accents("зам+ок") }; assertFalse("еще не записано", "зам+ок" in stress.readText())
+                val was = page()!!; g.later(500); main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(0, false) }
+                waitFor("вкладка ушла") { main { !was.isResumed } }; assertEquals("берег б+ерег\nзамок зам+ок", stress.readText().trimEnd())
+            } finally { g.countDown() }
+        }
+        assertEquals(listOf("замок"), Dicts.recent(root, Dicts.Kind.STRESS).map { it.key })
+    }
+
+    /** Поиск в фоне: пока ищет, на экране прежнее, а покажется ответ на последние буквы. */
+    @Test fun searchShowsLastLetters() {
+        stress.writeText("берег б+ерег\nзамок з+амок\nзамок зам+ок\n")
+        screen {
+            waitFor("строки") { words().size == 3 }; val g = busy(Later.FIND)
+            try {
+                val sizes = CopyOnWriteArrayList<Int>(); main { v<RecyclerView>(R.id.list).adapter!!.run { registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() { override fun onChanged() { sizes += itemCount } }) } }
+                main { v<TextView>(R.id.filter).text = "б" }; main { v<TextView>(R.id.filter).text = "замок" }; assertEquals(3, words().size); g.countDown()
+                waitFor("найдено") { words().size == 2 }; assertEquals("ответа на прежние буквы не было", listOf(2), sizes)
+                main { v<TextView>(R.id.filter).text = "" }; waitFor("все") { words().size == 3 }
+            } finally { g.countDown() }
+        }
+    }
+
+    /** Список перечитали, выше прибавились строки: чтец на том же слове, а не на том же номере. */
+    @Test fun readerKeepsPlace() {
+        fun w(i: Int) = "слово" + "абвгдежзик"[i / 10] + "абвгдежзик"[i % 10]
+        fun lines(r: IntRange) = r.joinToString("\n") { "${w(it)} сл+ово${w(it).drop(5)}" }
+        stress.writeText(lines(20..80))
+        asReader { screen {
+            fun spoken() = main { v<ViewGroup>(R.id.list).children.firstOrNull { r -> r.isAccessibilityFocused }?.findViewById<TextView>(R.id.word)?.text?.toString() }
+            waitFor("строки") { main { row(3) } != null }; val word = main { row(3)!!.findViewById<TextView>(R.id.word).text.toString() }
+            waitFor("чтец на строке") { main { row(3)!!.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }; spoken() == word }
+            stress.writeText(lines(10..80)); main { page()!!.onResume() }
+            waitFor("перечитан") { main { v<RecyclerView>(R.id.list).adapter!!.itemCount } == 71 }; waitFor("на том же слове; сейчас ${spoken()}") { spoken() == word }
+        } }
     }
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
     private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }

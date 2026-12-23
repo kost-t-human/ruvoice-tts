@@ -1279,6 +1279,8 @@
         <item quantity="many">Взято %d правок</item>
         <item quantity="other">Взято %d правки</item>
     </plurals>
+    <string name="dict_loading">Читаю список…</string>
+    <string name="dict_not_saved">Правка не записалась: возможно, на телефоне нет места. Она пока только на экране, запись повторится со следующей правкой.</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
     <string name="changes_title">Что изменится</string>
     <string name="changes_without">Что изменится без неё</string>
