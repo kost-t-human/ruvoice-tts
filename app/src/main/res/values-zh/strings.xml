@@ -881,6 +881,8 @@
     <string name="reader_to_page">转到页面</string>
     <string name="reader_place_slider">书中位置</string>
     <string name="reader_percent">百分比</string>
+    <string name="reader_printed">纸质书页码</string>
+    <string name="reader_no_printed">没有这一页，页码从%1$s到%2$s</string>
     <string name="reader_range">%1$d 到 %2$d</string>
     <plurals name="reader_percents">
         <item quantity="other">%1$d%%</item>

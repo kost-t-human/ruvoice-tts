@@ -1057,7 +1057,8 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun goTo() {
         val doc = kept.doc ?: return; val b = kept.pages ?: return; val p = pv.page ?: return
-        GoDialog(this, doc.length, b, p, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
+        val at = ReaderRules.place(now).takeIf { it in p.startOffset until p.endOffset } ?: p.startOffset   // страница издания кончается посреди экрана: важно, где голос
+        GoDialog(this, doc.length, b, doc.printed, p, at, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
     private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own().also { timerSheet = it }

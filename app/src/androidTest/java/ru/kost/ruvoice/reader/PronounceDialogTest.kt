@@ -367,7 +367,7 @@ class PronounceDialogTest : BookScreen() {
     }
 
     /** "Только в этой книге": звучит и в другом абзаце, у другого места окно открывается уже с ней, "Убрать правку" снимает ее и
-     * отменяется. Своей книге текста такой выбор не дается - см. OwnText. */
+     * отменяется. */
     @Test fun editOfWholeBook() = reader {
         fix("замок", 0); onView(withId(R.id.remove)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
         tapVowel(3); tapOn(withId(R.id.scopeBook), isDialog()); save()

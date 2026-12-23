@@ -427,6 +427,22 @@ class ReaderActivityTest : BookScreen() {
         val at = now.offset; press(R.id.pageNumber); ok(); Thread.sleep(300); assertEquals(at, now.offset)
     }
 
+    /** Страницы бумажного издания: поле только у книги с ними, открыто на нынешней, прыжок точно на начало страницы. */
+    @Test fun goToPrintedPage() {
+        reader { press(R.id.pageNumber); assertEquals("поле без страниц", View.GONE, dv<View>(R.id.goPrintedBox).visibility); tapOn(withText(R.string.cancel), isDialog()) }
+        reader(file("p.epub", printed(30))) {
+            val all = doc.printed; assertEquals(30, all.size)
+            press(R.id.pageNumber); assertEquals("iv", field(R.id.goPrinted))
+            type(R.id.goPrinted, "77"); ok()
+            assertEquals(str(R.string.reader_no_printed, "iv", "29"), error(R.id.goPrintedBox)?.toString())
+            type(R.id.goPrinted, "17"); assertNull("ошибка осталась", error(R.id.goPrintedBox)); ok()
+            waitFor("страница 17") { now.offset == all[17].offset }
+            press(R.id.pageNumber); assertEquals("17", field(R.id.goPrinted))
+            type(R.id.goPrinted, "IV"); ok()
+            waitFor("страница iv") { now.offset == all[0].offset }
+        }
+    }
+
     @Test fun goWhilePlayingKeepsReading() = reader {
         press(R.id.play); playing()
         press(R.id.pageNumber); type(R.id.goPercent, "70"); ok()

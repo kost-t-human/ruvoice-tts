@@ -158,7 +158,7 @@ class MenuFitTest : BookScreen() {
 
     /** Шапка с процентом и окно "Перейти": и с клавиатурой видны поле, в которое набирают, и обе кнопки. */
     @Test fun headerAndGoWindow() {
-        val uri = file("g.fb2", fb2("Смотритель", listOf(paras(60, 9), paras(60, 9, seed = 3))))
+        val uri = file("g.epub", printed(120))   // полей три: книга со страницами издания
         everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
             val r = a as ReaderActivity; val number = r.findViewById<TextView>(R.id.pageNumber)
             waitFor("номер") { main { number.text.isNotEmpty() } }; Thread.sleep(300)
@@ -184,7 +184,7 @@ class MenuFitTest : BookScreen() {
                 for (b in buttons) if (cut(b)) bad += "$look: '${b.text}' обрезан"
             }
             Thread.sleep(500); check("окно", inside().bottom)
-            for (id in listOf(R.id.goPercent, R.id.goPage)) {
+            for (id in listOf(R.id.goPercent, R.id.goPage, R.id.goPrinted)) {
                 val v = main { win.findViewById<View>(id) }
                 main { v.requestFocus(); ViewCompat.getWindowInsetsController(v)!!.show(WindowInsetsCompat.Type.ime()) }
                 fun ime() = main { ViewCompat.getRootWindowInsets(a.window.decorView)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom.let { if (it > 0) it else ViewCompat.getRootWindowInsets(win)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom } }

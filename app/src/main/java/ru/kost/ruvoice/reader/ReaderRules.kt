@@ -6,6 +6,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.book.PrintPage
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
@@ -13,6 +14,7 @@ import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /** Экран книги: решения без Android. */
@@ -67,6 +69,11 @@ object ReaderRules {
     private val PERCENT = Regex("\\d{1,3}([.,]\\d*)?")
     /** Набранный процент, "43,5" и "43.5"; null - не число от 0 до 100. */
     fun percentTyped(text: String): Double? = text.trim().takeIf(PERCENT::matches)?.replace(',', '.')?.toDouble()?.takeIf { it <= 100 }
+
+    /** Страница бумажного издания, которая идет в [offset]; null - до первой отмеченной. */
+    fun printedAt(pages: List<PrintPage>, offset: Int): PrintPage? = pages.lastOrNull { it.offset <= offset }
+    /** Набранная страница издания; таких две (два тома в книге) - ближняя к [near]. null - такой нет. */
+    fun printedTyped(pages: List<PrintPage>, text: String, near: Int): PrintPage? = text.trim().let { t -> pages.filter { it.label.equals(t, true) } }.minByOrNull { abs(it.offset - near) }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()

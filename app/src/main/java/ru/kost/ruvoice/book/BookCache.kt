@@ -10,7 +10,7 @@ import java.security.MessageDigest
 
 /** Разобранная книга на диске, в cacheDir/books; другая версия формата или битый файл дают null. */
 object BookCache {
-    private const val VERSION = 4
+    private const val VERSION = 5
 
     /** Файл кэша книги [uri] с содержимым [content] (хеш файла книги: размер и время у другой книги бывают те же). */
     fun file(dir: File, uri: String, content: String) = File(dir, "${prefix(uri)}$content.bin")
@@ -53,6 +53,7 @@ object BookCache {
             val cv = doc.cover
             if (cv == null) o.writeInt(-1) else { o.writeInt(cv.size); o.write(cv) }
             o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt); o.writeBoolean(r.decorative) }
+            o.writeInt(doc.printed.size); for (p in doc.printed) { str(p.label); o.writeInt(p.offset) }
         }
     }
 
@@ -81,7 +82,7 @@ object BookCache {
             val cover = if (cl < 0) null else ByteArray(cl.also { if (it > limit) throw EOFException() }).also { i.readFully(it) }
             val images = LinkedHashMap<Int, ImageRef>()
             repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str(), i.readBoolean()) }
-            BookDoc(title, author, lang, chapters, notes, cover, images)
+            BookDoc(title, author, lang, chapters, notes, cover, images, List(cnt()) { PrintPage(str(), i.readInt()) })
         }
     } catch (e: Exception) { null }
 }

@@ -504,6 +504,50 @@ class BookPrecisionTest {
         assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT), kinds(epub("c" to "<h1>Г</h1><hr/><p>А.</p>")).map { it.first })
     }
 
+    // ---------- страницы бумажного издания ----------
+
+    /** Страница и что стоит в книге на ее начале. */
+    private fun BookDoc.printed(n: Int = 6) = chapters.flatMap { it.paras }.joinToString("\n") { it.text }.let { t -> printed.map { it.label to t.substring(it.offset).take(n) } }
+    private fun list(vararg p: Pair<String, String>) = """<nav epub:type="toc"><ol><li><a href="a.xhtml">А</a></li><li><a href="b.xhtml">Б</a></li></ol></nav><nav epub:type="page-list" hidden=""><ol>""" +
+        p.joinToString("") { (l, h) -> """<li><a href="$h">$l</a></li>""" } + "</ol></nav>"
+
+    /** Список страниц: римские, посреди абзаца, между абзацами, начало файла; страница без места в книге пропадает. Глав больше не стало. */
+    @Test fun pageListOfNav() {
+        val d = epub("a" to """<span epub:type="pagebreak" id="pvi" title="vi"/><p>Вступление.</p><p>Долго шел <span id="p1" epub:type="pagebreak">1</span>он домой.</p>""",
+            "b" to """<p>Текст.</p><div epub:type="pagebreak" id="p3">3</div><p>  </p><p>Конец.</p>""",
+            nav = list("vi" to "a.xhtml#pvi", "Стр. 1" to "a.xhtml#p1", "2" to "b.xhtml", "3" to "b.xhtml#p3", "4" to "b.xhtml#нет", "5" to "c.xhtml"))
+        assertEquals(listOf("vi" to "Вступл", "1" to "он дом", "2" to "Текст.", "3" to "Конец."), d.printed())
+        assertEquals(listOf("А" to listOf("Вступление.", "Долго шел он домой."), "Б" to listOf("Текст.", "Конец.")), d.shape()); offsetsOk(d)
+    }
+
+    /** toc.ncx: pageList рядом с navMap; список страниц важнее меток в тексте, а без списков хватает меток. */
+    @Test fun pageListOfNcxAndBreaks() {
+        fun target(l: String, src: String) = """<pageTarget type="normal" value="$l"><navLabel><text>$l</text></navLabel><content src="$src"/></pageTarget>"""
+        val body = arrayOf("a" to """<p>Раз <a id="p1" epub:type="pagebreak" title="11"></a>два.</p>""", "b" to """<p>Три.</p><p role="doc-pagebreak" aria-label=" page 12. ">12</p><p>Четыре.</p><p>Пять <b epub:type="pagebreak">13</b>шесть.</p>""")
+        val toc = point("А", "a.xhtml") + point("Б", "b.xhtml")
+        val d = epub(*body, ncx = "$toc</navMap><pageList>${target("1", "a.xhtml#p1")}${target("2", "b.xhtml")}</pageList><navMap>")
+        assertEquals(listOf("1" to "два.\nТ", "2" to "Три.\nЧ"), d.printed()); assertEquals(listOf("А", "Б"), d.chapters.map { it.title })
+        assertEquals(listOf("11" to "два.", "12" to "Четы", "13" to "шест"), epub(*body, ncx = toc).printed(4))
+        assertEquals("мертвый список не в счет", 3, epub(*body, nav = list("1" to "x.xhtml")).printed.size)
+        assertEquals("нет страниц", 0, epub("a" to "<p>А.</p>").printed.size)
+    }
+
+    /** Номер без epub:type, на который ведет список, не звучит и не виден; заголовок "5" и слова на том же месте остаются. */
+    @Test fun visibleNumberOfListedPage() {
+        val d = epub("a" to """<p>Сло<a id="p5">[Pg 5]</a>во.</p><h2 id="p6">6</h2><p id="p7">7 ноября.</p><p>Он <span id="p8">8 раз</span> мок.</p>""", "b" to "<p>Б.</p>",
+            nav = list("5" to "a.xhtml#p5", "6" to "a.xhtml#p6", "7" to "a.xhtml#p7", "8" to "a.xhtml#p8"))
+        assertEquals(listOf("Слово.", "6", "7 ноября.", "Он 8 раз мок."), d.chapters[0].paras.map { it.text })
+        assertEquals(listOf("5" to "во", "6" to "6\n", "7" to "7 ", "8" to "8 "), d.printed(2))
+    }
+
+    /** Длинный абзац режется, главы тоже: место страницы идет за своим словом. Линия перед заголовком и сноска его не сбивают. */
+    @Test fun pagePlaceSurvivesCuts() {
+        val long = (1..900).joinToString(" ") { if (it % 50 == 0) """<i epub:type="pagebreak" title="$it"></i>слово$it.""" else "слово$it" }
+        val d = epub("a" to "<p>$long</p>", "b" to """<p>Эта по- вести <i epub:type="pagebreak" title="999"></i>тут: повести.</p><p>Б<a epub:type="noteref" href="#f">1</a>.</p><hr/><i epub:type="pagebreak" title="1000"></i><h2>Глава</h2><p>В.</p><aside epub:type="footnote" id="f"><p>С<i epub:type="pagebreak" title="1001"></i>н.</p></aside>""")
+        assertTrue(d.chapters[0].paras.size > 2); assertEquals((50..900 step 50).map { "$it" to "слово$it" } + ("999" to "тут: пов") + ("1000" to "Глава\nВ"), d.printed(8).map { (l, t) -> l to t.trimEnd('.', ' ') })
+        offsetsOk(d)
+    }
+
     @Test fun wideDigitsAndLetters() {
         assertEquals(listOf("В 1945 году, ABz：да"), texts("<p>В １９４５ году, ＡＢｚ：да</p>"))
         assertEquals("В 1945", fb2("<section><p>В １９４５</p></section>").chapters[0].paras[0].text)

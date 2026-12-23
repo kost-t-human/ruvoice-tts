@@ -886,6 +886,8 @@
     <string name="reader_to_page">Go to page</string>
     <string name="reader_place_slider">Place in the book</string>
     <string name="reader_percent">Percent</string>
+    <string name="reader_printed">Printed page</string>
+    <string name="reader_no_printed">No such page. Pages run from %1$s to %2$s</string>
     <string name="reader_range">From %1$d to %2$d</string>
     <plurals name="reader_percents">
         <item quantity="one">%1$d percent</item>
