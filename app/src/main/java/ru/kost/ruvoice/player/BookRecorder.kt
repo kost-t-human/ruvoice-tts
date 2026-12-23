@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
@@ -383,8 +384,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             val (write, read, file, folder) = left
             file?.let { if (copied(app, it) == false) delete(app, it) else SileroTtsService.note("запись: в начатом файле чужое или его не прочитать, не удален") }
             folder?.let { if (empty(app, it)) delete(app, it) }
-            read?.let { Library.giveBack(app, it) }
-            write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+            read?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }
+            write?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             if (keep) File(dir(app), JOB).delete() else dir(app).deleteRecursively()
         }
         private fun uris(f: File): List<Uri?> = ((try { f.readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
@@ -398,7 +399,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private const val DONE = "recorded"
         private fun ready(app: Context) = uris(File(app.noBackupFilesDir, DONE))
         /** Записанное больше не открывать: начата новая запись. */
-        internal fun forget(app: Context) { ready(app)[0]?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
+        internal fun forget(app: Context) { ready(app)[0]?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
         /** Дневник последней законченной записи, если не все прочитано: его последнее место говорит, что, вместе с оставшимся от прежних
          * записей этой книги ([RecordLog.unread]). */
         private const val MISSED = "missed"

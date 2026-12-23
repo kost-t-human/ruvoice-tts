@@ -20,6 +20,7 @@ class AccentService : Service() {
     private val wake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:accent").apply { setReferenceCounted(false) } }
     private var job: AccentRun? = null
     private var lastId = 0
+    private var gone = false
     private val show = Observer<AccentBatch.State?> { if (it?.running == true) notes.notify(ID, progress(it)) }
 
     override fun onBind(intent: Intent?) = null
@@ -27,10 +28,19 @@ class AccentService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastId = startId
         if (intent?.action == CANCEL) { AccentBatch.cancel(); if (job == null) stopSelf(startId); return START_NOT_STICKY }
+        val j = AccentBatch.job
+        if (j != null) begin(j, intent != null)
         // без intent службу подняла система: процесс умер посреди очереди
-        val j = AccentBatch.job ?: if (intent == null) AccentBatch.revive(applicationContext) else null
-        if (j == null) { stopSelf(startId); return START_NOT_STICKY }
-        if (j === job) return START_STICKY
+        else if (intent == null) AccentBatch.revive(this) {
+            if (it == null || it.halt != null) { if (job == null) stopSelf(startId) }
+            else if (gone) { it.stop(AccentQueue.Stop.OTHER); AccentBatch.run(applicationContext) {} }
+            else begin(it, false)
+        } else { stopSelf(startId); return START_NOT_STICKY }
+        return START_STICKY
+    }
+
+    private fun begin(j: AccentRun, asked: Boolean) {
+        if (j === job) return
         job = j
         if (Build.VERSION.SDK_INT >= 26) notes.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.accent_many_title), NotificationManager.IMPORTANCE_LOW))
         val s = AccentBatch.State(j.q, true)
@@ -38,13 +48,12 @@ class AccentService : Service() {
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, progress(s), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, progress(s)) }
         catch (e: RuntimeException) {   // шесть часов за сутки уже вышли (Android 15) или мы уже в фоне
             SileroTtsService.note("разметка книг: startForeground не дали: ${e.javaClass.simpleName}")
-            j.stop(if (Build.VERSION.SDK_INT >= 35 && intent != null) AccentQueue.Stop.TIME else AccentQueue.Stop.OTHER)
+            j.stop(if (Build.VERSION.SDK_INT >= 35 && asked) AccentQueue.Stop.TIME else AccentQueue.Stop.OTHER)
         }
         notes.cancel(END_ID)
         wake.acquire(WAKE_MS)
         AccentBatch.state.observeForever(show)
         AccentBatch.run(applicationContext) { finish(j, it) }
-        return START_STICKY
     }
 
     private fun finish(j: AccentRun, end: AccentQueue) {
@@ -64,7 +73,7 @@ class AccentService : Service() {
     /** Android 15: службе дают шесть часов в сутки, и уйти надо за секунды. Очередь остановится сама после этого абзаца. */
     override fun onTimeout(startId: Int, fgsType: Int) { job?.stop(AccentQueue.Stop.TIME); release(); stopSelf() }
 
-    override fun onDestroy() { job?.stop(AccentQueue.Stop.OTHER); release(); super.onDestroy() }
+    override fun onDestroy() { gone = true; job?.stop(AccentQueue.Stop.OTHER); release(); super.onDestroy() }
 
     private fun note(s: AccentBatch.State): NotificationCompat.Builder = AccentBatch.text(resources, s).let { text ->
         NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(getString(R.string.accent_many_title))

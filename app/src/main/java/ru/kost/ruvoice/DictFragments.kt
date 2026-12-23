@@ -245,7 +245,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             setTextMaxLines(5)
             setAnchorView(requireView().findViewById<View>(R.id.add))
             setAction(R.string.undo) {
-                if (attempt { Dicts.unclean(root, kind, name, DictClean.without(was, drop), copy) }) prefs.setOff(kind, prefs.off(kind) - copy)
+                if (attempt { Dicts.unclean(root, kind, name, was, DictClean.without(was, drop), copy) }) prefs.setOff(kind, prefs.off(kind) - copy)
             }
             patient()
         }

@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
 import android.view.Surface
@@ -93,7 +94,7 @@ abstract class BookScreen {
         }
     }
 
-    protected fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
+    protected fun <T> main(f: () -> T): T { if (Looper.myLooper() == Looper.getMainLooper()) return f(); var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
     protected fun waitFor(what: String, ms: Long = 30_000, ok: () -> Boolean) {
         val t = SystemClock.elapsedRealtime()
         while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; ${states.lastOrNull()}"); Thread.sleep(20) }

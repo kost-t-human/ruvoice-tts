@@ -12,16 +12,16 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Очередь "Несколько книг" (вкладка "Проверка"): что разметить, куда и как. [folder] - папка для копий, "" - еще не выбрана.
- * [ownRead] и [ownWrite] - права на нее взяли мы, нам и отдавать. [stop] - почему встала; null, а книги еще ждут - идет или умер
+ * [ownRead] - право читать ее взяли мы. [stop] - почему встала; null, а книги еще ждут - идет или умер
  * процесс. */
-data class AccentQueue(val look: BookAccent.Look, val txt: Boolean, val books: List<Item>, val folder: String = "", val ownRead: Boolean = false, val ownWrite: Boolean = false, val stop: Stop? = null) {
+data class AccentQueue(val look: BookAccent.Look, val txt: Boolean, val books: List<Item>, val folder: String = "", val ownRead: Boolean = false, val stop: Stop? = null) {
     enum class Step { WAIT, DONE, FAILED }
     /** [PAUSED] - остановил человек, [FOLDER] - папка не отвечает, [TIME] - вышло время службы (Android 15), [OTHER] - службу не дали. */
     enum class Stop { PAUSED, FOLDER, NO_SPACE, TIME, OTHER }
     /** [out] - имя копии, у готовой - с номером, если он понадобился. [own] - право читать [uri] взяли мы. [why] - причина неудачи
      * ([AccentRun.reason]), [detail] - подробность к ней. [tries] - сколько раз начинали: каждый раз, кроме последнего, умирал процесс.
-     * [planned] - под каким именем копия сейчас кладется в папку. */
-    data class Item(val uri: String, val name: String, val out: String, val own: Boolean = false, val step: Step = Step.WAIT, val why: String = "", val detail: String = "", val tries: Int = 0, val planned: String = "")
+     * [planned] - под каким именем копия сейчас кладется в папку, [doc] - начатый для нее документ: он наш и с огрызком. */
+    data class Item(val uri: String, val name: String, val out: String, val own: Boolean = false, val step: Step = Step.WAIT, val why: String = "", val detail: String = "", val tries: Int = 0, val planned: String = "", val doc: String = "")
 
     /** Первая из ждущих, -1 - все. */
     val next: Int get() = books.indexOfFirst { it.step == Step.WAIT }
@@ -33,9 +33,9 @@ data class AccentQueue(val look: BookAccent.Look, val txt: Boolean, val books: L
 
     fun save(dir: File) {
         val all = JSONArray()
-        for (b in books) all.put(JSONObject().put("uri", b.uri).put("name", b.name).put("out", b.out).put("own", b.own).put("step", b.step.name).put("why", b.why).put("detail", b.detail).put("tries", b.tries).put("planned", b.planned))
+        for (b in books) all.put(JSONObject().put("uri", b.uri).put("name", b.name).put("out", b.out).put("own", b.own).put("step", b.step.name).put("why", b.why).put("detail", b.detail).put("tries", b.tries).put("planned", b.planned).put("doc", b.doc))
         val json = JSONObject().put("plus", look.plus).put("hardE", look.hardE).put("abbr", look.abbr).put("homoOnly", look.homoOnly).put("txt", txt).put("folder", folder)
-            .put("ownRead", ownRead).put("ownWrite", ownWrite).put("stop", stop?.name.orEmpty()).put("books", all)
+            .put("ownRead", ownRead).put("stop", stop?.name.orEmpty()).put("books", all)
         dir.mkdirs()
         val tmp = File(dir, "$NAME.tmp")
         FileOutputStream(tmp).use { it.write("$json".toByteArray()); it.fd.sync() }
@@ -48,8 +48,8 @@ data class AccentQueue(val look: BookAccent.Look, val txt: Boolean, val books: L
         fun read(dir: File): AccentQueue? = try { JSONObject(File(dir, NAME).readText()).run {
             val all = getJSONArray("books")
             AccentQueue(BookAccent.Look(getBoolean("plus"), getBoolean("hardE"), getBoolean("abbr"), getBoolean("homoOnly")), getBoolean("txt"),
-                List(all.length()) { all.getJSONObject(it).run { Item(getString("uri"), getString("name"), getString("out"), getBoolean("own"), Step.valueOf(getString("step")), getString("why"), getString("detail"), getInt("tries"), getString("planned")) } },
-                getString("folder"), getBoolean("ownRead"), getBoolean("ownWrite"), getString("stop").takeIf { it.isNotEmpty() }?.let(Stop::valueOf))
+                List(all.length()) { all.getJSONObject(it).run { Item(getString("uri"), getString("name"), getString("out"), getBoolean("own"), Step.valueOf(getString("step")), getString("why"), getString("detail"), getInt("tries"), getString("planned"), getString("doc")) } },
+                getString("folder"), getBoolean("ownRead"), getString("stop").takeIf { it.isNotEmpty() }?.let(Stop::valueOf))
         } } catch (e: IOException) { null } catch (e: JSONException) { null } catch (e: IllegalArgumentException) { null }
 
         private val BAD = Regex("[\\p{Cc}\\\\/:*?\"<>|]")
@@ -127,20 +127,20 @@ class AccentRun(private val dir: File, q: AccentQueue, private val place: Accent
 
     private fun put(i: Int, ready: File) {
         val b = q.books[i]
-        if (settle(b, ready)) return set(i) { it.copy(step = AccentQueue.Step.DONE, out = b.planned, planned = "") }
+        if (settle(b, ready)) return set(i) { it.copy(step = AccentQueue.Step.DONE, out = b.planned, planned = "", doc = "") }
         val name = AccentQueue.free(b.out, place.list().keys)
-        set(i) { it.copy(planned = name) }   // раньше самого файла: процесс могут убить и здесь
-        if (!fill(name + TMP, ready) { place.rename(it, name) }) fill(name, ready) { true }   // папка не переименовывает: сразу под своим именем, огрызок узнает settle
-        set(i) { it.copy(step = AccentQueue.Step.DONE, out = name, planned = "") }
+        set(i) { it.copy(planned = name, doc = "") }   // раньше самого файла: процесс могут убить и здесь
+        if (!fill(i, name + TMP, ready) { place.rename(it, name) }) fill(i, name, ready) { true }   // папка не переименовывает: сразу под своим именем, огрызок узнает settle
+        set(i) { it.copy(step = AccentQueue.Step.DONE, out = name, planned = "", doc = "") }
     }
     /** Новый файл [name] с содержимым [ready]; дальше [then] не вышло - его нет. */
-    private fun fill(name: String, ready: File, then: (String) -> Boolean): Boolean {
+    private fun fill(i: Int, name: String, ready: File, then: (String) -> Boolean): Boolean {
         val id = place.create(name); var ok = false
-        try { place.write(id, ready); ok = then(id); return ok } finally { if (!ok) runCatching { place.delete(id) } }
+        try { set(i) { it.copy(doc = id) }; place.write(id, ready); ok = then(id); return ok } finally { if (!ok) runCatching { place.delete(id) } }
     }
 
-    /** Прошлый раз умерли, пока копия ложилась в папку: true - она там уже целиком, а начатое убрано. Чужое под тем же именем не
-     * трогается. */
+    /** Прошлый раз умерли, пока копия ложилась в папку: true - она там уже целиком, а начатое убрано. Чужое не трогается:
+     * имя могли занять и после нас. Наш - документ [AccentQueue.Item.doc], а умерли раньше, чем его записали, - пустой файл. */
     private fun settle(b: AccentQueue.Item, ready: File): Boolean {
         if (b.planned.isEmpty()) return false
         val docs = place.list()
@@ -148,7 +148,7 @@ class AccentRun(private val dir: File, q: AccentQueue, private val place: Accent
             val id = docs[name] ?: continue
             val same = runCatching { ready.inputStream().use { r -> place.open(id).use { BookRecorder.copied(r, it) } } }.getOrNull()
             if (same == true && name == b.planned) return true
-            if (same != null) place.delete(id)
+            if (same != null && (id == b.doc || runCatching { place.open(id).use { it.read() < 0 } }.getOrDefault(false))) place.delete(id)
         }
         return false
     }

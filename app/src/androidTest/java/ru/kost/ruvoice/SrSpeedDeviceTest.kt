@@ -102,7 +102,7 @@ class SrSpeedDeviceTest {
         val slow = say(reader)
         assertEquals(2.0, slow.toDouble() / was, 0.05)
         assertEquals("звук пробы готов отдельно", ready + 1, SileroTtsService.phrases.size)
-        assertEquals(book, say(null, book = true)); assertEquals(app, say(other))
+        assertEquals("книга", book, say(null, book = true)); assertEquals("читалка", app, say(other))
         assertEquals(1.5f, prefs.srRate, 0f); assertEquals(stamp, prefs.stamp())
         ins.runOnMainSync { SrSpeed.stop() }
         assertEquals(was, say(reader))

@@ -64,10 +64,12 @@ class DictCleanTest {
         assertEquals("Мой (до) (2)", copy); assertEquals(copy, off); val now = f.readText(); assertEquals("кот к+от\r\nмост м+ост\r\n", now)
         assertNull("уже другой", Dicts.clean(tmp.root, stress, "Мой", was, setOf(0), "x") { fail() }); assertEquals(now, f.readText())
         f.writeText("кот к+от\nмост м+ост")   // так его переписывает вкладка, уходя
-        assertTrue(Dicts.unclean(tmp.root, stress, "Мой", now, copy)); assertEquals(was, f.readText()); assertFalse(Dicts.file(tmp.root, stress, copy).exists())
-        assertFalse("копии нет", Dicts.unclean(tmp.root, stress, "Мой", was, copy))
+        assertTrue(Dicts.unclean(tmp.root, stress, "Мой", was, now, copy)); assertEquals(was, f.readText()); assertFalse(Dicts.file(tmp.root, stress, copy).exists())
+        assertFalse("копии нет", Dicts.unclean(tmp.root, stress, "Мой", was, was, copy))
         val again = Dicts.clean(tmp.root, stress, "Мой", was, setOf(0), "Мой (до)") {}!!; f.appendText("дом д+ом\n")
-        assertFalse(Dicts.unclean(tmp.root, stress, "Мой", now, again)); assertTrue("дом" in f.readText()); assertEquals("копия цела", was, Dicts.file(tmp.root, stress, again).readText())
+        assertFalse(Dicts.unclean(tmp.root, stress, "Мой", was, now, again)); assertTrue("дом" in f.readText()); assertEquals("копия цела", was, Dicts.file(tmp.root, stress, again).readText())
+        f.writeText(now); val spare = Dicts.file(tmp.root, stress, again); spare.appendText("дом д+ом\n")
+        assertFalse("копию правили", Dicts.unclean(tmp.root, stress, "Мой", was, now, again)); assertEquals(now, f.readText()); assertTrue("дом" in spare.readText())
         assertTrue(f.parentFile!!.listFiles()!!.none { it.name.endsWith(".tmp") })
     }
 

@@ -24,7 +24,9 @@ import ru.kost.ruvoice.BookAccent
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
 /** "Несколько книг" на вкладке "Проверка": настоящие права, служба и модели ударений. Файлы - тестового пакета ([Docs]). */
@@ -84,6 +86,30 @@ class AccentBatchDeviceTest : BookScreen() {
         docs.plain(true); pick(book("a.fb2", Docs.fb2("А"))); val out = docs.pickToWrite("mem:out", tree = true)
         docs.card(false); start(out); end(); assertEquals(Stop.FOLDER, state!!.queue.stop); assertEquals(0, state!!.queue.failed.size)
         docs.card(true); start(folder = null); end(); assertEquals(1, state!!.queue.done); assertEquals(listOf(".keep", "a (ударения).fb2"), docs.files("out"))
+    }
+
+    /** Книгу убрали из списка плеера, а папку - из библиотеки, пока очередь стоит, и процесс умер: права дождались ее и ушли с ней. */
+    @Test fun rightsWaitForQueue() {
+        val a = book("a.fb2", Docs.fb2("А")); val out = docs.pickToWrite("mem:out", tree = true)
+        ctx.contentResolver.takePersistableUriPermission(a, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        store.put(BookEntry("$a", "А", "", 0, 1, emptyList(), null, false, emptyList()))
+        main { Library.add(ctx, out) {} }; waitFor("папка в библиотеке") { Library.index.folders.any { it.tree == "$out" } }
+        pick(a); docs.card(false); start(out); end(); docs.card(true); assertEquals(Stop.FOLDER, state!!.queue.stop)
+        main { AccentBatch.restart() }
+        PlayerService.remove(ctx, a); waitFor("убрана из списка") { store.get("$a") == null }
+        Library.remove(ctx, "$out"); waitFor("папки в библиотеке нет") { Library.index.folders.none { it.tree == "$out" } }
+        assertEquals(setOf(a, out), rights)
+        AccentBatch.recall(ctx); waitFor("вспомнила") { state != null }; start(folder = null); end()
+        assertEquals(1, state!!.queue.done); assertEquals(emptySet<Uri>(), rights)
+    }
+
+    /** Система поднимает службу в тот самый миг, когда очередь убирают: убранная не идет. */
+    @Test fun discardBeatsRevive() {
+        pick(book("a.fb2", long("А"))); start(); waitFor("пошла", 120_000) { (state?.percent ?: 0) > 2 }; AccentBatch.cancel(); end()
+        val f = File(dir, "queue"); f.writeText(f.readText().replace("\"PAUSED\"", "\"\"")); main { AccentBatch.restart() }   // как после смерти на ходу
+        var got: Any? = "нет ответа"
+        AccentBatch.discard(ctx); AccentBatch.revive(ctx) { got = it }
+        waitFor("ответ") { got != "нет ответа" }; assertNull(got); assertNull(AccentBatch.job); assertFalse(dir.exists()); assertEquals(listOf(".keep"), docs.files("out"))
     }
 
     /** Вкладка: строка очереди, окно с причиной, "Убрать". */

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookCache
 import ru.kost.ruvoice.book.BookChoice
@@ -131,7 +132,7 @@ object BookFiles {
         ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); true
     } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
     private fun release(ctx: Context, uri: Uri) {
-        if (inFolder(ctx, uri)) return   // право на папку отдает только Library.remove
+        if (inFolder(ctx, uri) || AccentBatch.keeps(ctx, "$uri")) return   // право на папку отдает только Library.remove
         try { ctx.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 

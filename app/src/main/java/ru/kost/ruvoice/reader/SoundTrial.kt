@@ -17,6 +17,7 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SpeechListener
 import ru.kost.ruvoice.player.SpeechLoop
 
@@ -58,8 +59,9 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     }
 
     /** Чтец для [play]; [leadIn] - тишина перед первым звуком вместо той, что в настройках; [lists] - читать по этим спискам;
+     * [skips] - что не читать, [chess] - ходы партий словами;
      * [failed] - не смог. */
-    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, lists: Lists? = null, failed: (Throwable) -> Unit = {}): SpeechLoop {
+    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, lists: Lists? = null, skips: List<SkipRule> = emptyList(), chess: () -> Boolean = { PlayerService.chess }, failed: (Throwable) -> Unit = {}): SpeechLoop {
         lateinit var l: SpeechLoop; val prefs = PlayerPrefs(ctx)
         fun over(e: Throwable?) { main.post { if (loop === l) { stop(); if (e != null) failed(e) } } }
         l = SpeechLoop(ctx, book, prefs, { edits }, object : SpeechListener {
@@ -68,7 +70,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
             override fun onProgress(chars: Int, audioMs: Long) {}
             override fun onEnd() = over(null)
             override fun onError(e: Throwable) = over(e)
-        }, capacityMs = 10_000, ownVoice = voice, chess = { PlayerService.chess }, leadIn = { leadIn ?: prefs.leadIn }, lists = lists)
+        }, capacityMs = 10_000, ownVoice = voice, chess = chess, skips = { skips }, leadIn = { leadIn ?: prefs.leadIn }, lists = lists)
         return l
     }
 

@@ -110,17 +110,18 @@ object Library {
             // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги.
             // Право папки, добавленной отдельно, остается у нее
             for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
-                if ("$t" != PlacesFolder.tree(app) && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
+                if ("$t" != PlacesFolder.tree(app) && !AccentBatch.keeps(app, "$t") && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
                 try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
             }
             tell(); main.post { refresh(app) }
         }
     }
 
-    /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. */
-    fun giveBack(app: Context, tree: Uri) = synchronized(rights) {
+    /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. [own] нет -
+     * взял не тот, кто отдает: остается и у папки внутри добавленной, см. [remove]. */
+    fun giveBack(app: Context, tree: Uri, own: Boolean = true) = synchronized(rights) {
         val i = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
-        if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" }) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+        if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" } && (own || i?.holder("$tree", DocumentsContract.getTreeDocumentId(tree)) == null)) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 
     /** Папки, которые есть постоянное право читать. isTreeUri только с Android 7. */

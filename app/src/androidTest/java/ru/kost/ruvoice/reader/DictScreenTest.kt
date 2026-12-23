@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.PlayerPrefs
 import java.util.concurrent.CopyOnWriteArrayList
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
@@ -84,19 +85,19 @@ class DictScreenTest : BookScreen() {
     /** Правка видна до записи вместе с тем, что она делает с другой строкой; послушать можно и то и другое; пишет только "Сохранить". */
     @Test fun changesBeforeSave() {
         val replace = Dicts.file(root, Dicts.Kind.REPLACE, Dicts.MAIN); val was = "~крепость = форт\n"; replace.writeText(was)
-        val sent = CopyOnWriteArrayList<String>()
+        val sent = CopyOnWriteArrayList<String>(); PlayerPrefs(ctx).skipBrackets = 1   // чего книга не читает, того не слышно и здесь
         try { screen(3) {
             main { page()!!.requireView().findViewById<View>(R.id.add).performClick() }
             fun type(id: Int, t: String) = onView(withId(id)).inRoot(isDialog()).perform(replaceText(t))
             type(R.id.key, "старый замок"); type(R.id.value, "крепость")
             tapOn(withText(R.string.changes_title), isDialog()); assertEquals("книги еще нет", ctx.getString(R.string.changes_no_book), checked())
             tapOn(withText(R.string.close), isDialog())
-            store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(listOf("Кот пил чай."), listOf("Мы пришли.", "Старый замок стоял на горе. Кот пил чай.")))).toString(), "Книга", "", 20, 1, emptyList(), null, false, emptyList()))
+            store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(listOf("Кот пил чай."), listOf("Мы пришли.", "Старый замок (из кирпича) стоял на горе. Кот пил чай.")))).toString(), "Книга", "", 20, 1, emptyList(), null, false, emptyList()))
             tapOn(withText(R.string.changes_title), isDialog()); val found = checked()
             assertTrue(found, ctx.getString(R.string.changes_where, "Глава 2", "Книга") in found && ctx.resources.getQuantityString(R.plurals.changes_places, 1, 1) in found)
             assertTrue(example(), accents("ф+орт") in example() && "репост" !in example())
             fun sounds(button: Int): String { sent.clear(); SynthJob.toModel = { sent += it.lowercase() }; tapOn(withText(button), isDialog()); waitFor("прозвучало", 90_000) { sent.isNotEmpty() && main { changes().sounding } == null }; return sent.joinToString(" ") }
-            sounds(R.string.changes_listen_now).let { assertTrue(it, "ф+орт" in it && "кот" !in it.replace("+", "")) }
+            sounds(R.string.changes_listen_now).let { assertTrue(it, "ф+орт" in it && "кот" !in it.replace("+", "") && "кирпич" !in it.replace("+", "")) }
             sounds(R.string.changes_listen_was).let { assertTrue(it, "замок" in it.replace("+", "") && "форт" !in it.replace("+", "")) }
             assertEquals("до записи список прежний", was, replace.readText())
             onView(withText(R.string.save)).inRoot(isDialog()).perform(click()); waitFor("записано") { "старый замок = крепость" in replace.readText() }

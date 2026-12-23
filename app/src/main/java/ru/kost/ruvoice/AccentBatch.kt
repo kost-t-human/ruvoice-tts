@@ -97,6 +97,7 @@ object AccentBatch {
 
     fun cancel() { job?.stop(AccentQueue.Stop.PAUSED) }
 
+    /** Очередь меняется и запускается только на io: иначе служба, поднятая системой, пустила бы ту, которую как раз убирают. */
     private fun change(ctx: Context, work: (Context) -> AccentQueue?) { val app = ctx.applicationContext; io.execute {
         if (job != null) return@execute
         queue = try { work(app) } catch (e: IOException) { SileroTtsService.note("разметка книг: очередь не записана"); load(app)?.copy(stop = AccentQueue.Stop.NO_SPACE) }
@@ -112,16 +113,13 @@ object AccentBatch {
 
     @Synchronized private fun load(app: Context): AccentQueue? { if (!loaded) { queue = AccentQueue.read(dir(app)); loaded = true }; return queue }
 
-    // --- служба, главный поток ---
+    /** Система подняла службу заново после смерти процесса: [then] на главном потоке - проход по очереди, если ее никто не останавливал. */
+    internal fun revive(ctx: Context, then: (AccentRun?) -> Unit) { val app = ctx.applicationContext; io.execute {
+        if (job == null) load(app)?.takeIf { it.stop == null && it.folder.isNotEmpty() && it.next >= 0 }?.let { launch(app, it); live.postValue(State(it, true)) }
+        main.post { then(job) }
+    } }
 
-    /** Систему подняла службу заново после смерти процесса: очередь, если ее никто не останавливал. */
-    internal fun revive(app: Context): AccentRun? {
-        if (job != null) return job
-        val q = load(app) ?: return null
-        if (q.stop != null || q.folder.isEmpty() || q.next < 0) return null
-        launch(app, q); live.value = State(q, true)
-        return job
-    }
+    // --- служба, главный поток ---
 
     private fun launch(app: Context, q: AccentQueue) {
         val m = SileroModels(app); m.hold(); models = m
@@ -188,11 +186,17 @@ object AccentBatch {
     private fun take(app: Context, u: Uri, flag: Int) = try { app.contentResolver.takePersistableUriPermission(u, flag); true } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
     private fun release(app: Context, u: Uri, flag: Int) { try { app.contentResolver.releasePersistableUriPermission(u, flag) } catch (e: SecurityException) { } }
 
+    /** Нужна ли книга или папка [uri] незаконченной очереди, и после смерти процесса: право на нее тогда не отдают, отдаст сама очередь. */
+    fun keeps(app: Context, uri: String): Boolean = (job?.q ?: load(app))?.let { q -> q.folder == uri || q.books.any { it.uri == uri && it.step != AccentQueue.Step.DONE } } == true
+
     /** Книга [u] разметке одной книги больше не нужна: право читать отдать, если она не в списке плеера и не в очереди. */
     fun giveBack(app: Context, u: Uri) {
-        if ((job?.q ?: queue)?.books.orEmpty().none { it.uri == "$u" && it.step != AccentQueue.Step.DONE } && PlayerService.store(app).get("$u") == null) release(app, u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (!keeps(app, "$u") && PlayerService.store(app).get("$u") == null) release(app, u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    private fun drop(app: Context, b: AccentQueue.Item, listed: Boolean = PlayerService.store(app).get(b.uri) != null) { if (b.own) Uri.parse(b.uri).let { if (it.scheme == "file") File(it.path!!).delete() else if (!listed) release(app, it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+    /** Книга очереди больше не нужна. Право и не наше: из списка плеера ее могли убрать, пока она ждала ([keeps]). */
+    private fun drop(app: Context, b: AccentQueue.Item, listed: Boolean = PlayerService.store(app).get(b.uri) != null) = Uri.parse(b.uri).let {
+        if (it.scheme == "file") { if (b.own) File(it.path!!).delete() } else if (!listed) release(app, it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
 
     /** Папка, право читать которую взято только ради разметки, и после смерти процесса. */
     fun borrowed(app: Context): Uri? = AccentQueue.read(dir(app))?.takeIf { it.ownRead }?.let { Uri.parse(it.folder) }
@@ -201,19 +205,21 @@ object AccentBatch {
     private fun move(app: Context, q: AccentQueue, to: Uri): AccentQueue {
         if (q.folder != "$to") leave(app, q)
         val mine = q.folder == "$to"; val held = app.contentResolver.persistedUriPermissions.filter { it.uri == to }
-        var n = q.copy(folder = "$to", ownRead = mine && q.ownRead || held.none { it.isReadPermission }, ownWrite = mine && q.ownWrite || held.none { it.isWritePermission },
+        var n = q.copy(folder = "$to", ownRead = mine && q.ownRead || held.none { it.isReadPermission },
             books = if (mine) q.books else q.books.map { it.copy(planned = "") })
         n.save(dir(app))
-        n = n.copy(ownRead = n.ownRead && take(app, to, Intent.FLAG_GRANT_READ_URI_PERMISSION), ownWrite = n.ownWrite && take(app, to, Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+        n = n.copy(ownRead = n.ownRead && take(app, to, Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        take(app, to, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         return n
     }
-    /** Отдать папку: право, взятое нами, могло тем временем понадобиться записи книги или общей папке с местами. */
+    /** Отдать папку: право могло тем временем понадобиться записи книги или общей папке с местами, а прежний хозяин - уйти, пока
+     * папку держали мы ([keeps]). */
     private fun leave(app: Context, q: AccentQueue) {
         if (q.folder.isEmpty()) return
         val u = Uri.parse(q.folder)
         if (BookRecorder.left(app)?.head?.target == q.folder || (BookRecording.state.value as? RecordState.Running)?.request?.target == u) return
-        if (q.ownRead) Library.giveBack(app, u)
-        if (q.ownWrite && PlacesFolder.tree(app) != q.folder) release(app, u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (BookRecorder.borrowed(app) != u) Library.giveBack(app, u, own = q.ownRead)
+        if (PlacesFolder.tree(app) != q.folder) release(app, u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 
     /** Все, что держали и начали; возвращает ее же без прав. */
@@ -224,7 +230,7 @@ object AccentBatch {
         for (b in q.books) drop(app, b, b.uri in listed)
         leave(app, q)
         dir(app).deleteRecursively()
-        return q.copy(ownRead = false, ownWrite = false, books = q.books.map { it.copy(own = false) })
+        return q.copy(folder = "", ownRead = false, books = q.books.map { it.copy(own = false) })
     }
 
     // --- папка ---

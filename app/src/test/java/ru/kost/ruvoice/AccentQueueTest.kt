@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,7 +39,7 @@ class AccentQueueTest {
 
     @Test fun roundTrip() {
         val dir = tmp.newFolder(); assertNull(AccentQueue.read(dir))
-        val q = queue(3).copy(txt = true, ownRead = true, ownWrite = true, stop = Stop.FOLDER).let { q -> q.copy(books = q.books.toMutableList().also { it[1] = it[1].copy(own = true, step = Step.FAILED, why = "UNSUPPORTED", detail = "PDF", tries = 2, planned = "\"а\"\n.fb2") }) }
+        val q = queue(3).copy(txt = true, ownRead = true, stop = Stop.FOLDER).let { q -> q.copy(books = q.books.toMutableList().also { it[1] = it[1].copy(own = true, step = Step.FAILED, why = "UNSUPPORTED", detail = "PDF", tries = 2, planned = "\"а\"\n.fb2", doc = "primary:а/б") }) }
         q.save(dir); assertEquals(q, AccentQueue.read(dir)); q.copy(stop = null).save(dir); assertNull(AccentQueue.read(dir)!!.stop)
         File(dir, "queue").let { it.writeText(it.readText().dropLast(5)) }; assertNull(AccentQueue.read(dir))
     }
@@ -76,6 +77,18 @@ class AccentQueueTest {
             }
             // а убрали очередь - в папке только готовое и чужое
             AccentRun(File(half, "d"), AccentQueue.read(File(half, "d"))!!, Disk(File(half, "o")), { _, _ -> false }).tidy(); assertEquals(mapOf("книга 0 (ударения).fb2" to "чужая"), files(File(half, "o")))
+        }
+    }
+
+    /** Умерли, не успев создать файл, а человек тем временем положил свой под тем же именем, и начинается он так же: он цел. */
+    @Test fun foreignTakesName() {
+        for (name in listOf("Книга 0 (ударения).fb2", "Книга 0 (ударения).fb2.tmp")) for (tidy in listOf(true, false)) {
+            val dir = tmp.newFolder(); val out = tmp.newFolder(); val dead = File(tmp.newFolder(), "d"); queue(1).save(dir)
+            AccentRun(dir, queue(1), Disk(out) { if (it == "create" && !dead.exists()) dir.copyRecursively(dead) }, { b, f -> f.writeText(text(b)); true }).run()
+            val place = tmp.newFolder(); val mine = text(queue(1).books[0]).take(100); File(place, name).writeText(mine)
+            val r = AccentRun(dead, AccentQueue.read(dead)!!, Disk(place), { _, _ -> fail("уже размечена"); false })
+            if (tidy) r.tidy() else assertEquals(1, r.run().done)
+            assertEquals(mine, File(place, name).readText()); assertEquals(if (tidy) 1 else 2, place.list()!!.size)
         }
     }
 

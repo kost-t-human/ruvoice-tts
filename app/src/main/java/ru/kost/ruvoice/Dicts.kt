@@ -157,11 +157,12 @@ object Dicts {
         spare
     }
 
-    /** Вернуть список [name] из копии [copy] и убрать ее. false - после чистки (она дала [now]) его правили, или копии нет: все как есть. */
-    fun unclean(root: File, kind: Kind, name: String, now: String, copy: String): Boolean = synchronized(writing) {
+    /** Вернуть список [name] из копии [copy] и убрать ее. false - после чистки (из [was] она дала [now]) список или копию правили, или копии нет:
+     * все как есть. */
+    fun unclean(root: File, kind: Kind, name: String, was: String, now: String, copy: String): Boolean = synchronized(writing) {
         val f = file(root, kind, name); val spare = file(root, kind, copy)
-        if (!f.exists() || !spare.exists() || !alike(f.readText(), now)) return false
-        replace(f, spare.readText()); spare.delete()
+        if (!f.exists() || !spare.exists() || !alike(f.readText(), now) || !alike(spare.readText(), was)) return false
+        replace(f, was); spare.delete()
         true
     }
     /** Через временный файл: не хватило места - прежний цел. */

@@ -12,6 +12,7 @@ import android.provider.DocumentsContract.Document
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import org.json.JSONObject
+import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.UserError
@@ -186,9 +187,9 @@ object PlacesFolder {
     // --- настройка ---
 
     private const val RIGHTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    /** Папку могли добавить и в библиотеку: право читать ее тогда остается. */
+    /** Папку могли добавить и в библиотеку: право читать ее тогда остается. А в очередь разметки - остаются оба. */
     private fun release(app: Context, tree: String) {
-        if (tree.isEmpty()) return
+        if (tree.isEmpty() || AccentBatch.keeps(app, tree)) return
         try { app.contentResolver.releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) { }
         Library.giveBack(app, Uri.parse(tree))
     }
