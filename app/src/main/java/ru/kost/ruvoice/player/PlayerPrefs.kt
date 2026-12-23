@@ -24,8 +24,12 @@ class PlayerPrefs(ctx: Context) {
     var loudness: Float
         get() = p.getFloat("loudness", 1f)
         set(v) { p.edit().putFloat("loudness", v.coerceIn(1f, Pcm.MAX_GAIN)).apply() }
+    /** "Разборчивее в шуме": меньше гула, больше согласных ([BookSound.clear]). */
+    var clearVoice: Boolean
+        get() = p.getBoolean("clearVoice", false)
+        set(v) { p.edit().putBoolean("clearVoice", v).apply() }
     /** Как звучит готовый звук книги. */
-    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume))
+    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int
         get() = p.getInt("skipShort", 1)
         set(v) { p.edit().putInt("skipShort", v).apply() }

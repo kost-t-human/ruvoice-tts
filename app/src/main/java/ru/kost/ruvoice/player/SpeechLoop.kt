@@ -22,6 +22,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
@@ -116,7 +117,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         set(v) { field = v; synchronized(lock) { session?.applyCapacity(); lock.notifyAll() } }
     /** Темп со следующего куска: [PlayerPrefs.pace]. */
     @Volatile var tempo = prefs.pace
-    /** Громкость книги из настроек: с того, что еще не записано в трек, то есть через полсекунды. */
+    /** Громкость и тембр книги из настроек: с того, что еще не записано в трек, то есть через полсекунды. */
     @Volatile var sound = prefs.sound
     /** Громкость вывода (приглушение, затухание по таймеру), сразу. */
     @Volatile var volume = 1f
@@ -521,6 +522,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private var frames = 0L          // записано в AudioTrack с последнего flush
         private var fillFrom = 0L        // кадр, с которого трек копит полный буфер, прежде чем зазвучать: после flush 0, после недобора - его место
         private var started = false
+        private val filter = DoubleArray(BookSound.STATE)   // хвост тембра с прошлого куска
         private val words = ArrayDeque<Word>()
         private val history = ArrayList<Played>()    // записанные в трек от начала услышанного предложения
         private var lastSent = from  // предложение последнего взятого куска со словами
@@ -644,10 +646,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
 
         /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
         private fun frames(t: AudioTrack, raw: ShortArray): Boolean {
-            var off = 0; var s = sound; var pcm = s.apply(raw, sr)
+            var off = 0; var s = sound
+            val before = filter.copyOf()
+            fun shape() = s.apply(raw, sr, before.copyInto(filter))
+            var pcm = shape()
             val stall = Stall(STALL_MS)
             while (off < pcm.size) {
-                if (s != sound) { s = sound; pcm = Pcm.join(pcm, s.apply(raw, sr), off, sr * FADE_MS.toInt() / 1000) }
+                if (s != sound) { s = sound; pcm = Pcm.join(pcm, shape(), off, sr * FADE_MS.toInt() / 1000) }
                 synchronized(lock) {
                     if (!alive || interrupted()) return false
                     if (!started) { t.setVolume(volume); t.play(); started = true }
@@ -774,7 +779,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Место чтения переставлено (пауза, переход): буфер AudioTrack выбросить, на паузе ждать. Возвращает, какого запаса ждать. */
         private fun cutWait(t: AudioTrack): Int {
             synchronized(lock) { t.pause(); t.flush() }   // под замком: команда еще сводит громкость (hush)
-            frames = 0; fillFrom = 0; started = false; drained = false; words.clear()
+            frames = 0; fillFrom = 0; started = false; drained = false; words.clear(); filter.fill(0.0)
             val sounded = history.isNotEmpty()
             history.clear(); heardSent = -1
             while (true) {
