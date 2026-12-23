@@ -39,11 +39,70 @@ class Replacements private constructor(private val rules: List<Rule>, private va
     private class Rule(val key: String, val value: String, val kind: Int, val isWord: Boolean, val tokens: Array<String>,
                        var re: Regex? = null, val caseSensitive: Boolean = false) {
         var anchor: String? = null
+        /** Для [Trace], тот же, что [ruleKey] ее строки. */
+        val name get() = if (caseSensitive) "$" + key else key
         /** Замена — тот же ключ с ударениями («старый замок = старый з+амок»): «+» ставится в текст как есть, регистр не трогаем. */
         val stressOnly = kind == LITERAL && '+' in value && value.replace("+", "").replace('\u2019', '\'') == key
     }
 
-    fun apply(text: String): String {
+    /** Что сработало в [apply] и где: для тех, кто спросил ("Почему так читается"), при чтении его нет. [text] - тот же текст. */
+    class Trace(text: String) {
+        /** [key] - ключ строки, как его дает [ruleKey]; [from] и [to] - что она изменила, место в исходном тексте. */
+        class Hit(val key: String, val from: Int, val to: Int)
+        val hits = ArrayList<Hit>()
+        /** Откуда буква нынешнего текста: с какого и до какого места исходного. Замена не буква в букву - все ее место. */
+        private var start = IntArray(text.length) { it }
+        private var end = IntArray(text.length) { it + 1 }
+        private val step = ArrayList<IntArray>()
+
+        internal fun mark(from: Int, to: Int, at: Int, until: Int) { step += intArrayOf(from, to, at, until) }
+
+        /** Строка [key] отработала; null - осталось как было. */
+        internal fun commit(key: String?, old: String, new: String) {
+            if (key == null) { step.clear(); return }
+            val s = IntArray(new.length); val e = IntArray(new.length); var i = 0; var o = 0
+            fun plus(t: String, k: Int, from: Int) = k > from && t[k - 1] == '+'
+            for ((from, to, at, until) in step) {
+                System.arraycopy(start, i, s, o, from - i); System.arraycopy(end, i, e, o, from - i)
+                i = to; o = until
+                if (from == to) { val p = start.getOrNull(from) ?: end.lastOrNull() ?: 0; s.fill(p, at, until); e.fill(p, at, until); if (at < until) hits += Hit(key, p, p); continue }
+                s.fill(start[from], at, until); e.fill(end[to - 1], at, until)
+                val was = (from until to).filter { old[it] != '+' }; val now = (at until until).filter { new[it] != '+' }
+                if (now.isEmpty() || was.size != now.size || !now.indices.all { new[now[it]].lowercaseChar().yoE() == old[was[it]].lowercaseChar().yoE() }) {
+                    hits += Hit(key, start[from], end[to - 1]); continue
+                }
+                // те же буквы, прибавились ударения и "ё": каждая на своем месте, изменились только слова, где они встали
+                for (k in now.indices) for (c in (if (plus(new, now[k], at)) now[k] - 1 else now[k])..now[k]) { s[c] = start[was[k]]; e[c] = end[was[k]] }
+                val changed = now.indices.filter { new[now[it]] != old[was[it]] || plus(new, now[it], at) != plus(old, was[it], from) }
+                if (changed.isEmpty()) continue
+                var a = was[changed.first()]; var b = was[changed.last()]
+                while (a > from && (wordChar(old[a - 1]) || old[a - 1] == '+')) a--
+                while (b < to - 1 && (wordChar(old[b + 1]) || old[b + 1] == '+')) b++
+                hits += Hit(key, start[a], end[b])
+            }
+            System.arraycopy(start, i, s, o, old.length - i); System.arraycopy(end, i, e, o, old.length - i)
+            start = s; end = e; step.clear()
+        }
+
+        /** Лишние пробелы [apply] убирает последними. */
+        internal fun squeeze(old: String) {
+            val kept = old.indices.filter { old[it] != ' ' || it == 0 || old[it - 1] != ' ' }.dropWhile { old[it].isWhitespace() }.dropLastWhile { old[it].isWhitespace() }
+            val s = start; val e = end
+            start = IntArray(kept.size) { s[kept[it]] }; end = IntArray(kept.size) { e[kept[it]] }
+        }
+
+        /** Откуда буква [i] итога: с какого и до какого места исходного текста. */
+        fun from(i: Int) = start[i]
+        fun to(i: Int) = end[i]
+        /** Буквы итога, которые вышли из места [from]..[to] исходного текста; пусто - не осталось ничего. */
+        fun out(from: Int, to: Int): IntRange {
+            val on = start.indices.filter { start[it] < to && end[it] > from }
+            return if (on.isEmpty()) IntRange.EMPTY else on.first()..on.last()
+        }
+    }
+
+    /** [trace] - записать, какие строки сработали. */
+    fun apply(text: String, trace: Trace? = null): String {
         var result = text
         // апостроф книги (U+2019) — как прямой, неразрывный и узкие пробелы — как обычный: в книгах и во вставленном в «Разбор» тексте «в\u00a0кому»
         // не находил «в кому»; длина та же, в результат идут символы исходного текста
@@ -58,14 +117,16 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             // правило не может совпасть, если хоть одного его слова нет в тексте
             if (!rule.tokens.all { it in words }) continue
             val next = when {
-                rule.kind == REGEX -> applyRegex(result, rule)
-                rule.kind == LITERAL && aligned -> applyLiteral(result, lower, rule)
-                else -> applyWild(result, if (aligned) lower else null, rule)
+                rule.kind == REGEX -> applyRegex(result, rule, trace)
+                rule.kind == LITERAL && aligned -> applyLiteral(result, lower, rule, trace)
+                else -> applyWild(result, if (aligned) lower else null, rule, trace)
             }
+            trace?.commit(rule.name.takeIf { next != null && next != result }, result, next ?: result)
             if (next != null && next != result) {
                 result = next; lower = spaced(result.lowercase()); aligned = lower.length == result.length
             }
         }
+        trace?.squeeze(result)
         // после удаления ключей могли остаться двойные или краевые пробелы
         return spaces.replace(result, " ").trim()
     }
@@ -86,7 +147,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         val res = out.copyOf(n); res.sort(); return res
     }
 
-    private fun applyLiteral(text: String, lower: String, rule: Rule): String? {
+    private fun applyLiteral(text: String, lower: String, rule: Rule, trace: Trace?): String? {
         val key = rule.key
         val hay = if (rule.caseSensitive) spaced(text) else lower
         var i = hay.indexOf(key); if (i < 0) return null
@@ -97,9 +158,10 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             // «+озера» уже размечено другой фразой — второе «+» дало бы «++озера»
             if (ok && !(rule.stressOnly && i > 0 && lower[i - 1] == '+')) {
                 val out = sb ?: StringBuilder(text.length).also { sb = it }
-                out.append(text, last, i)
+                out.append(text, last, i); val at = out.length
                 if (rule.stressOnly) { var k = i; for (c in rule.value) if (c == '+') out.append('+') else out.append(text[k++]) }
-                else { val at = out.length; out.append(rule.value); keepStart(out, at, text, i, end) }
+                else { out.append(rule.value); keepStart(out, at, text, i, end) }
+                trace?.mark(i, end, at, out.length)
                 last = end; i = hay.indexOf(key, end)
             } else i = hay.indexOf(key, i + 1)
         }
@@ -110,7 +172,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
      * тексту, а в окне вокруг каждого вхождения якорного слова — совпадение обязано его
      * содержать. Без lower/якоря — одно окно на весь текст. ponytail: окно = длина ключа + 64
      * символа в обе стороны, захват «*» длиннее этого совпадение потеряет. */
-    private fun applyWild(text: String, lower: String?, rule: Rule): String? {
+    private fun applyWild(text: String, lower: String?, rule: Rule, trace: Trace?): String? {
         val re = rule.re ?: toRegex(rule.key, rule.caseSensitive).also { rule.re = it }
         val m = re.toPattern().matcher(text).useTransparentBounds(true).useAnchoringBounds(false)
         var sb: StringBuilder? = null; var last = 0
@@ -120,6 +182,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             while (m.find()) {
                 val out = (sb ?: StringBuilder(text.length).also { sb = it }).append(text, last, m.start()); val at = out.length
                 out.append(keepCase(expand(rule.value, m), m.group())); keepStart(out, at, text, m.start(), m.end())
+                trace?.mark(m.start(), m.end(), at, out.length)
                 last = m.end()
             }
         }
@@ -138,7 +201,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         return sb?.append(text, last, text.length)?.toString()
     }
 
-    private fun applyRegex(text: String, rule: Rule): String? {
+    private fun applyRegex(text: String, rule: Rule, trace: Trace?): String? {
         // regex-правило может ссылаться на несуществующую группу ($2 при одной группе) или
         // содержать одинокий $ — это всплывает только при подстановке, а не при компиляции
         // regex; такое правило просто пропускаем, остальные не должны падать из-за него.
@@ -148,6 +211,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             do {
                 val at = out.length + m.start() - last; m.appendReplacement(out, rule.value); last = m.end()
                 keepStart(out, at, text, m.start(), m.end())
+                trace?.mark(m.start(), m.end(), at, out.length)
             } while (m.find())
             m.appendTail(out).toString()
         }
@@ -373,6 +437,13 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             if (i < 0) return null
             val key = t.substring(0, i).trim()
             return key.takeIf { it.isNotEmpty() }?.let { it to t.substring(i + sep.length).trim() }
+        }
+
+        /** Ключ строки [raw] (из [split]) так, как его называет [Trace]: без регистра, а с "$" и "~" как написан. */
+        fun ruleKey(raw: String): String {
+            if (raw.startsWith("~")) return raw
+            val k = (if (raw.startsWith("$$") || raw.startsWith("##")) raw.substring(1) else raw).replace('\u2019', '\'')
+            return if (raw.length > 1 && raw[0] == '$' && raw[1] != '$') k else k.lowercase()
         }
 
         /** Почему regex-ключ не скомпилируется; null — всё в порядке. Для диалога редактирования. */

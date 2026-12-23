@@ -40,7 +40,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     private val player = PlayerPrefs(app)
     private val tidy get() = look.tidySpaces
     private val clock = AudioClock()
-    private val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
+    internal val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
     /** Слова сносок и картинок по языку книги, не интерфейса. */
     val res: Resources = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(doc.lang)) }).resources
     private val noteStart = res.getString(R.string.tts_note_start)
@@ -62,7 +62,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
 
     /** Текст абзаца [p] с [from] для синтеза. */
-    private fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
+    internal fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
     private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg)
