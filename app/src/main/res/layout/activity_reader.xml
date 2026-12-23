@@ -57,6 +57,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/mark"
+            style="@style/ReaderIcon"
+            android:visibility="gone"
+            android:contentDescription="@string/player_mark"
+            app:icon="@drawable/ic_bookmark_add"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/contents"
             style="@style/ReaderIcon"
             android:contentDescription="@string/reader_contents"

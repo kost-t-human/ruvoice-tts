@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.app.Dialog
 import android.content.Context
 import android.text.InputType
+import android.text.method.DigitsKeyListener
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -147,23 +148,33 @@ object ReaderSheets {
 
     /** Свой список сроков, один на лист и настройки; [done] - сохранили. */
     fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog =
-        list(ctx, R.string.ps_terms, R.string.ps_terms_hint, R.string.ps_terms_bad, prefs.timerTerms, PlayerRules.TIMER_TERMS, { it.joinToString(", ") }, PlayerRules::timerTerms) { prefs.timerTerms = it; done() }
+        list(ctx, R.string.ps_terms, ctx.getString(R.string.ps_terms_hint), ctx.getString(R.string.ps_terms_bad), prefs.timerTerms, PlayerRules.TIMER_TERMS, { it.joinToString(", ") }, PlayerRules::timerTerms) { prefs.timerTerms = it; done() }
 
     /** Свои темпы на кнопках, так же. */
     fun tempos(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog =
-        list(ctx, R.string.ps_tempos, R.string.ps_tempos_hint, R.string.ps_tempos_bad, prefs.tempos, PlayerRules.TEMPOS, { tempos(ctx, it) }, PlayerRules::tempos) { prefs.tempos = it; done() }
+        list(ctx, R.string.ps_tempos, ctx.getString(R.string.ps_tempos_hint), ctx.getString(R.string.ps_tempos_bad), prefs.tempos, PlayerRules.TEMPOS, { tempos(ctx, it) }, PlayerRules::tempos) { prefs.tempos = it; done() }
     /** Через точку с запятой: запятая в самих числах. */
     fun tempos(ctx: Context, all: List<Float>): String = all.joinToString("; ") { ReaderRules.tempo(it, ctx.uiLocale) }
 
-    /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual]. Ошибка у поля, окно с набранным остается. */
-    private fun <T> list(ctx: Context, title: Int, about: Int, bad: Int, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, save: (List<T>) -> Unit): Dialog {
+    /** Порог датчика движения [title] числом не больше [max]. */
+    fun force(ctx: Context, title: Int, now: Float, usual: Float, max: Float, save: (Float) -> Unit): Dialog {
+        fun words(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
+        return list(ctx, title, ctx.getString(R.string.ps_power_number, words(PlayerRules.NOISE), words(max)), ctx.getString(R.string.ps_power_bad, words(PlayerRules.NOISE), words(max)),
+            listOf(now), listOf(usual), { words(it[0]) }, { t -> PlayerRules.threshold(t, max)?.let { listOf(it) } }, ctx.getString(R.string.ps_power_less)) { save(it[0]) }
+    }
+
+    /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual]. Ошибка у поля, окно с набранным остается. [help] - под полем, где
+     * число одно. */
+    private fun <T> list(ctx: Context, title: Int, about: String, bad: String, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, help: String? = null, save: (List<T>) -> Unit): Dialog {
         val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
-            hint = ctx.getString(about)
+            hint = about; helperText = help
             val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 3, pad, 0)
         }
         val field = TextInputEditText(box.context).apply {
             // в несколько строк: длинный список крупным шрифтом виден целиком
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            // точка и запятая: какую из них рисует клавиатура, зависит от нее
+            if (help != null) { keyListener = DigitsKeyListener.getInstance("0123456789.,"); setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) }
             doAfterTextChanged { box.error = null }
         }
         fun show(all: List<T>) { field.setText(words(all)); field.setSelection(field.length()) }
@@ -181,7 +192,7 @@ object ReaderSheets {
             .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val all = parse(field.text.toString())
-            if (all == null) { box.error = ctx.getString(bad); field.requestFocus() } else { d.dismiss(); save(all) }
+            if (all == null) { box.error = bad; field.requestFocus() } else { d.dismiss(); save(all) }
         }
         return d
     }

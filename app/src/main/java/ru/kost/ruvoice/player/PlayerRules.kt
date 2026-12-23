@@ -432,8 +432,11 @@ object PlayerRules {
         val low = maxOf(stir / 3, NOISE); val high = (toss + shake) / 2
         return if (shake > toss && high > low) low to high else null
     }
+    /** Порог, который ввели числом: от шума датчика до [max], два знака, как его и показывают; null - не годится. */
+    fun threshold(text: String, max: Float): Float? = text.trim().replace(',', '.').toFloatOrNull()?.let { Math.round(it * 100) / 100f }?.takeIf { it in NOISE..max }
+    const val MAX_FORCE = 20f
     /** Слабее - шум датчика: он есть и у лежащего телефона. */
-    private const val NOISE = 0.2f
+    const val NOISE = 0.2f
 
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место и правки у нее держит он. */

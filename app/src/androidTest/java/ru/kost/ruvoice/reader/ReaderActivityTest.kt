@@ -533,6 +533,17 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Кнопка закладки в шапке - по выбору, ставит на видимой странице. */
+    @Test fun headerMark() {
+        val r = ReadingPrefs(ctx); reader { assertFalse(main { v<View>(R.id.mark).isShown }) }
+        r.head = r.head + HeadPart.MARK
+        reader {
+            waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }; assertTrue(main { v<View>(R.id.mark).isShown })
+            tap(0.95f); waitFor("листнули") { page!!.startOffset > 0 }
+            press(R.id.mark); waitFor("закладка") { PlayerService.store(ctx).get(now.uri!!)?.bookmarks.orEmpty().singleOrNull()?.offset?.let { it in page!!.startOffset until page!!.endOffset } == true }
+        }
+    }
+
     /** Окно "Перейти": ползунок и два поля показывают одно место; до "Перейти" ничего не прыгает; возврат есть. */
     @Test fun goToPercentAndPage() = reader {
         waitFor("сверстано") { !main { pv.book!!.estimated() } }

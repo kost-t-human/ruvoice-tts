@@ -1546,6 +1546,10 @@
     <string name="ps_power_normal">Обычно</string>
     <string name="ps_power_strong">Сильно</string>
     <string name="ps_power_own">Своя, порог %s</string>
+    <string name="ps_power_enter">Ввести число</string>
+    <string name="ps_power_number">Порог от %1$s до %2$s</string>
+    <string name="ps_power_bad">Нужно число от %1$s до %2$s</string>
+    <string name="ps_power_less">Чем меньше число, тем слабее нужно движение</string>
     <string name="ps_power_try">Встряхните телефон. Если силы хватит, он ответит вибрацией.</string>
     <string name="ps_power_hit">Сработало</string>
     <string name="ps_stir">Замечать, как ворочаюсь</string>
@@ -1856,11 +1860,12 @@
     <string name="ps_marking_strong">Сильная, с рамкой</string>
     <string name="ps_marking_line">Чертой под строкой</string>
     <string name="ps_head">В шапке книги</string>
-    <string name="ps_head_hint">Больше двух видно, только если они помещаются. Экранный чтец говорит всё выбранное.</string>
+    <string name="ps_head_hint">Больше двух подписей видно, только если они помещаются. Экранный чтец говорит всё выбранное.</string>
     <string name="ps_head_percent">Процент</string>
     <string name="ps_head_page">Номер страницы</string>
     <string name="ps_head_chapter">Время до конца главы</string>
     <string name="ps_head_book">Время до конца книги</string>
+    <string name="ps_head_mark">Кнопка \"Поставить закладку\"</string>
     <string name="ps_head_none">Ничего</string>
     <string name="ps_widows">Не оставлять одиночные строки</string>
     <string name="ps_widows_hint">Первая или последняя строка абзаца не остаётся на странице одна</string>
@@ -1980,7 +1985,7 @@
     <string name="ps_words_own">своя тема, буквы, контраст, палитра</string>
     <string name="ps_words_bright">темнее, светлее, ночь, глаза</string>
     <string name="ps_words_mark">выделение, слово, маркер, караоке</string>
-    <string name="ps_words_head">верх, процент, номер, страница, осталось, до конца</string>
+    <string name="ps_words_head">верх, процент, номер, страница, осталось, до конца, закладка</string>
     <string name="ps_words_turn">ориентация, вертикально, горизонтально, лёжа</string>
     <string name="ps_words_screen">гаснет, выключается, блокировка</string>
     <string name="ps_words_books">медленно, долго открывается, тормозит</string>

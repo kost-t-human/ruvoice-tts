@@ -626,18 +626,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         val asleep = other(R.string.ps_from, p::resumeFromAsleep)
         slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, visible = asleep + other(R.string.ps_asleep_back_min) { p.asleepBackMin == 0 }, back = keys("asleepBack")) { p.asleepBack = it.toInt() }
-        toggle(R.string.ps_slept_bar, R.string.help_slept_text, look::sleptBar) { look.sleptBar = it }
         section(R.string.ps_group_motion)
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, sensor) { p.motion = it }
         // измеренная сила (не из списка) - калибровка датчика: ее не отмечаем и не сбрасываем
         fun strength(key: String, names: List<Pair<Int, Float>>, get: () -> Float) = keys(key).let { k -> Back({ k.changed() && names.any { it.second == get() } }, k.restore) }
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, strength("motionThreshold", POWERS, p::motionThreshold), shakes) {
-            tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }
+            tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, { PlayerRules.MAX_FORCE }, p::motionThreshold) { p.motionThreshold = it }
         }
         toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, sensor, back = Back({ p.stirThreshold == 0f }, keys("stirThreshold").restore)) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
         pick(R.string.ps_stir_power, { power(STIRS, p.stirThreshold) }, strength("stirThreshold", STIRS, p::stirThreshold), stirs) {
             // сильнее встряхивания ворочание не бывает
-            tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, p::stirThreshold) { p.stirThreshold = it }
+            tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, { if (p.motion) p.motionThreshold else PlayerRules.MAX_FORCE }, p::stirThreshold) { p.stirThreshold = it }
         }
         rare {
             choice(R.string.ps_mode, listOf(R.string.ps_mode_any, R.string.ps_mode_window).map { getString(it) }, { p.motionMode.coerceIn(0, 1) }, shakes, keys("motionMode")) { p.motionMode = it }
@@ -665,6 +664,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), asleep, { getString(R.string.ps_asleep_back_min_hint) }) {
                 choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
             }
+            toggle(R.string.ps_slept_bar, R.string.help_slept_text, look::sleptBar) { look.sleptBar = it }
             toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
             pick(R.string.ps_terms, { p.timerTerms.joinToString(", ") }, keys("timerTerms")) { dialog = ReaderSheets.terms(this, p, ::sync) }
         }
@@ -983,8 +983,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun power(names: List<Pair<Int, Float>>, v: Float) = names.firstOrNull { it.second == v }?.let { getString(it.first) } ?: getString(R.string.ps_power_own, number(v))
 
-    /** Сила [title] словами из [names]; выбранную тут же можно попробовать, как - [ask]. */
-    private fun tryPower(title: Int, names: List<Pair<Int, Float>>, ask: Int, window: Boolean, get: () -> Float, set: (Float) -> Unit) {
+    /** Сила [title] словами из [names] или числом не больше [max]; выбранную тут же можно попробовать, как - [ask]. */
+    private fun tryPower(title: Int, names: List<Pair<Int, Float>>, ask: Int, window: Boolean, max: () -> Float, get: () -> Float, set: (Float) -> Unit) {
         val say = TextView(this, null, 0, R.style.SectionHint).apply {
             setPadding(dp(24), dp(12), dp(24), 0); setText(ask)
             ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
@@ -994,9 +994,15 @@ class PlayerSettingsActivity : AppCompatActivity() {
             probe?.stop()
             probe = listener(get(), window, stir = title == R.string.ps_stir_power) { Haptics.tick(this); say.setText(R.string.ps_power_hit); say.removeCallbacks(back); say.postDelayed(back, 2000) }.also { it.start() }
         }
+        // введенная или измеренная - последней строкой: иначе не видно, что выбрано
+        val now = get(); val all = if (names.any { it.second == now }) names.map { it.second } else names.map { it.second } + now
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
-            .setSingleChoiceItems(names.map { getString(it.first) }.toTypedArray(), names.indexOfFirst { it.second == get() }) { _, i ->
-                change { set(names[i].second) }; attempt()
+            .setSingleChoiceItems(all.map { power(names, it) }.toTypedArray(), all.indexOf(now)) { _, i ->
+                change { set(all[i]) }; attempt()
+            }
+            .setNeutralButton(R.string.ps_power_enter) { _, _ ->
+                val usual = BooksFile.PLAYER_DEFAULTS.getValue(if (title == R.string.ps_power) "motionThreshold" else "stirThreshold") as Float
+                dialog = ReaderSheets.force(this, title, get(), minOf(usual, max()), max()) { change { set(it) }; tryPower(title, names, ask, window, max, get, set) }
             }
             .setPositiveButton(R.string.ps_done, null)
             .setOnDismissListener { probe?.stop(); probe = null }.create()

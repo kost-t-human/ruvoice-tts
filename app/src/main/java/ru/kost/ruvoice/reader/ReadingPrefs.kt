@@ -62,9 +62,9 @@ enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f),
  *  сверху рамка: гуще заливка - на темных темах слова под ней не прочесть. [LINE] - черта под строками вместо заливки. */
 enum class Marking(val sentence: Int, val word: Int, val thick: Float) { WEAK(20, 51, 0.67f), NORMAL(38, 89, 1f), STRONG(38, 89, 1.6f), LINE(0, 0, 1f) }
 
-/** Что стоит в шапке книги вместо номера страницы; порядок в ней этот. */
+/** Что стоит в шапке книги: вместо номера страницы подписи в этом порядке, а [MARK] - кнопка справа. */
 enum class HeadPart(@StringRes val label: Int) {
-    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book);
+    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book), MARK(R.string.ps_head_mark);
 
     companion object {
         fun join(parts: Collection<HeadPart>): String = parts.distinct().sorted().joinToString(",") { it.name }

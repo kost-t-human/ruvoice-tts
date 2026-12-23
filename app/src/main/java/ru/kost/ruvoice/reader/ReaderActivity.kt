@@ -440,7 +440,7 @@ class ReaderActivity : AppCompatActivity() {
         val t = theme()
         for (id in listOf(R.id.root, R.id.header, R.id.panel, R.id.state)) findViewById<View>(id).setBackgroundColor(t.bg)
         val ink = ColorStateList.valueOf(t.text)
-        for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
+        for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.mark, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
         if (t.accent != 0) for (b in listOf(play, pill, pillClose)) {
@@ -505,6 +505,7 @@ class ReaderActivity : AppCompatActivity() {
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo, { PlayerSettingsActivity.open(this, R.string.reader_tempo) }) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
         timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
+        findViewById<View>(R.id.mark).run { visibility = if (HeadPart.MARK in headParts) View.VISIBLE else View.GONE; setOnClickListener { mark() } }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -759,7 +760,7 @@ class ReaderActivity : AppCompatActivity() {
         hidden = s.uri == null && (kept.asked != null || kept.doc == null || error != null)
         // прежней книги под заставкой нет и для чтеца; размер страницы остается
         findViewById<View>(R.id.page).visibility = if (hidden) View.INVISIBLE else View.VISIBLE
-        for (v in listOf(pageNumber, findViewById(R.id.contents))) (s.uri != null && kept.doc != null).let { v.isEnabled = it; v.alpha = if (it) 1f else 0.4f }
+        for (v in listOf(pageNumber, findViewById(R.id.mark), findViewById(R.id.contents))) (s.uri != null && kept.doc != null).let { v.isEnabled = it; v.alpha = if (it) 1f else 0.4f }
         play.isEnabled = !hidden || error == null
         findViewById<View>(R.id.state).visibility = if (hidden) View.VISIBLE else View.GONE
         if (hidden) {
@@ -1011,6 +1012,7 @@ class ReaderActivity : AppCompatActivity() {
             HeadPart.PAGE -> of?.let { (n, all) -> (if (about) "≈$n / $all" else "$n / $all") to getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }
             HeadPart.CHAPTER -> time(Chapters.near(doc, at, 1) ?: doc.length, R.string.reader_head_chapter, R.string.reader_left_chapter)
             HeadPart.BOOK -> if (kept.part == null) time(doc.length, R.string.reader_head_book, R.string.reader_left_book) else time(doc.length, R.string.reader_head_file, R.string.reader_left_file)
+            HeadPart.MARK -> null
         }
         val all = headParts.mapNotNull(::part)
         // в тесноте переносится только между частями

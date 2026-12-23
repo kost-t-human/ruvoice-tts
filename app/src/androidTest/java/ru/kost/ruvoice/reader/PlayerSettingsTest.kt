@@ -768,6 +768,31 @@ class PlayerSettingsTest : BookScreen() {
         }
     }
 
+    /** Порог числом у обоих датчиков: негодное число не пишется, после сохранения силу сразу пробуют. */
+    @Test fun strengthByNumber() {
+        p.motion = true; p.stirThreshold = PlayerPrefs.STIR; p.motionThreshold = 2.5f
+        settings(TIMER) {
+            fun own(v: Float) = str(R.string.ps_power_own, ReaderRules.tempo(v, a.resources.configuration.locales[0]))
+            fun bad(max: Float) = a.resources.configuration.locales[0].let { str(R.string.ps_power_bad, ReaderRules.tempo(0.2f, it), ReaderRules.tempo(max, it)) }
+            main { row(R.string.ps_power).performClick() }; tapOn(withText(R.string.ps_power_enter), isDialog())
+            assertNull("датчик не отпущен", a.probe)
+            type("0,1"); tapOn(withText(R.string.save), isDialog())
+            onView(withText(bad(20f))).inRoot(isDialog()).check(matches(isDisplayed())); assertEquals(2.5f, p.motionThreshold)
+            type("1,35"); tapOn(withText(R.string.save), isDialog())
+            assertEquals(1.35f, p.motionThreshold)
+            onView(withText(own(1.35f))).inRoot(isDialog()).check(matches(isChecked()))
+            shake(1.2f); onView(withText(R.string.ps_power_try)).inRoot(isDialog()).check(matches(isDisplayed()))
+            shake(1.6f); onView(withText(R.string.ps_power_hit)).inRoot(isDialog()).check(matches(isDisplayed()))
+            tapOn(withText(R.string.ps_done), isDialog()); assertEquals(own(1.35f), value(R.string.ps_power))
+
+            main { row(R.string.ps_stir_power).performClick() }; tapOn(withText(R.string.ps_power_enter), isDialog())
+            type("1.5"); tapOn(withText(R.string.save), isDialog())
+            onView(withText(bad(1.35f))).inRoot(isDialog()).check(matches(isDisplayed()))
+            type("0.33"); tapOn(withText(R.string.save), isDialog()); tapOn(withText(R.string.ps_done), isDialog())
+            assertEquals(0.33f, p.stirThreshold); assertEquals(own(0.33f), value(R.string.ps_stir_power))
+        }
+    }
+
     @Test fun strengthByWordsWithTrial() {
         p.motion = true
         settings(TIMER) {
@@ -857,7 +882,7 @@ class PlayerSettingsTest : BookScreen() {
         for (k in listOf("sr_symbols", "sr_pauses_off", "en_proxy_sr")) q.setRule(k, !q.rules().on(k))
         q.commaPauseMs = q.commaPauseMs; q.pitch = q.pitch; q.quoteRate = q.quoteRate   // умолчания впервые записаны в файл
         assertEquals(was, q.bookStamp())
-        for (change in listOf<() -> Unit>({ q.voice = "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS) + Dicts.MAIN + "нет такого") })) {
+        for (change in listOf<() -> Unit>({ q.voice = if (q.voice == "baya") "xenia" else "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS) + Dicts.MAIN + "нет такого") })) {
             val old = q.bookStamp(); change(); assertNotEquals(old, q.bookStamp())
         }
         val dir = File(ctx.filesDir, "packs/zz_test"); val without = q.bookStamp()

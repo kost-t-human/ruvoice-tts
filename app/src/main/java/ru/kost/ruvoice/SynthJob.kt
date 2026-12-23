@@ -443,7 +443,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // Сегмент N+1 считается, пока звук сегмента N уходит плееру: audioAvailable блокирует,
             // пока непроигранного звука больше 500 мс (SynthesisPlaybackQueueItem), и без опережения
             // перед каждым куском была бы пауза в его время счёта.
+            // Сбой у плеера кончает задачу: поставленный вслед сегмент не нужен, а при нехватке памяти и вреден.
+            val fell = java.util.concurrent.atomic.AtomicBoolean()
             fun unit(seg: Segment, live: LinkedBlockingQueue<Any>): SegOut? {
+                if (fell.get()) return null
                 onSegment()
                 if (gone()) return null
                 if (seg.en && enEngine != null) {
@@ -452,7 +455,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (p != null || gone()) return p
                     enFallback = true
                 }
-                return synthSegment(seg, live = live)
+                return synthSegment(seg, live = live).also { if (req.player && it is SegOut.Failed) fell.set(true) }
             }
             /** [unit] в пул; звук по частям идет в [live], за последней - [END], чем бы счет ни кончился. */
             fun submit(seg: Segment, live: LinkedBlockingQueue<Any>, last: Boolean): Future<SegOut?> =

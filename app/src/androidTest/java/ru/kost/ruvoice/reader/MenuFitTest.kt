@@ -27,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
 import org.junit.After
@@ -221,6 +222,10 @@ class MenuFitTest : BookScreen() {
                     number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != ' ') bad += "$look, $name: '${number.text}' разорван" }
                     val parts = number.text.split(" · ").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
                     if (number.contentDescription.split(", ").size != 4) bad += "$look, $name: чтецу '${number.contentDescription}'"
+                    val head = r.findViewById<ViewGroup>(R.id.header); val min = 48 * r.resources.displayMetrics.density - 1
+                    if (!r.findViewById<View>(R.id.mark).isShown) bad += "$look, $name: кнопки закладки нет"
+                    for (b in head.descendants.filterIsInstance<MaterialButton>().filter { it.isShown })
+                        if (b.right > head.width || b.width < min && b.id != R.id.tempo || b.height < min) bad += "$look, $name: кнопка '${b.contentDescription}' ${b.left}..${b.right} из ${head.width}"
                 }
             }
         }

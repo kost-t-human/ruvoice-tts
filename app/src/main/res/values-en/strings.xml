@@ -1484,6 +1484,10 @@
     <string name="ps_power_normal">Normal</string>
     <string name="ps_power_strong">Strong</string>
     <string name="ps_power_own">Custom, threshold %s</string>
+    <string name="ps_power_enter">Enter a number</string>
+    <string name="ps_power_number">Threshold from %1$s to %2$s</string>
+    <string name="ps_power_bad">Enter a number from %1$s to %2$s</string>
+    <string name="ps_power_less">The smaller the number, the weaker the movement can be</string>
     <string name="ps_power_try">Shake the phone. If that is strong enough, it will vibrate.</string>
     <string name="ps_power_hit">It worked</string>
     <string name="ps_stir">Notice me tossing and turning</string>
@@ -1786,11 +1790,12 @@
     <string name="ps_marking_strong">Strong, with a frame</string>
     <string name="ps_marking_line">A line under the text</string>
     <string name="ps_head">In the book header</string>
-    <string name="ps_head_hint">More than two are shown only if they fit. A screen reader says everything selected.</string>
+    <string name="ps_head_hint">More than two labels are shown only if they fit. A screen reader says everything selected.</string>
     <string name="ps_head_percent">Percent</string>
     <string name="ps_head_page">Page number</string>
     <string name="ps_head_chapter">Time left in the chapter</string>
     <string name="ps_head_book">Time left in the book</string>
+    <string name="ps_head_mark">Add bookmark button</string>
     <string name="ps_head_none">Nothing</string>
     <string name="ps_widows">Avoid single lines</string>
     <string name="ps_widows_hint">The first or last line of a paragraph is never alone on a page</string>
@@ -1907,7 +1912,7 @@
     <string name="ps_words_own">custom theme, letters, contrast, palette</string>
     <string name="ps_words_bright">dimmer, brighter, night, eyes</string>
     <string name="ps_words_mark">marking, word, marker, karaoke</string>
-    <string name="ps_words_head">top, percent, number, page, left, remaining</string>
+    <string name="ps_words_head">top, percent, number, page, left, remaining, bookmark</string>
     <string name="ps_words_turn">orientation, portrait, landscape, lying down</string>
     <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
     <string name="ps_words_books">slow, takes long, lags</string>

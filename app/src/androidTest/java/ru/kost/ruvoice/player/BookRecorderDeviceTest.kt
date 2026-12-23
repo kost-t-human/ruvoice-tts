@@ -177,8 +177,10 @@ class BookRecorderDeviceTest {
         } }
         try { l.play(0); assertTrue("книга не дочитана", end.await(120, TimeUnit.SECONDS)) } finally { l.stop() }
         val speech = chunks.filter { it.speech }
-        assertEquals("кусков речи", heard.size, speech.size)
-        for ((i, c) in speech.withIndex()) assertArrayEquals("кусок $i", heard[i], c.pcm)
+        // начало чтения и длинные предложения плеер отдает по частям, запись - целиком
+        fun flat(all: List<ShortArray>) = ShortArray(all.sumOf { it.size }).also { to -> var at = 0; for (a in all) { a.copyInto(to, at); at += a.size } }
+        assertTrue("частей ${heard.size}, предложений ${speech.size}", heard.size >= speech.size)
+        assertArrayEquals(flat(speech.map { it.pcm }), flat(heard))
         val all = ms(chunks.sumOf { it.pcm.size.toLong() })
         val got = duration(target)
         out("файл $got мс, куски $all мс")
@@ -200,7 +202,7 @@ class BookRecorderDeviceTest {
         assertEquals(names, files.keys.sorted())
         val got = names.sumOf { duration(DocumentsContract.buildDocumentUriUsingTree(tree, "$dir/$it")) }
         val want = ms(chunks.sumOf { it.pcm.size.toLong() / if (it.speech) 2 else 1 })
-        assertTrue("файлы $got мс, куски $want мс", got - want in -100..400)
+        assertTrue("файлы $got мс, куски $want мс", got - want in -100..names.size * 130L)   // кодировщик добавляет до 5300 сэмплов на файл
         clean()
         assertEquals(RecordState.Done(r, 4), recorder(r, d).run())
         assertEquals("прежние целы", files, list(tree, dir)); assertEquals(names, list(tree, "$dir (1)").keys.sorted())

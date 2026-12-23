@@ -1459,6 +1459,10 @@
     <string name="ps_power_normal">普通</string>
     <string name="ps_power_strong">用力</string>
     <string name="ps_power_own">自定义，阈值 %s</string>
+    <string name="ps_power_enter">输入数值</string>
+    <string name="ps_power_number">阈值，%1$s 到 %2$s</string>
+    <string name="ps_power_bad">请输入 %1$s 到 %2$s 的数字</string>
+    <string name="ps_power_less">数值越小，所需的动作越轻</string>
     <string name="ps_power_try">请摇动手机。力度足够时手机会振动。</string>
     <string name="ps_power_hit">已触发</string>
     <string name="ps_stir">留意我翻身</string>
@@ -1757,11 +1761,12 @@
     <string name="ps_marking_strong">强，带边框</string>
     <string name="ps_marking_line">文字下划线</string>
     <string name="ps_head">书籍顶栏显示</string>
-    <string name="ps_head_hint">超过两项时，放得下才会显示。屏幕阅读器会读出所有选中项。</string>
+    <string name="ps_head_hint">文字超过两项时，放得下才会显示。屏幕阅读器会读出所有选中项。</string>
     <string name="ps_head_percent">百分比</string>
     <string name="ps_head_page">页码</string>
     <string name="ps_head_chapter">本章剩余时间</string>
     <string name="ps_head_book">全书剩余时间</string>
+    <string name="ps_head_mark">“添加书签”按钮</string>
     <string name="ps_head_none">不显示</string>
     <string name="ps_widows">避免孤行</string>
     <string name="ps_widows_hint">段落的首行或末行不会单独留在一页</string>
@@ -1877,7 +1882,7 @@
     <string name="ps_words_own">自定义主题, 对比度, 调色板</string>
     <string name="ps_words_bright">变暗, 变亮, 夜间, 眼睛</string>
     <string name="ps_words_mark">突出显示, 单词, 标记</string>
-    <string name="ps_words_head">顶部, 百分比, 页码, 剩余</string>
+    <string name="ps_words_head">顶部, 百分比, 页码, 剩余, 书签</string>
     <string name="ps_words_turn">方向, 竖屏, 横屏, 躺着</string>
     <string name="ps_words_screen">熄屏, 变黑, 锁屏</string>
     <string name="ps_words_books">慢, 打开很久, 卡顿</string>
