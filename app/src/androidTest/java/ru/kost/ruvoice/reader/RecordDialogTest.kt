@@ -5,6 +5,8 @@ import android.app.Instrumentation.ActivityMonitor
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.CompoundButton
@@ -12,6 +14,7 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.IntentCompat
 import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import androidx.lifecycle.MutableLiveData
@@ -28,6 +31,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
@@ -69,8 +73,9 @@ class RecordDialogTest : BookScreen() {
         }
     }
 
-    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }, { asks++ < limit }, { log }); ins.addMonitor(picker) }
-    @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker); logDir.deleteRecursively() }
+    private val place = App.recordPlace(ctx)
+    @Before fun fake() { App.setRecordPlace(ctx, null); ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }, { asks++ < limit }, { log }); ins.addMonitor(picker) }
+    @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker); logDir.deleteRecursively(); App.setRecordPlace(ctx, place) }
     private val logDir = File(ctx.cacheDir, "test-missed")
     /** Дневник готовой записи с непрочитанным. */
     private var log: RecordLog? = null
@@ -121,6 +126,25 @@ class RecordDialogTest : BookScreen() {
         assertEquals("02 Вечер.m4a", asked[0].getStringExtra(Intent.EXTRA_TITLE))
         waitFor("запись") { started.isNotEmpty() }
         assertEquals(listOf(RecordRequest(main { a.kept.uri!! }, 1..1, RecordSplit.ONE, 1f, target!!, "Смотритель")), started.toList())
+    }
+
+    /** Выбор места начинается с папки прошлой записи, файлом она была или по главам. Передумали или папку не узнать - прежняя. */
+    @Test fun startsAtLastFolder() {
+        val card = "com.android.externalstorage.documents"
+        fun hint() = asked.last().let { IntentCompat.getParcelableExtra(it, "android.provider.extra.INITIAL_URI", Uri::class.java) }
+        reader {
+            fun next(byChapter: Boolean, to: Uri?): Uri? {
+                target = to; val n = asked.size; open(); tap(R.id.wholeBook); tap(if (byChapter) R.id.byChapter else R.id.oneFile)
+                tapOn(withText(R.string.rec_start), isDialog()); waitFor("спросили, куда") { asked.size > n }; Thread.sleep(700)
+                return hint()
+            }
+            fun place(id: String) = DocumentsContract.buildDocumentUri(card, id).takeIf { Build.VERSION.SDK_INT >= 26 }
+            assertNull("еще не записывали", next(false, DocumentsContract.buildDocumentUri(card, "primary:Книги/Мост.m4a")))
+            assertEquals(place("primary:Книги"), next(true, DocumentsContract.buildTreeDocumentUri(card, "1A2B-3C4D:Аудио")))
+            assertEquals(place("1A2B-3C4D:Аудио"), next(true, null))
+            assertEquals("передумали", place("1A2B-3C4D:Аудио"), next(false, Uri.parse("content://test/one")))
+            assertEquals("папку не узнать", place("1A2B-3C4D:Аудио"), next(false, null))
+        }
     }
 
     /** Пустых глав в списке нет, а записи нужен номер вместе с ними; одинаковые главы не путаются. */

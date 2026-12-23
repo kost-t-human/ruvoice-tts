@@ -1394,7 +1394,7 @@ class ReaderActivity : AppCompatActivity() {
     private var recordBar: Snackbar? = null
     @VisibleForTesting internal var recordChoice: RecordDialog? = null; private set
 
-    private val recordFile = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4"), ::record)
+    private val recordFile = registerForActivityResult(PickRecord(), ::record)
     private val recordFolder = registerForActivityResult(PickFolder(), ::record)
 
     @VisibleForTesting internal fun record() {
@@ -1411,7 +1411,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Спросить, куда записать; [name] - имя файла, если он один. */
     private fun pickPlace(r: RecordRequest, mode: RecordMode, name: String, refocus: () -> Unit) {
         asking = r; askingHow = mode; afterRecord = refocus
-        try { if (r.split == RecordSplit.ONE) recordFile.launch(name) else recordFolder.launch(null) }
+        try { if (r.split == RecordSplit.ONE) recordFile.launch(name) else recordFolder.launch(App.recordPlace(this)) }
         catch (e: ActivityNotFoundException) { asking = null; recordBar(getString(R.string.books_no_picker)); refocus() }
     }
 
@@ -1419,6 +1419,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun record(target: Uri?) {
         val r = asking; asking = null
         if (r == null || target == null) { afterRecord(); return }
+        BookRecording.placeOf(target, r.split == RecordSplit.CHAPTERS)?.let { App.setRecordPlace(this, it) }
         go(r.copy(target = target), askingHow)
     }
     private fun go(r: RecordRequest, mode: RecordMode) { starting = true; recorder.start(applicationContext, r, mode); askNotify() }

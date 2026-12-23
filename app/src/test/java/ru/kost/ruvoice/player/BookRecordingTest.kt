@@ -59,6 +59,13 @@ class BookRecordingTest {
         assertEquals("book.m4a", BookRecording.fileName(doc(title = "", author = ""), null))
     }
 
+    /** Папка файла: на карте и в памяти телефона - из имени, у чужих хранилищ имя ничего не значит. */
+    @Test fun folderOfFile() {
+        fun f(id: String) = BookRecording.folderId("com.android.externalstorage.documents", id)
+        assertEquals("primary:Аудио/Книги", f("primary:Аудио/Книги/Мост: том 1.m4a")); assertEquals("1A2B-3C4D:", f("1A2B-3C4D:Мост.m4a")); assertEquals("primary:", f("primary:"))
+        for (id in listOf("msf:12", "acc=1;doc=a/b", "raw:/storage/emulated/0/Download/Мост.m4a")) assertEquals(id, BookRecording.folderId("com.android.providers.downloads.documents", id))
+    }
+
     @Test fun estimates() {
         val d = doc("а" to listOf("x".repeat(799)), "б" to listOf("x".repeat(1599)))
         val (ms, bytes) = BookRecording.estimate(d, 0..1, 1f)

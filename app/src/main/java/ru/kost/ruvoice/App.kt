@@ -2,6 +2,7 @@ package ru.kost.ruvoice
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import androidx.appcompat.app.AppCompatDelegate
@@ -30,5 +31,8 @@ class App : Application() {
         /** О батарее уже сказали. */
         fun batteryTold(ctx: Context) = device(ctx).getBoolean("battery_told", false)
         fun setBatteryTold(ctx: Context) = device(ctx).edit().putBoolean("battery_told", true).apply()
+        /** Папка последней записи книги, с нее начинает системный выбор места. Права на нее нет. */
+        fun recordPlace(ctx: Context): Uri? = device(ctx).getString("record_place", null)?.let(Uri::parse)
+        fun setRecordPlace(ctx: Context, place: Uri?) = device(ctx).edit().putString("record_place", place?.toString()).apply()
     }
 }
