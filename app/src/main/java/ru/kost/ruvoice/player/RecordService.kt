@@ -16,6 +16,7 @@ import androidx.lifecycle.Observer
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.reader.ReaderActivity
+import ru.kost.ruvoice.reader.RecordedActivity
 
 /** Держит процесс, процессор и уведомление, пока идет запись [BookRecording.job]. */
 class RecordService : Service() {
@@ -49,7 +50,8 @@ class RecordService : Service() {
     }
 
     private fun finish(j: BookRecorder, end: RecordState) {
-        if (end !is RecordState.Idle) notes.notify(END_ID, note(j, end).setAutoCancel(true).build())
+        if (end !is RecordState.Idle) notes.notify(END_ID, note(j, end).setAutoCancel(true).apply { if (end is RecordState.Done) for (share in listOf(false, true))
+            addAction(R.drawable.ic_notification, getString(RecordedActivity.label(share)), PendingIntent.getActivity(this@RecordService, 0, RecordedActivity.intent(this@RecordService, share), PendingIntent.FLAG_IMMUTABLE)) }.build())
         if (job === j) { release(); stopSelf(lastId) }
     }
 

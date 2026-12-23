@@ -97,6 +97,7 @@ import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.player.Trouble
+import ru.kost.ruvoice.reader.RecordedActivity.Companion.handOut
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
@@ -1248,7 +1249,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = rec as? RecordState.Done ?: return
         if (s === recordTold || s === telling || !hasWindowFocus()) return
         telling = s
-        recordBar(of(s.request, RecordService.message(this, s))) {
+        recordBar(of(s.request, RecordService.message(this, s)), { duration = noticeMs().toInt(); handOut { recordTold = s } }) {
             if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
             if (telling === s) telling = null
         }
@@ -1275,9 +1276,9 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    private fun recordBar(text: String, gone: (Int) -> Unit = {}) {
+    private fun recordBar(text: String, also: Snackbar.() -> Unit = {}, gone: (Int) -> Unit = {}) {
         recordBar = snack(findViewById(R.id.root), text) {
-            low().setTextMaxLines(8).patient()
+            low().setTextMaxLines(8).patient().also()
             addCallback(object : Snackbar.Callback() { override fun onDismissed(bar: Snackbar?, event: Int) = gone(event) })
         }
     }

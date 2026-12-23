@@ -230,6 +230,9 @@
             android:taskAffinity="ru.kost.ruvoice.books" />
         <activity android:name=".reader.PlayerSettingsActivity" android:exported="false" android:label="@string/player_settings"
             android:taskAffinity="ru.kost.ruvoice.books" />
+        <!-- "Открыть" и "Поделиться" после записи книги; своя пустая задача: из уведомления не поднимать за собой книгу -->
+        <activity android:name=".reader.RecordedActivity" android:exported="false" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
+            android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <activity android:name=".RulesActivity" android:exported="false" android:label="@string/rules_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TroubleshootActivity" android:exported="false" android:label="@string/troubleshoot_title" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="@string/about_title" />

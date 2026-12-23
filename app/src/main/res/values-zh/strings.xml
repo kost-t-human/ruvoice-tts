@@ -1066,6 +1066,11 @@
         <item quantity="other">已录制 %d 个文件</item>
     </plurals>
     <string name="rec_skipped">未朗读的句子：%1$d</string>
+    <string name="rec_open">打开</string>
+    <string name="rec_share">分享</string>
+    <string name="rec_lost">找不到录制的音频：文件已被删除、移动或无法访问</string>
+    <string name="rec_no_player">手机上没有可打开音频文件的应用</string>
+    <string name="rec_too_many">文件太多，无法一次发送。请从录音文件夹中分批发送</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
     <string name="ps_tab_voice">声音</string>

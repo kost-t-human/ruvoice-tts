@@ -74,6 +74,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             check()
             if (mode == RecordMode.SAVE) save(log ?: throw IOException("нечего сохранять"), place) else write(engine, place, log) { log = it }
             if (files == 0) throw IOException("звука нет")
+            place.leave()
             return RecordState.Done(r, files, skipped)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
             if (!stopped) Log.e(SileroModels.TAG, BookSynth.failure("запись", e))
@@ -284,6 +285,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                 if (same) was = j else clean(app, j, keep = old != null)
                 dir(app).mkdirs()
             }
+            forget(app)
             // право от системного окна живет, пока жив экран, а запись дольше. Читать надо при уборке: пуста ли папка, наш ли файл
             val held = cr.persistedUriPermissions.filter { it.uri == r.target }
             write = was[0] != null || held.none { it.isWritePermission }; read = was[1] != null || held.none { it.isReadPermission }
@@ -343,6 +345,12 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         }
         /** Начатый файл готов. */
         fun done() { file = null; empty = false; save() }
+        /** Готово все: право читать остается до следующей записи, иначе записанное не открыть и не отдать другой программе ([recorded]). */
+        fun leave() {
+            val f = File(app.noBackupFilesDir, DONE)
+            try { f.writeText(listOf(r.target.takeIf { read }, folder ?: r.target).joinToString("\n") { it?.toString().orEmpty() }); read = false }
+            catch (e: IOException) { f.delete() }   // места нет: право уйдет вместе с остальным
+        }
     }
 
     companion object {
@@ -367,11 +375,30 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             write?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             if (keep) File(dir(app), JOB).delete() else dir(app).deleteRecursively()
         }
-        private fun job(app: Context): List<Uri?> = ((try { File(dir(app), JOB).readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
+        private fun uris(f: File): List<Uri?> = ((try { f.readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
             .map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
+        private fun job(app: Context) = uris(File(dir(app), JOB))
         private fun cleanJob(app: Context) = clean(app, job(app))
-        /** Папка или файл, право читать которые взято только на время записи, и сейчас, и после смерти процесса. */
-        fun borrowed(app: Context): Uri? = job(app)[1]
+        /** Папка или файл, право читать которые взято только ради записи, и сейчас, и после смерти процесса. */
+        fun borrowed(app: Context): Uri? = job(app)[1] ?: ready(app)[0]
+
+        /** Последняя законченная запись: право читать, если его взяли мы, и сам файл или папка с главами. */
+        private const val DONE = "recorded"
+        private fun ready(app: Context) = uris(File(app.noBackupFilesDir, DONE))
+        /** Записанное больше не открывать: начата новая запись. */
+        internal fun forget(app: Context) { ready(app)[0]?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
+        /** Папку [tree] взяла себе библиотека: право теперь ее. */
+        fun handOver(app: Context, tree: Uri) { ready(app).let { if (it[0] == tree) runCatching { File(app.noBackupFilesDir, DONE).writeText("\n${it[1]}") } } }
+        /** Файлы последней законченной записи по порядку глав; пусто - их уже нет или читать не дают. Не на главном потоке. */
+        fun recorded(app: Context): List<Uri> = runCatching {
+            val to = ready(app)[1]!!; val cr = app.contentResolver
+            if (cr.getType(to) != DocumentsContract.Document.MIME_TYPE_DIR) { cr.openAssetFileDescriptor(to, "r")!!.close(); return@runCatching listOf(to) }
+            cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(to, DocumentsContract.getDocumentId(to)), null, null, null, null)!!.use { c ->
+                fun s(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
+                generateSequence { if (c.moveToNext()) Triple(s(DocumentsContract.Document.COLUMN_DISPLAY_NAME), s(DocumentsContract.Document.COLUMN_MIME_TYPE), s(DocumentsContract.Document.COLUMN_DOCUMENT_ID)) else null }.toList()
+            }.filter { (name, type) -> type.startsWith("audio/") || name.endsWith(".m4a", true) }   // рядом человек мог положить свое
+                .sortedWith(compareBy(PlayerRules.naturalOrder) { it.first }).map { DocumentsContract.buildDocumentUriUsingTree(to, it.third) }
+        }.getOrDefault(emptyList())
         /** Что в файле: false - пусто или начало временного, и только, true - он целиком: запись готова, процесс умер сразу после нее.
          * Null - чужое или не прочитать: пока запись шла, а тем более после смерти процесса, по этому uri мог появиться другой файл.
          * Временный поэтому удаляется после этой сверки. */
