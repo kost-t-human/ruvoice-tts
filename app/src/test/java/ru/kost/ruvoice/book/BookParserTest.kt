@@ -127,6 +127,36 @@ class BookParserTest {
         ids.joinToString("") { """<item id="$it" href="$it.xhtml" media-type="application/xhtml+xml"/>""" } +
         """</manifest><spine>""" + ids.joinToString("") { """<itemref idref="$it"/>""" } + "</spine></package>"
 
+    private fun glossary(body: String) = BookParser.parse(zip("c.xhtml" to xhtml("<h1>Г</h1><p>А.</p>$body"), "content.opf" to opf("c")), "b.epub")
+
+    @Test fun glossaryList() {
+        val doc = glossary("""<section epub:type="backmatter glossary" role="doc-glossary"><h2>Словарик</h2><dl epub:type="glossary">
+            <dt><dfn>Аз</dfn></dt><dd><p>Первая
+            &amp; главная.</p><p>Буква.</p></dd>
+            <dt>Веди</dt><dt>Ве&#173;дение</dt><dd>Знание.</dd><dd>Буква.</dd><dt>Пусто</dt></dl></section>""")
+        assertEquals(listOf(Term("Аз", "Первая & главная. Буква."), Term("Веди", "Знание.\nБуква."), Term("Ведение", "Знание.\nБуква.")), doc.glossary)
+        assertTrue("раздел остался в книге", doc.chapters.flatMap { it.paras }.any { "главная" in it.text })
+    }
+
+    /** Много слов с одним длинным объяснением: оно обрезано и в памяти одно. */
+    @Test fun glossaryManyWordsOneText() {
+        val got = glossary("<dl epub:type=\"glossary\">" + (1..200).joinToString("") { "<dt>Слово $it</dt>" } + "<dd>" + "Объяснение. ".repeat(20_000) + "</dd></dl>").glossary
+        assertEquals(200, got.size); assertEquals(4000, got[0].text.length); assertTrue(got.all { it.text === got[0].text })
+    }
+
+    @Test fun glossaryUnclosedTags() = assertEquals(listOf(Term("Аз", "Первая."), Term("Буки", "Вторая.")),
+        glossary("""<dl epub:type="glossary"><dt>Аз<dd>Первая.<dt>Буки<dd>Вторая.</dl>""").glossary)
+
+    @Test fun glossaryByDfn() = assertEquals(listOf(Term("Аз", "первая буква."), Term("Буки", "Дальше буки."), Term("веди", "Есть и веди.")),
+        glossary("""<div role="doc-glossary"><p><dfn>Аз</dfn> — первая буква.</p><p><b><dfn>Буки</dfn></b></p><p>Дальше буки.</p><p>Есть и <dfn>веди</dfn>.</p><p><dfn>Глаголь</dfn></p></div>""").glossary)
+
+    @Test fun noGlossary() {
+        assertEquals(emptyList<Term>(), glossary("<dl><dt>Имя</dt><dd>Не словарик.</dd></dl>").glossary)
+        assertEquals("ссылка и отсылка", emptyList<Term>(), glossary("""<p><a epub:type="glossary" href="x.xhtml">Словарик</a> <a epub:type="glossref">аз</a> glossary</p>""").glossary)
+        val long = List(3) { Term("$it", "х".repeat(400_000)) }
+        assertEquals("повторы и общая длина", long.take(2), Glossary.fit(long.flatMap { listOf(it, it) }))
+    }
+
     @Test fun epubSpineOrder() {
         val e = zip("c1.xhtml" to xhtml("<h1>Глава 1</h1><p>Один.</p>"), "c2.xhtml" to xhtml("<h1>Глава 2</h1><p>Два.</p>"), "content.opf" to opf("c2", "c1"))
         val doc = BookParser.parse(e, "b.epub")

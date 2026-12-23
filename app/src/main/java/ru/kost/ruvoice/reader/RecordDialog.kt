@@ -13,12 +13,15 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.BookRecorder
 import ru.kost.ruvoice.player.BookRecording
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
 import ru.kost.ruvoice.player.RecordMode
@@ -34,8 +37,8 @@ internal class Recorder(val state: LiveData<RecordState> = BookRecording.state,
                         val discard: (Context) -> Unit = BookRecording::discard, val ask: (Context) -> Boolean = BookRecorder::ask)
 
 /** Что записать в аудиофайл: глава (сначала та, где [place]) или вся книга, одним файлом или по главам. Книга из одной главы
- * не спрашивает. [record] - "Записать": глава (индекс doc.toc, null - вся книга), как делить, темп. [onClose] - закрыли, не
- * выбрав. */
+ * не спрашивает. Деление и темп помнятся с прошлой записи, качество - из настроек. [record] - "Записать": глава
+ * (индекс doc.toc, null - вся книга), как делить, темп. [onClose] - закрыли, не выбрав. */
 class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: Int, private val tempo: Float, onClose: () -> Unit,
                    record: (Int?, RecordSplit, Float) -> Unit) {
     /** Без пустых глав: номера здесь свои, не doc.toc. */
@@ -49,9 +52,13 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
     private val atTempo: CheckBox = view.findViewById(R.id.bookTempo)
     private val tooLong: View = view.findViewById(R.id.tooLong)
     private var list: AlertDialog? = null
+    private val prefs = PlayerPrefs(ctx)
+    private val kbps = AacFile.best(prefs.recordKbps, Prefs(ctx).sampleRate)
     val dialog: AlertDialog
 
     init {
+        if (prefs.recordByChapter) files.check(R.id.byChapter)
+        atTempo.isChecked = prefs.recordTempo
         if (chapters.size > 1 && BookRecording.estimate(doc, doc.toc.indices, minOf(1f, tempo)).first > LONG_MS) tooLong.visibility = View.INVISIBLE
         if (chapters.size < 2) {
             what.check(R.id.wholeBook)
@@ -70,7 +77,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         var go = false
         val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.rec_menu).setView(view)
-            .setPositiveButton(R.string.rec_start) { _, _ -> go = true; record(chapter(), split(), speed()) }.setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.rec_start) { _, _ -> go = true; keep(); record(chapter(), split(), speed()) }.setNegativeButton(R.string.cancel, null)
             .setOnDismissListener { list?.dismiss(); if (!go) onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
         what.requestFocus()   // без касаний система отдала бы фокус кнопке, и низкое окно открылось бы не с начала
@@ -79,13 +86,18 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
     private fun chapter(): Int? = if (what.checkedRadioButtonId == R.id.wholeBook) null else doc.toc.indexOfFirst { it === chapters[chosen] }
     private fun split() = if (chapter() == null && chapters.size > 1 && files.checkedRadioButtonId == R.id.byChapter) RecordSplit.CHAPTERS else RecordSplit.ONE
     private fun speed() = if (atTempo.isChecked) tempo else 1f
+    /** В следующий раз - так же; о чем сейчас не спрашивали, то прежнее. */
+    private fun keep() {
+        if (chapter() == null && chapters.size > 1) prefs.recordByChapter = split() == RecordSplit.CHAPTERS
+        if (atTempo.visibility == View.VISIBLE) prefs.recordTempo = atTempo.isChecked
+    }
 
     private fun update() {
         val one = chapter()
         row.visibility = if (one != null) View.VISIBLE else View.INVISIBLE
         files.visibility = if (one == null) View.VISIBLE else View.INVISIBLE
         row.findViewById<TextView>(R.id.hint).text = names.getOrNull(chosen)
-        val (ms, bytes) = BookRecording.estimate(doc, range(doc, one), speed())
+        val (ms, bytes) = BookRecording.estimate(doc, range(doc, one), speed(), kbps)
         view.findViewById<TextView>(R.id.estimate).text = ctx.getString(if (split() == RecordSplit.ONE) R.string.rec_estimate_file else R.string.rec_estimate_files,
             ctx.hours(ReaderRules.leftMin(ms)), Formatter.formatShortFileSize(ctx, bytes))
         if (tooLong.visibility != View.GONE) tooLong.visibility = if (one == null && split() == RecordSplit.ONE && ms > LONG_MS) View.VISIBLE else View.INVISIBLE

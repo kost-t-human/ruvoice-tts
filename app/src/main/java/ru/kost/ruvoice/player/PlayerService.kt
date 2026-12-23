@@ -99,7 +99,7 @@ import kotlin.concurrent.thread
  * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
  * время до места - [PlayerService.timeLeft]. [asleep]: таймер остановил чтение больше минуты назад, и play продолжит не отсюда,
  * а с начала [slept]. [touch]: последнее касание перед сном; место раньше начала [slept] - после него еще ворочались.
- * [next]: книга кончилась, и play начнет следующую в серии; какую - готовой строкой. */
+ * [next]: книга кончилась, и play начнет следующую в серии или файл пачки; какую - готовой строкой. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
@@ -193,8 +193,9 @@ class PlayerService : MediaLibraryService() {
     private var sounding = false
     private var stopped = false
     private var ended = false
-    /** Следующая книга серии; предлагается, пока книга кончилась и место не сменили ([offered]). */
-    private var following: LibBook? = null
+    /** Следующая книга серии или файл пачки: что открыть и как назвать ([say]). Предлагается, пока книга кончилась и место не сменили ([offered]). */
+    private class Following(val open: Request, val say: String)
+    private var following: Following? = null
     private val offered get() = following.takeIf { ended }
     internal var focusPaused = false; private set
     /** Стоит на картинке и ждет человека ([PlayerPrefs.imageStop]). */
@@ -356,6 +357,7 @@ class PlayerService : MediaLibraryService() {
             if (r.play) playWhenLoaded = true
             stopped = false; changed(); return
         }
+        dropTaps()
         closeBook()
         bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
@@ -491,7 +493,7 @@ class PlayerService : MediaLibraryService() {
     private fun play(user: Boolean = true) {
         val b = book
         if (b == null) { playLater(); return }
-        offered?.let { openBook(Request(Library.uri(it), null, true, queued = it.label)); return }
+        offered?.let { openBook(it.open); return }
         playWhenLoaded = false; reopening = null
         if (playing) { if (user) unduck(); return }
         // Android 15 дает фокус только сервису на переднем плане; уведомление плеера media3 покажет, когда пойдет чтение
@@ -571,7 +573,7 @@ class PlayerService : MediaLibraryService() {
 
     /** Чтение встало: место, фокус, уведомление. Причину (пауза, стоп, фокус, конец книги) дописывает вызывающий. */
     private fun halt(byFocus: Boolean = false) {
-        reopening = null
+        reopening = null; dropTaps()
         val at = loop!!.pause()
         playing = false; sounding = false; firing = false; focusPaused = byFocus; atImage = false
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
@@ -598,13 +600,13 @@ class PlayerService : MediaLibraryService() {
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */
     private fun pause() {
-        playWhenLoaded = false; reopening = null
+        playWhenLoaded = false; reopening = null; dropTaps()
         if (listening) halt()
         changed()
     }
 
     private fun stop() {
-        playWhenLoaded = false; reopening = null
+        playWhenLoaded = false; reopening = null; dropTaps()
         if (listening) halt()
         loop?.stop()
         stopped = true; ended = false; left = false
@@ -731,8 +733,8 @@ class PlayerService : MediaLibraryService() {
         if (screenOn || chapter != c) push()
     }
 
-    /** Книга кончилась: дальше следующий файл пачки ([PlayerRules.next]), если не просили встать в конце главы. Пока список
-     * читается, плеер по-прежнему хочет играть. */
+    /** Книга кончилась: дальше следующий файл пачки ([PlayerRules.next]) или книга серии, если не просили встать в конце главы, сами или
+     * по play - как настроено ([PlayerRules.atEnd]). Пока список читается, плеер по-прежнему хочет играть. */
     private fun finished() {
         halt()
         pausedAt.let { now -> write { if (it.finishedAt > 0) it else it.copy(finishedAt = now) } }
@@ -740,24 +742,29 @@ class PlayerService : MediaLibraryService() {
         val b = book!!; val at = position; val store = store(this)
         io.execute {
             val all = store.all(); val next = PlayerRules.next(all, b.uri.toString())
-            val offer = if (next == null) inSeries(b.uri, all) else null
+            val then = if (next != null) Following(Request(Uri.parse(next.uri), null, true, queued = next.title), getString(R.string.player_next_file, next.title))
+                else if (prefs.nextSeries == PlayerRules.SERIES_NEVER) null
+                else inSeries(b.uri, all)?.let { Following(Request(Library.uri(it), null, true, queued = it.label), getString(R.string.player_next_series, it.label, LibRules.number(it.number!!, uiLocale))) }
             main.post {
                 if (self !== this || book !== b || playing) return@post
                 val go = playWhenLoaded; playWhenLoaded = false
                 val sleep = timerSet < 0 && !passEnd && chaptersLeft <= 1 || timerSet > 0 && timer.remainingMs == 0L   // время вышло на последней фразе, а тика еще не было
                 if (position == at && timerSet < 0 && !passEnd && !sleep) chaptersLeft--   // последняя глава файла дочитана, остальные - в следующем
                 if (position != at) changed()   // ушли назад кнопкой
-                else if (next == null || stopped) { ended = !stopped; following = offer.takeIf { !sleep }; hold(false); changed() }
-                // дальше есть файл, и книга не кончилась: "играть" продолжит с последней фразы, а после таймера, если так настроено,
-                // с последней отметки бодрствования, и дойдет до него. Уже поставили паузу или сняли наушники - встряхивания не ждать
-                else if (sleep) timerStopped(shake = go)
-                else if (!go) changed()
-                else openBook(Request(Uri.parse(next.uri), null, true, queued = next.title))
+                else when (PlayerRules.atEnd(next != null, then != null, sleep, stopped, go, prefs.nextFile, prefs.nextSeries)) {
+                    PlayerRules.AtEnd.STOP -> { ended = !stopped; following = null; hold(false); changed() }
+                    PlayerRules.AtEnd.OFFER -> { ended = true; following = then; hold(false); changed() }
+                    // дальше есть файл, и книга не кончилась: "играть" продолжит с последней фразы, а после таймера, если так настроено,
+                    // с последней отметки бодрствования, и дойдет до него. Уже поставили паузу или сняли наушники - встряхивания не ждать
+                    PlayerRules.AtEnd.SLEEP -> timerStopped(shake = go)
+                    PlayerRules.AtEnd.WAIT -> changed()
+                    PlayerRules.AtEnd.GO -> openBook(then!!.open)
+                }
             }
         }
     }
 
-    /** Следующая книга серии: сама не начинается, ее называют шторка и экран, а включает play. */
+    /** Следующая книга серии: если не просили иначе, сама не начинается, ее называют шторка и экран, а включает play. */
     private fun inSeries(uri: Uri, all: List<BookEntry>): LibBook? {
         val file = Library.file(uri.toString()) ?: return null
         val books = Library.now(this).books; val b = books.firstOrNull { it.file == file } ?: return null
@@ -911,7 +918,8 @@ class PlayerService : MediaLibraryService() {
         val all = marks.map { it.offset }
         if (book !== b || b == null || all == noted) return@post
         noted = all
-        if (timerSet == PlayerRules.TO_MARK) { stopAfterChapter(); changed() }
+        if (timerSet == PlayerRules.TO_MARK) stopAfterChapter()
+        changed()   // метки закладок на странице
     }
     private fun countChapters() { chaptersLeft = (timerCount - (book?.let { Chapters.between(it.doc, timerChapter, chapter) } ?: 0)).coerceAtLeast(1) }
 
@@ -1185,6 +1193,7 @@ class PlayerService : MediaLibraryService() {
             // "играть" и "пауза" одним кодом - единственная кнопка: нажатия подряд считаем сами
             fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap()
             if (!legacy || !playKey(intent) || wantsPlay) return pass()
+            if (taps > 0 && pass()) return true   // первое нажатие уже пропустили: машина это или человек, второй раз не решаем
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             val again = prefs.secondPress; val down = key.action == KeyEvent.ACTION_DOWN   // отпускание - не нажатие
@@ -1213,6 +1222,8 @@ class PlayerService : MediaLibraryService() {
         if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, ViewConfiguration.getDoubleTapTimeout().toLong())
         return true
     }
+    /** Книга встала сама или сменилась, пока ждали второго нажатия: одно из них пустило бы ее опять, уже через динамик. */
+    private fun dropTaps() { main.removeCallbacks(tapped); taps = 0 }
     /** Нажали другую кнопку: ждать нечего. */
     private fun endTaps() { if (taps > 0) { main.removeCallbacks(tapped); tapped.run() } }
 
@@ -1252,6 +1263,8 @@ class PlayerService : MediaLibraryService() {
         if (prefs.withMusic) {
             if (PlayerRules.inCall(testMode ?: audio.mode)) return false   // пауза уже от звонка - его конца ждем по-прежнему
             abandonFocus(); watchCalls(true)
+            // звонок мог начаться, пока не слушали
+            if (PlayerRules.inCall(testMode ?: audio.mode)) { if (!focusPaused) watchCalls(false); return false }
             return true
         }
         watchCalls(false)
@@ -1286,7 +1299,8 @@ class PlayerService : MediaLibraryService() {
         when (PlayerRules.onFocus(change, playing, firing, focusPaused, prefs.navigatorPause)) {
             PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
             PlayerRules.Focus.UNDUCK -> unduck()
-            PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }
+            // паузу уже нажали, ждали второго нажатия: после чужого звука не продолжать
+            PlayerRules.Focus.PAUSE -> { halt(byFocus = taps == 0); changed() }
             // время таймера могло выйти за время звонка, а процессор спал и тика не было
             PlayerRules.Focus.RESUME -> { timer.tick(); if (focusPaused) play(user = false) }
             PlayerRules.Focus.STOP -> pause()
@@ -1315,7 +1329,7 @@ class PlayerService : MediaLibraryService() {
             .filter { it.isNotBlank() }.joinToString(" · ")
     }
 
-    private fun offer() = offered?.let { getString(R.string.player_next_series, it.label, LibRules.number(it.number!!, uiLocale)) }
+    private fun offer() = offered?.say
 
     /** Книга (или ее глава, [PlayerPrefs.barChapter]) для системы: длительность и место, мс в нынешнем темпе; null - не открыта. */
     internal fun bar(): Pair<Long, Long>? = book?.doc?.let { doc ->
@@ -1593,7 +1607,9 @@ class PlayerService : MediaLibraryService() {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
             // сначала файл: на полном диске список без него не записать
-            io.execute { try { BookFiles.delete(app, uri); Ahead.forget(Ahead.root(app), uri.toString()); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
+            io.execute { try { BookFiles.delete(app, uri); val ahead = Ahead.root(app); val id = uri.toString(); Ahead.forget(ahead, id); store.remove(id)
+                Ahead.forget(ahead, id) }   // пока книга была в списке, звук впрок мог начаться заново
+            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
         /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.
@@ -1744,6 +1760,8 @@ class PlayerService : MediaLibraryService() {
 
         /** Впереди есть закладка: таймеру "до закладки" есть где встать. Главный поток. */
         fun markAhead(): Boolean = self?.nextMark() != null
+        /** Где в открытой книге закладки. Главный поток. */
+        val marks: List<Int> get() = self?.takeIf { it.book != null }?.noted.orEmpty()
         /** Закладку сняли мимо сервиса: перечитать. */
         fun marksChanged() = onMain { self?.run { if (book != null) write { it } } }
 

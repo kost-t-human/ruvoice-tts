@@ -133,6 +133,27 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Метка закладки на правом поле у своей строки; рядом листание, а у чтеца - состояние и действие на абзаце. */
+    @Test fun markRibbonTapAndAction() {
+        val second = long.length + 1
+        withView(book(ParaKind.TEXT to long, ParaKind.TEXT to "$long.")) { pv, _ ->
+            val got = ArrayList<List<Int>>(); val zones = ArrayList<Zone>()
+            main { pv.onMark = { got += it }; pv.onZone = { zones += it }; pv.marked(listOf(second)) }
+            val r = main { pv.ribbons.single() }.second
+            assertTrue("$r на поле", r.left >= pv.textLeft + pv.textWidth && r.right <= pv.width)
+            assertTrue("чернила", draw(pv).let { b -> b.getPixel(r.centerX().toInt(), r.top.toInt() + 3) != b.getPixel(1, 1) })
+            tap(pv, r.centerX(), r.centerY()); assertEquals(listOf(listOf(second)), got); assertTrue(zones.isEmpty())
+            tap(pv, pv.width - 5f, r.centerY() + 60 * ctx.resources.displayMetrics.density); assertEquals(listOf(Zone.NEXT), zones)
+
+            assertNull(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(node(pv, 0)).stateDescription)
+            val info = androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(node(pv, 1))
+            assertEquals(ctx.getString(R.string.reader_mark_here), info.stateDescription?.toString())
+            assertEquals(ctx.getString(R.string.reader_mark_note), info.actionList.single { it.id == R.id.reader_mark_note }.label?.toString())
+            assertTrue(main { provider(pv).performAction(id(pv, 1), R.id.reader_mark_note, null) }); assertEquals(2, got.size)
+            main { pv.marked(emptyList()) }; assertTrue(main { pv.ribbons }.isEmpty())
+        }
+    }
+
     @Test fun offsetAtFindsWord() {
         val doc = book(ParaKind.TEXT to long, ParaKind.TEXT to "Второй абзац.")
         withView(doc) { pv, _ ->
@@ -479,6 +500,35 @@ class PageViewDeviceTest {
                 val c = bmp.getPixel(x, y); val r = android.graphics.Color.red(c); r in 60..200 && r == android.graphics.Color.green(c) && r == android.graphics.Color.blue(c) } }
             Log.i("PageViewTest", "серых пикселей в контрасте (сглаживание краев): $grays")
         }
+    }
+
+    /** Сила подсветки: заливка слабее и обычная, сверху рамка, или только черта под строкой; сменили - фигура другая без нового места. */
+    @Test fun markingStrength() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.theme = ReaderTheme.WHITE; prefs.highlightColor = 3
+        main { pv.highlight(0..60, 5..10) }
+        fun box() = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }
+        // у самого верха строки букв нет
+        fun top() = draw(pv).let { b -> val r = box(); b.getPixel(r.centerX().toInt(), (r.top + 1.5f).toInt()) }
+        val normal = top(); val full = box(); assertNotEquals("заливка", ReaderTheme.WHITE.bg, normal)
+        prefs.marking = Marking.WEAK; val weak = top(); assertTrue("бледнее", luminance(weak) > luminance(normal)); assertNotEquals(ReaderTheme.WHITE.bg, weak)
+        prefs.marking = Marking.STRONG; val b = draw(pv); val r = box()
+        assertEquals("рамка", readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), b.getPixel(r.centerX().toInt(), r.top.toInt()))
+        prefs.marking = Marking.LINE; draw(pv); val line = box()
+        assertTrue("черта внизу строки: $line из $full", line.height() < full.height() / 3 && line.top > full.centerY()); assertEquals(full.left, line.left, 1f)
+        assertEquals(readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), draw(pv).getPixel(line.left.toInt() + 1, line.bottom.toInt() - 1))
+        prefs.theme = ReaderTheme.CONTRAST; draw(pv); assertEquals(line, box())
+        prefs.marking = Marking.NORMAL; draw(pv); assertEquals(full, box())
+    }
+
+    /** Своя тема: фон, текст и подсветка ее, выбранный для других тем цвет подсветки не действует. */
+    @Test fun ownThemeOnPage() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.theme = ReaderTheme.OWN; prefs.ownBg = 0xFF000000.toInt(); prefs.ownText = 0xFF00FF00.toInt(); prefs.ownMark = 0xFFFF0000.toInt(); prefs.highlightColor = 3
+        main { pv.highlight(0..60, 5..10) }
+        fun reds(b: Bitmap, box: android.graphics.RectF) = b.getPixel(box.centerX().toInt(), (box.top + 1.5f).toInt())
+        val b = draw(pv); val box = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }
+        assertEquals(prefs.ownBg, b.getPixel(1, 1))
+        reds(b, box).let { assertTrue("подсветка красная: %06X".format(it), android.graphics.Color.red(it) > 60 && android.graphics.Color.blue(it) < 10 && android.graphics.Color.green(it) < 10) }
+        assertTrue("зеленых букв нет", (0 until b.height step 2).any { y -> (0 until b.width).any { x -> b.getPixel(x, y) == prefs.ownText } })
     }
 
     @Test fun talkBackTextHasNoNbsp() {

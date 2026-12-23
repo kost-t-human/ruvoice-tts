@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Экран книги (reader/ReaderActivity): шапка, страница, над ней снизу строка о сбое и одна кнопка возврата, панель.
+<!-- Экран книги (reader/ReaderActivity): шапка, страница, над ней снизу строка о сбое, звучащая сноска и одна кнопка возврата, панель.
      Плашки лежат поверх страницы: появись они в столбце, страница переверсталась бы. Цвета шапки и панели ставит код по
      теме чтения. Порядок для экранного чтеца: панель, плашки, шапка, страница. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -26,6 +26,7 @@
             android:paddingStart="16dp"
             android:paddingEnd="4dp"
             android:maxLines="2"
+            android:breakStrategy="simple"
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:layout_width="0dp"
             android:layout_weight="1"
@@ -143,6 +144,38 @@
                 android:visibility="gone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
+            <!-- Сноска, которая звучит. Чтецу не объявляется: ее и так слышно. Цвета - по теме чтения. -->
+            <LinearLayout
+                android:id="@+id/noteCard"
+                android:orientation="horizontal"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="4dp"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <ru.kost.ruvoice.reader.LowScroll
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:id="@+id/noteText"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="4dp"
+                        android:paddingVertical="8dp"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </ru.kost.ruvoice.reader.LowScroll>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/noteClose"
+                    style="@style/ReaderIcon"
+                    android:contentDescription="@string/reader_note_close"
+                    app:icon="@drawable/ic_close"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
             <include layout="@layout/trouble" />
         </LinearLayout>
     </FrameLayout>

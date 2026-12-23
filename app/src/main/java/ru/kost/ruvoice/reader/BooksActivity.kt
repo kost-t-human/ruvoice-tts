@@ -93,7 +93,8 @@ class BooksActivity : AppCompatActivity() {
 
     /** Только память телефона и карта: в облачной папке каждое название пришлось бы скачивать. */
     private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder(local = true)) { if (it != null) library.added(it) }
-    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, { choose { folder.launch(null) } }, { b, e -> acts(e, b) }) { count(1, R.string.library_tab, it) } }
+    @VisibleForTesting internal val covers by lazy { Covers(this) }
+    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, covers, { choose { folder.launch(null) } }, { b, e -> acts(e, b) }) { count(1, R.string.library_tab, it) } }
     private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
@@ -137,7 +138,7 @@ class BooksActivity : AppCompatActivity() {
             override fun onTabReselected(t: TabLayout.Tab) {}
         })
         savedInstanceState?.let { library.restore(it); shelf.restore(it, RECENT); tabs.selectTab(tabs.getTabAt(it.getInt(TAB))) }
-        if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON) toLast() }
+        if (savedInstanceState == null) { onIntent(intent); if (intent.component?.className == ICON && !PlayerPrefs(this).openList) toLast() }
     }
 
     /** Открыли значком: сразу последняя книга, список под ней по "Назад". */
@@ -162,10 +163,10 @@ class BooksActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart(); nightWithBook(); window.bright(look)   // тему и яркость могли сменить в книге
-        now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
+        covers.start(); now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
         PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
     }
-    override fun onStop() { PlacesFolder.push(this); library.stop(); shelf.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }
+    override fun onStop() { PlacesFolder.push(this); covers.stop(); library.stop(); shelf.stop(); now.stop(); unwatch?.invoke(); unwatch = null; super.onStop() }
 
     /** Состояние приходит на каждое слово; строки перерисовываются, только когда сменилась книга или пауза, и только ее. */
     private fun onLive(s: LiveState) {
@@ -371,6 +372,7 @@ class BooksActivity : AppCompatActivity() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val book: View = v.findViewById(R.id.book)
             val cover: TextView = v.findViewById(R.id.cover)
+            val pic = covers.Slot(cover)
             val title: TextView = v.findViewById(R.id.title)
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
@@ -381,6 +383,7 @@ class BooksActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: VH, i: Int) {
             val r = rows[i]; val name = title(r.book)
             h.cover.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
+            h.pic.put(if (r.lost) null else Covers.of(r.book.uri))
             h.title.text = name
             h.author.text = listOf(r.book.author, r.twin).filter { it.isNotBlank() }.joinToString(" · "); h.author.visibility = if (h.author.text.isEmpty()) View.GONE else View.VISIBLE
             h.meta.text = meta(r)

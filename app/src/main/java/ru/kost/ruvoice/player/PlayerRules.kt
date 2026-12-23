@@ -240,9 +240,22 @@ object PlayerRules {
         }
     }
 
-    /** Запись с закладкой [p], на том же месте прежняя заменяется; null - закладок уже [MAX_MARKS]. */
-    fun marked(e: BookEntry, p: Place): BookEntry? =
-        e.bookmarks.filter { it.offset != p.offset }.let { if (it.size < MAX_MARKS) e.copy(bookmarks = it + p) else null }
+    /** Запись с закладкой [p], на том же месте прежняя заменяется, а ее заметка остается; null - закладок уже [MAX_MARKS]. */
+    fun marked(e: BookEntry, p: Place): BookEntry? {
+        val (old, other) = e.bookmarks.partition { it.offset == p.offset }
+        return if (other.size < MAX_MARKS) e.copy(bookmarks = other + p.noted(old.maxByOrNull { it.noteAt })) else null
+    }
+    private fun Place.noted(by: Place?) = if (by == null) this else copy(note = by.note, noteAt = by.noteAt)
+    /** Заметка [text] к закладке [p], пустая ее убирает; менять нечего - та же запись. Пока писали, закладку мог снять другой телефон:
+     * с заметкой она возвращается. */
+    fun noted(e: BookEntry, p: Place, text: String, now: Long): BookEntry {
+        val note = text.trim().take(Place.MAX_NOTE); val mine = e.bookmarks.filter { same(it, p) }
+        return when {
+            mine.isEmpty() -> if (note.isEmpty()) e else e.copy(bookmarks = e.bookmarks + p.copy(note = note, noteAt = now))
+            mine.all { it.note == note } -> e
+            else -> e.copy(bookmarks = e.bookmarks.map { if (it in mine) it.copy(note = note, noteAt = now) else it })
+        }
+    }
     /** Закладок в книге: при постановке, слиянии и в файле для другого телефона. */
     const val MAX_MARKS = 1000
 
@@ -340,6 +353,22 @@ object PlayerRules {
         return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
     }
 
+    /** Книга кончилась: [STOP] - это конец, [OFFER] - конец, но play начнет следующую, [SLEEP] - остановил таймер, [WAIT] - пауза, [GO] -
+     * открыть следующую и читать. */
+    enum class AtEnd { STOP, OFFER, SLEEP, WAIT, GO }
+    /** [file] - дальше есть файл пачки, иначе [series] - есть следующая книга серии. [sleep]: таймер кончился вместе с книгой, и дальше
+     * не читают никакую. [go]: играть все еще хотят. [nextFile] и [nextSeries] - как настроено ([PlayerPrefs]). */
+    fun atEnd(file: Boolean, series: Boolean, sleep: Boolean, stopped: Boolean, go: Boolean, nextFile: Boolean, nextSeries: Int): AtEnd = when {
+        stopped || !file && (!series || sleep) -> AtEnd.STOP
+        sleep -> AtEnd.SLEEP
+        if (file) !nextFile else nextSeries != SERIES_SELF || !go -> AtEnd.OFFER
+        else -> if (go) AtEnd.GO else AtEnd.WAIT
+    }
+    /** [PlayerPrefs.nextSeries]. */
+    const val SERIES_OFFER = 0
+    const val SERIES_SELF = 1
+    const val SERIES_NEVER = 2
+
     /** Что предложить после [book]: в той же серии недочитанная с ближайшим большим номером. null - нет ее, у [book] номера нет
      * или этот либо следующий номер стоит у двух книг (две копии, два издания): которая дальше, неясно. */
     fun nextInSeries(book: LibBook, all: List<LibBook>, finished: (LibBook) -> Boolean): LibBook? {
@@ -374,7 +403,7 @@ object PlayerRules {
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
     const val GONE_MS = 180 * 24 * 60 * MIN
-    fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks - p, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + p.copy(at = now))
+    fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks.filterNot { same(it, p) }, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + Place(p.offset, now, p.words))
     private fun same(a: Place, b: Place) = a.offset == b.offset && sameWords(a, b)
     private fun sameWords(a: Place, b: Place) = a.words == b.words || a.words.isEmpty() || b.words.isEmpty()
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
@@ -390,13 +419,16 @@ object PlayerRules {
         fun twin(a: Place, b: Place) = if (auto != null && mixed && a.words.isNotEmpty()) a.words == b.words else same(a, b)
         val removed = here.removed.filter { a -> there.removed.none { twin(it, a) && it.at > a.at } }
             .let { mine -> mine + there.removed.filter { b -> mine.none { twin(it, b) } } }.filter { now - it.at < GONE_MS }
-        fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= p.at }) p else if (auto != null) null else p.copy(at = now) }
-        val mine = kept(here.bookmarks)
+        // заметку написали после того, как закладку сняли на другом телефоне: слова человека важнее
+        fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= maxOf(p.at, p.noteAt) }) p else if (auto != null) null else p.copy(at = now) }
+        // закладка одна и та же - здешняя, а заметка у нее та, что правили позже
+        val theirs = kept(there.bookmarks)
+        val mine = kept(here.bookmarks).map { p -> p.noted(theirs.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt), readAt = readAt(there),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
-        val marks = kept(there.bookmarks).filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
+        val marks = theirs.filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
         val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
         if (here.uri == auto?.open) return here.copy(bookmarks = bookmarks, removed = removed, places = places)

@@ -17,7 +17,7 @@ class BookCacheTest {
             Para(ParaKind.IMAGE, "", emptyList(), emptyList(), text.length + 1))),
             Chapter("Г2", listOf(Para(ParaKind.POEM, "стих", emptyList(), emptyList(), text.length + 2)), level = 2, part = true)),
         mapOf("n1" to listOf(Para(ParaKind.TEXT, "Сноска.", emptyList(), emptyList(), 0))),
-        byteArrayOf(1, 2, 3, -1), printed = listOf(PrintPage("vi", 0), PrintPage("1", 7)),
+        byteArrayOf(1, 2, 3, -1), printed = listOf(PrintPage("vi", 0), PrintPage("1", 7)), glossary = listOf(Term("аз", "Буква."), Term("буки", "Вторая\nбуква.")),
     )
 
     @Test fun roundTrip() {

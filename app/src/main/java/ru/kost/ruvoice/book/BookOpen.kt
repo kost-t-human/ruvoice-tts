@@ -217,8 +217,8 @@ internal class Cut(val head: String, val first: Long, val last: Long) {
 
 /** Картинки внутри текста (90 % файла) в память не берем: одним проходом находим места за [start]...[to] и до знака из [stop].
  *  [keep] получает файл без них, начало и конец каждого места остаются. Если до [to] встретился знак из [stop] или [bad], это не
- *  картинка, а слова о ней. */
-internal fun cuts(input: InputStream, keep: OutputStream?, start: String, to: Char, stop: String, bad: String = ""): List<Cut> {
+ *  картинка, а слова о ней. Нужное место нашлось ([enough]) - дальше файл не читается. */
+internal fun cuts(input: InputStream, keep: OutputStream?, start: String, to: Char, stop: String, bad: String = "", enough: (Cut) -> Boolean = { false }): List<Cut> {
     val out = ArrayList<Cut>(); val b = ByteArray(1 shl 16); val ends = BooleanArray(256).also { for (c in stop) it[c.code] = true }; val breaks = ends.copyOf().also { for (c in bad) it[c.code] = true; it[to.code] = false }
     val sign = start.toByteArray(); val head = StringBuilder(); var hit = 0; var pos = 0L; var from = -1L   // from >= 0 - сейчас внутри куска
     while (true) {
@@ -226,7 +226,7 @@ internal fun cuts(input: InputStream, keep: OutputStream?, start: String, to: Ch
         var text = 0   // отсюда блок еще не отдан в keep
         for (i in 0 until n) {
             val c = b[i]
-            if (from >= 0) { if (ends[c.toInt() and 255]) { out += Cut(head.toString(), from, pos + i); from = -1; head.setLength(0); text = i } else continue }
+            if (from >= 0) { if (ends[c.toInt() and 255]) { out += Cut(head.toString(), from, pos + i); if (enough(out.last())) return out; from = -1; head.setLength(0); text = i } else continue }
             if (head.isNotEmpty() && breaks[c.toInt() and 255]) head.setLength(0)
             if (head.isNotEmpty()) {
                 head.append((c.toInt() and 255).toChar())

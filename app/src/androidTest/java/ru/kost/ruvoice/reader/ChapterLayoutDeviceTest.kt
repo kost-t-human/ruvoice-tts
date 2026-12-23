@@ -93,6 +93,21 @@ class ChapterLayoutDeviceTest {
         assertEquals(doc.length, pg.last().endOffset)
     }
 
+    /** Размер заголовков: строка выше или ниже обычной, "как текст" - ровно с абзацем; буквы заголовка внизу не обрезаны; место то же. */
+    @Test fun headingsScaleAndKeepPlace() {
+        val doc = book(1, 40) { if (it % 5 == 0) ParaKind.TITLE else ParaKind.TEXT }
+        val h = Headings.entries.associateWith { v -> prefs.headings = v; ChapterLayout(0, doc, 600, TextPaint(), prefs).run {
+            for (l in 0 until layouts[0].lineCount) assertTrue("$v", inkBottom(0, l) >= layouts[0].getLineBaseline(l) + layouts[0].paint.fontMetrics.descent * v.title - 1)
+            layouts[0].let { it.getLineDescent(0) - it.getLineAscent(0) } to layouts[1].let { it.getLineDescent(0) - it.getLineAscent(0) }
+        } }
+        assertTrue("$h", h.getValue(Headings.LARGER).first > h.getValue(Headings.NORMAL).first && h.getValue(Headings.NORMAL).first > h.getValue(Headings.TEXT).first)
+        h.getValue(Headings.TEXT).let { (title, text) -> assertEquals(text.toFloat(), title.toFloat(), 1f) }
+        prefs.headings = Headings.NORMAL
+        val bp = pages(doc); val x = doc.chapters[0].paras[31].start + 20
+        awaitPage(bp, x)
+        for (v in listOf(Headings.LARGER, Headings.TEXT)) { prefs.headings = v; bp.relayout(600, 900); awaitPage(bp, x).let { assertTrue("$v", x in it.startOffset until it.endOffset) } }
+    }
+
     @Test fun sameOffsetAfterRelayout() {
         prefs.fontSizeSp = 20f
         val doc = book(3, 40)
@@ -671,6 +686,13 @@ class ChapterLayoutDeviceTest {
         for (i in 1 until pg.size) assertEquals(pg[i - 1].endOffset, pg[i].startOffset)
         assertEquals(doc.length, pg.last().endOffset)
         assertTrue("${on.min()} и ${off.min()}", on.min() < off.min() * 1.5)
+    }
+
+    /** Размер сносок от размера текста; без настройки 80 %. */
+    @Test fun noteSizeFollowsSetting() {
+        prefs.pageNotes = true; prefs.fontSizeSp = 20f
+        fun ratio(): Float { val cl = ChapterLayout(0, noted(3), 600, TextPaint(), prefs, null, 900); val p = cl.pages(900)[0]; return cl.feet(p.span, 900)[0].layout.paint.textSize / cl.layouts[0].paint.textSize }
+        assertEquals(0.8f, ratio(), 1e-3f); prefs.noteSize = 100; assertEquals(1f, ratio(), 1e-3f); prefs.noteSize = 70; assertEquals(0.7f, ratio(), 1e-3f)
     }
 
     /** Лежа и крупно: текста книги на странице не меньше трех строк. */

@@ -73,8 +73,11 @@ data class BookEntry(
     /** Приметное место рядом с тем, где читают ([PlayerRules.anchor]): по его словам книгу без автора узнают, когда файл дописали. */
     val anchor: Place? = null,
 )
-/** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
-data class Place(val offset: Int, val at: Long, val words: String)
+/** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. У закладки - и заметка человека, [noteAt] - когда ее
+ * правили, 0 - никогда. Прежняя версия этих двух в файле не видит. */
+data class Place(val offset: Int, val at: Long, val words: String, val note: String = "", val noteAt: Long = 0) {
+    companion object { const val MAX_NOTE = 500 }
+}
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
  * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
@@ -180,8 +183,8 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt).put("timer", e.timer)
             .put("skips", JSONArray(e.skips.map { when (it) { is SkipRule.Line -> "=" + it.text; is SkipRule.Brackets -> if (it.square) "[" else "(" } }))
             .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) } }
-        private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
-        private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
+        private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words).apply { if (p.note.isNotEmpty() || p.noteAt > 0) put(p.note).put(p.noteAt) }
+        private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2), (a.opt(3) as? String).orEmpty().take(Place.MAX_NOTE), a.optLong(4).coerceIn(0, now)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
 
         /** Мест раньше начала книги не бывает, их экран не переживет; время из будущего (часы другого телефона) - [now]: иначе

@@ -124,6 +124,14 @@ class AheadDeviceTest {
         assertFalse(make()); assertEquals(starts(), ready())
     }
 
+    /** Книгу убрали из списка, пока ее звук считался: на диске от нее ничего не остается. */
+    @Test fun removedBookLeavesNothing() {
+        entry(); var n = 0
+        SileroModels.beforeMel = { if (++n == 3) { PlayerService.remove(ctx, android.net.Uri.parse(URI)); val t = SystemClock.elapsedRealtime(); while (PlayerService.store(ctx).get(URI) != null && SystemClock.elapsedRealtime() - t < 10_000) Thread.sleep(20); Thread.sleep(200) } }
+        try { make() } finally { SileroModels.beforeMel = null }
+        assertTrue("$n", n >= 3); assertNull(PlayerService.store(ctx).get(URI)); assertEquals(emptyList<String>(), root.walk().filter { it.isFile }.map { it.name }.toList())
+    }
+
     /** Английский, который другой движок не отдал, по-русски на диск не ложится и работу по кругу не гоняет. Движок не выбран -
      * русское чтение обычное, оно сохраняется. */
     @Test fun missedEnglishIsNotSaved() {

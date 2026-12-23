@@ -41,6 +41,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Skipped
@@ -138,6 +139,38 @@ class ReaderActivityTest : BookScreen() {
             main { a.closeWindows() }
             press(R.id.menu); Thread.sleep(500)
             if (android.os.Build.VERSION.SDK_INT >= 29) assertEquals("меню", View.LAYER_TYPE_HARDWARE, main { android.view.inspector.WindowInspector.getGlobalWindowViews().last().layerType })
+        }
+    }
+
+    /** Щипок посередине страницы: между пальцами было [from], стало [to], доли ширины. */
+    private fun pinch(from: Float, to: Float) = main {
+        val t = SystemClock.uptimeMillis(); val w = pv.width; val y = pv.height / 2f
+        val ids = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun send(dt: Long, act: Int, n: Int, apart: Float) = MotionEvent.obtain(t, t + dt, act, n, ids, Array(2) { i -> MotionEvent.PointerCoords().apply { x = w * (0.5f + (i - 0.5f) * apart); this.y = y; pressure = 1f; size = 1f } }, 0, 0, 1f, 1f, 0, 0, 0, 0)
+            .let { pv.dispatchTouchEvent(it); it.recycle() }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(0, MotionEvent.ACTION_DOWN, 1, from); send(10, MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..10) send(10L + i * 15, MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 10)
+        send(170, MotionEvent.ACTION_POINTER_UP or second, 2, to); send(180, MotionEvent.ACTION_UP, 1, to)
+    }
+
+    /** Размер шрифта щипком: выключен - ничего; место то же, чтение не прервано, сам жест не листает и не ставит паузу, "Вернуть" возвращает. */
+    @Test fun pinchChangesFont() {
+        val p = ReadingPrefs(ctx); p.fontSizeSp = 20f; assertFalse(p.pinchFont)
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            seek(doc.chapters[1].start + 700); waitFor("место") { now.offset in page!!.run { startOffset until endOffset } }
+            val at = now.offset; val was = page!!
+            pinch(0.2f, 0.4f); Thread.sleep(300); assertEquals("выключен", 20f, p.fontSizeSp); assertEquals(was, page)
+            p.pinchFont = true; main { pv.pinches = { p.pinchFont } }   // на телефоне может быть включен чтец, а с ним жеста нет
+            press(R.id.play); playing()
+            pinch(0.2f, 0.3f); assertEquals(30f, p.fontSizeSp)
+            waitFor("крупнее, место то же") { page != was && now.offset in page!!.run { startOffset until endOffset } }; assertTrue("читает дальше", now.playing)
+            onView(withText(str(R.string.reader_font_now, 30))).check(matches(isDisplayed()))
+            // плашка скоро уйдет сама
+            tapOn(withText(R.string.reader_font_back), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+            assertEquals(20f, p.fontSizeSp); press(R.id.play); waitFor("пауза") { !now.playing }; waitFor("прежний размер") { now.offset in page!!.run { startOffset until endOffset } }
+            assertTrue("назад не ушли", now.offset >= at)
         }
     }
 
@@ -412,6 +445,24 @@ class ReaderActivityTest : BookScreen() {
         check(); tap(0.95f); check()
         while (page!!.endOffset < doc.length) { val was = page; tap(0.95f); waitFor("листнули") { page != was } }
         check(); assertTrue(text(R.id.pageNumber).startsWith("100"))
+    }
+
+    /** Шапка по выбору: время до конца идет от видимой страницы, чтецу все словами; пустая остается кнопкой с обычными словами. */
+    @Test fun headerChosenParts() {
+        val r = ReadingPrefs(ctx).apply { head = listOf(HeadPart.CHAPTER, HeadPart.BOOK) }
+        reader {
+            waitFor("время") { str(R.string.reader_left_chapter, "").trim() in said(R.id.pageNumber) }
+            val was = said(R.id.pageNumber)
+            assertTrue(was, str(R.string.reader_left_book, "").trim() in was); assertFalse(was, "%" in text(R.id.pageNumber)); assertFalse(was, str(R.string.reader_page).lowercase() in was.lowercase())
+            while (page!!.endOffset < doc.length) { val p = page; tap(0.95f); waitFor("листнули") { page != p } }
+            waitFor("осталось меньше: $was") { said(R.id.pageNumber) != was }
+        }
+        r.head = emptyList()
+        reader {
+            waitFor("слова") { main { v<View>(R.id.pageNumber).contentDescription != null } }
+            assertEquals("", text(R.id.pageNumber)); assertTrue(said(R.id.pageNumber), str(R.string.reader_page).lowercase() in said(R.id.pageNumber).lowercase())
+            press(R.id.pageNumber); assertEquals("1", field(R.id.goPage)); tapOn(withText(R.string.cancel), isDialog())
+        }
     }
 
     /** Окно "Перейти": ползунок и два поля показывают одно место; до "Перейти" ничего не прыгает; возврат есть. */
@@ -1097,6 +1148,95 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Карточка звучащей сноски: сама приходит и уходит, длинная не выше трети экрана, крестик убирает до конца сноски, на паузе
+     * стоит и после поворота, фраза от нее не обрывается. */
+    @Test fun noteCardFollowsVoice() {
+        fun mark(n: Int) = "<a l:href=\"#n$n\" type=\"note\">[$n]</a>"
+        val long = "Очень длинное объяснение. " + "Слово за словом и строка за строкой. ".repeat(40).trim()
+        val book = file("n.fb2", fb2("Сноски", listOf(listOf("Первый${mark(1)} абзац.", "Второй${mark(2)} абзац.", "Третий${mark(3)} абзац.") + paras(6)),
+            notes = "<body name=\"notes\">" + listOf("Короткое объяснение слова.", long, "Третье объяснение.").mapIndexed { i, t -> "<section id=\"n${i + 1}\"><p>$t</p></section>" }.joinToString("") + "</body>"))
+        fun para(n: Int) = doc.chapters[0].paras.filter { it.notes.isNotEmpty() }[n]
+        reader(book) { sc ->
+            assertFalse(shown(R.id.noteCard))
+            tap(0.5f)
+            waitFor("карточка", 90_000) { shown(R.id.noteCard) }
+            assertEquals("Короткое объяснение слова.", text(R.id.noteText)); assertEquals(str(R.string.reader_note_close), said(R.id.noteClose))
+            assertEquals("чтецу молчит", View.ACCESSIBILITY_LIVE_REGION_NONE, main { v<View>(R.id.noteCard).accessibilityLiveRegion or v<View>(R.id.noteText).accessibilityLiveRegion })
+            val from = states.size
+            waitFor("ушла сама") { !shown(R.id.noteCard) }
+            assertTrue("чтение не прервалось", states.drop(from).all { it.playing })
+
+            waitFor("длинная", 90_000) { shown(R.id.noteCard) }
+            main {
+                val card = v<View>(R.id.noteCard); val screen = a.resources.displayMetrics.heightPixels
+                assertTrue("${card.height} из $screen", card.height <= screen / 3 + 1); assertTrue("прокручивается", (v<View>(R.id.noteText).parent as View).canScrollVertically(1))
+                assertTrue("крестик", v<View>(R.id.noteClose).run { minOf(width, height) >= 48 * resources.displayMetrics.density - 1 })
+            }
+            press(R.id.play); waitFor("пауза") { !now.playing }
+            assertTrue("на паузе стоит", shown(R.id.noteCard))
+            recreate(sc)
+            waitFor("и после поворота") { shown(R.id.noteCard) }; assertEquals(long, text(R.id.noteText))
+            press(R.id.noteClose); assertFalse(shown(R.id.noteCard))
+            press(R.id.play); playing()
+            Thread.sleep(1500); assertFalse("закрытая не возвращается", shown(R.id.noteCard)); assertTrue(now.playing)
+
+            seek(para(2).start); ReadingPrefs(ctx).pageNotes = true
+            press(R.id.play); waitFor("третий абзац позади", 90_000) { now.offset > para(2).start + para(2).notes[0].at }
+            assertFalse("сноски внизу страницы", shown(R.id.noteCard))
+        }
+    }
+
+    private fun marks() = store.all().single().bookmarks
+    /** Закладка на [n]-м абзаце главы, как будто ее поставили раньше. */
+    private fun putMark(n: Int): Int = doc.chapters[0].paras[n].let { p ->
+        store.update(store.all().single().uri) { it.copy(bookmarks = it.bookmarks + Place(p.start, 1, p.text.take(30))) }
+        PlayerService.marksChanged(); p.start
+    }
+    private fun ribbonTap(i: Int = 0) { val r = main { pv.ribbons[i].second }; tap(0.97f, r.centerY() / pv.height) }
+
+    /** Выключено - ни меток, ни кнопки заметки; включено - касание метки открывает заметку, поворот не теряет написанного. */
+    @Test fun markNotesOnPageAndInList() = reader { sc ->
+        val at = putMark(1); waitFor("закладка у плеера") { main { PlayerService.marks } == listOf(at) }
+        assertTrue(main { pv.ribbons }.isEmpty())
+        press(R.id.contents); waitFor("закладки") { main { a.toc?.entry?.bookmarks?.size == 1 } }
+        tapOn(withText(R.string.reader_tab_marks), isDialog())
+        inWindow(withId(R.id.note)).check(matches(withEffectiveVisibility(Visibility.GONE))); tapOn(withText(R.string.close), isDialog())
+
+        ReadingPrefs(ctx).markNotes = true
+        recreate(sc); waitFor("метка") { main { pv.ribbons.map { it.first } } == listOf(at) }
+        val was = page
+        ribbonTap(); waitFor("окно") { main { a.noting?.isShowing } == true }
+        assertEquals("не листает", was, page)
+        type(R.id.field, "Кто этот смотритель?")
+        recreate(sc); waitFor("окно с тем же текстом") { main { a.noting?.isShowing } == true && field(R.id.field) == "Кто этот смотритель?" }
+        ok(); waitFor("записана") { marks().single().note == "Кто этот смотритель?" }
+
+        press(R.id.contents); waitFor("закладки") { main { a.toc?.entry?.bookmarks?.size == 1 } }
+        tapOn(withText(R.string.reader_tab_marks), isDialog())
+        inWindow(withText(containsString(str(R.string.reader_mark_line, "Кто этот смотритель?")))).check(matches(isDisplayed()))
+        dv<View>(R.id.note).let { v -> main { assertTrue("${v.width}x${v.height}", minOf(v.width, v.height) >= 48 * v.resources.displayMetrics.density - 1) } }
+        tapOn(withId(R.id.note), isDialog()); waitFor("окно заметки") { main { a.noting?.isShowing } == true }
+        onView(withId(R.id.field)).inRoot(isDialog()).perform(replaceText("Сторож"), closeSoftKeyboard())
+        ok(); waitFor("поправлена") { marks().single().note == "Сторож" }
+        tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.cancel), isDialog()); assertEquals(1, marks().size)
+        tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.delete), isDialog())
+        waitFor("удалена") { marks().isEmpty() && main { pv.ribbons }.isEmpty() }
+    }
+
+    /** Закладку ставят во время чтения: метка есть сразу, фраза не прервалась; окно заметки чтение не останавливает. */
+    @Test fun markShownWhileReading() {
+        ReadingPrefs(ctx).markNotes = true
+        reader {
+            tap(0.5f); playing()
+            val from = states.size
+            press(R.id.menu); tapOn(withText(R.string.player_mark), isPlatformPopup())
+            waitFor("метка") { main { pv.ribbons }.isNotEmpty() }
+            ribbonTap(); waitFor("окно") { main { a.noting?.isShowing } == true }
+            val n = states.size; waitFor("еще слова") { states.size > n + 3 }
+            assertTrue("чтение не прервалось", states.drop(from).all { it.playing }); pressBack()
+        }
+    }
+
     /** Другая книга в открытый экран, поворот и смена темы: страницы не верстаются заново, место на месте. */
     @Test fun nightToggleKeepsPagesNewIntentReplacesBook() = reader { sc ->
         val first = a.intent
@@ -1188,19 +1328,22 @@ class ReaderActivityTest : BookScreen() {
             sc.onActivity { a = it }; waitFor("не открылась") { shown(R.id.pickAgain) }
             Thread.sleep(500); assertFalse("возвращаться некуда", shown(R.id.toPast))
         }
-        reader { sc ->
+        reader {
             seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0)
             main { ReaderActivity.open(a, gone) }
             waitFor("прошлая предложена") { shown(R.id.toPast) }
             assertEquals(str(R.string.reader_past, "Старый мост"), text(R.id.toPast)); assertTrue("причина сказана", text(R.id.stateText).isNotBlank())
             assertTrue(main { v<View>(R.id.toPast).height } >= 48 * a.resources.displayMetrics.density - 1)
             main { a.intent = Intent(a.intent).setData(threeChapters) }
-            sc.recreate(); sc.onActivity { a = it }
+            // sc.recreate() не годится: новый адрес он проглядел и экран считает остановленным
+            val old = a; main { old.recreate() }
+            waitFor("новый экран") { main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull { it !== old } as? ReaderActivity }?.also { a = it } != null }
             waitFor("и после поворота") { shown(R.id.toPast) }
             press(R.id.toPast)
             waitFor("прошлая открыта") { now.uri == threeChapters.toString() && main { pv.isShown } && page != null }
             assertEquals("на своем месте", at, now.offset); assertFalse(shown(R.id.toPast))
             Thread.sleep(1000); assertFalse("на паузе", now.playing)
+            main { a.intent = Intent(a.intent).setData(threeChapters) }   // по нему ActivityScenario узнает экран, чтобы закрыть
         }
     }
 

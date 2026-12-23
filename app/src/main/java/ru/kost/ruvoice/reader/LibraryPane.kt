@@ -42,7 +42,7 @@ import java.util.concurrent.Executor
 
 /** Вкладка "Библиотека" списка книг. Строки готовит [io]: на тысячах книг это не для главного потока. [pick] открывает системное
  * окно выбора папки, [acts] говорит, что можно сделать с книгой, [count] получает, сколько книг в библиотеке. */
-class LibraryPane(private val a: AppCompatActivity, private val io: Executor, private val pick: () -> Unit,
+class LibraryPane(private val a: AppCompatActivity, private val io: Executor, private val covers: Covers, private val pick: () -> Unit,
                   private val acts: (LibBook, BookEntry?) -> List<Pair<Int, () -> Unit>>, private val count: (Int) -> Unit) : Library.Watcher {
     /** Одно и то же место, поиск, фильтр и порядок. */
     private data class Shown(val place: LibPlace, val query: String, val filter: LibFilter, val sort: LibOrder)
@@ -253,6 +253,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val row: View = v.findViewById(R.id.book)
             val cover: TextView = v.findViewById(R.id.cover)
+            val pic = covers.Slot(cover)
             val title: TextView = v.findViewById<TextView>(R.id.title).apply { maxLines = 4 }   // имена файлов длинные, а отличаются концом
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
@@ -264,6 +265,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             val r = rows[i]; val dir = r.folder; val b = r.book
             h.cover.setBackgroundResource(if (dir != null) R.drawable.bg_folder else R.drawable.bg_cover)
             h.cover.text = if (dir != null) "" else r.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
+            h.pic.put(b?.let(Covers::of))
             h.title.text = r.title
             h.author.text = r.author; h.author.visibility = if (r.author.isBlank()) View.GONE else View.VISIBLE
             val meta = if (dir != null) listOfNotNull(a.getString(when (dir.by) { LibBy.FOLDERS -> R.string.library_folder; LibBy.SERIES -> R.string.library_series; LibBy.AUTHORS -> R.string.library_author }),

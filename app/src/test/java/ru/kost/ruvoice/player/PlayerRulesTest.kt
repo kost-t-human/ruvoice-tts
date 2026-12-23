@@ -376,6 +376,19 @@ class PlayerRulesTest {
         assertNull("одна из двух дочитана, а которая раньше, все равно неясно", next(one, *rest, b("b2", 2.0), read = setOf("b2")))
     }
 
+    /** Конец книги: таймер важнее настроек, а "сама" начинает книгу серии, только пока человек хочет слушать. */
+    @Test fun atEndBySettings() {
+        fun at(file: Boolean = false, series: Boolean = false, sleep: Boolean = false, stopped: Boolean = false, go: Boolean = true, nextFile: Boolean = true, nextSeries: Int = PlayerRules.SERIES_OFFER) =
+            PlayerRules.atEnd(file, series, sleep, stopped, go, nextFile, nextSeries)
+        val self = PlayerRules.SERIES_SELF
+        assertEquals(PlayerRules.AtEnd.STOP, at()); assertEquals("как всегда: пачка идет сама", PlayerRules.AtEnd.GO, at(file = true)); assertEquals("а серию предлагают", PlayerRules.AtEnd.OFFER, at(series = true))
+        assertEquals(PlayerRules.AtEnd.OFFER, at(file = true, nextFile = false)); assertEquals(PlayerRules.AtEnd.GO, at(series = true, nextSeries = self))
+        assertEquals("поставили паузу", PlayerRules.AtEnd.WAIT, at(file = true, go = false)); assertEquals(PlayerRules.AtEnd.OFFER, at(series = true, go = false, nextSeries = self))
+        for (n in listOf(true, false)) assertEquals(PlayerRules.AtEnd.SLEEP, at(file = true, sleep = true, nextFile = n))
+        for (s in 0..2) assertEquals("уснувшему серию не читают", PlayerRules.AtEnd.STOP, at(series = true, sleep = true, nextSeries = s))
+        assertEquals(PlayerRules.AtEnd.STOP, at(file = true, stopped = true)); assertEquals(PlayerRules.AtEnd.STOP, at(series = true, stopped = true, nextSeries = self))
+    }
+
     /** Отметка "дочитана" у файла библиотеки, который здесь не открывали. */
     @Test fun markedTakesKnownBook() {
         val mark = Place(9, 90, "Он встал"); val other = book("z", 5)
@@ -506,6 +519,24 @@ class PlayerRulesTest {
         assertEquals("второй раз не двигать", got, PlayerRules.rebase(got, chapters(listOf("Еще.") + text)))
         val bare = book("a", 40).copy(places = listOf(lost), parser = 14)
         assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))
+    }
+
+    /** Заметка: пишется к своей закладке, переживает постановку заново и сдвиг разбора; у своего текста слов в закладке нет, а заметка есть. */
+    @Test fun markNoteStaysWithMark() {
+        val m = Place(27, 1, "Он встал."); val e = book("a", 40).copy(bookmarks = listOf(Place(10, 1, "Над рекой"), m), parser = 14, length = 57)
+        val got = PlayerRules.noted(e, m, "  ${"ы".repeat(600)} ", 90)
+        assertEquals(listOf(e.bookmarks[0], m.copy(note = "ы".repeat(Place.MAX_NOTE), noteAt = 90)), got.bookmarks)
+        assertSame("то же самое не пишется", got, PlayerRules.noted(got, m, got.bookmarks[1].note, 95)); assertSame("и пустая у чистой", e, PlayerRules.noted(e, m, " ", 95))
+        assertEquals("стерли", m.copy(noteAt = 95), PlayerRules.noted(got, m, "", 95).bookmarks[1])
+        val free = e.copy(bookmarks = emptyList()); assertEquals("закладку сняли, пока писали", listOf(m.copy(note = "да", noteAt = 90)), PlayerRules.noted(free, m, "да", 90).bookmarks)
+        assertSame(free, PlayerRules.noted(free, m, "", 90))
+
+        val again = PlayerRules.marked(got, Place(27, 200, "Он встал."))!!.bookmarks.last(); assertEquals(200L to got.bookmarks[1].note, again.at to again.note)
+        val moved = PlayerRules.rebase(PlayerRules.noted(e, m, "Важно", 90), chapters(listOf("Ну.", "Он", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")))
+        assertEquals("Важно", moved.bookmarks.single { it.words == "Он встал." }.note); assertNotEquals(27, moved.bookmarks.single { it.words == "Он встал." }.offset)
+
+        val own = Place(5, 1, ""); val o = PlayerRules.noted(e.copy(bookmarks = listOf(own)), own, "Мое", 90)
+        assertEquals(own.copy(note = "Мое", noteAt = 90), o.bookmarks.single()); assertEquals(emptyList<Place>(), PlayerRules.unmark(o, o.bookmarks[0], 99).bookmarks)
     }
 
     /** Короткая фраза из диалога и такие же слова в другой главе - не опора: соседние места они бы увели. */

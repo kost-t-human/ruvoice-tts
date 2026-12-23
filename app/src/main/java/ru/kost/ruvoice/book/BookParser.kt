@@ -9,11 +9,11 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 18
+    const val VERSION = 19
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
-    private const val MAX_COVER = 8 shl 20
+    internal const val MAX_COVER = 8 shl 20
 
     /** Книга из памяти, для тестов: дальше все тот же [BookOpen], только книга без слов не ошибка. */
     fun parse(bytes: ByteArray, fileName: String): BookDoc {
@@ -33,9 +33,23 @@ object BookParser {
     }
 
     /** Места base64 всех <binary> по id; [keep] получает файл без них. */
-    internal fun fb2Binaries(input: InputStream, keep: OutputStream?): Map<String, Cut> = cuts(input, keep, "<binary", '>', "<").mapNotNull { c ->
-        idRe.find(c.head)?.let { m -> m.groupValues[1].let { s -> if (s.all { it < '\u0080' }) s else Book.decode(s.toByteArray(Charsets.ISO_8859_1)) } to c }   // "рис1.jpg" в кодировке книги
-    }.toMap()
+    internal fun fb2Binaries(input: InputStream, keep: OutputStream?): Map<String, Cut> = cuts(input, keep, "<binary", '>', "<").mapNotNull { c -> binId(c)?.let { it to c } }.toMap()
+    private fun binId(c: Cut) = idRe.find(c.head)?.let { m -> m.groupValues[1].let { s -> if (s.all { it < '\u0080' }) s else Book.decode(s.toByteArray(Charsets.ISO_8859_1)) } }   // "рис1.jpg" в кодировке книги
+
+    /** Обложка, названная в описании fb2: файл читается до нее, в память идет только она. */
+    internal fun fb2Cover(src: BookBytes): ByteArray? {
+        var k = 16 shl 10; var b = src.part(0, k)
+        while (b.size == k && k < 256 shl 10 && "</description>" !in String(b, Charsets.ISO_8859_1)) { k *= 4; b = src.part(0, k) }
+        val key = coverKey(tag(noPrefix(Book.decode(b)), "title-info") ?: return null)?.drop(1) ?: return null
+        fun mine(c: Cut) = binId(c).equals(key, ignoreCase = true)
+        val c = cuts(src.stream(), null, "<binary", '>', "<", enough = ::mine).lastOrNull()?.takeIf { mine(it) && it.last - it.first < MAX_COVER / 3 * 4 } ?: return null
+        return src.part(c.first, (c.last - c.first).toInt()).let { base64(it, 0, it.size) }
+    }
+    /** То же у epub: читаются опись книги и сама картинка. */
+    internal fun epubCover(zip: BookZip): ByteArray? {
+        val e = zip.entries.firstOrNull { it.name.lowercase().endsWith(".opf") } ?: return null; val opf = zip.head(e, 2 shl 20)?.let(Book::decode) ?: return null
+        return epubCover(itemTagRe.findAll(opf).map { it.value }.toList(), opf, dirOf(e.name), pictures(zip).toHashSet())?.let { zipBytes(zip, it) }
+    }
 
     private fun pictures(zip: BookZip?): List<String> = zip?.entries?.map { it.name }?.filter { it.lowercase().substringAfterLast('.') !in Book.bookExts }?.map(Book::normalize) ?: emptyList()
     private fun zipSize(zip: BookZip?, path: String) = zip?.find(path)?.let { zip.head(it, ImageHead.LIMIT) }?.let(ImageHead::size)
@@ -314,10 +328,12 @@ object BookParser {
         val tocIds = tocs.flatten().map { it.key }.toSet()
         val pageIds = lists.flatten().filter { it.id != null }.associate { it.key to it.title }; val pages = ArrayList<PageMark>()
         val marks = EpubNotes.find(htmls, targets, tocIds)
+        val glossary = ArrayList<Term>()
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
             checkStop(); val toks = tokenize(html)
+            if (html.contains("glossary", true)) glossary += Glossary.find(toks)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds, pageIds)
             w.run()
             // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
@@ -337,7 +353,7 @@ object BookParser {
         } }.firstOrNull { it.isNotEmpty() } ?: pages.filter { it.label != null }
         val chapters = tocs.firstNotNullOfOrNull { cut(byFile, it, starts, anchors, title) }
             ?: byFile.singleOrNull()?.paras?.let { ps -> byHeads(ps, heads, heads.indices.map { TocPoint(ps[heads[it]].text, "", null, levels[it]) }, title) } ?: byFile
-        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed)
+        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed).let { if (glossary.isEmpty()) it else it.copy(glossary = Glossary.fit(glossary)) }
     }
 
     /** Оглавления книги и ее списки страниц по порядку доверия: nav.xhtml, потом toc.ncx. */
@@ -700,7 +716,6 @@ object BookParser {
     private fun fb2(xml: String, isWord: (String) -> Boolean, pics: (String?) -> Pics): BookDoc {
         val s = noPrefix(xml); val info = tag(s, "title-info") ?: ""; val (title, author) = infoNames(info)
         val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
-        val coverId = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.let(::binKey) }
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, List<Para>>(); val marked = HashSet<String>()
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
@@ -714,8 +729,9 @@ object BookParser {
         fun live(r: NoteRef) = r.id in notes || r.id in marked || noteLabelRe.matches(r.label)
         for ((i, c) in chapters.withIndex()) if (c.paras.any { p -> !p.notes.all(::live) })
             chapters[i] = c.copy(paras = c.paras.map { p -> if (p.notes.all(::live)) p else p.copy(notes = p.notes.filter(::live)) })
-        return assemble(title, author, lang, chapters, notes, refs, pics(coverId), isWord)
+        return assemble(title, author, lang, chapters, notes, refs, pics(coverKey(info)), isWord)
     }
+    private fun coverKey(info: String) = tag(info, "coverpage")?.let { hrefRe.find(it)?.groupValues?.get(1)?.let(::binKey) }
     private fun noPrefix(xml: String) = prefixRe.find(xml.take(2000))?.groupValues?.get(1)?.let { p -> xml.replace("<$p:", "<").replace("</$p:", "</") } ?: xml
     private fun infoNames(info: String) = (tag(info, "book-title")?.let(::plain) ?: "") to
         (tag(info, "author")?.let { a -> listOf("first-name", "middle-name", "last-name").mapNotNull { tag(a, it)?.let(::plain) }.filter { it.isNotEmpty() }.joinToString(" ") } ?: "")

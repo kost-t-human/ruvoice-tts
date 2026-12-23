@@ -66,8 +66,10 @@ class Ahead(private val root: File, private val doc: BookDoc, private val free: 
         fun total(root: File): Total = root.listFiles().orEmpty().flatMap { it.listFiles().orEmpty().asList() }
             .fold(Total(0, 0)) { t, f -> Total(t.ms + (ms(f) ?: 0), t.bytes + f.length()) }
         fun clear(root: File) { root.deleteRecursively() }
-        /** Книгу [uri] убрали из списка. */
-        fun forget(root: File, uri: String) { if (try { File(root, OWNER).readText() } catch (e: IOException) { null } == uri) clear(root) }
+        /** Чей звук здесь лежит, по [keep]; null - ничей. */
+        fun owner(root: File): String? = try { File(root, OWNER).readText() } catch (e: IOException) { null }
+        /** Книгу [uri] убрали из списка: и [AheadMaker], который ее сейчас считает, больше ничего не запишет. */
+        fun forget(root: File, uri: String) = synchronized(this) { if (owner(root) == uri) clear(root) }
 
         /** Отпечаток всего, от чего зависит звук абзаца; [sound] - голос, настройки и прочее, не его текст. */
         fun key(t: TtsText, sound: List<Any?>): String = BookFiles.hash((listOf(t.text, (0..t.text.length).map(t::toSource)) + sound).joinToString("\u0001").toByteArray())

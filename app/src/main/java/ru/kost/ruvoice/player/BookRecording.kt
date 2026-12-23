@@ -11,14 +11,16 @@ import androidx.lifecycle.MutableLiveData
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookDoc
 import kotlin.concurrent.thread
 
 enum class RecordSplit { ONE, CHAPTERS }
 /** Что записать. [chapters] - индексы doc.toc, пустые главы (заголовок части без текста) пропускаются. [target] - файл из
  * CreateDocument ([RecordSplit.ONE], и для одной главы) или папка из OpenDocumentTree ([RecordSplit.CHAPTERS]: внутри
- * создается папка с названием книги). [title] - название для уведомления, "" - взять из книги. */
-data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri, val title: String = "")
+ * создается папка с названием книги). [title] - название для уведомления, "" - взять из книги. [kbps] - качество из [AacFile.KBPS]; не
+ * потянет телефон - запишется ближайшее ниже. */
+data class RecordRequest(val uri: String, val chapters: IntRange, val split: RecordSplit, val tempo: Float, val target: Uri, val title: String = "", val kbps: Int = AacFile.USUAL)
 sealed interface RecordState {
     object Idle : RecordState
     /** [chapter] - название главы, "" - без названия или книга еще открывается; [waiting] - ждет, пока книгу читают вслух. */
@@ -104,18 +106,15 @@ object BookRecording {
     private fun clean(s: String): String = PlayerRules.words(s.replace(BAD, " ").trim(' ', '.'), 0, 80).trimEnd { it.isHighSurrogate() || it in " ." }
 
     /** Сколько выйдет: мс звука и байт файлов. Прикидка по числу знаков. */
-    fun estimate(doc: BookDoc, chapters: IntRange, tempo: Float): Pair<Long, Long> {
+    fun estimate(doc: BookDoc, chapters: IntRange, tempo: Float, kbps: Int = AacFile.USUAL): Pair<Long, Long> {
         val chars = spans(doc, chapters).sumOf { it.until - it.from }
-        return ms(chars, tempo) to bytes(chars, tempo)
+        return ms(chars, tempo) to bytes(chars, tempo, kbps)
     }
     private fun ms(chars: Int, tempo: Float) = (chars * 60_000L / (ReadSpeed.GUESS * tempo)).toLong()
-    internal fun bytes(chars: Int, tempo: Float) = ms(chars, tempo) * BYTES_PER_S / 1000
+    internal fun bytes(chars: Int, tempo: Float, kbps: Int) = ms(chars, tempo) * AacFile.bytesPerS(kbps) / 1000
 
     /** Глава [chapter] (индекс doc.toc) в книге: с [from] до [until]. */
     internal class Span(val chapter: Int, val from: Int, val until: Int)
     internal fun spans(doc: BookDoc, chapters: IntRange): List<Span> = chapters.filter { doc.toc.getOrNull(it)?.paras?.isNotEmpty() == true }
         .map { i -> doc.toc[i].start.let { Span(i, it, doc.nextChapterStart(it) ?: doc.length) } }
-
-    /** AAC 64 кбит/с и обвязка mp4. */
-    private const val BYTES_PER_S = 8200
 }

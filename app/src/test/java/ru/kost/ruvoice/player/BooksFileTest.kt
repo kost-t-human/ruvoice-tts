@@ -193,6 +193,42 @@ class BooksFileTest {
         val u = store(); u.put(there); u.auto(s.all().single()); assertEquals(setOf(again, other), u.all().single().bookmarks.toSet())
     }
 
+    /** Заметка едет вместе с закладкой, из двух - та, что правили позже, и стертая тоже; второй раз менять нечего. */
+    @Test fun markNoteTravels() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 9000, "Он встал")
+        fun with(note: String, at: Long) = book("a", 1000).copy(bookmarks = listOf(m.copy(note = note, noteAt = at)))
+        fun BookStore.mark() = all().single().bookmarks.single().run { note to noteAt }
+        val s = store(); s.put(with("", 0)); val early = with("рано", now - 5000); val late = with("поздно", now - 3000)
+        assertEquals(1, s.auto(early)); assertEquals("рано" to now - 5000, s.mark()); assertEquals(0, s.auto(early))
+        assertEquals(1, s.auto(late)); assertEquals(0, s.auto(early)); assertEquals("поздно" to now - 3000, s.mark())
+        assertEquals("файл прежней версии, без заметок", 0, s.auto(with("", 0))); assertEquals("поздно", s.mark().first)
+        assertEquals("рукой то же", 0, s.merge(books(with("", 0)))); assertEquals("поздно", s.mark().first)
+        assertEquals("стерли там", 1, s.auto(with("", now - 1000))); assertEquals("" to now - 1000, s.mark()); assertEquals(0, s.auto(late))
+        // открытой в плеере книге заметка достается тоже
+        val open = store(); open.put(with("", 0)); assertEquals(1, open.auto(late, open = "content://old/a")); assertEquals("поздно", open.mark().first)
+    }
+
+    /** Закладку сняли на одном телефоне, а на другом потом написали к ней заметку: слова остаются на обоих. Наоборот - снята. */
+    @Test fun noteOutlivesEarlierRemoval() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 9000, "Он встал"); val base = book("a", 1000).copy(bookmarks = listOf(m))
+        val gone = PlayerRules.unmark(base, m, now - 5000); val noted = PlayerRules.noted(base, m, "Важно", now - 3000)
+        val a = store(); a.put(gone); a.auto(noted); val b = store(); b.put(noted); b.auto(gone)
+        for (s in listOf(a, b)) assertEquals("Важно", s.all().single().bookmarks.single().note)
+        assertEquals(0, a.auto(b.all().single())); assertEquals(0, b.auto(a.all().single()))
+        val later = PlayerRules.unmark(noted, noted.bookmarks[0], now - 1000); assertEquals("слов в снятой нет", "", later.removed.single().note)
+        b.auto(later); assertEquals(emptyList<Place>(), b.all().single().bookmarks)
+    }
+
+    /** Закладку с заметкой сняли и поставили заново, без слов: прежняя запись с другого телефона стертое не возвращает. */
+    @Test fun removedNoteStaysRemoved() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 9000, "Он встал")
+        val old = book("a", 1000).copy(bookmarks = listOf(m.copy(note = "Старое", noteAt = now - 8000)))
+        val new = PlayerRules.marked(PlayerRules.unmark(old, old.bookmarks[0], now - 5000), m.copy(at = now - 3000))!!
+        val a = store(); a.put(new); a.auto(old); val b = store(); b.put(old); b.auto(new)
+        for (s in listOf(a, b)) assertEquals(listOf(m.copy(at = now - 3000)), s.all().single().bookmarks)
+        assertEquals(0, a.auto(b.all().single())); assertEquals(0, b.auto(a.all().single()))
+    }
+
     /** Файл загрузили рукой: снятая закладка и убранная книга возвращаются, и сама папка их потом не снимет. */
     @Test fun loadedByHandComesBack() {
         val now = System.currentTimeMillis(); val m = Place(9, now - 5000, "Он встал"); val there = book("a", 1000).copy(bookmarks = listOf(m)); val gone = book("b", 1000)

@@ -28,10 +28,11 @@ import java.util.Date
 /** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки по ходу
  * книги, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
- * обновляется), [remove] - удалить закладку, [send] - отправить закладки текстом. */
+ * обновляется), [note] - открыть заметку закладки (null - заметок в списке нет), [remove] - удалить закладку, [send] - отправить
+ * закладки текстом. */
 class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
-                private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, onClose: () -> Unit) {
+                private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, onClose: () -> Unit) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
     private class Line(val text: String, val offset: Int?, val mark: Place? = null)
 
@@ -46,6 +47,8 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private val low = ctx.resources.configuration.screenHeightDp < 480
     /** Строка, с которой удаляют закладку: фокус чтеца перейдет на соседнюю. */
     private var removed = -1
+    /** "Удалить вместе с заметкой?" */
+    private var ask: AlertDialog? = null
     val dialog: AlertDialog
     /** Запись книги: закладки и недавние места, с диска приходит позже окна и после каждого удаления. */
     var entry: BookEntry? = null
@@ -74,7 +77,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
             .setNeutralButton(R.string.reader_marks_send) { _, _ -> send(entry?.bookmarks.orEmpty()) }
-            .setOnDismissListener { stay(); onClose() }
+            .setOnDismissListener { stay(); ask?.dismiss(); onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
         offerSend()
         dialog.window?.setGravity(Gravity.TOP)   // списки разной длины: верх и вкладки на месте, меняется только низ
@@ -89,7 +92,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         stay()   // номер строки был из прежнего списка
         val e = entry
         lines = when (tabs.selectedTabPosition) {
-            1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { line(it, it) }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
+            1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(it.text + "\n" + ctx.getString(R.string.reader_mark_line, p.note), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
             2 -> (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
                 e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
                 e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
@@ -121,6 +124,9 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         focus(chapter)
     }
 
+    /** Заметку закладки [p] поправили: фокус чтеца на ее строку. */
+    fun back(p: Place) = lines.indexOfFirst { it.mark?.offset == p.offset }.let { if (it >= 0) focus(it) }
+
     /** Фокус чтеца на строку [i], когда список встанет. */
     private fun focus(i: Int) {
         stay()
@@ -133,7 +139,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val remove: View = v.findViewById(R.id.remove) }
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove) }
         override fun getItemCount() = lines.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_place, parent, false))
         override fun onBindViewHolder(h: VH, i: Int) {
@@ -150,7 +156,15 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
             }
             h.remove.visibility = if (l.mark == null) View.GONE else View.VISIBLE
             h.remove.contentDescription = ctx.getString(R.string.reader_mark_remove, l.mark?.let(::words))
-            h.remove.setOnClickListener { l.mark?.let { removed = h.bindingAdapterPosition; remove(it) } }
+            h.remove.setOnClickListener { l.mark?.let { m ->
+                val i = h.bindingAdapterPosition; val go = { removed = i; remove(m) }
+                // слов человека назад не вернуть; когда заметок не видно, все как раньше
+                if (note == null || m.note.isEmpty()) go()
+                else MaterialAlertDialogBuilder(ctx).setMessage(R.string.reader_mark_ask).setPositiveButton(R.string.delete) { _, _ -> go() }.setNegativeButton(R.string.cancel, null).show().also { ask = it; it.window?.decorView?.dim(ReadingPrefs(ctx)) }
+            } }
+            h.note.visibility = if (l.mark == null || note == null) View.GONE else View.VISIBLE
+            h.note.contentDescription = ctx.getString(R.string.reader_mark_note_of, l.mark?.let(::words))
+            h.note.setOnClickListener { l.mark?.let { note?.invoke(it) } }
         }
     }
 }

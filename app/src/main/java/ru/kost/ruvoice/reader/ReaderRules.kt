@@ -7,6 +7,7 @@ import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.PrintPage
+import ru.kost.ruvoice.book.Term
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
@@ -17,6 +18,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.round
 
 /** Экран книги: решения без Android. */
 object ReaderRules {
@@ -76,6 +78,23 @@ object ReaderRules {
     /** Набранная страница издания; таких две (два тома в книге) - ближняя к [near]. null - такой нет. */
     fun printedTyped(pages: List<PrintPage>, text: String, near: Int): PrintPage? = text.trim().let { t -> pages.filter { it.label.equals(t, true) } }.minByOrNull { abs(it.offset - near) }
 
+    /** Размер шрифта [size] после щипка, раздвинувшего пальцы в [by] раз: шаг и границы как у ползунка в настройках, дрожание пальцев не в счет. null - прежний. */
+    fun pinched(size: Float, by: Float, large: Boolean): Float? =
+        if (by.isNaN() || abs(by - 1) < 0.08f) null else (size * by).coerceIn(if (large) 28f else 12f, 64f).let(::round).takeIf { it != size }
+
+    /** Словарик книги по запросу: само слово, потом начинающиеся с него, другие его формы, потом те, где оно в объяснении. Пустой запрос - весь. */
+    fun terms(all: List<Term>, query: String): List<Term> {
+        fun fold(s: String) = BookSearch.fold(s).replace("\u0301", "")   // знак ударения
+        val q = fold(query).trim(); if (q.isEmpty()) return all
+        return all.mapNotNull { t ->
+            val w = fold(t.word)
+            val rank = if (w == q) 0 else if (w.startsWith(q)) 1 else if (q in w || Pronounce.WORD.findAll(w).any { akin(it.value, q) }) 2 else if (q in fold(t.text)) 3 else null
+            rank?.let { it to t }
+        }.sortedBy { it.first }.map { it.second }
+    }
+    // ponytail: формы одного слова по общему началу, без морфологии. Лишнее слово в списке не мешает
+    private fun akin(a: String, b: String) = a.commonPrefixWith(b).length.let { n -> val long = maxOf(a.length, b.length); n >= 3 && long - n <= 3 && n * 2 > long }
+
     /** Что из [all] (название и остальное, где искать) отвечает на [query]: номера, найденное по названию первым. Нужны все слова запроса,
      * каждое с начала слова; не нашлось ничего - еще раз без окончаний. */
     fun find(query: String, all: List<Pair<String, String>>): List<Int> {
@@ -91,6 +110,20 @@ object ReaderRules {
         return if (words.isEmpty()) emptyList() else hits(words).ifEmpty { hits(words.map { if (it.length > 4) it.take(maxOf(4, it.length - 2)) else it }) }
     }
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Сколько из [parts] показать в шапке шириной [room]: больше двух, только если все они влезают в две строки обычным шрифтом,
+     * иначе первые две. [wide] - ширина текста; строка рвется только между частями, точка остается на прежней. */
+    fun headFits(parts: List<String>, room: Float, wide: (String) -> Float): Int {
+        if (parts.size <= 2) return parts.size
+        var lines = 1; var line = ""
+        for ((i, p) in parts.withIndex()) {
+            val s = if (i < parts.size - 1) "$p ·" else p
+            if (line.isNotEmpty() && wide("$line $s") > room) { lines++; line = "" }
+            line = if (line.isEmpty()) s else "$line $s"
+            if (lines > 2 || wide(line) > room) return 2
+        }
+        return parts.size
+    }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
@@ -147,6 +180,10 @@ object ReaderRules {
         val p = para(doc, s.offset)
         return s.offset.takeIf { at -> p.notes.any { p.start + it.at == at } && p.text.substring(at - p.start, (s.wordEnd - p.start).coerceIn(at - p.start, p.text.length)).none(Char::isLetterOrDigit) }
     }
+
+    /** Чья сноска (место метки) сейчас на карточке: появляется, пока сноска [spoken] звучит, и стоит, если на ней поставили паузу
+     * ([shown] - та же); закрытая крестиком [shut] второй раз не лезет. */
+    fun noteCard(spoken: Int?, playing: Boolean, shown: Int?, shut: Int?): Int? = spoken?.takeIf { it != shut && (playing || it == shown) }
 
     fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
