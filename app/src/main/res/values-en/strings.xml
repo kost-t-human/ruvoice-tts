@@ -1650,7 +1650,7 @@
     <string name="ps_ms">%d ms</string>
     <string name="ps_pitch">Voice pitch</string>
     <string name="ps_headset">Headset buttons</string>
-    <string name="ps_headset_hint">A single press always starts reading or pauses it. The same buttons in a car do the same. Buttons in the shade and on the book screen are chosen separately, under More.</string>
+    <string name="ps_headset_hint">A single press always starts reading or pauses it. Do not rush double and triple presses: the phone may take them for one. The same buttons in a car do the same. Buttons in the shade and on the book screen are chosen separately, under More.</string>
     <string name="ps_headset_next">Headset: forward, usually two presses</string>
     <string name="ps_headset_previous">Headset: back, usually three presses</string>
     <string name="ps_headset_stop">Headset: stop button</string>

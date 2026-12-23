@@ -1622,7 +1622,7 @@
     <string name="ps_ms">%d 毫秒</string>
     <string name="ps_pitch">音调</string>
     <string name="ps_headset">耳机按键</string>
-    <string name="ps_headset_hint">按一次始终是开始朗读或暂停。车载的相同按键作用相同。通知栏和图书页面上的按钮在“更多”中单独选择。</string>
+    <string name="ps_headset_hint">按一次始终是开始朗读或暂停。连按两次或三次时不要太快，否则手机可能当作一次。车载的相同按键作用相同。通知栏和图书页面上的按钮在“更多”中单独选择。</string>
     <string name="ps_headset_next">耳机：前进，通常按两次</string>
     <string name="ps_headset_previous">耳机：后退，通常按三次</string>
     <string name="ps_headset_stop">耳机：“停止”键</string>
