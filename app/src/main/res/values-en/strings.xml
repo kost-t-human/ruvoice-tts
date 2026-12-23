@@ -1105,11 +1105,58 @@
     <string name="ps_tab_control">Controls</string>
     <string name="ps_tab_text">Text</string>
     <string name="ps_tab_screen">Screen</string>
+    <string name="ps_tab_books">Books</string>
     <string name="ps_more">More</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">Sound</string>
+    <string name="ps_group_aloud">What is read aloud</string>
+    <string name="ps_group_start">When to start by itself</string>
+    <string name="ps_group_stop">Stopping</string>
+    <string name="ps_group_asleep">After falling asleep</string>
+    <string name="ps_group_motion">Phone movement</string>
+    <string name="ps_group_clock">Time and lengths</string>
+    <string name="ps_group_skip">Skipping</string>
+    <string name="ps_group_others">Music and navigation</string>
+    <string name="ps_group_page">Turning pages and gestures</string>
+    <string name="ps_group_shade">Notifications and lock screen</string>
+    <string name="ps_group_lines">Lines and margins</string>
+    <string name="ps_group_light">Screen brightness</string>
+    <string name="ps_group_voice_place">Where the voice is now</string>
+    <string name="ps_group_display">Rotation and screen timeout</string>
+    <string name="ps_group_list">Book list</string>
+    <string name="ps_group_ahead">Audio in advance</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: less</string>
     <string name="ps_greater">%s: more</string>
     <string name="ps_change">change</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s, changed</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">restore the default</string>
+    <string name="ps_reset">Restore the defaults on this tab</string>
+    <string name="ps_reset_hint">A dot marks what you have changed. Touch and hold such a row to restore it.</string>
+    <string name="ps_reset_ask">What to restore</string>
+    <string name="ps_reset_do">Restore</string>
+    <string name="ps_reset_none">Nothing has been changed on this tab</string>
+    <!-- Поиск по настройкам. ps_need_* - почему найденной строки сейчас нет на вкладке, %s - название другой строки. -->
+    <string name="ps_find">Find a setting</string>
+    <string name="ps_find_hint">For example: call, asleep, bigger</string>
+    <string name="ps_find_go">go to the setting</string>
+    <plurals name="ps_found">
+        <item quantity="one">%d setting found</item>
+        <item quantity="other">%d settings found</item>
+    </plurals>
+    <string name="ps_found_none">Nothing found. Try another word.</string>
+    <string name="ps_need_on">Hidden now. First turn on: %s</string>
+    <string name="ps_need_off">Hidden now. First turn off: %s</string>
+    <string name="ps_need_other">Hidden now. First change: %s</string>
+    <string name="ps_need_mark">Hidden now. First choose the bookmark for one of the headset buttons</string>
+    <string name="ps_need_sensor">This phone has no motion sensor</string>
+    <string name="ps_need_android">Needs Android 8 or newer</string>
+    <plurals name="ps_restored">
+        <item quantity="one">%d setting restored</item>
+        <item quantity="other">%d settings restored</item>
+    </plurals>
     <string name="ps_done">Done</string>
     <string name="ps_voice">Book voice</string>
     <string name="ps_voice_main">Same as RuVoice: %s</string>
@@ -1128,6 +1175,8 @@
     <string name="ps_timer">Sleep timer length</string>
     <string name="ps_terms">Sleep timer lengths</string>
     <string name="ps_terms_edit">Edit the list</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">Settings</string>
     <string name="ps_terms_hint">Minutes, separated by commas</string>
     <string name="ps_terms_default">Restore the default</string>
     <string name="ps_terms_bad">Enter numbers from 1 to 1440, 12 at most</string>
@@ -1294,6 +1343,37 @@
     </plurals>
     <string name="ps_tidy">Remove extra spaces</string>
     <string name="ps_tidy_hint">Before full stops and commas, after opening quotes and brackets in Cyrillic text, both on the page and when reading aloud</string>
+    <!-- Другие слова, по которым находится настройка (reader/SettingsSearch.kt); на экране их не видно. -->
+    <string name="ps_words_voice">narrator, speaker</string>
+    <string name="ps_words_tempo">speed, rate, faster, slower</string>
+    <string name="ps_words_loud">quiet, louder, boost, sound</string>
+    <string name="ps_words_clear">equalizer, noise, street</string>
+    <string name="ps_words_notes">footnotes, remarks</string>
+    <string name="ps_words_timer">asleep, sleeping, bedtime, turn off</string>
+    <string name="ps_words_night">automatically, by itself, evening, asleep</string>
+    <string name="ps_words_from">asleep, overslept, missed, place</string>
+    <string name="ps_words_shake">shake, sensor, motion</string>
+    <string name="ps_words_stir">asleep, bed, sensor, toss and turn</string>
+    <string name="ps_words_warn">gradually, fade out, end of timer</string>
+    <string name="ps_words_music">call, calls, video, background, other apps</string>
+    <string name="ps_words_navigator">call, notifications, maps, directions</string>
+    <string name="ps_words_skip">back, forward, buttons</string>
+    <string name="ps_words_volume">page turn, flip</string>
+    <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
+    <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
+    <string name="ps_words_second">car, speaker, bluetooth, starts by itself</string>
+    <string name="ps_words_art">picture, notification, lock screen</string>
+    <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>
+    <string name="ps_words_font">letters, typeface, ttf, otf</string>
+    <string name="ps_words_lines">line spacing, density</string>
+    <string name="ps_words_sides">margins, edges, width</string>
+    <string name="ps_words_theme">night, dark, black, white, sepia, background, color</string>
+    <string name="ps_words_bright">dimmer, brighter, night, eyes</string>
+    <string name="ps_words_mark">marking, word, marker, karaoke</string>
+    <string name="ps_words_turn">orientation, portrait, landscape, lying down</string>
+    <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
+    <string name="ps_words_books">slow, takes long, lags</string>
+    <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

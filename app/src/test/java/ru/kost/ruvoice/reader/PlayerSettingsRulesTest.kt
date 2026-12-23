@@ -104,6 +104,16 @@ class PlayerSettingsRulesTest {
         assertNull("нет на этом телефоне", loaded("${fonts.path}/нет.ttf"))
     }
 
+    /** У каждой настройки есть строка на экране, и экран знает ее ключ: по нему отметка "изменено" и возврат. Нет ключа - передать
+     * свойство с тем же именем (p::clearVoice) или keys("..."). */
+    @Test fun everyKeyHasRow() {
+        val src = File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/reader/PlayerSettingsActivity.kt").readText()
+        val keys = Regex("\\b(?:p|r|look)::(\\w+)|(?:keys|strength)\\(\"(\\w+)\"(?:, \"(\\w+)\")?").findAll(src).flatMap { it.groupValues.drop(1) }.toSet()
+        val special = setOf("headset", "largeText")   // свой Back
+        val none = setOf("voice", "charsPerMin", "libraryBy", "librarySort", "recentSort", "libraryFilter", "recentFilter", "dayTheme", "nightTheme", "panelHidden", "panelTold", "helpTold")   // голос не сбрасывается, остальное не на этом экране
+        assertEquals(emptySet<String>(), BooksFile.PLAYER_DEFAULTS.keys + BooksFile.READING_DEFAULTS.keys - keys - special - none)
+    }
+
     /** Строки экрана есть на всех языках, без елочек и длинных тире. */
     @Test fun stringsInAllLocales() {
         val all = listOf("values", "values-en", "values-zh").map { loc ->
@@ -114,5 +124,9 @@ class PlayerSettingsRulesTest {
         }
         assertTrue(all[0].size > 40)
         for (m in all) { assertEquals(all[0].keys, m.keys); for ((k, v) in m) assertFalse("$k: $v", v.any { it in "«»—–" }) }
+        // примеры в самом окне поиска находятся на каждом языке
+        for (m in all) for (word in m.getValue("ps_find_hint").substringAfterLast(':').substringAfterLast('：').split(',', '、')) {
+            assertTrue(word, ReaderRules.find(word, m.filterKeys { it != "ps_find_hint" }.values.map { it to "" }).isNotEmpty())
+        }
     }
 }

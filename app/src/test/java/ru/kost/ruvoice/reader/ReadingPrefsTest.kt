@@ -47,6 +47,11 @@ class ReadingPrefsTest {
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages)
         assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
         assertTrue(p.justify); assertTrue(p.widows)
+        assertEquals("serif", p.typeface); assertEquals(0f, p.letterSpacingEm); assertFalse(p.large); assertTrue(p.highlight); assertTrue(p.dimImagesAtNight)
+        assertFalse(p.pageNotes); assertFalse(p.tidySpaces); assertFalse(p.panelHidden); assertFalse(p.panelTold)
+        // день и ночь без выбранных раньше тем
+        p.toggleNight(false); assertEquals(ReaderTheme.BLACK, p.theme)
+        prefs(mapOf("theme" to "GRAY")).run { toggleNight(false); assertEquals(ReaderTheme.PAPER, theme) }
     }
 
     /** Хеш вида лежит в books.json: в новом процессе он должен выйти тем же, поэтому число записано здесь. */
