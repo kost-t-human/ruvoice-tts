@@ -15,21 +15,23 @@ object BookRules {
     /** 0..100, null - длина книги неизвестна. Начатая не меньше 1, 100 не бывает: конец говорит [finished]. */
     fun percent(e: BookEntry): Int? = when {
         e.length <= 0 -> null
-        e.position <= 0 -> 0
-        else -> (100L * e.position / e.length).toInt().coerceIn(1, 99)
+        place(e) <= 0 -> 0
+        else -> (100L * place(e) / e.length).toInt().coerceIn(1, 99)
     }
+    /** Докуда дочитали голосом или, если потом читали молча, глазами. */
+    private fun place(e: BookEntry) = if (e.view > 0) e.view else e.position
 
     /** Место в последних строках: у книги, дошедшей до конца, это начало последнего предложения. */
     fun atEnd(e: BookEntry): Boolean = e.length > 0 && e.position > 0 && e.length - e.position <= TAIL
     const val TAIL = 300
     /** Дошла до конца или отмечена человеком: после конца бывают примечания и реклама. */
     fun finished(e: BookEntry): Boolean = e.finishedAt > 0 || atEnd(e)
-    fun stage(e: BookEntry): LibStage = if (finished(e)) LibStage.FINISHED else if (e.position > 0) LibStage.STARTED else LibStage.NEW
+    fun stage(e: BookEntry): LibStage = if (finished(e)) LibStage.FINISHED else if (place(e) > 0) LibStage.STARTED else LibStage.NEW
 
     /** Сколько минут слушать до конца, до десяти: точнее не угадать. [perMin] - знаков в минуту на темпе 1 (PlayerPrefs.bookPerMin).
      * 0 - книгу не слушали, дослушали или длина неизвестна. */
     fun left(e: BookEntry, perMin: Int): Int = if (e.length <= 0 || e.tempo <= 0 || stage(e) != LibStage.STARTED) 0
-        else ((e.length - e.position) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10
+        else ((e.length - place(e)) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10
     fun state(e: BookEntry, perMin: Int): LibState = stage(e).let { if (it == LibStage.STARTED) LibState(it, percent(e), left(e, perMin)) else LibState(it) }
 
     /** Открывать ли книгу [e] по значку вместо списка: дочитанную и ту, до которой не дотянуться ([lost]), - нет. */

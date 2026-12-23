@@ -44,6 +44,13 @@ class BookRulesTest {
         assertEquals(LibState(), BookRules.state(entry("a", 0, 1000), 1000))
     }
 
+    /** Читали молча: начата, и процент по странице; голос потом страницу стирает. */
+    @Test fun readByEyes() {
+        val e = entry("a", 0, 1_000_000).copy(view = 300_000)
+        assertEquals(LibState(LibStage.STARTED, 30), BookRules.state(e, 1000)); assertEquals(60, BookRules.percent(e.copy(position = 100_000, view = 600_000)))
+        assertEquals("открыли и не листали", LibStage.NEW, BookRules.stage(e.copy(view = 0)))
+    }
+
     @Test fun iconOpensUnfinishedBook() {
         assertTrue(BookRules.resumes(entry("a", 0, 1000)) { false })
         assertTrue("длина неизвестна", BookRules.resumes(entry("a", 10, 0)) { false })
