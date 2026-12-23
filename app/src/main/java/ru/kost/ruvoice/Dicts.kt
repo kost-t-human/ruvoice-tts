@@ -37,9 +37,11 @@ object Dicts {
     /** Пустой список ударений под имена с вкладки «Проверка»; создаётся при первом запуске, удалять можно. */
     const val NAMES = "Имена"
     private const val MAX_NAME = 60
-    val COLLATOR: Collator = Collator.getInstance(Locale("ru"))
+    /** У каждого потока свой: на Android у него общий буфер без замка, а списки сортируют и вкладка в фоне, и чтение. */
+    val COLLATOR: Collator get() = collators.get()!!
+    private val collators = object : ThreadLocal<Collator>() { override fun initialValue(): Collator = Collator.getInstance(Locale("ru")) }
     /** По алфавиту [COLLATOR]. Ключи считаются один раз: на ста тысячах строк сравнений полтора миллиона, и каждое разбирало бы слова заново. */
-    fun <T> sorted(l: List<T>, name: (T) -> String): List<T> = l.map { COLLATOR.getCollationKey(name(it)) to it }.sortedBy { it.first }.map { it.second }
+    fun <T> sorted(l: List<T>, name: (T) -> String): List<T> = COLLATOR.let { c -> l.map { c.getCollationKey(name(it)) to it } }.sortedBy { it.first }.map { it.second }
     private val CP1251: Charset = Charset.forName("windows-1251")
 
     /** Подмена корня списков в тестах: файлы пользователя тест не читает и не пишет. */
@@ -171,7 +173,7 @@ object Dicts {
         true
     }
     /** Через временный файл: не хватило места - прежний цел, а сразу после удачной записи его хватит и на обратную. */
-    private fun replace(f: File, text: String) {
+    internal fun replace(f: File, text: String) {
         val tmp = File(f.path + ".tmp")
         try { tmp.writeText(text); if (!tmp.renameTo(f)) throw IOException("не переименован ${tmp.path}") } finally { tmp.delete() }
     }
@@ -196,7 +198,7 @@ object Dicts {
     fun files(root: File, kind: Kind): List<File> =
         dir(root, kind).listFiles { f -> f.isFile && f.name.endsWith(".txt") }.orEmpty().sortedWith(ORDER)
     /** Порядок чтения списков. */
-    val ORDER: Comparator<File> = compareBy<File> { name(it) != SYSTEM }.thenBy { name(it) != REMOVED }.thenBy { packLang(name(it)) == null }.thenBy(COLLATOR) { name(it) }
+    val ORDER: Comparator<File> = compareBy<File> { name(it) != SYSTEM }.thenBy { name(it) != REMOVED }.thenBy { packLang(name(it)) == null }.thenComparator { a, b -> COLLATOR.compare(name(a), name(b)) }
 
     /** Системные списки паков: `Системный <lang>.txt` — копия stress.txt первого по id пака языка (не ru; русским
      * пакам свои поправки ни к чему — у русского свой Системный). Копия получает mtime источника; копируем, если копии

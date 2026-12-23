@@ -12,6 +12,7 @@ import android.util.Base64
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.matcher.RootMatchers.isDialog
@@ -26,6 +27,7 @@ import ru.kost.ruvoice.AudioClock
 import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Later
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
@@ -48,14 +50,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(AndroidJUnit4::class)
 class HeavyDeviceTest : BookScreen() {
     private val root = File(ctx.cacheDir, "test-heavy")
-    private val disk = File(ctx.cacheDir, DictCache.diskName("ru"))
-    private val kept = if (disk.exists()) disk.readBytes() else null
+    private val disks = listOf(DictCache.diskName("ru"), DictCache.replaceName("ru")).map { File(ctx.cacheDir, it) }
+    private val kept = disks.associateWith { if (it.exists()) it.readBytes() else null }
     private val pool = Executors.newSingleThreadExecutor()
 
     @Before fun clean() { root.deleteRecursively(); root.mkdirs() }
     @After fun putBack() {
         ScreenReaders.selfAs = null; Dicts.testRoot = null; DictCache.forget(); pool.shutdown(); root.deleteRecursively()
-        if (kept == null) disk.delete() else disk.writeBytes(kept)
+        for ((f, was) in kept) if (was == null) f.delete() else f.writeBytes(was)
     }
 
     private fun say(s: String) { Log.i("RuVoiceTest", "ТЯЖЕЛО $s") }
@@ -191,13 +193,15 @@ class HeavyDeviceTest : BookScreen() {
         lists(); ScreenReaders.selfAs = ScreenReaders.Caller("ru.kost.heavy.sr", "heavy sr", true)
         first(false); first(true)   // модели
         fun all(what: String) { for (book in listOf(false, true)) {
-            disk.delete(); DictCache.forget(); val changed = first(book)
+            disks.forEach { it.delete() }; DictCache.forget(); val changed = first(book)
+            waitFor("разобранное записано", 60_000) { disks.all { it.exists() } }   // пишет другой поток, фраза его не ждет
             DictCache.forget(); val again = first(book); val next = List(3) { first(book) }.sorted()[1]
             say("$what, ${if (book) "книга" else "чтец"}: после правки ${changed} мс, после запуска $again мс, второй запрос $next мс, длинный абзац ${List(3) { first(book, long = true) }.sorted()[1]} мс")
         } }
         all("без своих списков")
         list(Dicts.Kind.STRESS, stressLines(100_000)); list(Dicts.Kind.REPLACE, List(100_000) { "${word()} ${word()} = ${word()}" })
-        measured("разбор 100 + 100 тысяч") { disk.delete(); DictCache.forget(); Prefs(ctx).run { userDict(); replacements() } }
+        measured("разбор 100 + 100 тысяч") { disks.forEach { it.delete() }; DictCache.forget(); Prefs(ctx).run { userDict(); replacements() } }
+        waitFor("разобранное записано", 60_000) { disks.all { it.exists() } }
         all("100 + 100 тысяч строк")
         list(Dicts.Kind.STRESS, emptyList()); list(Dicts.Kind.REPLACE, List(2000) { "~\\b${word()}(\\w*)\\s+${word()}\\b = $1" })
         all("2 тысячи регулярных")
@@ -221,6 +225,11 @@ class HeavyDeviceTest : BookScreen() {
                     tapOn(withText(R.string.save), isDialog()); waitFor("записано", 60_000) { f.lastModified() != was }; main {}
                 }
                 say("$k: сохранение строки, главный поток стоял до $save мс"); was = f.lastModified()
+                var ask = 0L; val find = stall { ask = timed {   // первый поиск читает и системный список
+                    for (q in listOf("б", "ба", "бар")) main { page()!!.requireView().findViewById<TextView>(R.id.filter).text = q }
+                    Later.FIND.submit {}.get(); main {}
+                }.second }
+                say("$k: поиск из трех букв $ask мс, главный поток стоял до $find мс")
             } finally { sc?.close() }
             assertEquals("ушли без правок - файл не тронут, списки не разбираются заново", was, f.lastModified())
             assertTrue("строки целы (повтор правленого слова убирается)", f.readLines().size in 99_990..100_000)

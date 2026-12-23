@@ -6,6 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ru.kost.ruvoice.bin.StressBin
+import ru.kost.ruvoice.text.Replacements
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
@@ -162,6 +163,33 @@ class DictCacheTest {
         val seen = ArrayList<Int>()   // разбор начинает с 0, готовое с диска - сразу 100
         assertEquals("твор+ог", DictCache.stress(listOf(a), { seen += it }, disk)["творог"])
         assertEquals(listOf(100), seen)
+    }
+
+    /** Замены с диска читают так же, как разобранные; порченый, обрезанный и чужой файл - разбор заново, другая сборка тоже. */
+    @Test fun replacementsFromDisk() {
+        val own = file("own.txt", (listOf("старый замок = старый з+амок", "туник* = тун+ик", "\$Ворон = Вор+он", "~(\\d+) коп\\. = $1 копеек", "~битый( = х", "~бит\\w = $9", "мир,труд = м+ир, тр+уд", "мусор = ", "д’артаньян = дартань+ян") +
+            (1..3000).map { "слово$it дело = сл+ово$it дело" }).joinToString("\n"))
+        val system = File(TestData.root(), "app/src/main/assets/dicts/replace/${Dicts.SYSTEM}.txt"); val stress = file("s.txt", "замок зам+ок\n"); val disk = File(tmp.root, "userreplace.bin")
+        val seen = ArrayList<Int>()   // готовое с диска - сразу 100
+        fun get(build: Long = 1) = seen.clear().let { DictCache.forget(); DictCache.replacements(listOf(system, own), { seen += it }, listOf(stress), disk = disk, build = build) }
+        val fresh = get(); assertTrue(seen.toString(), seen.size > 1); val stored = get(); assertEquals(listOf(100), seen)
+        val texts = listOf("Старый замок, туника и Ворон. ворон 5 коп. и бита", "Мир, труд, мусор, д’Артаньян и слово77 дело.", "", "Нет ничего") +
+            system.readLines().filterIndexed { i, l -> i % 40 == 0 && "=" in l }.map { "Он сказал " + it.substringBefore("=").trim() + ". Потом." }
+        var hits = 0
+        for (t in texts) {
+            val a = Replacements.Trace(t); val b = Replacements.Trace(t); val r = fresh.apply(t, a); assertEquals(t, r, stored.apply(t, b)); if (r != t) hits++
+            assertEquals(t, a.hits.map { Triple(it.key, it.from, it.to) }, b.hits.map { Triple(it.key, it.from, it.to) })
+        }
+        assertTrue("срабатываний $hits из ${texts.size}", hits > 100)
+        val good = disk.readBytes()
+        for (bad in listOf(good.copyOf(good.size / 2), ByteArray(0), ByteArray(40) { -1 }, good.copyOf().also { it[good.size / 3] = (it[good.size / 3] + 1).toByte() }, good + 0)) {
+            disk.writeBytes(bad); assertEquals("тун+ика", get().apply("туника")); assertTrue("разобрано заново", seen.size > 1); assertArrayEquals("и записано", good, disk.readBytes())
+        }
+        get(build = 2); assertTrue(seen.size > 1)
+        own.appendText("\nкот = к+от"); assertEquals("к+от", get(2).apply("кот"))
+    }
+    @Test fun emptyReplacementsFromDisk() {
+        val disk = File(tmp.root, "none.bin"); repeat(2) { DictCache.forget(); assertEquals("кот", DictCache.replacements(emptyList(), disk = disk).apply("кот")) }; assertTrue(disk.exists())
     }
 
     @Test fun ownWordsWithoutRegex() {

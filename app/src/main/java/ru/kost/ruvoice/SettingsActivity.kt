@@ -20,6 +20,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -164,7 +165,7 @@ class SettingsActivity : AppCompatActivity() {
     /** "Сейчас читается: книга" под вкладками. */
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
     override fun onStart() { super.onStart(); now.start(); toBook() }
-    override fun onResume() { super.onResume(); profileWatch.resume() }
+    override fun onResume() { super.onResume(); if (!intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) profileWatch.resume() }   // посреди импорта - нет, см. replacing
     override fun onPause() { profileWatch.pause(); super.onPause() }
     override fun onStop() { now.stop(); toBook(); super.onStop() }
 
@@ -240,39 +241,44 @@ class SettingsActivity : AppCompatActivity() {
         supportFragmentManager.fragments.forEach { (it as? PageFragment)?.saveNow() }
     }
 
-    private fun exportTo(uri: Uri) {
-        try {
-            contentResolver.openOutputStream(uri)?.use { it.write(prefs.exportJson().toByteArray()) }
-                ?: throw IllegalStateException(getString(R.string.err_write_file))
-            showSnackbar(getString(R.string.export_done))
-        } catch (e: Exception) {
-            showSnackbar(errorText(e))
+    /** Списки в файле настроек бывают на сотню тысяч строк: [work] в фоне, после записи правок с вкладок, [done] - с итогом на главном; ошибка, и
+     * нехватка памяти тоже, - словами. Дольше мига - под неотменяемым окном: менять настройки, пока их читают или пишут, нельзя. */
+    private fun <T> busy(work: () -> T, failed: () -> Unit = {}, done: (T) -> Unit) {
+        var wait: AlertDialog? = null
+        val job = Later(Later.IO, { runOnUiThread(it) }, work) { r ->
+            if (isDestroyed) return@Later
+            wait?.dismiss()
+            r.onSuccess(done).onFailure { failed(); showSnackbar(errorText(it)) }
         }
+        if (!job.now(300)) wait = MaterialAlertDialogBuilder(this).setMessage(R.string.settings_file_wait).setCancelable(false).show()
     }
 
-    private fun importFrom(uri: Uri) {
-        val text = try {
-            contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                ?: throw IllegalStateException(getString(R.string.err_open_file))
-        } catch (e: Exception) {
-            showSnackbar(errorText(e))
-            return
-        }
+    @VisibleForTesting internal fun exportTo(uri: Uri) = busy({
+        val json = prefs.exportJson().toByteArray()
+        contentResolver.openOutputStream(uri)?.use { it.write(json) } ?: throw IllegalStateException(getString(R.string.err_write_file))
+    }) { showSnackbar(getString(R.string.export_done)) }
+
+    /** Настройки меняет [work]; потом окно заново. Пока он идет, поля страниц уже прежние: не сохранять их и смену профиля не ловить. */
+    private fun replacing(work: () -> Unit, extras: () -> Intent) {
+        intent.putExtra(EXTRA_IMPORT_DONE, true); profileWatch.pause()
+        busy(work, { intent.removeExtra(EXTRA_IMPORT_DONE); profileWatch.resume() }) { restartAfterImport(extras()) }
+    }
+
+    @VisibleForTesting internal fun importFrom(uri: Uri) = busy({
+        contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw IllegalStateException(getString(R.string.err_open_file))
+    }) { text ->
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.import_title)
             .setMessage(R.string.import_confirm)
             .setPositiveButton(R.string.import_confirm_yes) { _, _ ->
-                try {
+                saveAllVisiblePages()
+                replacing({
                     // снимок для «Отменить»: настройки как были и какие словари были до импорта
-                    saveAllVisiblePages()
                     val undo = importUndoFiles()
                     undo.first.writeText(prefs.exportJson())
                     undo.second.writeText(dictPaths().joinToString("\n"))
                     prefs.importJson(text)
-                    restartAfterImport(Intent().putExtra(EXTRA_IMPORT_DONE, true))
-                } catch (e: Exception) {
-                    showSnackbar(errorText(e))
-                }
+                }) { Intent().putExtra(EXTRA_IMPORT_DONE, true) }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -300,15 +306,12 @@ class SettingsActivity : AppCompatActivity() {
         if (!json.exists()) { showSnackbar(getString(R.string.import_done)); return }
         snack(findViewById(R.id.root), getString(R.string.import_done), 10_000) {
             setAction(R.string.undo) {
-                try {
+                replacing({
                     val keep = dicts.readText().lines().toSet()
                     dictPaths().filter { it !in keep }.forEach { File(it).delete() }
                     prefs.importJson(json.readText(), exact = true)
                     json.delete(); dicts.delete()
-                    restartAfterImport(Intent().putExtra(EXTRA_SNACK, getString(R.string.import_undone)))
-                } catch (e: Exception) {
-                    showSnackbar(errorText(e))
-                }
+                }) { Intent().putExtra(EXTRA_SNACK, getString(R.string.import_undone)) }
             }
             addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(bar: Snackbar?, event: Int) {

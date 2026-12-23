@@ -242,6 +242,7 @@
     <string name="import_confirm">Заменить текущие настройки, профили, списки ударений и замен и список вкладки «Имена» содержимым файла? Сразу после импорта это можно отменить.</string>
     <string name="import_confirm_yes">Заменить</string>
     <string name="cancel">Отмена</string>
+    <string name="settings_file_wait">Файл настроек большой, подождите…</string>
     <string name="export_done">Настройки экспортированы</string>
     <string name="import_done">Настройки импортированы</string>
     <string name="setup_title">Как включить</string>
@@ -1279,6 +1280,8 @@
         <item quantity="many">Взято %d правок</item>
         <item quantity="other">Взято %d правки</item>
     </plurals>
+    <string name="dict_loading">Читаю список…</string>
+    <string name="dict_not_saved">Правка не записалась: возможно, на телефоне нет места. Она пока только на экране, запись повторится со следующей правкой.</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
     <string name="changes_title">Что изменится</string>
     <string name="changes_without">Что изменится без неё</string>

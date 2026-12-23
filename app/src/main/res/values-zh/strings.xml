@@ -240,6 +240,7 @@
     <string name="import_confirm">用文件内容替换当前的设置、方案、重音和替换列表以及“人名”标签页的列表吗？导入后可以立即撤销。</string>
     <string name="import_confirm_yes">替换</string>
     <string name="cancel">取消</string>
+    <string name="settings_file_wait">设置文件较大，请稍候…</string>
     <string name="export_done">设置已导出</string>
     <string name="import_done">设置已导入</string>
     <string name="setup_title">如何启用</string>
@@ -1214,6 +1215,8 @@
     <plurals name="take_done">
         <item quantity="other">已采用 %d 处修正</item>
     </plurals>
+    <string name="dict_loading">正在读取列表…</string>
+    <string name="dict_not_saved">修改未保存，手机可能空间不足。目前只显示在屏幕上，下次修改时会再次尝试保存。</string>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <string name="changes_title">会有哪些变化</string>
     <string name="changes_without">去掉该行会有哪些变化</string>
