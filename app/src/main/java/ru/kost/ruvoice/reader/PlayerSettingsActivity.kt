@@ -396,11 +396,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
-    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: If = If(), back: Back? = named(at), set: (Int) -> Unit) =
-        pick(title, { names[at()] }, back, visible) { choose(title, names, at(), set) }
+    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: If = If(), back: Back? = named(at), hint: Int = 0, set: (Int) -> Unit) =
+        pick(title, { names[at()] }, back, visible, if (hint == 0) null else ({ getString(hint) })) { choose(title, names, at(), set) }
 
-    private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
-        choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get)) { set(enumValues<E>()[it]) }
+    private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, hint: Int = 0, noinline set: (E) -> Unit) =
+        choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get), hint = hint) { set(enumValues<E>()[it]) }
 
     private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
@@ -612,10 +612,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         pick(R.string.ps_pause_back, { backNames[back()] }, keys("pauseBack"), note = { getString(R.string.ps_pause_back_hint) }) { choose(R.string.ps_pause_back, backNames, back(), { p.pauseBack = backs[it] }) }
         toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
         section(R.string.ps_group_page)
+        choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
+        choice(R.string.ps_tap_sides, listOf(R.string.ps_tap_sides_turn, R.string.ps_tap_sides_forward, R.string.ps_headset_nothing), r::tapSides, R.string.ps_tap_sides_hint) { r.tapSides = it }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume, r::volumeKeysTurnPages) + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
-        toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
-        toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -633,6 +633,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val befores = (0..2).map { if (it == 0) getString(R.string.ps_mark_back_none) else resources.getQuantityString(R.plurals.ps_sentences_before, it, it) }
             pick(R.string.ps_mark_back, { befores[p.markBack] }, keys("markBack"), note = { getString(R.string.ps_mark_back_hint) }) { choose(R.string.ps_mark_back, befores, p.markBack, { p.markBack = it }) }
             toggle(R.string.ps_mark_vibrate, R.string.ps_mark_vibrate_hint, p::markVibrate) { p.markVibrate = it }
+            section(R.string.ps_group_gestures)
+            toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
+            choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }
+            toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
             section(R.string.ps_group_stops)
             val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
             val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }

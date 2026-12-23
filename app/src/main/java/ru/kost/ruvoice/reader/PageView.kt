@@ -126,6 +126,8 @@ class PageView(ctx: Context) : View(ctx) {
     private fun theme() = prefs.theme.resolve(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
+    /** Коснулись середины пальцем: true - хозяин сделал свое. Enter и двойной тап чтеца сюда не приходят, это всегда [performClick]. */
+    var onTapCenter: () -> Boolean = { false }
     /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
     var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     /** "Читать отсюда" у TalkBack: смещение начала абзаца на странице. */
@@ -607,14 +609,16 @@ class PageView(ctx: Context) : View(ctx) {
         val n = noteAt(x, y)
         ribbonAt(x, y)?.takeIf { (_, r) -> n == null || abs(r.centerY() - y) + abs(r.centerX() - x) < abs(n.bounds.centerY() - y) + abs(n.bounds.centerX() - x) }?.let { onMark?.invoke(listOf(it.first)); return }
         n?.let { onNote?.invoke(it.note!!.id); return }
-        val m = prefs.tapZonesMirrored
-        when {
-            x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
-            x > width * 2 / 3f -> onZone?.invoke(if (m) Zone.PREV else Zone.NEXT)
-            // средняя треть по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
-            // иначе отняла бы зоны листания у целой страницы)
-            else -> imageAt(x, y)?.takeIf { onImage != null }?.let { onImage!!(it) } ?: performClick()
+        val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
+        if (left || x > width - edge) return when (prefs.tapSides) {
+            TapSides.TURN -> onZone?.invoke(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV) ?: Unit
+            TapSides.FORWARD -> onZone?.invoke(Zone.NEXT) ?: Unit
+            TapSides.NOTHING -> {}
         }
+        // середина по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
+        // иначе отняла бы зоны листания у целой страницы)
+        val image = imageAt(x, y)
+        if (image != null && onImage != null) onImage!!(image) else if (!onTapCenter()) performClick()
     }
 
     /** Есть ли куда листать: на краю книги чтецу листание не предлагается. */

@@ -153,7 +153,8 @@ class PlayerSettingsTest : BookScreen() {
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60 }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
+            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true
+            tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -288,6 +289,10 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_bar, 1); assertTrue(p.barChapter); assertEquals(str(R.string.ps_bar_chapter), value(R.string.ps_bar))
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertFalse(r.pinchFont); flip(R.string.ps_pinch); assertTrue(r.pinchFont)
+        for (c in TapCenter.entries.reversed()) { pick(R.string.ps_tap_center, c.ordinal); assertEquals(c, r.tapCenter) }
+        pick(R.string.ps_tap_edge, 1); assertEquals(4, r.tapEdge)
+        pick(R.string.ps_tap_sides, 2); assertEquals(TapSides.NOTHING, r.tapSides); assertFalse(shown(R.string.ps_tap_edge)); assertFalse(shown(R.string.ps_mirror))
+        pick(R.string.ps_tap_sides, 1); assertEquals(TapSides.FORWARD, r.tapSides); assertTrue(shown(R.string.ps_tap_edge)); assertFalse("обе вперед", shown(R.string.ps_mirror))
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)

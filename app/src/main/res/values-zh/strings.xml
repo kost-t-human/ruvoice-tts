@@ -1124,6 +1124,7 @@
     <string name="ps_group_pause">暂停</string>
     <string name="ps_group_stops">何时自动停下</string>
     <string name="ps_group_page">翻页与手势</string>
+    <string name="ps_group_gestures">边缘与滑动</string>
     <string name="ps_group_shade">通知栏与锁屏</string>
     <string name="ps_group_lines">行与页边距</string>
     <string name="ps_group_light">屏幕亮度</string>
@@ -1288,12 +1289,12 @@
     <string name="ps_headset_nothing">不执行任何操作</string>
     <string name="ps_headset_sound">用耳机添加书签时发出提示音</string>
     <string name="ps_headset_sound_hint">两声短音表示书签已添加，一声低音表示失败。</string>
-    <string name="ps_mark_back">从耳机或通知栏添加书签的位置</string>
+    <string name="ps_mark_back">在朗读处添加书签的位置</string>
     <string name="ps_mark_back_none">正在朗读的句子</string>
     <plurals name="ps_sentences_before">
         <item quantity="other">提前 %1$d 句</item>
     </plurals>
-    <string name="ps_mark_back_hint">按到按键时，想标记的句子可能已经读完。</string>
+    <string name="ps_mark_back_hint">通过耳机、通知栏或朗读时的菜单添加：按到按键时，想标记的句子可能已经读完。</string>
     <string name="ps_mark_vibrate">添加书签时振动</string>
     <string name="ps_mark_vibrate_hint">关闭后，书签保存失败时手机仍会振动两次。</string>
     <string name="ps_where">用图书语音播报阅读位置</string>
@@ -1381,6 +1382,17 @@
     <string name="ps_volume_reader_hint">图书未朗读时，这些按键用于翻页，不调节读屏音量。</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
+    <string name="ps_tap_center">点按页面中间</string>
+    <string name="ps_tap_center_play">朗读和暂停</string>
+    <string name="ps_tap_center_panel">隐藏和显示底部按钮</string>
+    <string name="ps_tap_center_hint">使用屏幕阅读器时，始终为朗读和暂停。</string>
+    <string name="ps_tap_sides">点按页面两侧</string>
+    <string name="ps_tap_sides_turn">向前和向后翻页</string>
+    <string name="ps_tap_sides_forward">两侧都翻到下一页</string>
+    <string name="ps_tap_sides_hint">滑动始终可以翻页。</string>
+    <string name="ps_tap_edge">两侧区域宽度</string>
+    <string name="ps_tap_edge_third">页面的三分之一</string>
+    <string name="ps_tap_edge_quarter">页面的四分之一</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
@@ -1488,6 +1500,8 @@
     <string name="help_zone_back">上一页</string>
     <string name="help_zone_play">朗读，\n暂停</string>
     <string name="help_zone_next">下一页</string>
+    <string name="help_zone_panel">底部\n按钮</string>
+    <string name="help_zone_none">无</string>
     <string name="help_page">页面</string>
     <string name="help_left">点按左侧</string>
     <string name="help_right">点按右侧</string>
@@ -1495,6 +1509,8 @@
     <string name="help_next">下一页</string>
     <string name="help_middle">点按中间</string>
     <string name="help_play">朗读或暂停</string>
+    <string name="help_panel">隐藏或显示底部按钮</string>
+    <string name="help_nothing">无操作</string>
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>

@@ -232,6 +232,34 @@ class ReaderActivityTest : BookScreen() {
         press(R.id.menu); tapOn(withText(R.string.reader_panel_show), isPlatformPopup()); waitFor("показано из меню") { !gone() }
     }
 
+    /** Середина прячет и возвращает кнопки или не делает ничего. С "ничего" везде и без кнопок внизу пауза и настройки есть в меню. */
+    @Test fun centerTapAsChosen() {
+        org.junit.Assume.assumeFalse("с чтецом середина всегда читает", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx).apply { panelTold = true; tapCenter = TapCenter.PANEL }
+        reader {
+            tap(0.5f); assertFalse(shown(R.id.panel)); tap(0.5f); assertTrue(shown(R.id.panel)); assertFalse(now.playing)
+            tap(0.5f); r.tapCenter = TapCenter.NOTHING; r.tapSides = TapSides.NOTHING; Thread.sleep(500)
+            val was = page; for (x in listOf(0.1f, 0.5f, 0.9f)) tap(x)
+            assertEquals(was, page); assertFalse(now.playing); assertFalse(shown(R.id.panel))
+            press(R.id.menu); tapOn(withText(R.string.player_play), isPlatformPopup()); waitFor("читает") { now.playing }
+            press(R.id.menu); tapOn(withText(R.string.player_pause), isPlatformPopup()); waitFor("пауза") { !now.playing }
+            press(R.id.menu); onView(withText(R.string.player_settings)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+        }
+    }
+
+    /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
+    @Test fun helpTellsChosenTaps() {
+        val r = ReadingPrefs(ctx)
+        fun said(spoken: Boolean = false) = Help.parts(ctx, spoken).single { it.title == str(R.string.help_page) }.rows.toMap()
+            .let { m -> listOf(R.string.help_left, R.string.help_middle, R.string.help_right).map { m[str(it)] } }
+        fun want(vararg s: Int) = s.map { str(it) }
+        assertEquals(want(R.string.help_prev, R.string.help_play, R.string.help_next), said())
+        r.tapCenter = TapCenter.NOTHING; r.tapSides = TapSides.NOTHING
+        assertEquals(want(R.string.help_nothing, R.string.help_nothing, R.string.help_nothing), said()); assertEquals(str(R.string.help_play), said(spoken = true)[1])
+        r.tapSides = TapSides.FORWARD; r.tapZonesMirrored = true; r.tapCenter = TapCenter.PANEL
+        assertEquals(want(R.string.help_next, R.string.help_panel, R.string.help_next), said())
+    }
+
     /** После сна спрятанные кнопки видны, пока есть выбор, откуда читать. */
     @Test fun hiddenPanelBackAfterSleep() {
         PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }

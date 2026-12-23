@@ -54,6 +54,10 @@ enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f),
 enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 
+/** Что делает касание страницы посередине и по бокам. */
+enum class TapCenter { PLAY, PANEL, NOTHING }
+enum class TapSides { TURN, FORWARD, NOTHING }
+
 /** Настройки чтения (prefs "reading"). Значения читаются при каждой верстке, поэтому после смены нужен relayout.
  *  Диапазоны зажимаются при записи. Яркость окна, ориентацию, keepScreenOn и кнопки громкости применяет хозяин. */
 class ReadingPrefs internal constructor(private val appCtx: Context?, private val sp: SharedPreferences, private val fontDir: File? = appCtx?.let(Fonts::dir)) {
@@ -165,7 +169,12 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var pinchFont: Boolean get() = getB("pinchFont"); set(v) = putB("pinchFont", v)
     /** Про жесты и справку при первой книге сказано. */
     var helpTold: Boolean get() = getB("helpTold"); set(v) = putB("helpTold", v)
-    /** Левая треть листает вперед, правая назад (для левши). */
+    /** Касание середины страницы; с экранным чтецом это всегда чтение и пауза. */
+    var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
+    var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
+    /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */
+    var tapEdge: Int get() = getI("tapEdge", 3, 4); set(v) = putI("tapEdge", v)
+    /** Левая полоса листает вперед, правая назад (для левши); только с [TapSides.TURN]. */
     var tapZonesMirrored: Boolean get() = getB("tapZonesMirrored"); set(v) = putB("tapZonesMirrored", v)
 
     /** Значения с учетом [large]: их берет верстка. */

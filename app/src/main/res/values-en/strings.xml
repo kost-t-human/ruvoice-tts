@@ -1138,6 +1138,7 @@
     <string name="ps_group_pause">Pause</string>
     <string name="ps_group_stops">When the book stops by itself</string>
     <string name="ps_group_page">Turning pages and gestures</string>
+    <string name="ps_group_gestures">Edges and swipes</string>
     <string name="ps_group_shade">Notifications and lock screen</string>
     <string name="ps_group_lines">Lines and margins</string>
     <string name="ps_group_light">Screen brightness</string>
@@ -1308,13 +1309,13 @@
     <string name="ps_headset_nothing">Do nothing</string>
     <string name="ps_headset_sound">Sound when bookmarking from the headset</string>
     <string name="ps_headset_sound_hint">Two short beeps mean the bookmark is set, one low beep means it failed.</string>
-    <string name="ps_mark_back">Where a bookmark from the headset or a notification goes</string>
+    <string name="ps_mark_back">Where a bookmark at the voice goes</string>
     <string name="ps_mark_back_none">The sentence being read</string>
     <plurals name="ps_sentences_before">
         <item quantity="one">%1$d sentence earlier</item>
         <item quantity="other">%1$d sentences earlier</item>
     </plurals>
-    <string name="ps_mark_back_hint">By the time you reach the button, the right phrase may be over.</string>
+    <string name="ps_mark_back_hint">From the headset, the notification or the menu while the book is read: the right phrase may be over before you reach the button.</string>
     <string name="ps_mark_vibrate">Vibrate when a bookmark is set</string>
     <string name="ps_mark_vibrate_hint">If the bookmark was not saved, the phone vibrates twice even when this is off.</string>
     <string name="ps_where">Where am I, spoken by the book</string>
@@ -1402,6 +1403,17 @@
     <string name="ps_volume_reader_hint">While the book is silent, these buttons turn pages and do not change the screen reader volume.</string>
     <string name="ps_mirror">Left edge turns forward</string>
     <string name="ps_mirror_hint">For the left hand, the right edge turns back</string>
+    <string name="ps_tap_center">Tap the middle of the page</string>
+    <string name="ps_tap_center_play">Play and pause</string>
+    <string name="ps_tap_center_panel">Hide and show the buttons below</string>
+    <string name="ps_tap_center_hint">With a screen reader it always plays and pauses.</string>
+    <string name="ps_tap_sides">Tap a side of the page</string>
+    <string name="ps_tap_sides_turn">Turn back and forward</string>
+    <string name="ps_tap_sides_forward">Forward from both sides</string>
+    <string name="ps_tap_sides_hint">Swiping always turns pages.</string>
+    <string name="ps_tap_edge">Width of the sides</string>
+    <string name="ps_tap_edge_third">A third of the page</string>
+    <string name="ps_tap_edge_quarter">A quarter of the page</string>
     <string name="ps_pinch">Font size with two fingers</string>
     <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
@@ -1513,6 +1525,8 @@
     <string name="help_zone_back">Back</string>
     <string name="help_zone_play">Read,\npause</string>
     <string name="help_zone_next">Forward</string>
+    <string name="help_zone_panel">Buttons\nbelow</string>
+    <string name="help_zone_none">Nothing</string>
     <string name="help_page">Page</string>
     <string name="help_left">Tap the left side</string>
     <string name="help_right">Tap the right side</string>
@@ -1520,6 +1534,8 @@
     <string name="help_next">Next page</string>
     <string name="help_middle">Tap the middle</string>
     <string name="help_play">Read aloud or pause</string>
+    <string name="help_panel">Hide or show the buttons below</string>
+    <string name="help_nothing">Does nothing</string>
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_hold">Hold a word</string>

@@ -1178,6 +1178,7 @@
     <string name="ps_group_pause">Пауза</string>
     <string name="ps_group_stops">Когда книга встаёт сама</string>
     <string name="ps_group_page">Листание и жесты</string>
+    <string name="ps_group_gestures">Края и движения</string>
     <string name="ps_group_shade">Шторка и экран блокировки</string>
     <string name="ps_group_lines">Строки и поля</string>
     <string name="ps_group_light">Яркость экрана</string>
@@ -1360,7 +1361,7 @@
     <string name="ps_headset_nothing">Ничего не делать</string>
     <string name="ps_headset_sound">Звук при закладке с наушников</string>
     <string name="ps_headset_sound_hint">Два коротких сигнала - закладка поставлена, один низкий - не вышло.</string>
-    <string name="ps_mark_back">Куда встаёт закладка с наушников и из шторки</string>
+    <string name="ps_mark_back">Куда встаёт закладка у голоса</string>
     <string name="ps_mark_back_none">На звучащее предложение</string>
     <plurals name="ps_sentences_before">
         <item quantity="one">На %1$d предложение раньше</item>
@@ -1368,7 +1369,7 @@
         <item quantity="many">На %1$d предложений раньше</item>
         <item quantity="other">На %1$d предложения раньше</item>
     </plurals>
-    <string name="ps_mark_back_hint">Пока рука дойдёт до кнопки, нужная фраза могла уже прозвучать.</string>
+    <string name="ps_mark_back_hint">С наушников, из шторки и из меню, пока книга читает: нужная фраза могла прозвучать раньше, чем рука дошла до кнопки.</string>
     <string name="ps_mark_vibrate">Вибрация при закладке</string>
     <string name="ps_mark_vibrate_hint">Если закладка не записалась, телефон дрогнет дважды даже с выключенной.</string>
     <string name="ps_where">\"Где я\" голосом книги</string>
@@ -1456,6 +1457,17 @@
     <string name="ps_volume_reader_hint">Пока книга молчит, эти кнопки листают и громкость чтеца не меняют.</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
+    <string name="ps_tap_center">Коснуться середины страницы</string>
+    <string name="ps_tap_center_play">Читать и ставить на паузу</string>
+    <string name="ps_tap_center_panel">Прятать и возвращать кнопки внизу</string>
+    <string name="ps_tap_center_hint">С экранным чтецом - всегда читать и ставить на паузу.</string>
+    <string name="ps_tap_sides">Коснуться страницы сбоку</string>
+    <string name="ps_tap_sides_turn">Листать назад и вперёд</string>
+    <string name="ps_tap_sides_forward">С обеих сторон вперёд</string>
+    <string name="ps_tap_sides_hint">Движением пальца страницы листаются всегда.</string>
+    <string name="ps_tap_edge">Ширина боковых полос</string>
+    <string name="ps_tap_edge_third">Треть страницы</string>
+    <string name="ps_tap_edge_quarter">Четверть страницы</string>
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
@@ -1577,6 +1589,8 @@
     <string name="help_zone_back">Назад</string>
     <string name="help_zone_play">Читать,\nпауза</string>
     <string name="help_zone_next">Вперёд</string>
+    <string name="help_zone_panel">Кнопки\nвнизу</string>
+    <string name="help_zone_none">Ничего</string>
     <string name="help_page">Страница</string>
     <string name="help_left">Коснуться слева</string>
     <string name="help_right">Коснуться справа</string>
@@ -1584,6 +1598,8 @@
     <string name="help_next">Следующая страница</string>
     <string name="help_middle">Коснуться посередине</string>
     <string name="help_play">Читать вслух или пауза</string>
+    <string name="help_panel">Скрыть или вернуть кнопки внизу</string>
+    <string name="help_nothing">Ничего не делает</string>
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_hold">Удерживать слово</string>

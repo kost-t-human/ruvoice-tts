@@ -476,6 +476,11 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
+        pv.onTapCenter = {
+            val does = if (ScreenReaders.anyActive(this)) TapCenter.PLAY else prefs.tapCenter
+            if (does == TapCenter.PANEL) hidePanel(panel.visibility == View.VISIBLE)
+            does != TapCenter.PLAY
+        }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
@@ -792,7 +797,9 @@ class ReaderActivity : AppCompatActivity() {
         if (prefs.helpTold) return
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
-        snack(findViewById(R.id.root), getString(if (spoken) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
+        // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
+        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN
+        snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
     }
@@ -1165,6 +1172,9 @@ class ReaderActivity : AppCompatActivity() {
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
         fun item(title: Int, run: () -> Unit) = menu.add(title).setOnMenuItemClickListener { run(); true }
+        val gone = panel.visibility == View.GONE
+        // кнопок внизу нет, и касание середины не читает: пауза только здесь
+        if (gone && prefs.tapCenter != TapCenter.PLAY && now.uri != null) item(if (now.playing) R.string.player_pause else R.string.player_play) { play.performClick() }
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
@@ -1190,7 +1200,6 @@ class ReaderActivity : AppCompatActivity() {
             ?: if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record) else {}
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
-        val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
