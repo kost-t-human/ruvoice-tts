@@ -520,6 +520,17 @@ class PageViewDeviceTest {
         prefs.marking = Marking.NORMAL; draw(pv); assertEquals(full, box())
     }
 
+    /** Своя тема: фон, текст и подсветка ее, выбранный для других тем цвет подсветки не действует. */
+    @Test fun ownThemeOnPage() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.theme = ReaderTheme.OWN; prefs.ownBg = 0xFF000000.toInt(); prefs.ownText = 0xFF00FF00.toInt(); prefs.ownMark = 0xFFFF0000.toInt(); prefs.highlightColor = 3
+        main { pv.highlight(0..60, 5..10) }
+        fun reds(b: Bitmap, box: android.graphics.RectF) = b.getPixel(box.centerX().toInt(), (box.top + 1.5f).toInt())
+        val b = draw(pv); val box = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }
+        assertEquals(prefs.ownBg, b.getPixel(1, 1))
+        reds(b, box).let { assertTrue("подсветка красная: %06X".format(it), android.graphics.Color.red(it) > 60 && android.graphics.Color.blue(it) < 10 && android.graphics.Color.green(it) < 10) }
+        assertTrue("зеленых букв нет", (0 until b.height step 2).any { y -> (0 until b.width).any { x -> b.getPixel(x, y) == prefs.ownText } })
+    }
+
     @Test fun talkBackTextHasNoNbsp() {
         withView(book(ParaKind.TEXT to "Я и ты — вместе с ним.")) { pv, _ ->
             assertFalse(node(pv, 0).text.toString().contains('\u00A0'))

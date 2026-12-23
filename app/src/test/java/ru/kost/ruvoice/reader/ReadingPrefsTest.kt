@@ -179,6 +179,28 @@ class ReadingPrefsTest {
         }
     }
 
+    /** Своя тема: темная она или нет, решает фон; прочим темам ее цвета не достаются. */
+    @Test fun ownTheme() {
+        val p = prefs(mapOf("theme" to "OWN")); val c = p.colors(true)
+        assertEquals(listOf(ReaderTheme.PAPER.bg, ReaderTheme.PAPER.text, HIGHLIGHT_COLORS[3]), listOf(c.bg, c.text, c.accent)); assertFalse(c.dark); assertFalse(p.dark)
+        p.ownBg = 0x14213A; p.ownText = 0xFFE3F1E0.toInt(); p.ownMark = 0xFFFFFF00.toInt()
+        assertEquals("прозрачного фона не бывает", 0xFF14213A.toInt(), p.ownBg); assertTrue(p.dark)
+        assertEquals(listOf(p.ownBg, p.ownText, p.ownMark), p.colors(false).run { listOf(bg, text, accent) })
+        for (t in ReaderTheme.entries - ReaderTheme.OWN) assertSame(t.resolve(true).colors, p.colors(true, t))
+        // кнопка ночи: своя темная уходит на дневную и возвращается; фон посветлел - она уже дневная
+        p.toggleNight(false); assertEquals(ReaderTheme.PAPER, p.theme); p.toggleNight(false); assertEquals(ReaderTheme.OWN, p.theme)
+        p.toggleNight(false); p.ownBg = ReaderTheme.SEPIA.bg; p.toggleNight(false); assertEquals(ReaderTheme.BLACK, p.theme)
+        assertEquals(ReaderTheme.OWN.bg, prefs(mapOf("ownBg" to "красный")).ownBg)
+    }
+
+    /** Фон человек берет любой, и метки сносок видны на каждом. */
+    @Test fun markReadableOnAnyBackground() {
+        for (r in 0..255 step 51) for (g in 0..255 step 51) for (b in 0..255 step 51) {
+            val bg = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            for (c in HIGHLIGHT_COLORS.drop(1) + bg) assertTrue("%06X на %06X".format(c and 0xFFFFFF, bg and 0xFFFFFF), contrast(readableColor(c, bg), bg) >= 4.5)
+        }
+    }
+
     @Test fun gettersClampOldValues() {
         val p = prefs(mapOf("fontSizeSp" to 5f, "lineSpacing" to Float.NaN, "marginDp" to 500, "brightness" to Float.NaN, "redLineEm" to 9f))
         assertEquals(12f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(64, p.marginDp)

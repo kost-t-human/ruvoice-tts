@@ -151,7 +151,7 @@ class PlayerSettingsTest : BookScreen() {
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; marking = Marking.WEAK; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
@@ -468,6 +468,31 @@ class PlayerSettingsTest : BookScreen() {
         r.large = true
         pick(R.string.ps_theme, ReaderTheme.WHITE_ON_BLACK.ordinal - 1); assertEquals(ReaderTheme.WHITE_ON_BLACK, r.theme)   // прежней "Крупно" в списке нет
         assertTrue("тема шрифт не меняет", r.large)
+    }
+
+    /** Своя тема: строки цветов только у нее, образец и ползунки, предупреждение без запрета; темный фон - темный и экран. */
+    @Test fun ownThemeColors() = settings(SCREEN) {
+        fun note(title: Int) = main { all(row(title), TextView::class.java).last().text.toString() }
+        /** Окно цвета: нажать образец [name], подвинуть [slide], [note] - что оно сказало; "Готово". */
+        fun color(title: Int, name: Int, note: String, slide: Pair<Int, Float>? = null) {
+            main { row(title).performClick() }
+            main { val root = a.dialog!!.window!!.decorView
+                all(root, com.google.android.material.chip.Chip::class.java).first { it.text.toString() == str(name) }.performClick()
+                slide?.let { (s, v) -> all(root, Slider::class.java).first { it.tag == s }.value = v }
+                assertTrue(note, all(root, TextView::class.java).any { it.isShown && it.text.toString() == note }) }
+            tapOn(withText(R.string.ps_done), isDialog())
+        }
+        assertFalse(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_color))
+        pick(R.string.ps_theme, ReaderTheme.OWN.ordinal - 1); assertEquals(ReaderTheme.OWN, r.theme)
+        assertTrue(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_own_text)); assertTrue(shown(R.string.ps_own_mark)); assertFalse("цвет подсветки здесь свой", shown(R.string.ps_color))
+        color(R.string.ps_own_text, R.string.ps_color_light_gray, str(R.string.ps_own_faint)); waitFor("цвет текста") { r.ownText == 0xFFD6D6D6.toInt() }
+        assertEquals(str(R.string.ps_color_light_gray), value(R.string.ps_own_text)); assertEquals(str(R.string.ps_own_faint), note(R.string.ps_own_text))
+        color(R.string.ps_own_mark, R.string.ps_color_black, str(R.string.ps_own_mark_faint), R.string.ps_own_light to 98f); waitFor("подсветка") { r.ownMark == 0xFFFAFAFA.toInt() }
+        assertEquals(str(R.string.ps_own_other, "#FAFAFA"), value(R.string.ps_own_mark))
+        val old = a; val night = main { a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
+        color(R.string.ps_own_bg, R.string.ps_color_night, str(R.string.ps_own_fine)); waitFor("фон") { r.ownBg == 0xFF14213A.toInt() }
+        if (!night) waitFor("экран темный") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== old }?.also { a = it } != null }
+        assertEquals(str(R.string.ps_own_fine), note(R.string.ps_own_text))
     }
 
     /** Темная тема книги - темные и настройки, светлая - как в системе; экран строится заново один раз и на той же вкладке. */

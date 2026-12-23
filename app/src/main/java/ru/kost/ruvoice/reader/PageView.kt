@@ -127,7 +127,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     /** Тема с учетом "как в системе". */
-    private fun theme() = prefs.theme.resolve(systemNight())
+    private fun theme() = prefs.colors(systemNight())
 
     var onZone: ((Zone) -> Unit)? = null
     /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
@@ -259,7 +259,7 @@ class PageView(ctx: Context) : View(ctx) {
     private fun marksOf(n: Node): List<Int> = if (onMark == null || n.note != null) emptyList() else marks.filter { it == n.offset || it in n.offset until end(n) }
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ribbonPath = Path()
-    private fun drawRibbons(canvas: Canvas, t: ReaderTheme) {
+    private fun drawRibbons(canvas: Canvas, t: ThemeColors) {
         ribbonPaint.color = mark(t)
         for ((_, r) in ribbons) ribbonPath.run {
             rewind(); moveTo(r.left, r.top); lineTo(r.right, r.top); lineTo(r.right, r.bottom); lineTo(r.centerX(), r.bottom - r.width() / 2); lineTo(r.left, r.bottom); close()
@@ -488,12 +488,12 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     /** Цвет меток сносок и контура: цвет подсветки, доведенный до контраста с фоном (у CONTRAST черный). */
-    private fun mark(t: ReaderTheme): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
+    private fun mark(t: ThemeColors): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
 
-    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. */
-    private fun accent(t: ReaderTheme): Int {
+    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. У своей темы он свой. */
+    private fun accent(t: ThemeColors): Int {
         val preset = HIGHLIGHT_COLORS[prefs.highlightColor]
-        if (preset != 0) return preset
+        if (preset != 0 && prefs.theme != ReaderTheme.OWN) return preset
         if (t.accent != 0) return t.accent
         val night = t.dark
         val i = if (night) 1 else 0
@@ -520,7 +520,7 @@ class PageView(ctx: Context) : View(ctx) {
     private data class PicKey(val c: ChapterLayout, val p: Page, val text: Int, val acc: Int, val w: Int, val h: Int)
     private val pictures = LinkedHashMap<PicKey, Picture>(4, 0.75f, true)  // порядок доступа: вытесняется давняя
 
-    private fun picture(c: ChapterLayout, p: Page, t: ReaderTheme): Picture {
+    private fun picture(c: ChapterLayout, p: Page, t: ThemeColors): Picture {
         val acc = mark(t)
         val text = t.text
         val key = PicKey(c, p, text, acc, width, height)
@@ -572,7 +572,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Картинки текущей страницы; не загруженная (или не декодируемая) - рамка с подписью "Иллюстрация" того же размера,
      *  загрузка в фоне, по готовности BookPages.onImageLoaded перерисует. */
-    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ReaderTheme) {
+    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ThemeColors) {
         for (s in segs) {
             val box = c.image(s.para) ?: continue
             val r = imageRect(c, s, box)

@@ -203,9 +203,9 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun attachBaseContext(base: Context) {
         // шапка, панель и окна берут цвета Material: день или ночь у них та же, что у темы чтения
-        val t = ReadingPrefs(base).theme
+        val t = ReadingPrefs(base)
         delegate.localNightMode = when {
-            t == ReaderTheme.SYSTEM -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+            t.theme == ReaderTheme.SYSTEM -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
             t.dark -> AppCompatDelegate.MODE_NIGHT_YES
             else -> AppCompatDelegate.MODE_NIGHT_NO
         }
@@ -414,7 +414,7 @@ class ReaderActivity : AppCompatActivity() {
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
         if (t.accent != 0) for (b in listOf(play, pill)) {
-            b.backgroundTintList = ColorStateList.valueOf(t.accent); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
+            b.backgroundTintList = ColorStateList.valueOf(readableColor(t.accent, t.bg)); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
         }
         val dp = resources.displayMetrics.density
         findViewById<View>(R.id.noteCard).background = GradientDrawable().apply { setColor(t.bg); setStroke(dp.roundToInt(), t.text); cornerRadius = 12 * dp }
@@ -441,7 +441,7 @@ class ReaderActivity : AppCompatActivity() {
         AppCompatDelegate.MODE_NIGHT_NO -> false
         else -> applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
-    private fun theme() = prefs.theme.resolve(systemNight())
+    private fun theme() = prefs.colors(systemNight())
 
     private fun wire() {
         val short = player.skipShort; val long = player.skipLong

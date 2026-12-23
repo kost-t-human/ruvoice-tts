@@ -194,8 +194,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
 
-    /** Экран строится заново из-за темы: вернуть чтеца на ее строку. */
-    private var themed = false
+    /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
+    private var themed = 0
     override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -230,14 +230,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
             })
         }
         fill()
-        if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
+        savedInstanceState?.getInt("themed")?.let { if (it != 0) focusRow(it) }
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
         if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putInt("tab", tab); out.putBoolean("more", more); out.putBoolean("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
+        out.putInt("tab", tab); out.putBoolean("more", more); out.putInt("themed", themed); out.putSerializable("undo", undo); out.putIntArray("undoRows", undoRows)
     }
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
@@ -290,7 +290,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sync()
         if (seen) relayout()
         // "Отменить" нажимают и на другой вкладке
-        if (seen || moved("theme", "largeText", "brightness")) { window.bright(look); themed = nightWithBook() }
+        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else R.string.ps_theme }
         if (!seen || moved(*BooksFile.PLAYER_DEFAULTS.keys.toTypedArray())) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
@@ -680,6 +680,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun theme(set: () -> Unit) { val big = r.large; set(); r.large = big }
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
+        val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
+        fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
+            pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
+        color(ColorDialog.Part.BG, "ownBg", r::ownBg, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownBg = it }
+        color(ColorDialog.Part.TEXT, "ownText", r::ownText, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownText = it }
+        color(ColorDialog.Part.MARK, "ownMark", r::ownMark, { ColorDialog.markNote(this, r.ownMark, r.ownBg) }) { r.ownMark = it }
         toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
         section(R.string.ps_group_light)
         // исходное - "как в системе": отметка здесь, а не у ползунка
@@ -691,7 +697,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
-        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight)) { r.highlightColor = it }
+        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }

@@ -10,6 +10,7 @@ import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.Fonts
+import ru.kost.ruvoice.reader.HIGHLIGHT_COLORS
 import ru.kost.ruvoice.reader.Headings
 import ru.kost.ruvoice.reader.Hyphenation
 import ru.kost.ruvoice.reader.KeepScreenOn
@@ -111,6 +112,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun int(lo: Int = -1_000_000, hi: Int = 1_000_000) = { v: Any -> (v as? Number)?.toInt()?.coerceIn(lo, hi) }
         private val bool = { v: Any -> v as? Boolean }
         private val str = { v: Any -> v as? String }
+        private val color = { v: Any -> (v as? Number)?.toInt() }   // непрозрачный цвет - большое отрицательное число
         private val SORT = int(-LibSort.entries.size, LibSort.entries.size - 1)   // LibOrder.code
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
             "voice" to str, "tempo" to num(0.5f, 3f), "engineTone" to bool, "pauseSentence" to int(0, PlayerPrefs.MAX_PAUSE), "pauseParagraph" to int(0, PlayerPrefs.MAX_PAUSE), "pauseComma" to int(0, PlayerPrefs.MAX_PAUSE), "pauseDash" to int(0, PlayerPrefs.MAX_PAUSE), "pitch" to num(0.5f, 2f),
@@ -126,6 +128,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
             "marking" to str,
+            "ownBg" to color, "ownText" to color, "ownMark" to color,
             "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "markNotes" to bool, "wordApps" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
@@ -141,6 +144,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
             "marking" to Marking.NORMAL.name,
+            "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "markNotes" to false, "wordApps" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */
