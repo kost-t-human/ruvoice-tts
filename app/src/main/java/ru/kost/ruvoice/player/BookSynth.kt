@@ -1,5 +1,7 @@
 package ru.kost.ruvoice.player
 
+import ru.kost.ruvoice.book.Spaces
+import ru.kost.ruvoice.reader.ReadingPrefs
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -30,7 +32,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
     private val rules by lazy { engine.rules() }
+    /** Номер абзаца, а когда лишние пробелы убраны ([tidy]) - обратный к нему: предложения там другие. */
     private val starts = HashMap<Int, IntArray>()
+    private val look = ReadingPrefs(app)
+    private val tidy get() = look.tidySpaces
     private val clock = AudioClock()
     private val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
     /** Слова сносок и картинок по языку книги, не интерфейса. */
@@ -47,7 +52,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         return (if (i >= 0) i else -i - 2).coerceIn(0, paras.lastIndex)
     }
     fun startsOf(i: Int): IntArray = synchronized(starts) {
-        starts.getOrPut(i) { Sentences.starts(paras[i].text, rules, layer).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
+        val tidy = tidy
+        starts.getOrPut(if (tidy) i.inv() else i) { Sentences.starts(paras[i].text, rules, layer, tidy).map { it + paras[i].start }.ifEmpty { listOf(paras[i].start) }.toIntArray() }
     }
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
@@ -87,7 +93,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             try {
                 while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
-                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips())
+                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
                     val tts = build(off, afterNote && p.start + off == from)
                     if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики

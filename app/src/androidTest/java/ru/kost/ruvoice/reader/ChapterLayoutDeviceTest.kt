@@ -69,6 +69,23 @@ class ChapterLayoutDeviceTest {
         assertEquals(doc.length, pg.last().endOffset)
     }
 
+    /** Лишний пробел места не занимает и ничем не рисуется: строка той же ширины и вида, что без него, любым шрифтом. */
+    @Test fun tidySpacesTakeNoRoom() {
+        prefs.justify = false; prefs.redLineEm = 0f
+        fun line(s: String) = ChapterLayout(0, BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, s, emptyList(), emptyList(), 0)))), emptyMap(), null), 900, TextPaint(), prefs).layouts[0]
+        fun pixels(l: android.text.Layout): List<Int> {
+            val b = android.graphics.Bitmap.createBitmap(l.width, l.height, android.graphics.Bitmap.Config.ARGB_8888); l.draw(android.graphics.Canvas(b))
+            return IntArray(l.width * l.height).also { b.getPixels(it, 0, l.width, 0, 0, l.width, l.height) }.toList()
+        }
+        val loose = "« Кот » , он"; val clean = "«Кот», он"
+        for (f in listOf("serif", "sans", "mono")) {
+            prefs.typeface = f
+            prefs.tidySpaces = false; val raw = line(loose); val want = line(clean); assertTrue(f, raw.getLineWidth(0) > want.getLineWidth(0) + 1)
+            prefs.tidySpaces = true; val got = line(loose)
+            assertEquals(f, want.getLineWidth(0), got.getLineWidth(0), 0.5f); assertEquals(f, loose.length, got.text.length); assertTrue(f, pixels(want) == pixels(got))
+        }
+    }
+
     @Test fun imageParagraphKeepsModelOffsets() {
         val doc = book(1, 12) { if (it == 3) ParaKind.IMAGE else ParaKind.TEXT }
         val pg = ChapterLayout(0, doc, 600, TextPaint(), prefs).pages(300)

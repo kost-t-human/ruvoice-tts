@@ -180,6 +180,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         flip(R.string.ps_dim_images); assertFalse(r.dimImagesAtNight)
         flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
+        flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
         slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
         // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло
         r.fontSizeSp = 14f; r.lineSpacing = 1f

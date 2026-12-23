@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import ru.kost.ruvoice.book.Spaces
 import android.content.Context
 import android.graphics.Typeface
 import android.text.Layout
@@ -55,7 +56,7 @@ object ParaStyles {
     /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. [justify] - абзацы идут по ширине. */
     fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, alt: String = "", justify: Boolean = prefs.justify): CharSequence {
         val justified = justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
-        val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(p.text, oneLetter = !justified))
+        val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(if (prefs.tidySpaces) Spaces.hide(p.text) else p.text, oneLetter = !justified))
         val n = s.length
         if (n == 0) return s
         val em = emPx(ctx, prefs)

@@ -1189,6 +1189,8 @@
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
+    <string name="ps_tidy">去掉多余空格</string>
+    <string name="ps_tidy_hint">去掉西里尔字母文本中句号和逗号前、左引号和左括号后的空格，页面显示和朗读均生效</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

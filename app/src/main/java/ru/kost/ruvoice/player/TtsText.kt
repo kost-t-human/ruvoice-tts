@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.player
 
+import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
@@ -20,10 +21,11 @@ object TtsTexts {
      *  ("Иллюстрация.") или "Иллюстрация: <подпись>.",
      *  украшение молчит, правки [edits] этого абзаца подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
      *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана.
-     *  Куски по правилам [skips] пропускаются вместе со своими сносками; остались от абзаца одни знаки - пропускаются и они. */
+     *  Куски по правилам [skips] пропускаются вместе со своими сносками; остались от абзаца одни знаки - пропускаются и они.
+     *  [tidy]: без лишних пробелов книги ([Spaces]). */
     fun build(
         para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
-        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false, skips: List<SkipRule> = emptyList(),
+        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false, skips: List<SkipRule> = emptyList(), tidy: Boolean = false,
     ): TtsText {
         if (para.kind == ParaKind.IMAGE) {
             val ref = doc.images[para.start]
@@ -34,7 +36,7 @@ object TtsTexts {
         }
         val sb = StringBuilder(); val map = ArrayList<Int>()
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
-        val src = para.text
+        val src = para.text; val seen = if (tidy) Spaces.hide(src) else src
         val mine = edits.filter { it.paraStart == para.start && it.fits(src) }
         val labels = labels(para)
         val mute = SkipRules.spans(para, skips)
@@ -42,7 +44,7 @@ object TtsTexts {
         // "слово [1]." -> "слово.": пробел перед пропавшим не отрывает знак
         fun close(i: Int) { if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) } }
         fun note(at: Int) {
-            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { it.text }} $noteEnd", at)
+            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(it.text) else it.text }} $noteEnd", at)
         }
         var i = from.coerceIn(0, src.length)
         while (i < src.length) {
@@ -62,7 +64,7 @@ object TtsTexts {
                 continue
             }
             val l = labels.firstOrNull { i >= it.at - it.label.length && i < it.at }
-            if (l == null) { if (src[i] != '\u00AD') put(src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
+            if (l == null) { if (src[i] != '\u00AD' && seen[i] != Spaces.HIDDEN) put(src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
             i = l.at; close(i)
         }
         note(src.length)

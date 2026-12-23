@@ -1204,6 +1204,8 @@
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
+    <string name="ps_tidy">Remove extra spaces</string>
+    <string name="ps_tidy_hint">Before full stops and commas, after opening quotes and brackets in Cyrillic text, both on the page and when reading aloud</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->

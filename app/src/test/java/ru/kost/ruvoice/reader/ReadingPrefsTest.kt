@@ -126,6 +126,12 @@ class ReadingPrefsTest {
         p.pageNotes = false; assertEquals(before, p.look())
     }
 
+    @Test fun tidySpacesInLayoutKey() {
+        val p = prefs(); assertFalse(p.tidySpaces); val before = p.look()
+        p.tidySpaces = true; assertEquals("$before|tidy", p.look())
+        p.tidySpaces = false; assertEquals(before, p.look())
+    }
+
     @Test fun largeThemeOverrides() {
         val p = prefs(); p.fontSizeSp = 18f; p.lineSpacing = 1.0f
         assertEquals(18f, p.effFontSizeSp); assertEquals(1.0f, p.effLineSpacing); assertFalse(p.effBold)

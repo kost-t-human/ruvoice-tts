@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 16
+    const val VERSION = 17
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -747,27 +747,9 @@ object BookParser {
                 var j = i + 1; while (j < s.length && !isSpace(s[j])) j++   // слово целиком: книга - миллион символов
                 if (glue && c in ".,!?…;:)»") sp = false
                 glue = false
-                if (sp && !cell && loose(s, i)) sp = false
                 if (cell && sb.isNotEmpty()) sb.append(if (sb.last() in ".,;:!?…") " " else ", ") else if (sp && sb.isNotEmpty()) sb.append(' ')
                 for (o in open) if (o.start < 0) o.start = sb.length
                 cell = false; sp = false; sb.append(s, i, j); i = j
-            }
-        }
-        /** Лишний пробел книги перед знаком [i] ("Корсаков .", "лаяла , а") или после открывающего ("« Круто"). Только у русского
-         * текста: у французов пробел перед знаком нужен, у немцев кавычки наоборот. Смайлики и ".NET" не трогаются. */
-        private fun loose(s: String, i: Int): Boolean {
-            val a = sb.lastOrNull() ?: return false; val c = s[i]; val next = s.getOrNull(i + 1)
-            fun cyr(x: Char) = x in '\u0400'..'\u04FF'
-            fun open(l: Char, r: Char) = sb.lastIndexOf(l) > sb.lastIndexOf(r)
-            if (a == '«' || a == '(') return cyr(c) && (sb.length < 2 || sb[sb.length - 2].let { it.isWhitespace() || it in "(—–-" })
-            if (!cyr(a) && a !in '0'..'9' && a !in "»)") return false
-            return when (c) {
-                ',', '.' -> (next == null || !next.isLetterOrDigit() && next != '.') && !s.startsWith(". .", i)
-                ':', ';' -> next == null || next.isWhitespace()
-                '!', '?' -> true
-                ')' -> open('(', ')')
-                '»' -> open('«', '»')
-                else -> false
             }
         }
         private fun isSpace(c: Char) = c == ' ' || c !in 'а'..'я' && c.isWhitespace()

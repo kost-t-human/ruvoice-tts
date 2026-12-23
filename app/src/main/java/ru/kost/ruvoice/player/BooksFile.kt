@@ -111,6 +111,6 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
+            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "tidySpaces" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
     }
 }

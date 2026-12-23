@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.player
 
+import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.text.Rules
 import ru.kost.ruvoice.text.Splitter
 import ru.kost.ruvoice.text.TextLayer
@@ -14,8 +15,13 @@ object Sentences {
      * началом следующего служит следующая буква или цифра, сдвинутая влево на открывающие знаки ("—", "«", "(", "\"").
      * Предложение без букв и цифр ("…") начинается с первого непробельного знака после конца прошлого.
      * Если исходный текст кончился раньше (не должно быть), оставшиеся начала равны последнему.
+     * [tidy]: предложения как без лишних пробелов книги ([Spaces]), места в исходном тексте.
      */
-    fun starts(paraText: String, rules: Rules, layer: TextLayer): IntArray {
+    fun starts(paraText: String, rules: Rules, layer: TextLayer, tidy: Boolean = false): IntArray {
+        if (tidy) {
+            val s = Spaces.hide(paraText); val at = s.indices.filter { s[it] != Spaces.HIDDEN }
+            if (at.size < s.length) return starts(paraText.slice(at), rules, layer).map { at[it] }.toIntArray()
+        }
         val t = paraText
         val parts = Splitter.sentences(t, rules, null, layer)
         val out = IntArray(parts.size)

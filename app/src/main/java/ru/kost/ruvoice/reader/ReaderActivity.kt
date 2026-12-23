@@ -71,6 +71,7 @@ import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
@@ -1271,7 +1272,7 @@ class ReaderActivity : AppCompatActivity() {
         val note = kept.doc?.notes?.get(id) ?: return
         PlayerService.awake()
         val refocus = returning()
-        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_note_title).setMessage(note.joinToString("\n") { it.text })
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_note_title).setMessage(note.joinToString("\n") { if (prefs.tidySpaces) Spaces.drop(it.text) else it.text })
             .setPositiveButton(R.string.close, null).setOnDismissListener { refocus() }.show().own()
     }
 

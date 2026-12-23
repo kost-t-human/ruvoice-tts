@@ -109,7 +109,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
@@ -139,6 +139,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var dimImagesAtNight: Boolean get() = sp.getBoolean("dimImagesAtNight", true); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
     var pageNotes: Boolean get() = sp.getBoolean("pageNotes", false); set(v) = putB("pageNotes", v)
+    /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */
+    var tidySpaces: Boolean get() = sp.getBoolean("tidySpaces", false); set(v) = putB("tidySpaces", v)
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */
     var panelHidden: Boolean get() = sp.getBoolean("panelHidden", false); set(v) = putB("panelHidden", v)
     var panelTold: Boolean get() = sp.getBoolean("panelTold", false); set(v) = putB("panelTold", v)

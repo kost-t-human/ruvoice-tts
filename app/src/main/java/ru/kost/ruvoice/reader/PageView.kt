@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import ru.kost.ruvoice.book.Spaces
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -345,7 +346,7 @@ class PageView(ctx: Context) : View(ctx) {
         if (c.ref(s.para)?.decorative == true) return emptyList()   // украшение и на странице молчит
         val alt = c.ref(s.para)?.spokenAlt().orEmpty()
         val text = if (para.kind == ParaKind.IMAGE) (if (alt.isEmpty()) context.getString(R.string.book_illustration) else context.getString(R.string.reader_image_alt, alt))
-            else l.text.subSequence(a, b).toString().replace('\u00A0', ' ').trim()  // неразрывный пробел TalkBack читает как символ
+            else l.text.subSequence(a, b).toString().replace('\u00A0', ' ').replace(Spaces.HIDDEN.toString(), "").trim()  // их TalkBack читает как символы
         if (text.isEmpty()) return emptyList()
         val out = arrayListOf(Node(s, null, RectF(textLeft.toFloat(), s.top, (width - textRight).toFloat(), s.bottom), text, c.modelOffset(s.para, a)))
         if (para.kind == ParaKind.IMAGE) return out

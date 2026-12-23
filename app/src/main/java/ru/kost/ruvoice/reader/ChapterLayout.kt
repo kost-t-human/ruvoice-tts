@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import ru.kost.ruvoice.book.Spaces
 import android.graphics.Path
 import android.os.Build
 import android.text.Layout
@@ -108,7 +109,8 @@ class ChapterLayout(
             if (body.isEmpty()) continue
             val k = known.getOrPut(n.id to n.label) {
                 val label = n.label.trim().takeIf { !ReaderRules.numbered(body, it) }.orEmpty()
-                val text = SpannableString(if (label.isEmpty()) body else "$label $body")
+                val shown = if (prefs.tidySpaces) Spaces.hide(body) else body
+                val text = SpannableString(if (label.isEmpty()) shown else "$label $shown")
                 if (label.isNotEmpty()) text.setSpan(NoteColorSpan(), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 notes += Note(n, body, text, noteLayout(text)); notes.size - 1
             }
