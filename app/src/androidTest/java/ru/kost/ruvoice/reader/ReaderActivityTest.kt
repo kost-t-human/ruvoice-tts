@@ -1267,6 +1267,22 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Карточку закрыли на паузе в одной книге, а в другой метка на том же месте: там она появляется. Сноски выключили на паузе - уходит. */
+    @Test fun noteCardIsOfItsBook() {
+        PlayerPrefs(ctx).footnotes = true
+        fun book(name: String) = file("$name.fb2", fb2(name, listOf(listOf("Первый<a l:href=\"#n1\" type=\"note\">[1]</a> абзац.") + paras(6)),
+            notes = "<body name=\"notes\"><section id=\"n1\"><p>Очень длинное объяснение. ${"Слово за словом и строка за строкой. ".repeat(20).trim()}</p></section></body>"))
+        val first = book("Мост"); val second = book("Река")
+        fun stand() { press(R.id.play); waitFor("карточка", 90_000) { shown(R.id.noteCard) }; press(R.id.play); waitFor("пауза") { !now.playing }; assertTrue(shown(R.id.noteCard)) }
+        reader(first) {
+            stand(); press(R.id.noteClose); val was = now.uri
+            main { ReaderActivity.open(a, second) }; waitFor("другая книга") { now.uri != null && now.uri != was && page != null }
+            assertFalse("молчащая сама не показывает", shown(R.id.noteCard)); stand()
+            PlayerPrefs(ctx).footnotes = false; PlayerService.notesChanged(); waitFor("сноски выключены", 3000) { !shown(R.id.noteCard) }
+            main { a.intent = Intent(a.intent).setData(first) }   // по нему ActivityScenario узнает экран, чтобы закрыть
+        }
+    }
+
     private fun marks() = store.all().single().bookmarks
     /** Закладка на [n]-м абзаце главы, как будто ее поставили раньше. */
     private fun putMark(n: Int): Int = doc.chapters[0].paras[n].let { p ->

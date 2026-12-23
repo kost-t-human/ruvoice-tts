@@ -646,6 +646,7 @@ class ReaderActivity : AppCompatActivity() {
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
         pv.muted(PlayerService.mute + player.brackets); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
         if (doc !== kept.doc) {
+            noteCard(null); kept.noteShut = null   // метка другой книги может стоять на том же месте
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
@@ -658,7 +659,7 @@ class ReaderActivity : AppCompatActivity() {
         val note = if (player.footnotes) ReaderRules.spokenNote(doc, s) else null
         // закрыли на паузе: предложение начнется снова, а карточка в нем - нет
         kept.noteShut?.let { if (note != it && !ReaderRules.noteIn(it, s.sentence)) kept.noteShut = null }
-        noteCard(if (prefs.pageNotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut, s.sentence))
+        noteCard(if (prefs.pageNotes || !player.footnotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut, s.sentence))
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc

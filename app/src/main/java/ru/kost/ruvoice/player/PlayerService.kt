@@ -1138,6 +1138,7 @@ class PlayerService : MediaLibraryService() {
         awakeMark()
         if (playing && !prefs.footnotes) l.inNote?.let { userMove(it, afterNote = true) }
         l.notesChanged()
+        push()   // на паузе слов не будет, а карточке сноски пора уйти
     }
     private fun reread(e: BookEntry) {
         edits = e.edits; toned = prefs.tone
