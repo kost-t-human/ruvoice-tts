@@ -48,9 +48,11 @@ object PlayerRules {
 
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
-    /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса. */
-    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean): Focus = when (change) {
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Focus.DUCK
+    /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса; [duckPauses]: на
+     * подсказках навигатора не тише, а пауза, как на звонке. */
+    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false): Focus = when (change) {
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+            if (duckPauses) onFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing, firing, focusPaused) else Focus.DUCK
         AudioManager.AUDIOFOCUS_GAIN -> if (focusPaused) Focus.RESUME else Focus.UNDUCK
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> when {
             firing -> Focus.TIMER_STOP

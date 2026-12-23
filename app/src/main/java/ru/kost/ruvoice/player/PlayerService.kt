@@ -1063,15 +1063,15 @@ class PlayerService : MediaLibraryService() {
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val focusListener = AudioManager.OnAudioFocusChangeListener(::onFocus)
-    private val focusRequest by lazy {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setWillPauseWhenDucked(false)
+    /** Система узнает запрос по слушателю, поэтому каждый раз новый. На паузу от подсказок она должна звать нас, а не убавлять звук сама. */
+    @RequiresApi(26) private fun focusRequest() =
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setWillPauseWhenDucked(prefs.navigatorPause)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setOnAudioFocusChangeListener(focusListener, main).build()
-    }
 
     /** Настройки звука рядом с чужим, с которыми просили фокус в последний раз. */
-    private var asked: Any? = null
-    private fun beside(): Any = prefs.withMusic
+    private var asked: Pair<Boolean, Boolean>? = null
+    private fun beside() = prefs.withMusic to prefs.navigatorPause
 
     /** Можно ли начать. С "Играть вместе с музыкой" фокуса не просим, а звонок видим сами. */
     @Suppress("DEPRECATION")
@@ -1084,7 +1084,7 @@ class PlayerService : MediaLibraryService() {
         }
         watchCalls(false)
         return testFocus?.invoke() ?: (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
-            if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
+            if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest())
             else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN))
     }
 
@@ -1107,11 +1107,11 @@ class PlayerService : MediaLibraryService() {
     private fun abandonFocus() {
         watchCalls(false)
         if (testMute) return
-        if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focusRequest) else audio.abandonAudioFocus(focusListener)
+        if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focusRequest()) else audio.abandonAudioFocus(focusListener)
     }
 
     private fun onFocus(change: Int) {
-        when (PlayerRules.onFocus(change, playing, firing, focusPaused)) {
+        when (PlayerRules.onFocus(change, playing, firing, focusPaused, prefs.navigatorPause)) {
             PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
             PlayerRules.Focus.UNDUCK -> unduck()
             PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }

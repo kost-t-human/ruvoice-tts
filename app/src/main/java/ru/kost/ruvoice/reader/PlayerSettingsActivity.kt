@@ -357,6 +357,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
         slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
+        // без фокуса о подсказках книга не знает
+        val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
+        pick(R.string.ps_navigator, { speaks[spoken()] }, { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
         row(R.layout.item_rule, R.string.ps_gestures) { true }.run {   // только пояснение

@@ -748,6 +748,23 @@ class PlayerServiceDeviceTest {
         assertFalse("другой плеер занял насовсем", now.playing)
     }
 
+    /** "Пауза" на подсказках навигатора: книга встает и идет дальше сама с того же предложения, таймер идет как шел. */
+    @Test fun navigatorPausesBook() {
+        PlayerPrefs(ctx).navigatorPause = true
+        timed(10)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertFalse("пауза", now.playing); assertEquals("не тише", 1f, PlayerService.volumeForTest, 0.001f)
+        val at = now.offset; assertTrue("с начала предложения: $at", at in starts(1)); assertTrue("таймер на месте", now.timerLeftMs > 9 * 60_000L)
+        val n = states.size
+        focus(AudioManager.AUDIOFOCUS_GAIN); assertTrue(now.playing)
+        waitFor("то же предложение") { states.drop(n).any { it.playing && it.wordEnd > it.offset } }
+        assertEquals(at, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("подсказка, за ней звонок", now.playing)
+        PlayerPrefs(ctx).navigatorPause = false; onMain { PlayerService.prefsChanged() }; assertTrue("сменили на ходу", now.playing)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); assertTrue(now.playing); assertEquals(0.2f, PlayerService.volumeForTest, 0.001f)
+    }
+
     /** Вместе с музыкой: фокуса не просят, а звонок виден по режиму звука. Настройку меняют на ходу, и чтение не прерывается. */
     @Test fun withMusicPausesOnlyForCall() {
         val prefs = PlayerPrefs(ctx); var asked = 0

@@ -32,6 +32,10 @@ class PlayerPrefs(ctx: Context) {
     var withMusic: Boolean
         get() = p.getBoolean("withMusic", false)
         set(v) { p.edit().putBoolean("withMusic", v).apply() }
+    /** На подсказках навигатора: true - пауза, false - книга тише. */
+    var navigatorPause: Boolean
+        get() = p.getBoolean("navigatorPause", false)
+        set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

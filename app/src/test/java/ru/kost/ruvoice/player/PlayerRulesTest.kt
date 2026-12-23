@@ -50,6 +50,16 @@ class PlayerRulesTest {
         assertEquals(Focus.DUCK, focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = true, firing = true))
     }
 
+    /** "Пауза" на подсказках навигатора: все как у звонка, и сработавший таймер подсказка не отменяет. */
+    @Test fun navigatorPauses() {
+        val duck = AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        assertEquals(Focus.PAUSE, PlayerRules.onFocus(duck, playing = true, firing = false, focusPaused = false, duckPauses = true))
+        assertEquals("подсказка на паузе", Focus.NONE, PlayerRules.onFocus(duck, playing = false, firing = false, focusPaused = false, duckPauses = true))
+        assertEquals("подсказка посреди звонка", Focus.NONE, PlayerRules.onFocus(duck, playing = false, firing = false, focusPaused = true, duckPauses = true))
+        assertEquals(Focus.TIMER_STOP, PlayerRules.onFocus(duck, playing = true, firing = true, focusPaused = false, duckPauses = true))
+        assertEquals(Focus.RESUME, PlayerRules.onFocus(AudioManager.AUDIOFOCUS_GAIN, playing = false, firing = false, focusPaused = true, duckPauses = true))
+    }
+
     @Test fun callByAudioMode() {
         for (m in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) assertTrue("$m", PlayerRules.inCall(m))
         // проверка звонка роботом и разговор на другом устройстве книге не мешают
