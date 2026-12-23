@@ -232,6 +232,19 @@ class ReaderRulesTest {
         assertEquals("два тома в книге: ближняя", listOf(20, 400), listOf(100, 300).map { ReaderRules.printedTyped(p, "1", it)!!.offset })
     }
 
+    @Test fun findsSettings() {
+        val all = listOf("Тема" to "Экран. Ночь, чёрный фон", "Играть вместе с музыкой" to "звонок, звонки", "Встряхивание" to "Таймер сна, экран",
+            "Приглушать картинки в тёмных темах" to "", "与音乐同时播放" to "来电, 通话")
+        fun find(q: String) = ReaderRules.find(q, all)
+        assertEquals("по названию - первым", listOf(0, 2), ReaderRules.find("экран", listOf("Экран" to "", "Тема" to "", "Сон" to "экран")))
+        assertEquals("регистр, е и ё", listOf(3), find("ТЕМНЫХ")); assertEquals(listOf(3), find("тёмных")); assertEquals(listOf(0), find("черный"))
+        assertEquals(listOf(1), find("звонок")); assertEquals("без окончания", listOf(1), find("звонков")); assertEquals(listOf(1), find("музыка"))
+        assertEquals("начало слова, не середина", listOf(0), find("фон")); assertEquals(emptyList<Int>(), find("лефон"))
+        assertEquals("все слова, порядок любой", listOf(1), find(" музыкой,  играть ")); assertEquals(emptyList<Int>(), find("музыкой ночь"))
+        assertEquals("иероглифы и с середины", listOf(4), find("音乐")); assertEquals(listOf(4), find("通话"))
+        for (q in listOf("", "  ", "...")) assertEquals(emptyList<Int>(), find(q))
+    }
+
     /** Слова вставленной сноски стоят на ее метке, слова книги - нет. */
     @Test fun spokenNoteByItsMark() {
         val text = "Слово[1], дело.[2]"

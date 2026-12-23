@@ -199,6 +199,49 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals("чужая кнопка сброшена", HeadsetAct.NOTHING, p.headset[HeadsetKey.PREVIOUS])
     }
 
+    /** Набрать [word] в поиске; строки ответа. */
+    private fun search(word: String): List<TextView> {
+        main { a.findViewById<View>(R.id.settings_search).performClick() }
+        val d = a.dialog as AlertDialog; val said = d.findViewById<TextView>(R.id.found)!!; val list = d.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!
+        assertEquals(str(R.string.ps_find_hint), main { said.text.toString() })
+        type(word); waitFor("ответ на '$word'") { main { said.text.toString() } != str(R.string.ps_find_hint) }; ins.waitForIdleSync()
+        val n = main { list.adapter!!.itemCount }
+        assertEquals(if (n == 0) str(R.string.ps_found_none) else ctx.resources.getQuantityString(R.plurals.ps_found, n, n), main { said.text.toString() })
+        waitFor("строки") { main { list.childCount > 0 } || n == 0 }
+        return main { (0 until list.childCount).map { list.getChildAt(it) as TextView } }
+    }
+    private fun List<TextView>.of(title: Int) = main { first { it.text.startsWith(str(title) + "\n") } }
+    private fun at() = main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition }
+    private fun inView(title: Int) = waitFor("на экране: ${str(title)}", 3000) { main { val v = row(title); val r = android.graphics.Rect(); v.isShown && v.getGlobalVisibleRect(r) && r.height() == v.height && v.alpha == 1f } }
+
+    /** Нашли на другой вкладке под "Дополнительно" - вкладка открыта, раскрыта и прокручена к строке. Скрытая - с причиной, и нажатие
+     * ведет к той, что ее прячет. */
+    @Test fun searchLeadsToRow() = settings {
+        tapOn(sameInstance(search(str(R.string.ps_timer_seconds)).of(R.string.ps_timer_seconds)), isDialog())
+        waitFor("вкладка таймера") { at() == TIMER }; inView(R.string.ps_timer_seconds)
+        val night = search(str(R.string.ps_night_from)).of(R.string.ps_night_from)
+        assertTrue(main { night.text.toString() }, str(R.string.ps_need_on, str(R.string.ps_night)) in main { night.text.toString() })
+        tapOn(sameInstance(night), isDialog()); inView(R.string.ps_night)
+        // у строки свои слова: "звонок" - это про музыку
+        val call = str(R.string.ps_find_hint).split(':', '：', ',', '、')[1]
+        tapOn(sameInstance(search(call).of(R.string.ps_music)), isDialog()); waitFor("управление") { at() == CONTROL }; inView(R.string.ps_music)
+        assertEquals(0, search("ъъъ").size); tapOn(withText(R.string.close), isDialog())
+    }
+
+    /** "Настроить" в листах темпа и таймера открывает настройки сразу на своей строке. */
+    @Test fun sheetsLeadToTheirRows() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use {
+            for ((button, link, tab, title) in listOf(listOf(R.id.timer, R.id.timerSettings, TIMER, R.string.ps_timer), listOf(R.id.tempo, R.id.tempoSettings, VOICE, R.string.reader_tempo))) {
+                waitFor("страница") { (resumed() as? ReaderActivity)?.let { b -> main { b.pv.page != null } } == true }
+                val book = resumed()!!; main { book.findViewById<View>(button).performClick() }
+                onView(withId(link)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo()); tapOn(withId(link), isDialog())
+                waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
+                assertEquals(tab, at()); inView(title)
+                main { a.finish() }
+            }
+        }
+    }
+
     /** Список остается в памяти до смены файла: запись та же самая, а не равная. */
     @Test fun keepBooksPersists() = settings(BOOKS) {
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
@@ -662,7 +705,7 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
                 for (b in all(sheet.findViewById(R.id.chapters), Button::class.java)) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}",
                     b.height >= min && b.lineCount == 1 && b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
-                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms, R.id.timerSettings)) sheet.findViewById<Button>(id)!!.let { b ->
                     assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }
             }

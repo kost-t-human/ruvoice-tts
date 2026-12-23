@@ -465,7 +465,7 @@ class ReaderActivity : AppCompatActivity() {
         fromPage.setOnClickListener { pageStart()?.let { jump(it, play = true) } }
         pageNumber.setOnClickListener { goTo() }
         pageNumber.clickLabel(getString(R.string.reader_go))
-        tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
+        tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo, { PlayerSettingsActivity.open(this, R.string.reader_tempo) }) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
         timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
@@ -1135,7 +1135,7 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, doc.printed, p, at, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()).own().also { timerSheet = it }
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this

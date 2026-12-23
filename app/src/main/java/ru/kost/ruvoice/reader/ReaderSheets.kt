@@ -27,9 +27,10 @@ import ru.kost.ruvoice.uiLocale
 
 /** Листы экрана книги: темп и таймер сна. */
 object ReaderSheets {
-    /** Темп. Плееру [set] уходит через 300 мс после последнего движения: на каждое он готовил бы речь заново. */
-    fun tempo(ctx: Context, from: Float, set: (Float) -> Unit): Dialog {
+    /** Темп. Плееру [set] уходит через 300 мс после последнего движения: на каждое он готовил бы речь заново. [settings] - "Настроить". */
+    fun tempo(ctx: Context, from: Float, settings: () -> Unit, set: (Float) -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_tempo)
+        d.findViewById<View>(R.id.tempoSettings)!!.setOnClickListener { d.dismiss(); settings() }
         val slider = d.findViewById<Slider>(R.id.tempoSlider)!!
         val value = d.findViewById<TextView>(R.id.tempoValue)!!
         fun format(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
@@ -70,9 +71,10 @@ object ReaderSheets {
     }
 
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0, главы со знаком минус или
-     * TO_MARK. [markAhead] - впереди есть закладка. */
-    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit, markAhead: Boolean = false): Dialog {
+     * TO_MARK. [markAhead] - впереди есть закладка, [settings] - "Настроить". */
+    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit, markAhead: Boolean = false, settings: () -> Unit = {}): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer); val toMark = left == PlayerRules.TO_MARK.toLong()
+        d.findViewById<View>(R.id.timerSettings)!!.setOnClickListener { d.dismiss(); settings() }
         timerTitle(d, left, prefs.timerSeconds)
         d.findViewById<TextView>(R.id.timerResets)!!.run {
             visibility = if (left > 0 || left < -1 && !toMark) View.VISIBLE else View.GONE
@@ -100,7 +102,7 @@ object ReaderSheets {
         d.findViewById<MaterialSwitch>(R.id.everyStart)!!.apply { isChecked = prefs.timerEveryStart; setOnCheckedChangeListener { _, on -> prefs.timerEveryStart = on } }
         d.show()
         // на Samsung кнопки окна после show() однострочные, что бы ни стояло в разметке, и крупным шрифтом обрывались многоточием
-        for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
+        for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms, R.id.timerSettings)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
         return d
     }
 

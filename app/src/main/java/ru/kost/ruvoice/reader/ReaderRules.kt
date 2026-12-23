@@ -94,6 +94,22 @@ object ReaderRules {
     // ponytail: формы одного слова по общему началу, без морфологии. Лишнее слово в списке не мешает
     private fun akin(a: String, b: String) = a.commonPrefixWith(b).length.let { n -> val long = maxOf(a.length, b.length); n >= 3 && long - n <= 3 && n * 2 > long }
 
+    /** Что из [all] (название и остальное, где искать) отвечает на [query]: номера, найденное по названию первым. Нужны все слова запроса,
+     * каждое с начала слова; не нашлось ничего - еще раз без окончаний. */
+    fun find(query: String, all: List<Pair<String, String>>): List<Int> {
+        fun plain(s: String) = " " + s.lowercase().replace('ё', 'е').replace(NOT_WORD, " ")
+        val words = plain(query).trim().split(' ').filter { it.isNotEmpty() }
+        val texts = all.map { (name, rest) -> plain(name).let { it to it + plain(rest) } }
+        fun hits(words: List<String>): List<Int> {
+            // иероглифы пишут без пробелов: где начало слова, не узнать
+            fun String.has() = words.all { w -> (if (Character.isIdeographic(w.codePointAt(0))) w else " $w") in this }
+            val (named, other) = texts.indices.filter { texts[it].second.has() }.partition { texts[it].first.has() }
+            return named + other
+        }
+        return if (words.isEmpty()) emptyList() else hits(words).ifEmpty { hits(words.map { if (it.length > 4) it.take(maxOf(4, it.length - 2)) else it }) }
+    }
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
 

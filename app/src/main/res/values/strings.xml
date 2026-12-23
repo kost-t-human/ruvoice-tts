@@ -1176,6 +1176,23 @@
     <string name="ps_reset_ask">Что вернуть к исходному</string>
     <string name="ps_reset_do">Вернуть</string>
     <string name="ps_reset_none">На этой вкладке всё и так как было</string>
+    <!-- Поиск по настройкам. ps_need_* - почему найденной строки сейчас нет на вкладке, %s - название другой строки. -->
+    <string name="ps_find">Найти настройку</string>
+    <string name="ps_find_hint">Например: звонок, засыпать, крупно</string>
+    <string name="ps_find_go">перейти к настройке</string>
+    <plurals name="ps_found">
+        <item quantity="one">Найдена %d настройка</item>
+        <item quantity="few">Найдено %d настройки</item>
+        <item quantity="many">Найдено %d настроек</item>
+        <item quantity="other">Найдено %d настройки</item>
+    </plurals>
+    <string name="ps_found_none">Ничего не нашлось. Попробуйте другое слово.</string>
+    <string name="ps_need_on">Сейчас скрыта. Сначала включите: %s</string>
+    <string name="ps_need_off">Сейчас скрыта. Сначала выключите: %s</string>
+    <string name="ps_need_other">Сейчас скрыта. Сначала смените: %s</string>
+    <string name="ps_need_mark">Сейчас скрыта. Сначала выберите закладку для одной из кнопок наушников</string>
+    <string name="ps_need_sensor">В этом телефоне нет датчика движения</string>
+    <string name="ps_need_android">Нужен Android 8 или новее</string>
     <plurals name="ps_restored">
         <item quantity="one">Возвращена %d настройка</item>
         <item quantity="few">Возвращено %d настройки</item>
@@ -1197,6 +1214,8 @@
     <string name="ps_timer">Срок таймера сна</string>
     <string name="ps_terms">Сроки таймера сна</string>
     <string name="ps_terms_edit">Изменить список</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">Настроить</string>
     <string name="ps_terms_hint">Минуты через запятую</string>
     <string name="ps_terms_default">Вернуть обычный</string>
     <string name="ps_terms_bad">Нужны числа от 1 до 1440, не больше 12</string>
@@ -1373,6 +1392,37 @@
     </plurals>
     <string name="ps_tidy">Убирать лишние пробелы</string>
     <string name="ps_tidy_hint">Перед точкой и запятой, после открывающей кавычки и скобки: и на странице, и в чтении вслух</string>
+    <!-- Другие слова, по которым находится настройка (reader/SettingsSearch.kt); на экране их не видно. -->
+    <string name="ps_words_voice">диктор, чтец</string>
+    <string name="ps_words_tempo">скорость, быстрее, медленнее</string>
+    <string name="ps_words_loud">тихо, не слышно, усилить, звук</string>
+    <string name="ps_words_clear">эквалайзер, шум, дорога</string>
+    <string name="ps_words_notes">примечания, комментарии</string>
+    <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
+    <string name="ps_words_night">автоматически, сам, вечером, спать</string>
+    <string name="ps_words_from">засыпать, уснул, проспал, заснул, место</string>
+    <string name="ps_words_shake">тряска, потрясти, датчик, движение</string>
+    <string name="ps_words_stir">засыпать, уснуть, сон, кровать, датчик</string>
+    <string name="ps_words_warn">плавно, затухание, конец таймера</string>
+    <string name="ps_words_music">звонок, звонки, видео, фон, другие приложения</string>
+    <string name="ps_words_navigator">звонок, уведомления, карты, маршрут</string>
+    <string name="ps_words_skip">назад, вперёд, кнопки, предложения</string>
+    <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
+    <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
+    <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
+    <string name="ps_words_second">машина, автомобиль, блютуз, bluetooth, сама включается</string>
+    <string name="ps_words_art">картинка, уведомление, блокировка</string>
+    <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>
+    <string name="ps_words_font">буквы, гарнитура шрифта, ttf, otf</string>
+    <string name="ps_words_lines">расстояние между строками, плотность</string>
+    <string name="ps_words_sides">отступ, края, ширина</string>
+    <string name="ps_words_theme">ночь, тёмная, чёрный, белый, сепия, фон, цвет</string>
+    <string name="ps_words_bright">темнее, светлее, ночь, глаза</string>
+    <string name="ps_words_mark">выделение, слово, маркер, караоке</string>
+    <string name="ps_words_turn">ориентация, вертикально, горизонтально, лёжа</string>
+    <string name="ps_words_screen">гаснет, выключается, блокировка</string>
+    <string name="ps_words_books">медленно, долго открывается, тормозит</string>
+    <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
