@@ -15,6 +15,7 @@ import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Marks
 import ru.kost.ruvoice.text.Replacements
 import ru.kost.ruvoice.text.Rules
+import ru.kost.ruvoice.text.Segment
 import ru.kost.ruvoice.text.Splitter
 import ru.kost.ruvoice.text.Ssml
 import ru.kost.ruvoice.text.Stress
@@ -120,9 +121,9 @@ class Why(private val d: SileroData, private val models: StressModels, private v
 
     /** Слово текста между пробелами. */
     internal class Token(val from: Int, val to: Int, val key: String)
-    private fun tokens(t: String) = WORD.findAll(Marks.blank(t)).map { Token(it.range.first, it.range.last + 1, key(it.value)) }.toList()
+    internal fun tokens(t: String) = WORD.findAll(Marks.blank(t)).map { Token(it.range.first, it.range.last + 1, key(it.value)) }.toList()
     // твердое "э" и "ъ" вместо апострофа пишет движок: слово то же
-    private fun key(w: String) = Marks.key(w).replace('э', 'е').replace("ъ", "")
+    internal fun key(w: String) = Marks.key(w).replace('э', 'е').replace("ъ", "")
 
     /** Абзацы запроса, как их видят замены, с местом в [t]; null - переносы склеились, и места не найти. */
     private fun parts(t: String): List<Pair<Int, String>>? {
@@ -139,7 +140,7 @@ class Why(private val d: SileroData, private val models: StressModels, private v
     inner class Reading(internal val tts: TtsText) {
         private val text = Pipeline.wordSpaces(tts.text)
         internal val traced by lazy { parts(text)?.map { (i, p) -> val t = Replacements.Trace(p); val r = replacements.apply(p, t); Traced(i, p, t, r, tokens(r)) } }
-        internal val plan by lazy { Pipeline.plan(text, d, 0, 0, replacements, rules, englishWords, layer = layer, allowed = allowed).map { it to tokens(it.text) } }
+        internal val plan by lazy { segments(tts).map { it to tokens(it.text) } }
         private val done = HashMap<Int, Accented>()
         internal fun accented(s: Int) = done.getOrPut(s) { accent(plan[s].first.text, plan[s].second) }
     }
@@ -200,10 +201,58 @@ class Why(private val d: SileroData, private val models: StressModels, private v
         fun source(j: Int) = by[j] ?: Source(if ('+' in words[j]) Source.Who.BOOK else Source.Who.RULE)
     }
 
+    /** Куски абзаца для модели: замены уже сделаны, паузы - только свои, из списков. */
+    internal fun segments(tts: TtsText): List<Segment> = Pipeline.plan(Pipeline.wordSpaces(tts.text), d, 0, 0, replacements, rules, englishWords, layer = layer, allowed = allowed)
+
+    private fun stress(heard: Heard?): Stress {
+        val known = if (layer === Layers.RU) names.filterKeys(Audit.known(d, dict).let { k -> { w: String -> !k(w) } }) else emptyMap()
+        return Stress(d, models, if (known.isEmpty()) dict else NameStress.Under(known, dict), rules, layer = layer, heard = heard)
+    }
+    private val silent by lazy { stress(null) }
+
+    /** Слово готового для модели текста: [key] - все, от чего зависит его звук, [show] - то же знаками, какими это пишут в списках. */
+    internal class Word(val text: String, val key: String, val show: String = key)
+
+    /** Кусок [s] так, как его получит модель: ударения, выделение и паузы на своих словах. Зовет модели. */
+    internal fun ready(s: Segment): List<Word> {
+        val pause = if (s.breakMs > 0) listOf(Word("", "{pause:${s.breakMs}}")) else emptyList()
+        if (s.en) return WORD.findAll(s.text).map { Word(it.value, "en ${it.value}", it.value) }.toList() + pause
+        val marks = Pipeline.marks(s.text, d, silent, rules)
+        val text = silent.apply(layer.prepare(marks.text, allowed, rules), marks.text)
+        if (text.none { it.isLetterOrDigit() }) return pause
+        val m = Marks.Matcher(marks.words.map { it.first }); val used = HashSet<Int>()
+        return WORD.findAll(text).map { w ->
+            // слово, которое стало другим, - с пометкой того, на котором остановились (как Marks.align)
+            val j = m.next(Marks.key(w.value)).let { if (it >= 0) it else minOf(m.pos, marks.words.lastIndex) }
+            val k = marks.words[j].second.let { if (used.add(j)) it else it.copy(pauseMs = 0) }
+            val show = (if (k.focus > 0) "*${w.value}*" else w.value) + (if (k.pauseMs > 0) " {pause:${k.pauseMs}}" else "")
+            Word(w.value, "$k ${s.speech} ${w.value}", show)
+        }.toList() + pause
+    }
+
+    private var keys = emptySet<String>(); private var plain = emptySet<String>(); private var asked = false
+    /** Те же проходы, что у [dictOnly], но со словарем, который замечает вопрос о словах [keys]. */
+    private val asking by lazy {
+        fun String.yo() = lowercase().replace('ё', 'е')
+        Stress(d, models, object : Map<String, String> by dict {
+            private fun note(k: String) { if (k.yo() in plain) asked = true }
+            override fun get(key: String) = dict[key].also { note(key) }
+            override fun containsKey(key: String) = dict.containsKey(key).also { note(key) }
+            override fun isEmpty() = false   // пустой словарь ударения не спрашивают
+        }, noModels, layer = layer)
+    }
+    /** Есть ли в куске [s] слово из [about]: только тогда его ударения зависят от их строк. Моделей не зовет. */
+    internal fun asks(s: Segment, about: Set<String>): Boolean {
+        if (about.isEmpty() || s.en) return false
+        if (about !== keys) { keys = about; plain = about.mapTo(HashSet()) { it.lowercase().replace('ё', 'е') } }
+        asked = false
+        val t = Pipeline.marks(s.text, d, asking, rules).text; asking.apply(layer.prepare(t, allowed, rules), t)
+        return asked
+    }
+
     private fun accent(text: String, src: List<Token>): Accented {
         val by = HashMap<Int, Source>()
-        val known = if (layer === Layers.RU) names.filterKeys(Audit.known(d, dict).let { k -> { w: String -> !k(w) } }) else emptyMap()
-        val stress = Stress(d, models, if (known.isEmpty()) dict else NameStress.Under(known, dict), rules, layer = layer, heard = counted { i, who, key ->
+        val stress = stress(counted { i, who, key ->
             by[i] = when (who) {
                 By.DICT -> if (key in dict) Source(Source.Who.ROW, Dicts.Kind.STRESS, key) else Source(Source.Who.BOOK)
                 By.RULE -> Source(Source.Who.RULE); By.WORDS -> Source(Source.Who.WORDS); By.NEURAL -> Source(Source.Who.NEURAL)
@@ -221,11 +270,11 @@ class Why(private val d: SileroData, private val models: StressModels, private v
         }
     }
 
+    private val noModels = listOf("gram", "homo", "yo_text", "accentor", "hard_e").fold(rules) { r, k -> r.with(k, false) }
     private val hits = ArrayList<Pair<Int, String>>()
     /** Один словарь ударений: остальное на то, какие строки сработали, не влияет, а нейросеть на книгу ушла бы на часы. */
     private val dictOnly by lazy {
-        val plain = listOf("gram", "homo", "yo_text", "accentor", "hard_e").fold(rules) { r, k -> r.with(k, false) }
-        Stress(d, models, dict, plain, layer = layer, heard = counted { i, _, key -> hits += i to key })
+        Stress(d, models, dict, noModels, layer = layer, heard = counted { i, _, key -> hits += i to key })
     }
 
     /** Что в абзаце изменили списки и правки книги: те же замены и тот же проход словаря, что при чтении, но без чисел и сокращений словами.
@@ -262,13 +311,13 @@ class Why(private val d: SileroData, private val models: StressModels, private v
         return dictOnly.tagHomos(String(CharArray(at.size) { t[at[it]] })).map { Pronounce.wordAt(t, at[it.start]) ?: at[it.start]..at[it.end - 1] }.distinct()
     }
 
-    private companion object {
-        val WORD = Regex("\\S+")
-        val ACUTE = Regex("(\\p{L})[\u0301\u0300]")
-        val APOSTROPHE = Regex("(?<=\\p{L})['\u2019\u02BC`](?=\\p{L})")
+    internal companion object {
+        private val WORD = Regex("\\S+")
+        private val ACUTE = Regex("(\\p{L})[\u0301\u0300]")
+        private val APOSTROPHE = Regex("(?<=\\p{L})['\u2019\u02BC`](?=\\p{L})")
 
         /** Для каждого слова [a] - его пара в [b] (наибольшая общая последовательность), -1 - нет. */
-        fun lcs(a: List<String>, b: List<String>): IntArray {
+        internal fun lcs(a: List<String>, b: List<String>): IntArray {
             val n = Array(a.size + 1) { IntArray(b.size + 1) }
             for (i in a.indices.reversed()) for (j in b.indices.reversed()) n[i][j] = if (a[i] == b[j]) n[i + 1][j + 1] + 1 else maxOf(n[i + 1][j], n[i][j + 1])
             val out = IntArray(a.size) { -1 }; var i = 0; var j = 0

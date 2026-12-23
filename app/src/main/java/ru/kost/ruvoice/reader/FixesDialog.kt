@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -59,7 +60,7 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.fixes_title).setView(view).setNegativeButton(R.string.close, null)
             .setOnKeyListener { _, k, e -> (k == KeyEvent.KEYCODE_BACK && open != null).also { if (it && e.action == KeyEvent.ACTION_UP) back() } }
-            .setOnDismissListener { id++; io.shutdown(); closed() }.show()
+            .setOnDismissListener { id++; io.shutdown(); changes?.dialog?.dismiss(); closed() }.show()
         count()
     }
 
@@ -100,6 +101,7 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
         found.text = name(f) + "\n" + if (f.n > f.at.size) ctx.getString(R.string.fixes_first, f.at.size) else ctx.getString(R.string.fixes_all)
         show(listOf(Row(ctx.getString(R.string.fixes_back), 0, true, ::back)) + f.row?.let { r -> listOf(
             Row(ctx.getString(R.string.why_open), 0, true) { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, r.kind, r.list, r.line)) },
+            Row(ctx.getString(R.string.changes_without), 0, true) { without(r) },
             Row(ctx.getString(R.string.why_off), 0, true) { switch(r, false) }) }.orEmpty() + f.at.map { at ->
             val p = ReaderRules.para(doc, at); val k = at - p.start
             val hit = BookSearch.hit(p, k, Pronounce.wordAt(p.text, k)?.let { it.last + 1 - k } ?: 0)
@@ -107,6 +109,13 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
         })
         focus(0)
     }
+
+    /** Что изменится без строки [r], пока она еще действует. */
+    private fun without(r: DictRow) {
+        PlayerService.awake()
+        changes = ChangesDialog(ctx, r.kind, r.list, R.string.why_off, { t -> t.split('\n').joinToString("\n") { if (it.removeSuffix("\r") == r.line) Dicts.OFF + it else it } }) { switch(r, false) }
+    }
+    @VisibleForTesting internal var changes: ChangesDialog? = null; private set
 
     private fun back() { val i = all.indexOf(open); fixes(); if (i >= 0) { val at = if (stale) i + 1 else i; list.scrollToPosition(at); focus(at) } }
 

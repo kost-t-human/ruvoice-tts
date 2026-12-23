@@ -1154,6 +1154,24 @@
     <string name="homos_listen">Listen</string>
     <string name="homos_fix">Fix</string>
     <string name="dict_changed">The list was changed in another window. The new version is shown, repeat your edit.</string>
+    <string name="changes_title">What will change</string>
+    <string name="changes_without">What will change without it</string>
+    <string name="changes_counting">Checking the chapter: %d%%. You can save without waiting.</string>
+    <string name="changes_where">Checked the chapter “%1$s” of the book “%2$s”.</string>
+    <string name="changes_where_chapter">Checked the chapter “%s”.</string>
+    <string name="changes_none">Nothing will change here.</string>
+    <plurals name="changes_places">
+        <item quantity="one">%d place will change.</item>
+        <item quantity="other">%d places will change.</item>
+    </plurals>
+    <string name="changes_first">The first %d are below.</string>
+    <string name="changes_off">The list “%s” is off: until you turn it on, this line changes nothing.</string>
+    <string name="changes_no_book">There is nothing to check on: open a book in the player.</string>
+    <string name="changes_was">Before:</string>
+    <string name="changes_now">After:</string>
+    <string name="changes_silent">(not read)</string>
+    <string name="changes_listen_was">Listen: before</string>
+    <string name="changes_listen_now">Listen: after</string>
     <plurals name="fixes_times">
         <item quantity="one">%d time</item>
         <item quantity="other">%d times</item>

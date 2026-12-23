@@ -8,6 +8,7 @@ import android.util.Log
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.EnglishProxy
+import ru.kost.ruvoice.Lists
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
@@ -21,6 +22,7 @@ import ru.kost.ruvoice.player.BookSynth
 import ru.kost.ruvoice.player.LoopStats
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
@@ -30,19 +32,20 @@ import ru.kost.ruvoice.withMorph
 import java.util.concurrent.Executors
 
 /** [Why] книги [doc] с тем голосом, списками и настройками, какие сейчас: их возьмет следующий абзац плеера. Создавать и звать не на
- * главном потоке и с одного. */
-class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<ParaEdit>, private val skips: List<SkipRule>) {
+ * главном потоке и с одного. [own] - свой голос книги, если она не открыта; [lists] - списки вместо включенных. */
+class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<ParaEdit>, private val skips: List<SkipRule>,
+              own: String? = null, private val lists: Lists? = null) {
     private val app = ctx.applicationContext
     private val prefs = Prefs(app)
     private val models = SileroModels.shared(app)
-    private val voice = Voices.packs(app).let { p -> Speaker.resolve(PlayerService.bookVoice(app) ?: Voices.currentName(app), models.data, p) ?: Speaker.default(models.data, p) }
-    private val lang = voice?.lang ?: "ru"
+    private val voice = Voices.packs(app).let { p -> Speaker.resolve((if (own == null) PlayerService.bookVoice(app) else PlayerRules.voice(own, PlayerPrefs(app).voice) { Voices.known(app, it) }) ?: Voices.currentName(app), models.data, p) ?: Speaker.default(models.data, p) }
+    val lang = voice?.lang ?: "ru"
     private val layer = Layers.of(lang)
     private val silent = skips + PlayerPrefs(app).brackets
     private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), skips = { silent })
     private val why = prefs.rules().let { rules ->
         val english = if (rules.on("en_proxy_books") && EnglishProxy.chosen(app, prefs.enEngine) != null) prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS) else 0
-        Why(models.data, models, prefs.userDict(lang), prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
+        Why(models.data, models, lists?.dict ?: prefs.userDict(lang), lists?.replacements ?: prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
     }
 
     /** Строки своих списков: в системном 100 тысяч. */
@@ -109,6 +112,21 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
             }
         }
         return out
+    }
+
+    /** Места [at] книги, которые [now] - та же книга с другими списками или правками - читает иначе: что изменится и в каких предложениях. */
+    fun changes(now: BookWhy, at: IntRange, progress: (Int) -> Unit, stop: () -> Boolean): List<Pair<Change, IntRange>>? {
+        val out = ArrayList<Pair<Change, IntRange>>(); var last = -1; val keys = now.lists?.keys.orEmpty()
+        for (p in book.paras) {
+            if (p.start !in at || p.kind == ParaKind.IMAGE || p.text.isEmpty()) continue
+            if (stop()) return null
+            val percent = ((p.start - at.first) * 100L / (at.last - at.first + 1)).toInt()
+            if (percent != last) { last = percent; progress(percent) }
+            voice?.pack.withMorph {
+                Compare.para(why, now.why, book.text(p, 0), now.book.text(p, 0), keys) { f -> if (stop()) emptyList() else synchronized(models) { models.ensureStress(voice?.pack); f() } }
+            }.mapTo(out) { c -> c to (book.sentenceStart(p.start + c.from) until book.sentenceEnd(book.sentenceStart(p.start + maxOf(c.from, c.to - 1)))) }
+        }
+        return out.takeIf { !stop() }
     }
 
     /** Выключенные строки своих списков этого языка. */

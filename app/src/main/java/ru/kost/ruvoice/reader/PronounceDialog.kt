@@ -107,7 +107,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
             .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it) } }.setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { asks++; trial.close(); work.shutdown(); if (!saving) goOn() }
+            .setOnDismissListener { asks++; changes?.dialog?.dismiss(); trial.close(); work.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
@@ -136,6 +136,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             // на низком экране совет появился бы за краем
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
+        view.findViewById<View>(R.id.changes).setOnClickListener { changes() }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
         lists()
@@ -353,7 +354,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         val lang = lang()
         val off = Dicts.Kind.values().filterTo(HashSet()) { Dicts.MAIN in prefs.off(it) }
         fun files(k: Dicts.Kind) = (prefs.langDictFiles(k, lang) + Dicts.file(ctx.filesDir, k, Dicts.MAIN)).distinct()
-            .sortedWith(compareBy<File> { !Dicts.isSystem(Dicts.name(it)) }.thenBy(Dicts.COLLATOR) { Dicts.name(it) })
+            .sortedWith(Dicts.ORDER)
         fun read(l: List<File>) = l.map { Dicts.name(it) to if (it.exists()) it.readLines() else emptyList() }
         val replace = prefs.langDictFiles(Dicts.Kind.REPLACE, lang); val stress = prefs.langDictFiles(Dicts.Kind.STRESS, lang)
         val words = DictCache.userWords(replace, stress); val r = read(files(Dicts.Kind.REPLACE))
@@ -413,10 +414,20 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     }
     private fun buttons() {
         val on = preview != null && sentence
+        view.findViewById<View>(R.id.changes).visibility = if (scope() == Pronounce.Scope.ALL && say() != null) View.VISIBLE else View.GONE
         listen.setText(if (on) R.string.pron_stop else R.string.pron_listen)
         listen.isEnabled = on || say() != null
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = say() != null
     }
+
+    /** Что строка для всех книг изменит в этой главе. Звук отдать: окно слушает само, а книгу продолжит это. */
+    private fun changes() {
+        val say = say() ?: return; val q = p; val (kind, line) = q.line(say)
+        pin(); trial.stop(); trial.close()
+        changes = ChangesDialog(ctx, kind, Dicts.MAIN, R.string.save, { t -> t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + line + "\n" }, q.para.start + q.range.first,
+            { q.save(it, say, Pronounce.Scope.ALL) }) { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+    }
+    @VisibleForTesting internal var changes: ChangesDialog? = null; private set
 
     /** [why] - почему правка не прозвучит; перед ним - что с записью пропадет. */
     private fun tell(why: String?) {

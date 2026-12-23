@@ -1140,6 +1140,23 @@
     <string name="homos_listen">试听</string>
     <string name="homos_fix">修正</string>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
+    <string name="changes_title">会有哪些变化</string>
+    <string name="changes_without">去掉该行会有哪些变化</string>
+    <string name="changes_counting">正在检查本章：%d%%。无需等待即可保存。</string>
+    <string name="changes_where">已检查《%2$s》一书的“%1$s”一章。</string>
+    <string name="changes_where_chapter">已检查“%s”一章。</string>
+    <string name="changes_none">此处不会有任何变化。</string>
+    <plurals name="changes_places">
+        <item quantity="other">将有 %d 处变化。</item>
+    </plurals>
+    <string name="changes_first">下面是前 %d 处。</string>
+    <string name="changes_off">列表“%s”已关闭：在开启之前，该行不起作用。</string>
+    <string name="changes_no_book">没有可供检查的内容：请在播放器中打开一本书。</string>
+    <string name="changes_was">原来：</string>
+    <string name="changes_now">之后：</string>
+    <string name="changes_silent">（不朗读）</string>
+    <string name="changes_listen_was">试听原来的读法</string>
+    <string name="changes_listen_now">试听之后的读法</string>
     <plurals name="fixes_times">
         <item quantity="other">%d 次</item>
     </plurals>

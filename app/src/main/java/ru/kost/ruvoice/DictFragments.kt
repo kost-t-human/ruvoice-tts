@@ -41,6 +41,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.io.File
 import java.util.Locale
+import ru.kost.ruvoice.reader.ChangesDialog
 import ru.kost.ruvoice.text.Replacements
 
 /** Имя списка для показа: встроенные (Dicts.MAIN, SYSTEM, REMOVED, NAMES) на диске по-русски, на экране — на языке интерфейса.
@@ -289,6 +290,25 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     protected fun addLine(line: String) { lines += line; parsedLines += parseLine(line); order = null }
     protected fun insertLine(index: Int, line: String) { lines.add(index, line); parsedLines.add(index, parseLine(line)); order = null }
     protected fun removeLine(index: Int): String { parsedLines.removeAt(index); order = null; return lines.removeAt(index) }
+
+    /** Какими станут строки, если записать [line] на место [at] (null - в конец); [dup] - где то же слово уже есть, оно останется одно. [line] null -
+     * строку удалить. Сам список прежний. */
+    private fun edited(at: Int?, line: String?, dup: Int?): List<String> = lines.toMutableList().apply {
+        when {
+            line == null -> removeAt(at!!)
+            at != null -> { set(at, line); if (dup != null && dup != at) removeAt(dup) }
+            dup != null -> set(dup, line)
+            else -> add(line)
+        }
+    }
+    @VisibleForTesting internal var changes: ChangesDialog? = null; private set
+    /** Кнопки "Что изменится" в окне правки [box] строки [at] (null - новая). [line] - строка из полей окна и где в списке ее слово,
+     * [ok] - кнопка "Сохранить" этого окна, [close] - закрыть его. */
+    protected fun showsChanges(box: View, at: Int?, line: () -> Pair<String, Int?>, ok: () -> Button?, close: () -> Unit) {
+        fun show(button: Int, new: List<String>, save: () -> Unit) { changes = ChangesDialog(requireContext(), kind, Dicts.name(file), button, { new.joinToString("\n") }, save = save) }
+        box.findViewById<View>(R.id.changes).setOnClickListener { line().let { (l, dup) -> show(R.string.save, edited(at, l, dup)) { ok()?.performClick() } } }
+        if (at != null) box.findViewById<View>(R.id.changesWithout).run { visibility = View.VISIBLE; setOnClickListener { show(R.string.delete, edited(at, null, null)) { close(); deleteLine(at) } } }
+    }
 
     /** Пересчитать видимый список после изменения lines или фильтра. */
     protected fun refresh() {
@@ -644,7 +664,8 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             ?.let { chips.findViewById<Chip>(it)?.tag as? Int }
 
         fun updateSaveEnabled() {
-            posButton?.isEnabled = wordField.text?.isNotBlank() == true && selectedPos() != null
+            val ok = wordField.text?.isNotBlank() == true && selectedPos() != null
+            posButton?.isEnabled = ok; view.findViewById<View>(R.id.changes).isEnabled = ok
         }
 
         fun rebuildChips(selectPos: Int?) {
@@ -735,6 +756,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             posButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             updateSaveEnabled()
         }
+        showsChanges(view, editIndex, { wordField.text.toString().trim().let { DictLines.formatStress(it, selectedPos()!!) to findLineIndexForWord(it) } }, { posButton }, dialog::dismiss)
         dialog.show()
     }
 }
@@ -838,7 +860,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             valueLayout.error = valErr
             if (valErr == null) valueLayout.helperText = getString(if (regex) R.string.replace_value_helper_regex else R.string.replace_value_helper)
             val ok = key.isNotBlank() && keyErr == null && valErr == null
-            posButton?.isEnabled = ok
+            posButton?.isEnabled = ok; view.findViewById<View>(R.id.changes).isEnabled = ok
             val sampleOpen = prefs.replaceSampleOpen
             sampleToggle.setText(if (sampleOpen) R.string.replace_sample_open else R.string.replace_sample_closed)
             sampleToggle.say(getString(if (sampleOpen) R.string.state_expanded else R.string.state_collapsed))
@@ -933,6 +955,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             posButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             validate()
         }
+        showsChanges(view, editIndex, { currentLine() to null }, { posButton }, dialog::dismiss)
         valueField.submits { posButton }
         dialog.show()
     }

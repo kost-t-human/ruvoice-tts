@@ -6,6 +6,9 @@ import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -20,6 +23,9 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.player.BookEntry
+import java.util.concurrent.CopyOnWriteArrayList
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
@@ -43,7 +49,7 @@ class DictScreenTest : BookScreen() {
     }
     @After fun dropLists() { Dicts.testRoot = null; root.deleteRecursively() }
 
-    private fun screen(test: () -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, 2)).use { sc ->
+    private fun screen(tab: Int = 2, test: () -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, tab)).use { sc ->
         sc.onActivity { a = it }; waitFor("вкладка") { page() != null }; test()
     }
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
@@ -67,6 +73,51 @@ class DictScreenTest : BookScreen() {
         }
         stress.writeText("замок зам+ок\nзамок з+амок\n")
         screen { recent("замок"); waitFor("поиск") { filter() == "замок" }; waitFor("обе") { main { page()!!.requireView().findViewById<RecyclerView>(R.id.list).adapter!!.itemCount } == 2 } }
+    }
+
+    private fun changes() = main { page()!!.changes!! }
+    /** Итог проверки главы. */
+    private fun checked(): String { waitFor("посчитано", 90_000) { main { page()?.changes?.dialog?.findViewById<TextView>(R.id.found)?.text }.let { it != null && "%" !in it } }; return main { changes().dialog.findViewById<TextView>(R.id.found)!!.text.toString() } }
+    private fun example() = main { changes().dialog.findViewById<RecyclerView>(R.id.hits)!!.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.homoText).text.toString() }
+
+    /** Правка видна до записи вместе с тем, что она делает с другой строкой; послушать можно и то и другое; пишет только "Сохранить". */
+    @Test fun changesBeforeSave() {
+        val replace = Dicts.file(root, Dicts.Kind.REPLACE, Dicts.MAIN); val was = "~крепость = форт\n"; replace.writeText(was)
+        val sent = CopyOnWriteArrayList<String>()
+        try { screen(3) {
+            main { page()!!.requireView().findViewById<View>(R.id.add).performClick() }
+            fun type(id: Int, t: String) = onView(withId(id)).inRoot(isDialog()).perform(replaceText(t))
+            type(R.id.key, "старый замок"); type(R.id.value, "крепость")
+            tapOn(withText(R.string.changes_title), isDialog()); assertEquals("книги еще нет", ctx.getString(R.string.changes_no_book), checked())
+            tapOn(withText(R.string.close), isDialog())
+            store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(listOf("Кот пил чай."), listOf("Мы пришли.", "Старый замок стоял на горе. Кот пил чай.")))).toString(), "Книга", "", 20, 1, emptyList(), null, false, emptyList()))
+            tapOn(withText(R.string.changes_title), isDialog()); val found = checked()
+            assertTrue(found, ctx.getString(R.string.changes_where, "Глава 2", "Книга") in found && ctx.resources.getQuantityString(R.plurals.changes_places, 1, 1) in found)
+            assertTrue(example(), accents("ф+орт") in example() && "репост" !in example())
+            fun sounds(button: Int): String { sent.clear(); SynthJob.toModel = { sent += it.lowercase() }; tapOn(withText(button), isDialog()); waitFor("прозвучало", 90_000) { sent.isNotEmpty() && main { changes().sounding } == null }; return sent.joinToString(" ") }
+            sounds(R.string.changes_listen_now).let { assertTrue(it, "ф+орт" in it && "кот" !in it.replace("+", "")) }
+            sounds(R.string.changes_listen_was).let { assertTrue(it, "замок" in it.replace("+", "") && "форт" !in it.replace("+", "")) }
+            assertEquals("до записи список прежний", was, replace.readText())
+            onView(withText(R.string.save)).inRoot(isDialog()).perform(click()); waitFor("записано") { "старый замок = крепость" in replace.readText() }
+            assertFalse(main { changes().dialog.isShowing })
+            // удалить: то же окно в другую сторону
+            main { page()!!.requireView().findViewById<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(1)!!.itemView.performClick() }
+            tapOn(withText(R.string.changes_without), isDialog()); checked(); assertTrue(example(), example().indexOf(accents("ф+орт")) in 0 until example().indexOf(ctx.getString(R.string.changes_now)))
+            tapOn(withText(R.string.delete), isDialog()); waitFor("удалено") { "старый замок" !in replace.readText() }
+        } } finally { SynthJob.toModel = null }
+    }
+
+    /** Окно закрыли посреди счета - счет брошен; выключенный список говорит о себе. */
+    @Test fun changesStopAndOff() {
+        store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(paras(1500)))).toString(), "Книга", "", 0, 1, emptyList(), null, false, emptyList()))
+        stress.writeText("ворота вор+ота\n")
+        fun row() = main { page()!!.requireView().findViewById<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(0)!!.itemView.performClick() }
+        screen {
+            row(); tapOn(withText(R.string.changes_without), isDialog()); waitFor("окно") { main { page()?.changes?.dialog?.isShowing == true } }
+            main { changes().dialog.dismiss() }; waitFor("счет брошен", 15_000) { Thread.getAllStackTraces().keys.none { it.name == "dict-changes" } }
+        }
+        Prefs(ctx).setOff(Dicts.Kind.STRESS, setOf(Dicts.MAIN))
+        screen { row(); tapOn(withText(R.string.changes_without), isDialog()); assertEquals(ctx.getString(R.string.changes_off, ctx.dictLabel(Dicts.MAIN)), checked()) }
     }
 
     /** До согласия ничего не записано; другой вкладке подходит больше - предложена она, и список ложится туда. */

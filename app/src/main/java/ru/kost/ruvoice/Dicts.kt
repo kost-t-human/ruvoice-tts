@@ -163,9 +163,9 @@ object Dicts {
      * месте, см. COLLATOR). Порядок — это и приоритет при слиянии (поздний побеждает), так что свои списки всегда
      * перебивают системные; удалённые в слияние не идут (Prefs.enabledDictFiles). */
     fun files(root: File, kind: Kind): List<File> =
-        dir(root, kind).listFiles { f -> f.isFile && f.name.endsWith(".txt") }.orEmpty()
-            .sortedWith(compareBy<File> { name(it) != SYSTEM }.thenBy { name(it) != REMOVED }.thenBy { packLang(name(it)) == null }
-                .thenBy(COLLATOR) { name(it) })
+        dir(root, kind).listFiles { f -> f.isFile && f.name.endsWith(".txt") }.orEmpty().sortedWith(ORDER)
+    /** Порядок чтения списков. */
+    val ORDER: Comparator<File> = compareBy<File> { name(it) != SYSTEM }.thenBy { name(it) != REMOVED }.thenBy { packLang(name(it)) == null }.thenBy(COLLATOR) { name(it) }
 
     /** Системные списки паков: `Системный <lang>.txt` — копия stress.txt первого по id пака языка (не ru; русским
      * пакам свои поправки ни к чему — у русского свой Системный). Копия получает mtime источника; копируем, если копии
