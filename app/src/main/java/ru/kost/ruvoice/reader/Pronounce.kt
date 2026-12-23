@@ -123,6 +123,8 @@ class Pronounce(val para: Para, val range: IntRange) {
         val WORD = Regex("\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*(?:[-'\u2019]\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*)*")
         private val GAP = Regex(",?[\\s\\p{Z}]+")
         private fun clean(s: String) = s.filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
+        /** Слова текста [t], какими их ищет [at]. */
+        fun words(t: String): Set<String> = WORD.findAll(t).mapTo(HashSet()) { clean(it.value).lowercase() }
 
         /** Правки [edits], которые действуют в абзаце [para]: свои и на всю книгу, каждая на своих местах. Своя сильнее, из остальных
          * сильнее та, где больше слов. */

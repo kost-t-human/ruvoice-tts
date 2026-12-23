@@ -172,6 +172,9 @@ class ReaderActivity : AppCompatActivity() {
         var draft: Pair<Place, String>? = null
         /** Открыт список непрочитанного в записи: повернутый экран откроет его снова. */
         var missed = false
+        /** Правки других книг, чьи слова есть в этой, null - еще не искали; и сказано ли о них на экране. */
+        var takes: Takes? = null
+        var takesTold = false
         override fun onCleared() { added = { _, _ -> }; goOn = {}; pages?.close(); link?.release() }
     }
 
@@ -358,6 +361,7 @@ class ReaderActivity : AppCompatActivity() {
         trouble.check()
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
+        offerTakes()
         // плеер за это время мог выгрузиться: открыть ту же книгу, без звука (и ту, что не открылась в прошлый раз). Книги нет, а
         // плеер играет или встал на следующем файле пачки: прежнюю не возвращать
         if (now.uri == null && !now.playing && !PlayerService.stuck && kept.adding == 0 && (kept.asked == null || again) && choice() == null) {
@@ -407,7 +411,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        closeWindows(); pageFixes?.close()
+        closeWindows(); pageFixes?.close(); takeScan?.close()
         recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dialog.dismiss() }; missing?.let { missing = null; it.dialog.dismiss() }
         super.onDestroy()
     }
@@ -660,7 +664,7 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
             kept.draft?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
-            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null
+            kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null; kept.takes = null; kept.takesTold = false
             controls()
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
             if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
@@ -676,6 +680,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
             }
         }
+        if (kept.takes == null && taking !== doc) findTakes() else offerTakes()
         if (pv.book == null) fit()
         val b = pv.book ?: return   // View еще без размера, fit() придет из разметки
         if (b.playing != s.playing) b.playing = s.playing
@@ -1259,6 +1264,10 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
             item(R.string.fixes_title, ::fixes)
             item(R.string.homos_title, ::homos)
+            kept.takes?.run {
+                series?.let { t -> menu.add(getString(R.string.take_menu, t.book.title)).setOnMenuItemClickListener { takes(t.book.uri); true } }
+                if (from.any { it !== series }) item(R.string.take_other) { takes(null) }
+            }
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1391,6 +1400,77 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
     @VisibleForTesting internal var homos: HomosDialog? = null; private set
+
+    // --- правки из прошлого тома ---
+
+    private var takeScan: TakeScan? = null
+    /** Для какой книги [Kept.takes] уже ищут. */
+    private var taking: BookDoc? = null
+
+    /** Найти заново, что взять из других книг. */
+    private fun findTakes(then: () -> Unit = {}) {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        taking = doc
+        (takeScan ?: TakeScan(this) { if (kept.doc === it.doc) { kept.takes = it; offerTakes() } }.also { takeScan = it }).of(doc, uri, then)
+    }
+
+    private val offering = Runnable { offerTakes() }
+    /** Сказать о правках прошлого тома, один раз на книгу. Не поверх чтения, окна или другой плашки: тогда позже. */
+    private fun offerTakes() {
+        val t = kept.takes ?: return; val from = t.series ?: return
+        if (t.offered || kept.takesTold || kept.doc !== t.doc || now.playing || unwatch == null) return
+        pv.removeCallbacks(offering)
+        if (!hasWindowFocus() || (findViewById<View>(R.id.root).rootView.getTag(R.id.snack) as? Snackbar)?.isShownOrQueued == true) { pv.postDelayed(offering, 1000); return }
+        kept.takesTold = true
+        disk({ PlayerService.store(this).update(t.uri) { it.copy(offered = true) } }) {}
+        bar = snack(findViewById(R.id.root), getString(R.string.take_offer, from.book.title, from.picks.size), noticeMs().toInt()) { low().setTextMaxLines(8).patient().setAction(R.string.take_look) { takes(from.book.uri) } }
+    }
+
+    /** Выбрать правки книги [from], без нее - сперва книгу. Свои правки тем временем могли поменять, тогда счет заново. */
+    private fun takes(from: String?) {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        val refocus = returning(); val turn = kept.turn
+        fun here() = kept.doc === doc && kept.turn == turn && unwatch != null
+        fun open() {
+            if (!here()) return
+            val all = kept.takes?.from.orEmpty(); val one = all.firstOrNull { it.book.uri == from }
+            if (one != null) { pickTakes(uri, one, refocus); return }
+            if (all.isEmpty() || from != null) { Toast.makeText(this, R.string.take_none, Toast.LENGTH_LONG).show(); refocus(); return }
+            val names = all.map { t -> getString(R.string.homos_word, listOf(t.book.title, t.book.author).filter { it.isNotBlank() }.joinToString(", "), resources.getQuantityString(R.plurals.take_count, t.picks.size, t.picks.size)) }
+            MaterialAlertDialogBuilder(this).setTitle(R.string.take_other).setItems(names.toTypedArray()) { _, i -> pickTakes(uri, all[i], refocus) }
+                .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+        }
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (here()) { if (kept.takes?.own == it) open() else findTakes(::open) } }
+    }
+
+    private fun pickTakes(uri: String, from: TakeFrom, refocus: () -> Unit) {
+        val on = BooleanArray(from.picks.size) { true }
+        val names = from.picks.map { p -> getString(R.string.homos_reading, rowText(Dicts.Kind.REPLACE, DictLines.formatReplace(p.edit.word, p.edit.replacement, false)), resources.getQuantityString(R.plurals.fixes_times, p.n, p.n)) }
+        lateinit var d: AlertDialog
+        fun all() = d.getButton(AlertDialog.BUTTON_NEUTRAL).setText(if (on.all { it }) R.string.take_clear else R.string.take_all)
+        d = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.take_menu, from.book.title)).setMultiChoiceItems(names.toTypedArray(), on) { _, i, yes -> on[i] = yes; all() }
+            .setPositiveButton(R.string.take_ok) { _, _ -> take(uri, from.picks.filterIndexed { i, _ -> on[i] }.map { it.edit }) }
+            .setNegativeButton(R.string.cancel, null).setNeutralButton(R.string.take_clear, null).setOnDismissListener { refocus() }.show().own()
+        // свой обработчик: от обычного окно закрылось бы
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { val yes = !on.all { it }; for (i in on.indices) { on[i] = yes; d.listView.setItemChecked(i, yes) }; all() }
+    }
+
+    /** Записать выбранное; плеер берет его сразу, как обычную правку. Отмена убирает только взятое: правка, которую сделали после, цела. */
+    private fun take(uri: String, edits: List<ParaEdit>) {
+        if (edits.isEmpty()) return
+        val store = PlayerService.store(this); val fresh = { command(PlayerService.REFRESH, 0) }
+        disk({
+            if (store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия
+            var got = emptyList<ParaEdit>()
+            store.update(uri) { e -> got = TakeRules.fresh(e.edits, edits); e.copy(edits = e.edits + got, offered = true) }
+            got
+        }, fresh) { got ->
+            findTakes()
+            if (got.isNotEmpty()) bar = snack(findViewById(R.id.root), resources.getQuantityString(R.plurals.take_done, got.size, got.size)) { low().setTextMaxLines(8).patient().setAction(R.string.undo) {
+                disk({ store.update(uri) { it.copy(edits = it.edits - got.toSet()) } }, fresh) { findTakes() }
+            } }
+        }
+    }
 
     /** Пунктир под исправленными словами страницы; посчитается - появится. */
     private fun underline() {
