@@ -397,8 +397,12 @@ class BookRecorderDeviceTest {
     }
 
     /** Звук файла. */
-    private fun pcm(uri: Uri): ShortArray = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
+    private fun pcm(uri: Uri): ShortArray = decode(uri).second
+    /** Звук файла, или, перемотав, последних [lastS] секунд, и с какого он сэмпла. */
+    private fun decode(uri: Uri, lastS: Int? = null): Pair<Int, ShortArray> = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
         val x = MediaExtractor(); x.setDataSource(fd.fileDescriptor); x.selectTrack(0)
+        if (lastS != null) x.seekTo(x.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION) - lastS * 1_000_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val from = (x.sampleTime * sr / 1_000_000).toInt()
         val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC); val out = java.io.ByteArrayOutputStream(); val info = MediaCodec.BufferInfo()
         try {
             c.configure(x.getTrackFormat(0), null, null, 0); c.start()
@@ -411,7 +415,39 @@ class BookRecorderDeviceTest {
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
         } finally { c.release(); x.release() }
-        ShortArray(out.size() / 2).also { java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(it) }
+        from to ShortArray(out.size() / 2).also { java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(it) }
+    }
+
+    /** Перемотали за десять секунд до конца: до самого конца звучит то же, что в файле [target], прочитанном подряд, и последним - абзац
+     * [last]. Первым кадрам после перемотки не хватает соседей, а у кодека своя задержка: на них допуск. */
+    private fun checkTail(target: Uri, last: Para, what: String) {
+        val all = pcm(target); val (from, tail) = decode(target, 10)
+        assertTrue("$what: перемотали на ${from / sr} с из ${all.size / sr}", from > sr && all.size - from in 9 * sr..11 * sr)
+        fun loud(a: ShortArray, i: Int) = Math.sqrt((i until i + WIN).sumOf { a[it].toDouble() * a[it] } / WIN)
+        fun like(i: Int, k: Int): Double { var xy = 0.0; for (n in 0 until WIN) xy += all[i + n].toDouble() * tail[k + n]; return xy / WIN / (loud(all, i) * loud(tail, k) + 1) }
+        val places = 4 * WIN..tail.size - WIN step WIN / 2; val top = places.maxBy { loud(tail, it) }
+        val lag = (-4096..4096).filter { from + top + it + WIN <= all.size }.maxBy { like(from + top + it, top) }
+        val worst = places.filter { from + it + lag + WIN <= all.size }.filter { maxOf(loud(all, from + it + lag), loud(tail, it)) > 100 }.map { like(from + it + lag, it) to it }.minBy { it.first }
+        val end = all.size - from - lag - tail.size
+        out("ХВОСТ $what: ${tail.size * 1000L / sr} мс, сдвиг $lag, похоже не хуже ${worst.first} (${worst.second * 1000L / sr} мс), подряд длиннее на $end")
+        assertTrue("$what: в хвосте другое, $worst", worst.first > 0.9); assertTrue("$what: конец, $end", end in -4096..4096)
+        val said = chunks.filter { it.para == last.start }; assertTrue("$what: ${last.text}", said.any { it.speech })
+        shifts(tail.copyOfRange(tail.size - said.sumOf { it.pcm.size } - 6144, tail.size), said, "$what, последняя фраза")
+    }
+
+    /** Готовый файл в чужом плеере: перемотка к концу доигрывает книгу до последней фразы. И когда запись продолжена за несколько секунд до
+     * конца, так что стык тоже в хвосте. */
+    @Test fun endSoundsAfterSeek() {
+        val d = doc("Туман", "Вечер" to listOf("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман.", "Хозяйка зажгла лампу на кухне, поставила чайник, села у окна и долго смотрела, как по дороге к мосту едут одна за другой тяжелые машины."),
+            "Утро" to listOf("Утром туман ушел. Письмо пришло 15 мая. Сосед прошел мимо с ведром. Собака забилась под крыльцо.", "Фонарь погас."))
+        val last = d.chapters[1].paras.last(); val seam = d.chapters[1].paras[1].let { it.start + it.text.indexOf("Собака") }
+        val target = newFile(); val r = request(target, RecordSplit.ONE, d)
+        assertEquals(RecordState.Done(r, 1), recorder(r, d).run()); checkTail(target, last, "без обрыва"); clean()
+        val again = newFile(); val r2 = request(again, RecordSplit.ONE, d); var rec: BookRecorder? = null; chunks.clear()
+        BookRecorder.testPcm = { chunks += it; if (it.speech && it.sourceStart >= seam) rec!!.cancel() }
+        rec = recorder(r2, d); isStopped(rec.run(), null, 0); BookRecorder.testPcm = { chunks += it }
+        assertTrue("оборвано в начале хвоста: ${BookRecorder.left(ctx)!!.last}", BookRecorder.left(ctx)!!.last.place in d.chapters[1].start..seam); chunks.clear()
+        assertEquals(RecordState.Done(r2, 1), recorder(r2, d, mode = RecordMode.RESUME).run()); checkTail(again, last, "после обрыва"); clean()
     }
 
     /** На сколько сэмплов в записи [got] позже своего места каждый кусок речи из [want]: по самым громким 2048 сэмплам куска. Нет его
