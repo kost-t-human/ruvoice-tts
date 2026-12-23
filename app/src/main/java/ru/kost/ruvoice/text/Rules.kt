@@ -68,7 +68,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val FOCUS_MAX = 3
 
         /** Правила, выключенные по умолчанию. */
-        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off")
+        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off", "slash_of")
 
         /** Порядок списка = порядок на экране. Вверху «Чтение с экрана» (только запросы экранного чтеца),
          * за ней «Разное» — для настроек без своего раздела. */
@@ -76,7 +76,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
             "sr_fast_start", "sr_symbols", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
             "symbol_names", "emoji", "emoji_off", "letter_name", "letter_echo_all", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
             "phones", "codes", "numbers", "arith", "cases", "roman", "roman_name", "dates", "day_month", "years", "times", "units",
-            "degrees", "currency", "fractions", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
+            "degrees", "currency", "fractions", "slash_of", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
             "abbrev", "spell_cyr", "class_letter", "spell_lat", "letter_digit", "latin", "homoglyphs",
             "en_proxy_books", "en_proxy_sr",
             "dehyphen", "soft_break", "punct", "stretch", "ssml",

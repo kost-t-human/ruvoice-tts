@@ -1872,6 +1872,16 @@ object Normalizer {
         }
     }
 
+    // Правило slash_of (выключено): «Прочность: 100/100» — «сто из ста», «Мана: 13/8499». Только после «слово:» и до края строки,
+    // скобки или знака: «Картофель — 1/2», «Соль: 1/2 ч. л.» — дроби. «Расход: 1/3» — тоже дробь, «Режим: 24/7» и давление
+    // («Давление: 120/80» читает arithmetic(), но её могли выключить) — как без правила.
+    private val slashOfRe = Regex("""(?<=\p{L}\s?:\s{0,3})(\d{1,9})(?:/| / )(\d{1,9})(?=\s*(?:$|[()\[\]】»;!?…]|[.,](?!\d)))""")
+    private fun slashOf(text: String) = slashOfRe.replace(text) { m ->
+        val a = m.groupValues[1].toLong(); val b = m.groupValues[2].toLong()
+        if (b in 2..4 && a < b || a == 24L && b == 7L || pressureContextRe.containsMatchIn(text.substring(0, m.range.first))) m.value
+        else cardinal(a) + " из " + Declension.cardinal(b, Case.GEN)
+    }
+
     // Смешанные числа: «1 1/2 фунта» — «полтора фунта», «2 1/2 коп.» — «две с половиной копейки», «1½°» — «полтора
     // градуса», «1 1/3 гривны» — «одна целая одна третья гривны» (было «одна одна вторая», «два½»). Одиночные знаки:
     // «½ стакана» — «половина», «¼» — «четверть», «¾» — «три четверти». До units() и currency(): сокращение следом
@@ -3705,6 +3715,7 @@ object Normalizer {
         s = step("units", ::unitRange)(s)
         s = step("units", ::unitDashRange)(s)
         s = step("units", ::units)(s)
+        s = step("slash_of", ::slashOf)(s)
         s = step("fractions", ::fractionsSlash)(s)
         s = step("currency", ::currency)(s)
         s = step("abbrev", ::abbreviations)(s)
