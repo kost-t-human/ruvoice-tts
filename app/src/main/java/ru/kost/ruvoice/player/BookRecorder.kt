@@ -79,7 +79,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             if (files == 0) throw IOException("звука нет")
             val unread = RecordLog.unread(missed(app), log!!.head, log!!.last)
             if (unread == null) forgetMissed(app) else try { File(app.noBackupFilesDir, MISSED).let { it.mkdirs(); RecordLog.start(it, log!!.head, listOf(unread)) } }
-                catch (e: IOException) { SileroTtsService.note("запись: места пропусков не сохранены") }   // запись готова и без них
+                catch (e: IOException) { forgetMissed(app); SileroTtsService.note("запись: места пропусков не сохранены") }   // запись готова и без них, а прежний список открылся бы вместо ее
             place.leave()
             return RecordState.Done(r, files, skipped)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
@@ -109,7 +109,6 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val now = RecordLog.Head(r.uri, r.chapters.first, r.chapters.last, r.split, r.tempo, "${r.target}", title, doc.author, voice, rest?.head?.rate ?: engine.sampleRate,
             loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate), from = parts.firstOrNull()?.from ?: 0)
         if (rest?.head?.fits(now) == false) throw Changed()
-        if (missed(app)?.head?.sameBook(now) == false) forgetMissed(app)   // у той же книги список прежний, пока запись не закончена
         kbps = now.kbps
         fun name(i: Int) = if (r.split == RecordSplit.CHAPTERS) BookRecording.fileName(doc, parts[i].chapter) else ""
         // m - докуда дошли; последняя, после всех файлов, - конец записанного

@@ -25,8 +25,13 @@ class DictImportTest {
 
     /** Понятое в просмотре - то, что прочтет список после записи. */
     @Test fun sameAsWritten() {
-        val lines = Dicts.importText(mixed, STRESS).lines()
+        val lines = DictImport.written(mixed, STRESS).lines()
         assertEquals(listOf("з+амок", "твор+ог", "шосс+э"), listOf("замок", "творог", "шоссе").map { w -> lines.mapNotNull(DictLines::parseStress).last { it.first == w }.second })
+        // непонятое чтения не меняет: "злой" не станет "духом"; строка на месте, выключенная
+        assertEquals(setOf("замок", "творог", "шоссе"), lines.mapNotNull(DictLines::parseStress).map { it.first }.toSet())
+        assertTrue(Dicts.OFF + "злой дух=злой д+ух" in lines); assertTrue("слово|сл+ово" in lines); assertEquals(mixed.lines().size, lines.dropLastWhile { it.isEmpty() }.size)
+        assertEquals("второй раз не выключает", lines, DictImport.written(lines.joinToString("\n"), STRESS).lines())
+        assertEquals("в заменах фраза - обычная строка", Dicts.importText(mixed, REPLACE), DictImport.written(mixed, REPLACE))
     }
 
     /** Файл не для этой вкладки: другой подошло бы больше. */

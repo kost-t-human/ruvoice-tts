@@ -180,7 +180,7 @@
     <string name="dict_import_wait">Проверяю файл…</string>
     <string name="dict_import_counts">Вкладка «%1$s».\nПонято строк: %2$d\nВыключенных: %3$d\nНепонятных: %4$d</string>
     <string name="dict_import_bad">Первые непонятные:</string>
-    <string name="dict_import_bad_stay">Непонятные строки останутся в списке как есть, но правильно прочитать по ним не получится.</string>
+    <string name="dict_import_bad_stay">Непонятные строки останутся в списке, но на чтение не повлияют.</string>
     <string name="dict_import_better">Вкладке «%1$s» файл подходит лучше: там понятно строк: %2$d.</string>
     <string name="dict_import_other">На вкладку «%s»</string>
     <string name="dict_import_add">Добавить</string>

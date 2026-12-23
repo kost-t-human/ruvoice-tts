@@ -178,7 +178,7 @@
     <string name="dict_import_wait">Checking the file…</string>
     <string name="dict_import_counts">“%1$s” tab.\nLines understood: %2$d\nTurned off: %3$d\nNot understood: %4$d</string>
     <string name="dict_import_bad">First lines not understood:</string>
-    <string name="dict_import_bad_stay">Lines not understood stay in the list as they are, but they will not make anything read correctly.</string>
+    <string name="dict_import_bad_stay">Lines not understood stay in the list but do not affect reading.</string>
     <string name="dict_import_better">The file fits the “%1$s” tab better: %2$d lines are understood there.</string>
     <string name="dict_import_other">To the “%s” tab</string>
     <string name="dict_import_add">Add</string>

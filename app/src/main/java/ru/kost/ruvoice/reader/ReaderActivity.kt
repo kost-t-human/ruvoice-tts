@@ -54,6 +54,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.PlaybackException
@@ -1642,7 +1643,10 @@ class ReaderActivity : AppCompatActivity() {
         }
         w.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { play() }
         // имена знаков приходят с данными движка
-        disk({ SileroModels.shared(this).data; SignBySign.say(word, Layers.of(bookLang(this))) }) { if (w.isShowing) { said = it; play() } }
+        disk({ SileroModels.shared(this).data; SignBySign.say(word, Layers.of(bookLang(this))) }) {
+            // пока имена читались, с экрана могли уйти: вернутся - скажет кнопка
+            if (w.isShowing) { said = it; if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) play() }
+        }
     }
 
     /** Звук из окна поверх книги: на первый звук она встает, окно закрыли - читает дальше. [stopped] - звук кончился. */
@@ -1747,7 +1751,7 @@ class ReaderActivity : AppCompatActivity() {
     companion object {
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
-        private val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
+        @VisibleForTesting internal val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
         private val NOTHING = LiveState(null, 0, 0, null, 0, false, 1f)
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */

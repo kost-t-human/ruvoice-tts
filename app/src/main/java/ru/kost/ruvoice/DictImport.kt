@@ -37,6 +37,11 @@ object DictImport {
         return DictPreview(kind, good, off, bad, first)
     }
 
+    /** Файл [text] строками списка [kind]. Непонятное ударение, по которому чтение заменило бы слово другим, записано выключенным. */
+    fun written(text: String, kind: Dicts.Kind): String = Dicts.importText(text, kind).let { t ->
+        if (kind == Dicts.Kind.REPLACE) t else t.lineSequence().joinToString("\n") { if (DictLines.parseStress(it) != null && !clear(it, kind)) Dicts.OFF + it else it }
+    }
+
     /** Понимает ли строку [l] чтение: ее же разборщик, но и то, что он взял бы из нее не то ("злой дух = злой д+ух" в ударениях - "злой" как
      * "дух") или молча пропустил (битое регулярное выражение), - непонятное. */
     private fun clear(l: String, kind: Dicts.Kind): Boolean {

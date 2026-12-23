@@ -553,7 +553,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val ctx = requireContext()
         try {
             val name = Dicts.freeName(ctx.filesDir, to, f.name)
-            Dicts.file(ctx.filesDir, to, name).writeText(Dicts.importText(f.text, to))
+            Dicts.file(ctx.filesDir, to, name).writeText(DictImport.written(f.text, to))
             prefs.setCurrent(to, name)
             if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
             else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }

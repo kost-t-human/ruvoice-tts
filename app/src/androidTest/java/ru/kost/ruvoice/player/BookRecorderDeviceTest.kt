@@ -650,6 +650,12 @@ class BookRecorderDeviceTest {
             assertTrue(BookRecorder.left(ctx)!!.last.place in two.last..three.first)
             assertEquals(RecordState.Done(r, 1), recorder(r, gaps, mode = RecordMode.SAVE).run()); assertEquals("как есть", 2 to listOf(one, three), list()); clean()
             part(0..0).let { assertEquals("итог только о ней", RecordState.Done(it, 1), recorder(it, gaps).run()) }; assertEquals(1 to listOf(three), list()); clean()
+            // другую книгу начали и бросили - список прежний, записали - он ее
+            val other = r.copy(uri = r.uri + "2", target = newFile(), chapters = 0..0)
+            rec = recorder(other, gaps) { rec!!.cancel() }; assertEquals(RecordState.Idle, rec.run()); assertEquals("другую отменили", 1 to listOf(three), list()); clean()
+            BookRecorder.testFree = 0; assertTrue(recorder(other, gaps).run() is RecordState.Failed); BookRecorder.testFree = null; assertEquals("другой нет места", 1 to listOf(three), list()); clean()
+            recorder(other, gaps).run(); assertNull("другая готова", BookRecorder.missed(ctx)); clean()
+            fail("письмо"); part(1..1).let { recorder(it, gaps).run() }; assertEquals(1 to listOf(three), list()); fail(); clean()
             part(1..1).let { recorder(it, gaps).run() }; assertNull(BookRecorder.missed(ctx)); clean()
         } finally { SynthJob.toModel = null }
     }
