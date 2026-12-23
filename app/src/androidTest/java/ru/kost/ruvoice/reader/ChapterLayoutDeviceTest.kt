@@ -688,6 +688,13 @@ class ChapterLayoutDeviceTest {
         assertTrue("${on.min()} и ${off.min()}", on.min() < off.min() * 1.5)
     }
 
+    /** Размер сносок от размера текста; без настройки 80 %. */
+    @Test fun noteSizeFollowsSetting() {
+        prefs.pageNotes = true; prefs.fontSizeSp = 20f
+        fun ratio(): Float { val cl = ChapterLayout(0, noted(3), 600, TextPaint(), prefs, null, 900); val p = cl.pages(900)[0]; return cl.feet(p.span, 900)[0].layout.paint.textSize / cl.layouts[0].paint.textSize }
+        assertEquals(0.8f, ratio(), 1e-3f); prefs.noteSize = 100; assertEquals(1f, ratio(), 1e-3f); prefs.noteSize = 70; assertEquals(0.7f, ratio(), 1e-3f)
+    }
+
     /** Лежа и крупно: текста книги на странице не меньше трех строк. */
     @Test fun lowWindowKeepsText() {
         prefs.pageNotes = true; prefs.fontSizeSp = 40f; prefs.widows = false

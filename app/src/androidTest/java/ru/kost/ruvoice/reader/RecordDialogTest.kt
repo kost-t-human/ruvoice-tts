@@ -30,6 +30,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.player.BookRecording
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
 import ru.kost.ruvoice.player.RecordMode
@@ -134,11 +135,23 @@ class RecordDialogTest : BookScreen() {
         waitFor("запись") { started.isNotEmpty() }
         assertEquals(RecordRequest(main { a.kept.uri!! }, 0..1, RecordSplit.CHAPTERS, 1.3f, target!!, "Смотритель"), started[0])
         // одним файлом и обычным темпом
-        open(); tap(R.id.wholeBook); val fast = text(R.id.estimate); tap(R.id.bookTempo)
+        open(); tap(R.id.wholeBook); assertTrue("деление помнится", main { v<CompoundButton>(R.id.byChapter).isChecked }); tap(R.id.oneFile); val fast = text(R.id.estimate); tap(R.id.bookTempo)
         assertNotEquals("без темпа дольше", fast, text(R.id.estimate))
         write(); waitFor("вторая") { started.size == 2 }
         assertEquals("Смотритель.m4a", asked[1].getStringExtra(Intent.EXTRA_TITLE))
         assertEquals(RecordRequest(started[0].uri, 0..1, RecordSplit.ONE, 1f, target!!, "Смотритель"), started[1])
+        open(); assertFalse("и темп тоже", main { v<CompoundButton>(R.id.bookTempo).isChecked }); tap(R.id.wholeBook); assertTrue(main { v<CompoundButton>(R.id.oneFile).isChecked })
+        tapOn(withText(R.string.cancel), isDialog())
+    }
+
+    /** Качество из настроек: другая оценка, и записи оно передано. */
+    @Test fun chosenQuality() {
+        PlayerPrefs(ctx).recordKbps = 48
+        reader(file("q.fb2", fb2("Рассказ", listOf(paras(40))))) {
+            open(); val small = text(R.id.estimate); tapOn(withText(R.string.cancel), isDialog())
+            PlayerPrefs(ctx).recordKbps = 64; open(); assertNotEquals(small, text(R.id.estimate)); tapOn(withText(R.string.cancel), isDialog())
+            PlayerPrefs(ctx).recordKbps = 48; open(); write(); waitFor("запись") { started.isNotEmpty() }; assertEquals(48, started[0].kbps)
+        }
     }
 
     /** Выбирать не из чего: ни главы, ни деления. */

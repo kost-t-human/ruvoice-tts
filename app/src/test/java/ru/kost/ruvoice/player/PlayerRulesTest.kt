@@ -100,11 +100,18 @@ class PlayerRulesTest {
         assertEquals("там уже предел", 1f, PlayerRules.gain(3f, 3f)); assertEquals("тише не делает", 1f, PlayerRules.gain(1f, 3f))
     }
 
+    @Test fun touchExtendsAsAsked() {
+        assertEquals("всегда, перед остановкой, нет", listOf(true, false, false), (0..2).map { PlayerRules.touchExtends(it, ending = false) })
+        assertEquals("остановка близко", listOf(true, true, false), (0..2).map { PlayerRules.touchExtends(it, ending = true) })
+    }
+
     @Test fun fadeInLastMinute() {
         assertEquals(1f, PlayerRules.fade(min), 1e-4f)
         assertEquals(0.55f, PlayerRules.fade(min / 2), 1e-4f)
         assertEquals(0.1f, PlayerRules.fade(0), 1e-4f)
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
+        assertEquals("окно 15 с", 0.55f, PlayerRules.fade(7_500, 15_000), 1e-4f)
+        assertEquals("окно 5 минут", 0.28f, PlayerRules.fade(min, 5 * min), 1e-4f)
     }
 
     /** "Ждать меня" - только при включенном экране; погас - обычные 10 секунд. */
@@ -132,6 +139,19 @@ class PlayerRulesTest {
         assertEquals((1..12).toList(), PlayerRules.timerTerms((12 downTo 1).joinToString(",") + ",12"))
         for (bad in listOf("", " , ;", "0", "1441", "-5", "10, пять", "10.5", "10мин", "99999999999", (1..13).joinToString())) assertNull(bad, PlayerRules.timerTerms(bad))
         assertEquals("обычный список сам годится", PlayerRules.TIMER_TERMS, PlayerRules.timerTerms(PlayerRules.TIMER_TERMS.joinToString(", ")))
+    }
+
+    /** Свой список темпов: запятая и дробная, и между числами, если дробная точка; к шагу ползунка. */
+    @Test fun ownTempos() {
+        for (t in listOf("0,75; 1; 1,5", "1.5 0.75\n1,0", "0.75,1.0,1.5", "0,75；1.5、1", "0.75;1.0;1.5;", "0,75, 1, 1,5", "0.75 1 1.5 1.51")) assertEquals(t, listOf(0.75f, 1f, 1.5f), PlayerRules.tempos(t))
+        assertEquals(listOf(0.5f, 0.85f, 3f), PlayerRules.tempos("3 0,5 0,85"))
+        for (bad in listOf("", " ; ,", "0,4", "3,1", "-1", "NaN", "1; два", "1x", "1,2,3", (10..18).joinToString(";") { "${it / 10f}" })) assertNull(bad, PlayerRules.tempos(bad))
+        assertEquals("обычный список сам годится", PlayerRules.TEMPOS, PlayerRules.tempos(PlayerRules.TEMPOS.joinToString(";")))
+    }
+
+    @Test fun leadIn() {
+        assertEquals(listOf(300, 600), listOf(false, true).map { PlayerRules.leadIn(-1, it) })
+        assertEquals("свое и в Bluetooth", listOf(0, 0, 1000, 1000), listOf(0, 1000).flatMap { ms -> listOf(false, true).map { PlayerRules.leadIn(ms, it) } })
     }
 
     @Test fun termStaysNearest() {
@@ -356,6 +376,19 @@ class PlayerRulesTest {
         assertNull("одна из двух дочитана, а которая раньше, все равно неясно", next(one, *rest, b("b2", 2.0), read = setOf("b2")))
     }
 
+    /** Конец книги: таймер важнее настроек, а "сама" начинает книгу серии, только пока человек хочет слушать. */
+    @Test fun atEndBySettings() {
+        fun at(file: Boolean = false, series: Boolean = false, sleep: Boolean = false, stopped: Boolean = false, go: Boolean = true, nextFile: Boolean = true, nextSeries: Int = PlayerRules.SERIES_OFFER) =
+            PlayerRules.atEnd(file, series, sleep, stopped, go, nextFile, nextSeries)
+        val self = PlayerRules.SERIES_SELF
+        assertEquals(PlayerRules.AtEnd.STOP, at()); assertEquals("как всегда: пачка идет сама", PlayerRules.AtEnd.GO, at(file = true)); assertEquals("а серию предлагают", PlayerRules.AtEnd.OFFER, at(series = true))
+        assertEquals(PlayerRules.AtEnd.OFFER, at(file = true, nextFile = false)); assertEquals(PlayerRules.AtEnd.GO, at(series = true, nextSeries = self))
+        assertEquals("поставили паузу", PlayerRules.AtEnd.WAIT, at(file = true, go = false)); assertEquals(PlayerRules.AtEnd.OFFER, at(series = true, go = false, nextSeries = self))
+        for (n in listOf(true, false)) assertEquals(PlayerRules.AtEnd.SLEEP, at(file = true, sleep = true, nextFile = n))
+        for (s in 0..2) assertEquals("уснувшему серию не читают", PlayerRules.AtEnd.STOP, at(series = true, sleep = true, nextSeries = s))
+        assertEquals(PlayerRules.AtEnd.STOP, at(file = true, stopped = true)); assertEquals(PlayerRules.AtEnd.STOP, at(series = true, stopped = true, nextSeries = self))
+    }
+
     /** Отметка "дочитана" у файла библиотеки, который здесь не открывали. */
     @Test fun markedTakesKnownBook() {
         val mark = Place(9, 90, "Он встал"); val other = book("z", 5)
@@ -435,10 +468,11 @@ class PlayerRulesTest {
 
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
     @Test fun shakeResumesForAMinuteAfterTimerStop() {
-        assertTrue(PlayerRules.shakeResumes(1_000, 1_000))
-        assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000))
-        assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
-        assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
+        assertTrue(PlayerRules.shakeResumes(1_000, 1_000, min))
+        assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000, min))
+        assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000, min))
+        assertTrue("ждать 5 минут", PlayerRules.shakeResumes(1_000, 4 * min, 5 * min)); assertFalse("ждать 30 с", PlayerRules.shakeResumes(1_000, 32_000, 30_000))
+        assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000, min))
     }
 
     /** Ползунок плеера умножается на ползунок RuVoice, вместе не дальше ×6. */
@@ -676,6 +710,9 @@ class PlayerRulesTest {
         assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
         assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))
         assertEquals("смена сцены", 3, PlayerRules.pauseFactor(ParaKind.SCENE, false))
+        fun all(breaks: Int) = listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SCENE).map { PlayerRules.pauseFactor(it, false, breaks) } + PlayerRules.pauseFactor(ParaKind.TEXT, true, breaks)
+        assertEquals("как между абзацами", listOf(1, 1, 1, 1), all(0)); assertEquals("длинные, а обычные абзацы прежние", listOf(1, 4, 6, 8), all(2))
+        assertEquals("молчащая смена сцены своей паузы не добавляет", 0, PlayerRules.pauseAfter(ParaKind.SCENE, read = false, muted = false, beforeChapter = false, breaks = 0))
     }
 
     @Test fun lastImageBeforePosition() {

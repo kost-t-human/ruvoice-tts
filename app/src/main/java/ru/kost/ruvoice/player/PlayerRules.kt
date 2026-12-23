@@ -12,6 +12,7 @@ import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.reader.BookRules
+import ru.kost.ruvoice.reader.ReaderRules
 import kotlin.math.abs
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
@@ -70,20 +71,30 @@ object PlayerRules {
     /** Телефон звонит или идет разговор, обычный или в мессенджере: по AudioManager.getMode, разрешения на это не нужно. */
     fun inCall(mode: Int): Boolean = mode in AudioManager.MODE_RINGTONE..AudioManager.MODE_IN_COMMUNICATION
 
-    /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
-    fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
+    /** За сколько секунд до остановки таймер предупреждает и сколько минут добавляет к нему "+": из чего выбирают в настройках. */
+    val WARN_SECS = listOf(15, 30, 60, 120, 300)
+    val MORE_MINS = listOf(5, 10, 15, 20, 30)
+
+    /** Громкость в последние [windowMs] таймера: от 1.0 к 0.1. */
+    fun fade(leftMs: Long, windowMs: Long = MIN): Float = (0.1f + 0.9f * leftMs / windowMs).coerceIn(0.1f, 1f)
 
     /** Нажали паузу на наушниках, пока книга затихает: человек не спит, и таймер заводится заново вместо паузы. [warning] -
      * [PlayerPrefs.timerWarning], [warned] - последняя минута уже идет. */
     fun pressExtends(on: Boolean, playing: Boolean, warning: Int, warned: Boolean): Boolean = on && playing && warning == 2 && warned
 
+    /** Касание страницы заводит таймер заново: [set] - [PlayerPrefs.timerTouch], [ending] - таймер уже предупредил или вышел. */
+    fun touchExtends(set: Int, ending: Boolean): Boolean = set == 0 || set == 1 && ending
+
     /** Таймер предупреждает о конце, а до конца главы [leftMs]: дочитать ее, если это не дольше [maxMin] минут; 0 - не дочитывать. */
     fun finishChapter(leftMs: Long, maxMin: Int): Boolean = leftMs in 1..maxMin * MIN
 
-    /** Встряхивание продолжает чтение только минуту после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
-     * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
-    fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
-    const val SHAKE_MS = MIN
+    /** Встряхивание продолжает чтение только [waitMs] после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
+     * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или ожидание отменила команда. */
+    fun shakeResumes(timerStoppedAt: Long?, now: Long, waitMs: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..waitMs
+    /** Сколько секунд его ждать: из чего выбирают в настройках. */
+    val SHAKE_SECS = listOf(30, 60, 120, 300)
+    /** Столько после остановки человек точно не спит: "играть" ведет к месту остановки. */
+    const val JUST_MS = MIN
 
     /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
     fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to
@@ -101,6 +112,19 @@ object PlayerRules {
         return all.distinct().sorted().takeIf { it.size in 1..12 }
     }
 
+    /** Обычные темпы на кнопках листа и настроек и шаги, которыми лист меняет темп. */
+    val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    val TEMPO_STEPS = listOf(0.05f, 0.1f, 0.25f)
+    private val TEMPO_GAP = Regex("[;\\s，；、]+")
+
+    /** Список темпов, который набрал человек или прислал файл настроек: 0.5-3 с точностью ползунка, до 8 разных, по возрастанию; null - не
+     * годится. Запятая внутри числа дробная, если точек в нем нет: "0,75 1,5" и "0.75,1.5". */
+    fun tempos(text: String): List<Float>? {
+        val all = text.split(TEMPO_GAP).flatMap { t -> t.trim(',').let { if ('.' in it) it.split(',') else listOf(it.replace(',', '.')) } }.filter { it.isNotEmpty() }
+            .map { t -> t.toFloatOrNull()?.takeIf { it in 0.5f..3f }?.let(ReaderRules::snapTempo) ?: return null }
+        return all.distinct().sorted().takeIf { it.size in 1..8 }
+    }
+
     /** До конца скольких глав заводится таймер, самое большее. */
     const val MAX_CHAPTERS = 5
     /** Срок таймера "до закладки": на один раз, привычным сроком не становится. */
@@ -115,13 +139,18 @@ object PlayerRules {
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
 
-    /** Во сколько раз пауза после абзаца длиннее обычной. */
-    fun pauseFactor(kind: ParaKind, beforeChapter: Boolean): Int = when {
+    /** Во сколько раз пауза после абзаца длиннее обычной; [breaks] - [PlayerPrefs.breakPauses]. */
+    fun pauseFactor(kind: ParaKind, beforeChapter: Boolean, breaks: Int = 1): Int = when {
         beforeChapter -> 4
         kind == ParaKind.SCENE -> 3
         kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE -> 2
         else -> 1
-    }
+    }.let { if (it == 1) 1 else (it * breaks).coerceAtLeast(1) }
+
+    /** Тишина перед первым звуком, мс; -1 - сама ([leadIn]). */
+    val LEAD_INS = listOf(-1, 0, 300, 600, 1000, 1500)
+    /** Сколько ее: выход просыпается, и подъем громкости съел бы начало слова; [bluetooth] просыпается дольше. */
+    fun leadIn(set: Int, bluetooth: Boolean): Int = if (set >= 0) set else if (bluetooth) 600 else SileroTtsService.LEAD_IN_MS
 
     /** Сколько секунд стоять на картинке: [set] - [PlayerPrefs.imageStop], 0 - нисколько, -1 - пока не попросят дальше. При погашенном
      * экране смотреть не на что и ждать некого. */
@@ -129,8 +158,8 @@ object PlayerRules {
 
     /** Пауза после абзаца, 0 - нет: [read] - из него что то прозвучало, [muted] - его кусок молчит по просьбе человека. Весь
      * молчащий абзац своей паузы не дает: между соседями одна обычная. */
-    fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean): Int =
-        pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter).let { if (read || it > 1) it else 0 }
+    fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean, breaks: Int = 1): Int =
+        pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter, breaks).let { if (read || it > 1) it else 0 }
 
     /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
@@ -324,6 +353,22 @@ object PlayerRules {
         return all.filter { it.queue == e.queue && it.order > e.order && !BookRules.finished(it) }.minByOrNull { it.order }
     }
 
+    /** Книга кончилась: [STOP] - это конец, [OFFER] - конец, но play начнет следующую, [SLEEP] - остановил таймер, [WAIT] - пауза, [GO] -
+     * открыть следующую и читать. */
+    enum class AtEnd { STOP, OFFER, SLEEP, WAIT, GO }
+    /** [file] - дальше есть файл пачки, иначе [series] - есть следующая книга серии. [sleep]: таймер кончился вместе с книгой, и дальше
+     * не читают никакую. [go]: играть все еще хотят. [nextFile] и [nextSeries] - как настроено ([PlayerPrefs]). */
+    fun atEnd(file: Boolean, series: Boolean, sleep: Boolean, stopped: Boolean, go: Boolean, nextFile: Boolean, nextSeries: Int): AtEnd = when {
+        stopped || !file && (!series || sleep) -> AtEnd.STOP
+        sleep -> AtEnd.SLEEP
+        if (file) !nextFile else nextSeries != SERIES_SELF || !go -> AtEnd.OFFER
+        else -> if (go) AtEnd.GO else AtEnd.WAIT
+    }
+    /** [PlayerPrefs.nextSeries]. */
+    const val SERIES_OFFER = 0
+    const val SERIES_SELF = 1
+    const val SERIES_NEVER = 2
+
     /** Что предложить после [book]: в той же серии недочитанная с ближайшим большим номером. null - нет ее, у [book] номера нет
      * или этот либо следующий номер стоит у двух книг (две копии, два издания): которая дальше, неясно. */
     fun nextInSeries(book: LibBook, all: List<LibBook>, finished: (LibBook) -> Boolean): LibBook? {
@@ -377,12 +422,13 @@ object PlayerRules {
         // заметку написали после того, как закладку сняли на другом телефоне: слова человека важнее
         fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= maxOf(p.at, p.noteAt) }) p else if (auto != null) null else p.copy(at = now) }
         // закладка одна и та же - здешняя, а заметка у нее та, что правили позже
-        val mine = kept(here.bookmarks).map { p -> p.noted(there.bookmarks.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }
+        val theirs = kept(there.bookmarks)
+        val mine = kept(here.bookmarks).map { p -> p.noted(theirs.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt), readAt = readAt(there),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
-        val marks = kept(there.bookmarks).filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
+        val marks = theirs.filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
         val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
         if (here.uri == auto?.open) return here.copy(bookmarks = bookmarks, removed = removed, places = places)

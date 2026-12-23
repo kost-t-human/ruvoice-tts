@@ -35,6 +35,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.dictLabel
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -453,6 +454,15 @@ class PronounceDialogTest : BookScreen() {
     @Test fun whyNamesEdit() = reader {
         fix("замок", 0); tapVowel(3); save(); waitFor("записано") { store.all().single().edits.size == 1 }; closed()
         fix("замок", 0); reads("зам+ок"); assertTrue(why(), str(R.string.why_edit) in why()); assertNull(line())
+    }
+
+    /** Место в скобках молчит по настройке на все книги, а не по правилу этой: так и сказано. */
+    @Test fun whyNamesBrackets() {
+        PlayerPrefs(ctx).skipBrackets = 1
+        reader("Старый (замок) стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка.") {
+            fix("замок", 0); waitFor("молчит", 60_000) { why() == str(R.string.why_silent) + "\n" + str(R.string.why_brackets) }
+            tapOn(withText(R.string.cancel), isDialog()); closed(); fix("замок", 1); reads("з+амок")
+        }
     }
 
     // --- исправления в этой книге ---

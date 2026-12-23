@@ -42,10 +42,10 @@ data class DictRow(val kind: Dicts.Kind, val list: String, val line: String) {
     }
 }
 
-/** Откуда чтение: правка этой книги, "Не читать вслух", строка списка ([kind] и [key], сама она в [row]), ударение в тексте
+/** Откуда чтение: правка этой книги, "Не читать такое", скобки во всех книгах, строка списка ([kind] и [key], сама она в [row]), ударение в тексте
  * книги, правила движка, его словарь ударений, нейросеть, английский движок. */
 data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null) {
-    enum class Who { EDIT, SKIP, ROW, BOOK, RULE, WORDS, NEURAL, ENGLISH }
+    enum class Who { EDIT, SKIP, BRACKETS, ROW, BOOK, RULE, WORDS, NEURAL, ENGLISH }
 }
 /** [said] - как прозвучит, с "+" перед ударной; "" - промолчит, null - по словам не разобрать. */
 class Reason(val said: String?, val from: List<Source>)

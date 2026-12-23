@@ -23,6 +23,7 @@ import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
+import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.withMorph
@@ -30,14 +31,15 @@ import java.util.concurrent.Executors
 
 /** [Why] книги [doc] с тем голосом, списками и настройками, какие сейчас: их возьмет следующий абзац плеера. Создавать и звать не на
  * главном потоке и с одного. */
-class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<ParaEdit>, skips: List<SkipRule>) {
+class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<ParaEdit>, private val skips: List<SkipRule>) {
     private val app = ctx.applicationContext
     private val prefs = Prefs(app)
     private val models = SileroModels.shared(app)
     private val voice = Voices.packs(app).let { p -> Speaker.resolve(PlayerService.bookVoice(app) ?: Voices.currentName(app), models.data, p) ?: Speaker.default(models.data, p) }
     private val lang = voice?.lang ?: "ru"
     private val layer = Layers.of(lang)
-    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), skips = { skips })
+    private val silent = skips + PlayerPrefs(app).brackets
+    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), skips = { silent })
     private val why = prefs.rules().let { rules ->
         val english = if (rules.on("en_proxy_books") && EnglishProxy.chosen(app, prefs.enEngine) != null) prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS) else 0
         Why(models.data, models, prefs.userDict(lang), prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
@@ -50,6 +52,8 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     fun word(p: Pronounce): Reason {
         val tts = book.text(p.para, 0); val at = Pronounce.at(p.para, edits)
         val r = voice?.pack.withMorph { synchronized(models) { models.ensureStress(voice?.pack); why.word(tts, at, p.range.first, p.range.last + 1) } }
+        // пропущено не правилами этой книги - значит настройкой на все книги
+        if (r.from.singleOrNull()?.by == Source.Who.SKIP && silent.size > skips.size && SkipRules.spans(p.para, skips).none { p.range.first in it }) return Reason("", listOf(Source(Source.Who.BRACKETS)))
         return Reason(r.said, r.from.map { s -> s.kind?.let { k -> s.copy(row = rows(k, setOf(s.key), true)[s.key] ?: rows(k, setOf(s.key), false)[s.key]) } ?: s })
     }
 
@@ -99,7 +103,7 @@ internal fun Context.rowText(kind: Dicts.Kind, line: String): String {
 
 /** Откуда чтение, словами. Список уже выключили или поправили - остаются "Правила движка". */
 internal fun Context.sourceText(s: Source): String = when (s.by) {
-    Source.Who.EDIT -> getString(R.string.why_edit); Source.Who.SKIP -> getString(R.string.why_skip); Source.Who.BOOK -> getString(R.string.why_book)
+    Source.Who.EDIT -> getString(R.string.why_edit); Source.Who.SKIP -> getString(R.string.why_skip); Source.Who.BRACKETS -> getString(R.string.why_brackets); Source.Who.BOOK -> getString(R.string.why_book)
     Source.Who.WORDS -> getString(R.string.why_words); Source.Who.NEURAL -> getString(R.string.why_neural); Source.Who.ENGLISH -> getString(R.string.why_english)
     Source.Who.ROW -> s.row?.let { getString(if (it.own) R.string.why_own else R.string.why_list, dictLabel(it.list), rowText(it.kind, it.line)) } ?: getString(R.string.why_rule)
     Source.Who.RULE -> getString(R.string.why_rule)

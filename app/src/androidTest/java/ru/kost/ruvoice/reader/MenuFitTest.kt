@@ -207,6 +207,25 @@ class MenuFitTest : BookScreen() {
         }
     }
 
+    /** В шапке выбрано все: видно не больше, чем влезло, целиком и не ниже кнопок рядом; чтецу - все четыре части. */
+    @Test fun headerWithAllParts() {
+        ReadingPrefs(ctx).head = HeadPart.entries
+        val uri = file("h.fb2", fb2("Смотритель", listOf(paras(60), paras(60, seed = 3))))
+        everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
+            val r = a as ReaderActivity; val number = r.findViewById<TextView>(R.id.pageNumber)
+            waitFor("номер") { main { number.contentDescription?.split(", ")?.size == 4 } }
+            for ((name, s) in listOf("с таймером" to now.copy(playing = true, timerLeftMs = 20 * 60_000L, tempo = 1.25f), "шапка" to now)) {
+                main { r.onState(s) }; Thread.sleep(400)
+                main {
+                    if (cut(number)) bad += "$look, $name: '${number.text}' обрезан"
+                    number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != ' ') bad += "$look, $name: '${number.text}' разорван" }
+                    val parts = number.text.split(" · ").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
+                    if (number.contentDescription.split(", ").size != 4) bad += "$look, $name: чтецу '${number.contentDescription}'"
+                }
+            }
+        }
+    }
+
     /** Лист темпа: подписи кнопок целиком, до последней можно дойти. */
     @Test fun tempoSheet() {
         val uri = file("t.fb2", fb2("Смотритель", listOf(paras(12))))

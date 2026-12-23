@@ -219,6 +219,16 @@ class BooksFileTest {
         b.auto(later); assertEquals(emptyList<Place>(), b.all().single().bookmarks)
     }
 
+    /** Закладку с заметкой сняли и поставили заново, без слов: прежняя запись с другого телефона стертое не возвращает. */
+    @Test fun removedNoteStaysRemoved() {
+        val now = System.currentTimeMillis(); val m = Place(9, now - 9000, "Он встал")
+        val old = book("a", 1000).copy(bookmarks = listOf(m.copy(note = "Старое", noteAt = now - 8000)))
+        val new = PlayerRules.marked(PlayerRules.unmark(old, old.bookmarks[0], now - 5000), m.copy(at = now - 3000))!!
+        val a = store(); a.put(new); a.auto(old); val b = store(); b.put(old); b.auto(new)
+        for (s in listOf(a, b)) assertEquals(listOf(m.copy(at = now - 3000)), s.all().single().bookmarks)
+        assertEquals(0, a.auto(b.all().single())); assertEquals(0, b.auto(a.all().single()))
+    }
+
     /** Файл загрузили рукой: снятая закладка и убранная книга возвращаются, и сама папка их потом не снимет. */
     @Test fun loadedByHandComesBack() {
         val now = System.currentTimeMillis(); val m = Place(9, now - 5000, "Он встал"); val there = book("a", 1000).copy(bookmarks = listOf(m)); val gone = book("b", 1000)
@@ -404,6 +414,20 @@ class BooksFileTest {
         assertEquals("5,25", JSONObject(file(player = mapOf("timerTerms" to "5,25"))).getJSONObject("player").getString("timerTerms"))
     }
 
+    /** Голос и таймер: значение, которого строка настроек не покажет, пропадает, и действует обычное. */
+    @Test fun voiceKeysChecked() {
+        fun take(k: String, v: Any) = BooksFile.PLAYER[k]!!(v)
+        assertEquals("0.75;1.5", take("tempos", "1,5 0,75")); assertNull(take("tempos", "9")); assertNull(take("tempos", 1.5))
+        assertEquals("из json шаг приходит Double", 0.1f, take("tempoStep", 0.1)); assertNull(take("tempoStep", 0.3)); assertNull(take("tempoStep", "0.1"))
+        assertNull(take("tempoShared", 1))
+        assertEquals(2, take("noteWords", 2.0)); for (k in listOf("noteWords", "imageWords")) { assertNull(take(k, 3)); assertNull(take(k, "1")) }
+        assertEquals(3, take("skipBrackets", 3)); assertNull(take("skipBrackets", -1))
+        assertEquals(0, take("breakPauses", 0)); assertNull(take("breakPauses", 7)); assertEquals(-1, take("leadIn", -1)); assertNull(take("leadIn", 60_000))
+        assertEquals(15, take("timerWarnSec", 15.0)); assertNull(take("timerWarnSec", 0)); assertEquals(5, take("timerMoreMin", 5)); assertNull(take("timerMoreMin", -5)); assertNull(take("timerMoreMin", "5"))
+        assertEquals(2, take("timerTouch", 2)); assertNull(take("timerTouch", true)); assertNull(take("timerTouch", 9)); assertNull(take("timerVolume", 0))
+        assertEquals(300, take("shakeSec", 300)); assertNull(take("shakeSec", 86_400)); assertNull(take("timerAgain", "true"))
+    }
+
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
     @Test fun allPrefsListed() {
         fun keys(src: String) = Regex("(?:edit\\(\\)\\.put\\w+|putF|putI|putB|enumOf)\\(\"(\\w+)\"")
@@ -443,6 +467,9 @@ class BooksFileTest {
         assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
         assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
+        assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
+        assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn)
+        assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume); assertEquals(60, p.shakeSec); assertFalse(p.timerAgain)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter)
     }
 

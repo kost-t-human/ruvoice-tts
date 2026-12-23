@@ -33,6 +33,8 @@ object BookRules {
      * 0 - книгу не слушали, дослушали или длина неизвестна. */
     fun left(e: BookEntry, perMin: Int): Int = if (e.length <= 0 || e.tempo <= 0 || stage(e) != LibStage.STARTED) 0
         else ((e.length - place(e)) / (perMin * e.tempo) / 10).roundToInt().coerceAtLeast(1) * 10
+    /** Запись с темпом, на котором книга пойдет: [shared] - общий, PlayerPrefs.sharedTempo. */
+    fun paced(e: BookEntry, shared: Float?): BookEntry = if (shared == null || e.tempo <= 0) e else e.copy(tempo = shared)
     fun state(e: BookEntry, perMin: Int): LibState = stage(e).let { if (it == LibStage.STARTED) LibState(it, percent(e), left(e, perMin)) else LibState(it) }
     /** Запись для показа, порядка и фильтра. [tempo] - на каком пойдет книга, которую еще не слушали. Дочитанную слушать дальше
      * нечего, поэтому сколько осталось, у нее неизвестно. */

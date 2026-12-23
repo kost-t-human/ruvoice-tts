@@ -447,6 +447,24 @@ class ReaderActivityTest : BookScreen() {
         check(); assertTrue(text(R.id.pageNumber).startsWith("100"))
     }
 
+    /** Шапка по выбору: время до конца идет от видимой страницы, чтецу все словами; пустая остается кнопкой с обычными словами. */
+    @Test fun headerChosenParts() {
+        val r = ReadingPrefs(ctx).apply { head = listOf(HeadPart.CHAPTER, HeadPart.BOOK) }
+        reader {
+            waitFor("время") { str(R.string.reader_left_chapter, "").trim() in said(R.id.pageNumber) }
+            val was = said(R.id.pageNumber)
+            assertTrue(was, str(R.string.reader_left_book, "").trim() in was); assertFalse(was, "%" in text(R.id.pageNumber)); assertFalse(was, str(R.string.reader_page).lowercase() in was.lowercase())
+            while (page!!.endOffset < doc.length) { val p = page; tap(0.95f); waitFor("листнули") { page != p } }
+            waitFor("осталось меньше: $was") { said(R.id.pageNumber) != was }
+        }
+        r.head = emptyList()
+        reader {
+            waitFor("слова") { main { v<View>(R.id.pageNumber).contentDescription != null } }
+            assertEquals("", text(R.id.pageNumber)); assertTrue(said(R.id.pageNumber), str(R.string.reader_page).lowercase() in said(R.id.pageNumber).lowercase())
+            press(R.id.pageNumber); assertEquals("1", field(R.id.goPage)); tapOn(withText(R.string.cancel), isDialog())
+        }
+    }
+
     /** Окно "Перейти": ползунок и два поля показывают одно место; до "Перейти" ничего не прыгает; возврат есть. */
     @Test fun goToPercentAndPage() = reader {
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
@@ -609,8 +627,16 @@ class ReaderActivityTest : BookScreen() {
         inWindow(withId(R.id.timerTitle)).check(matches(withText(containsString("18:5"))))
         val was = dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } }; Thread.sleep(1500)
         assertNotEquals(was, dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } })
-        inWindow(withId(R.id.timerResets)).check(matches(withText(R.string.reader_timer_resets)))   // датчик в тестах выключен
+        inWindow(withId(R.id.timerResets)).check(matches(withText(str(R.string.reader_timer_resets, "${str(R.string.reader_resets_touch)}, ${str(R.string.reader_resets_volume)}"))))   // датчик в тестах выключен
         pressBack()
+        // ничего не продлевает - и строки нет
+        val p = PlayerPrefs(ctx); val mine = p.timerTouch to p.timerVolume
+        try {
+            p.timerTouch = 2; p.timerVolume = false
+            press(R.id.timer)
+            inWindow(withId(R.id.timerResets)).check(matches(withEffectiveVisibility(Visibility.GONE)))
+            pressBack()
+        } finally { p.timerTouch = mine.first; p.timerVolume = mine.second }
         main { a.onState(on.copy(playing = false, timerLeftMs = 0)) }; assertEquals("", text(R.id.timer))
     }
 

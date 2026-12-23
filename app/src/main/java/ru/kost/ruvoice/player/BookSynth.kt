@@ -18,6 +18,7 @@ import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.SynthRequest
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
 import java.util.concurrent.ExecutionException
@@ -62,7 +63,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
 
     /** Текст абзаца [p] с [from] для синтеза. */
-    internal fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
+    internal fun text(p: Para, from: Int, afterNote: Boolean = false): TtsText {
+        val note = player.noteWords; val pic = player.imageWords
+        return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic < 2) image else "", afterNote, skips(), tidy, caption = pic == 0)
+    }
     private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(player.tone), sr, installedAt, EnglishProxy.chosen(app, engine.enEngine)?.pkg)
@@ -138,7 +142,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                         }
                     }
                     val next = paras.getOrNull(i + 1)
-                    val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts)
+                    val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts, player.breakPauses)
+                    // картинка молчит, но на ней просили постоять: место без звука, чтобы до нее дошла страница. Стоят на конце абзаца, он один
+                    if (tts.text.isBlank() && p.kind == ParaKind.IMAGE && player.imageStop != 0 && doc.images[p.start]?.decorative == false &&
+                        !queue.put(Chunk(ShortArray(0), false, emptyList(), p.start, paraEnd = pause == 0, para = p.start), this)) return
                     if (pause > 0 &&
                         !queue.put(Chunk(ShortArray(sr * player.tone.paragraphMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
                     i++; off = 0

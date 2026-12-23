@@ -203,9 +203,9 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun attachBaseContext(base: Context) {
         // шапка, панель и окна берут цвета Material: день или ночь у них та же, что у темы чтения
-        val t = ReadingPrefs(base).theme
+        val t = ReadingPrefs(base)
         delegate.localNightMode = when {
-            t == ReaderTheme.SYSTEM -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+            t.theme == ReaderTheme.SYSTEM -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
             t.dark -> AppCompatDelegate.MODE_NIGHT_YES
             else -> AppCompatDelegate.MODE_NIGHT_NO
         }
@@ -228,14 +228,14 @@ class ReaderActivity : AppCompatActivity() {
         paint(); wire()
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
-        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!); askingHow = RecordMode.valueOf(getString("mode")!!) }
+        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
         recorder.state.observe(this, ::onRecord)
         if (savedInstanceState == null) take(intent)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title, "mode" to askingHow.name)) }
+        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title, "kbps" to it.kbps, "mode" to askingHow.name)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
@@ -415,7 +415,7 @@ class ReaderActivity : AppCompatActivity() {
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
         if (t.accent != 0) for (b in listOf(play, pill)) {
-            b.backgroundTintList = ColorStateList.valueOf(t.accent); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
+            b.backgroundTintList = ColorStateList.valueOf(readableColor(t.accent, t.bg)); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
         }
         val dp = resources.displayMetrics.density
         findViewById<View>(R.id.noteCard).background = GradientDrawable().apply { setColor(t.bg); setStroke(dp.roundToInt(), t.text); cornerRadius = 12 * dp }
@@ -428,10 +428,20 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post(::fitNumber) }
     }
     private var numberSize = 0f
-    /** Процент и страница - в две строки, а если и так тесно, мельче: номер посередине не рвется. */
+    /** Что выбрано для шапки; сменить это можно только в настройках, после них экран строится заново. */
+    private val headParts by lazy { prefs.head }
+    /** В шапке есть время до конца: оно меняется и на одной странице. */
+    private val headTime by lazy { HeadPart.CHAPTER in headParts || HeadPart.BOOK in headParts }
+    /** Части шапки словами; видны не всегда все ([ReaderRules.headFits]). */
+    private var head = emptyList<String>()
+    /** Части шапки - в две строки, а если и так тесно, мельче: номер посередине не рвется. */
     private fun fitNumber() {
-        val room = pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight; if (room <= 0) return
-        val paint = TextPaint(pageNumber.paint); val parts = pageNumber.text.split(' '); var size = numberSize
+        val room = pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight
+        val paint = TextPaint(pageNumber.paint).apply { textSize = numberSize }
+        val text = head.take(if (room <= 0) 2 else ReaderRules.headFits(head, room - 1f, paint::measureText)).joinToString(" · ")
+        if (pageNumber.text.toString() != text) pageNumber.text = text
+        if (room <= 0) return
+        val parts = text.split(' '); var size = numberSize
         while (size > numberSize / 2 && parts.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
         if (size != pageNumber.textSize) pageNumber.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
@@ -442,7 +452,7 @@ class ReaderActivity : AppCompatActivity() {
         AppCompatDelegate.MODE_NIGHT_NO -> false
         else -> applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
-    private fun theme() = prefs.theme.resolve(systemNight())
+    private fun theme() = prefs.colors(systemNight())
 
     private fun wire() {
         val short = player.skipShort; val long = player.skipLong
@@ -469,7 +479,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo, { PlayerSettingsActivity.open(this, R.string.reader_tempo) }) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -613,7 +623,7 @@ class ReaderActivity : AppCompatActivity() {
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
-        pv.muted(PlayerService.mute); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
+        pv.muted(PlayerService.mute + player.brackets); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
         if (doc !== kept.doc) {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
@@ -643,6 +653,7 @@ class ReaderActivity : AppCompatActivity() {
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
+        if (headTime) number()
         land(); pill(); underline()
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
@@ -668,7 +679,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
+        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next, player.timerMoreMin)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -681,9 +692,10 @@ class ReaderActivity : AppCompatActivity() {
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
         val on = timerKind(s)
-        if (timer.tag != on) {
-            timer.tag = on; timer.clearActions()
-            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+        val offers = on to player.timerMoreMin
+        if (timer.tag != offers) {
+            timer.tag = offers; timer.clearActions()
+            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, player.timerMoreMin)) { more() }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -740,7 +752,8 @@ class ReaderActivity : AppCompatActivity() {
     private fun roomy(text: String): Boolean {
         val all = kept.pages?.number(0)?.second ?: return false
         fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
-        return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= wide("≈$all / $all")
+        val need = if (HeadPart.PAGE in headParts) wide("≈$all / $all") else head.take(2).maxOfOrNull(::wide) ?: 0f
+        return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= need
     }
 
     /** Сбой, о котором уже сказали: строка лежит поверх текста и долго его не закрывает. Во время чтения уходит сама, на
@@ -874,7 +887,8 @@ class ReaderActivity : AppCompatActivity() {
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = controls()
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_ENDED) Toast.makeText(this@ReaderActivity, R.string.reader_finished, Toast.LENGTH_LONG).show()
+            // дальше есть файл пачки: он назван строкой на экране, а книга не кончилась
+            if (state == Player.STATE_ENDED && kept.part?.let { it.ahead > 0 } != true) Toast.makeText(this@ReaderActivity, R.string.reader_finished, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -927,6 +941,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
+        if (headTime) number()   // время - уже от этой страницы, а не от голоса
         pill()
     }
 
@@ -936,12 +951,23 @@ class ReaderActivity : AppCompatActivity() {
         if (!about) of?.let { remember(it.second) }
         // до конца страницы: у последней 100, и после перехода к 43 % в шапке 43, хотя начинается страница чуть раньше
         val percent = ReaderRules.percent(page.endOffset, kept.doc!!.length)
-        // в тесноте переносится только между процентом и страницей
-        val text = listOfNotNull(getString(R.string.books_percent, percent), of?.let { (n, all) -> if (about) "≈$n / $all" else "$n / $all" }).joinToString(" · ") { it.replace(' ', '\u00a0') }
-        if (pageNumber.text.toString() == text) return
-        pageNumber.text = text; fitNumber()
-        pageNumber.contentDescription = resources.getQuantityString(R.plurals.reader_percents, percent, percent) +
-            of?.let { (n, all) -> ", " + getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }.orEmpty()
+        val doc = kept.doc!!; val at = if (kept.follow) ReaderRules.place(now) else page.startOffset
+        fun time(end: Int, short: Int, long: Int) = left(at, end).ifEmpty { null }?.let { getString(short, it) to getString(long, it) }
+        /** На экране и чтецу. */
+        fun part(p: HeadPart): Pair<String, String>? = when (p) {
+            HeadPart.PERCENT -> getString(R.string.books_percent, percent) to resources.getQuantityString(R.plurals.reader_percents, percent, percent)
+            HeadPart.PAGE -> of?.let { (n, all) -> (if (about) "≈$n / $all" else "$n / $all") to getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }
+            HeadPart.CHAPTER -> time(Chapters.near(doc, at, 1) ?: doc.length, R.string.reader_head_chapter, R.string.reader_left_chapter)
+            HeadPart.BOOK -> if (kept.part == null) time(doc.length, R.string.reader_head_book, R.string.reader_left_book) else time(doc.length, R.string.reader_head_file, R.string.reader_left_file)
+        }
+        val all = headParts.mapNotNull(::part)
+        // в тесноте переносится только между частями
+        val text = all.map { it.first.replace(' ', '\u00a0') }
+        // пустая шапка остается кнопкой "Перейти": чтецу у нее обычные слова
+        val said = all.ifEmpty { listOfNotNull(part(HeadPart.PERCENT), part(HeadPart.PAGE)) }.joinToString(", ") { it.second }
+        if (head == text && pageNumber.contentDescription == said) return
+        head = text; fitNumber()
+        pageNumber.contentDescription = said
     }
 
     /** Книга сверстана целиком: при следующем открытии с тем же видом число страниц верно сразу. */
@@ -1161,7 +1187,8 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, doc.printed, p, at, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
+    private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
@@ -1191,6 +1218,8 @@ class ReaderActivity : AppCompatActivity() {
         else (recorder.state.value as? RecordState.Stopped)?.let { s -> menu.add(getString(R.string.rec_menu_left, s.percent)).setOnMenuItemClickListener { unfinished(s); true } }
             ?: if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record) else {}
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
+        // правило на все книги включали давно и, может быть, ради другой
+        kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
         item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         val gone = panel.visibility == View.GONE
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
@@ -1326,7 +1355,7 @@ class ReaderActivity : AppCompatActivity() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning()
         recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), PlayerPrefs(this).pace, refocus) { chapter, split, tempo ->
-            pickPlace(RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title), RecordMode.NEW, BookRecording.fileName(doc, chapter), refocus)
+            pickPlace(RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title, PlayerPrefs(this).recordKbps), RecordMode.NEW, BookRecording.fileName(doc, chapter), refocus)
         }.also { it.dialog.own() }
     }
 
@@ -1495,7 +1524,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Правила еще нет; строку своего текста в книги не записать: их список уходит в облачную копию. */
-    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
+    private fun canSkip(r: SkipRule) = r !in PlayerService.mute && r !in player.brackets && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))
 
     /** Чего не читать: что нашлось в этом месте и сколько такого в книге. */
     private fun askSkip(from: Int, to: Int) {
@@ -1579,7 +1608,6 @@ class ReaderActivity : AppCompatActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = turnsPages(keyCode) || super.onKeyUp(keyCode, event)
 
     companion object {
-        private const val MORE_MIN = 10
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         private val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }

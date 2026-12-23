@@ -23,15 +23,16 @@ object TtsTexts {
      *  украшение молчит, правки [edits] этого абзаца и всей книги подставляются. Вставка и замена отображаются на место в абзаце, где они стоят.
      *  [afterNote]: сноска, метка которой стоит ровно в [from], уже прочитана.
      *  Куски по правилам [skips] пропускаются вместе со своими сносками; остались от абзаца одни знаки - пропускаются и они.
-     *  [tidy]: без лишних пробелов книги ([Spaces]). */
+     *  [tidy]: без лишних пробелов книги ([Spaces]). [noteStart] или [noteEnd] пустое - сноску от фразы отделяет точка; [image] пустое -
+     *  картинка молчит, [caption] false - без подписи. */
     fun build(
         para: Para, from: Int, doc: BookDoc, footnotes: Boolean, edits: List<ParaEdit>,
-        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false, skips: List<SkipRule> = emptyList(), tidy: Boolean = false,
+        noteStart: String, noteEnd: String, image: String, afterNote: Boolean = false, skips: List<SkipRule> = emptyList(), tidy: Boolean = false, caption: Boolean = true,
     ): TtsText {
         if (para.kind == ParaKind.IMAGE) {
             val ref = doc.images[para.start]
-            if (ref?.decorative == true) return TtsText("", IntArray(1))
-            val alt = ref?.spokenAlt().orEmpty()
+            if (ref?.decorative == true || image.isEmpty()) return TtsText("", IntArray(1))
+            val alt = if (caption) ref?.spokenAlt().orEmpty() else ""
             val t = if (alt.isEmpty()) image else "${image.dropLast(1)}: $alt" + if (alt.last() in ".!?…。") "" else "."
             return TtsText(t, IntArray(t.length + 1))
         }
@@ -46,8 +47,12 @@ object TtsTexts {
         // "слово [1]." -> "слово.": пробел перед пропавшим не отрывает знак
         fun close(i: Int) { if (sb.isNotEmpty() && sb.last() == ' ' && src.getOrNull(i)?.let { it in " .,;:!?…»)" } != false) { sb.setLength(sb.length - 1); map.removeAt(map.size - 1) } }
         fun said(p: Para) = whole.let { if (it.isEmpty()) p.text else Pronounce.at(p, it).sortedByDescending { e -> e.from }.fold(p.text) { t, e -> t.replaceRange(e.from, e.to, e.replacement) } }
+        /** Край сноски: слово [w], а без него - точка, если там ее нет. */
+        fun edge(w: String, at: Int) { if (w.isNotEmpty()) put(" $w", at) else if (sb.isNotEmpty() && sb.last().let { it.isLetterOrDigit() || it in ")]\"»”" }) put(".", at) }
         fun note(at: Int) {
-            for (r in refs) if (r.at == at && !(afterNote && at == from)) put(" $noteStart ${doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(said(it)) else said(it) }} $noteEnd", at)
+            for (r in refs) if (r.at == at && !(afterNote && at == from)) {
+                edge(noteStart, at); put(" " + doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(said(it)) else said(it) }, at); edge(noteEnd, at)
+            }
         }
         var i = from.coerceIn(0, src.length)
         while (i < src.length) {
