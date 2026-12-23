@@ -278,7 +278,19 @@ class PlayerSettingsTest : BookScreen() {
                 all[2].performClick()
             }
             assertEquals(-4, set)
+            assertEquals("закладок впереди нет", View.GONE, main { byChapters.findViewById<View>(R.id.toMark)!!.visibility })
         } finally { main { byChapters.dismiss() } }
+
+        // до закладки: отмечено, прибавить нечего
+        val byMark = main { ReaderSheets.timer(a, PlayerRules.TO_MARK.toLong(), p, { set = it }, {}, markAhead = true) }
+        try {
+            main {
+                assertEquals(a.getString(R.string.reader_timer_desc_mark), byMark.findViewById<TextView>(R.id.timerTitle)!!.text.toString())
+                assertEquals(View.GONE, byMark.findViewById<View>(R.id.timerMore)!!.visibility)
+                byMark.findViewById<com.google.android.material.button.MaterialButton>(R.id.toMark)!!.run { assertTrue(isShown && isChecked); performClick() }
+            }
+            assertEquals(PlayerRules.TO_MARK, set)
+        } finally { main { byMark.dismiss() } }
     }
 
     /** Образец верстается заново при каждой правке. */
@@ -490,7 +502,7 @@ class PlayerSettingsTest : BookScreen() {
     /** Лист таймера с самым длинным списком: цифры целиком, кнопки крупные и не за краем, до нижней строки можно дойти. */
     private fun timerSheet(where: String) {
         val was = p.timerTerms; p.timerTerms = (1429..1440).toList()
-        val sheet = main { ReaderSheets.timer(a, 60_000, p, {}, {}) }
+        val sheet = main { ReaderSheets.timer(a, 60_000, p, {}, {}, markAhead = true) }
         try {
             onView(withId(R.id.editTerms)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo())
             main {
@@ -502,7 +514,7 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
                 for (b in all(sheet.findViewById(R.id.chapters), Button::class.java)) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}",
                     b.height >= min && b.lineCount == 1 && b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
-                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
                     assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }
             }

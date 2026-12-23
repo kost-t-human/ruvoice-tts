@@ -37,6 +37,13 @@
             android:text="@string/reader_timer_chapter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
+        <!-- Только когда впереди есть закладка. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/toMark"
+            style="@style/ReaderChoice"
+            android:text="@string/reader_timer_mark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <!-- 2-5 глав, рядами, как минуты. -->
         <LinearLayout
             android:id="@+id/chapters"

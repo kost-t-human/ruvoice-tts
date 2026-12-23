@@ -1628,6 +1628,29 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** До закладки: встает перед ее предложением посреди абзаца. Ближнюю сняли - до следующей, снова завели и прыгнули за последнюю - таймера нет,
+     * чтение идет. Привычный срок прежний. */
+    @Test fun timerToBookmark() {
+        open(); PlayerPrefs(ctx).apply { timerPause = true; resumeFromAsleep = false; timerMinutes = 45 }
+        assertFalse("закладок нет", onMain { PlayerService.markAhead() })
+        val near = starts(1)[1]; val far = starts(2)[1]
+        for (at in listOf(far, near)) send(PlayerService.MARK, at)
+        waitFor("впереди есть", 2000) { onMain { PlayerService.markAhead() } }
+        playTo(); send(PlayerService.TIMER, PlayerRules.TO_MARK)
+        assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs); assertEquals(45, PlayerPrefs(ctx).timerMinutes)
+        assertTrue(line, line.startsWith(ctx.getString(R.string.player_sleep_mark) + " · "))
+        send(PlayerService.TIMER_MORE); assertEquals("прибавить нечего", PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        assertEquals("ближняя", near, svc.loop!!.stopAt)
+        PlayerService.store(ctx).update(now.uri!!) { e -> PlayerRules.unmark(e, e.bookmarks.first { it.offset == near }, 1) }; PlayerService.marksChanged()
+        waitFor("следующая", 2000) { svc.loop!!.stopAt == far }
+        val n = states.size
+        waitFor("остановка") { !now.playing }
+        assertEquals(far, now.offset); assertTrue("из предложения закладки ни слова", states.drop(n).none { it.playing && it.offset >= far }); assertEquals(0L, now.timerLeftMs)
+        send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals("за последней", 0L, now.timerLeftMs)
+        send(PlayerService.SEEK, 0); send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        playTo(); send(PlayerService.SEEK, chapter(1)); assertEquals("прыгнули за последнюю", 0L, now.timerLeftMs); assertTrue(now.playing)
+    }
+
     /** Две главы: первая граница не останавливает, на второй книга встает. "Еще глава" и касание считают от нынешнего места,
      * кнопка шторки без таймера заводит прежний срок. */
     @Test fun timerCountsChapters() {

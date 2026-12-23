@@ -142,8 +142,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @Volatile private var heardEnd = -1
     /** Просьба таймера остановиться: голова трека в ее момент (что звучало, то и дочитать), -1 просьбы нет. Под lock. */
     @Volatile private var stopHead = -1L
-    /** Таймер до конца главы: встать, как [stopAtSentenceEnd], перед первым звуком абзаца с этого места книги; -1 нет.
-     * Если этот абзац уже записан в трек, не сработает. */
+    /** Таймер до конца главы или до закладки: встать, как [stopAtSentenceEnd], перед первым звуком предложения с этого места
+     * книги; -1 нет. Если оно уже записано в трек, не сработает. */
     @Volatile var stopAt = -1
 
     // --- предложения ---
@@ -566,7 +566,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 if (edge && queue.bufferedMs >= START_MS) edge = false
                 if (swap) synchronized(lock) { if (alive && !interrupted()) swapTail() }
                 // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
-                val q = synchronized(lock) { if (interrupted()) null else queue.take() }
+                val q = synchronized(lock) { if (interrupted()) null else queue.take(::beforeStop) }
                 if (q == null) {
                     tick(t)
                     if (interrupted()) continue
@@ -588,8 +588,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 if (q.sourceStart >= 0) lastSent = sentenceStart(q.sourceStart)
                 val c = Played(q, lastSent)
                 // конец главы раньше обрыва: следующая глава могла упасть на первом же предложении, а таймер просил только эту
-                if (stopAt in 0..q.para && (history.lastOrNull { it.c.para >= 0 }?.c?.para ?: Int.MAX_VALUE) < stopAt &&
-                    (drain(t) || stopHere(q.para, q))) continue
+                if (stopAt in 0..place(q) && history.any { it.c.para >= 0 } && history.none { place(it.c) >= stopAt } &&
+                    (drain(t) || stopHere(sentenceStart(place(q)), q))) continue
                 if (q.last) { if (drain(t) || !end(q.error)) continue; return }
                 // таймер: следующее за услышанным предложение еще не записано - доиграть записанное и встать на
                 // паузу перед ним (уже записанное начало ловит tick по голове трека)
@@ -603,6 +603,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 play(t, c)
             }
         }
+
+        /** Место куска в книге; у тишины - ее абзац, -1 не из книги. */
+        private fun place(c: Chunk) = maxOf(c.para, c.sourceStart)
+        /** Где в куске из двух предложений начинается то, перед которым встать ([stopAt]); 0 - делить нечего. */
+        private fun beforeStop(c: Chunk): Int = if (c.sourceStart !in 0 until stopAt) 0 else Tape.sentence(listOf(c), stopAt, ::bare)?.at ?: 0
 
         private fun play(t: AudioTrack, c: Played) {
             history += c
@@ -717,7 +722,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
          * записанное дальше выбрасывается, onEnd. false: просьбы уже нет (выполнила pause() или сняла другая команда). */
         private fun stopHere(next: Int, at: Chunk? = null): Boolean = synchronized(lock) {
             // пока доигрывалось записанное, таймер могли продлить: граница теперь дальше этого куска
-            if (!alive || interrupted() || stopHead < 0 && stopAt !in 0..(at?.para ?: -1)) return false
+            if (!alive || interrupted() || stopHead < 0 && stopAt !in 0..(at?.let(::place) ?: -1)) return false
             stopHead = -1; stopAt = -1
             if (at != null) queue.seek { items, _, _ -> items.indexOf(at).takeIf { it >= 0 }?.let(::Spot) } else rewind(next)
             paused = true; cuts++; pausedAt = SystemClock.elapsedRealtime(); pauseSentence = next

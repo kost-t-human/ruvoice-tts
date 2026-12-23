@@ -547,6 +547,14 @@ class PlayerRulesTest {
         assertEquals("шаг 0,05", n * 60_000L / s.perMin, b.durationMs)
     }
 
+    /** Закладка на звучащем предложении - не впереди, даже если границы предложений сменились; порядок закладок любой. */
+    @Test fun nextMarkIsAhead() {
+        val start = { at: Int -> at / 10 * 10 }
+        assertEquals(30, PlayerRules.nextMark(listOf(70, 30, 10), 10, start))
+        assertEquals("в том же предложении", 70, PlayerRules.nextMark(listOf(15, 70), 12, start))
+        assertNull(PlayerRules.nextMark(listOf(10, 15), 12, start)); assertNull(PlayerRules.nextMark(emptyList(), 0, start))
+    }
+
     /** Без настройки кнопки наушников делают то же, что делали; из настройки берется только понятное. */
     @Test fun headsetKeysAndActs() {
         val usual = HeadsetKey.acts("")

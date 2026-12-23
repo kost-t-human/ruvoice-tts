@@ -69,12 +69,13 @@ object ReaderSheets {
         return if (engine == 1f) "" else ctx.getString(R.string.reader_tempo_total, f(engine), f(PlayerRules.pace(tempo, engine)))
     }
 
-    /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или главы со знаком минус. */
-    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit): Dialog {
-        val d = sheet(ctx, R.layout.sheet_timer)
+    /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0, главы со знаком минус или
+     * TO_MARK. [markAhead] - впереди есть закладка. */
+    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit, markAhead: Boolean = false): Dialog {
+        val d = sheet(ctx, R.layout.sheet_timer); val toMark = left == PlayerRules.TO_MARK.toLong()
         timerTitle(d, left)
         d.findViewById<TextView>(R.id.timerResets)!!.run {
-            visibility = if (left > 0 || left < -1) View.VISIBLE else View.GONE
+            visibility = if (left > 0 || left < -1 && !toMark) View.VISIBLE else View.GONE
             setText(if (prefs.motion && prefs.motionMode == 0) R.string.reader_timer_resets_move else R.string.reader_timer_resets)   // в режиме 1 движение считается только в последнюю минуту
         }
         fun choice(b: MaterialButton, minutes: Int) {
@@ -88,17 +89,18 @@ object ReaderSheets {
         d.findViewById<View>(R.id.editTerms)!!.setOnClickListener { edit = terms(ctx, prefs, ::fill) }
         d.setOnDismissListener { edit?.dismiss() }
         choice(d.findViewById(R.id.toChapterEnd)!!, -1)
+        d.findViewById<MaterialButton>(R.id.toMark)!!.let { choice(it, PlayerRules.TO_MARK); it.visibility = if (markAhead || toMark) View.VISIBLE else View.GONE }
         rows(d, d.findViewById(R.id.chapters)!!, (2..PlayerRules.MAX_CHAPTERS).map { term(ctx, -it) }, even = true) { b, i -> choice(b, -(i + 2)) }
         d.findViewById<MaterialButton>(R.id.timerMore)!!.apply {
             text = if (left < 0) ctx.getString(R.string.player_timer_chapter) else ctx.getString(R.string.player_timer_more, 10)
-            visibility = if (left != 0L) View.VISIBLE else View.GONE
+            visibility = if (left != 0L && !toMark) View.VISIBLE else View.GONE
             setOnClickListener { more(); d.dismiss() }
         }
         d.findViewById<View>(R.id.timerOff)!!.apply { visibility = if (left != 0L) View.VISIBLE else View.GONE; setOnClickListener { set(0); d.dismiss() } }
         d.findViewById<MaterialSwitch>(R.id.everyStart)!!.apply { isChecked = prefs.timerEveryStart; setOnCheckedChangeListener { _, on -> prefs.timerEveryStart = on } }
         d.show()
         // на Samsung кнопки окна после show() однострочные, что бы ни стояло в разметке, и крупным шрифтом обрывались многоточием
-        for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
+        for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) d.findViewById<MaterialButton>(id)!!.isSingleLine = false
         return d
     }
 
@@ -127,9 +129,9 @@ object ReaderSheets {
         contentDescription = words
     }
 
-    /** Заведенный по главам таймер словами; [left] - из LiveState, меньше нуля. */
+    /** Заведенный по главам или до закладки таймер словами; [left] - из LiveState, меньше нуля. */
     fun chapters(ctx: Context, left: Long): String =
-        if (left == -1L) ctx.getString(R.string.reader_timer_desc_chapter) else ctx.resources.getQuantityString(R.plurals.reader_timer_desc_chapters, -left.toInt(), -left.toInt())
+        if (left == PlayerRules.TO_MARK.toLong()) ctx.getString(R.string.reader_timer_desc_mark) else if (left == -1L) ctx.getString(R.string.reader_timer_desc_chapter) else ctx.resources.getQuantityString(R.plurals.reader_timer_desc_chapters, -left.toInt(), -left.toInt())
 
     /** Срок таймера словами. */
     fun term(ctx: Context, minutes: Int): String =

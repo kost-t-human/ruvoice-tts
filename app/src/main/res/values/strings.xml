@@ -863,8 +863,11 @@
     <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
     <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
+    <string name="reader_timer_desc_mark">Таймер сна, до закладки</string>
     <string name="reader_timer_ch">гл.</string>
+    <string name="reader_timer_mk">закл.</string>
     <string name="reader_timer_chapter">До конца главы</string>
+    <string name="reader_timer_mark">До закладки</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="one">Таймер сна, осталась %1$d глава</item>
         <item quantity="few">Таймер сна, осталось %1$d главы</item>
@@ -1303,6 +1306,8 @@
         <item quantity="other">сон через %1$d главы</item>
     </plurals>
     <string name="player_sleep_chapter">сон в конце главы</string>
+    <string name="player_mark_none">Впереди нет закладок, таймер сна выключен</string>
+    <string name="player_sleep_mark">сон у закладки</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>

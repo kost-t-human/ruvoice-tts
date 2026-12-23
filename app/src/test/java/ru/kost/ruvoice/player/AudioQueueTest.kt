@@ -32,6 +32,18 @@ class AudioQueueTest {
         assertNull(q.take())
     }
 
+    /** Взята только первая часть куска, вторая ждет на своем месте со своими словами; за краем куска не делится. */
+    @Test fun takeCutsChunk() {
+        val q = AudioQueue(1000, sr)
+        q.put(Chunk(ShortArray(1000), true, listOf(Triple(0, 0, 4), Triple(600, 10, 14)), 0)); q.put(ms(10))
+        val was = q.bufferedMs
+        val a = q.take { 600 }!!
+        assertEquals(600, a.pcm.size); assertEquals(listOf(Triple(0, 0, 4)), a.ranges); assertTrue(q.bufferedMs < was)
+        val b = q.take { 400 }!!
+        assertEquals(400, b.pcm.size); assertEquals(10, b.sourceStart); assertEquals(listOf(Triple(0, 10, 14)), b.ranges)
+        assertEquals(480, q.take()!!.pcm.size); assertNull(q.take { 5 }); assertEquals(0, q.bufferedMs)
+    }
+
     @Test fun capacityChangeWakesPut() {
         val q = AudioQueue(1000, sr)
         q.put(ms(800))

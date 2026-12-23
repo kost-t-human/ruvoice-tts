@@ -87,6 +87,7 @@ import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
+import ru.kost.ruvoice.player.PlayerRules.TO_MARK
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordMode
 import ru.kost.ruvoice.player.RecordRequest
@@ -453,7 +454,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         tempo.setOnClickListener { ReaderSheets.tempo(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own() }
         timer.setOnClickListener { timerSheet() }
-        timer.setOnLongClickListener { if (now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
+        timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) command(PlayerService.TIMER_MORE, MORE_MIN) else timerSheet(); true }
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
@@ -640,7 +641,7 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, s.timerLeftMs.compareTo(0), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
+        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -652,10 +653,10 @@ class ReaderActivity : AppCompatActivity() {
 
         val t = ReaderRules.tempo(s.tempo, uiLocale)
         tempo.text = "×$t"; tempo.contentDescription = getString(R.string.reader_tempo_desc, t)
-        val on = s.timerLeftMs.compareTo(0)
+        val on = timerKind(s)
         if (timer.tag != on) {
             timer.tag = on; timer.clearActions()
-            if (on != 0) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
+            if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, MORE_MIN)) { command(PlayerService.TIMER_MORE, MORE_MIN) }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
         if (pageNumber.tag != back) {
@@ -688,6 +689,8 @@ class ReaderActivity : AppCompatActivity() {
     private var nowAt = 0L
     /** Остаток таймера сейчас: между состояниями плеера его считает экран, на паузе он стоит. 0 - выключен, меньше нуля - главы. */
     private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
+    /** Чем заведен таймер: 1 - минутами, -1 - главами, [TO_MARK] - до закладки, 0 - выключен. К "до закладки" прибавить нечего. */
+    private fun timerKind(s: LiveState) = if (s.timerLeftMs == TO_MARK.toLong()) TO_MARK else s.timerLeftMs.compareTo(0)
     private var timerSheet: Dialog? = null
 
     /** Обратный счет таймера, раз в секунду, пока экран виден и чтение идет. Чтецу - по минутам: иначе он говорил бы без умолку. */
@@ -695,7 +698,7 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             timer.removeCallbacks(this)
             val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val text = if (left == TO_MARK.toLong()) getString(R.string.reader_timer_mk).takeIf(::roomy) ?: "…" else if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
             if (timer.text.toString() != text) timer.text = text
             timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
             timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
@@ -1050,7 +1053,7 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
-            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
@@ -1060,7 +1063,7 @@ class ReaderActivity : AppCompatActivity() {
         GoDialog(this, doc.length, b, p, where(), now.skipped, ::placeText) { toc?.dialog?.dismiss(); jump(it) }.dialog.own()
     }
 
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }).own().also { timerSheet = it }
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, { command(PlayerService.TIMER_MORE, MORE_MIN) }, PlayerService.markAhead()).own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this

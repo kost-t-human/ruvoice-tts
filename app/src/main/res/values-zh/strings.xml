@@ -843,8 +843,11 @@
     <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
     <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
+    <string name="reader_timer_desc_mark">睡眠定时器，到下一个书签</string>
     <string name="reader_timer_ch">章</string>
+    <string name="reader_timer_mk">书签</string>
     <string name="reader_timer_chapter">到本章结束</string>
+    <string name="reader_timer_mark">到下一个书签</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="other">睡眠定时器，剩余 %1$d 章</item>
     </plurals>
@@ -1236,6 +1239,8 @@
         <item quantity="other">%1$d 章后睡眠</item>
     </plurals>
     <string name="player_sleep_chapter">本章结束时睡眠</string>
+    <string name="player_mark_none">前面没有书签，睡眠定时器已关闭</string>
+    <string name="player_sleep_mark">到书签时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>

@@ -906,6 +906,22 @@ class SpeechLoopDeviceTest {
         assertTrue("третья нет", r.starts().none { it >= d.chapters[2].start }); assertEquals(d.chapters[2].start, l.pause())
     }
 
+    /** Встать перед предложением посреди абзаца, в том числе когда оно делит кусок звука с прошлым ("Да. Нет."): из него ни слова,
+     * продолжение - с его начала. */
+    @Test fun stopBeforeSentenceInsideParagraph() {
+        val d = doc(listOf("Поздним вечером смотритель запер ворота. Да. Нет. Собака лаяла у сарая."))
+        for (next in sentences(d, 0).drop(1)) {
+            val r = Rec(); val l = loop(d, r)
+            l.stopAt = next
+            l.play(0)
+            assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS)); Thread.sleep(300)
+            assertEquals("слова до $next", d.chapters[0].paras[0].text.let { t -> t.indices.filter { it < next && t[it].isLetter() && (it == 0 || t[it - 1] == ' ') } }, r.starts())
+            assertTrue(l.waiting); assertEquals(next, l.pause())
+            r.end = CountDownLatch(1); l.resume(); r.await()
+            assertEquals("продолжает с него", next, r.starts().first { it >= next })
+        }
+    }
+
     /** "До конца главы", а следующая глава обрывается на первом же предложении: глава дочитана, это остановка таймером. */
     @Test fun chapterEndBeforeBreakIsTimerStop() {
         val d = doc(listOf("Раз и два."), listOf("Дальше было утро."))

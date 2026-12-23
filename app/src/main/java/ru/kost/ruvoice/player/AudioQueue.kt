@@ -56,8 +56,11 @@ class AudioQueue(capacityMs: Int, val sampleRate: Int, private val keepMs: Int =
         true
     }
 
-    /** Кусок с места чтения; null - впереди пусто, ждать через [awaitReady]. */
-    fun take(): Chunk? = lock.withLock {
+    /** Кусок с места чтения; null - впереди пусто, ждать через [awaitReady]. [cut] - сэмпл, на котором его разделить: взята будет
+     * первая часть; 0 - целиком. */
+    fun take(cut: (Chunk) -> Int = { 0 }): Chunk? = lock.withLock {
+        val at = items.getOrNull(pos)?.let { c -> cut(c).takeIf { it in 1 until c.pcm.size } }
+        if (at != null) { val (a, b) = Tape.split(items[pos], at, sampleRate); items[pos] = a; items.add(pos + 1, b) }
         items.getOrNull(pos)?.also { pos++; samples -= it.pcm.size; behind += it.pcm.size; trim(); changed.signalAll() }
     }
 

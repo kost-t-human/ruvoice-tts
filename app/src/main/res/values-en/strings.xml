@@ -846,8 +846,11 @@
     <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
     <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
+    <string name="reader_timer_desc_mark">Sleep timer, to the next bookmark</string>
     <string name="reader_timer_ch">ch.</string>
+    <string name="reader_timer_mk">mark</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
+    <string name="reader_timer_mark">To the next bookmark</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="one">Sleep timer, %1$d chapter left</item>
         <item quantity="other">Sleep timer, %1$d chapters left</item>
@@ -1254,6 +1257,8 @@
         <item quantity="other">sleep in %1$d chapters</item>
     </plurals>
     <string name="player_sleep_chapter">sleep at the end of the chapter</string>
+    <string name="player_mark_none">No bookmarks ahead, the sleep timer is off</string>
+    <string name="player_sleep_mark">sleep at the bookmark</string>
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>
     <string name="player_next_failed">The file \"%1$s\" did not open. %2$s</string>

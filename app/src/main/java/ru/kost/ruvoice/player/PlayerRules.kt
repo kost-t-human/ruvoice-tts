@@ -87,6 +87,11 @@ object PlayerRules {
 
     /** До конца скольких глав заводится таймер, самое большее. */
     const val MAX_CHAPTERS = 5
+    /** Срок таймера "до закладки": на один раз, привычным сроком не становится. */
+    const val TO_MARK = -100
+    /** Предложение ближайшей закладки за [at]: перед ним встанет таймер; null - впереди закладок нет. [start] - начало предложения по
+     * месту: границы предложений могли сменить после того, как закладку поставили. */
+    fun nextMark(marks: List<Int>, at: Int, start: (Int) -> Int): Int? = marks.filter { it > at }.sorted().asSequence().map(start).firstOrNull { it > at }
 
     /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. Выключенный (0) и главы (меньше нуля) не меняются. */
     fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes <= 0) minutes else terms.minBy { abs(it - minutes) }
