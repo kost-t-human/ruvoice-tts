@@ -54,7 +54,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doAfterTextChanged
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.PlaybackException
@@ -1644,8 +1643,8 @@ class ReaderActivity : AppCompatActivity() {
         w.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { play() }
         // имена знаков приходят с данными движка
         disk({ SileroModels.shared(this).data; SignBySign.say(word, Layers.of(bookLang(this))) }) {
-            // пока имена читались, с экрана могли уйти: вернутся - скажет кнопка
-            if (w.isShowing) { said = it; if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) play() }
+            // пока имена читались, с экрана уходили: скажет кнопка
+            if (w.isShowing) { said = it; if (!t.left) play() }
         }
     }
 

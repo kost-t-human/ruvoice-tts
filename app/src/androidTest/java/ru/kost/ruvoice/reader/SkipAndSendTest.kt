@@ -216,17 +216,23 @@ class SkipAndSendTest : BookScreen() {
         main { a.trial!!.leave() }; assertEquals(null, loop()); tapOn(withText(R.string.close), isDialog()); Thread.sleep(500); assertFalse("сама не заиграла", now.playing)
     }
 
-    /** Имена знаков еще читались, когда ушли с экрана: ни окно не заговорит, ни книга не встанет; вернулись - говорит кнопка. */
+    /** Имена знаков еще читались, когда ушли с экрана: дочитались до возврата или после - окно само не заговорит, книга не встанет; говорит кнопка. */
     @Test fun signsAfterHome() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор А0-01 стоит в углу. " + paras(1, 9)[0]))))) { sc ->
         fun loop() = main { a.trial?.loop }
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
-        val slow = java.util.concurrent.CountDownLatch(1); ReaderActivity.io.execute { slow.await(60, java.util.concurrent.TimeUnit.SECONDS) }
-        try { press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); tapUntil("А0-01"); sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED) } finally { slow.countDown() }
-        ReaderActivity.io.submit {}.get(); Thread.sleep(500)
-        assertEquals("окно молчит", null, loop()); sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        waitFor("книга читала") { now.playing }; tapUntil("А0-01")
-        tapOn(withText(R.string.lead_again), isDialog()); waitFor("звучит") { loop() != null }; waitFor("книга ждет") { !now.playing }
-        tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
+        for (backFirst in listOf(false, true)) {
+            val slow = java.util.concurrent.CountDownLatch(1); ReaderActivity.io.execute { slow.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+            fun read() { slow.countDown(); ReaderActivity.io.submit {}.get(); Thread.sleep(500) }
+            try {
+                press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); tapUntil("А0-01"); sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                if (!backFirst) { read(); assertEquals("окно молчит", null, loop()) }
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                if (backFirst) read()
+            } finally { slow.countDown() }
+            assertEquals("само не говорит, $backFirst", null, loop()); waitFor("книга читала") { now.playing }; tapUntil("А0-01")
+            tapOn(withText(R.string.lead_again), isDialog()); waitFor("звучит") { loop() != null }; waitFor("книга ждет") { !now.playing }
+            tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
+        }
     }
 
     private fun tapUntil(text: String) { waitFor("в окне '$text'") { runCatching { onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess } }

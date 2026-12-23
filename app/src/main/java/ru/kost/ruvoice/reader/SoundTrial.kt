@@ -97,7 +97,9 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     fun stop() { silence(); free(); stopped() }
 
     /** С экрана ушли: ни окно, ни книга сами больше не зазвучат. */
-    fun leave() { gone = true; stop() }
+    fun leave() { left = true; gone = true; stop() }
+    /** Уходили хоть раз: то, что готовилось до этого, само не звучит, только по касанию. */
+    var left = false; private set
     /** Окно закрыли. Книгу продолжит [goOn]. */
     fun close() { silence(); if (focused) abandonFocus() }
     /** Книга ждала закрытия окна: читать дальше. */
