@@ -388,12 +388,14 @@ class RecordDialogTest : BookScreen() {
         val at = b.doc.chapters[1].paras[4].start
         reader {
             fun fromNote() = main { a.startActivity(ReaderActivity.missed(ctx)) }
+            val first = main { a.intent }
             for ((uri, content) in listOf("${b.uri}" to "другая", "${Uri.fromFile(File(ctx.filesDir, "books/none.fb2"))}" to b.content)) {
                 lost(uri, content, listOf(at)); fromNote(); waitFor("сказано, $content") { found() == str(R.string.rec_missed_gone) }; assertEquals(emptyList<String>(), lines())
                 main { a.missing!!.dialog.dismiss() }; waitFor("закрыт") { main { a.missing } == null }
             }
             lost("${b.uri}", b.content, listOf(at)); fromNote(); waitFor("список") { lines().size == 2 }; assertEquals("Глава 2\n" + ReaderRules.firstWords(b.doc, at), lines()[0])
             tapOn(withText(lines()[0]), isDialog()); waitFor("та книга у места") { now.uri == "${b.uri}" && now.offset == at }
+            main { a.intent = first }   // по нему ActivityScenario узнает экран, чтобы закрыть
         }
     }
 

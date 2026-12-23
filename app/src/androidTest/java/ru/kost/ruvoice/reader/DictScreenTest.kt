@@ -92,7 +92,7 @@ class DictScreenTest : BookScreen() {
             type(R.id.key, "старый замок"); type(R.id.value, "крепость")
             tapOn(withText(R.string.changes_title), isDialog()); assertEquals("книги еще нет", ctx.getString(R.string.changes_no_book), checked())
             tapOn(withText(R.string.close), isDialog())
-            store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(listOf("Кот пил чай."), listOf("Мы пришли.", "Старый замок (из кирпича) стоял на горе. Кот пил чай.")))).toString(), "Книга", "", 20, 1, emptyList(), null, false, emptyList()))
+            store.put(BookEntry(file("p.fb2", fb2("Книга", listOf(listOf("Кот пил чай."), listOf("Мы пришли.", "Старый замок (из кирпича) стоял на горе. Кот пил чай.")))).toString(), "Книга", "", 30, 1, emptyList(), null, false, emptyList()))
             tapOn(withText(R.string.changes_title), isDialog()); val found = checked()
             assertTrue(found, ctx.getString(R.string.changes_where, "Глава 2", "Книга") in found && ctx.resources.getQuantityString(R.plurals.changes_places, 1, 1) in found)
             assertTrue(example(), accents("ф+орт") in example() && "репост" !in example())
