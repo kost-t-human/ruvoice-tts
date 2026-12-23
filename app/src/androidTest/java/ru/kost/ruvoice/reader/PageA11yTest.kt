@@ -89,6 +89,19 @@ class PageA11yTest : BookScreen() {
         assertEquals(book.flat(), heard.joinToString("").flat())
     }
 
+    /** Громкость при чтеце листает, только если попросили: фокус встает на первый абзац новой страницы, где бы ни стоял. */
+    @Test fun volumeKeysTurnWithReader() = reader(file("w.fb2", fb2("Обход", chapters))) {
+        fun key(code: Int) = main { a.onKeyDown(code, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)) }
+        val down = android.view.KeyEvent.KEYCODE_VOLUME_DOWN; val up = android.view.KeyEvent.KEYCODE_VOLUME_UP
+        val first = page
+        key(down); assertEquals("без настройки это громкость", first, page)
+        ReadingPrefs(ctx).volumeKeysWithReader = true
+        main { a.findViewById<View>(R.id.menu).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        key(down); assertEquals(first.endOffset, page.startOffset)
+        waitFor("фокус на странице", 3000) { main { a.pv.focusedNode } == paras().first() }
+        key(up); assertEquals(first, page); assertEquals("и обратно", paras().first(), main { a.pv.focusedNode })
+    }
+
     /** "Где я" из меню при чтеце говорит он сам, книга молчит. Без настройки пункта нет. */
     @Test fun whereAmISaidByReader() {
         PlayerPrefs(ctx).whereAloud = true
