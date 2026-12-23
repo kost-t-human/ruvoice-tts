@@ -379,8 +379,8 @@ class BooksFileTest {
         fun keys(src: String) = Regex("(?:edit\\(\\)\\.put\\w+|putF|putI|putB|enumOf)\\(\"(\\w+)\"")
             .findAll(File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/$src").readText()).map { it.groupValues[1] }.toSet()
         assertEquals(keys("player/PlayerPrefs.kt"), BooksFile.PLAYER.keys)
-        // panelTold: на другом телефоне, как вернуть кнопки, еще не говорили
-        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - "panelTold", BooksFile.READING.keys)
+        // panelTold: на другом телефоне, как вернуть кнопки, еще не говорили; helpTold - и про справку
+        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - setOf("panelTold", "helpTold"), BooksFile.READING.keys)
     }
 
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */

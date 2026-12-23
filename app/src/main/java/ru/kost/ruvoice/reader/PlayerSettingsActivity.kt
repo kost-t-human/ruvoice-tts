@@ -403,10 +403,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         pick(R.string.ps_navigator, { speaks[spoken()] }, { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
-        row(R.layout.item_rule, R.string.ps_gestures) { true }.run {   // только пояснение
-            findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
-            ViewCompat.setScreenReaderFocusable(this, true)
-        }
+        pick(R.string.help_title, { getString(R.string.help_what) }) { dialog = Help.show(this) }
         toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
@@ -426,19 +423,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun headsetRow(title: Int, key: HeadsetKey) {
-        fun steps(plural: Int, n: Int) = resources.getQuantityString(plural, n, n)
-        fun name(a: HeadsetAct) = when (a) {
-            HeadsetAct.FORWARD -> steps(R.plurals.player_forward, player.skipShort)
-            HeadsetAct.BACK -> steps(R.plurals.player_back, player.skipShort)
-            HeadsetAct.LONG_FORWARD -> steps(R.plurals.player_forward, player.skipLong)
-            HeadsetAct.LONG_BACK -> steps(R.plurals.player_back, player.skipLong)
-            HeadsetAct.NEXT_CHAPTER -> getString(R.string.reader_next_chapter)
-            HeadsetAct.PREVIOUS_CHAPTER -> getString(R.string.reader_prev_chapter)
-            HeadsetAct.MARK -> getString(R.string.player_mark)
-            HeadsetAct.TIMER -> getString(R.string.ps_headset_timer)
-            HeadsetAct.PAUSE -> getString(R.string.player_pause)
-            HeadsetAct.NOTHING -> getString(R.string.ps_headset_nothing)
-        }
+        fun name(a: HeadsetAct) = Help.act(this, a)
         pick(title, { name(player.headset.getValue(key)) }) {
             choose(title, HeadsetAct.entries.map(::name), player.headset.getValue(key).ordinal, { player.headset += key to HeadsetAct.entries[it] })
         }
