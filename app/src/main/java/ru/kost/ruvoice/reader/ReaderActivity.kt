@@ -762,6 +762,16 @@ class ReaderActivity : AppCompatActivity() {
     /** Предложенная следующая книга, мимо которой листают глазами: строка текст больше не закрывает. */
     private var passed: String? = null
 
+    /** Первая книга: жесты страницы сами себя не показывают. Один раз и тем, кто видит экран, и тем, кто его слушает. */
+    private fun helpHint() {
+        if (prefs.helpTold) return
+        prefs.helpTold = true
+        val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        snack(findViewById(R.id.root), getString(if (spoken) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
+            low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
+        }
+    }
+
     /** Страница приложения: "Батарея" на ней есть у всех, отдельные экраны у каждой прошивки свои. */
     private fun openBattery() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
@@ -868,6 +878,7 @@ class ReaderActivity : AppCompatActivity() {
         want = null
         pv.turn(p, byVoice)
         number()
+        helpHint()
         Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) b.next(p)?.let(pv::prepare); false }
     }
 
@@ -1109,6 +1120,7 @@ class ReaderActivity : AppCompatActivity() {
         item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
         item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
+        item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         item(R.string.reader_books) { toBooks() }
         show(); dimPopup(prefs)
     }

@@ -141,6 +141,29 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Первая книга: о жестах говорит плашка, один раз; ее кнопка и пункт меню открывают справку. Стороны и шаги в ней нынешние. */
+    @Test fun helpTellsGestures() {
+        ReadingPrefs(ctx).helpTold = false; PlayerPrefs(ctx).skipLong = 7
+        fun close() { tapOn(withText(R.string.close), isDialog()); Thread.sleep(400) }
+        fun part(title: Int) = Help.parts(ctx, false).single { it.title == str(title) }.rows.toMap()
+        reader {
+            Thread.sleep(700); snap("help-hint"); onView(withText(R.string.help_hint)).check(matches(isDisplayed()))
+            tapOn(withText(R.string.help_title), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+            inWindow(withText(R.string.help_left)).check(matches(isDisplayed())); Thread.sleep(400); snap("help-top")
+            inWindow(withText(ctx.resources.getQuantityString(R.plurals.help_sentences, 7, 7).let { str(R.string.help_steps_text, ctx.resources.getQuantityString(R.plurals.help_sentences, PlayerPrefs(ctx).skipShort, PlayerPrefs(ctx).skipShort), it) })).perform(androidx.test.espresso.action.ViewActions.scrollTo()).check(matches(isDisplayed()))
+            snap("help-middle"); close()
+        }
+        assertEquals(str(R.string.help_prev), part(R.string.help_page)[str(R.string.help_left)]); ReadingPrefs(ctx).run { tapZonesMirrored = true; volumeKeysTurnPages = false }
+        assertEquals(str(R.string.help_next), part(R.string.help_page)[str(R.string.help_left)]); assertNull(part(R.string.help_page)[str(R.string.help_volume)])
+        assertEquals("чтецу его раздел первым", str(R.string.help_reader), Help.parts(ctx, true).first().title)
+        reader {
+            Thread.sleep(700); onView(withText(R.string.help_hint_mirrored)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+            press(R.id.menu); tapOn(withText(R.string.help_title), isPlatformPopup())
+            inWindow(withText(R.string.help_left)).check(matches(isDisplayed())); close()
+        }
+    }
+    private fun snap(name: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { b -> java.io.File(java.io.File(ctx.cacheDir, "ui-shots").apply { mkdirs() }, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+
     private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
     private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
 
