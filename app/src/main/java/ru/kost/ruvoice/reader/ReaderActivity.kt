@@ -482,6 +482,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onLookup = { at, words -> pickWord(at, words, lookupName()) { lookup(it.word) } }
         pv.lookupName = ::lookupName
+        pv.onTerm = { at, words -> pickWord(at, words, R.string.reader_term) { glossary(it.word) } }
+        pv.hasTerms = ::hasTerms
         pv.onCopy = ::copyPhrase
         pv.onSkip = ::askSkip
         pv.onMark = ::openMark
@@ -1136,6 +1138,7 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
+            if (hasTerms()) item(R.string.reader_glossary) { glossary() }
             // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую
             if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
             // там имена слушают: книга говорила бы поверх
@@ -1384,6 +1387,7 @@ class ReaderActivity : AppCompatActivity() {
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
                 word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
                 if (!prefs.wordApps) lookup()
+                if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
                 if (prefs.wordApps) lookup()
@@ -1394,6 +1398,9 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     // --- слово и фраза наружу, что не читать ---
+
+    private fun hasTerms() = !kept.doc?.glossary.isNullOrEmpty()
+    private fun glossary(word: String = "") { kept.doc?.let { GlossaryDialog(this, it.glossary, word, returning()).dialog.own() } }
 
     private fun lookupName() = if (prefs.wordApps) R.string.reader_word_apps else R.string.reader_lookup
 

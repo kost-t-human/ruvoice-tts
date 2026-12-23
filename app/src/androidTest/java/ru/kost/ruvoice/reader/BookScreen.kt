@@ -122,8 +122,8 @@ abstract class BookScreen {
     }
 
     /** Epub с метками страниц издания: iv, 1, 2, ... - по одной перед каждым из [n] абзацев. */
-    protected fun printed(n: Int): ByteArray = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z ->
-        val body = paras(n, 9).mapIndexed { i, t -> "<p><span epub:type=\"pagebreak\" title=\"${if (i == 0) "iv" else "$i"}\"/>$t</p>" }.joinToString("")
+    protected fun printed(n: Int) = epub(paras(n, 9).mapIndexed { i, t -> "<p><span epub:type=\"pagebreak\" title=\"${if (i == 0) "iv" else "$i"}\"/>$t</p>" }.joinToString(""))
+    protected fun epub(body: String): ByteArray = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z ->
         for ((name, t) in listOf("content.opf" to "<package><metadata><dc:title>Мост</dc:title></metadata><manifest><item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c\"/></spine></package>",
             "c.xhtml" to "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>$body</body></html>")) { z.putNextEntry(ZipEntry(name)); z.write(t.toByteArray()); z.closeEntry() }
     } }.toByteArray()

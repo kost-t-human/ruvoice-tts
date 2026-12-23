@@ -1001,6 +1001,14 @@
     <string name="reader_muted">not read</string>
     <string name="reader_lookup">Look up or translate</string>
     <string name="reader_word_apps">Dictionary or translator</string>
+    <!-- Словарик, который напечатан в самой книге. -->
+    <string name="reader_glossary">Glossary</string>
+    <string name="reader_term">Find in the glossary</string>
+    <string name="reader_terms_none">Not found in the glossary</string>
+    <plurals name="reader_terms">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
     <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
     <string name="reader_copy">Copy phrase</string>
     <string name="reader_copied">Phrase copied</string>

@@ -34,11 +34,10 @@ class SkipAndSendTest : BookScreen() {
     private val paras get() = PlayerService.doc!!.chapters[0].paras.drop(1)   // без заголовка
     private val site = "Сайт хороших книг"
 
-    private fun reader(test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java)
-        .setData(file("s.fb2", fb2("Книга", listOf(listOf(site, "Старик (тихо) сел у печи. Кот уснул.", site, "Она ушла в сад.", site, "Стало темно.")))))).use { sc ->
+    private fun reader(uri: android.net.Uri = file("s.fb2", fb2("Книга", listOf(listOf(site, "Старик (тихо) сел у печи. Кот уснул.", site, "Она ушла в сад.", site, "Стало темно.")))), test: (ActivityScenario<ReaderActivity>) -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
         sc.onActivity { a = it }
         waitFor("страница") { main { pv.page } != null }
-        test()
+        test(sc)
     }
     private fun press(para: Int, word: String) = main { pv.onLongPress!!(paras[para].start + paras[para].text.indexOf(word) + 1, pv.width / 2f, pv.height / 3f) }
     private fun node(text: String) = main { pv.nodeIds.first { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.text?.toString()?.contains(text) == true } }
@@ -141,6 +140,29 @@ class SkipAndSendTest : BookScreen() {
                 }
                 assertEquals("чтецу", ctx.getString(R.string.reader_word_apps), info(node("сад")).actionList.single { it.id == R.id.reader_lookup }.label?.toString())
             } finally { ins.removeMonitor(stop) }
+        }
+    }
+
+    /** Словарик: у книги без него пунктов нет; из меню книги - весь, из меню слова - сразу искомое, даже в другой форме. */
+    @Test fun glossaryInMenusAndWindow() {
+        fun shown(text: String) = waitFor("в окне '$text'") { runCatching { onView(androidx.test.espresso.matcher.ViewMatchers.withSubstring(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+        fun count(n: Int) = shown(ctx.resources.getQuantityString(R.plurals.reader_terms, n, n))
+        reader {
+            assertFalse("чтецу без словарика", info(node("Старик")).actionList.any { it.id == R.id.reader_term })
+            press(3, "сад"); waitFor("меню") { runCatching { onView(withText(R.string.reader_copy)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
+            onView(withText(R.string.reader_term)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("словарика в книге нет", v) }
+        }
+        reader(file("g.epub", epub("<h1>Глава</h1><p>Старик подошёл к престолу.</p><dl epub:type=\"glossary\"><dt>Алтарь</dt><dd>Часть храма.</dd><dt>Престол</dt><dd>Стол посреди алтаря.</dd></dl>"))) { sc ->
+            main { a.findViewById<View>(R.id.menu).performClick() }
+            tapOn(withText(R.string.reader_glossary), isPlatformPopup())
+            count(2); shown("Часть храма.")
+            onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.query)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("собака"))
+            shown(ctx.getString(R.string.reader_terms_none))
+            tapOn(withText(R.string.close), isDialog())
+            press(0, "престолу"); tapOn(withText(R.string.reader_term), isPlatformPopup())
+            count(1); shown("Стол посреди алтаря.")
+            sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { main { pv.page } != null }
+            assertTrue("чтецу", info(node("Старик")).actionList.any { it.id == R.id.reader_term })
         }
     }
 

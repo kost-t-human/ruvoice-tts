@@ -989,6 +989,13 @@
     <string name="reader_muted">不朗读</string>
     <string name="reader_lookup">查词或翻译</string>
     <string name="reader_word_apps">词典或翻译应用</string>
+    <!-- Словарик, который напечатан в самой книге. -->
+    <string name="reader_glossary">词汇表</string>
+    <string name="reader_term">在词汇表中查找</string>
+    <string name="reader_terms_none">词汇表中没有找到</string>
+    <plurals name="reader_terms">
+        <item quantity="other">%d 个词条</item>
+    </plurals>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
     <string name="reader_copied">句子已复制</string>

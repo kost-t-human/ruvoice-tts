@@ -7,6 +7,7 @@ import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.PrintPage
+import ru.kost.ruvoice.book.Term
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
@@ -74,6 +75,19 @@ object ReaderRules {
     fun printedAt(pages: List<PrintPage>, offset: Int): PrintPage? = pages.lastOrNull { it.offset <= offset }
     /** Набранная страница издания; таких две (два тома в книге) - ближняя к [near]. null - такой нет. */
     fun printedTyped(pages: List<PrintPage>, text: String, near: Int): PrintPage? = text.trim().let { t -> pages.filter { it.label.equals(t, true) } }.minByOrNull { abs(it.offset - near) }
+
+    /** Словарик книги по запросу: само слово, потом начинающиеся с него, другие его формы, потом те, где оно в объяснении. Пустой запрос - весь. */
+    fun terms(all: List<Term>, query: String): List<Term> {
+        fun fold(s: String) = BookSearch.fold(s).replace("\u0301", "")   // знак ударения
+        val q = fold(query).trim(); if (q.isEmpty()) return all
+        return all.mapNotNull { t ->
+            val w = fold(t.word)
+            val rank = if (w == q) 0 else if (w.startsWith(q)) 1 else if (q in w || Pronounce.WORD.findAll(w).any { akin(it.value, q) }) 2 else if (q in fold(t.text)) 3 else null
+            rank?.let { it to t }
+        }.sortedBy { it.first }.map { it.second }
+    }
+    // ponytail: формы одного слова по общему началу, без морфологии. Лишнее слово в списке не мешает
+    private fun akin(a: String, b: String) = a.commonPrefixWith(b).length.let { n -> val long = maxOf(a.length, b.length); n >= 3 && long - n <= 3 && n * 2 > long }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()

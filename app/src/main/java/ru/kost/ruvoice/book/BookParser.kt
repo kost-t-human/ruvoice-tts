@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 18
+    const val VERSION = 19
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -314,10 +314,12 @@ object BookParser {
         val tocIds = tocs.flatten().map { it.key }.toSet()
         val pageIds = lists.flatten().filter { it.id != null }.associate { it.key to it.title }; val pages = ArrayList<PageMark>()
         val marks = EpubNotes.find(htmls, targets, tocIds)
+        val glossary = ArrayList<Term>()
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
             checkStop(); val toks = tokenize(html)
+            if (html.contains("glossary", true)) glossary += Glossary.find(toks)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds, pageIds)
             w.run()
             // Блок попал в сноски только по id из noteref, а в файле есть настоящий текст: это ссылка на абзац главы, не сноска. Без целей.
@@ -337,7 +339,7 @@ object BookParser {
         } }.firstOrNull { it.isNotEmpty() } ?: pages.filter { it.label != null }
         val chapters = tocs.firstNotNullOfOrNull { cut(byFile, it, starts, anchors, title) }
             ?: byFile.singleOrNull()?.paras?.let { ps -> byHeads(ps, heads, heads.indices.map { TocPoint(ps[heads[it]].text, "", null, levels[it]) }, title) } ?: byFile
-        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed)
+        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed).let { if (glossary.isEmpty()) it else it.copy(glossary = Glossary.fit(glossary)) }
     }
 
     /** Оглавления книги и ее списки страниц по порядку доверия: nav.xhtml, потом toc.ncx. */

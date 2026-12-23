@@ -138,6 +138,9 @@ class PageView(ctx: Context) : View(ctx) {
     /** Действия TalkBack на абзаце: место начала абзаца на странице и конец его куска. [onSkip] предлагается там, где [skips] не пуст. */
     var onLookup: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
     var lookupName: () -> Int = { R.string.reader_lookup }
+    /** Слово в словарике книги; [hasTerms] - он в ней есть. */
+    var onTerm: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    var hasTerms: () -> Boolean = { false }
     var onCopy: ((from: Int, to: Int) -> Unit)? = null
     var onSkip: ((from: Int, to: Int) -> Unit)? = null
     var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
@@ -753,6 +756,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fun act(id: Int, name: Int, on: Boolean) { if (on) node.addAction(AccessibilityActionCompat(id, context.getString(name))) }
                 act(R.id.reader_pronounce, R.string.reader_pronounce, onPronounce != null)
                 act(R.id.reader_lookup, lookupName(), onLookup != null)
+                act(R.id.reader_term, R.string.reader_term, hasTerms())
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
                 val p = chapterLayout!!.paras[n.seg.para]
@@ -773,6 +777,7 @@ class PageView(ctx: Context) : View(ctx) {
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                action == R.id.reader_term && n.note == null -> onTerm?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_copy && n.note == null -> onCopy?.invoke(n.offset, end(n))
                 action == R.id.reader_skip && n.note == null -> onSkip?.invoke(n.offset, end(n))
                 action == R.id.reader_mark_note && marksOf(n).isNotEmpty() -> onMark?.invoke(marksOf(n))

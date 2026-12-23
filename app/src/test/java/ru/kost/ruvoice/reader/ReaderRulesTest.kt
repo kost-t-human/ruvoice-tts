@@ -242,6 +242,16 @@ class ReaderRulesTest {
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
 
+    @Test fun glossarySearch() {
+        val all = listOf(Term("Алтарь", "Часть храма, где стоит престол."), Term("Престо\u0301л", "Стол в алтаре."), Term("Ёлка", "Дерево."), Term("Малая ектения", "Прошения."), Term("Кот", "Зверь."))
+        fun words(q: String) = ReaderRules.terms(all, q).map { it.word }
+        assertEquals(all, ReaderRules.terms(all, "  "))
+        assertEquals("само слово раньше объяснения", listOf("Престо\u0301л", "Алтарь"), words("престол"))
+        assertEquals("ё и е", listOf("Ёлка"), words("ЕЛ"))
+        assertEquals("другая форма", listOf("Малая ектения"), words("ектений")); assertEquals("Ёлка", words("ёлками").single())
+        assertEquals(emptyList<String>(), words("который")); assertEquals(emptyList<String>(), words("собака"))
+    }
+
     @Test fun noteCardWhileItSounds() {
         assertEquals(16, ReaderRules.noteCard(16, true, null, null))
         assertEquals("на паузе посреди сноски стоит", 16, ReaderRules.noteCard(16, false, 16, null))

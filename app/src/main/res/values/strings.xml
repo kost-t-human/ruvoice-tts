@@ -1036,6 +1036,16 @@
     <string name="reader_muted">не читается</string>
     <string name="reader_lookup">Найти или перевести</string>
     <string name="reader_word_apps">Словарь или переводчик</string>
+    <!-- Словарик, который напечатан в самой книге. -->
+    <string name="reader_glossary">Словарик</string>
+    <string name="reader_term">Найти в словарике</string>
+    <string name="reader_terms_none">В словарике не найдено</string>
+    <plurals name="reader_terms">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
     <string name="reader_copied">Фраза скопирована</string>
