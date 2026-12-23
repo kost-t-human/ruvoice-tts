@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import java.io.ByteArrayOutputStream
 
 /** Декодирование картинок. Доступ к байтам книги - BookImageSource. */
@@ -30,6 +31,15 @@ object BookImages {
     fun jpeg(pic: Bitmap): ByteArray {
         val b = if (!pic.hasAlpha()) pic else Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.RGB_565).also { c -> Canvas(c).apply { drawColor(Color.WHITE); drawBitmap(pic, 0f, 0f, null) } }
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
+
+    /** Миниатюра [w] на [h] в JPEG, лишнее по краям срезано; null - не картинка. */
+    fun thumb(bytes: ByteArray, w: Int, h: Int): ByteArray? {
+        val pic = decode(bytes, w * 2, h * 2) ?: return null; val k = maxOf(w.toFloat() / pic.width, h.toFloat() / pic.height)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        Canvas(out).apply { drawColor(Color.WHITE); translate((w - pic.width * k) / 2, (h - pic.height * k) / 2); scale(k, k); drawBitmap(pic, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG)) }
+        pic.recycle()
+        return jpeg(out)
     }
 
     /** JPEG декодируется в RGB_565 (2 байта на пиксель), остальное в ARGB_8888 (4). */

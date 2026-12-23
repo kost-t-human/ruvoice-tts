@@ -1357,6 +1357,9 @@
     <string name="ps_bar">Полоса в шторке</string>
     <string name="ps_bar_book">Вся книга</string>
     <string name="ps_bar_chapter">Нынешняя глава</string>
+    <string name="ps_covers">Обложки в списке</string>
+    <string name="ps_covers_hint">Рядом с названием книги её обложка. Выключено или обложки нет: первая буква названия.</string>
+    <string name="ps_words_covers">картинки, миниатюры, буква</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>
     <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
     <string name="ps_keep_filter">Помнить фильтр списка</string>

@@ -182,6 +182,10 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = bool("keepBooks")
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** Обложки в списке книг вместо буквы. */
+    var covers: Boolean
+        get() = bool("covers")
+        set(v) { p.edit().putBoolean("covers", v).apply() }
     /** На сколько минут вперед готовить звук книги, пока телефон на зарядке ([AheadMaker]); 0 - не готовить. */
     var aheadMinutes: Int
         get() = int("aheadMinutes")

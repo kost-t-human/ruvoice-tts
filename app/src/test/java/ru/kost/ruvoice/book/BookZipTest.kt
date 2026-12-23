@@ -176,7 +176,7 @@ class BookZipTest {
         val f = File.createTempFile("zip", ".tmp"); f.writeBytes(RawZip().add("a.txt", long).build())
         val raf = object : java.io.RandomAccessFile(f, "r") { override fun close() { super.close(); throw java.io.IOException("close") } }
         val more = File.createTempFile("zip", ".tmp")
-        BookPlace(BookFormat.TXT, f, "a.txt", BookZip(raf, null, BookZip.LIMIT, null, f)).also { it.temps += more }.close()
+        BookPlace(BookFormat.TXT, f, "a.txt", BookZip(FileBytes(raf), null, BookZip.LIMIT, null, f)).also { it.temps += more }.close()
         assertFalse(f.exists()); assertFalse(more.exists())
     }
 

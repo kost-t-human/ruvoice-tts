@@ -1288,6 +1288,9 @@
     <string name="ps_bar">通知栏进度条</string>
     <string name="ps_bar_book">整本书</string>
     <string name="ps_bar_chapter">当前章节</string>
+    <string name="ps_covers">书单中显示封面</string>
+    <string name="ps_covers_hint">在书名旁显示书籍封面。关闭或没有封面时，显示书名的第一个字。</string>
+    <string name="ps_words_covers">图片, 缩略图, 首字</string>
     <string name="ps_keep_books">将书单保存在内存中</string>
     <string name="ps_keep_books_hint">书籍有数百本时，书单和书签打开更快，但应用会占用更多内存。书籍不多时没有区别。</string>
     <string name="ps_keep_filter">记住书单筛选</string>

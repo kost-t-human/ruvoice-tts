@@ -1,0 +1,137 @@
+package ru.kost.ruvoice.reader
+
+import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.LightingColorFilter
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.provider.DocumentsContract.Document
+import android.system.ErrnoException
+import android.system.Os
+import android.util.LruCache
+import android.view.View
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import ru.kost.ruvoice.book.BookBytes
+import ru.kost.ruvoice.book.BookCover
+import ru.kost.ruvoice.book.BookImages
+import ru.kost.ruvoice.book.CoverCache
+import ru.kost.ruvoice.library.LibBook
+import ru.kost.ruvoice.library.LibRules
+import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.player.PlayerPrefs
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+
+/** Обложки в строках списка книг, одни на обе вкладки. Главный поток; файлы читает свой фоновый, по одной книге и только для
+ * строк, которые на экране. Обложка рисуется поверх буквы: строка не меняется, и чтец о ней не узнает. */
+class Covers(private val a: Activity) {
+    /** Книга строки. [stamp] - размер и время файла, null - узнать у самого файла. */
+    class Book(val id: String, val stamp: String?, val uri: () -> Uri)
+    /** Что узнали о книге: [pic] null - обложки нет; [stamp] null - файл не прочелся; [turn] - в какой показ экрана. */
+    private class Got(val stamp: String?, val pic: Bitmap?, val turn: Int)
+
+    private val cache = CoverCache(File(a.cacheDir, "covers"))
+    // один экран строк с запасом: вернулся на строку назад - обложка сразу
+    private val seen = object : LruCache<String, Got>(2 shl 20) { override fun sizeOf(id: String, g: Got) = 200 + (g.pic?.allocationByteCount ?: 0) }
+    private val main = Handler(Looper.getMainLooper())
+    private val slots = LinkedHashSet<Slot>()
+    private var on = false
+    private var dim = false
+    private var turn = 0
+
+    /** Экран показали: настройки могли сменить, а файлы заменить. */
+    fun start() {
+        turn++; on = PlayerPrefs(a).covers
+        dim = ReadingPrefs(a).dimImagesAtNight && a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        slots.forEach { it.show() }
+    }
+    fun stop() { on = false; slots.forEach { it.stop() } }
+
+    /** Место обложки [v] в строке; его размер задан в разметке. */
+    inner class Slot(private val v: View) : View.OnAttachStateChangeListener {
+        private var book: Book? = null
+        private var job: Future<*>? = null
+        private var drawn: Pair<Bitmap, Boolean>? = null
+        init { v.addOnAttachStateChangeListener(this) }
+
+        /** null - книги нет или до файла не дотянуться: остается буква. */
+        fun put(b: Book?) { if (b?.id != book?.id) stop(); book = b; show() }
+
+        override fun onViewAttachedToWindow(v: View) { slots += this; show() }
+        /** Строка ушла с экрана, ее книга больше не читается. */
+        override fun onViewDetachedFromWindow(v: View) { slots -= this; stop() }
+        fun stop() { job?.cancel(true); job = null }
+
+        fun show() {
+            val b = book.takeIf { on }; val got = b?.let { seen[it.id] }
+            draw(got?.pic)
+            if (b == null || job != null || this !in slots) return
+            if (got != null && (if (b.stamp != null && got.stamp != null) got.stamp == b.stamp else got.turn == turn)) return
+            val n = turn; val w = v.layoutParams.width; val h = v.layoutParams.height
+            job = io.submit { look(b, n, w, h)?.let { g -> main.post { seen.put(b.id, g); if (book?.id == b.id) { job = null; show() } } } }
+        }
+
+        private fun draw(pic: Bitmap?) {
+            val want = pic?.let { it to dim }; if (want == drawn) return
+            drawn = want; v.overlay.clear()
+            if (pic != null) v.overlay.add(RoundedBitmapDrawableFactory.create(a.resources, pic).apply {
+                cornerRadius = 4 * a.resources.displayMetrics.density   // как у bg_cover
+                setBounds(0, 0, v.layoutParams.width, v.layoutParams.height)
+                if (dim) colorFilter = LightingColorFilter(0xFFD9D9D9.toInt(), 0)   // как картинки на странице
+            })
+        }
+    }
+
+    // --- фоновый поток ---
+
+    /** null - чтение отменили. */
+    private fun look(b: Book, n: Int, w: Int, h: Int): Got? = try {
+        val uri = b.uri(); val stamp = b.stamp ?: stamp(uri); val old = seen[b.id]
+        if (old != null && old.stamp == stamp) Got(stamp, old.pic, n)
+        else cache.get("${b.id} $stamp $w") { make(uri, w, h) }.let { j ->
+            if (Thread.interrupted()) null
+            else Got(stamp, j?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }) }, n)
+        }
+    } catch (e: InterruptedException) { null }
+        catch (e: Exception) { Got(null, null, n) } catch (e: OutOfMemoryError) { Got(null, null, n) }   // не прочелся: в другой раз
+
+    private fun make(uri: Uri, w: Int, h: Int): ByteArray? =
+        (a.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException()).use { fd ->
+            // длины нет у потока: с места на место по нему не перейти
+            if (fd.statSize < 0) null else BookCover.read(Fd(fd), a.cacheDir)?.let { BookImages.thumb(it, w, h) }
+        }
+
+    /** То же, что знает о файле библиотека ([of]). */
+    private fun stamp(uri: Uri): String = if (uri.scheme == "file") File(uri.path!!).run { "${length()} ${lastModified()}" }
+        else a.contentResolver.query(uri, arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
+            fun long(name: String) = c.getColumnIndex(name).let { if (it < 0 || c.isNull(it)) -1 else c.getLong(it) }
+            if (c.moveToFirst()) "${long(Document.COLUMN_SIZE)} ${long(Document.COLUMN_LAST_MODIFIED)}" else null
+        } ?: throw FileNotFoundException()
+
+    /** Файл, отданный системой. Os.pread, а не канал: тот закрывается, когда поток прерывают. */
+    private class Fd(private val fd: ParcelFileDescriptor) : BookBytes {
+        override val length = fd.statSize
+        override fun read(pos: Long, b: ByteArray, off: Int, len: Int): Int {
+            var k = 0
+            try { while (k < len) { val r = Os.pread(fd.fileDescriptor, b, off + k, len - k, pos + k); if (r <= 0) break; k += r } } catch (e: ErrnoException) { throw IOException(e) }
+            return k
+        }
+        override fun close() = fd.close()
+    }
+
+    companion object {
+        private val io = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "covers") }
+
+        fun of(b: LibBook) = Book(b.file, "${b.size} ${b.time}") { Library.uri(b) }
+        /** Книга из последних; null - она в облаке: ради обложки ее пришлось бы скачать. */
+        fun of(uri: String): Book? = if (uri.startsWith("file:") || LibRules.tree(uri) != null || uri.startsWith("content://com.android.")) Book(Library.file(uri) ?: uri, null) { Uri.parse(uri) } else null
+    }
+}
