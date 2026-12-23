@@ -1149,6 +1149,7 @@
     <string name="why_on_line">Включить: %s</string>
     <string name="why_more">Ещё в списках: %d</string>
     <string name="why_acting">Действует. %s</string>
+    <string name="why_order">Свои замены применяются раньше ударений. Из строк с одним ключом действует последняя, а списки читаются по алфавиту, свои после системного.</string>
     <string name="fixes_title">Исправления в этой книге</string>
     <string name="fixes_counting">Идёт подсчёт: %d %%</string>
     <string name="fixes_none">Ваши строки словарей и правки в этой книге ни разу не сработали</string>

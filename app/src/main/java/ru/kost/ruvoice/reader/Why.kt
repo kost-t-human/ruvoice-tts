@@ -42,25 +42,39 @@ data class DictRow(val kind: Dicts.Kind, val list: String, val line: String) {
         private fun key(kind: Dicts.Kind, line: String, layer: TextLayer): String? =
             if (kind == Dicts.Kind.STRESS) DictLines.parseStress(line)?.first?.let { layer.dictWord(it.lowercase()) }
             else Replacements.split(line)?.first?.let(Replacements::ruleKey)
+        /** Ключи, по которым чтение найдет в списках слово книги [word]: целиком, потом части через дефис; "ё" - другая буква. У замен и "$" с
+         * тем же регистром. */
+        fun keys(kind: Dicts.Kind, word: String, layer: TextLayer): List<String> = (listOf(word) + word.split('-')).distinct().flatMap { w ->
+            if (kind == Dicts.Kind.STRESS) listOf(layer.dictWord(w.lowercase())) else listOf(Replacements.ruleKey(w), Replacements.ruleKey("$$w"))
+        }
     }
 }
 
 /** Откуда чтение: правка этой книги, "Не читать такое", скобки во всех книгах, строка списка ([kind] и [key], сама она в [row]), ударение в тексте
- * книги, правила движка, его словарь ударений, нейросеть, английский движок. [rivals] - все строки этого ключа, сильная первой, если их несколько. */
-data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null, val rivals: List<DictRow> = emptyList()) {
+ * книги, правила движка, его словарь ударений, нейросеть, английский движок. */
+data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null) {
     enum class Who { EDIT, SKIP, BRACKETS, ROW, BOOK, RULE, WORDS, NEURAL, ENGLISH }
 }
-/** Те же источники со строками списков. [files] - включенные списки вида по порядку чтения; они читаются один раз на все ключи: в системном
- * 100 тысяч строк. О регулярных выражениях соперников не называем: на одном месте работают и разные. */
-fun List<Source>.withRows(layer: TextLayer, files: (Dicts.Kind) -> List<File>): List<Source> {
-    val all = filter { it.kind != null }.groupBy({ it.kind!! }, { it.key }).mapValues { (k, keys) -> DictRow.all(k, files(k), keys.toSet(), layer) }
-    return map { s ->
-        val rows = s.kind?.let { all.getValue(it)[s.key] } ?: return@map s
-        s.copy(row = rows[0], rivals = if (rows.size > 1 && !s.key.startsWith("~")) rows else emptyList())
+/** [said] - как прозвучит, с "+" перед ударной; "" - промолчит, null - по словам не разобрать. [lists] - строки списков об этом месте,
+ * действуют они или нет, сильная первой. */
+class Reason(val said: String?, val from: List<Source>, val lists: List<DictRow> = emptyList()) {
+    /** То же со строками списков: у источников - действующая, в [lists] - все с их ключами и свои строки обоих видов о словах места [words]
+     * (правку могли перебить замена, книга или правило). [files] - включенные списки вида по порядку чтения; каждый читается не больше раза,
+     * системный (100 тысяч строк) - только ради ключей источников. Регулярных выражений в [lists] нет: на одном месте работают и разные. */
+    fun withRows(words: List<String>, layer: TextLayer, files: (Dicts.Kind) -> List<File>): Reason {
+        val rows = HashMap<Pair<Dicts.Kind, String>, List<DictRow>>(); val all = ArrayList<DictRow>()
+        for (k in listOf(Dicts.Kind.REPLACE, Dicts.Kind.STRESS)) {   // в этом порядке их применяет чтение
+            val acting = from.filter { it.kind == k }.mapTo(LinkedHashSet()) { it.key }
+            val keys = acting + words.flatMap { DictRow.keys(k, it, layer) }
+            val found = DictRow.all(k, files(k).filter { acting.isNotEmpty() || !Dicts.isSystem(Dicts.name(it)) }, keys, layer)
+            for (key in keys) {
+                val l = found[key]?.filter { it.own || key in acting } ?: continue
+                rows[k to key] = l; if (!key.startsWith("~")) all += l
+            }
+        }
+        return Reason(said, from.map { s -> s.kind?.let { rows[it to s.key]?.firstOrNull() }?.let { s.copy(row = it) } ?: s }, all.distinct().sortedBy { !it.own })
     }
 }
-/** [said] - как прозвучит, с "+" перед ударной; "" - промолчит, null - по словам не разобрать. */
-class Reason(val said: String?, val from: List<Source>)
 
 /** Что в абзаце изменили списки и правки книги: место в нем ([to] = [from] - внутри вставленной сноски) и ключ строки; без [kind] - правка книги, она в [key] сама. */
 class Fix(val from: Int, val to: Int, val kind: Dicts.Kind?, val key: String)

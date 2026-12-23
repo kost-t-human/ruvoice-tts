@@ -120,13 +120,12 @@ class WhyTest {
         put(Dicts.SYSTEM, "берег б+ерег\nзамок з+амок\n"); put("Альфа", "Замок зам+ок\n"); put("Бета", "замок замо+к\nзамок з+амок\nзамок з+амок\n#off замок замок\n")
         fun files() = Dicts.files(root, stress).filter { Dicts.name(it) !in off }
         fun rows(key: String = "замок", kind: Dicts.Kind = stress) =
-            listOf(Source(Who.NEURAL), Source(Who.ROW, kind, key), Source(Who.ROW, kind, "берег")).withRows(ru.kost.ruvoice.text.Layers.RU) { asked++; files() }
+            Reason("", listOf(Source(Who.NEURAL), Source(Who.ROW, kind, key))).withRows(emptyList(), ru.kost.ruvoice.text.Layers.RU) { if (it == kind) { asked++; files() } else emptyList() }
         fun check(vararg want: String) {
-            asked = 0; val (neural, s, other) = rows(); assertEquals("файлы на вопрос", 1, asked)
-            val all = if (want.size > 1) s.rivals else { assertTrue(s.rivals.isEmpty()); listOf(s.row!!) }
-            assertEquals(want.toList(), all.map { "${it.list}: ${it.line}" }); assertEquals(all[0], s.row)
+            asked = 0; val r = rows(); val (neural, s) = r.from; assertEquals("файлы на вопрос", 1, asked)
+            assertEquals(want.toList(), r.lists.map { "${it.list}: ${it.line}" }); assertEquals(r.lists[0], s.row)
             assertEquals("читается сильнейшая", DictCache.stress(files())["замок"], ru.kost.ruvoice.DictLines.parseStress(s.row!!.line)!!.second)
-            assertEquals(Source(Who.NEURAL), neural); assertTrue(other.rivals.isEmpty())
+            assertEquals(Source(Who.NEURAL), neural)
         }
         check("Бета: замок з+амок", "Бета: замок замо+к", "Альфа: Замок зам+ок", "Системный: замок з+амок")
         assertTrue(Dicts.switchLine(root, stress, "Бета", "замок з+амок", false))
@@ -137,7 +136,45 @@ class WhyTest {
         off += listOf("Бета", "Гамма"); check("Системный: замок з+амок")
         // одинаковое регулярное выражение в двух списках - еще не спор
         off.clear(); put("Бета", "~за(мок) = з+а\$1\n"); put("Гамма", "~за(мок) = за\$1\n")
-        rows("~за(мок)", Dicts.Kind.REPLACE)[1].let { assertEquals("Гамма", it.row!!.list); assertTrue(it.rivals.isEmpty()) }
+        rows("~за(мок)", Dicts.Kind.REPLACE).let { assertEquals("Гамма", it.from[1].row!!.list); assertTrue(it.lists.isEmpty()) }
+    }
+
+    /** Свою строку перебили замена, правка книги, фраза или регулярное выражение: она все равно названа. */
+    @Test fun ownRowsThatLost() {
+        val root = tmp.newFolder(); val off = HashSet<Pair<Dicts.Kind, String>>()
+        for (k in Dicts.Kind.values()) Dicts.dir(root, k).mkdirs()
+        fun put(kind: Dicts.Kind, name: String, text: String) = Dicts.file(root, kind, name).writeText(text)
+        put(Dicts.Kind.STRESS, Dicts.SYSTEM, "замок замо+к\nстарый стар+ый\n"); put(Dicts.Kind.STRESS, "Мой", "замок зам+ок\nстарый ст+арый\nкому к+ому\nёлка ёлк+а\n")
+        put(Dicts.Kind.STRESS, "Лишний", "замок замок+\n"); off += Dicts.Kind.STRESS to "Лишний"
+        fun files(k: Dicts.Kind) = Dicts.files(root, k).filter { (k to Dicts.name(it)) !in off }
+        fun ask(t: String, word: String, edits: List<ParaEdit> = emptyList()): Pair<Reason, List<String>> {
+            val w = Why(d, models, DictCache.stress(files(Dicts.Kind.STRESS)), DictCache.replacements(files(Dicts.Kind.REPLACE), stress = files(Dicts.Kind.STRESS)), Rules())
+            val at = t.indexOf(word); val p = Pronounce(para(t), at until at + word.length)
+            val r = w.ask(t, word, edits).withRows(listOf(p.word) + p.parts, ru.kost.ruvoice.text.Layers.RU, ::files)
+            return r to r.lists.map { (if (r.from.any { s -> s.row == it }) "* " else "") + "${it.list}: ${it.line}" }
+        }
+        // своя замена раньше своего ударения; системный ради проигравших не показан; выключенного списка нет
+        put(Dicts.Kind.REPLACE, "Мой", "замок = з+амок\n\$Замок = Замо+к\n")
+        ask("Вот замок.", "замок").let { (r, l) -> assertEquals("з+амок", r.said); assertEquals(listOf("* Мой: замок = з+амок", "Мой: замок зам+ок"), l) }
+        // с учетом регистра - только это написание
+        assertTrue("Мой: \$Замок = Замо+к" in ask("Вот Замок.", "Замок").second.map { it.removePrefix("* ") })
+        // правка книги сильнее обеих
+        ask("Вот замок.", "замок", listOf(ParaEdit(0, 4, 9, "замо+к", "замок"))).let { (r, l) ->
+            assertEquals(listOf(Source(Who.EDIT)), r.from); assertEquals(listOf("Мой: замок = з+амок", "Мой: замок зам+ок"), l) }
+        // фраза и regex: сам regex не назван, у места из двух слов - строки обоих
+        put(Dicts.Kind.REPLACE, "Мой", "старый замок = старый з+амок\n")
+        ask("Вот старый замок.", "замок").let { (r, l) -> assertEquals("з+амок", r.said); assertEquals(listOf("* Мой: старый замок = старый з+амок", "Мой: замок зам+ок"), l) }
+        assertEquals(listOf("* Мой: старый замок = старый з+амок", "Мой: старый ст+арый", "Мой: замок зам+ок"), ask("Вот старый замок.", "старый замок").second)
+        put(Dicts.Kind.REPLACE, "Мой", "~замо(к) = з+амо\$1\n")
+        ask("Вот замок.", "замок").let { (r, l) -> assertEquals("Мой", r.from.single().row!!.list); assertEquals(listOf("Мой: замок зам+ок"), l) }
+        // действует свое ударение - системное с тем же ключом видно, как и было
+        put(Dicts.Kind.REPLACE, "Мой", "")
+        assertEquals(listOf("* Мой: замок зам+ок", "Системный: замок замо+к"), ask("Вот замок.", "замок").second)
+        // часть слова через дефис; "е" вместо "ё" - другое слово и для чтения
+        assertTrue("Мой: кому к+ому" in ask("Дай кому-то.", "кому-то").second.map { it.removePrefix("* ") })
+        assertEquals(emptyList<String>(), ask("Вот елка.", "елка").second); assertEquals(1, ask("Вот ёлка.", "ёлка").second.size)
+        // апостроф в словах не русского языка ищется без него
+        assertEquals(listOf("абява"), DictRow.keys(Dicts.Kind.STRESS, "Аб'ява", BeLayer).distinct())
     }
 
     /** Выключенная строка молчит, но лежит на месте и включается прежней. */

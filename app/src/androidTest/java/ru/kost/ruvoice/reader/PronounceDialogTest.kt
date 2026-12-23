@@ -454,14 +454,24 @@ class PronounceDialogTest : BookScreen() {
     /** Два своих списка спорят о слове: видно, чья строка действует; ее выключили - действует другая, и список об этом сразу новый. */
     @Test fun whyRivals() {
         stress.writeText("замок зам+ок\n"); Dicts.file(root, Dicts.Kind.STRESS, "Альфа").writeText("замок з+амок\n")
-        fun shown() = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.whyRivals)!!.let { g -> if (!g.isShown) emptyList() else g.children.map { it.findViewById<TextView>(R.id.whyLine).text.toString() }.toList() } }
-        fun row(list: String, said: String) = str(R.string.why_own, ctx.dictLabel(list), accents(said))
+        fun shown() = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.whyRivals)!!.let { g -> if (!g.isShown) emptyList() else g.children.drop(1).map { it.findViewById<TextView>(R.id.whyLine).text.toString() }.toList() } }
+        fun row(list: String, said: String) = str(R.string.tab_stress) + ". " + str(R.string.why_own, ctx.dictLabel(list), accents(said))
         reader {
             fix("замок", 0); reads("зам+ок"); assertEquals(emptyList<String>(), shown())
             tapOn(withId(R.id.whyMore), isDialog())
             waitFor("соперники") { shown().take(2) == listOf(str(R.string.why_acting, row(Dicts.MAIN, "зам+ок")), row("Альфа", "з+амок")) }
             tapOn(allOf(withId(R.id.whySwitch), withEffectiveVisibility(Visibility.VISIBLE)), isDialog()); reads("з+амок")
             assertFalse("выключенная не спорит", shown().any { accents("зам+ок") in it })
+        }
+    }
+
+    /** Своя замена сильнее своего ударения: проигравшее видно, и сказано, почему. */
+    @Test fun whyLostToReplacement() {
+        stress.writeText("замок зам+ок\n"); replace.writeText("замок = з+амок\n")
+        reader {
+            fix("замок", 0); reads("з+амок"); tapOn(withId(R.id.whyMore), isDialog())
+            tryFor { onView(withText(R.string.why_order)).inRoot(isDialog()).check(matches(isDisplayed())) }
+            onView(allOf(withId(R.id.whyLine), withText(str(R.string.tab_stress) + ". " + str(R.string.why_own, ctx.dictLabel(Dicts.MAIN), accents("зам+ок"))))).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
         }
     }
 

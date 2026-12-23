@@ -1110,6 +1110,7 @@
     <string name="why_on_line">Turn on: %s</string>
     <string name="why_more">Also in lists: %d</string>
     <string name="why_acting">In effect. %s</string>
+    <string name="why_order">Your replacements are applied before stress entries. Of the lines with the same key the last one wins, and lists are read in alphabetical order, yours after the system one.</string>
     <string name="fixes_title">Fixes in this book</string>
     <string name="fixes_counting">Counting: %d%%</string>
     <string name="fixes_none">None of your dictionary lines or fixes has worked in this book</string>

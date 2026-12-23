@@ -1096,6 +1096,7 @@
     <string name="why_on_line">开启：%s</string>
     <string name="why_more">列表中还有：%d</string>
     <string name="why_acting">生效中。%s</string>
+    <string name="why_order">您的替换先于重音生效。同一原文有多行时，以最后一行为准；列表按名称顺序读取，您的列表在系统列表之后。</string>
     <string name="fixes_title">本书中的修正</string>
     <string name="fixes_counting">正在统计：%d%%</string>
     <string name="fixes_none">您的词典行和修正在本书中从未生效</string>

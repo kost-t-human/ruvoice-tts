@@ -258,7 +258,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
                 setOnClickListener { pin(); isEnabled = false; switch(row, !on) }
             }
         }
-        rivals(r.from.flatMap { it.rivals }.distinct(), r.from.mapNotNullTo(HashSet()) { it.row })
+        rivals(r.lists, r.from.mapNotNullTo(HashSet()) { it.row })
     }
 
     private fun Button.opens(row: DictRow) {
@@ -266,13 +266,14 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         setOnClickListener { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
     }
 
-    /** Все строки [all] с теми же ключами, что у действующих [acting]: почему своя правка не победила. Раскрывается кнопкой. */
+    /** Все строки [all] об этом месте, действующие [acting] помечены: почему своя правка не победила. Раскрывается кнопкой. */
     private fun rivals(all: List<DictRow>, acting: Set<DictRow>) {
         val more = view.findViewById<Button>(R.id.whyMore); val box = view.findViewById<LinearLayout>(R.id.whyRivals)
         val n = all.count { it !in acting }
-        box.removeAllViews()
+        box.removeViews(1, box.childCount - 1)   // первая - о порядке
         for (row in all) LayoutInflater.from(ctx).inflate(R.layout.item_why, box, false).let { v ->
-            val text = ctx.sourceText(Source(Source.Who.ROW, row = row))
+            // вкладка названа: "Основной" есть и у замен, и у ударений
+            val text = ctx.getString(if (row.kind == Dicts.Kind.REPLACE) R.string.tab_replace else R.string.tab_stress) + ". " + ctx.sourceText(Source(Source.Who.ROW, row = row))
             v.findViewById<TextView>(R.id.whyLine).text = if (row in acting) ctx.getString(R.string.why_acting, text) else text
             v.findViewById<Button>(R.id.whyOpen).opens(row)
             v.findViewById<View>(R.id.whySwitch).visibility = View.GONE

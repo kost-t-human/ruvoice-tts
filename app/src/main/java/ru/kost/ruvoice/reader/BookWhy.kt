@@ -53,9 +53,9 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     fun word(p: Pronounce): Reason {
         val tts = book.text(p.para, 0); val at = Pronounce.at(p.para, edits)
         val r = voice?.pack.withMorph { synchronized(models) { models.ensureStress(voice?.pack); why.word(tts, at, p.range.first, p.range.last + 1) } }
-        // пропущено не правилами этой книги - значит настройкой на все книги
-        if (r.from.singleOrNull()?.by == Source.Who.SKIP && silent.size > skips.size && SkipRules.spans(p.para, skips).none { p.range.first in it }) return Reason("", listOf(Source(Source.Who.BRACKETS)))
-        return Reason(r.said, r.from.withRows(layer) { prefs.langDictFiles(it, lang) })
+            // пропущено не правилами этой книги - значит настройкой на все книги
+            .let { if (it.from.singleOrNull()?.by == Source.Who.SKIP && silent.size > skips.size && SkipRules.spans(p.para, skips).none { s -> p.range.first in s }) Reason("", listOf(Source(Source.Who.BRACKETS))) else it }
+        return r.withRows(listOf(p.word) + p.parts, layer) { prefs.langDictFiles(it, lang) }
     }
 
     private fun fixes(p: Para) = if (p.kind == ParaKind.IMAGE || p.text.isEmpty()) emptyList() else voice?.pack.withMorph { why.fixes(p, book.text(p, 0), Pronounce.at(p, edits)) }
