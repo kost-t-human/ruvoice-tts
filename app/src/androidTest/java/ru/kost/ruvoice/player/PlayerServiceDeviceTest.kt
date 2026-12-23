@@ -328,6 +328,23 @@ class PlayerServiceDeviceTest {
         val at = onMain { controller.currentPosition }; Thread.sleep(1200); assertEquals("на паузе пошла", at, onMain { controller.currentPosition })
     }
 
+    /** Полоса - глава: с ее начала и до следующей, у последней до конца книги. Вернули всю книгу - как было. */
+    @Test fun shadeBarShowsChapter() {
+        open(); val p = platform()
+        fun duration() = p.metadata!!.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+        fun at() = p.playbackState!!.position.toDouble() / duration()
+        waitFor("длительность", 3000) { p.metadata != null && duration() > 0 }
+        val book = duration()
+        fun part(c: Int) = ((if (c == 0) chapter(1) else doc.length) - chapter(c)).toDouble() / doc.length
+        PlayerPrefs(ctx).barChapter = true; PlayerService.prefsChanged()
+        waitFor("первая глава", 3000) { kotlin.math.abs(duration() / book.toDouble() - part(0)) < 0.01 && at() < 0.005 }
+        val s = starts(4)[0]; send(PlayerService.SEEK, s)
+        waitFor("место во второй", 3000) { kotlin.math.abs(duration() / book.toDouble() - part(1)) < 0.01 && kotlin.math.abs(at() - (s - chapter(1)).toDouble() / (doc.length - chapter(1))) < 0.01 }
+        assertFalse("не перетаскивается", onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) })
+        PlayerPrefs(ctx).barChapter = false; PlayerService.prefsChanged()
+        waitFor("снова книга", 3000) { duration() == book && kotlin.math.abs(at() - s.toDouble() / doc.length) < 0.005 }
+    }
+
     /** Вторая строка: сколько до сна, процент, автор, глава. "+10" видно сразу, на паузе срок стоит. */
     @Test fun shadeLineTellsTimerAndPercent() {
         fun sleep(m: Int) = ctx.getString(R.string.player_sleep, m)
