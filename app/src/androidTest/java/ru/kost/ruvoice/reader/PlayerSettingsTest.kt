@@ -554,7 +554,7 @@ class PlayerSettingsTest : BookScreen() {
                 all(root, com.google.android.material.chip.Chip::class.java).first { it.text.toString() == str(name) }.performClick()
                 slide?.let { (s, v) -> all(root, Slider::class.java).first { it.tag == s }.value = v }
                 assertTrue(note, all(root, TextView::class.java).any { it.isShown && it.text.toString() == note }) }
-            tapOn(withText(R.string.ps_done), isDialog())
+            main { (a.dialog as androidx.appcompat.app.AlertDialog).getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }   // не касанием: образец бледный нарочно, проверки доступности его не пропустят
         }
         assertFalse(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_color))
         pick(R.string.ps_theme, ReaderTheme.OWN.ordinal - 1); assertEquals(ReaderTheme.OWN, r.theme)

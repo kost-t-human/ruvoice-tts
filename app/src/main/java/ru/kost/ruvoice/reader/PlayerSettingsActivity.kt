@@ -573,10 +573,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_stop)
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }, back = keys("timerWarning")) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }, back = keys("timerPause")) { p.timerPause = it == 1 }
-        val ends = listOf(0, 5, 10, 15); val end = { ends.indexOfLast { it <= p.timerChapterMin }.coerceAtLeast(0) }
-        val endNames = ends.map { if (it == 0) getString(R.string.ps_warn_none) else resources.getQuantityString(R.plurals.ps_minutes, it, it) }
-        pick(R.string.ps_timer_chapter, { endNames[end()] }, keys("timerChapterMin"), note = { getString(R.string.ps_timer_chapter_hint) }) { choose(R.string.ps_timer_chapter, endNames, end(), { p.timerChapterMin = ends[it] }) }
-        toggle(R.string.ps_press, R.string.ps_press_hint, p::pressExtends, other(R.string.ps_warn) { p.timerWarning == 2 }) { p.pressExtends = it }   // без затихания не о чем
         val shakes = sensor + on(R.string.ps_shake, p::motion)
         val stirs = sensor + on(R.string.ps_stir) { p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
@@ -610,6 +606,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             oneOf(R.string.ps_shake_wait, R.string.ps_shake_wait_hint, PlayerRules.SHAKE_SECS, ::time, p::shakeSec, shakes) { p.shakeSec = it }
             pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, null, shakes) { measure() }
             section(R.string.ps_group_extend)
+            val ends = listOf(0, 5, 10, 15); val end = { ends.indexOfLast { it <= p.timerChapterMin }.coerceAtLeast(0) }
+            val endNames = ends.map { if (it == 0) getString(R.string.ps_warn_none) else minutes(it) }
+            pick(R.string.ps_timer_chapter, { endNames[end()] }, keys("timerChapterMin"), note = { getString(R.string.ps_timer_chapter_hint) }) { choose(R.string.ps_timer_chapter, endNames, end(), { p.timerChapterMin = ends[it] }) }
+            toggle(R.string.ps_press, R.string.ps_press_hint, p::pressExtends, other(R.string.ps_warn) { p.timerWarning == 2 }) { p.pressExtends = it }   // без затихания не о чем
             val touches = listOf(R.string.ps_touch_always, R.string.ps_touch_end, R.string.ps_warn_none)
             oneOf(R.string.ps_touch, R.string.ps_touch_hint, touches.indices.toList(), { getString(touches[it]) }, p::timerTouch) { p.timerTouch = it }
             toggle(R.string.ps_timer_volume, 0, p::timerVolume) { p.timerVolume = it }
