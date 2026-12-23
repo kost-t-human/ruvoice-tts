@@ -374,6 +374,8 @@ internal fun Attributes.v(name: String): String? { for (i in 0 until length) if 
 internal class OfficeZip(private val file: File, private val norm: (String) -> String = ::plain) : Closeable {
     companion object {
         const val MAX_PART = 300L shl 20; const val MAX_IMAGE = 64 shl 20; private const val MAX_NAMES = 100_000; private const val HEAD = 16
+        /** С Android 14 имя записи с "/" в начале - ошибка архива, а такие docx бывают. Путями на диске имена у нас не становятся. */
+        init { if (android.os.Build.VERSION.SDK_INT >= 34) dalvik.system.ZipPathValidator.clearCallback() }
         private fun plain(n: String) = Book.normalize(n.trimEnd('\u0000').replace('\\', '/')).lowercase()
     }
     /** Что то прочиталось не до конца. */

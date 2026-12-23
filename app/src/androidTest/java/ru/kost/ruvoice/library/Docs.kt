@@ -27,6 +27,7 @@ class Docs(private val ctx: Context) {
     fun loseIndex() { index.delete(); restart() }
 
     fun write(path: String, text: String) { call("write", path, Bundle().apply { putByteArray("bytes", text.toByteArray()) }) }
+    fun age(path: String, at: Long) { call("age", path, Bundle().apply { putLong("at", at) }) }
     fun many(dir: String, n: Int, text: String) { call("many", dir, Bundle().apply { putInt("n", n); putString("text", text) }) }
     fun delete(path: String) { call("delete", path) }
     fun card(there: Boolean) { call("down", null, Bundle().apply { putBoolean("on", !there) }) }

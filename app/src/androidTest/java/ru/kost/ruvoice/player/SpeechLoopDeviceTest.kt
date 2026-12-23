@@ -276,7 +276,7 @@ class SpeechLoopDeviceTest {
     @Test fun tempoChangesNextChunk() {
         val want = reference()
         val r = Rec(); val l = loop(three, r)
-        r.onWordHook = { if (l.tempo == 1f) l.tempo = 3f }
+        r.onWordHook = { if (l.tempo == 1f) { Log.i(TAG, "темп 3 с ${synchronized(r.progress) { r.progress.size }}-го куска"); l.tempo = 3f } }
         l.play(0); r.await()
         val ratios = synchronized(r.progress) { r.progress.map { (ms, n) -> n / (ms * sr / 1000.0) } }
         Log.i(TAG, "темп: доли длины по кускам $ratios")
@@ -467,23 +467,24 @@ class SpeechLoopDeviceTest {
         assertEquals("события после stop", 0, r.late)
     }
 
-    /** seek из onWord: дальше только новое место (слова и предложения не раньше p3, onProgress старых кусков нет). */
+    /** seek из onWord: дальше только новое место (слова и предложения не раньше p3, onProgress не больше самого p3: старых кусков нет). */
     @Test fun seekFromOnWordSilencesOldSession() {
         val p3 = three.chapters[0].paras[2].start
-        val bad = java.util.concurrent.atomic.AtomicInteger()
-        val seeked = AtomicBoolean(); val newWord = AtomicBoolean()
+        val bad = java.util.concurrent.atomic.AtomicInteger(); val chars = java.util.concurrent.atomic.AtomicInteger()
+        val seeked = AtomicBoolean()
         val r = object : Rec() {
             override fun onWord(bookStart: Int, bookEnd: Int) {
-                if (seeked.get()) { if (bookStart < p3) bad.incrementAndGet() else newWord.set(true) }
+                if (seeked.get()) { if (bookStart < p3) bad.incrementAndGet() }
                 super.onWord(bookStart, bookEnd)
             }
             override fun onSentence(bookStart: Int, bookEnd: Int) { if (seeked.get() && bookStart < p3) bad.incrementAndGet() }
-            override fun onProgress(chars: Int, audioMs: Long) { if (seeked.get() && !newWord.get()) bad.incrementAndGet() }
+            override fun onProgress(chars0: Int, audioMs: Long) { if (seeked.get()) chars.addAndGet(chars0) }
         }
         val l = loop(three, r)
         r.onWordHook = { if (r.starts().size == 3 && !seeked.get()) { l.seekTo(p3); seeked.set(true) } }
         l.play(0); r.await()
         assertEquals("события старой сессии после seek", 0, bad.get())
+        assertTrue("прочитано знаков $chars", chars.get() in 1..three.chapters[0].paras[2].text.length)
         assertEquals(1, r.ends)
     }
 

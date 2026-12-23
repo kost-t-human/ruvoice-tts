@@ -39,6 +39,16 @@ class BookOpenDeviceTest {
         assertEquals(emptyList<String>(), bad)
     }
 
+    /** Имена записей с "/" в начале: Android 14 по умолчанию такой архив не открывает. */
+    @Test fun slashInZipNames() {
+        val f = File(dir, "a.docx"); val w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+        java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
+            for ((n, t) in listOf("[Content_Types].xml" to "<Types><Override ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\" PartName=\"/word/document.xml\"/></Types>",
+                "/word/document.xml" to "<w:document $w><w:body><w:p><w:r><w:t>Старый дом стоял у реки.</w:t></w:r></w:p></w:body></w:document>")) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray()) }
+        }
+        assertEquals("Старый дом стоял у реки.", BookOpen.open(f, "a.docx", words).doc.chapters.single().paras.single().text)
+    }
+
     /** Переносы склеивает словарь аппки, даже если до книги его никто не загрузил: разбор ждет. */
     @Test fun hyphensWaitForDictionary() {
         ru.kost.ruvoice.text.Normalizer.morph.let { Log.i(TAG, "словарь до разбора: ${it != null}") }

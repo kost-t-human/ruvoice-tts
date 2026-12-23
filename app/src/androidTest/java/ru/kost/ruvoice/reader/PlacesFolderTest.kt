@@ -24,6 +24,7 @@ import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BooksFile
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlacesFolder
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -81,6 +82,15 @@ class PlacesFolderTest : BookScreen() {
         store.update("content://x/a") { it.copy(position = 500) }; PlacesFolder.push(ctx); waitFor("после перезапуска", 5000) { written()?.get("a") == 500 }; assertEquals(name, ours())
         wait<Result<Unit>> { PlacesFolder.off(ctx, it) }.getOrThrow(); assertEquals(emptyList<String>(), docs.rights); assertNull(PlacesFolder.name(ctx))
         assertEquals("файл остался", 500, written()!!["a"])
+    }
+
+    /** Файл телефона, которым полгода не пользуются: при выборе папки берется, а дальше убранную книгу не возвращает. */
+    @Test fun oldPhoneOnlyOnChoose() {
+        theirs(entry("b", 1000, 700)); docs.age("Sync/$other", System.currentTimeMillis() - PlayerRules.GONE_MS - 86_400_000)
+        share(); assertEquals(listOf("b"), store.all().map { it.content })
+        store.remove("content://x/b"); PlacesFolder.resetForTest(setup, every = 50); pull()
+        assertEquals(emptyList<String>(), store.all().map { it.content })
+        theirs(entry("c", 1000, 5)); pull(); assertEquals("живой телефон", listOf("c"), store.all().map { it.content })
     }
 
     /** Место с другого телефона берется до открытия книги, а открытую не двигает: ей достается только закладка. */

@@ -513,6 +513,8 @@ object Normalizer {
             romanValue(m.groupValues[1])?.toString() ?: m.value }
         return romanNumeralsCore(s)
     }
+    /** Часть века перед ним: «с тридцатых годов XIX в.», «в течение всего XIX в.», «в 1-й пол. XIX в.». */
+    private val partOfCenturyRe = Regex("""(?<!\p{L})(?:год(?:ов|ы|ах|ам|а|у|ами)|гг?\.|част(?:и|ь|ью)|половин[аеуы]|половиной|пол\.|начал[аоу]|кон(?:ец|ц[аеу])|середин[аеуы]|четверт[ьи]|трет[ьи]|десятилети\p{L}{1,3}|всего)\s+$""", RegexOption.IGNORE_CASE)
     private fun romanNumeralsCore(text: String) = romanRe.replace(text) { m ->
         val (prep, before, tok1, conn, mid, tok2, tok3, after) = m.destructured
         val v1 = romanValue(tok1) ?: return@replace m.value
@@ -545,6 +547,7 @@ object Normalizer {
         val nounBehind = prep.isEmpty() && before.isEmpty() && nounCase == null && after.isNotEmpty() &&
             prevOnlyWordRe.find(text.substring(0, m.range.first))?.groupValues?.get(1)?.lowercase()
                 ?.let { w -> morph?.tags(w)?.let { Morph.isNoun(it) && !Morph.isAdjective(it) } } == true
+            || prep.isEmpty() && before.isEmpty() && nounCase == null && after.isNotEmpty() && partOfCenturyRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 24), m.range.first))
         val case1 = if (range) prepCase ?: Case.GEN else if (accPrep) Case.ACC else nounCase ?: prepCase ?: if (nounBehind) Case.GEN else Case.NOM
         // «XIX – начало XX в.» — начало чего: родительный, и век один
         val case2 = if (mid.isNotEmpty()) Case.GEN else when (conn.lowercase()) { "по" -> nounCase ?: Case.ACC; "до" -> Case.GEN; else -> case1 }
@@ -1588,11 +1591,11 @@ object Normalizer {
     // — в родительном. До units(): иначе тот прочитает «5 км»/«до 5 км» сам, а cases() потом
     // не увидит второго числа и первое оставит именительным («с два до пяти километров»).
     private val unitRangeRe = Regex(
-        """(?<![\p{L}])(между|с|со|от)\s+(\d+)\s+(и|до)\s+(\d+)\s*($unitAltPattern)(?![\p{L}\d/])""", RegexOption.IGNORE_CASE
+        """(?<![\p{L}])(между|с|со|от)\s+(\d+)\s+(и|до)\s+(\d+)\s*($unitAltPattern)(?![\p{L}\d/])(?:\.(?=\s*(?-i:[а-яё,;:])))?""", RegexOption.IGNORE_CASE
     )
     // «до 30 – 40 см» — оба числа диапазона в падеже предлога (корпус ru-normalizr).
     private val unitDashRangeRe = Regex(
-        """(?<![\p{L}])(до|от|около|более|менее|свыше|порядка|с|в|во|при|о|об|к|ко)\s+(\d+)\s*([-–—])\s*(\d+)\s*($unitAltPattern)(?![\p{L}\d/])""", RegexOption.IGNORE_CASE
+        """(?<![\p{L}])(до|от|около|более|менее|свыше|порядка|с|в|во|при|о|об|к|ко)\s+(\d+)\s*([-–—])\s*(\d+)\s*($unitAltPattern)(?![\p{L}\d/])(?:\.(?=\s*(?-i:[а-яё,;:])))?""", RegexOption.IGNORE_CASE
     )
     private fun unitDashRange(text: String) = unitDashRangeRe.replace(text) { m ->
         val (prep, a, dash, b, unitKey) = m.destructured
@@ -1859,13 +1862,15 @@ object Normalizer {
     // «100 т. чел.» — тысяч человек (не тонн); «20 н.с.» — по новому стилю; «было —2° Ц» — тире у числа перед градусом —
     // минус; «10,000 чел.», «15.000 кв. миль», «1.000—2.000» — разряды старых книг (ровно «000» после знака)
     private val thousandManRe = Regex("""(?<=\d)\s*т\.\s*(?=чел)""")
+    private val thousandRubRe = Regex("""(?<=\d)\s*т\.\s?р\.?(?!\p{L})""")
     private val newStyleRe = Regex("""(?<![\d.,])(\d{1,2})\s?([нс])\.с\.""")
     private val dashMinusRe = Regex("""(?<=\s)[—–](?=\d+(?:[.,]\d+)?\s*°)""")
     private val oldThousandsRe = Regex("""(?<![\d.,])([1-9]\d{0,2})[.,](000)(?![\d.,]\d|\d)""")
     // «192.168.1.10:8080» — порт через «двоеточие» (без слова знак терялся)
     private val ipPortRe = Regex("""(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})(?![\d])""")
     private fun oldNotations(text: String): String {
-        var s = thousandManRe.replace(ipPortRe.replace(text, "$1 двоеточие $2"), " тыс. ")
+        var s = thousandRubRe.replace(text, " тыс. руб.")
+        s = thousandManRe.replace(ipPortRe.replace(s, "$1 двоеточие $2"), " тыс. ")
         s = newStyleRe.replace(s) { "${it.groupValues[1]}-го " + if (it.groupValues[2] == "н") "нового стиля" else "старого стиля" }
         s = dashMinusRe.replace(s, "-")
         return oldThousandsRe.replace(s) { m -> m.groupValues[1] + "000" }
@@ -2322,6 +2327,10 @@ object Normalizer {
         Regex("""(?<![\p{L}\d])[тТ]\.\s*е\.(?![\p{L}])""") to "то есть",
         Regex("""(?<![\p{L}\d])[тТ]\.\s*к\.(?![\p{L}])""") to "так как",
         Regex("""(?<![\p{L}\d])[тТ]\.\s*н\.(?![\p{L}])""") to "так называемый",
+        Regex("""(?<=[\d)]{1,2}\s{0,2},?\s{1,2})доб\.\s*(?=\d)""") to "добавочный ",
+        Regex("""(?<![\p{L}\d])в\s+мес\.(?![\p{L}])""") to "в месяц",
+        Regex("""(?<![\p{L}\d])Н\.\s*[-–]\s*Й\.?(?![\p{L}])""") to "Нью-Йорк",
+        Regex("""(?<=(?<!\p{L})и\s{1,2}(?:её\s|его\s)?)[КK]°""") to "компания",
         Regex("""(?<![\p{L}\d])пп\.(?![\p{L}])""", RegexOption.IGNORE_CASE) to "подпункт",
         // Пробел — часть замены (review final-fix п.12): «п.5» без пробела иначе даёт «пункт5»,
         // сам regex съедает исходный пробел, если он был, чтобы не задвоить его.
@@ -2549,7 +2558,7 @@ object Normalizer {
     private val nounAbbrRe = Regex(
         """(?:(?<![\p{L}])(${nounAbbrPrepCase.keys.joinToString("|")})\s+)?(?<![\p{L}\d-])(?<!\d\s?)""" +
             """((?:корп|влд|вл|пом|оф|эт|кн|разд|подп|прил|прим|изд|ул|пл|пер|просп|пр|мкр|наб|дер|пос|туп|оз|респ)\.|(?:б-р|пр-т|пр-кт|кв-л)\.?|(?-i:[тчгдшс]\.|Т\.|стр\.|ст\.))""" +
-            """(?=\s*(?:№\s*)?\d|\s*[«"]?(?-i:[А-ЯЁ])|\s+(?-i:[IVXLC]+|[ivx]+)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
+            """(?=\s*(?:№\s*)?\d|\s*[«"]?(?-i:[А-ЯЁ])|\s+(?-i:им\.\s*[А-ЯЁ])|\s+(?-i:[IVXLC]+|[ivx]+)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
     private val romanRangeAheadRe = Regex("""^\s+[IVXLC]+\s*[-–—]\s*[IVXLC]+""")
     private val romanLooseAfterRe = Regex("""^\s+([IVXLC]+|[ivx]+)(?![\p{L}\d])""")
     private val romanAfterRe = Regex("""^\s+([IVXLC]+|[ivx]+)(?![\p{L}\d])(?!\.\s+[А-ЯЁ][а-яё])""")
@@ -2709,7 +2718,10 @@ object Normalizer {
     private val citizenForms = nf("гражданин", "гражданина", "гражданину", "гражданина", "гражданином", "гражданине")
     private val citizenFForms = nf("гражданка", "гражданки", "гражданке", "гражданку", "гражданкой", "гражданке")
     // ударение у «доктора» — сразу: омографы после «знавшие д-ра Говарда» решали «доктора́»
-    private val hyphenTitles = mapOf("д-р" to "доктор", "д-ра" to "д+октора", "д-ру" to "доктору", "д-ром" to "доктором", "д-ре" to "докторе",
+    private val hyphenTitles = mapOf("г-на" to "господина", "г-ну" to "господину", "г-ном" to "господином", "г-не" to "господине",
+        "г-да" to "господа", "г-д" to "господ", "г-дам" to "господам", "г-дами" to "господами", "г-дах" to "господах",
+        "г-жи" to "госпожи", "г-же" to "госпоже", "г-жу" to "госпожу", "г-жой" to "госпожой", "г-жою" to "госпожою", "г-ж" to "госпож",
+        "г-жам" to "госпожам", "г-жами" to "госпожами", "г-жах" to "госпожах", "д-р" to "доктор", "д-ра" to "д+октора", "д-ру" to "доктору", "д-ром" to "доктором", "д-ре" to "докторе",
         "гр-н" to "гражданин", "гр-на" to "гражданина", "гр-ну" to "гражданину", "гр-ном" to "гражданином",
         "гр-ка" to "гражданка", "гр-ки" to "гражданки", "гр-ке" to "гражданке", "гр-ку" to "гражданку", "гр-кой" to "гражданкой")
     private val hyphenTitleRe = Regex("""(?<![\p{L}\d-])(?<!\d\s)(?:${hyphenTitles.keys.joinToString("|")})(?![\p{L}\d-])""", RegexOption.IGNORE_CASE)
