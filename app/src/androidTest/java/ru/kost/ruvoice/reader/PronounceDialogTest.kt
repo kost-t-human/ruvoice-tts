@@ -545,8 +545,8 @@ class PronounceDialogTest : BookScreen() {
 
     /** Окно закрыли посреди счета: ни падения, ни окна; правила с регуляркой видны той же строкой. */
     @Test fun fixesStopWithWindow() {
-        replace.writeText("~за(м)ок = крепость\n")
-        reader(*paras(400).toTypedArray(), "Старый замок стоял на горе.") {
+        replace.writeText("~трол(л)ь = великан\n")   // не "замок": его раньше берут фразы системного списка
+        reader(*paras(400).toTypedArray(), "Старый тролль стоял на горе.") {
             openFixes(); waitFor("окно") { main { a.fixing?.dialog?.isShowing == true } }
             main { a.fixing!!.dialog.dismiss() }
             waitFor("счет брошен", 5000) { Thread.getAllStackTraces().keys.none { it.name == "book-fixes" } }

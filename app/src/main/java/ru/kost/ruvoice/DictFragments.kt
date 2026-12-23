@@ -628,6 +628,8 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             }
         }
 
+        // до заполнения: однострочность в новых Android заново кладет текст в поле, и отмеченная гласная сбросилась бы
+        wordField.submits { posButton }
         editIndex?.let { i ->
             val (w, variant) = parsed(i)!!
             pendingSelect = variant.indexOf('+').takeIf { it >= 0 }
@@ -680,7 +682,6 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             posButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             updateSaveEnabled()
         }
-        wordField.submits { posButton }
         dialog.show()
     }
 }
