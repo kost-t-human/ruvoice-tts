@@ -48,7 +48,7 @@ object BookFiles {
         if (own == null && stays && title != null) {
             val content = content(ctx, source)
             BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))?.takeIf { it.images.isEmpty() }
-                ?.let { return LoadedBook(source, content, it, null, null, name = name) }
+                ?.let { it.chess; return LoadedBook(source, content, it, null, null, name = name) }
         }
         val snap = own ?: File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
@@ -64,6 +64,7 @@ object BookFiles {
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
+            doc.chess   // счет по всей книге - здесь, а не на главном потоке
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }

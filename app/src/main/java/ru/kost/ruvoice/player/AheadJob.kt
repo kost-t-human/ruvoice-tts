@@ -81,7 +81,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         try {
             val doc = open?.takeIf { it.first == e.uri }?.second ?: BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc
             val ahead = Ahead(root, doc)
-            val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, stats, pool) { e.skips + prefs.brackets }
+            val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, stats, pool, chess = { !e.noChess }) { e.skips + prefs.brackets }
             val plan = plan(book, ahead, e, prefs)
             synchronized(Ahead) {
                 if (PlayerService.store(app).get(e.uri) == null) return true   // убрали, пока готовились: очередь следующей

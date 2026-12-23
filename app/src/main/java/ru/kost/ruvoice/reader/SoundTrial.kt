@@ -66,7 +66,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
             override fun onProgress(chars: Int, audioMs: Long) {}
             override fun onEnd() = over(null)
             override fun onError(e: Throwable) = over(e)
-        }, capacityMs = 10_000, ownVoice = voice, leadIn = { leadIn ?: prefs.leadIn })
+        }, capacityMs = 10_000, ownVoice = voice, chess = { PlayerService.chess }, leadIn = { leadIn ?: prefs.leadIn })
         return l
     }
 

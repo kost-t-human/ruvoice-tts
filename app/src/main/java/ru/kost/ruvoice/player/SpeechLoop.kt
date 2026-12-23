@@ -80,11 +80,11 @@ class LoopStats {
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
  * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет.
- * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). */
+ * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). [chess]: ходы шахматной книги словами. */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
                  private val capacityMs: Int = 45000,
-                 private val ownVoice: () -> String = { "" }, private val skips: () -> List<SkipRule> = { emptyList() },
+                 private val ownVoice: () -> String = { "" }, private val chess: () -> Boolean = { true }, private val skips: () -> List<SkipRule> = { emptyList() },
                  private val leadIn: () -> Int = { prefs.leadIn }) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
@@ -92,7 +92,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, skips = skips, ahead = Ahead(Ahead.root(app), doc))
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, chess = chess, skips = skips, ahead = Ahead(Ahead.root(app), doc))
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()
@@ -210,7 +210,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val p = paras[paraIndex(at)]
         return at.takeIf { p.notes.any { n -> p.start + n.at == at && doc.notes[n.id] != null } }
     }
-    /** Чтение сносок включили или выключили, сменили паузы или высоту: звучащее предложение доигрывает как начато, следующие уже по-новому. */
+    /** Чтение сносок или ходов словами включили или выключили, сменили паузы или высоту: звучащее предложение доигрывает как начато, следующие уже по-новому. */
     fun notesChanged() = synchronized(lock) {
         val s = session
         if (s == null || s.paused) { if (active) refresh() } else { s.swap = true; lock.notifyAll() }

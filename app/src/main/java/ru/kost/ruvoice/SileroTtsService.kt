@@ -168,7 +168,7 @@ object Pipeline {
                         // английский кусок посреди реплики — свой сегмент с паузой на стыке (два движка одну фразу
                         // общей интонацией не свяжут — пауза делает стык паузой, а не обрывом); обрывки из одних
                         // знаков («», ») русскому движку читать нечего, их знак решает, какой будет пауза
-                        val langs = if (englishWords <= 0) listOf(English.Piece(part.first, false, 0))
+                        val langs = if (englishWords <= 0 || Chess.marked(part.first)) listOf(English.Piece(part.first, false, 0))
                             else English.joins(English.split(part.first, englishWords), englishJoinMs)
                         for ((li, lp) in langs.withIndex()) {
                             val lastLang = li == langs.size - 1

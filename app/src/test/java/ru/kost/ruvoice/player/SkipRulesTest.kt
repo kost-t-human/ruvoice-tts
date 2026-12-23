@@ -3,6 +3,7 @@ package ru.kost.ruvoice.player
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.book.BookDoc
@@ -128,5 +129,17 @@ class SkipRulesTest {
             assertEquals("с двух телефонов", listOf(round, SkipRule.Line("Мое"), rules[0], square), PlayerRules.merge(listOf(here), listOf(there.copy(openedAt = at)), 100).single().skips)
         fun opened(title: String) = PlayerRules.open(listOf(e), "u", "a.fb2", BookDoc(title, "А", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, "Кот уснул.", emptyList(), emptyList(), 0)))), emptyMap(), null), "", "x", 20).entry.skips
         assertEquals("новая версия файла", rules, opened("Т")); assertTrue("другая книга - без правил", opened("Другая").isEmpty())
+    }
+
+    /** "Шахматная нотация" выключается для одной книги: запись, файл мест, встреча двух телефонов; у прежней записи включена. */
+    @Test fun chessOffIsKept() {
+        val e = BookEntry("u", "Т", "А", 5, 10, emptyList(), null, false, emptyList(), content = "c", length = 100, noChess = true)
+        assertTrue(BookStore.fromJson(BookStore.toJson(e)).noChess)
+        assertFalse(BookStore.fromJson(BookStore.toJson(e).apply { remove("noChess") }).noChess)
+        val there = BooksFile.parse(BooksFile.build(listOf(e), emptyMap<String, Any>(), emptyMap<String, Any>())).books.single()
+        assertTrue(there.noChess)
+        val here = e.copy(noChess = false)
+        for (at in listOf(1L, 1000L)) assertTrue(PlayerRules.merge(listOf(here), listOf(there.copy(openedAt = at)), 100).single().noChess)
+        assertFalse("общая папка настройку не меняет", PlayerRules.merge(listOf(here), listOf(there), 100, PlayerRules.Auto(emptyMap(), null)).single().noChess)
     }
 }

@@ -460,6 +460,8 @@
     <string name="rule_fractions_hint_uk">«3/4» 读作 «три четвертих»，«1/2 кг» 读作 «одна друга кілограма»，«2½ кг» 读作 «два з половиною кілограми»；«24/7» 读作 «двадцять чотири на сім»。</string>
     <string name="rule_slash_of">«100/100» 读作 «сто из ста»</string>
     <string name="rule_slash_of_hint">适用于带角色属性的书：«Прочность: 100/100» 读作 «Прочность: сто из ста»，«Мана: 13/8499» 读作 «Мана: тринадцать из восьми тысяч четырёхсот девяноста девяти»。不开启时听到的是 «сто сотых» 和 «тринадцать дробь восемь тысяч…»。只在冒号之后生效；食谱（«Соль: 1/2 ч. л.»）、血压和 «24/7» 照常朗读。</string>
+    <string name="rule_chess">国际象棋记谱</string>
+    <string name="rule_chess_hint">用于其他阅读应用。«12. Кf3 Сg4!» 读作 «двенадцатый ход: конь эф три, слон же четыре, сильный ход»，«0-0» 读作 «короткая рокировка»。普通书中的 «b2» 之类代码也会读成棋盘格。内置播放器会自动识别国际象棋书。</string>
     <string name="rule_spoons">勺（茶匙、汤匙）</string>
     <string name="rule_spoons_hint">«2 ч. л.» 读作 «две чайные ложки»，«1 ст. л.» 读作 «одна столовая ложка»。</string>
     <string name="rule_spoons_hint_be">«2 ч. л.» 读作 «дзве чайныя лыжкі»，«1 ст. л.» 读作 «адна сталовая лыжка»。</string>
@@ -924,6 +926,7 @@
     <string name="reader_night">夜间主题</string>
     <string name="reader_day">日间主题</string>
     <string name="reader_read_notes">朗读脚注</string>
+    <string name="reader_chess">国际象棋记谱</string>
     <string name="reader_note_title">脚注</string>
     <string name="reader_note_close">关闭脚注</string>
     <string name="reader_prev_chapter">上一章</string>

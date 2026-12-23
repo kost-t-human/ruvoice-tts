@@ -1,5 +1,8 @@
 package ru.kost.ruvoice.book
 
+import ru.kost.ruvoice.text.Chess
+import ru.kost.ruvoice.text.Layers
+
 /** SCENE - смена сцены (линия, строка из звездочек): текст пустой, голос молчит, страница показывает "* * *".
  *  Новые виды только в конец: BookCache хранит порядковый номер. */
 enum class ParaKind {
@@ -50,6 +53,9 @@ data class BookDoc(
 ) {
     /** Сквозная длина: сумма (text.length + 1) по всем абзацам глав. */
     val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
+
+    /** Книга с партиями: ходы читаются словами ([Chess]). Считается один раз, при открытии ([ru.kost.ruvoice.player.BookFiles.load]). */
+    val chess: Boolean by lazy { Layers.of(lang) === Layers.RU && Chess.isBook(chapters.asSequence().flatMap { it.paras }.map { it.text }) }
 
     private val index: List<Pair<Int, Int>> by lazy { chapters.flatMapIndexed { ci, c -> c.paras.indices.map { ci to it } } }
 

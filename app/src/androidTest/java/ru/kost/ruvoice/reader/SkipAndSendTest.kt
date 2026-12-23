@@ -81,6 +81,34 @@ class SkipAndSendTest : BookScreen() {
         waitFor("строка вернулась") { skips() == listOf(SkipRule.Brackets(false)) && PlayerService.mute.size == 1 }
     }
 
+    /** Книга с партиями: ходы словами сразу, пункт меню выключает их для этой книги и помнит; у обычной книги пункта нет. */
+    @Test fun chessBookReadsMoves() {
+        val game = "1. e4 e5 2. Кf3 Кc6 3. Сb5 a6 4. Сa4 Кf6 5. 0-0 Сe7 6. Лe1 b5 7. Сb3 d6 8. c3 0-0 9. h3 Кa5 10. Сc2 c5 11. d4 Фc7 " +
+            "12. Кd2 Сb7 13. Кf1 Лc8 14. Сd3 d5 15. Кg3 f5 16. Кh4 g6 17. Кf3 Кe4 18. Фe2 Фd7 19. Сe3 Лd8 20. Лd1 Крh8 21. Фc2 Фc7"
+        val sent = CopyOnWriteArrayList<String>()
+        fun said() = sent.joinToString(" ")
+        SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
+        reader(file("chess.fb2", fb2("Партии", listOf(listOf("Испанская партия.", game))))) {
+            assertTrue(PlayerService.doc!!.chess)
+            assertEquals(listOf(0, 9, 20), PlayerService.phrases(paras[1].start, paras[1].start + 25).map { it.first - paras[1].start })
+            main { a.findViewById<View>(R.id.play).performClick() }
+            waitFor("ход словами", 120_000) { "конь эф три" in said() }
+            main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
+            main { a.findViewById<View>(R.id.menu).performClick() }
+            tapOn(withText(R.string.reader_chess), isPlatformPopup())
+            waitFor("выключено и записано") { store.all().single().noChess && !PlayerService.chess }
+            sent.clear()
+            main { a.findViewById<View>(R.id.play).performClick() }
+            waitFor("дальше как раньше", 120_000) { said().isNotBlank() }
+            Thread.sleep(3000); assertFalse(said(), "конь" in said() || "ход:" in said())
+        }
+        reader {
+            assertFalse(PlayerService.doc!!.chess)
+            main { a.findViewById<View>(R.id.menu).performClick() }
+            seen(withText(R.string.player_settings), isPlatformPopup()); androidx.test.espresso.Espresso.onView(withText(R.string.reader_chess)).inRoot(isPlatformPopup()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+        }
+    }
+
     @Test fun wordPhraseAndMarksGoOut() = reader {
         val asked = CopyOnWriteArrayList<Intent>()
         val stop = object : Instrumentation.ActivityMonitor() {   // наружу ничего не открывается
