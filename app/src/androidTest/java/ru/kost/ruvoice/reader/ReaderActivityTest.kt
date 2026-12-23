@@ -1341,6 +1341,22 @@ class ReaderActivityTest : BookScreen() {
         waitFor("удалена") { marks().isEmpty() && main { pv.ribbons }.isEmpty() }
     }
 
+    /** Телефон выгрузил программу, пока писали заметку: окно возвращается с текстом. Как после смерти процесса, [ReaderActivity.kept]
+     * у нового экрана пуст, плеера нет, есть только Bundle прежнего. */
+    @Test fun noteDraftOutlivesProcess() {
+        ReadingPrefs(ctx).markNotes = true
+        reader { sc ->
+            val at = putMark(1); waitFor("метка") { main { pv.ribbons.map { it.first } } == listOf(at) }
+            ribbonTap(); waitFor("окно") { main { a.noting?.isShowing } == true }
+            type(R.id.field, "Кто этот смотритель?")
+            val old = main { a.kept.also { a.viewModelStore.clear() } }
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+            recreate(sc); assertNotSame(old, main { a.kept })
+            waitFor("окно с тем же текстом") { main { a.noting?.isShowing } == true && field(R.id.field) == "Кто этот смотритель?" }
+            ok(); waitFor("записана") { marks().single().run { offset == at && note == "Кто этот смотритель?" } }
+        }
+    }
+
     /** Закладку ставят во время чтения: метка есть сразу, фраза не прервалась; окно заметки чтение не останавливает. */
     @Test fun markShownWhileReading() {
         ReadingPrefs(ctx).markNotes = true
