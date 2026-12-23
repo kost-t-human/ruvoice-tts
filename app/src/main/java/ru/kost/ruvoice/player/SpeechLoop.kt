@@ -206,7 +206,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val p = paras[paraIndex(at)]
         return at.takeIf { p.notes.any { n -> p.start + n.at == at && doc.notes[n.id] != null } }
     }
-    /** Чтение сносок включили или выключили: звучащее предложение доигрывает как начато, следующие уже по-новому. */
+    /** Чтение сносок включили или выключили, сменили паузы или высоту: звучащее предложение доигрывает как начато, следующие уже по-новому. */
     fun notesChanged() = synchronized(lock) {
         val s = session
         if (s == null || s.paused) { if (active) refresh() } else { s.swap = true; lock.notifyAll() }

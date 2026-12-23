@@ -4,6 +4,7 @@ import android.content.Context
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
 
@@ -20,6 +21,30 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
+    /** Паузы и высота голоса книг - из настроек RuVoice; выключено - свои ниже. Выключили впервые - начинают с тех, что звучат. */
+    var engineTone: Boolean
+        get() = p.getBoolean("engineTone", true)
+        set(v) {
+            if (!v && !p.contains("pitch")) engine.tone.let { pauseSentence = it.sentenceMs; pauseParagraph = it.paragraphMs; pauseComma = it.commaMs; pauseDash = it.dashMs; pitch = it.pitch }
+            p.edit().putBoolean("engineTone", v).apply()
+        }
+    var pauseSentence: Int
+        get() = p.getInt("pauseSentence", 0)
+        set(v) { p.edit().putInt("pauseSentence", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseParagraph: Int
+        get() = p.getInt("pauseParagraph", 300)
+        set(v) { p.edit().putInt("pauseParagraph", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseComma: Int
+        get() = p.getInt("pauseComma", 100)
+        set(v) { p.edit().putInt("pauseComma", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseDash: Int
+        get() = p.getInt("pauseDash", 150)
+        set(v) { p.edit().putInt("pauseDash", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pitch: Float
+        get() = p.getFloat("pitch", 1f)
+        set(v) { p.edit().putFloat("pitch", v.coerceIn(0.5f, 2f)).apply() }
+    /** С какими паузами и высотой звучит книга. */
+    val tone: Tone get() = if (engineTone) engine.tone else Tone(pauseSentence, pauseParagraph, pauseComma, pauseDash, pitch)
     /** Громкость книг поверх громкости RuVoice, 1-3. */
     var loudness: Float
         get() = p.getFloat("loudness", 1f)
@@ -164,5 +189,5 @@ class PlayerPrefs(ctx: Context) {
         get() = LibSort.entries.getOrElse(p.getInt("librarySort", 0)) { LibSort.NAME }
         set(v) { p.edit().putInt("librarySort", v.ordinal).apply() }
 
-    companion object { const val STIR = 0.4f }
+    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000 }
 }

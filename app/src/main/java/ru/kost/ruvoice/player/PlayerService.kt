@@ -63,6 +63,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
@@ -137,6 +138,8 @@ class PlayerService : MediaLibraryService() {
     private var book: LoadedBook? = null
     internal var loop: SpeechLoop? = null; private set
     private var loopRate = 0
+    /** С какими паузами и высотой книгу считали в последний раз. */
+    private var toned: Tone? = null
     private var ears: Ears? = null
     /** Правки книги для SpeechLoop: он читает их на каждый абзац из своего потока. */
     @Volatile private var edits: List<ParaEdit> = emptyList()
@@ -428,7 +431,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun newLoop(doc: BookDoc): SpeechLoop {
-        loopRate = Prefs(this).sampleRate
+        loopRate = Prefs(this).sampleRate; toned = prefs.tone
         val ears = Ears().also { this.ears = it }
         return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, skips = { mute }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
     }
@@ -1054,7 +1057,7 @@ class PlayerService : MediaLibraryService() {
         l.notesChanged()
     }
     private fun reread(e: BookEntry) {
-        edits = e.edits
+        edits = e.edits; toned = prefs.tone
         if (mute != e.skips) { mute = e.skips; push() }   // страница показывает, что молчит
         val l = loop!!
         if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
@@ -1676,6 +1679,7 @@ class PlayerService : MediaLibraryService() {
         fun prefsChanged() = onMain { self?.run {
             motion?.stop(); motion = null; stir?.stop(); stir = null; updateMotion()
             loop?.sound = prefs.sound
+            if (prefs.tone != toned) { toned = prefs.tone; loop?.notesChanged() }
             // чтение не прерывается: фокус берется или отдается на ходу. На паузе от звонка - когда она кончится
             if (playing && asked != beside()) { unduck(); if (!requestFocus()) pause() }
             if (book != null) loadArt()

@@ -1445,6 +1445,25 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Свои паузы и высота вместо общих: сначала те же, что звучали; сменили на ходу - действуют со следующего предложения, чтение не
+     * начинается заново, а готовый звук книги по прежним не годится. */
+    @Test fun ownToneOnTheGo() {
+        player.edit().remove("engineTone").remove("pitch").commit()
+        val p = PlayerPrefs(ctx); val common = Prefs(ctx).tone
+        p.engineTone = false; assertEquals("начинают с общих", common, p.tone)
+        val synth = BookSynth(ctx, three, Prefs(ctx), Prefs(ctx).sampleRate, { false }, { emptyList() }, { null }, LoopStats())
+        val was = synth.sound(); p.engineTone = true; assertEquals("звук тот же", was, synth.sound()); p.engineTone = false
+        readyTape { l, r ->
+            val g = l.generation; val p2 = three.chapters[0].paras[1].start
+            p.pauseParagraph = 2500; p.pitch = 1.2f; assertNotEquals(was, synth.sound()); l.notesChanged(); r.await()
+            assertEquals("слова книги все и по порядку", reference(), r.starts()); assertEquals("чтение не начинали заново", g, l.generation)
+            val words = synchronized(r.words) { r.words.toList() }
+            val gap = words.first { it.start >= p2 }.at - words.last { it.start < p2 }.at
+            assertTrue("пауза после абзаца: $gap мс", gap > 2500)
+        }
+        p.engineTone = true; assertEquals("вернули общие", common, p.tone); p.engineTone = false; assertEquals("свои помнятся", 2500, p.pauseParagraph)
+    }
+
     /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */
     @Test fun moveAfterNoteBeforeSign() {
         PlayerPrefs(ctx).footnotes = true
