@@ -10,10 +10,12 @@ import java.security.MessageDigest
 
 /** Разобранная книга на диске, в cacheDir/books; другая версия формата или битый файл дают null. */
 object BookCache {
-    private const val VERSION = 6
+    private const val VERSION = 7
 
     /** Файл кэша книги [uri] с содержимым [content] (хеш файла книги: размер и время у другой книги бывают те же). */
     fun file(dir: File, uri: String, content: String) = File(dir, "${prefix(uri)}$content.bin")
+    /** Есть ли кэш книги [uri], хоть какой. */
+    fun has(dir: File, uri: String) = prefix(uri).let { p -> dir.list()?.any { it.startsWith(p) && it.endsWith(".bin") } == true }
     /** Картинка книги [uri]; [put] ее не трогает, [delete] удаляет. */
     fun art(dir: File, uri: String) = File(dir, "${prefix(uri)}art.jpg")
     private fun prefix(uri: String) = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("", postfix = "-") { "%02x".format(it) }
@@ -21,6 +23,8 @@ object BookCache {
     /** [write] в файл от [file]; кэши прежнего содержимого этой же книги удаляются. */
     fun put(f: File, doc: BookDoc) {
         write(doc, f)
+        // времянки умерших записей
+        f.parentFile!!.listFiles { x -> x.name.endsWith(".tmp") && x.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() }
         f.parentFile!!.listFiles { x -> x != f && x.name.startsWith(f.name.substringBefore('-') + "-") && x.name.endsWith(".bin") }?.forEach { it.delete() }
     }
 
@@ -55,6 +59,7 @@ object BookCache {
             o.writeInt(doc.images.size); for ((s, r) in doc.images) { o.writeInt(s); str(r.key); str(r.alt); o.writeBoolean(r.decorative) }
             o.writeInt(doc.printed.size); for (p in doc.printed) { str(p.label); o.writeInt(p.offset) }
             o.writeInt(doc.glossary.size); for (t in doc.glossary) { str(t.word); str(t.text) }
+            o.writeBoolean(doc.chess)
         }
     }
 
@@ -83,7 +88,7 @@ object BookCache {
             val cover = if (cl < 0) null else ByteArray(cl.also { if (it > limit) throw EOFException() }).also { i.readFully(it) }
             val images = LinkedHashMap<Int, ImageRef>()
             repeat(cnt()) { images[i.readInt()] = ImageRef(str(), str(), i.readBoolean()) }
-            BookDoc(title, author, lang, chapters, notes, cover, images, List(cnt()) { PrintPage(str(), i.readInt()) }, List(cnt()) { Term(str(), str()) })
+            BookDoc(title, author, lang, chapters, notes, cover, images, List(cnt()) { PrintPage(str(), i.readInt()) }, List(cnt()) { Term(str(), str()) }).apply { chessKnown = i.readBoolean() }
         }
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }   // число в битом файле бывает и такое
 }

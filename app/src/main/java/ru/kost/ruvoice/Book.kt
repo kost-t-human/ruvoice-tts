@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import ru.kost.ruvoice.book.BookCharset
+import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.BookZip
 
 /**
@@ -31,7 +32,7 @@ object Book {
         val files = BookZip(bytes).use { zipEntries(it) }
         val order = spine(files) ?: files.keys.toList()
         for (name in order) {
-            val b = files[name] ?: continue
+            val b = files[name] ?: files.entries.firstOrNull { it.key.equals(name, true) }?.value ?: continue
             when (name.lowercase().substringAfterLast('.')) {
                 "xhtml", "html", "htm" -> append(strip(decode(b))).append('\n')
                 "fb2" -> append(fb2(decode(b))).append('\n')
@@ -57,8 +58,7 @@ object Book {
             if (id != null && href != null) id to href else null
         }.toMap()
         val order = itemrefRe.findAll(opf).mapNotNull { attr(it.value, "idref")?.let(hrefs::get) }
-            .map { href -> java.net.URLDecoder.decode(href.substringBefore('#'), "UTF-8") }
-            .map { href -> normalize(dir + href) }.toList()
+            .map { href -> normalize(dir + BookParser.urlDecode(BookParser.unent(href).substringBefore('#'))) }.toList()
         return order.takeIf { it.isNotEmpty() }
     }
 

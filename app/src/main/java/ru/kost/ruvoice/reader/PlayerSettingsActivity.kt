@@ -1007,7 +1007,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
     /** Пороги числами: 10 секунд ворочаются, потом 10 секунд встряхивают. Начало и конец шага - вибрацией: телефон в это время лежит
      * в кровати. */
     private fun measure() {
-        val say = TextView(this, null, 0, R.style.SectionHint).apply { setPadding(dp(24), dp(12), dp(24), 0) }
+        // весь замер без касаний: экран погас бы раньше и оборвал его
+        val say = TextView(this, null, 0, R.style.SectionHint).apply { setPadding(dp(24), dp(12), dp(24), 0); keepScreenOn = true }
         var stir = 0f; var toss = 0f; var shake = 0f; var found: Pair<Float, Float>? = null
         val steps = Any()
         fun later(ms: Long, f: () -> Unit) = main.postAtTime(f, steps, SystemClock.uptimeMillis() + ms)

@@ -5,6 +5,7 @@ import ru.kost.ruvoice.text.Signs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
@@ -172,10 +173,11 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     private fun save(k: Kept, bad: Boolean) {
         file.parentFile?.mkdirs()
         if (bad) file.copyTo(File(file.path + ".bak"), overwrite = true)
-        val tmp = File.createTempFile(file.name, ".tmp", file.absoluteFile.parentFile)
+        val tmp = File(file.path + ".tmp")   // имя одно: после смерти процесса следующая запись его же и займет
         try {
             val gone = if (k.gone.isEmpty()) emptyList() else listOf(JSONObject().put(GONE, JSONObject(k.gone)))
-            tmp.writeText(JSONArray(k.books.map(::toJson) + gone).toString(), Charsets.UTF_8)
+            // sync раньше rename: выключился телефон - под именем списка мог бы оказаться пустой файл
+            FileOutputStream(tmp).use { it.write(JSONArray(k.books.map(::toJson) + gone).toString().toByteArray()); it.fd.sync() }
             val stamp = stamp(tmp)   // под именем списка его уже могли бы сменить
             if (!tmp.renameTo(file)) throw IOException("rename ${tmp.path}")
             remember(k, stamp)

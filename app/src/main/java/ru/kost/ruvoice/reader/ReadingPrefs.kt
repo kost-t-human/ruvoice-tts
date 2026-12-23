@@ -186,7 +186,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) = putF("brightness", if (v <= -1f) -1f else if (v < 0f) v.coerceAtLeast(-0.6f) else v.coerceIn(0.01f, 1f))
 
     /** Непрозрачность черного поверх окна, 0 - затемнения нет. Полной темноты нет: максимум 200 из 255. */
-    fun dimAlpha(): Int = brightness.let { if (it < 0f && it > -1f) (-it / 0.6f * 200f).toInt().coerceAtLeast(1) else 0 }
+    fun dimAlpha(b: Float = brightness): Int = b.let { if (it < 0f && it > -1f) (-it / 0.6f * 200f).toInt().coerceAtLeast(1) else 0 }
 
     var orientation: ScreenOrientation get() = enumOf("orientation")
         set(v) { sp.edit().putString("orientation", v.name).apply() }
@@ -295,15 +295,14 @@ fun AppCompatActivity.nightWithBook(base: Context = this): Boolean {
 }
 
 /** Яркость окна из [p]; темнее минимума - все окно вместе с шапкой и кнопками. */
-fun Window.bright(p: ReadingPrefs) {
-    val b = p.brightness
+fun Window.bright(p: ReadingPrefs, b: Float = p.brightness) {
     attributes = attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
-    decorView.dim(p)
+    decorView.dim(p, b)
 }
 
 /** Затемнение окна целиком. Цвета множатся, а не закрываются черным: у окон с прозрачными краями не видно темного прямоугольника. */
-fun View.dim(p: ReadingPrefs) {
-    val a = p.dimAlpha()
+fun View.dim(p: ReadingPrefs, b: Float = p.brightness) {
+    val a = p.dimAlpha(b)
     if (a == 0) { if (layerType != View.LAYER_TYPE_NONE) setLayerType(View.LAYER_TYPE_NONE, null); return }
     val k = 255 - a
     setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = LightingColorFilter(k shl 16 or (k shl 8) or k, 0) })

@@ -59,7 +59,7 @@ object PlacesFolder {
         val old = setup(app)
         save(app, Setup(old.id, "$tree", Library.name(app.contentResolver, tree), ""))
         if (old.tree != "$tree") release(app, old.tree)
-        exchange(app); send(app)
+        exchange(app, old = true); send(app)
     }
 
     /** Файл в папке остается: он и на новом телефоне пригодится. */
@@ -97,7 +97,9 @@ object PlacesFolder {
 
     // --- поток папки ---
 
-    private fun exchange(app: Context): Boolean {
+    /** [old] - и файлы, которых полгода никто не писал: папку только что выбрали, новому телефону нужен и такой. Дальше их не
+     * читаем: метки о снятых закладках живут столько же ([PlayerRules.GONE_MS]), и файл проданного телефона возвращал бы снятое. */
+    private fun exchange(app: Context, old: Boolean = false): Boolean {
         val s = setup(app); if (s.tree.isEmpty()) return false
         val cr = app.contentResolver; val tree = Uri.parse(s.tree)
         val docs = try { list(cr, tree).docs } catch (e: Exception) { unread = lost("чтение", e); return false }
@@ -105,10 +107,10 @@ object PlacesFolder {
         var news = false
         for (d in docs.filter { foreign(it.name, file(s)) }) {
             val stamp = "${d.time} ${d.size}"
-            if (d.time > 0 && seen[d.id] == stamp) continue
+            if (d.time > 0 && (seen[d.id] == stamp || !old && System.currentTimeMillis() - d.time > PlayerRules.GONE_MS)) continue
             // файл бывает и недописан программой синхронизации: в другой раз
             val f = try { cr.openInputStream(uri(tree, d.id))?.use(BooksFile::read) } catch (e: Exception) { null } ?: continue
-            val store = PlayerService.store(app); val open = PlayerService.openUri
+            val store = PlayerService.store(app); val open = PlayerService.heldUri
             try { if (store.merge(f.books, auto = true, open = open) > 0) news = true } catch (e: IOException) { lost("слияние", e); continue }
             // место открытой книги не бралось: после закрытия файл нужен еще раз
             val held = open?.let(store::get)?.content

@@ -49,8 +49,8 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
     /** Главы файла, который пишется: с какой миллисекунды и название. */
     fun chapters(): List<Pair<Long, String>> = upTo(last).distinctBy { it.toc }.map { it.frames * AdtsFile.FRAME * 1000 / head.rate to it.chapter }
 
-    /** Звук к этому времени уже на диске ([AdtsFile.sync]). */
-    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m, last)) }; marks += if (m.lost.size == last.lost.size) m.copy(lost = last.lost) else m }   // один список на всех, а не по копии на предложение
+    /** Звук к этому времени уже на диске ([AdtsFile.sync]). Файл собран - поток сразу удалят, и строка об этом должна пережить обрыв питания. */
+    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m, last)); if (m.whole) it.fd.sync() }; marks += if (m.lost.size == last.lost.size) m.copy(lost = last.lost) else m }   // один список на всех, а не по копии на предложение
 
     companion object {
         private const val NAME = "log"

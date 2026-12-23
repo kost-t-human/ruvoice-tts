@@ -32,6 +32,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import ru.kost.ruvoice.player.BookFiles
 
 /** Разметка нескольких книг ([AccentQueue]), одна очередь за раз. Идет службой [AccentService], порядок держит [AccentRun], здесь -
  * права на файлы, модели и чья очередь к процессору. Выбранное переживает смерть процесса с первой минуты. */
@@ -67,7 +68,7 @@ object AccentBatch {
         // список прошлой очереди мог не прочитаться, а готовая книга от нее под тем же номером ушла бы под чужим именем
         dir.deleteRecursively(); dir.mkdirs()
         val held = app.contentResolver.persistedUriPermissions.map { it.uri }.toSet()
-        var room = (if (Build.VERSION.SDK_INT >= 30) 512 else 128) - SPARE_RIGHTS - held.size
+        var room = BookFiles.room(app)
         val books = uris.distinct().map { u -> outs(name(app, u)).let { (name, out) -> AccentQueue.Item("$u", name, out, own = u !in held && room-- > 0) } }
         val q = AccentQueue(look, txt, books)
         try { q.save(dir) } catch (e: IOException) { return@change q.copy(stop = AccentQueue.Stop.NO_SPACE, books = books.map { it.copy(own = false) }) }   // раньше самих прав: процесс могут убить и здесь
@@ -294,8 +295,6 @@ object AccentBatch {
         else -> BookError.Reason.values().firstOrNull { it.name == b.why }?.let { res.getString(BookError(it).text) } ?: res.getString(R.string.accent_many_other)
     }
 
-    /** Столько прав на файлы остается плееру и остальным: дальше предела система молча забывает самые старые. */
-    private const val SPARE_RIGHTS = 40
     private const val POLL_MS = 200L
     /** Столько тишины после речи экранного чтеца: абзац размечается доли секунды. */
     private const val QUIET_MS = 2_000L

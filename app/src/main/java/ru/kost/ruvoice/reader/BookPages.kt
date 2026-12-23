@@ -112,7 +112,7 @@ class BookPages(
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
-        if (ok && pg != null) main.post { if (!closed) onReady() }
+        if (ok && (pg != null || c == focus)) main.post { if (!closed) onReady() }   // верстки одной главы ждет экран, перешедший в нее
         handler.post(task)
     }
 

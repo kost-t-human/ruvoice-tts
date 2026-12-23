@@ -184,6 +184,23 @@ class BookParserTest {
         assertEquals("Книга", doc.title); assertEquals("Автор", doc.author)
     }
 
+    /** Глава находится, как бы ее имя ни записали в opf: плюс, амперсанд, голый процент, чужой регистр, расширение xml. */
+    @Test fun epubChapterNames() {
+        for ((href, file) in listOf("b+c.xhtml" to "b+c.xhtml", "b&amp;c.xhtml" to "b&c.xhtml", "100%.xhtml" to "100%.xhtml", "b%20c.xhtml" to "b c.xhtml", "Text/B.xhtml" to "text/b.xhtml", "b.xml" to "b.xml")) {
+            val opf = opf("a", "b").replace("href=\"b.xhtml\"", "href=\"$href\"")
+            val doc = BookParser.parse(zip("a.xhtml" to xhtml("<h1>Один</h1><p>Первая.</p>"), file to xhtml("<h1>Два</h1><p>Вторая.</p>"), "content.opf" to opf), "b.epub")
+            assertEquals(href, listOf("Один", "Два"), doc.chapters.map { it.title })
+        }
+    }
+
+    @Test fun cdataAndOpenParagraphs() {
+        fun fb2(body: String) = BookParser.parse("<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><body><section>$body</section></body></FictionBook>".toByteArray(), "b.fb2").chapters.flatMap { it.paras }.map { it.text }
+        assertEquals(listOf("До Два < слова после"), fb2("<p>До <![CDATA[Два < слова]]> после</p>"))
+        assertEquals(listOf("один", "два"), fb2("<p>один<p>два</p>"))
+        assertEquals(listOf("один два три"), fb2("<p>один<p>два</p>три</p>"))
+        assertEquals(listOf("один два"), fb2("<p>один<br/>два</p>"))
+    }
+
     @Test fun epubMarkup() {
         val c = xhtml("""<h2>Заг</h2><p>Текст <em>а</em><i>б</i><strong>в</strong><b>г</b>.<a epub:type="noteref" href="notes.xhtml#n1">1</a></p>
             <blockquote><p>Цит.</p></blockquote><img src="x.png"/><p>Конец.</p>""")

@@ -3,8 +3,10 @@ package ru.kost.ruvoice.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookCache
@@ -46,10 +48,12 @@ object BookFiles {
         val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
         val stays = pick == null && (own != null || persist(ctx, source))
         // книга из списка не менялась: одно чтение, снимок ради картинок не нужен
-        if (own == null && stays && title != null) {
+        var read: Pair<String, BookDoc>? = null
+        if (own == null && stays && title != null && BookCache.has(cacheDir(ctx), source.toString())) {
             val content = content(ctx, source)
-            BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))?.takeIf { it.images.isEmpty() }
-                ?.let { it.chess; return LoadedBook(source, content, it, null, null, name = name) }
+            val doc = BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))
+            if (doc != null && doc.images.isEmpty()) return LoadedBook(source, content, doc, null, null, name = name)
+            read = doc?.let { content to it }
         }
         val snap = own ?: File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
         try {
@@ -58,7 +62,7 @@ object BookFiles {
             val dst = if (stays) snap else copy(ctx, source.toString() + pick?.let { "!/$it" }.orEmpty(), name)
             val uri = if (stays) source else Uri.fromFile(dst)
             val cache = BookCache.file(cacheDir(ctx), uri.toString(), content)
-            val cached = BookCache.read(cache)
+            val cached = read?.takeIf { it.first == content }?.second ?: BookCache.read(cache)
             val mine = OwnText.mine(uri.toString())
             val opened = if (cached == null && !mine) BookOpen.open(snap, name, BookOpen.words(ctx), pdf = BookOpen.pdf(ctx)) else null
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
@@ -127,8 +131,14 @@ object BookFiles {
     /** Документ из выбранной папки ([ru.kost.ruvoice.library.Library]), право на нее еще есть. */
     private fun inFolder(ctx: Context, uri: Uri): Boolean = LibRules.tree(uri.toString())?.let { t -> ctx.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == t } } == true
 
-    /** Право читать uri и после перезапуска; false - не дали. На файл из папки своего права не дают, есть право на папку. */
-    private fun persist(ctx: Context, uri: Uri): Boolean = inFolder(ctx, uri) || uri.scheme == "content" && try {
+    /** Сколько постоянных прав еще можно взять: сверх предела система молча отбирает самые старые, а это папка библиотеки и общая папка мест. */
+    fun room(ctx: Context): Int = (roomForTest ?: if (Build.VERSION.SDK_INT >= 30) 512 else 128) - SPARE_RIGHTS - ctx.contentResolver.persistedUriPermissions.size
+    private const val SPARE_RIGHTS = 40
+    /** Предел прав вместо настоящего. */
+    @VisibleForTesting @Volatile var roomForTest: Int? = null
+
+    /** Право читать uri и после перезапуска; false - не дали или прав уже слишком много. На файл из папки своего права не дают, есть право на папку. */
+    private fun persist(ctx: Context, uri: Uri): Boolean = inFolder(ctx, uri) || uri.scheme == "content" && (room(ctx) > 0 || ctx.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) && try {
         ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); true
     } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
     private fun release(ctx: Context, uri: Uri) {

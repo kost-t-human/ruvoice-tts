@@ -64,12 +64,13 @@ object ReaderRules {
     fun tocIndex(toc: List<Chapter>, offset: Int): Int = toc.indexOfLast { it.start <= offset }.coerceAtLeast(0)
 
     /** Название главы [i]; без названия - [numbered] от ее номера. */
-    fun chapterName(toc: List<Chapter>, i: Int, numbered: (Int) -> String): String = toc[i].title.replace(Regex("\\s+"), " ").trim().ifEmpty { numbered(i + 1) }
+    fun chapterName(toc: List<Chapter>, i: Int, numbered: (Int) -> String): String = toc[i].title.replace(SPACES, " ").trim().ifEmpty { numbered(i + 1) }
 
     /** Сколько процентов книги из [length] знаков до места [offset], вниз. */
     fun percent(offset: Int, length: Int): Int = if (length <= 0) 0 else (100L * offset.coerceIn(0, length) / length).toInt()
     /** Первое место, где уже [percent] процентов. */
     fun offsetAt(percent: Double, length: Int): Int = ceil(percent * length / 100).toInt().coerceIn(0, (length - 1).coerceAtLeast(0))
+    private val SPACES = Regex("\\s+")
     private val PERCENT = Regex("\\d{1,3}([.,]\\d*)?")
     /** Набранный процент, "43,5" и "43.5"; null - не число от 0 до 100. */
     fun percentTyped(text: String): Double? = text.trim().takeIf(PERCENT::matches)?.replace(',', '.')?.toDouble()?.takeIf { it <= 100 }

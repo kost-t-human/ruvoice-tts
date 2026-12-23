@@ -958,7 +958,7 @@ class ReaderActivity : AppCompatActivity() {
         val b = kept.pages ?: return
         b.anchor = offset
         val p = b.pageAt(offset)
-        if (p == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
+        if (p == null || b.layoutIfReady(p) == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
         want = null
         pv.turn(p, byVoice)
         number(); underline()
@@ -1788,8 +1788,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun brighten(dy: Float) {
         val from = level ?: prefs.brightness.takeIf { it > -1f } ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         level = (from - dy / pv.height).coerceIn(-0.6f, 1f)
-        prefs.brightness = level!!
-        window.bright(prefs)
+        window.bright(prefs, level!!)
     }
 
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */
@@ -1802,7 +1801,10 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { level = null; touched(e) }
-        return super.dispatchTouchEvent(e)
+        val r = super.dispatchTouchEvent(e)
+        // в настройки - один раз: до Android 8 каждая запись - целый файл, и уход с экрана ждал бы их все
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) level?.let { prefs.brightness = it }
+        return r
     }
 
     /** Чтец водит пальцем по экрану: касаний при этом нет, есть наведение. */

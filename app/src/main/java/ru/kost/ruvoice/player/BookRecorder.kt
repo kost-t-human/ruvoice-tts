@@ -315,7 +315,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
                 else if (c == null) { file = null; save(); throw Busy() }
                 else if (c == false) cr.openOutputStream(f, "wt")!!.close()
             }
-            file = null
+            file = file?.takeIf { tree && ready }   // глава скопирована, а дневник о ней не знает: пока не узнает, помнить ее, иначе после нового обрыва она вышла бы второй раз
             if (!tree && (cr.openAssetFileDescriptor(r.target, "r") ?: throw FileNotFoundException()).use { it.length } == 0L) file = r.target
             save()
         }

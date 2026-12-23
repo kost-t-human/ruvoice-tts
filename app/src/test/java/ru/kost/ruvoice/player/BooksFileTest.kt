@@ -475,7 +475,7 @@ class BooksFileTest {
         assertFalse(p.timerNight); assertEquals(22, p.timerNightFrom); assertEquals(6, p.timerNightTo); assertTrue(p.timerSeconds); assertEquals(2, p.timerWarning); assertFalse(p.timerPause)
         assertTrue(p.motion); assertEquals(2.5f, p.motionThreshold); assertEquals(0.4f, p.stirThreshold); assertEquals(0, p.motionMode); assertTrue(p.motionVibrate)
         assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
-        assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
+        assertTrue(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
         assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn); assertEquals(ru.kost.ruvoice.text.Signs(), p.signs)

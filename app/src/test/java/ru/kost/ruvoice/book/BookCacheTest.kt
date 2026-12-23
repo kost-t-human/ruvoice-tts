@@ -1,6 +1,8 @@
 package ru.kost.ruvoice.book
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -24,6 +26,8 @@ class BookCacheTest {
         val f = tmp.newFile(); val d = doc()
         BookCache.write(d, f)
         assertEquals(d, BookCache.read(f))
+        assertFalse(BookCache.read(f)!!.chess); d.chessKnown = null
+        val party = doc().also { it.chessKnown = true }; BookCache.write(party, f); assertTrue("из файла, а не заново", BookCache.read(f)!!.chess)
     }
 
     @Test fun concurrentWritesSameKey() {

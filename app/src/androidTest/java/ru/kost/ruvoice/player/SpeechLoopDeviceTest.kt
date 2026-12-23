@@ -1643,6 +1643,26 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Нетерпеливые переходы: книга из длинных предложений, "вперед" через секунду после каждого первого звука, пока впереди готового мало. -e bench 1 */
+    @Test fun benchmarkEdge() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
+        val parts = listOf("когда над рекой поднялся густой белый туман", "старый смотритель медленно запер тяжелые ворота", "за сараем долго и тоскливо лаяла соседская собака",
+            "хозяйка поставила лампу на подоконник и задернула занавеску", "мимо дома прошел человек с пустым ведром", "часы на стене пробили девять и сразу остановились",
+            "ветер шумел в саду и стучал ветками по крыше", "на дороге показались огни какой то машины")
+        val d = doc(List(30) { k -> listOf(8, 3, 9).joinToString(" ") { n -> List(n) { parts[(k * 3 + it * 5 + n) % parts.size] }.joinToString(", ").replaceFirstChar(Char::uppercase) + "." } })
+        val moves = ArrayList<Long>(); val firsts = ArrayList<Long>(); var under = 0; val gaps = ArrayList<Long>()
+        repeat(4) { k ->
+            val r = Rec(); val l = loop(d, r)
+            fun sounded(): Long { waitFor("звук") { l.stats.firstAudioMs >= 0 }; return l.stats.firstAudioMs }
+            l.play(d.chapters[0].paras[k * 7].start); firsts += sounded()
+            repeat(5) { Thread.sleep(1000); l.play(l.skipFrom(l.heardOffset, 1)); moves += sounded() }
+            Thread.sleep(10_000); under += l.stats.underruns
+            gaps += synchronized(r.words) { r.words.zipWithNext { a, b -> b.at - a.at } }.takeLast(10).max()
+            l.stop(); Thread.sleep(1000)
+        }
+        out("BENCH край: старт $firsts, переходы медиана ${moves.sorted()[moves.size / 2]} мс, p95 ${moves.sorted()[moves.size * 95 / 100]} мс, $moves, недоборов $under, паузы в конце $gaps")
+    }
+
     /** Проба темпа выше ×3: по 90 с на ×3, ×3,5 и ×4 с темпом RuVoice 1 и 1,5 (вместе не выше предела движка). Запас - секунд слушания
      * впереди; он тает - телефон не успевает. Ничего не требует, только меряет: потолок темпа решают по числам. -e bench 1 */
     @Test fun benchmarkFastTempo() {

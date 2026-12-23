@@ -370,7 +370,7 @@ class PlayerService : MediaLibraryService() {
         }
         dropTaps()
         closeBook()
-        bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
+        bookUri = r.uri; heldUri = "${r.uri}"; playWhenLoaded = r.play; queued = r.queued
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
@@ -421,7 +421,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
-        book = b; bookUri = b.uri; entry = e.copy(playing = false); noted = e.bookmarks.map { it.offset }
+        book = b; bookUri = b.uri; heldUri = "${b.uri}"; entry = e.copy(playing = false); noted = e.bookmarks.map { it.offset }
         edits = e.edits; mute = e.skips; signs = e.signs; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
         val asked = askedTempo; askedTempo = null
         ownTempo = e.tempo; shared = prefs.tempoShared
@@ -467,7 +467,7 @@ class PlayerService : MediaLibraryService() {
         book?.let { b -> io.execute { b.close() } }   // ждет, если картинку как раз читают
         book = null
         loadId++; loading?.cancel(true); loading = null; reopening = null
-        bookUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
+        bookUri = null; heldUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
         back = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
@@ -1615,6 +1615,8 @@ class PlayerService : MediaLibraryService() {
         val opened: Boolean get() = state.uri != null
         /** Какая открыта, с любого потока. */
         val openUri: String? get() = state.uri
+        /** Она же или та, что еще открывается: запись о ней уже могла быть прочитана, и чужое место, вписанное сейчас, плеер затер бы своим. */
+        @Volatile var heldUri: String? = null; private set
         /** Ее место, с любого потока. */
         val openAt: Int get() = state.offset
         /** Книга [uri], если открыта она. Главный поток. */

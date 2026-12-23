@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 19
+    const val VERSION = 20
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -288,9 +288,11 @@ object BookParser {
         // Оглавление EPUB3 (properties="nav") в spine - не глава.
         val navs = items.filter { Book.attr(it, "properties")?.split(' ')?.contains("nav") == true }
             .mapNotNull { Book.attr(it, "href") }.map { Book.normalize(dirOf(opfName) + urlDecode(it.substringBefore('#'))) }.toSet()
-        val htmls = (Book.spine(files) ?: files.keys.toList()).distinct()
-            .filter { it.lowercase().substringAfterLast('.') in htmlExt && Book.normalize(it) !in navs }
-            .mapNotNull { n -> files[n]?.let { n to noJunk(Book.decode(it)) } }
+        // имя главы в opf бывает в другом регистре, чем в архиве, а расширение - xml: без opf такие файлы служебные
+        val spine = Book.spine(files); val pageExt = if (spine != null) htmlExt + "xml" else htmlExt
+        val htmls = (spine ?: files.keys.toList()).distinct()
+            .filter { it.lowercase().substringAfterLast('.') in pageExt && Book.normalize(it) !in navs }
+            .mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { n to noJunk(Book.decode(it)) } }
         val beside = pictures(zip)
         val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
             { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))
@@ -657,6 +659,11 @@ object BookParser {
         while (i < to) {
             if (out.size and 1023 == 0) checkStop()
             if (s.startsWith("<!--", i)) { val e = s.indexOf("-->", i + 4); i = if (e < 0) to else e + 3; continue }
+            if (s.startsWith("<![CDATA[", i)) {   // текст как есть; угловая скобка в нем - не тег
+                val e = s.indexOf("]]>", i + 9).let { if (it < 0 || it > to) to else it }
+                if (e > i + 9) out += s.substring(i + 9, e).replace("&", "&amp;").replace("<", "&lt;")
+                i = minOf(e + 3, to); continue
+            }
             val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0 || it >= to) to else it + 1 } else s.indexOf('<', i).let { if (it < 0 || it > to) to else it }
             val t = s.substring(i, j); i = j
             val del = (t.startsWith("<del", true) || t.startsWith("</del", true)) && nameOf(t) == "del"
@@ -853,14 +860,14 @@ object BookParser {
         }
     }
 
-    private class Fb2Walker(private val tokens: List<String>, private val notesMode: Boolean) {
+    private class Fb2Walker(private val tokens: Tokens, private val notesMode: Boolean) {
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val marked = HashSet<String>()   // id из ссылок type="note"
         val notes = LinkedHashMap<String, MutableList<Para>>()
         private val containers = ArrayList<String>()
         private val sections = ArrayList<String?>()
         private var cur = ArrayList<Para>(); private val curTitle = ArrayList<String>(); private var level = 0
-        private var pb: ParaBuilder? = null; private var pbTag = ""
+        private var pb: ParaBuilder? = null; private var pbTag = ""; private var pbAt = 0
         private val pics = ArrayList<ImageRef>()   // картинки внутри открытого абзаца: встанут за ним, фразу не рвут
 
         private fun show(r: ImageRef) { refs += r; cur += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0) }
@@ -921,8 +928,13 @@ object BookParser {
                     "p", "v", "subtitle", "text-author", "td", "th", "tr" -> if (pb != null && pbTag == "tr" && name != "tr") {
                         if (!closing) pb?.run { if (name == "p") text(" ") else cell() }
                     } else if (closing) {
-                        if (pbTag == name) endPara()
-                    } else if (!selfClosing && pb == null) { pb = ParaBuilder(); pbTag = name }
+                        // закрылся вложенный абзац, наш еще идет
+                        if (pbTag == name) { if (elemEnd(tokens, pbAt) > i) pb?.text(" ") else endPara() }
+                    } else if (!selfClosing) {
+                        if (pb != null && pbTag == name && elemEnd(tokens, pbAt) < 0) endPara()   // прежний абзац не закрыт вовсе
+                        if (pb == null) { pb = ParaBuilder(); pbTag = name; pbAt = i } else if (pbTag == name) pb?.text(" ")
+                    }
+                    "br" -> pb?.text(" ")
                     "sup" -> if (closing) pb?.supClose(peek(tokens, i)) else if (!selfClosing) pb?.supOpen()
                     "emphasis", "em", "i", "strong", "b" -> pb?.let { b ->
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name in setOf("strong", "b")) Style.BOLD else Style.ITALIC, null)
