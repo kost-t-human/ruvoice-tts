@@ -274,7 +274,7 @@ class PlayerServiceDeviceTest {
         assertEquals(0, merge(entry().copy(position = 0)))
         onMain { controller.pause() }; waitFor("пауза записана") { !entry().playing }
         val to = starts(3)[0]; val left = entry().position
-        assertEquals(1, merge(entry().copy(pausedAt = entry().pausedAt + 1, position = to, tempo = 1.5f)))
+        assertEquals(1, merge(entry().copy(readAt = entry().readAt + 1, position = to, tempo = 1.5f)))
         assertTrue(left == 0 || left == to || entry().places.any { it.offset == left })
         assertNull("закрыта", now.uri); assertFalse(now.playing)
         assertEquals("место не затерто", to, entry().position); assertFalse(entry().playing)
