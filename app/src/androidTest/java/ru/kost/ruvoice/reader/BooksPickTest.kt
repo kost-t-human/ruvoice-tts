@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerService
@@ -57,6 +58,17 @@ class BooksPickTest : BookScreen() {
     private fun many(n: Int) = (1..n).forEach { store.put(entry("content://gone/$it.fb2", "Книга $it", it * 10L)) }
 
     private fun screen(test: () -> Unit) = ActivityScenario.launch(BooksActivity::class.java).use { s -> sc = s; s.onActivity { a = it }; test() }
+    /** Постоянных прав уже под предел: книга копируется к нам, иначе система молча отобрала бы право у папки библиотеки. */
+    @Test fun copiedWhenNoRightsLeft() {
+        docs.write("Books/own.fb2", Docs.fb2("Своя")); val u = docs.pickToWrite("mem:Books/own.fb2", tree = false)
+        try {
+            BookFiles.roomForTest = 0
+            BookFiles.load(ctx, u, null).run { close(); assertEquals("file", uri.scheme) }; assertFalse(held(u))
+            BookFiles.roomForTest = null
+            BookFiles.load(ctx, u, null).run { close(); assertEquals(u, uri) }; assertTrue(held(u))
+        } finally { BookFiles.roomForTest = null }
+    }
+
     /** -e bench 1: тысяча книг с правками и закладками. */
     @Test fun benchThousand() {
         org.junit.Assume.assumeTrue(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("bench") == "1")

@@ -397,6 +397,15 @@ class ChapterLayoutDeviceTest {
         bp.close()
     }
 
+    /** Далекий переход: страница готова вместе с версткой своей главы, на главном потоке ее не собирают. */
+    @Test fun farJumpBuildsInBackground() {
+        val doc = book(40, 6); val bp = pages(doc)
+        awaitPage(bp, doc.chapters[1].paras[0].start)
+        for (c in listOf(35, 2, 20)) { val x = doc.chapters[c].paras[3].start; awaitPage(bp, x); bp.layoutFor(bp.pageAt(x)!!) }
+        assertEquals(0, bp.syncBuilds.get())
+        bp.close()
+    }
+
     @Test fun onReadyNotAfterClose() {
         val doc = book(40, 6)
         val ready = AtomicInteger()

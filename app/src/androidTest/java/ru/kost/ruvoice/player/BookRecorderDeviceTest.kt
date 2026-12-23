@@ -566,6 +566,24 @@ class BookRecorderDeviceTest {
         }
     }
 
+    /** По главам, оборвано дважды в одной и той же главе: она одна, целая и той же длины, готовая не тронута. */
+    @Test fun resumesChapterTwice() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS, long); val dir = "mem:out/Туман"
+        fun length(name: String) = duration(DocumentsContract.buildDocumentUriUsingTree(tree, "$dir/$name"))
+        assertEquals(RecordState.Done(r, 2), recorder(r, long).run()); val want = length("02 Утро.m4a"); val one = length("01 Вечер.m4a"); clean()
+        docs.delete("out/Туман"); var rec: BookRecorder? = null; val from = long.chapters[1]
+        for ((i, at) in listOf(from.start + 10, from.paras.last().start).withIndex()) {
+            BookRecorder.testPcm = { c -> if (c.speech && c.sourceStart > at) rec!!.cancel() }
+            rec = recorder(r, long, mode = if (i == 0) RecordMode.NEW else RecordMode.RESUME); isStopped(rec.run(), null, 1)
+        }
+        BookRecorder.testPcm = { chunks += it }; chunks.clear()
+        assertEquals(RecordState.Done(r, 2), recorder(r, long, mode = RecordMode.RESUME).run())
+        assertEquals(setOf("01 Вечер.m4a", "02 Утро.m4a"), list(tree, dir).keys); assertEquals(setOf(".keep", "Туман"), list(tree, "mem:out").keys)
+        assertTrue("дописан только остаток", chunks.none { it.sourceStart in 0 until from.paras.last().start })
+        assertEquals(one, length("01 Вечер.m4a")); length("02 Утро.m4a").let { assertTrue("$it мс вместо $want", it - want in -100L..400L) }
+        clean()
+    }
+
     /** Настоящий kill -9, двумя запусками: -e kill die, потом -e kill go. */
     @Test fun realDeath() {
         val phase = InstrumentationRegistry.getArguments().getString("kill"); assumeTrue(phase != null)
