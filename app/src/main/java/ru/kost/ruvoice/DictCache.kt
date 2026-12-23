@@ -1,9 +1,14 @@
 package ru.kost.ruvoice
 
 import androidx.annotation.VisibleForTesting
+import java.io.BufferedOutputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 import ru.kost.ruvoice.bin.StressBin
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Replacements
@@ -28,6 +33,8 @@ object DictCache {
 
     /** Файл разобранных ударений в cacheDir: у русского имя прежнее — кэш после обновления не пересобирается. */
     fun diskName(lang: String) = if (lang == "ru") "userdict.bin" else "userdict-$lang.bin"
+    /** То же у замен. */
+    fun replaceName(lang: String) = if (lang == "ru") "userreplace.bin" else "userreplace-$lang.bin"
 
     // у ударений и замен свои замки: прогрев сервиса разбирает их параллельно
     private val stressLock = Any()
@@ -38,14 +45,19 @@ object DictCache {
     @VisibleForTesting fun forget() { synchronized(stressLock) { stressSnaps.clear() }; synchronized(replaceLock) { replaceSnaps.clear() } }
 
     /** Слияние включённых списков ударений: при одинаковом слове побеждает более поздний файл. */
-    fun stress(files: List<File>, onProgress: ((Int) -> Unit)? = null, disk: File? = null, lang: String = "ru"): Map<String, String> {
+    fun stress(files: List<File>, onProgress: ((Int) -> Unit)? = null, disk: File? = null, lang: String = "ru", later: Boolean = false): Map<String, String> {
         var fresh: String? = null   // подпись, с которой разобранное сейчас ляжет на диск
         val map = parsed(files, onProgress, disk, lang) { fresh = it }
-        // Не под stressLock: запись дольше самого разбора, а фраза ждет только его. Списки уже другие - чужого не затирать.
-        val tag = fresh; if (disk != null && tag != null) synchronized(diskLock) {
-            if (synchronized(stressLock) { stressSnaps[lang]?.value } === map) runCatching { File(disk.path + ".tmp").apply { writeBytes(StressBin.writeStrings(tag, map)) }.renameTo(disk) }
-        }
+        fresh?.let { tag -> keep(disk, later, { synchronized(stressLock) { stressSnaps[lang]?.value } === map }) { it.writeBytes(StressBin.writeStrings(tag, map)) } }
         return map
+    }
+
+    /** Разобранное - в файл [disk]. Не под замком разбора: запись дольше его самого, а фраза ждет только его; [later] - и потоку фразы ее не ждать.
+     * [same] - списки все те же: чужого не затирать. */
+    private fun keep(disk: File?, later: Boolean, same: () -> Boolean, write: (File) -> Unit) {
+        if (disk == null) return
+        val f = Runnable { synchronized(diskLock) { if (same()) File(disk.path + ".tmp").let { t -> runCatching { write(t); t.renameTo(disk) }.onFailure { t.delete() } } } }
+        if (later) Thread(f, "dict-disk").apply { priority = Thread.MIN_PRIORITY }.start() else f.run()
     }
 
     private inline fun parsed(files: List<File>, noinline onProgress: ((Int) -> Unit)?, disk: File?, lang: String, fresh: (String) -> Unit): Map<String, String> = synchronized(stressLock) {
@@ -110,14 +122,46 @@ object DictCache {
      * stress — включённые списки ударений: строка системных замен, в ключе которой слово из своего списка ударений
      * или своей однословной замены, выбрасывается — иначе «потом = п+отом» ставит «+», и словарь ударений слово
      * пропускает, а длинная системная фраза срабатывает раньше короткой своей замены. */
-    fun replacements(files: List<File>, onProgress: ((Int) -> Unit)? = null, stress: List<File> = emptyList(), lang: String = "ru"): Replacements = synchronized(replaceLock) {
-        val s = sig(files) + sig(stress)
+    fun replacements(files: List<File>, onProgress: ((Int) -> Unit)? = null, stress: List<File> = emptyList(), lang: String = "ru", disk: File? = null, build: Long = 0,
+                     later: Boolean = false): Replacements {
+        var fresh: String? = null
+        val r = parsedReplace(files, onProgress, stress, lang, disk, build) { fresh = it }
+        fresh?.let { tag -> keep(disk, later, { synchronized(replaceLock) { replaceSnaps[lang]?.value } === r }) { writeReplace(it, tag, r) } }
+        return r
+    }
+
+    private inline fun parsedReplace(files: List<File>, noinline onProgress: ((Int) -> Unit)?, stress: List<File>, lang: String, disk: File?, build: Long,
+                                     fresh: (String) -> Unit): Replacements = synchronized(replaceLock) {
+        val s = sig(files) + "" + sig(stress)
         replaceSnaps[lang]?.takeIf { it.sig == s }?.let { return it.value }
+        val t = System.nanoTime(); fun ms() = (System.nanoTime() - t) / 1_000_000
+        // [build] - когда поставлена сборка: новая могла научиться разбирать строки иначе
+        val tag = "$build\n" + s.joinToString("\n")
+        disk?.takeIf { it.exists() }?.let { f -> runCatching { readReplace(f, tag) }.getOrNull() }?.let { r ->
+            android.util.Log.i("RuVoice", "словари замен с диска: ${ms()} мс")
+            onProgress?.invoke(100)
+            return r.also { replaceSnaps[lang] = Snap(s, it) }
+        }
         // 62k строк: ~80 мс чтение + ~350–700 мс разбор на среднем телефоне (аллокации на ART)
-        val t = System.nanoTime(); val lines = merged(files, stress)
+        val lines = merged(files, stress)
         val r = Replacements.parse(lines, onProgress?.let { cb -> { done -> cb(if (lines.isEmpty()) 100 else done * 100 / lines.size) } })
-        android.util.Log.i("RuVoice", "словари замен: ${lines.size} строк, ${(System.nanoTime() - t) / 1_000_000} мс")
+        android.util.Log.i("RuVoice", "словари замен: ${lines.size} строк, ${ms()} мс")
+        fresh(tag)
         return r.also { replaceSnaps[lang] = Snap(s, it) }
+    }
+
+    /** Замены, подпись, ее длина и сумма всего файла. */
+    private fun writeReplace(f: File, tag: String, r: Replacements) = CheckedOutputStream(f.outputStream(), CRC32()).use { sum ->
+        val out = DataOutputStream(BufferedOutputStream(sum, 1 shl 16)); val t = tag.toByteArray()
+        r.store(out); out.write(t); out.writeInt(t.size); out.flush()
+        out.writeLong(sum.checksum.value); out.flush()
+    }
+    /** null - файл от других списков или порченый: чтение берет строки по местам из него, проверить надо до того. */
+    private fun readReplace(f: File, tag: String): Replacements? {
+        val a = f.readBytes(); val b = ByteBuffer.wrap(a); val t = tag.toByteArray(); val end = a.size - 12 - t.size
+        if (end < 4 || b.getInt(a.size - 12) != t.size || !t.indices.all { a[end + it] == t[it] }) return null
+        if (b.getLong(a.size - 8) != CRC32().apply { update(a, 0, a.size - 8) }.value) return null
+        return Replacements.stored(b, end)
     }
     private fun merged(files: List<File>, stress: List<File>): List<String> {
         val user = userWords(files, stress)
@@ -154,13 +198,14 @@ object DictCache {
     }
 
     /** Пересобрать снимок языка [lang] в фоне; колбэки зовутся из фонового потока. Возвращает поток —
-     * тестам есть что join-ить, UI это не нужно. [disk] - туда же и кэш ударений: иначе после правки его разбирала бы заново первая
-     * фраза следующего запуска. */
+     * тестам есть что join-ить, UI это не нужно. [disk] - туда же и кэш на диск: иначе после правки списки разбирала бы заново первая
+     * фраза следующего запуска. [then] - после [onDone], тем же потоком. */
     fun warm(files: List<File>, kind: Dicts.Kind, onProgress: (Int) -> Unit, onDone: () -> Unit, stressFiles: List<File> = emptyList(),
-             lang: String = "ru", disk: File? = null): Thread =
+             lang: String = "ru", disk: File? = null, build: Long = 0, then: () -> Unit = {}): Thread =
         Thread {
-            try { if (kind == Dicts.Kind.STRESS) stress(files, onProgress, disk, lang) else replacements(files, onProgress, stressFiles, lang) }
+            try { if (kind == Dicts.Kind.STRESS) stress(files, onProgress, disk, lang) else replacements(files, onProgress, stressFiles, lang, disk, build) }
             catch (e: Throwable) { /* битый файл или нехватка памяти — сервис получит то же исключение при синтезе, тут молчим */ }
             onDone()
+            try { then() } catch (e: Throwable) { /* то же */ }
         }.apply { start() }
 }

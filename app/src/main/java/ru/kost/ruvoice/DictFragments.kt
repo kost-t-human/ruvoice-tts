@@ -460,7 +460,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             // фрагмент могли закрыть, пока грелось — getString без контекста упадёт
             { pct -> handler.post { if (isAdded) { bar.progress = pct; text.text = getString(R.string.dict_cache, pct) } } },
             { handler.post { handler.removeCallbacks(show); row.visibility = View.GONE } },
-            if (kind == Dicts.Kind.REPLACE) prefs.langDictFiles(Dicts.Kind.STRESS, lang) else emptyList(), lang, File(v.context.cacheDir, DictCache.diskName(lang)))
+            if (kind == Dicts.Kind.REPLACE) prefs.langDictFiles(Dicts.Kind.STRESS, lang) else emptyList(), lang,
+            File(v.context.cacheDir, if (kind == Dicts.Kind.STRESS) DictCache.diskName(lang) else DictCache.replaceName(lang)), prefs.build,
+            // свои ударения отменяют строки системных замен (DictCache.keeps): без этого замены после правки ударений разбирала бы первая фраза
+            if (kind == Dicts.Kind.STRESS) {{ prefs.replacements(lang) }} else {{}})
     }
 
     // ---- меню списка ----

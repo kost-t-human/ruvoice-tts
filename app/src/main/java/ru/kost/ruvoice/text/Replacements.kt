@@ -1,9 +1,13 @@
 package ru.kost.ruvoice.text
 
+import java.io.DataOutputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
@@ -31,7 +35,7 @@ import java.util.regex.PatternSyntaxException
  * которых в нём есть. Ключ без маски ищется indexOf-ом; с маской — regex, скомпилированный
  * при первом применении и запускаемый только в окне вокруг якорного слова.
  */
-class Replacements private constructor(private val rules: List<Rule>, private val index: HashMap<String, IntArray>,
+class Replacements private constructor(private val rules: List<Rule>, private val index: Map<String, IntArray>,
                                        private val always: IntArray) {
     /** key — lowercase ключ без «~» (для правила с «$» — как написан). value: LITERAL — текст как есть, WILD — текст с «*» на месте
      * захваченного, REGEX — строка замены Java. tokens — слова ключа не у «*» (для индекса и
@@ -206,7 +210,9 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         // содержать одинокий $ — это всплывает только при подстановке, а не при компиляции
         // regex; такое правило просто пропускаем, остальные не должны падать из-за него.
         return try {
-            val m = rule.re!!.toPattern().matcher(text); if (!m.find()) return text
+            // у прочитанного с диска [stored] regex еще не скомпилирован
+            val re = rule.re ?: userRegex(rule.key.removePrefix("~")).also { rule.re = it }
+            val m = re.toPattern().matcher(text); if (!m.find()) return text
             val out = StringBuffer(text.length); var last = 0   // StringBuilder здесь только с Android 14
             do {
                 val at = out.length + m.start() - last; m.appendReplacement(out, rule.value); last = m.end()
@@ -219,7 +225,65 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             catch (e: IllegalArgumentException) { null }
     }
 
+    /** Разобранное - в [to], читает [stored]: разбор ста тысяч строк занимал на A32 секунды, и первая фраза после запуска ждала его.
+     * Правила по порядку, слова-якоря со своими правилами, места правил, места якорей по хешу слова, [always] и место этого хвоста. */
+    fun store(to: OutputStream) {
+        val out = DataOutputStream(to)
+        fun str(s: String) { val b = s.toByteArray(); out.writeInt(b.size); out.write(b) }
+        fun ints(a: IntArray) { out.writeInt(a.size); for (x in a) out.writeInt(x) }
+        val at = IntArray(rules.size) { i ->
+            val r = rules[i]
+            out.size().also {
+                out.writeByte(r.kind or (if (r.isWord) WORD else 0) or (if (r.caseSensitive) CASE else 0)); str(r.key); str(r.value)
+                out.writeInt(r.tokens.size); r.tokens.forEach(::str); out.writeInt(r.tokens.indexOf(r.anchor))
+            }
+        }
+        var size = 1; while (size < index.size * 2) size *= 2
+        val slots = IntArray(size)   // якоря идут после правил, места 0 у них не бывает
+        for ((word, ids) in index) {
+            var h = word.hashCode() and size - 1; while (slots[h] != 0) h = h + 1 and size - 1
+            slots[h] = out.size(); str(word); ints(ids)
+        }
+        val tail = out.size(); ints(at); ints(slots); ints(always); out.writeInt(tail); out.flush()
+    }
+
+    /** Файл [store] в памяти: правило собирается, когда до него дошло, их нужны десятки из ста тысяч. */
+    private class Bytes(val b: ByteBuffer) {
+        fun str(p: Int) = String(ByteArray(b.getInt(p)) { b.get(p + 4 + it) })
+        fun after(p: Int) = p + 4 + b.getInt(p)
+        fun ints(p: Int) = IntArray(b.getInt(p)) { b.getInt(p + 4 + it * 4) }
+    }
+    private class StoredRules(private val f: Bytes, private val at: Int) : AbstractList<Rule>() {
+        override val size = f.b.getInt(at)
+        private val made = AtomicReferenceArray<Rule>(size)
+        override fun get(index: Int): Rule = made[index] ?: run {
+            val p = f.b.getInt(at + 4 + index * 4); val flags = f.b.get(p).toInt()
+            val value = f.after(p + 1); var q = f.after(value)
+            val tokens = Array(f.b.getInt(q).also { q += 4 }) { f.str(q).also { q = f.after(q) } }
+            Rule(f.str(p + 1), f.str(value), flags and 3, flags and WORD != 0, tokens, caseSensitive = flags and CASE != 0)
+                .also { it.anchor = tokens.getOrNull(f.b.getInt(q)); made[index] = it }
+        }
+    }
+    /** Только поиск, перебирать незачем. */
+    private class StoredIndex(private val f: Bytes, private val at: Int) : AbstractMap<String, IntArray>() {
+        private val mask = f.b.getInt(at) - 1
+        override val entries get() = throw UnsupportedOperationException()
+        override fun isEmpty() = false
+        override fun get(key: String): IntArray? {
+            var h = key.hashCode() and mask
+            while (true) { val p = f.b.getInt(at + 4 + h * 4); if (p == 0) return null; if (f.str(p) == key) return f.ints(f.after(p)); h = h + 1 and mask }
+        }
+    }
+
     companion object {
+        private const val WORD = 4; private const val CASE = 8
+        /** Записанное [store], оно занимает в [b] первые [end] байтов. Целость проверяет тот, кто читал файл. */
+        fun stored(b: ByteBuffer, end: Int): Replacements {
+            val f = Bytes(b); val rules = b.getInt(end - 4)
+            val slots = rules + 4 + b.getInt(rules) * 4
+            return Replacements(StoredRules(f, rules), StoredIndex(f, slots), f.ints(slots + 4 + b.getInt(slots) * 4))
+        }
+
         private const val LITERAL = 0; private const val WILD = 1; private const val REGEX = 2
         private val spaces = Regex(" {2,}")
         /** Пробелы, которые в ключе пишутся обычным: неразрывный, цифровой, узкий неразрывный и типографские U+2000–U+200A. */

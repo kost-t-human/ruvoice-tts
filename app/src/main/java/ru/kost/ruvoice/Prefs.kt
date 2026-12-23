@@ -188,10 +188,13 @@ class Prefs(private val context: Context) {
 
     /** Слитые включённые списки ударений, из кэша процесса; кэш на диске у каждого языка свой. */
     fun userDict(lang: String = "ru"): Map<String, String> = DictCache.stress(langDictFiles(Dicts.Kind.STRESS, lang),
-        disk = File(context.cacheDir, DictCache.diskName(lang)), lang = lang)
+        disk = File(context.cacheDir, DictCache.diskName(lang)), lang = lang, later = true)
 
     fun replacements(lang: String = "ru"): Replacements =
-        DictCache.replacements(langDictFiles(Dicts.Kind.REPLACE, lang), stress = langDictFiles(Dicts.Kind.STRESS, lang), lang = lang)
+        DictCache.replacements(langDictFiles(Dicts.Kind.REPLACE, lang), stress = langDictFiles(Dicts.Kind.STRESS, lang), lang = lang,
+            disk = File(context.cacheDir, DictCache.replaceName(lang)), build = build, later = true)
+    /** Когда поставлена эта сборка. */
+    val build: Long get() = p.getLong("system_dicts_at", -1)
 
     /** Списки для чтения, если бы в списке [name] стоял текст, который [change] сделает из нынешнего: на диске и в чтении ничего не меняется.
      * null - список выключен, и правка в нем ничего не даст. Списка еще нет - он встанет на свое место. */
