@@ -49,6 +49,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     private var files = 0
     private var kbps = r.kbps
     private var skipped = 0
+    /** Места непрочитанных предложений ([RecordLog.Mark.lost]). */
+    private var lost = emptyList<IntRange>()
     private var last: RecordState? = null
     private val stats = LoopStats()
     /** Свой: предложение, ждущее в нем конца чтения ([record]), не держит предложения книги. */
@@ -70,11 +72,14 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         models.hold()
         try {
             if (mode != RecordMode.NEW) log = left(app)
-            log?.last?.let { files = it.files; skipped = it.skipped; tell(it.percent, it.chapter, false) } ?: tell(0, "", false)
+            log?.last?.let { files = it.files; tell(it.percent, it.chapter, false) } ?: tell(0, "", false)
             place.begin(log, mode == RecordMode.MOVE)
             check()
-            if (mode == RecordMode.SAVE) save(log ?: throw IOException("нечего сохранять"), place) else write(engine, place, log) { log = it }
+            if (mode == RecordMode.SAVE) log = save(log ?: throw IOException("нечего сохранять"), place) else write(engine, place, log) { log = it }
             if (files == 0) throw IOException("звука нет")
+            val unread = RecordLog.unread(missed(app), log!!.head, log!!.last)
+            if (unread == null) forgetMissed(app) else try { File(app.noBackupFilesDir, MISSED).let { it.mkdirs(); RecordLog.start(it, log!!.head, listOf(unread)) } }
+                catch (e: IOException) { SileroTtsService.note("запись: места пропусков не сохранены") }   // запись готова и без них
             place.leave()
             return RecordState.Done(r, files, skipped)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
@@ -102,13 +107,14 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val parts = if (r.split == RecordSplit.CHAPTERS || spans.isEmpty()) spans else listOf(BookRecording.Span(spans[0].chapter, spans[0].from, spans.last().until))
         val voice = if (rest != null) rest.head.voice else voice
         val now = RecordLog.Head(r.uri, r.chapters.first, r.chapters.last, r.split, r.tempo, "${r.target}", title, doc.author, voice, rest?.head?.rate ?: engine.sampleRate,
-            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate))
+            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate), from = parts.firstOrNull()?.from ?: 0)
         if (rest?.head?.fits(now) == false) throw Changed()
+        if (missed(app)?.head?.sameBook(now) == false) forgetMissed(app)   // у той же книги список прежний, пока запись не закончена
         kbps = now.kbps
         fun name(i: Int) = if (r.split == RecordSplit.CHAPTERS) BookRecording.fileName(doc, parts[i].chapter) else ""
-        // m - докуда дошли; последняя, после всех файлов, никуда не ведет
-        fun start(i: Int, percent: Int) = parts.getOrNull(i).let { p -> RecordLog.Mark(p?.from ?: 0, 0, i, files, skipped, percent, p?.chapter ?: 0, false, if (p == null) "" else name(i), if (p == null) "" else chapter(doc, p.from).second) }
-        val m = rest?.let(::whereTo) ?: start(0, 0)
+        // m - докуда дошли; последняя, после всех файлов, - конец записанного
+        fun start(i: Int, percent: Int) = parts.getOrNull(i).let { p -> RecordLog.Mark(p?.from ?: parts.lastOrNull()?.until ?: 0, 0, i, files, skipped, percent, p?.chapter ?: 0, false, if (p == null) "" else name(i), if (p == null) "" else chapter(doc, p.from).second, lost) }
+        val m = rest?.let(::whereTo)?.also(::back) ?: start(0, 0)
         for ((i, p) in parts.withIndex()) if (i >= m.part && !(i == m.part && m.whole)) room(p, if (i == m.part) m.place else p.from)
         place.folder(BookRecording.folderName(title, doc.author), rest?.head, files)
         val log = RecordLog.start(dir(app), now.copy(folder = place.folder?.toString(), blank = place.blank), rest?.upTo(m) ?: listOf(m)).also(begun)
@@ -129,15 +135,18 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     }
 
     /** Записанное, сколько есть, без книги: ее могли удалить. */
-    private fun save(rest: RecordLog, place: Place) {
+    private fun save(rest: RecordLog, place: Place): RecordLog {
         title = title.ifBlank { rest.head.title }
-        val m = whereTo(rest) ?: throw IOException("звука нет")
+        val m = whereTo(rest)?.also(::back) ?: throw IOException("звука нет")
         if (!m.whole) AdtsFile(File(dir(app), STREAM), rest.head.rate).use { it.cut(m.frames) }
         place.folder(BookRecording.folderName(rest.head.title, rest.head.author), rest.head, files)
         val log = RecordLog.start(dir(app), rest.head.copy(target = "${r.target}", folder = place.folder?.toString(), blank = place.blank), rest.upTo(m))
         put(log, place) { log.add(m.copy(frames = 0, whole = false, part = m.part + 1, files = files)) }
+        return log
     }
 
+    /** Пропущенное дальше места [m] не в счет: его прочтут снова. */
+    private fun back(m: RecordLog.Mark) { skipped = m.skipped; lost = m.lost }
     private fun whereTo(log: RecordLog): RecordLog.Mark? = if (log.last.whole) log.last else log.at(AdtsFile(File(dir(app), STREAM), log.head.rate).use { it.frames })
 
     /** Файл, поток которого готов, - собрать и на место; ни звука - пропустить. [next] переводит дневник дальше: раньше, чем файл
@@ -221,7 +230,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         var at = m.place
         fun percent(at: Int) = ((before + at - p.from) * 100 / total).toInt().coerceAtMost(99)
         fun report(waiting: Boolean) = tell(percent(at), chapter(doc, at).second, waiting)
-        fun mark(place: Int, frames: Long) = chapter(doc, minOf(place, p.until - 1)).let { (i, name) -> m.copy(place = place, frames = frames, skipped = skipped + synth.skipped, percent = percent(place), toc = i, chapter = name) }
+        // синтез уже впереди: его сбои дальше места - не этого места
+        fun mark(place: Int, frames: Long) = chapter(doc, minOf(place, p.until - 1)).let { (i, name) -> (m + synth.lost.filter { it.first < place }).copy(place = place, frames = frames, percent = percent(place), toc = i, chapter = name) }
         // места, кадры которых кодировщик еще не отдал; начатое предложение; был кусок, про который не узнать, чей он
         val due = ArrayDeque<RecordLog.Mark>(); var begun = m.place; var stray = false; var marked = 0L
         report(false)
@@ -257,7 +267,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             }
             out.sync()
             if (out.frames > 0) log.add(mark(p.until, out.frames))
-        } finally { skipped += synth.skipped; synth.cancel(); queue.close() }   // в этом порядке: закрытая очередь будит синтез
+        } finally { back(m + synth.lost); synth.cancel(); queue.close() }   // в этом порядке: закрытая очередь будит синтез
     }
 
     /** Куда идет готовое. Все, что в месте пользователя еще не готово, записано и в [JOB]: после смерти процесса уберет [cleanStale]. */
@@ -389,6 +399,11 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private fun ready(app: Context) = uris(File(app.noBackupFilesDir, DONE))
         /** Записанное больше не открывать: начата новая запись. */
         internal fun forget(app: Context) { ready(app)[0]?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
+        /** Дневник последней законченной записи, если не все прочитано: его последнее место говорит, что, вместе с оставшимся от прежних
+         * записей этой книги ([RecordLog.unread]). */
+        private const val MISSED = "missed"
+        fun missed(app: Context): RecordLog? = RecordLog.read(File(app.noBackupFilesDir, MISSED))
+        internal fun forgetMissed(app: Context) { File(app.noBackupFilesDir, MISSED).deleteRecursively() }
         /** Папку [tree] взяла себе библиотека: право теперь ее. */
         fun handOver(app: Context, tree: Uri) { ready(app).let { if (it[0] == tree) runCatching { File(app.noBackupFilesDir, DONE).writeText("\n${it[1]}") } } }
         /** Файлы последней законченной записи по порядку глав; пусто - их уже нет или читать не дают. Не на главном потоке. */

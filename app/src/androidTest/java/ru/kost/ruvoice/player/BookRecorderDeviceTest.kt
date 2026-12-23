@@ -78,7 +78,7 @@ class BookRecorderDeviceTest {
         docs.start(); PlayerService.storeFileForTest = storeFile.also { it.delete() }; BookRecorder.testPcm = { chunks += it }
     }
     @After fun tearDown() {
-        drop(); BookRecorder.forget(ctx)
+        drop(); BookRecorder.forget(ctx); BookRecorder.forgetMissed(ctx)
         BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null
         packDir.deleteRecursively()
         PlayerService.storeFileForTest = null; storeFile.delete(); books.deleteRecursively()
@@ -397,8 +397,12 @@ class BookRecorderDeviceTest {
     }
 
     /** Звук файла. */
-    private fun pcm(uri: Uri): ShortArray = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
+    private fun pcm(uri: Uri): ShortArray = decode(uri).second
+    /** Звук файла, или, перемотав, последних [lastS] секунд, и с какого он сэмпла. */
+    private fun decode(uri: Uri, lastS: Int? = null): Pair<Int, ShortArray> = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
         val x = MediaExtractor(); x.setDataSource(fd.fileDescriptor); x.selectTrack(0)
+        if (lastS != null) x.seekTo(x.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION) - lastS * 1_000_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val from = (x.sampleTime * sr / 1_000_000).toInt()
         val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC); val out = java.io.ByteArrayOutputStream(); val info = MediaCodec.BufferInfo()
         try {
             c.configure(x.getTrackFormat(0), null, null, 0); c.start()
@@ -411,7 +415,39 @@ class BookRecorderDeviceTest {
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
         } finally { c.release(); x.release() }
-        ShortArray(out.size() / 2).also { java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(it) }
+        from to ShortArray(out.size() / 2).also { java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(it) }
+    }
+
+    /** Перемотали за десять секунд до конца: до самого конца звучит то же, что в файле [target], прочитанном подряд, и последним - абзац
+     * [last]. Первым кадрам после перемотки не хватает соседей, а у кодека своя задержка: на них допуск. */
+    private fun checkTail(target: Uri, last: Para, what: String) {
+        val all = pcm(target); val (from, tail) = decode(target, 10)
+        assertTrue("$what: перемотали на ${from / sr} с из ${all.size / sr}", from > sr && all.size - from in 9 * sr..11 * sr)
+        fun loud(a: ShortArray, i: Int) = Math.sqrt((i until i + WIN).sumOf { a[it].toDouble() * a[it] } / WIN)
+        fun like(i: Int, k: Int): Double { var xy = 0.0; for (n in 0 until WIN) xy += all[i + n].toDouble() * tail[k + n]; return xy / WIN / (loud(all, i) * loud(tail, k) + 1) }
+        val places = 4 * WIN..tail.size - WIN step WIN / 2; val top = places.maxBy { loud(tail, it) }
+        val lag = (-4096..4096).filter { from + top + it + WIN <= all.size }.maxBy { like(from + top + it, top) }
+        val worst = places.filter { from + it + lag + WIN <= all.size }.filter { maxOf(loud(all, from + it + lag), loud(tail, it)) > 100 }.map { like(from + it + lag, it) to it }.minBy { it.first }
+        val end = all.size - from - lag - tail.size
+        out("ХВОСТ $what: ${tail.size * 1000L / sr} мс, сдвиг $lag, похоже не хуже ${worst.first} (${worst.second * 1000L / sr} мс), подряд длиннее на $end")
+        assertTrue("$what: в хвосте другое, $worst", worst.first > 0.9); assertTrue("$what: конец, $end", end in -4096..4096)
+        val said = chunks.filter { it.para == last.start }; assertTrue("$what: ${last.text}", said.any { it.speech })
+        shifts(tail.copyOfRange(tail.size - said.sumOf { it.pcm.size } - 6144, tail.size), said, "$what, последняя фраза")
+    }
+
+    /** Готовый файл в чужом плеере: перемотка к концу доигрывает книгу до последней фразы. И когда запись продолжена за несколько секунд до
+     * конца, так что стык тоже в хвосте. */
+    @Test fun endSoundsAfterSeek() {
+        val d = doc("Туман", "Вечер" to listOf("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман.", "Хозяйка зажгла лампу на кухне, поставила чайник, села у окна и долго смотрела, как по дороге к мосту едут одна за другой тяжелые машины."),
+            "Утро" to listOf("Утром туман ушел. Письмо пришло 15 мая. Сосед прошел мимо с ведром. Собака забилась под крыльцо.", "Фонарь погас."))
+        val last = d.chapters[1].paras.last(); val seam = d.chapters[1].paras[1].let { it.start + it.text.indexOf("Собака") }
+        val target = newFile(); val r = request(target, RecordSplit.ONE, d)
+        assertEquals(RecordState.Done(r, 1), recorder(r, d).run()); checkTail(target, last, "без обрыва"); clean()
+        val again = newFile(); val r2 = request(again, RecordSplit.ONE, d); var rec: BookRecorder? = null; chunks.clear()
+        BookRecorder.testPcm = { chunks += it; if (it.speech && it.sourceStart >= seam) rec!!.cancel() }
+        rec = recorder(r2, d); isStopped(rec.run(), null, 0); BookRecorder.testPcm = { chunks += it }
+        assertTrue("оборвано в начале хвоста: ${BookRecorder.left(ctx)!!.last}", BookRecorder.left(ctx)!!.last.place in d.chapters[1].start..seam); chunks.clear()
+        assertEquals(RecordState.Done(r2, 1), recorder(r2, d, mode = RecordMode.RESUME).run()); checkTail(again, last, "после обрыва"); clean()
     }
 
     /** На сколько сэмплов в записи [got] позже своего места каждый кусок речи из [want]: по самым громким 2048 сэмплам куска. Нет его
@@ -563,6 +599,59 @@ class BookRecorderDeviceTest {
             SynthJob.beforePrepare = { throw IllegalStateException("test") }
             assertEquals(RecordState.Failed(r, RecordError.OTHER, 0), recorder(request(newFile(), RecordSplit.ONE)).run()); clean()
         } finally { SynthJob.beforePrepare = null }
+    }
+
+    private val gaps = doc("Туман", "Вечер" to listOf("Поздним вечером смотритель запер ворота. Собака забилась под крыльцо. Над рекой поднимался туман."),
+        "Утро" to listOf("Утром туман ушел. Почтальон пришел к обеду. Хозяйка зажгла лампу на кухне. Сосед прошел мимо с ведром. Письмо лежало на столе."))
+    /** Предложение книги [gaps] со словами [words]. */
+    private fun gap(words: String) = gaps.chapters.flatMap { it.paras }.first { words in it.text }.let { p -> val i = p.text.indexOf(words); val end = p.text.indexOf('.', i) + 1
+        p.start + i..p.start + (if (end < p.text.length) end else end - 1) }
+
+    /** Два сбоя в разных главах, между ними запись оборвали и продолжили: в дневнике ровно два места. Звука оказалось меньше, и второй сбой
+     * повторился: снова два, а не три. */
+    @Test fun lostPlacesSurviveResume() {
+        val target = newFile(); val r = request(target, RecordSplit.ONE, gaps); val one = gap("Собака забилась"); val two = gap("Почтальон пришел")
+        val seen = CopyOnWriteArrayList<Pair<Int, List<IntRange>>>(); fun left() = BookRecorder.left(ctx)!!.last.run { skipped to lost }
+        /** Писать, пока не станет [stop], и сразу встать. */
+        fun until(mode: RecordMode, stop: () -> Boolean) {
+            var rec: BookRecorder? = null
+            BookRecorder.testPcm = { if (stop()) rec!!.cancel() }
+            rec = recorder(r, gaps, mode = mode); isStopped(rec.run(), null, 0); BookRecorder.testPcm = null; seen += left()
+        }
+        try {
+            SynthJob.toModel = { t -> t.lowercase().replace("+", "").let { if ("собака" in it || "почтальон" in it) throw IllegalStateException("test") } }
+            until(RecordMode.NEW) { left().first == 1 }
+            until(RecordMode.RESUME) { left().first == 2 }
+            assertEquals(listOf(1 to listOf(one), 2 to listOf(one, two)), seen.toList())
+            // последние кадры до диска не дошли: место раньше второго сбоя
+            val log = BookRecorder.left(ctx)!!; val before = (log.last.frames downTo 0).first { log.at(it)!!.lost.size == 1 }
+            AdtsFile(File(work, "stream.aac"), log.head.rate).use { it.cut(before) }
+            assertEquals(RecordState.Done(r, 1, skipped = 2), recorder(r, gaps, mode = RecordMode.RESUME).run())
+            // список переживает и смерть процесса
+            BookRecorder.cleanStale(ctx); BookRecorder.missed(ctx)!!.let { assertEquals(2 to listOf(one, two), it.last.run { skipped to lost }); assertEquals("test:book", it.head.uri) }; clean()
+        } finally { SynthJob.toModel = null }
+    }
+
+    /** Главу из списка записали заново: ее мест в нем больше нет, остальные ждут. Отмена, сбой и начало новой записи список не трогают, а
+     * сохраненное как есть убирает только места до обрыва. */
+    @Test fun lostPlacesOutliveNextRecording() {
+        val one = gap("Собака забилась"); val two = gap("Почтальон пришел"); val three = gap("Письмо лежало")
+        fun part(i: IntRange) = request(newFile(), RecordSplit.ONE, gaps).copy(chapters = i)
+        fun list() = BookRecorder.missed(ctx)?.last?.run { skipped to lost }
+        fun fail(vararg words: String) { SynthJob.toModel = { t -> t.lowercase().replace("+", "").let { s -> if (words.any { it in s }) throw IllegalStateException("test") } } }
+        val all = 3 to listOf(one, two, three)
+        try {
+            fail("собака", "почтальон", "письмо"); part(0..1).let { assertEquals(RecordState.Done(it, 1, skipped = 3), recorder(it, gaps).run()) }; assertEquals(all, list()); clean()
+            fail(); var rec: BookRecorder? = null
+            rec = recorder(part(0..0), gaps) { rec!!.cancel() }; assertEquals(RecordState.Idle, rec.run()); assertEquals("отмена", all, list()); clean()
+            BookRecorder.testFree = 0; recorder(part(0..0), gaps).run().let { assertTrue("$it", it is RecordState.Failed) }; BookRecorder.testFree = null; assertEquals("сбой", all, list()); clean()
+            val r = part(1..1); BookRecorder.testPcm = { if (it.speech && it.sourceStart >= three.first) rec!!.cancel() }
+            rec = recorder(r, gaps); isStopped(rec.run(), null, 0); BookRecorder.testPcm = null; assertEquals("ждет решения", all, list())
+            assertTrue(BookRecorder.left(ctx)!!.last.place in two.last..three.first)
+            assertEquals(RecordState.Done(r, 1), recorder(r, gaps, mode = RecordMode.SAVE).run()); assertEquals("как есть", 2 to listOf(one, three), list()); clean()
+            part(0..0).let { assertEquals("итог только о ней", RecordState.Done(it, 1), recorder(it, gaps).run()) }; assertEquals(1 to listOf(three), list()); clean()
+            part(1..1).let { recorder(it, gaps).run() }; assertNull(BookRecorder.missed(ctx)); clean()
+        } finally { SynthJob.toModel = null }
     }
 
     /** Заглянуть в папку нельзя - не удаляем: в ней может быть чужое. */

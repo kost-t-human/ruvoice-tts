@@ -5,6 +5,8 @@ import android.app.Instrumentation.ActivityMonitor
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.CompoundButton
@@ -12,6 +14,9 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.IntentCompat
+import androidx.core.view.children
+import androidx.recyclerview.widget.RecyclerView
 import androidx.lifecycle.MutableLiveData
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -26,17 +31,22 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
+import ru.kost.ruvoice.player.RecordLog
 import ru.kost.ruvoice.player.RecordMode
 import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordSplit
 import ru.kost.ruvoice.player.RecordState
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Запись в аудиофайл глазами экрана: сама запись и системный выбор файла подменены. */
@@ -63,8 +73,19 @@ class RecordDialogTest : BookScreen() {
         }
     }
 
-    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }, { asks++ < limit }); ins.addMonitor(picker) }
-    @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker) }
+    private val place = App.recordPlace(ctx)
+    @Before fun fake() { App.setRecordPlace(ctx, null); ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }, { asks++ < limit }, { log }); ins.addMonitor(picker) }
+    @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker); logDir.deleteRecursively(); App.setRecordPlace(ctx, place) }
+    private val logDir = File(ctx.cacheDir, "test-missed")
+    /** Дневник готовой записи с непрочитанным. */
+    private var log: RecordLog? = null
+    private fun lost(uri: String, content: String, at: List<Int>, all: Int = at.size) {
+        val head = RecordLog.Head(uri, 0, 1, RecordSplit.ONE, 1f, "$target", "Смотритель", "Петров", null, 24000, content, BookParser.VERSION, 1)
+        log = RecordLog.start(logDir.apply { mkdirs() }, head, listOf(RecordLog.Mark(0, 0, 1, 1, all - at.size, 100, 0, false, "", "") + at.map { it..it + 5 }))
+    }
+    private fun lines() = main { a.missing?.dialog?.takeIf { it.isShowing }?.findViewById<RecyclerView>(R.id.hits)?.children?.map { (it as TextView).text.toString() }?.toList().orEmpty() }
+    private fun found() = main { a.missing?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString().orEmpty() }
+    private fun button(id: Int) = main { ArrayList<View>().also { a.window.decorView.findViewsWithText(it, str(id), View.FIND_VIEWS_WITH_TEXT) }.single { it.isClickable } as TextView }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
     private fun book() = file("r.fb2", fb2("Смотритель", listOf(paras(12), paras(24, seed = 3))).replace("Глава 1", "Утро").replace("Глава 2", "Вечер"))
@@ -105,6 +126,25 @@ class RecordDialogTest : BookScreen() {
         assertEquals("02 Вечер.m4a", asked[0].getStringExtra(Intent.EXTRA_TITLE))
         waitFor("запись") { started.isNotEmpty() }
         assertEquals(listOf(RecordRequest(main { a.kept.uri!! }, 1..1, RecordSplit.ONE, 1f, target!!, "Смотритель")), started.toList())
+    }
+
+    /** Выбор места начинается с папки прошлой записи, файлом она была или по главам. Передумали или папку не узнать - прежняя. */
+    @Test fun startsAtLastFolder() {
+        val card = "com.android.externalstorage.documents"
+        fun hint() = asked.last().let { IntentCompat.getParcelableExtra(it, "android.provider.extra.INITIAL_URI", Uri::class.java) }
+        reader {
+            fun next(byChapter: Boolean, to: Uri?): Uri? {
+                target = to; val n = asked.size; open(); tap(R.id.wholeBook); tap(if (byChapter) R.id.byChapter else R.id.oneFile)
+                tapOn(withText(R.string.rec_start), isDialog()); waitFor("спросили, куда") { asked.size > n }; Thread.sleep(700)
+                return hint()
+            }
+            fun place(id: String) = DocumentsContract.buildDocumentUri(card, id).takeIf { Build.VERSION.SDK_INT >= 26 }
+            assertNull("еще не записывали", next(false, DocumentsContract.buildDocumentUri(card, "primary:Книги/Мост.m4a")))
+            assertEquals(place("primary:Книги"), next(true, DocumentsContract.buildTreeDocumentUri(card, "1A2B-3C4D:Аудио")))
+            assertEquals(place("1A2B-3C4D:Аудио"), next(true, null))
+            assertEquals("передумали", place("1A2B-3C4D:Аудио"), next(false, Uri.parse("content://test/one")))
+            assertEquals("папку не узнать", place("1A2B-3C4D:Аудио"), next(false, null))
+        }
     }
 
     /** Пустых глав в списке нет, а записи нужен номер вместе с ними; одинаковые главы не путаются. */
@@ -310,7 +350,6 @@ class RecordDialogTest : BookScreen() {
         try {
             main { redress(a) { fontScale = 2f } }
             record(); set(running(99)); set(RecordState.Done(started[0], 1)); waitFor("записан") { bar() == done }
-            fun button(id: Int) = main { ArrayList<View>().also { a.window.decorView.findViewsWithText(it, str(id), View.FIND_VIEWS_WITH_TEXT) }.single { it.isClickable } as TextView }
             Thread.sleep(600)
             for (b in listOf(R.string.rec_open, R.string.rec_share).map(::button)) main {
                 val r = android.graphics.Rect(); assertTrue("${b.text} видна целиком", b.getGlobalVisibleRect(r) && r.height() == b.height && r.width() == b.width)
@@ -321,6 +360,41 @@ class RecordDialogTest : BookScreen() {
             assertEquals(listOf(false, true).map { RecordedActivity.intent(ctx, it).action }, sent.toList())
             sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertNull("поделились", bar())
         } finally { ins.removeMonitor(m) }
+    }
+
+    /** Непрочитанное: из плашки список по главам, поворот его не теряет, касание - место в книге. Снова он в меню, а оттуда глава
+     * пишется заново обычным окном. */
+    @Test fun missedPlaces() = reader { sc ->
+        val doc = PlayerService.doc!!; val uri = main { a.kept.uri!! }; waitFor("книга в списке") { store.get(uri)?.content?.isNotEmpty() == true }
+        val morning = doc.chapters[0].paras[2].start; val evening = doc.chapters[1].paras[3].start
+        lost(uri, store.get(uri)!!.content, listOf(morning, evening), all = 5)
+        record(); set(running(99)); set(RecordState.Done(started[0], 1, skipped = 5)); waitFor("записан") { bar() == done + "\n" + str(R.string.rec_skipped, 5) }
+        Thread.sleep(600); button(R.string.rec_missed_show).let { main { it.performClick() } }
+        val want = listOf("Утро\n" + ReaderRules.firstWords(doc, morning), str(R.string.rec_missed_again, "Утро"), "Вечер\n" + ReaderRules.firstWords(doc, evening), str(R.string.rec_missed_again, "Вечер"))
+        waitFor("список") { lines() == want }; assertEquals(str(R.string.rec_missed_shown, 2, 5) + "\n" + str(R.string.rec_missed_hint), found())
+        sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { lines() == want }
+        tapOn(withText(want[2]), isDialog()); waitFor("у места") { now.offset == evening }; assertFalse(now.playing); waitFor("закрыт") { main { a.missing } == null }
+        sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1000); assertNull("закрытый не вернулся", main { a.missing })
+        waitFor("страница") { main { a.pv.page } != null }
+        menu(str(R.string.rec_menu_missed, 5)); waitFor("из меню") { lines() == want }
+        tapOn(withText(want[1]), isDialog()); waitFor("окно записи") { main { a.recordChoice?.dialog?.isShowing == true } }
+        assertEquals("глава места, а не голоса", "Утро", text(R.id.hint)); assertTrue(main { v<CompoundButton>(R.id.oneChapter).isChecked })
+        write(); waitFor("запись") { started.size == 2 }; assertEquals(0..0 to RecordMode.NEW, started[1].chapters to modes[1])
+    }
+
+    /** На экране другая книга: места берутся из книги записи, и открывается она. Книга уже не та или ее нет - сказано. */
+    @Test fun missedInOtherBook() {
+        val b = BookFiles.load(ctx, file("other.fb2", fb2("Мост", listOf(paras(6, seed = 1), paras(9, seed = 4)))), null).also { it.close() }
+        val at = b.doc.chapters[1].paras[4].start
+        reader {
+            fun fromNote() = main { a.startActivity(ReaderActivity.missed(ctx)) }
+            for ((uri, content) in listOf("${b.uri}" to "другая", "${Uri.fromFile(File(ctx.filesDir, "books/none.fb2"))}" to b.content)) {
+                lost(uri, content, listOf(at)); fromNote(); waitFor("сказано, $content") { found() == str(R.string.rec_missed_gone) }; assertEquals(emptyList<String>(), lines())
+                main { a.missing!!.dialog.dismiss() }; waitFor("закрыт") { main { a.missing } == null }
+            }
+            lost("${b.uri}", b.content, listOf(at)); fromNote(); waitFor("список") { lines().size == 2 }; assertEquals("Глава 2\n" + ReaderRules.firstWords(b.doc, at), lines()[0])
+            tapOn(withText(lines()[0]), isDialog()); waitFor("та книга у места") { now.uri == "${b.uri}" && now.offset == at }
+        }
     }
 
     /** Поверх экрана окно: плашка под ним пропала бы незамеченной и ждет, пока его закроют. */

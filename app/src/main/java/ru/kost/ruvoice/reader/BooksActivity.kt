@@ -6,7 +6,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.text.format.DateFormat
 import android.view.LayoutInflater
 import android.view.MenuItem
@@ -32,6 +34,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
+import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.UserError
@@ -455,4 +458,10 @@ class BooksActivity : AppCompatActivity() {
 internal class PickFolder(private val local: Boolean = false) : ActivityResultContracts.OpenDocumentTree() {
     override fun createIntent(context: Context, input: Uri?) = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, local)
         .putExtra("android.content.extra.SHOW_ADVANCED", true)   // Android 6-9: иначе памяти телефона в окне не видно
+}
+
+/** Системный выбор файла для записи, сначала - папка прошлой. С Android 8; где папки уже нет, окно открывается как обычно. */
+internal class PickRecord : ActivityResultContracts.CreateDocument("audio/mp4") {
+    override fun createIntent(context: Context, input: String) = super.createIntent(context, input)
+        .apply { if (Build.VERSION.SDK_INT >= 26) App.recordPlace(context)?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) } }
 }

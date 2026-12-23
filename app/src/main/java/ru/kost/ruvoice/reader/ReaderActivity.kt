@@ -170,6 +170,8 @@ class ReaderActivity : AppCompatActivity() {
         var noteShut: Int? = null
         /** Заметка, которую пишут: закладка и текст. Поворот закрывает окно, но не должен стоить человеку слов. */
         var draft: Pair<Place, String>? = null
+        /** Открыт список непрочитанного в записи: повернутый экран откроет его снова. */
+        var missed = false
         override fun onCleared() { added = { _, _ -> }; goOn = {}; pages?.close(); link?.release() }
     }
 
@@ -239,6 +241,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
         recorder.state.observe(this, ::onRecord)
+        if (kept.missed) missed()
         if (savedInstanceState == null) take(intent)
     }
 
@@ -265,6 +268,7 @@ class ReaderActivity : AppCompatActivity() {
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
             PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
             CONTINUE -> goOn()
+            MISSED -> missed()
             PICKED -> picked?.let { picked = null; takeAll(it) }
             Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>())   // прислать могут что угодно
         }
@@ -404,7 +408,7 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         closeWindows(); pageFixes?.close()
-        recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dialog.dismiss() }
+        recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dialog.dismiss() }; missing?.let { missing = null; it.dialog.dismiss() }
         super.onDestroy()
     }
 
@@ -1260,7 +1264,11 @@ class ReaderActivity : AppCompatActivity() {
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         // новая запись стерла бы незаконченную: сначала решить с ней
         else (recorder.state.value as? RecordState.Stopped)?.let { s -> menu.add(getString(R.string.rec_menu_left, s.percent)).setOnMenuItemClickListener { unfinished(s); true } }
-            ?: if (kept.doc != null && now.uri != null) item(R.string.rec_menu, ::record) else {}
+            ?: if (kept.doc != null && now.uri != null) {
+                item(R.string.rec_menu, ::record)
+                // плашку и уведомление об итоге могли смахнуть, а мест бывает несколько
+                recorder.missed(applicationContext)?.takeIf { it.head.uri == now.uri }?.let { menu.add(getString(R.string.rec_menu_missed, it.last.skipped)).setOnMenuItemClickListener { missed(); true } }
+            } else {}
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
@@ -1403,16 +1411,20 @@ class ReaderActivity : AppCompatActivity() {
     // к книге на экране не относятся: с ней не закрываются
     @VisibleForTesting internal var recording: RecordProgress? = null; private set
     @VisibleForTesting internal var unfinished: RecordLeft? = null; private set
+    @VisibleForTesting internal var missing: MissedDialog? = null; private set
     private var recordBar: Snackbar? = null
     @VisibleForTesting internal var recordChoice: RecordDialog? = null; private set
 
-    private val recordFile = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4"), ::record)
+    private val recordFile = registerForActivityResult(PickRecord(), ::record)
     private val recordFolder = registerForActivityResult(PickFolder(), ::record)
 
     @VisibleForTesting internal fun record() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
-        val refocus = returning()
-        recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), PlayerPrefs(this).pace, refocus) { chapter, split, tempo ->
+        record(doc, uri, if (playsPage()) pageStart()!! else ReaderRules.place(now), returning())
+    }
+    /** Окно записи книги [uri], сначала глава с местом [at]. */
+    private fun record(doc: BookDoc, uri: String, at: Int, refocus: () -> Unit) {
+        recordChoice = RecordDialog(this, doc, at, PlayerPrefs(this).pace, refocus, BookRecording.voice(this, uri)) { chapter, split, tempo ->
             pickPlace(RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title, PlayerPrefs(this).recordKbps), RecordMode.NEW, BookRecording.fileName(doc, chapter), refocus)
         }.also { it.dialog.own() }
     }
@@ -1420,7 +1432,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Спросить, куда записать; [name] - имя файла, если он один. */
     private fun pickPlace(r: RecordRequest, mode: RecordMode, name: String, refocus: () -> Unit) {
         asking = r; askingHow = mode; afterRecord = refocus
-        try { if (r.split == RecordSplit.ONE) recordFile.launch(name) else recordFolder.launch(null) }
+        try { if (r.split == RecordSplit.ONE) recordFile.launch(name) else recordFolder.launch(App.recordPlace(this)) }
         catch (e: ActivityNotFoundException) { asking = null; recordBar(getString(R.string.books_no_picker)); refocus() }
     }
 
@@ -1428,6 +1440,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun record(target: Uri?) {
         val r = asking; asking = null
         if (r == null || target == null) { afterRecord(); return }
+        BookRecording.placeOf(target, r.split == RecordSplit.CHAPTERS)?.let { App.setRecordPlace(this, it) }
         go(r.copy(target = target), askingHow)
     }
     private fun go(r: RecordRequest, mode: RecordMode) { starting = true; recorder.start(applicationContext, r, mode); askNotify() }
@@ -1456,7 +1469,8 @@ class ReaderActivity : AppCompatActivity() {
         val s = rec as? RecordState.Done ?: return
         if (s === recordTold || s === telling || !hasWindowFocus()) return
         telling = s
-        recordBar(of(s.request, RecordService.message(this, s)), { duration = noticeMs().toInt(); handOut { recordTold = s } }) {
+        val places = if (s.skipped > 0) recorder.missed(applicationContext) else null
+        recordBar(of(s.request, RecordService.message(this, s)), { duration = noticeMs().toInt(); handOut(places?.let { { missed() } }) { recordTold = s } }) {
             if (it == Snackbar.Callback.DISMISS_EVENT_TIMEOUT || it == Snackbar.Callback.DISMISS_EVENT_SWIPE) recordTold = s
             if (telling === s) telling = null
         }
@@ -1480,6 +1494,19 @@ class ReaderActivity : AppCompatActivity() {
         unfinished = RecordLeft(this, s, r.title, { afterRecord = refocus; go(r, it) },
             { pickPlace(r, RecordMode.MOVE, BookRecording.folderName(r.title) + ".m4a", refocus) }, { recorder.discard(applicationContext) }) {
             if (unfinished != null) { unfinished = null; recordTold = s; if (!it) refocus() }
+        }
+    }
+
+    /** Что осталось непрочитанным в записях книги: из плашки, уведомления и меню. Как и в меню, не при незаконченной записи: новая из
+     * списка стерла бы ее. */
+    private fun missed() {
+        if (missing != null) return
+        kept.missed = false
+        if (recorder.state.value.let { it is RecordState.Running || it is RecordState.Stopped }) return
+        val log = recorder.missed(applicationContext) ?: return
+        val uri = log.head.uri; val refocus = returning(); kept.missed = true
+        missing = MissedDialog(this, log, { at -> if (now.uri == uri && kept.doc != null) jump(at) else { again = false; kept.turn++; open(Uri.parse(uri), at) } }, { doc, at -> record(doc, uri, at, refocus) }) {
+            if (missing != null) { missing = null; kept.missed = false; if (!it) refocus() }
         }
     }
 
@@ -1725,6 +1752,9 @@ class ReaderActivity : AppCompatActivity() {
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"
         @VisibleForTesting @Volatile var calmForTest: Long? = null
+        /** Открыть список непрочитанного в последней записи. */
+        private const val MISSED = "ru.kost.ruvoice.MISSED"
+        fun missed(ctx: Context): Intent = Intent(ctx, ReaderActivity::class.java).setAction(MISSED)
         private const val RECORD = "record"
         @VisibleForTesting internal var recorder = Recorder()
         /** Итог записи, о котором уже сказали: живет, пока жив сам итог. */

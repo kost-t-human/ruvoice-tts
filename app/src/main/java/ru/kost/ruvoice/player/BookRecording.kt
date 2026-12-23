@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -90,6 +91,15 @@ object BookRecording {
         if (pack == null || pack.id == Speaker.RU_PACK) return ctx.getString(R.string.rec_license_silero)
         return if (pack.license.isBlank()) "" else ctx.getString(R.string.rec_license, pack.license)
     }
+
+    /** Папка, с которой начать следующий выбор места: сама [target] ([tree]) или та, где лежит этот файл. null - не узнать. */
+    internal fun placeOf(target: Uri, tree: Boolean): Uri? = try {
+        DocumentsContract.buildDocumentUri(target.authority, if (tree) DocumentsContract.getTreeDocumentId(target) else folderId(target.authority, DocumentsContract.getDocumentId(target)))
+    } catch (e: IllegalArgumentException) { null }
+    /** Папка файла [id]. Из имени она видна только у памяти телефона и карты ("primary:Книги/Мост.m4a"), у остальных остается сам файл:
+     * его папку системное окно находит само. */
+    internal fun folderId(authority: String?, id: String): String =
+        if (authority != "com.android.externalstorage.documents" || ':' !in id) id else if ('/' in id) id.substringBeforeLast('/') else id.substringBefore(':') + ":"
 
     /** Имя файла с ".m4a": глава [chapter] (индекс doc.toc) с номером впереди, null - вся книга. */
     fun fileName(doc: BookDoc, chapter: Int?): String {

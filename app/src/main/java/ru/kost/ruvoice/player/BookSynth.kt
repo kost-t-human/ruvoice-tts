@@ -21,6 +21,7 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -95,8 +96,9 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     private val onSegment: () -> Unit = {}, private val onJob: () -> Unit = {}) {
         @Volatile private var alive = true
         @Volatile private var job: SynthJob? = null
-        /** Сколько предложений пропущено после второго сбоя. */
-        @Volatile var skipped = 0; private set
+        /** Предложения книги, пропущенные после второго сбоя, по порядку. Чего и не собирались читать, сюда не входит. */
+        val lost: List<IntRange> get() = missed
+        private val missed = CopyOnWriteArrayList<IntRange>()
         /** Очередь закрывает хозяин, и раньше: [run] может ждать в ней места. */
         fun cancel() { alive = false; job?.cancel() }
 
@@ -134,7 +136,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                             }
                             SileroTtsService.note("плеер: пропущено место $s")
                             val end = if (known) sentenceEnd(s) - p.start else p.text.length
-                            skipped += startsOf(i).count { it >= s && it < p.start + end }
+                            val ends = startsOf(i).drop(1) + (p.start + p.text.length)
+                            missed += startsOf(i).zip(ends) { a, b -> a until b }.filter { it.first >= s && it.first < p.start + end && tts.says(it.first - p.start..it.last - p.start) }
                             if (!queue.put(Chunk(ShortArray(0), false, emptyList(), s, para = p.start, skip = true), this)) return
                             if (++row == FAILS_MAX) { giveUp(IllegalStateException("не прочитано подряд: $row"), p.start, aloud = true); return }
                             off = end

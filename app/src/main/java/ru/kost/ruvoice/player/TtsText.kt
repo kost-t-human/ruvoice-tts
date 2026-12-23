@@ -9,6 +9,8 @@ import ru.kost.ruvoice.reader.Pronounce
 /** Текст абзаца для синтеза. map[i] - смещение в тексте абзаца для символа i текста, map[text.length] - конец. */
 class TtsText(val text: String, private val map: IntArray) {
     fun toSource(offset: Int): Int = map[offset.coerceIn(0, text.length)]
+    /** Есть ли в нем слова из куска абзаца [r]: молчат скобки, правки и правила "не читать". */
+    fun says(r: IntRange): Boolean = text.indices.any { map[it] in r && text[it].isLetterOrDigit() }
 }
 
 object TtsTexts {

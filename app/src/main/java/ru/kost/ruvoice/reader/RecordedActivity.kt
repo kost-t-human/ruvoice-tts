@@ -51,13 +51,15 @@ class RecordedActivity : AppCompatActivity() {
         fun intent(ctx: Context, share: Boolean): Intent = Intent(ctx, RecordedActivity::class.java).setAction(if (share) SHARE else "open")
         fun label(share: Boolean) = if (share) R.string.rec_share else R.string.rec_open
 
-        /** Обе кнопки в плашку о готовой записи, под текстом: рядом с ним на узком экране не помещаются. */
-        fun Snackbar.handOut(shared: () -> Unit) {
+        /** Кнопки в плашку о готовой записи, под текстом: рядом с ним на узком экране не помещаются. [missed] - показать
+         * непрочитанное, null - такой кнопки нет. */
+        fun Snackbar.handOut(missed: (() -> Unit)?, shared: () -> Unit) {
             val row = ChipGroup(context)   // не влезли в строку - вторая ниже
-            for (share in listOf(false, true)) row.addView(MaterialButton(context, null, com.google.android.material.R.attr.snackbarButtonStyle).apply {
-                setText(label(share)); minHeight = (48 * resources.displayMetrics.density).toInt()
-                setOnClickListener { context.startActivity(intent(context, share)); if (share) { shared(); dismiss() } }
+            fun button(name: Int, run: () -> Unit) = row.addView(MaterialButton(context, null, com.google.android.material.R.attr.snackbarButtonStyle).apply {
+                setText(name); minHeight = (48 * resources.displayMetrics.density).toInt(); setOnClickListener { run() }
             })
+            if (missed != null) button(R.string.rec_missed_show, missed)   // сразу под строкой о непрочитанном
+            for (share in listOf(false, true)) button(label(share)) { context.startActivity(intent(context, share)); if (share) { shared(); dismiss() } }
             (view.findViewById<android.view.View>(com.google.android.material.R.id.snackbar_text).parent as LinearLayout).run { orientation = LinearLayout.VERTICAL; addView(row) }
         }
     }
