@@ -1,0 +1,57 @@
+package ru.kost.ruvoice.text
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.kost.ruvoice.TestData
+
+/** Места, где подготовка падала или портила смысл (разбор 24.12.2026). */
+class OddTextTest {
+    private val allowed = TestData.data().allowed
+    private fun p(s: String) = Normalizer.prepare(s, allowed, Rules())
+    private fun has(s: String, vararg parts: String) = p(s).let { r -> parts.forEach { assertTrue("$s -> $r", it in r) } }
+
+    @Test fun letterAfterSection() {
+        has("Схема показана на рис. 3.2а.", "три точка два", "а")
+        for (s in listOf("табл. 5.1б", "п. 4.2а договора", "§ 12.4а", "рис. 1.5A", "СП 1.2B", "№ 12.5C", "пункт 7.1ж закона")) assertTrue(s, p(s).isNotBlank())
+        assertEquals(p("рис. 3.2А"), p("рис. 3.2а"))
+    }
+
+    @Test fun moneyWithScale() {
+        has("Сделка на $2,5 млрд.", "два с половиной миллиарда долларов")
+        has("\$55 тыс.", "пятьдесят пять тысяч долларов")
+        has("более \$5 млн", "более пяти миллионов долларов")
+        has("5 млн \$", "пять миллионов долларов")
+        has("сделка на 5 млрд \$.", "пять миллиардов долларов")
+        has("£1,3 млрд", "миллиарда фунтов"); has("2,5 млрд €", "миллиарда евро"); has("5 млн ₽", "пять миллионов рублей")
+        has("\$1–2 млрд", "два миллиарда долларов")
+        has("\$3 миллиона", "три миллиона долларов")
+        has("Это \$5 млн. Завтра больше.", "миллионов долларов.", "завтра")
+        has("\$5", "пять долларов"); has("1 \$ 99 центов", "один доллар")
+    }
+
+    @Test fun articlePart() {
+        assertTrue(p("ст. 158 ч. 2 УК"), "час" !in p("ст. 158 ч. 2 УК").replace("част", ""))
+        assertTrue("ст. 5 ч. 1", "часов" !in p("по ст. 5 ч. 1"))
+        has("прошло 5 ч. 20 мин.", "пять часов")
+        has("через 5 ч. дождь", "часов")
+    }
+
+    @Test fun anyDigits() {
+        assertEquals("один два, три четыре", Normalizer.spellDigits("１２３４"))
+        assertEquals("четыре пять, шесть семь", Normalizer.spellDigits("٤٥٦٧"))
+    }
+
+    @Test fun belTimes() {
+        val r = BelNumbers.times("12:45:30 і 10:10")
+        assertTrue(r, "секунд" in r && ":" !in r)
+    }
+
+    @Test fun ssmlValues() {
+        assertEquals(1.1f, Ssml.rateValue("+10%"), 1e-4f); assertEquals(0.9f, Ssml.rateValue("-10%"), 1e-4f)
+        assertEquals(1.2f, Ssml.rateValue("120%"), 1e-4f); assertEquals(1f, Ssml.rateValue("быстро%"), 0f); assertEquals(1f, Ssml.rateValue("-200%"), 0f)
+        fun pause(t: String) = Ssml.parse("<speak>а<break time=\"$t\"/></speak>").single().breakMs
+        assertEquals(500, pause("500.0ms")); assertEquals(1500, pause("1,5s")); assertEquals(0, pause("0.5")); assertEquals(150, pause(""))
+        assertTrue(Ssml.parse("<speak>а &#1114112; б</speak>").isNotEmpty())
+    }
+}

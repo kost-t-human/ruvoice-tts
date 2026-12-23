@@ -165,8 +165,10 @@ object Abbrev {
 
     // имена букв через пробел, "+" перед гласной в имени последней буквы
     private fun spellOut(token: String, names: Map<Char, String>): String {
-        val parts = token.map { names.getValue(it).replace("+", "") }.toMutableList()
-        parts[parts.lastIndex] = withStress(names.getValue(token.last()))
+        // «рис. 3.2а», «рис. 1.5A»: номер пункта приводит сюда и строчную, и латинскую
+        fun name(c: Char) = c.uppercaseChar().let { names[it] ?: latLetterNames[it] ?: cyrLetterNames[it] } ?: c.toString()
+        val parts = token.map { name(it).replace("+", "") }.toMutableList()
+        parts[parts.lastIndex] = withStress(name(token.last()))
         return parts.joinToString(" ")
     }
 

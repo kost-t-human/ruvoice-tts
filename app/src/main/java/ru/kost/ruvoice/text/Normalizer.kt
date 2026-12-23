@@ -1576,6 +1576,8 @@ object Normalizer {
     private val unitAccBehindRe = Regex(
         """(?<![\p{L}])(?:на|за|через|про|спустя|сто(?:ит|ил[аио]?|ят)|вес(?:ит|ил[аио]?|ят)|ждал[аио]?|ждать|занял[аио]?|занимает|""" +
         """длит(?:ся|ься)|длил(?:ся|ась|ось)|каждую|всю|целую|ещё|еще)\s+$""", RegexOption.IGNORE_CASE)
+    private val articleBehindRe = Regex("""(?<![\p{L}])(?:ст|п|т|кн|гл|разд)\.\s*$|(?<![\p{L}])(?:стать|глав|том|книг|раздел|пункт)\p{L}{0,3}\s+$""", RegexOption.IGNORE_CASE)
+    private val partAheadRe = Regex("""^\.?\s*\d+(?!\d|\s*мин)""", RegexOption.IGNORE_CASE)
     private val headingNumBehindRe = Regex("""(?<![\p{L}])$romanNounBeforeAlt\s+$""", RegexOption.IGNORE_CASE)
     private val unitTriggerAlt = unitTriggerCase.keys.joinToString("|") { it.replace(" ", "\\s+") }
     private val unitRe = Regex(
@@ -1696,6 +1698,9 @@ object Normalizer {
         var (trigger, numStr, unitKey) = m.destructured
         // «Глава 5 В глубине души», «Часть 2 А потом» — заголовок без точки, дальше предлог/союз, не вольты и не амперы (жалоба 16.11.2026)
         if (trigger.isEmpty() && headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) return@replace m.value
+        // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
+        if (unitKey.trimEnd('.').equals("ч", true) && partAheadRe.containsMatchIn(text.substring(m.range.last + 1)) &&
+            articleBehindRe.containsMatchIn(text.substring(0, m.range.first))) return@replace m.value
         // «220 В.» в конце предложения — вольты, не века: века больше тридцатого не бывает (сеть 110–400 В), дробных
         // тоже; заглавная «В.» — всегда вольты («1,15 В.»). Строчное «в.» больше тридцати перед «от/до» — вёрсты
         // старых книг: «в 75 в. от Казани» (было «в семидесяти пяти вольтах»).
@@ -1838,7 +1843,7 @@ object Normalizer {
     private val hyphenDecimalRe = Regex("""(?<=\p{L}{2}-)(\d+)\.(\d+)(?![.,]?\d)""")
     // Часть номера с ведущим нулём («2.03.1») — по цифрам: «ноль три»; длиннее Long — тоже (toLong падал).
     private fun sectionPart(p: String) = p.toLongOrNull()?.takeIf { p.length == 1 || !p.startsWith("0") }?.let { cardinal(it) }
-        ?: p.map { cardinal((it - '0').toLong()) }.joinToString(" ")
+        ?: p.map { cardinal(it.digitToInt().toLong()) }.joinToString(" ")
     // Номер пункта, статьи, параграфа, рисунка, стандарта через точку — «п. 4.2» → «четыре точка два», «ст. 20.1»,
     // «§ 4.2», «рис. 1.5А», «ГОСТ 2.105-95»: не дробь и не дата (было «двадцатого января», «четыре целых две
     // десятых»). Строка, которая начинается с «1.2.» и заглавной, — тоже номер пункта. До dates().
@@ -2106,8 +2111,18 @@ object Normalizer {
         return s
     }
 
+    // «$2,5 млрд», «$1–2 млрд», «5 млн $»: слово валюты за множителем, точка конца предложения остаётся («два с половиной миллиарда долларов»), не между ними
+    private const val MONEY_SCALE = """(?:тыс|млн|млрд|трлн)(?!\p{L})(?:\.(?!\s*(?:$|(?-i:[А-ЯЁA-Z]))))?|(?:тысяч|миллион|миллиард|триллион)\p{L}{0,3}"""
+    private val moneyScalePrefixRe = Regex("""(?<!\d)(?<!\d )([$€£₽])\s?((?:$moneyNumRe\s?[-–—]\s?)?$moneyNumRe\s?(?:$MONEY_SCALE))(?!\p{L})""", RegexOption.IGNORE_CASE)
+    private val moneyScaleSuffixRe = Regex("""($moneyNumRe\s?(?:$MONEY_SCALE))\s?([$€£₽])(?!\s?\d)""", RegexOption.IGNORE_CASE)
+    private fun moneyScale(text: String): String {
+        fun word(sign: String) = when (sign) { "$" -> "долларов"; "€" -> "евро"; "£" -> "фунтов"; else -> "рублей" }
+        val s = moneyScalePrefixRe.replace(text) { m -> "${m.groupValues[2]} ${word(m.groupValues[1])}" }
+        return moneyScaleSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${word(m.groupValues[2])}" }
+    }
+
     private fun currency(text: String): String {
-        var s = text
+        var s = moneyScale(text)
         s = dollarPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" }
         s = dollarSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], dollarForms)}" + dotAfter(s, m) }
         s = poundPrefixRe.replace(s) { m -> "${m.groupValues[1]} ${currencyWord(m.groupValues[1], poundForms)}" }
@@ -3697,7 +3712,7 @@ object Normalizer {
     private fun spellUrl(url: String): String {
         val sb = StringBuilder()
         for (c in namedReadings(url.lowercase().removePrefix("https://").removePrefix("http://"))) when {
-            c.isDigit() -> sb.append(' ').append(cardinal((c - '0').toLong())).append(' ')
+            c.isDigit() -> sb.append(' ').append(cardinal(c.digitToInt().toLong())).append(' ')
             c in urlSeparators -> sb.append(' ').append(urlSeparators[c]).append(' ')
             else -> sb.append(c)
         }
@@ -3888,13 +3903,13 @@ object Normalizer {
     /** «482913» → «четыре восемь два, девять один три»; группы как написаны, сплошное число — по три
      * (4 цифры — две пары, остаток в одну цифру склеивается с соседней группой: 7 → 3-2-2). */
     internal fun spellDigits(v: String, whole: Boolean = false, names: Array<String> = digitNames): String {
-        val written = v.split(Regex("""\D+""")).filter { it.isNotEmpty() }
+        val written = v.split(Regex("""[^\p{Nd}]+""")).filter { it.isNotEmpty() }
         if (written.isEmpty()) return v
         val groups = if (written.size > 1 || whole) written else when (written.single().length) {
             4 -> written.single().chunked(2)
             else -> written.single().chunked(3).let { c -> if (c.size > 1 && c.last().length == 1) c.dropLast(2) + c[c.size - 2].let { p -> listOf(p.take(2), p.drop(2) + c.last()) } else c }
         }
-        return groups.joinToString(", ") { g -> g.map { names[it - '0'] }.joinToString(" ") }
+        return groups.joinToString(", ") { g -> g.map { names[it.digitToInt()] }.joinToString(" ") }
     }
 
     private fun codes(text: String): String {
@@ -4053,13 +4068,13 @@ object Normalizer {
             when (mark) { "№" -> sb.append("номер "); "§" -> sb.append("параграф ") }
             if (minus.isNotEmpty()) sb.append("минус ")
             if (intPart.length > 12) {
-                sb.append(intPart.map { cardinal((it - '0').toLong()) }.joinToString(" "))
+                sb.append(intPart.map { cardinal(it.digitToInt().toLong()) }.joinToString(" "))
                 return@replace sb.toString()
             }
             val n = intPart.toLongOrNull() ?: return@replace m.value
             if (frac.isNotEmpty()) {
                 // дробь длиннее fracStems («3.14159265358979») — по цифрам, иначе фильтр алфавита выбросит её молча
-                sb.append(fraction(n, frac) ?: (cardinal(n) + " запятая " + frac.map { cardinal((it - '0').toLong()) }.joinToString(" ")))
+                sb.append(fraction(n, frac) ?: (cardinal(n) + " запятая " + frac.map { cardinal(it.digitToInt().toLong()) }.joinToString(" ")))
             } else if (suffix.isNotEmpty()) {
                 val tail = s.substring(m.range.last + 1)
                 val sfx = when (suffix.lowercase()) {

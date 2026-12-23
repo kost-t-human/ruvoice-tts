@@ -31,19 +31,29 @@ object Ssml {
             "quot" -> "\""
             "apos" -> "'"
             else -> when {
-                e.startsWith("#x") -> e.substring(2).toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
-                e.startsWith("#") -> e.substring(1).toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+                e.startsWith("#x") -> char(e.substring(2).toIntOrNull(16)) ?: m.value
+                e.startsWith("#") -> char(e.substring(1).toIntOrNull()) ?: m.value
                 else -> m.value
             }
         }
     }
 
-    fun rateValue(v: String): Float = rateWords[v] ?: if (v.endsWith("%")) v.dropLast(1).toFloat() / 100f else v.toFloatOrNull() ?: 1f
-    fun pitchValue(v: String): Float = pitchWords[v] ?: when {
-        v.endsWith("%") && (v.startsWith("+") || v.startsWith("-")) -> 1f + v.dropLast(1).toFloat() / 100f
-        v.endsWith("%") -> v.dropLast(1).toFloat() / 100f
-        else -> v.toFloatOrNull() ?: 1f
+    fun rateValue(v: String): Float = share(v, rateWords)
+    fun pitchValue(v: String): Float = share(v, pitchWords)
+    /** Слово, «120%», «+10%» (от обычного) или множитель; непонятное и отрицательное - обычное значение. */
+    private fun share(v: String, words: Map<String, Float>): Float {
+        val t = v.trim()
+        words[t]?.let { return it }
+        if (!t.endsWith("%")) return num(t)?.takeIf { it > 0 } ?: 1f
+        val n = num(t.dropLast(1)) ?: return 1f
+        return ((if (t[0] == '+' || t[0] == '-') 100 + n else n) / 100f).takeIf { it > 0 } ?: 1f
     }
+    private fun num(v: String) = v.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
+    /** «500ms», «1.5s», «500» - мс; null - непонятно. */
+    private fun pause(v: String): Int? = v.trim().let { t ->
+        if (t.endsWith("ms")) num(t.dropLast(2)) else if (t.endsWith("s")) num(t.dropLast(1))?.times(1000) else num(t)
+    }?.coerceIn(0f, 60_000f)?.toInt()
+    private fun char(code: Int?) = code?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) }
 
     fun parse(text: String): List<Segment> {
         val out = ArrayList<Segment>()
@@ -75,7 +85,7 @@ object Ssml {
             append(decode(text.substring(pos, m.range.first))); pos = m.range.last + 1
             val closing = m.groupValues[1] == "/"; val name = m.groupValues[2].lowercase(); val a = attrs(m.groupValues[3])
             when (name) {
-                "break" -> flush(breakMs = a["time"]?.let { t -> if (t.endsWith("ms")) t.dropLast(2).trim().toInt() else if (t.endsWith("s")) (t.dropLast(1).trim().toFloat() * 1000).toInt() else t.toInt() } ?: strength[a["strength"] ?: "medium"] ?: 150)
+                "break" -> flush(breakMs = a["time"]?.let { pause(it) } ?: strength[a["strength"] ?: "medium"] ?: 150)
                 "prosody" -> if (closing) { if (stack.isNotEmpty()) { val (r, p) = stack.removeAt(stack.size - 1); rate = r; pitch = p; pending = true } }
                             else { stack += rate to pitch; a["rate"]?.let { rate = rateValue(it) }; a["pitch"]?.let { pitch = pitchValue(it) }; pending = true }
                 "emphasis" -> buf.append('*')

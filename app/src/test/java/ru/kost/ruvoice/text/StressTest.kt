@@ -23,6 +23,11 @@ class StressTest {
         assertEquals("ег+о", Stress(d, firstVowel).apply("его"))
     }
 
+    @Test fun stressInsideStretch() {
+        assertTrue(Stress(d, firstVowel).apply("не+ееет").isNotBlank())
+        assertTrue(Stress(d, firstVowel).apply("не+еееет").isNotBlank())
+    }
+
     @Test fun modelStressAndSingleVowel() {
         assertEquals("+а м+ама", Stress(d, firstVowel).apply("а мама"))
     }

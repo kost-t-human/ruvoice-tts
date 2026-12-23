@@ -80,7 +80,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             val k = counts.indexOfFirst { it.first == key(m.value) }
             if (k < 0) return@replace m.value
             val cnt = counts.removeAt(k).second; var j = 0
-            buildString { for (c in m.value) if (c == '+') append(c) else { append(c); repeat(cnt[j++] - 1) { append(c.lowercaseChar()) } } }
+            buildString { for (c in m.value) if (c == '+') append(c) else { append(c); repeat(cnt.getOrElse(j++) { 1 } - 1) { append(c.lowercaseChar()) } } }
         }
     }
 

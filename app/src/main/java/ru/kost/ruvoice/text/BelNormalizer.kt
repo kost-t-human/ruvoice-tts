@@ -591,7 +591,7 @@ object BelNormalizer {
     private fun spellUrl(url: String): String {
         val sb = StringBuilder()
         for (c in url.lowercase().removePrefix("https://").removePrefix("http://")) when {
-            c.isDigit() -> sb.append(' ').append(UNITS[c - '0']).append(' ')
+            c.isDigit() -> sb.append(' ').append(UNITS[c.digitToInt()]).append(' ')
             c in URL_SEPARATORS -> sb.append(' ').append(URL_SEPARATORS[c]).append(' ')
             else -> sb.append(c)
         }

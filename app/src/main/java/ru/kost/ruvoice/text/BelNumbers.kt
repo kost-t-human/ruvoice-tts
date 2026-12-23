@@ -708,13 +708,14 @@ object BelNumbers {
             time(m.groupValues[3], m.groupValues[4], p)?.let { m.groupValues[1] + m.groupValues[2] + it } ?: m.value
         }
         // «21:30:15» — с секундами, раньше «21:30»: иначе оставалось «…хвілін:пятнаццаць»
-        return TIME.replace(TIME_SEC.replace(s) { m ->
+        val t = TIME_SEC.replace(s) { m ->
             val sec = m.groupValues[3].toLong()
             time(m.groupValues[1], m.groupValues[2])?.let { t ->
                 if (sec == 0L) t else t.removeSuffix(" роўна") + " " + femCardinal(sec) + " " + plural(sec, "секунда", "секунды", "секунд")
             }?.takeIf { sec < 60 } ?: m.value
-        }) { m ->
-            val p = TIME_PREP_BEHIND.find(s.substring(maxOf(0, m.range.first - 12), m.range.first))?.groupValues?.get(1)?.lowercase()
+        }
+        return TIME.replace(t) { m ->
+            val p = TIME_PREP_BEHIND.find(t.substring(maxOf(0, m.range.first - 12), m.range.first))?.groupValues?.get(1)?.lowercase()
             time(m.groupValues[1], m.groupValues[2], p) ?: m.value
         }
     }
