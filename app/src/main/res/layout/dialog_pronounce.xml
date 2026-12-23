@@ -25,6 +25,19 @@
                 style="@style/PhraseWord"
                 app:icon="@drawable/ic_add" />
         </com.google.android.material.chip.ChipGroup>
+        <!-- как читается сейчас и почему; место под две строки занято сразу -->
+        <TextView
+            android:id="@+id/why"
+            android:minLines="2"
+            android:text="@string/why_wait"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <LinearLayout
+            android:id="@+id/whyLines"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <!-- не влезает в строку - код ставит кнопки столбиком -->
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/mode"

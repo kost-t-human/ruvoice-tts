@@ -1053,6 +1053,27 @@
     <string name="pron_removed">修正已移除</string>
     <string name="pron_saved">已保存，读作：%s</string>
     <string name="pron_saved_skip">已保存，\"%s\"不朗读</string>
+    <string name="why_now">当前读作：%s</string>
+    <string name="why_silent">当前不朗读</string>
+    <string name="why_unknown">无法单独显示这里的读法</string>
+    <string name="why_wait">当前读作：正在查询</string>
+    <string name="why_edit">本书的修正</string>
+    <string name="why_skip">已被\"不朗读\"跳过</string>
+    <string name="why_own">您的列表\"%1$s\"：%2$s</string>
+    <string name="why_list">列表\"%1$s\"：%2$s</string>
+    <string name="why_book">重音来自书中原文</string>
+    <string name="why_rule">引擎规则</string>
+    <string name="why_words">引擎重音词典</string>
+    <string name="why_neural">由神经网络决定</string>
+    <string name="why_english">由英语引擎朗读</string>
+    <string name="why_open">打开该行</string>
+    <string name="why_off">关闭</string>
+    <string name="why_on">开启</string>
+    <string name="why_is_off">已关闭：%s</string>
+    <string name="why_failed">无法更改该行：它已被修改或列表已删除</string>
+    <string name="why_open_line">打开该行：%s</string>
+    <string name="why_off_line">关闭：%s</string>
+    <string name="why_on_line">开启：%s</string>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">录制为音频文件</string>
     <string name="rec_menu_percent">录制：%1$d%%</string>
@@ -1475,7 +1496,7 @@
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音、查找或翻译词语、复制句子</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
     <string name="help_edge">在边缘上下滑动</string>
     <string name="help_edge_text">页面亮度</string>
     <string name="help_down">在中间向下滑动</string>

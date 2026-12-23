@@ -1066,6 +1066,27 @@
     <string name="pron_removed">Fix removed</string>
     <string name="pron_saved">Saved, reads as: %s</string>
     <string name="pron_saved_skip">Saved, \"%s\" is not read</string>
+    <string name="why_now">Read now as: %s</string>
+    <string name="why_silent">Not read now</string>
+    <string name="why_unknown">How it will sound cannot be shown separately</string>
+    <string name="why_wait">Read now as: checking</string>
+    <string name="why_edit">A fix in this book</string>
+    <string name="why_skip">Skipped by \"Do not read aloud\"</string>
+    <string name="why_own">Your list \"%1$s\": %2$s</string>
+    <string name="why_list">List \"%1$s\": %2$s</string>
+    <string name="why_book">The stress comes from the book itself</string>
+    <string name="why_rule">Engine rules</string>
+    <string name="why_words">Engine stress dictionary</string>
+    <string name="why_neural">Decided by the neural network</string>
+    <string name="why_english">Read by the English engine</string>
+    <string name="why_open">Open line</string>
+    <string name="why_off">Turn off</string>
+    <string name="why_on">Turn on</string>
+    <string name="why_is_off">Turned off: %s</string>
+    <string name="why_failed">The line could not be changed: it was already edited or the list was deleted</string>
+    <string name="why_open_line">Open line: %s</string>
+    <string name="why_off_line">Turn off: %s</string>
+    <string name="why_on_line">Turn on: %s</string>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">Record to an audio file</string>
     <string name="rec_menu_percent">Recording: %1$d%%</string>
@@ -1499,7 +1520,7 @@
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_hold">Hold a word</string>
-    <string name="help_hold_text">Menu: read from here, fix the pronunciation, look up or translate the word, copy the phrase</string>
+    <string name="help_hold_text">Menu: read from here, fix the pronunciation or see why it reads so, look up or translate the word, copy the phrase</string>
     <string name="help_edge">Slide up or down at the edge</string>
     <string name="help_edge_text">Page brightness</string>
     <string name="help_down">Swipe down in the middle</string>

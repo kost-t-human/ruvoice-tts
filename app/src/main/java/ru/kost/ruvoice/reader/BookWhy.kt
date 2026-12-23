@@ -1,15 +1,18 @@
 package ru.kost.ruvoice.reader
 
 import android.content.Context
+import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import ru.kost.ruvoice.dictLabel
 import ru.kost.ruvoice.player.BookSynth
 import ru.kost.ruvoice.player.LoopStats
 import ru.kost.ruvoice.player.ParaEdit
@@ -77,4 +80,22 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
             f.useLines { l -> l.filter { it.startsWith(Dicts.OFF) }.map { DictRow(k, Dicts.name(f), it.removePrefix(Dicts.OFF)) }.toList() }
         }
     }
+}
+
+/** "з+амок" с ударениями над буквами; слов может быть несколько. */
+internal fun accents(said: String) = said.split(' ').joinToString(" ") { w -> w.split('-').joinToString("-", transform = DictLines::accentDisplay) }
+
+/** Строка списка словами: одно ударение - само слово, остальное - что и на что. */
+internal fun Context.rowText(kind: Dicts.Kind, line: String): String {
+    val (key, said) = (if (kind == Dicts.Kind.STRESS) DictLines.parseStress(line) else DictLines.parseReplace(line)?.let { it.first to it.second }) ?: return line
+    if (said.isEmpty() || said.equals("{skip}", true)) return getString(R.string.replace_row_skip_desc, key)
+    return if (said.replace("+", "").equals(key, true)) accents(said) else getString(R.string.replace_row_desc, key, accents(said))
+}
+
+/** Откуда чтение, словами. Список уже выключили или поправили - остаются "Правила движка". */
+internal fun Context.sourceText(s: Source): String = when (s.by) {
+    Source.Who.EDIT -> getString(R.string.why_edit); Source.Who.SKIP -> getString(R.string.why_skip); Source.Who.BOOK -> getString(R.string.why_book)
+    Source.Who.WORDS -> getString(R.string.why_words); Source.Who.NEURAL -> getString(R.string.why_neural); Source.Who.ENGLISH -> getString(R.string.why_english)
+    Source.Who.ROW -> s.row?.let { getString(if (it.own) R.string.why_own else R.string.why_list, dictLabel(it.list), rowText(it.kind, it.line)) } ?: getString(R.string.why_rule)
+    Source.Who.RULE -> getString(R.string.why_rule)
 }

@@ -1248,7 +1248,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, refocus: () -> Unit) {
         val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
-        w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri),
+        w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri), PlayerService.mute,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке

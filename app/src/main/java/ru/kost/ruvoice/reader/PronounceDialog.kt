@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
@@ -36,6 +37,7 @@ import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
@@ -44,6 +46,7 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.dictLabel
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.TtsTexts
 import ru.kost.ruvoice.showStress
 import java.io.File
@@ -54,8 +57,8 @@ import java.util.concurrent.Executors
  * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
  * книгу, ничего не записывая. [edits] - правки этой книги, [whole] - можно ли править всю ее. [pause] - остановить книгу перед
  * первым звуком, true - она читала; закроют окно - [resume]. [save] - записать фразу: как читать (null - убрать прежнюю правку)
- * и где; продолжить книгу после записи - дело того, кто пишет ([goOn]). */
-class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, edits: List<ParaEdit>, whole: Boolean,
+ * и где; продолжить книгу после записи - дело того, кто пишет ([goOn]). [skips] - что в этой книге не читать. */
+class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
                       pause: () -> Boolean, resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?) -> Unit) {
     /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
     private val known = Pronounce.at(place.para, edits)
@@ -92,6 +95,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     private var sentence = false
     /** Нажали "Сохранить": книга продолжит после записи. */
     private var saving = false
+    /** Цепочка чтения с нынешними списками; только поток [work], null - собрать заново. */
+    private var chain: BookWhy? = null
+    /** Номер вопроса "почему так": ответ на прежний не показывается. */
+    @Volatile private var whys = 0
+    /** Строки, выключенные в этом окне: видны, пока оно открыто, и включаются обратно. */
+    private val off = LinkedHashSet<DictRow>()
     val dialog: AlertDialog
 
     init {
@@ -128,9 +137,9 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
-        // список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно
-        work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
+        lists()
         look(p, first = before == null && p.parts.size == 1)
+        now()
         // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
         trial.reader(one(p.word)).preload()
         phrase.requestFocus()   // без касаний система отдала бы фокус "Прослушать", и низкое окно открылось бы с середины
@@ -163,7 +172,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     private fun moved(text: String, after: Boolean) {
         val old = phrase.focusedChild; val spoken = phrase.children.any { it.isAccessibilityFocused }
         readAs.text = text
-        rebuild(); picked()
+        rebuild(); picked(); now()
         phrase.announceForAccessibility(p.word)
         val to = add(after).takeIf { it.visibility == View.VISIBLE } ?: phrase.getChildAt(if (after) phrase.childCount - 2 else 1)
         if (old != null) to.requestFocus()
@@ -215,7 +224,58 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     private fun check(id: Int) { mode.check(if (id == R.id.modeStress && stresses.childCount == 0) R.id.modeReplace else id) }
 
+    // --- как читается сейчас и почему ---
+
+    /** Спросить цепочку чтения о нынешней фразе. Окно молчит: ответ прочтут, когда дойдут до него. */
+    private fun now() {
+        val me = ++whys; val q = p
+        work.execute {
+            if (me != whys) return@execute
+            val r = try { (chain ?: BookWhy(ctx, doc, known, skips).also { chain = it }).word(q) }
+                catch (e: Exception) { Log.w("RuVoice", "почему так читается: ${e.javaClass.simpleName}"); Reason(null, emptyList()) }   // в сообщении бывает текст книги
+            main.post { if (dialog.isShowing && me == whys) because(r) }
+        }
+    }
+
+    private fun because(r: Reason) {
+        val said = if (r.said == null) ctx.getString(R.string.why_unknown) else if (r.said.isEmpty()) ctx.getString(R.string.why_silent) else ctx.getString(R.string.why_now, accents(r.said))
+        val (own, other) = r.from.partition { it.row?.own == true }
+        view.findViewById<TextView>(R.id.why).text = (listOf(said) + other.map(ctx::sourceText).distinct()).joinToString("\n")
+        // кнопка, которую нажали, остается на месте вместе с фокусом
+        val lines = view.findViewById<LinearLayout>(R.id.whyLines); val rows = (off + own.map { it.row!! }).toList()
+        lines.children.filter { it.tag !in rows }.toList().forEach(lines::removeView)
+        for (row in rows) {
+            val on = row !in off; val text = ctx.rowText(row.kind, row.line)
+            val v = lines.children.firstOrNull { it.tag == row } ?: LayoutInflater.from(ctx).inflate(R.layout.item_why, lines, false).also { it.tag = row; lines.addView(it) }
+            v.findViewById<TextView>(R.id.whyLine).text = if (on) ctx.sourceText(Source(Source.Who.ROW, row = row)) else ctx.getString(R.string.why_is_off, text)
+            v.findViewById<Button>(R.id.whyOpen).run {
+                visibility = if (on) View.VISIBLE else View.GONE; contentDescription = ctx.getString(R.string.why_open_line, text)
+                setOnClickListener { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
+            }
+            v.findViewById<Button>(R.id.whySwitch).run {
+                isEnabled = true; setText(if (on) R.string.why_off else R.string.why_on)
+                contentDescription = ctx.getString(if (on) R.string.why_off_line else R.string.why_on_line, text)
+                setOnClickListener { pin(); isEnabled = false; switch(row, !on) }
+            }
+        }
+    }
+
+    /** Выключить строку или включить снова: книга сразу читает по-новому. */
+    private fun switch(row: DictRow, on: Boolean) = work.execute {
+        val done = try { Dicts.switchLine(ctx.filesDir, row.kind, row.list, row.line, on) } catch (e: IOException) { Log.w("RuVoice", "строка списка", e); false }
+        chain = null
+        main.post {
+            if (done) PlayerService.refresh()
+            if (!dialog.isShowing) return@post
+            if (done) { if (on) off -= row else off += row } else Toast.makeText(ctx, R.string.why_failed, Toast.LENGTH_LONG).show()
+            now(); lists()
+        }
+    }
+
     // --- что уже действует ---
+
+    /** Прочитать списки для [rules]. Список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно. */
+    private fun lists() = work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
 
     /** Прежние ударения слов [q] отметить чипами. */
     private fun remember(q: Pronounce) {

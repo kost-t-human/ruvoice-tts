@@ -209,6 +209,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         // не кэшируем между пересозданиями.
         loadLines()
         warm()
+        // открыли ради одной строки (из книги): сразу она
+        (activity as? SettingsActivity)?.run { toOpen?.takeIf { it.first == kind }?.also { toOpen = null } }?.let { (_, l) ->
+            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) showDialog(i) } }
+        }
     }
 
     override fun save(v: View) = persist()

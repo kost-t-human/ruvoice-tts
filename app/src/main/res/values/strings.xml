@@ -1103,6 +1103,27 @@
     <string name="pron_removed">Правка убрана</string>
     <string name="pron_saved">Сохранено, читается: %s</string>
     <string name="pron_saved_skip">Сохранено, \"%s\" не читается</string>
+    <string name="why_now">Сейчас читается: %s</string>
+    <string name="why_silent">Сейчас это не читается</string>
+    <string name="why_unknown">Как это прозвучит, отдельно не показать</string>
+    <string name="why_wait">Сейчас читается: узнаю</string>
+    <string name="why_edit">Правка этой книги</string>
+    <string name="why_skip">Место пропускается: \"Не читать вслух\"</string>
+    <string name="why_own">Ваш список \"%1$s\": %2$s</string>
+    <string name="why_list">Список \"%1$s\": %2$s</string>
+    <string name="why_book">Ударение взято из самой книги</string>
+    <string name="why_rule">Правила движка</string>
+    <string name="why_words">Словарь ударений движка</string>
+    <string name="why_neural">Решила нейросеть</string>
+    <string name="why_english">Читает движок для английского</string>
+    <string name="why_open">Открыть строку</string>
+    <string name="why_off">Выключить</string>
+    <string name="why_on">Включить</string>
+    <string name="why_is_off">Выключено: %s</string>
+    <string name="why_failed">Строку изменить не удалось: её уже поправили или список удалён</string>
+    <string name="why_open_line">Открыть строку: %s</string>
+    <string name="why_off_line">Выключить: %s</string>
+    <string name="why_on_line">Включить: %s</string>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">Записать в аудиофайл</string>
     <string name="rec_menu_percent">Запись: %1$d %%</string>
@@ -1561,7 +1582,7 @@
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_hold">Удерживать слово</string>
-    <string name="help_hold_text">Меню: читать отсюда, исправить произношение, найти или перевести слово, скопировать фразу</string>
+    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово, скопировать фразу</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
     <string name="help_edge_text">Яркость страницы</string>
     <string name="help_down">Провести вниз посередине</string>
