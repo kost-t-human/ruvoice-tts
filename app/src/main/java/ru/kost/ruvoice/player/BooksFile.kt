@@ -43,7 +43,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun limit(e: BookEntry): BookEntry {
             fun places(l: List<Place>, n: Int) = l.takeLast(n).map { it.copy(words = it.words.take(MAX_TEXT)) }
             return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
-                places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), removed = places(e.removed, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] },
+                places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), removed = places(e.removed, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] }, anchor = e.anchor?.let { places(listOf(it), 1)[0] },
                 edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST),
                 skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST))
         }

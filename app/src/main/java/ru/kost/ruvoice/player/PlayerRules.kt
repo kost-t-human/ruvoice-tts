@@ -6,6 +6,7 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
+import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.library.LibBy
@@ -131,6 +132,16 @@ object PlayerRules {
         return if (t.length <= max) t else t.take(max + 1).substringBeforeLast(' ', t.take(max)).trim()
     }
 
+    /** Ближайшее к [offset] место книги [doc], слов которого хватит ее узнать ([anchors]): сперва вперед, потом назад. На странице
+     * глазами слов нет вовсе, а начало чтения бывает и "Глава 5". null - в книге одни короткие строки. */
+    fun anchor(doc: BookDoc, offset: Int, now: Long): Place? {
+        val (c, n) = doc.paraAt(offset); val near = doc.chapters[c].paras
+        fun place(from: Int, p: Para) = words(p.text, from).takeIf(::telling)?.let { Place(p.start + p.text.indexOf(it, from), now, it) }
+        return place((offset - near[n].start).coerceAtLeast(0), near[n])
+            ?: (near.asSequence().drop(n + 1) + doc.chapters.asSequence().drop(c + 1).flatMap { it.paras }).firstNotNullOfOrNull { place(0, it) }
+            ?: (near.take(n + 1).asReversed().asSequence() + doc.chapters.take(c).asReversed().asSequence().flatMap { it.paras.asReversed() }).firstNotNullOfOrNull { place(0, it) }
+    }
+
     /** Чем кончилось открытие книги: список, ее запись (playing в ней - как было до открытия, в списке уже false), чьи прежние
      * uri теперь ни при чем, и новая ли это версия файла с перенесенным местом. */
     class Opening(val all: List<BookEntry>, val entry: BookEntry, val gone: List<String>, val updated: Boolean)
@@ -145,7 +156,7 @@ object PlayerRules {
         // название из имени файла о книге не говорит: "1.txt" бывает у любой
         val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
         val same = known == null && here != null && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
-            else anchors(here, doc).keys.any { p -> p.words.count { it.isLetter() } >= OWN_WORDS }
+            else anchors(here, doc).keys.any { telling(it.words) }
         val title = doc.title.ifBlank { untitled }
         val old = if (same) here else known
         val e = (if (old == null) rebase(BookEntry(uri, title, doc.author, 0, now, emptyList(), null, false, emptyList(), content = content), doc)
@@ -157,6 +168,7 @@ object PlayerRules {
     }
     /** Столько букв подряд в чужой книге не совпадут: "Глава первая" есть у многих. */
     private const val OWN_WORDS = 20
+    private fun telling(words: String) = words.count { it.isLetter() } >= OWN_WORDS
     private fun plain(s: String) = s.lowercase().replace('ё', 'е').filterNot { it.isWhitespace() }
     /** Записи о книге с содержимым [content] одной; первой - та, что под [uri]. */
     private fun known(all: List<BookEntry>, uri: String, content: String, now: Long): BookEntry? =
@@ -194,8 +206,10 @@ object PlayerRules {
     /** Закладок в книге: при постановке, слиянии и в файле для другого телефона. */
     const val MAX_MARKS = 1000
 
-    /** Книгу читали глазами, на экране страница с места [offset]. Та же, что и была, - книгу только открыли. */
-    fun viewed(e: BookEntry, offset: Int, now: Long): BookEntry = if (e.view == offset) e else e.copy(view = offset, readAt = now)
+    /** Книгу читали глазами, на экране страница с места [offset], рядом приметное место [anchor]. Страница та же, что и была, -
+     * книгу только открыли, но у записи старой версии приметы еще нет. */
+    fun viewed(e: BookEntry, offset: Int, now: Long, anchor: Place? = null): BookEntry =
+        if (e.view != offset) e.copy(view = offset, readAt = now, anchor = anchor ?: e.anchor) else if (e.anchor == null && anchor != null) e.copy(anchor = anchor) else e
 
     /** Список после отметки "дочитана" у файла [uri]. Записи нет - книга с тем же содержимым, загруженная с другого телефона или
      * открытая другим путем, переезжает сюда со всем, что в ней есть, а если нет и такой - добавляется [fresh] (null - нечего).
@@ -367,7 +381,7 @@ object PlayerRules {
         // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
         val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
         // ponytail: каждое место ищется по всей книге: мест десятки, а нужно это, только когда сменился файл или разбор
-        return (e.places + e.bookmarks + listOfNotNull(e.sessionStart)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
+        return (e.places + e.bookmarks + listOfNotNull(e.sessionStart, e.anchor)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
             paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
                 .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
         }.toMap()
@@ -391,7 +405,7 @@ object PlayerRules {
             .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x
         val got = now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
             slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit),
-            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at))
+            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at), anchor = e.anchor?.let(::at))
         return if (other && doc.length - e.length > BookRules.TAIL && !BookRules.atEnd(got.copy(length = doc.length))) got.copy(finishedAt = 0) else got
     }
 

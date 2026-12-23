@@ -17,7 +17,7 @@ class BooksFileTest {
     private fun book(content: String, at: Long, position: Int = 100, uri: String = "content://old/$content") = BookEntry(
         uri, "Туман $content", "Петров", position, at, listOf(AwakeMark(5, 100)), 10..20, true, listOf(ParaEdit(40, 1, 4, "ударение")),
         pausedAt = at + 5, content = content, length = 5000, places = listOf(Place(7, 70, "Над рекой")),
-        bookmarks = listOf(Place(9, 90, "Он \"встал\"")), sessionStart = Place(3, 30, "Да."), view = 50, tempo = 1.5f, voice = "xenia")
+        bookmarks = listOf(Place(9, 90, "Он \"встал\"")), sessionStart = Place(3, 30, "Да."), anchor = Place(5, 50, "Утро вышло ясным"), view = 50, tempo = 1.5f, voice = "xenia")
     private fun store() = BookStore(File(tmp.newFolder(), "books.json"))
     private fun file(vararg b: BookEntry, player: Map<String, *> = emptyMap<String, Any>()) = BooksFile.build(b.toList(), player, emptyMap<String, Any>())
     private fun books(vararg b: BookEntry) = BooksFile.parse(file(*b)).books
@@ -295,12 +295,12 @@ class BooksFileTest {
     /** Чужой файл из тысяч записей с местами до начала книги и временем из будущего: разбирается и вливается быстро. */
     @Test fun hugeAndNegative() {
         val now = System.currentTimeMillis(); val bad = Place(-5, 1, "до начала")
-        val e = book("x", now + 1_000_000, -7).copy(title = "Т".repeat(5000), marks = listOf(AwakeMark(-1, 1)), slept = -9..-3, sessionStart = bad, view = -50,
+        val e = book("x", now + 1_000_000, -7).copy(title = "Т".repeat(5000), marks = listOf(AwakeMark(-1, 1)), slept = -9..-3, sessionStart = bad, anchor = bad, view = -50,
             edits = listOf(ParaEdit(-1, 0, 1, "а"), ParaEdit(1, -2, 1, "а"), ParaEdit(1, 5, 2, "а"), ParaEdit(1, 0, 2, "а".repeat(5000)), ParaEdit(1, 0, 2, "да")),
             places = List(50) { Place(it, it.toLong(), "м") } + bad, bookmarks = List(3000) { Place(it, it.toLong(), "м") } + bad)
         val got = books(e).single()
         assertEquals(0, got.position); assertTrue(got.openedAt in now..System.currentTimeMillis()); assertTrue(got.pausedAt <= System.currentTimeMillis())
-        assertTrue(got.marks.isEmpty()); assertNull(got.slept); assertNull(got.sessionStart); assertEquals(-1, got.view)
+        assertTrue(got.marks.isEmpty()); assertNull(got.slept); assertNull(got.sessionStart); assertNull(got.anchor); assertEquals(-1, got.view)
         assertEquals(listOf("да"), got.edits.map { it.replacement }); assertEquals(500, got.title.length)
         assertEquals((40..49).toList(), got.places.map { it.offset }); assertEquals(1000, got.bookmarks.size); assertTrue(got.bookmarks.all { it.offset >= 0 })
 
