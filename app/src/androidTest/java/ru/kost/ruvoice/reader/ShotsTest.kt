@@ -8,6 +8,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,7 +70,9 @@ class ShotsTest : BookScreen() {
         return null
     }
 
-    private fun crawl(name: String, start: () -> Unit, ends: Long) {
+    private val roots = setOf(SettingsActivity::class.java, BooksActivity::class.java, ReaderActivity::class.java, PlayerSettingsActivity::class.java)
+    private fun top(): Class<*>? = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()?.javaClass }
+    private fun crawl(name: String, home: Class<*>, start: () -> Unit, ends: Long) {
         fun open(path: List<Key>): Boolean {
             start(); settle(); Thread.sleep(700)
             for (k in path) { if (find(k)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) return false; settle() }
@@ -76,7 +80,7 @@ class ShotsTest : BookScreen() {
         }
         fun visit(path: List<Key>, title: String) {
             if (SystemClock.elapsedRealtime() > ends) return
-            val r = root() ?: return; if (r.packageName != ctx.packageName) return
+            val r = root() ?: return; if (r.packageName != ctx.packageName || path.isNotEmpty() && top() in roots - home) return   // у чужого экрана свой обход
             if (!seen.add(sign(r))) return
             shot(title)
             val keys = LinkedHashSet<Key>(); clickable(r).mapTo(keys) { it.first }; var page = 1
@@ -101,7 +105,7 @@ class ShotsTest : BookScreen() {
         }
         if (open(emptyList())) visit(emptyList(), name)
     }
-    private fun crawl(name: String, intent: Intent) = crawl(name, { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }, SystemClock.elapsedRealtime() + (args.getString("min")?.toLong() ?: 15) * 60_000)
+    private fun crawl(name: String, intent: Intent) = crawl(name, Class.forName(intent.component!!.className), { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }, SystemClock.elapsedRealtime() + (args.getString("min")?.toLong() ?: 15) * 60_000)
 
     private fun book() = file("b.fb2", fb2("Старый мост над рекой, или Записки смотрителя", listOf(paras(14) + "Сноска тут<a l:href=\"#n1\" type=\"note\">[1]</a> и дальше.", listOf("<image l:href=\"#p.png\"/>") + paras(20, seed = 2), paras(30, seed = 4)),
         "<body name=\"notes\"><section id=\"n1\"><p>Пояснение к слову, довольно длинное.</p></section></body>", "<binary id=\"p.png\" content-type=\"image/png\">$PNG</binary>"))
