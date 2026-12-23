@@ -26,6 +26,7 @@ import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
+import ru.kost.ruvoice.player.TtsText
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.withMorph
@@ -132,6 +133,16 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
 
     /** Читает ли [now] слова [text] вне книги так же ([Compare.alone]). После [stop] ответ ничего не значит. */
     fun same(now: BookWhy, text: String, stop: () -> Boolean): Boolean = voice?.pack.withMorph { Compare.alone(why, now.why, text, now.lists?.keys.orEmpty(), heavy(stop)) }
+
+    /** Как слова [words] читаются сами по себе; null - [stop]. */
+    fun alone(words: List<String>, stop: () -> Boolean): Map<String, OtherForms.Now>? {
+        val mine = Dicts.Kind.values().associateWith { k -> rows(k, words.flatMapTo(HashSet()) { DictRow.keys(k, it, layer) }, stop).keys }
+        return words.associateWith { w ->
+            if (stop()) return null
+            val r = voice?.pack.withMorph { synchronized(models) { models.ensureStress(voice?.pack); why.word(TtsText(w, IntArray(w.length + 1) { it }), emptyList(), 0, w.length) } }
+            OtherForms.Now(r.said, mine.any { (k, keys) -> DictRow.keys(k, w, layer).any(keys::contains) }, r.from.any { it.by == Source.Who.ROW || it.by == Source.Who.WORDS || it.by == Source.Who.BOOK }, why.homos(w).isNotEmpty())
+        }
+    }
 
     /** Выключенные строки своих списков этого языка. */
     fun off(): List<DictRow> = Dicts.Kind.values().flatMap { k ->

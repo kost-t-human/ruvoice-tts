@@ -1190,6 +1190,21 @@
     <string name="pron_removed">Правка убрана</string>
     <string name="pron_saved">Сохранено, читается: %s</string>
     <string name="pron_saved_skip">Сохранено, \"%s\" не читается</string>
+    <string name="pron_saved_forms">%1$s. Других падежей: %2$d</string>
+    <string name="pron_forms">Остальные падежи: %d</string>
+    <string name="pron_forms_title">Остальные падежи</string>
+    <string name="pron_forms_hint">Отмеченные сохранятся вместе со словом. Что и так читается верно, здесь не показано</string>
+    <string name="pron_forms_listen">Прослушать: %s</string>
+    <string name="pron_forms_absent">В этой книге нет</string>
+    <string name="pron_forms_stress">Проверьте ударение: в этом падеже оно бывает на другом слоге</string>
+    <string name="pron_forms_other">Осторожно: так же пишется другое слово</string>
+    <string name="pron_forms_own">Для него уже есть своя правка</string>
+    <plurals name="pron_forms_times">
+        <item quantity="one">В книге %d раз</item>
+        <item quantity="few">В книге %d раза</item>
+        <item quantity="many">В книге %d раз</item>
+        <item quantity="other">В книге %d раза</item>
+    </plurals>
     <string name="why_now">Сейчас читается: %s</string>
     <string name="why_silent">Сейчас это не читается</string>
     <string name="why_unknown">Как это прозвучит, отдельно не показать</string>

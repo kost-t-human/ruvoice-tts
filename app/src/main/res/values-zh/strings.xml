@@ -1134,6 +1134,18 @@
     <string name="pron_removed">修正已移除</string>
     <string name="pron_saved">已保存，读作：%s</string>
     <string name="pron_saved_skip">已保存，\"%s\"不朗读</string>
+    <string name="pron_saved_forms">%1$s。其他格：%2$d</string>
+    <string name="pron_forms">其他格：%d</string>
+    <string name="pron_forms_title">其他格</string>
+    <string name="pron_forms_hint">勾选的会与该词一起保存。本来就读对的不在此列出</string>
+    <string name="pron_forms_listen">试听：%s</string>
+    <string name="pron_forms_absent">本书中没有</string>
+    <string name="pron_forms_stress">请检查重音：在这个格中重音可能在别的音节</string>
+    <string name="pron_forms_other">注意：另有一个词写法相同</string>
+    <string name="pron_forms_own">该词已有您的修正</string>
+    <plurals name="pron_forms_times">
+        <item quantity="other">书中出现 %d 次</item>
+    </plurals>
     <string name="why_now">当前读作：%s</string>
     <string name="why_silent">当前不朗读</string>
     <string name="why_unknown">无法单独显示这里的读法</string>

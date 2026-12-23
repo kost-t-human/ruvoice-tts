@@ -1350,29 +1350,32 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var w: PronounceDialog
         w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri), PlayerService.mute,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
-            resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
+            resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say, forms ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке
             // [done] - когда плеер взял новое
             fun write(work: () -> (() -> Unit), done: () -> Unit = {}, then: (() -> Unit) -> Unit) =
                 disk(work, { sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
             write({
                 if (scope != Pronounce.Scope.ALL && store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия: правке некуда лечь
-                val line = if (say != null && scope == Pronounce.Scope.ALL) p.line(say) else null
-                line?.let { (kind, l) -> Dicts.appendLine(filesDir, kind, Dicts.MAIN, l) }
+                val lines = if (say != null && scope == Pronounce.Scope.ALL) (listOf(p.line(say)) + forms.map { it.line() }).groupBy({ it.first }, { it.second }) else emptyMap()
                 var was = emptyList<ParaEdit>(); var new = was
                 store.update(uri) { e ->
-                    was = e.edits; new = if (say == null) p.remove(was) else p.save(was, say, scope)
+                    was = e.edits; new = if (say == null) p.remove(was) else OtherForm.save(p.save(was, say, scope), forms, scope)
                     if (OwnText.mine(uri)) new = new.map { if (it in was) it else it.copy(word = "") }   // слов своего текста в books.json нет
                     e.copy(edits = new)
                 }
                 // место вместе с остатком прежней фразы: как здесь читается по правкам [l]
-                fun here(l: List<ParaEdit>) = Pronounce.at(p.para, was).let(p::over).here(Pronounce.at(p.para, l));
-                {   // убрать только свое: списки и правки за это время могли поменять
-                    line?.let { (kind, l) -> Dicts.removeLine(filesDir, kind, Dicts.MAIN, l) }
+                fun here(l: List<ParaEdit>) = Pronounce.at(p.para, was).let(p::over).here(Pronounce.at(p.para, l))
+                val written = ArrayList<Dicts.Kind>()
+                val back = {   // убрать только свое: списки и правки за это время могли поменять
+                    for (k in written) Dicts.removeLines(filesDir, k, Dicts.MAIN, lines.getValue(k))
                     store.update(uri) { if (here(it.edits) == here(new)) it.copy(edits = it.edits - (new - was.toSet()).toSet() + (was - new.toSet())) else it }
                 }
+                // места нет - не остается ничего: ни половины падежей, ни снятых ради них правок
+                try { for ((k, l) in lines) { Dicts.appendLines(filesDir, k, Dicts.MAIN, l); written += k } } catch (e: IOException) { back(); throw e }
+                back
             }, done = w::goOn) { undo ->
-                val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay))
+                val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay)).let { if (forms.isEmpty()) it else getString(R.string.pron_saved_forms, it, forms.size) }
                 bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }

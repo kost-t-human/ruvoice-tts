@@ -426,6 +426,63 @@ class PronounceDialogTest : BookScreen() {
         undo(); waitFor("вернулась") { store.all().single().edits == edits }
     }
 
+    // --- остальные падежи ---
+
+    /** Имя, которого движок не знает: "Кулибр+ант", но "Кул+ибранта". */
+    private val name = arrayOf("Кулибрант вошёл в замок.", "Кулибранта узнал замок, дали Кулибранту кулич.", "Кто-то нарядил ёлка, вот так.")
+    private fun formsShown() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.forms)!!.let { it.visibility == View.VISIBLE && it.isEnabled } }
+    /** Строки окна: отмечена ли и что написано. */
+    private fun formRows() = main { a.pronouncing!!.forms!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.children.map { it.findViewById<android.widget.CheckBox>(R.id.form).run { isChecked to text.toString() } }.toList() }
+    /** Окно падежей имени, ударение на последнем слоге, правка действует в [scope]. */
+    private fun openForms(scope: Int) {
+        fix("Кулибрант", 0); tapVowel(6); tapOn(withId(scope), isDialog())
+        waitFor("посчитано", 90_000) { formsShown() }; tapOn(withId(R.id.forms), isDialog())
+        waitFor("падежи") { main { a.pronouncing!!.forms?.dialog?.isShowing == true } && formRows().isNotEmpty() }
+    }
+    private val inBook get() = ctx.resources.getQuantityString(R.plurals.pron_forms_times, 1, 1)
+
+    /** Во всех книгах: слово и падежи пишутся разом, слышны и уходят одной отменой. */
+    @Test fun formsForAllBooks() = reader(*name) {
+        stress.writeText("берег б+ерег\n")
+        openForms(R.id.scopeAll)
+        val rows = formRows()
+        for (w in listOf("Кулибра\u0301нта", "Кулибра\u0301нту")) assertTrue("$w: $rows", true to "$w\n$inBook" in rows)
+        assertTrue("чужих нет: $rows", rows.none { "кулич" in it.second }); assertEquals("берег б+ерег\n", stress.readText())
+        listenFrom(); tapOn(withContentDescription(str(R.string.pron_forms_listen, "Кулибра\u0301нта")), isDialog())
+        heard().let { assertTrue(it, "кулибр+анта" in it) }; SynthJob.toModel = null
+        save(); closed()
+        waitFor("строка") { bar()?.contains(str(R.string.pron_saved_forms, "", rows.count { it.first }).takeLast(12)) == true }
+        val lines = stress.readText().trim().split("\n")
+        assertEquals(listOf("берег б+ерег", "кулибрант кулибр+ант"), lines.take(2)); assertEquals(rows.count { it.first }, lines.size - 2)
+        assertTrue("$lines", lines.containsAll(listOf("кулибранта кулибр+анта", "кулибранту кулибр+анту"))); assertEquals("", replace.readText())
+        assertEquals("недавняя - само слово", listOf("кулибрант"), Dicts.recent(root, Dicts.Kind.STRESS).map { it.key })
+        undo(); waitFor("ушло все") { stress.readText() == "берег б+ерег\n" }
+    }
+
+    /** В этой книге: только падежи, которые в ней есть; снятый не пишется; книга их читает. Без окна падежей пишется одно слово. */
+    @Test fun formsForThisBook() = reader(*name) {
+        fix("Кулибрант", 0); tapVowel(6); Thread.sleep(1500); assertFalse("только здесь", formsShown()); tapOn(withText(R.string.cancel), isDialog()); closed()
+        openForms(R.id.scopeBook)
+        assertEquals(setOf("Кулибра\u0301нта\n$inBook", "Кулибра\u0301нту\n$inBook"), formRows().map { it.second }.toSet())
+        tapOn(withText(containsString("нту")), isDialog()); save(); closed()
+        waitFor("записано") { store.all().single().edits.map { it.word }.toSet() == setOf("кулибрант", "кулибранта") }
+        assertTrue(store.all().single().edits.all { it.whole }); assertEquals("", stress.readText() + replace.readText())
+        waitFor("строка") { bar() != null }; undo(); waitFor("ушло все") { store.all().single().edits.isEmpty() }
+        waitFor("строка ушла") { bar() == null }
+        openForms(R.id.scopeBook); tapOn(withText(R.string.cancel), isDialog()); assertTrue(main { a.pronouncing!!.dialog.isShowing }); save()
+        waitFor("одно слово") { store.all().single().edits.map { it.word } == listOf("кулибрант") }
+    }
+
+    /** Список не записался: правки книги, снятые ради него, на месте. */
+    @Test fun formsAllOrNothing() = reader(*name) {
+        openForms(R.id.scopeBook); save(); waitFor("записано") { store.all().single().edits.size == 3 }
+        val was = store.all().single().edits.toSet(); File(stress.path + ".tmp").mkdir()
+        waitFor("строка") { bar() != null }; main { a.closeWindows() }
+        fix("Кулибрант", 0); tapOn(withId(R.id.scopeAll), isDialog()); waitFor("посчитано", 90_000) { formsShown() }
+        tapOn(withId(R.id.forms), isDialog()); waitFor("падежи") { main { a.pronouncing!!.forms?.dialog?.isShowing == true } }; save(); closed()
+        Thread.sleep(2000); assertEquals("", stress.readText()); assertEquals(was, store.all().single().edits.toSet())
+    }
+
     // --- почему так читается ---
 
     private fun why() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.why)!!.text.toString() }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -48,6 +49,9 @@ import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.TtsTexts
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.showStress
+import ru.kost.ruvoice.text.Normalizer
+import ru.kost.ruvoice.text.WordForms
+import ru.kost.ruvoice.text.verbLike
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -56,9 +60,9 @@ import java.util.concurrent.Executors
  * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
  * книгу, ничего не записывая. [edits] - правки этой книги, [whole] - можно ли править всю ее. [pause] - остановить книгу перед
  * первым звуком, true - она читала; закроют окно - [resume]. [save] - записать фразу: как читать (null - убрать прежнюю правку)
- * и где; продолжить книгу после записи - дело того, кто пишет ([goOn]). [skips] - что в этой книге не читать. */
-class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
-                      pause: () -> Boolean, resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?) -> Unit) {
+ * и где, вместе с другими падежами слова; продолжить книгу после записи - дело того, кто пишет ([goOn]). [skips] - что в этой книге не читать. */
+class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, private val edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
+                      pause: () -> Boolean, resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?, List<OtherForm>) -> Unit) {
     /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
     private val known = Pronounce.at(place.para, edits)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
@@ -96,6 +100,19 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     private var saving = false
     /** Цепочка чтения с нынешними списками; только поток [work], null - собрать заново. */
     private var chain: BookWhy? = null
+    /** Счет других падежей: книга бывает длинной, остальные ответы его не ждут. */
+    private val counting = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "word-forms") }
+    /** То же, что [chain], для потока [counting]. */
+    @Volatile private var alone: BookWhy? = null
+    /** Слова книги, похожие на это; только поток [counting]. */
+    private var seen: Pair<String, Map<String, OtherForms.Seen>>? = null
+    /** Другие падежи слова, которые стоит поправить вместе с ним. */
+    private var others = emptyList<OtherForm>()
+    /** Для чего они посчитаны или считаются: слово, как читать и на одну ли книгу. Спросили другое - прежний счет бросается. */
+    @Volatile private var othersOf: Triple<String, String, Boolean>? = null
+    @VisibleForTesting internal var forms: FormsDialog? = null; private set
+    /** Отмеченные в [forms]. */
+    private var picked = emptyList<OtherForm>()
     /** Номер вопроса "почему так": ответ на прежний не показывается. */
     @Volatile private var whys = 0
     /** Строки, выключенные в этом окне: видны, пока оно открыто, и включаются обратно. */
@@ -106,8 +123,8 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
-            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it) } }.setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { asks++; changes?.dialog?.dismiss(); trial.close(); work.shutdown(); if (!saving) goOn() }
+            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { asks++; othersOf = null; changes?.dialog?.dismiss(); forms?.dialog?.dismiss(); trial.close(); work.shutdown(); counting.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
@@ -129,7 +146,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         view.findViewById<View>(R.id.remove).run {
             visibility = if (before == null) View.GONE else View.VISIBLE
             val old = p
-            setOnClickListener { saving = true; save(old, scope(), null); dialog.dismiss() }
+            setOnClickListener { saving = true; save(old, scope(), null, emptyList()); dialog.dismiss() }
         }
         scopes.setOnCheckedChangeListener { _, _ ->
             pin(); unasked(); changed()
@@ -137,6 +154,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
         view.findViewById<View>(R.id.changes).setOnClickListener { changes() }
+        view.findViewById<View>(R.id.forms).setOnClickListener { forms() }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
         lists()
@@ -292,12 +310,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     /** Выключить строку или включить снова: книга сразу читает по-новому. */
     private fun switch(row: DictRow, on: Boolean) = work.execute {
         val done = try { Dicts.switchLine(ctx.filesDir, row.kind, row.list, row.line, on) } catch (e: IOException) { Log.w("RuVoice", "строка списка", e); false }
-        chain = null
+        chain = null; alone = null
         main.post {
             if (done) PlayerService.refresh()
             if (!dialog.isShowing) return@post
             if (done) { if (on) off -= row else off += row } else Toast.makeText(ctx, R.string.why_failed, Toast.LENGTH_LONG).show()
-            now(); lists()
+            othersOf = null; now(); lists()
         }
     }
 
@@ -408,7 +426,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             view.findViewById<View>(box).visibility = if (mode.checkedButtonId == m) View.VISIBLE else View.INVISIBLE
         view.findViewById<View>(R.id.inDict).run { visibility = if (tag == p.word) View.VISIBLE else View.GONE }
         view.findViewById<View>(R.id.twoWays).visibility = if (scope() != Pronounce.Scope.PARA && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE
-        buttons()
+        buttons(); others(s)
         if (s == null || scope() != Pronounce.Scope.ALL) { tell(null); return }
         blocked(s) { if (at == turn) tell(it) }
     }
@@ -428,6 +446,35 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             { q.save(it, say, Pronounce.Scope.ALL) }) { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
     }
     @VisibleForTesting internal var changes: ChangesDialog? = null; private set
+
+    // --- остальные падежи ---
+
+    /** Посчитать, какие еще падежи поправить вместе со словом, если правка не на одно место. */
+    private fun others(s: String?) {
+        val b = view.findViewById<TextView>(R.id.forms); val q = p; val where = scope()
+        val key = if (s.isNullOrEmpty() || where == Pronounce.Scope.PARA || q.parts.size != 1) null else Triple(q.word, s, where == Pronounce.Scope.BOOK)
+        if (key != null && key == othersOf) return
+        fun show(l: List<OtherForm>) { others = l; b.visibility = if (l.isEmpty()) View.GONE else View.VISIBLE; b.text = ctx.getString(R.string.pron_forms, l.size); b.isEnabled = true }
+        othersOf = key
+        if (key == null) { show(emptyList()); return }
+        b.isEnabled = false   // прежний счет не годится, но прятать кнопку на каждую букву замены - дергать окно
+        counting.execute {
+            val stop = { othersOf !== key }
+            val r = if (stop()) null else try { count(q, key.second, key.third, stop) } catch (e: Exception) { Log.w("RuVoice", "падежи: ${e.javaClass.simpleName}"); null }   // в сообщении бывает текст книги
+            main.post { if (dialog.isShowing && !stop()) show(r.orEmpty()) }
+        }
+    }
+    private fun count(q: Pronounce, say: String, book: Boolean, stop: () -> Boolean): List<OtherForm>? {
+        val start = WordForms.prefix(q.word.lowercase()); if (start.length < 2 || lang() != "ru") return emptyList()
+        val words = seen?.takeIf { it.first == start }?.second ?: (OtherForms.seen(doc.chapters.asSequence().flatMap { it.paras }, start, stop) ?: return null).also { seen = start to it }
+        val m = SileroModels.shared(ctx).data.let { Normalizer.morph }   // таблицу ставят модели
+        return OtherForms.find(q, say, book, edits, words, { (m?.tags(it) ?: 0) != 0 }, { verbLike(it, m) }) { (alone ?: BookWhy(ctx, doc, emptyList(), skips).also { alone = it }).alone(it, stop) }
+    }
+
+    private fun forms() {
+        pin(); trial.stop()
+        forms = FormsDialog(ctx, others, ::sound) { picked = it; dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+    }
 
     /** [why] - почему правка не прозвучит; перед ним - что с записью пропадет. */
     private fun tell(why: String?) {
