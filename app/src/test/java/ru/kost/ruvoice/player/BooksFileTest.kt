@@ -416,6 +416,7 @@ class BooksFileTest {
         assertTrue(p.motion); assertEquals(2.5f, p.motionThreshold); assertEquals(0.4f, p.stirThreshold); assertEquals(0, p.motionMode); assertTrue(p.motionVibrate)
         assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
         assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
+        assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort)
     }
 

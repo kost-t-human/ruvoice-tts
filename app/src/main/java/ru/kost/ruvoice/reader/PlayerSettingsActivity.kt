@@ -444,10 +444,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_sound)
         slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = it }
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
+        toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
+        fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
+            slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = { !p.engineTone }, back = back) { set(it.toInt()) }
+        pause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
+        pause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
+        pause(R.string.ps_pause_comma, p::pauseComma, keys("pauseComma")) { p.pauseComma = it }
+        pause(R.string.ps_pause_dash, p::pauseDash, keys("pauseDash")) { p.pauseDash = it }
+        slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = { !p.engineTone }) { p.pitch = it }
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
     }
+
+    private val sensor by lazy { getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null }
 
     private fun timerRows() {
         val p = player
@@ -469,7 +479,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_stop)
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }, back = keys("timerWarning")) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }, back = keys("timerPause")) { p.timerPause = it == 1 }
-        val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        val ends = listOf(0, 5, 10, 15); val end = { ends.indexOfLast { it <= p.timerChapterMin }.coerceAtLeast(0) }
+        val endNames = ends.map { if (it == 0) getString(R.string.ps_warn_none) else resources.getQuantityString(R.plurals.ps_minutes, it, it) }
+        pick(R.string.ps_timer_chapter, { endNames[end()] }, keys("timerChapterMin"), note = { getString(R.string.ps_timer_chapter_hint) }) { choose(R.string.ps_timer_chapter, endNames, end(), { p.timerChapterMin = ends[it] }) }
+        toggle(R.string.ps_press, R.string.ps_press_hint, p::pressExtends, { p.timerWarning == 2 }) { p.pressExtends = it }   // без затихания не о чем
         val shakes = { sensor && p.motion }
         val stirs = { sensor && p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
@@ -519,8 +532,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         // без фокуса о подсказках книга не знает
         val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
         pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause"), { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
+        section(R.string.ps_group_pause)
+        val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
+        val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
+        pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
+        toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, { sensor }) { p.faceDownPause = it }
         section(R.string.ps_group_page)
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
+        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, { r.volumeKeysTurnPages && ScreenReaders.anyActive(this) }) { r.volumeKeysWithReader = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
         row(R.layout.item_rule, R.string.ps_gestures, { true }, null) { "" }.run {   // только пояснение
             findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
@@ -531,6 +550,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
         headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
         toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, { HeadsetAct.MARK in p.headset.values }) { p.headsetMarkSound = it }
+        toggle(R.string.ps_where, R.string.ps_where_hint, p::whereAloud) { p.whereAloud = it }
         rare {
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
             headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
@@ -540,6 +560,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress, keys("secondPressSec")) { p.secondPressSec = secs[it] }
             section(R.string.ps_group_shade)
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
+            choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
         }
     }
 
@@ -560,7 +581,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
         // ключ на все кнопки один, а возвращается только эта
         pick(title, { name(player.headset.getValue(key)) }, Back({ player.headset[key] != key.act }) { player.headset += key to key.act }) {
-            choose(title, HeadsetAct.entries.map(::name), player.headset.getValue(key).ordinal, { player.headset += key to HeadsetAct.entries[it] })
+            val acts = HeadsetAct.entries.filter { it != HeadsetAct.WHERE || player.whereAloud }
+            choose(title, acts.map(::name), acts.indexOf(player.headset.getValue(key)), { player.headset += key to acts[it] })
         }
     }
 
