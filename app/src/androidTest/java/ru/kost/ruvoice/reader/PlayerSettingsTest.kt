@@ -152,7 +152,7 @@ class PlayerSettingsTest : BookScreen() {
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
+            volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; markFixes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -252,6 +252,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_keep_books); assertFalse(kept())
         assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
         assertFalse(r.markNotes); flip(R.string.ps_mark_notes); assertTrue(r.markNotes)
+        assertFalse(r.markFixes); flip(R.string.ps_mark_fixes); assertTrue(r.markFixes)
         assertFalse(r.wordApps); flip(R.string.reader_word_apps); assertTrue(r.wordApps)
         assertTrue(p.covers); flip(R.string.ps_covers); assertFalse(p.covers)
     }

@@ -704,6 +704,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         section(R.string.ps_group_words)
         toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
+        toggle(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint, look::markFixes) { look.markFixes = it }
         toggle(R.string.reader_word_apps, R.string.ps_word_apps_hint, look::wordApps) { look.wordApps = it }
         section(R.string.ps_group_ahead)
         val ahead = on(R.string.ps_ahead) { p.aheadMinutes > 0 }

@@ -1408,6 +1408,8 @@
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
     <string name="ps_mark_notes">书签备注与标记</string>
     <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
+    <string name="ps_mark_fixes">标记已修正的词语</string>
+    <string name="ps_mark_fixes_hint">被您的词典和修改改变读音的词语，在页面上以虚线标出</string>
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_ahead">充电时提前生成语音</string>
     <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>

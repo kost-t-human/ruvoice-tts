@@ -1430,6 +1430,8 @@
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
     <string name="ps_mark_notes">Bookmark notes and marks</string>
     <string name="ps_mark_notes_hint">You can write a note to a bookmark, and its place is marked in the page margin</string>
+    <string name="ps_mark_fixes">Mark corrected words</string>
+    <string name="ps_mark_fixes_hint">Words changed by your dictionaries and edits get a dotted line on the page</string>
     <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>
     <string name="ps_ahead">Prepare audio while charging</string>
     <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio at normal speed takes about 200 MB, and what you have listened to is deleted.</string>
