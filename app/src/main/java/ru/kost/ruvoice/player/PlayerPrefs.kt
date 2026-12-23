@@ -26,6 +26,20 @@ class PlayerPrefs(ctx: Context) {
     var tempo: Float
         get() = float("tempo")
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
+    /** Темпы на кнопках листа и настроек, по возрастанию. */
+    var tempos: List<Float>
+        get() = PlayerRules.tempos(string("tempos")) ?: PlayerRules.TEMPOS
+        set(v) { p.edit().putString("tempos", v.joinToString(";")).apply() }
+    /** На сколько меняют темп кнопки по бокам ползунка на листе. */
+    var tempoStep: Float
+        get() = float("tempoStep")
+        set(v) { p.edit().putFloat("tempoStep", v).apply() }
+    /** Темп один на все книги, свой у книги не действует. */
+    var tempoShared: Boolean
+        get() = bool("tempoShared")
+        set(v) { p.edit().putBoolean("tempoShared", v).apply() }
+    /** Темп всех книг; null - у каждой свой. */
+    val sharedTempo: Float? get() = if (tempoShared) tempo else null
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
     /** Паузы и высота голоса книг - из настроек RuVoice; выключено - свои ниже. Выключили впервые - начинают с тех, что звучат. */

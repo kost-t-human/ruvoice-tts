@@ -44,19 +44,20 @@ object ReaderSheets {
         value.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // то же говорит ползунок
         var sent = slider.value
         val apply = Runnable { if (slider.value != sent) { sent = slider.value; set(sent) } }
-        val ready = ArrayList<MaterialButton>()
-        fun mark() = ready.forEachIndexed { i, b -> b.isChecked = ReaderRules.snapTempo(slider.value) == TEMPOS[i] }
-        rows(d, d.findViewById(R.id.tempos)!!, TEMPOS.map { "×${format(it)}" }, even = true) { b, i ->
-            ready += b; b.isCheckable = true; b.contentDescription = ctx.getString(R.string.reader_tempo_desc, format(TEMPOS[i]))
-            b.setOnClickListener { slider.value = TEMPOS[i]; mark() }   // лист открыт: послушать и подправить
+        val ready = ArrayList<MaterialButton>(); val prefs = PlayerPrefs(ctx); val all = prefs.tempos
+        fun mark() = ready.forEachIndexed { i, b -> b.isChecked = ReaderRules.snapTempo(slider.value) == all[i] }
+        rows(d, d.findViewById(R.id.tempos)!!, all.map { "×${format(it)}" }, even = true) { b, i ->
+            ready += b; b.isCheckable = true; b.contentDescription = ctx.getString(R.string.reader_tempo_desc, format(all[i]))
+            b.setOnClickListener { slider.value = all[i]; mark() }   // лист открыт: послушать и подправить
         }
         mark()
         slider.addOnChangeListener { _, v, _ -> value.text = "×${format(v)}"; mark(); sum(); slider.removeCallbacks(apply); slider.postDelayed(apply, 300) }
-        fun step(id: Int, by: Float) = d.findViewById<View>(id)!!.setOnClickListener {
-            slider.value = ReaderRules.snapTempo(slider.value + by)
-            it.announceForAccessibility(format(slider.value))
+        val step = prefs.tempoStep
+        fun step(id: Int, name: Int, by: Float) = d.findViewById<View>(id)!!.run {
+            contentDescription = ctx.getString(name, format(step))
+            setOnClickListener { slider.value = ReaderRules.snapTempo(slider.value + by); announceForAccessibility(format(slider.value)) }
         }
-        step(R.id.slower, -0.05f); step(R.id.faster, 0.05f)
+        step(R.id.slower, R.string.reader_slower, -step); step(R.id.faster, R.string.reader_faster, step)
         // лист закрыли раньше, чем прошли 300 мс: выбранное не теряется
         d.setOnDismissListener { slider.removeCallbacks(apply); apply.run() }
         d.show()
@@ -106,8 +107,6 @@ object ReaderSheets {
         return d
     }
 
-    private val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-
     /** Кнопки с подписями [names] рядами в [grid] листа [d]; [set] - остальное у кнопки. [even]: ряды поровну, если получится. */
     private fun rows(d: Dialog, grid: ViewGroup, names: List<String>, even: Boolean = false, set: (MaterialButton, Int) -> Unit) {
         val ctx = grid.context
@@ -143,10 +142,20 @@ object ReaderSheets {
         if (minutes < -1) ctx.resources.getQuantityString(R.plurals.reader_timer_chapters, -minutes, -minutes)
         else if (minutes <= 0) ctx.getString(if (minutes < 0) R.string.reader_timer_chapter else R.string.reader_timer_desc_off) else ctx.resources.getQuantityString(R.plurals.ps_minutes, minutes, minutes)
 
-    /** Свой список сроков, один на лист и настройки; [done] - сохранили. Ошибка у поля, окно с набранным остается. */
-    fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog {
+    /** Свой список сроков, один на лист и настройки; [done] - сохранили. */
+    fun terms(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog =
+        list(ctx, R.string.ps_terms, R.string.ps_terms_hint, R.string.ps_terms_bad, prefs.timerTerms, PlayerRules.TIMER_TERMS, { it.joinToString(", ") }, PlayerRules::timerTerms) { prefs.timerTerms = it; done() }
+
+    /** Свои темпы на кнопках, так же. */
+    fun tempos(ctx: Context, prefs: PlayerPrefs, done: () -> Unit): Dialog =
+        list(ctx, R.string.ps_tempos, R.string.ps_tempos_hint, R.string.ps_tempos_bad, prefs.tempos, PlayerRules.TEMPOS, { tempos(ctx, it) }, PlayerRules::tempos) { prefs.tempos = it; done() }
+    /** Через точку с запятой: запятая в самих числах. */
+    fun tempos(ctx: Context, all: List<Float>): String = all.joinToString("; ") { ReaderRules.tempo(it, ctx.uiLocale) }
+
+    /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual]. Ошибка у поля, окно с набранным остается. */
+    private fun <T> list(ctx: Context, title: Int, about: Int, bad: Int, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, save: (List<T>) -> Unit): Dialog {
         val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
-            hint = ctx.getString(R.string.ps_terms_hint)
+            hint = ctx.getString(about)
             val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 3, pad, 0)
         }
         val field = TextInputEditText(box.context).apply {
@@ -154,22 +163,22 @@ object ReaderSheets {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             doAfterTextChanged { box.error = null }
         }
-        fun show(all: List<Int>) { field.setText(all.joinToString(", ")); field.setSelection(field.length()) }
-        box.addView(field); show(prefs.timerTerms)
+        fun show(all: List<T>) { field.setText(words(all)); field.setSelection(field.length()) }
+        box.addView(field); show(now)
         // под полем, а не третьей кнопкой окна: крупным шрифтом три встают столбиком и лежа не помещаются
-        val usual = MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+        val reset = MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             setText(R.string.ps_terms_default)
-            setOnClickListener { show(PlayerRules.TIMER_TERMS); announceForAccessibility(field.text) }
+            setOnClickListener { show(usual); announceForAccessibility(field.text) }
         }
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; addView(box)
-            addView(usual, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
+            addView(reset,LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
         }
-        val d = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_terms).setView(ScrollView(ctx).apply { addView(body) })
+        val d = MaterialAlertDialogBuilder(ctx).setTitle(title).setView(ScrollView(ctx).apply { addView(body) })
             .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val all = PlayerRules.timerTerms(field.text.toString())
-            if (all == null) { box.error = ctx.getString(R.string.ps_terms_bad); field.requestFocus() } else { prefs.timerTerms = all; d.dismiss(); done() }
+            val all = parse(field.text.toString())
+            if (all == null) { box.error = ctx.getString(bad); field.requestFocus() } else { d.dismiss(); save(all) }
         }
         return d
     }

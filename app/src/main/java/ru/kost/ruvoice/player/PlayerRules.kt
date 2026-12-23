@@ -12,6 +12,7 @@ import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.reader.BookRules
+import ru.kost.ruvoice.reader.ReaderRules
 import kotlin.math.abs
 
 /** Решения плеера без Android: сколько отмотать, можно ли запустить чтение кнопкой, что делать с фокусом. */
@@ -99,6 +100,19 @@ object PlayerRules {
     fun timerTerms(text: String): List<Int>? {
         val all = text.split(TERM_GAP).filter { it.isNotEmpty() }.map { t -> t.toIntOrNull()?.takeIf { it in 1..24 * 60 } ?: return null }
         return all.distinct().sorted().takeIf { it.size in 1..12 }
+    }
+
+    /** Обычные темпы на кнопках листа и настроек и шаги, которыми лист меняет темп. */
+    val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    val TEMPO_STEPS = listOf(0.05f, 0.1f, 0.25f)
+    private val TEMPO_GAP = Regex("[;\\s，；、]+")
+
+    /** Список темпов, который набрал человек или прислал файл настроек: 0.5-3 с точностью ползунка, до 8 разных, по возрастанию; null - не
+     * годится. Запятая внутри числа дробная, если точек в нем нет: "0,75 1,5" и "0.75,1.5". */
+    fun tempos(text: String): List<Float>? {
+        val all = text.split(TEMPO_GAP).flatMap { t -> t.trim(',').let { if ('.' in it) it.split(',') else listOf(it.replace(',', '.')) } }.filter { it.isNotEmpty() }
+            .map { t -> t.toFloatOrNull()?.takeIf { it in 0.5f..3f }?.let(ReaderRules::snapTempo) ?: return null }
+        return all.distinct().sorted().takeIf { it.size in 1..8 }
     }
 
     /** До конца скольких глав заводится таймер, самое большее. */

@@ -102,6 +102,26 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
     }
 
+    /** Редкое на вкладке голоса. Кнопки темпа - одни на лист и настройки. */
+    @Test fun voiceRarePersist() = settings(more = true) {
+        fun chips() = main { all(a.findViewById(R.id.rows), com.google.android.material.chip.Chip::class.java).map { it.text.toString() } }
+        fun words(all: List<Float>) = all.map { ReaderRules.tempo(it, a.uiLocale) }
+        assertEquals(words(PlayerRules.TEMPOS), chips())
+        main { row(R.string.ps_tempos).performClick() }; type("9"); tapOn(withText(R.string.save), isDialog())
+        onView(withText(R.string.ps_tempos_bad)).inRoot(isDialog()).check(matches(isDisplayed())); assertEquals(PlayerRules.TEMPOS, p.tempos)
+        type("1,6; 0,9"); tapOn(withText(R.string.save), isDialog()); waitFor("окно закрыто") { chips() == words(listOf(0.9f, 1.6f)) }
+        assertEquals(listOf(0.9f, 1.6f), p.tempos); assertTrue(marked(R.string.ps_tempos))
+        pick(R.string.ps_tempo_step, 2); assertEquals(0.25f, p.tempoStep)
+        flip(R.string.ps_tempo_shared); assertTrue(p.tempoShared)
+        var sheet: android.app.Dialog? = null; var got = 0f
+        try {
+            main { sheet = ReaderSheets.tempo(a, 1f, {}) { got = it } }
+            main { all(sheet!!.findViewById(R.id.tempos), Button::class.java).run { assertEquals(words(listOf(0.9f, 1.6f)).map { "×$it" }, map { it.text.toString() }) }
+                sheet!!.findViewById<View>(R.id.faster).run { assertEquals(str(R.string.reader_faster, ReaderRules.tempo(0.25f, a.uiLocale)), contentDescription.toString()); performClick() } }
+            waitFor("темп с листа") { got == 1.25f }
+        } finally { main { sheet?.dismiss() } }
+    }
+
     /** Звук впрок: выключен, со сроком и строкой о готовом, пока включен; выключили - файлов нет. */
     @Test fun aheadSettingPersists() {
         val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root
@@ -149,7 +169,8 @@ class PlayerSettingsTest : BookScreen() {
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
-            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
+            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true }
@@ -723,7 +744,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows)
+        val rare = mapOf(VOICE to R.string.ps_tempo_step, TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {

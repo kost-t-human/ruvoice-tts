@@ -851,8 +851,8 @@
     <string name="reader_tempo">语速</string>
     <string name="reader_tempo_desc">语速 %s</string>
     <string name="reader_tempo_total">与 RuVoice 设置中的语速（×%1$s）叠加后为 ×%2$s</string>
-    <string name="reader_slower">减慢 0.05</string>
-    <string name="reader_faster">加快 0.05</string>
+    <string name="reader_slower">减慢 %s</string>
+    <string name="reader_faster">加快 %s</string>
     <string name="reader_timer">睡眠定时器</string>
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
@@ -1253,6 +1253,14 @@
     <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
     <string name="ps_tone">停顿和音调与 RuVoice 相同</string>
     <string name="ps_tone_hint">关闭后可为图书单独设置，从下一句开始生效。</string>
+    <string name="ps_tempos">语速按钮</string>
+    <string name="ps_tempos_about">语速窗口和此处滑块下方的预设值</string>
+    <string name="ps_tempos_hint">用分号分隔的数字</string>
+    <string name="ps_tempos_bad">请输入 0.5 到 3 的数字，最多 8 个</string>
+    <string name="ps_tempo_step">加减按钮的步长</string>
+    <string name="ps_tempo_step_hint">语速窗口中的按钮每次改变的幅度。设置页中的步长始终最小。</string>
+    <string name="ps_tempo_shared">所有图书使用同一语速</string>
+    <string name="ps_tempo_shared_hint">在一本书中选择的语速也用于其他图书。关闭时每本书记住自己的语速。</string>
     <string name="ps_pause_sentence">句子之后的停顿</string>
     <string name="ps_pause_paragraph">段落之后的停顿</string>
     <string name="ps_pause_comma">逗号之后的停顿</string>

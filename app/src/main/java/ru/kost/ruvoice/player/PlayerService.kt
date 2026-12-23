@@ -411,8 +411,8 @@ class PlayerService : MediaLibraryService() {
         book = b; bookUri = b.uri; entry = e.copy(playing = false); noted = e.bookmarks.map { it.offset }
         edits = e.edits; mute = e.skips; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
         val asked = askedTempo; askedTempo = null
-        if (asked != null) { prefs.tempo = asked; write { it.copy(tempo = asked) } }
-        else if (e.tempo > 0) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
+        if (asked != null) { prefs.tempo = asked; write { paced(it, asked) } }
+        else if (e.tempo > 0 && !prefs.tempoShared) prefs.tempo = e.tempo   // до newLoop: первый же кусок в темпе книги
         ownVoice = e.voice   // тоже до newLoop
         speed.tempo = prefs.pace   // и у книги без своего: темп для новых могли сменить мимо сервиса
         imageStarts = b.doc.images.filterValues { it.key.isNotEmpty() }.keys.sorted().toIntArray()
@@ -521,7 +521,7 @@ class PlayerService : MediaLibraryService() {
         error = null; stopped = false; ended = false; chosen = false; focusPaused = false; atImage = false
         playing = true; sounding = false; duck = 1f
         val tempo = prefs.tempo
-        write { it.copy(view = -1, tempo = tempo, finishedAt = if (from == 0) 0 else it.finishedAt) }   // с начала - книгу читают заново
+        write { paced(it, tempo).copy(view = -1, finishedAt = if (from == 0) 0 else it.finishedAt) }   // с начала - книгу читают заново
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -974,6 +974,8 @@ class PlayerService : MediaLibraryService() {
     internal fun userPlay() { play(); awakeMark(); changed() }
     internal fun userPause() { awakeMark(); pause() }
     internal fun userStop() { awakeMark(); stop() }
+    /** Запись с темпом [tempo]; свой темп книги общий не затирает: выключат общий - он вернется. */
+    private fun paced(e: BookEntry, tempo: Float) = if (prefs.tempoShared && e.tempo > 0) e else e.copy(tempo = tempo)
     private fun repace() { loop?.tempo = prefs.pace; speed.tempo = prefs.pace }
     /** Темп или громкость в настройках RuVoice сменили при открытой книге. Поле: система держит слушателя слабой ссылкой. */
     private val engineRate = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -983,7 +985,7 @@ class PlayerService : MediaLibraryService() {
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; repace()
         val t = prefs.tempo
-        if (book != null) write { it.copy(tempo = t) } else if (bookUri != null) askedTempo = t
+        if (book != null) write { paced(it, t) } else if (bookUri != null) askedTempo = t
         underruns = emptyList(); if (trouble == Trouble.SLOW) trouble = null
         changed()
     }

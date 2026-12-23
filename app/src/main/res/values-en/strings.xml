@@ -854,8 +854,8 @@
     <string name="reader_tempo">Speed</string>
     <string name="reader_tempo_desc">Speed %s</string>
     <string name="reader_tempo_total">Together with the speed in RuVoice settings (×%1$s) this makes ×%2$s</string>
-    <string name="reader_slower">Slower by 0.05</string>
-    <string name="reader_faster">Faster by 0.05</string>
+    <string name="reader_slower">Slower by %s</string>
+    <string name="reader_faster">Faster by %s</string>
     <string name="reader_timer">Sleep timer</string>
     <string name="reader_timer_desc_off">Sleep timer is off</string>
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
@@ -1272,6 +1272,14 @@
     <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
     <string name="ps_tone">Pauses and pitch as in RuVoice</string>
     <string name="ps_tone_hint">Turn off to give books their own. They apply from the next sentence.</string>
+    <string name="ps_tempos">Speed buttons</string>
+    <string name="ps_tempos_about">Ready values in the speed window and here under the slider</string>
+    <string name="ps_tempos_hint">Numbers, separated by semicolons</string>
+    <string name="ps_tempos_bad">Enter numbers from 0.5 to 3, 8 at most</string>
+    <string name="ps_tempo_step">Step of the plus and minus buttons</string>
+    <string name="ps_tempo_step_hint">How much the buttons in the speed window change the speed. Here in the settings the step is always the smallest.</string>
+    <string name="ps_tempo_shared">One speed for all books</string>
+    <string name="ps_tempo_shared_hint">The speed chosen in one book stays for the others. When off, each book remembers its own.</string>
     <string name="ps_pause_sentence">Pause after a sentence</string>
     <string name="ps_pause_paragraph">Pause after a paragraph</string>
     <string name="ps_pause_comma">Pause after a comma</string>

@@ -34,7 +34,6 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/slower"
                 style="@style/ReaderIcon"
-                android:contentDescription="@string/reader_slower"
                 app:icon="@drawable/ic_remove"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
@@ -50,7 +49,6 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/faster"
                 style="@style/ReaderIcon"
-                android:contentDescription="@string/reader_faster"
                 app:icon="@drawable/ic_add"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />

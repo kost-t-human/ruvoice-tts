@@ -184,7 +184,7 @@ class BooksActivity : AppCompatActivity() {
     private fun load() { stale = true; fill() }
 
     private fun fill() {
-        val app = applicationContext; val me = ++turn; val f = shelf.filter; val o = shelf.order; val q = shelf.query; val speed = prefs.bookPerMin; val tempo = prefs.tempo
+        val app = applicationContext; val me = ++turn; val f = shelf.filter; val o = shelf.order; val q = shelf.query; val speed = prefs.bookPerMin; val tempo = prefs.tempo; val shared = prefs.sharedTempo
         io.execute {
             if (me != turn) return@execute
             if (stale) {
@@ -201,7 +201,7 @@ class BooksActivity : AppCompatActivity() {
             val bar = all.size >= FEW || f.on || q.isNotEmpty(); val order = if (bar) o else LibOrder(LibSort.OPENED)
             // серию и день добавления знает только библиотека, ее индекс читается с диска
             val known = if (bar && (q.isNotEmpty() || order.by == LibSort.SERIES || order.by == LibSort.ADDED)) Library.now(app).books.associateBy { it.file } else emptyMap()
-            val by = all.associateBy { it.book.uri }; val seen = by.mapValues { BookRules.seen(it.value.book, speed, tempo) }
+            val by = all.associateBy { it.book.uri }; val seen = by.mapValues { BookRules.seen(BookRules.paced(it.value.book, shared), speed, tempo) }
             val read = { b: LibBook -> seen.getValue(b.id) }
             val books = all.map { r -> r.book.run { val b = Library.file(uri)?.let(known::get); LibBook("", uri, "", name(uri), b?.size ?: -1, -1, title, author, true, b?.series.orEmpty(), b?.number, b?.added ?: 0) } }
             val found = if (q.isEmpty()) books else LibRules.found(books, q)
@@ -363,7 +363,7 @@ class BooksActivity : AppCompatActivity() {
     private fun meta(r: Row): String {
         val e = r.book
         if (r.lost) return getString(R.string.books_reopen)
-        val read = state(this, BookRules.state(e, prefs.bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
+        val read = state(this, BookRules.state(BookRules.paced(e, prefs.sharedTempo), prefs.bookPerMin)) ?: BookRules.percent(e)?.let { getString(R.string.books_percent, it) }
         return listOfNotNull(live?.takeIf { it.first == e.uri }?.let { sound(this, it.second) }, read, day(this, e.openedAt)).joinToString(" · ")
     }
 

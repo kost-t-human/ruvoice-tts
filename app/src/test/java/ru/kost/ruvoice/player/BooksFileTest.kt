@@ -378,6 +378,14 @@ class BooksFileTest {
         assertEquals("5,25", JSONObject(file(player = mapOf("timerTerms" to "5,25"))).getJSONObject("player").getString("timerTerms"))
     }
 
+    /** Голос и таймер: значение, которого строка настроек не покажет, пропадает, и действует обычное. */
+    @Test fun voiceKeysChecked() {
+        fun take(k: String, v: Any) = BooksFile.PLAYER[k]!!(v)
+        assertEquals("0.75;1.5", take("tempos", "1,5 0,75")); assertNull(take("tempos", "9")); assertNull(take("tempos", 1.5))
+        assertEquals("из json шаг приходит Double", 0.1f, take("tempoStep", 0.1)); assertNull(take("tempoStep", 0.3)); assertNull(take("tempoStep", "0.1"))
+        assertNull(take("tempoShared", 1))
+    }
+
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
     @Test fun allPrefsListed() {
         fun keys(src: String) = Regex("(?:edit\\(\\)\\.put\\w+|putF|putI|putB|enumOf)\\(\"(\\w+)\"")
@@ -417,6 +425,7 @@ class BooksFileTest {
         assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
         assertFalse(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
+        assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter)
     }
 

@@ -402,6 +402,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get)) { set(enumValues<E>()[it]) }
 
+    /** Одно из чисел [all] с пояснением [hint] под строкой; [words] - число словами. */
+    private fun <T : Number> oneOf(title: Int, hint: Int, all: List<T>, words: (T) -> String, get: KProperty0<T>, visible: If = If(), set: (T) -> Unit) =
+        pick(title, { words(get()) }, named(get), visible, { getString(hint) }) { choose(title, all.map(words), all.indexOf(get()), { set(all[it]) }) }
+
     private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
             .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
@@ -503,10 +507,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
         slider(R.string.reader_tempo, { 0.5f }, 3f, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
         into.addView(ChipGroup(this).apply {
-            for (v in TEMPOS) addView(Chip(context).apply {
-                text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
-                setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
-            })
+            var shown = emptyList<Float>()
+            syncs += {
+                val all = p.tempos
+                if (all != shown) { shown = all; removeAllViews(); for (v in all) addView(Chip(context).apply {
+                    text = number(v); contentDescription = getString(R.string.reader_tempo_desc, text)
+                    setOnClickListener { change { p.tempo = v }; announceForAccessibility(contentDescription) }
+                }) }
+            }
         })
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             syncs += { text = ReaderSheets.total(context, p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
@@ -525,6 +533,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
+        rare {
+            section(R.string.reader_tempo)
+            pick(R.string.ps_tempos, { ReaderSheets.tempos(this, p.tempos) }, keys("tempos"), note = { getString(R.string.ps_tempos_about) }) { dialog = ReaderSheets.tempos(this, p, ::sync) }
+            oneOf(R.string.ps_tempo_step, R.string.ps_tempo_step_hint, PlayerRules.TEMPO_STEPS, ::number, p::tempoStep) { p.tempoStep = it }
+            toggle(R.string.ps_tempo_shared, R.string.ps_tempo_shared_hint, p::tempoShared) { p.tempoShared = it }
+        }
     }
 
     private val sensor by lazy { val has = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null; If(Need(R.string.ps_need_sensor, 0) { has }) }
@@ -966,7 +980,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
     companion object {
         /** Насколько вперед готовить звук, минут. */
         private val AHEAD = listOf(30, 60, 180, 480)
-        private val TEMPOS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */
         private val POWERS = listOf(R.string.ps_power_light to 0.4f, R.string.ps_power_normal to 0.75f, R.string.ps_power_strong to 2.5f)
         private val STIRS = listOf(R.string.ps_stir_faint to 0.2f, R.string.ps_stir_light to PlayerPrefs.STIR, R.string.ps_stir_plain to 0.75f)

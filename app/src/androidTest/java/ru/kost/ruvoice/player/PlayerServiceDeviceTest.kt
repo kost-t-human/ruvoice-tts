@@ -250,6 +250,23 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Темп общий: другая книга открывается на нем, а ее свой цел и вернется, когда общий выключат. */
+    @Test fun sharedTempo() {
+        val a = file("a.fb2"); val b = file("b.fb2", "Мост")
+        fun tempo(v: Float) { onMain { controller.setPlaybackSpeed(v) }; waitFor("темп $v") { now.tempo == v } }
+        fun saved(title: String) = PlayerService.store(ctx).all().first { it.title == title }.tempo
+        fun opened(title: String, uri: Uri) { PlayerService.open(ctx, uri, null, false); waitFor(title) { now.uri != null && PlayerService.doc?.title == title } }
+        open(a); tempo(1.5f); waitFor("записан") { saved("Туман") == 1.5f }
+        opened("Мост", b); tempo(1f); waitFor("записан") { saved("Мост") == 1f }
+        PlayerPrefs(ctx).tempoShared = true
+        tempo(1.25f); opened("Туман", a); assertEquals(1.25f, now.tempo); assertEquals(1.25f, svc.loop!!.tempo)
+        playTo(); waitFor("записана") { entry().playing }
+        assertEquals("свой темп затерт", 1.5f, saved("Туман")); assertEquals(1f, saved("Мост"))
+        onMain { controller.pause() }
+        PlayerPrefs(ctx).tempoShared = false
+        opened("Мост", b); assertEquals(1f, now.tempo); opened("Туман", a); assertEquals(1.5f, now.tempo)
+    }
+
     /** Файл мест при открытой книге: ничего нового - читает дальше; место с другого телефона позже - закрыта, и открывается с него. */
     @Test fun mergeWithOpenBook() {
         val a = file("a.fb2"); open(a); playTo()

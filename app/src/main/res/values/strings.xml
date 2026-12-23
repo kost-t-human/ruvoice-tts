@@ -871,8 +871,8 @@
     <string name="reader_tempo">Темп</string>
     <string name="reader_tempo_desc">Темп %s</string>
     <string name="reader_tempo_total">Вместе с темпом из настроек RuVoice (×%1$s) получается ×%2$s</string>
-    <string name="reader_slower">Медленнее на 0,05</string>
-    <string name="reader_faster">Быстрее на 0,05</string>
+    <string name="reader_slower">Медленнее на %s</string>
+    <string name="reader_faster">Быстрее на %s</string>
     <string name="reader_timer">Таймер сна</string>
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
@@ -1322,6 +1322,14 @@
     <string name="ps_clear_hint">В метро и на улице слова слышно лучше: меньше гула, чётче согласные. В тишине голос звучит площе, там лучше выключить. На запись в файл не действует.</string>
     <string name="ps_tone">Паузы и высота голоса как в RuVoice</string>
     <string name="ps_tone_hint">Выключите, чтобы у книг были свои: они зазвучат со следующего предложения.</string>
+    <string name="ps_tempos">Кнопки темпа</string>
+    <string name="ps_tempos_about">Готовые значения в окне темпа и здесь под ползунком</string>
+    <string name="ps_tempos_hint">Числа через точку с запятой</string>
+    <string name="ps_tempos_bad">Нужны числа от 0,5 до 3, не больше 8</string>
+    <string name="ps_tempo_step">Шаг кнопок плюс и минус</string>
+    <string name="ps_tempo_step_hint">На столько меняют темп кнопки в окне темпа. Здесь, в настройках, шаг всегда самый мелкий.</string>
+    <string name="ps_tempo_shared">Один темп на все книги</string>
+    <string name="ps_tempo_shared_hint">Темп, выбранный в одной книге, останется и в остальных. Выключено - книга помнит свой.</string>
     <string name="ps_pause_sentence">Пауза после предложения</string>
     <string name="ps_pause_paragraph">Пауза после абзаца</string>
     <string name="ps_pause_comma">Пауза после запятой</string>
