@@ -259,8 +259,9 @@ object AccentBatch {
         override fun delete(id: String) { DocumentsContract.deleteDocument(cr, uri(id)) }
     }
 
+    /** Имя файла. Колонку искать по имени: провайдер вправе вернуть их все и в своем порядке. */
     fun name(ctx: Context, uri: Uri): String? = runCatching {
-        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null }
     }.getOrNull()
     val bookExt = Regex("\\.(fb2\\.zip|fb2|epub|txt|zip)$", RegexOption.IGNORE_CASE)
 

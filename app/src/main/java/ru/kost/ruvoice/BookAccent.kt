@@ -312,6 +312,7 @@ object BookAccent {
                 Book.zipEntries(z)
                 if (z.damaged) throw damaged()
             }
+            BookFormat.PDF -> throw BookError(BookError.Reason.UNSUPPORTED, "PDF")
             else -> throw BookError(BookError.Reason.UNSUPPORTED, d.format.name.lowercase())
         }
     }

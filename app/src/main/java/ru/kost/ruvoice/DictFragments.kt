@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import androidx.core.os.ConfigurationCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.text.buildSpannedString
@@ -570,9 +569,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         Thread {
             val got = runCatching {
                 val text = Dicts.decode(ctx.contentResolver.openInputStream(uri)?.use(DictImport::read) ?: throw UserError("файл не открылся", R.string.err_open_file))
-                val display = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                } ?: byDefault
+                val display = AccentBatch.name(ctx, uri) ?: byDefault
                 Incoming(display.substringBeforeLast('.').trim().take(60).ifEmpty { byDefault }.replace('/', ' ').replace('\\', ' '), text,
                     Dicts.Kind.values().associateWith { DictImport.preview(text, it) })
             }
