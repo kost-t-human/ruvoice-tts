@@ -197,7 +197,7 @@ fun Toolbar.wholeTitle() {
     }
 }
 
-/** Кнопки поровну в ряд. Не влезает в свою долю даже одно слово (рвалось посередине) или подпись выше двух строк - кнопки
+/** Кнопки в ряд. Не влезает в свою долю даже одно слово (рвалось посередине) или подпись выше двух строк - кнопки
  * встают одна под другой во всю ширину. */
 fun LinearLayout.stackIfTight() = doOnLayout {
     if (children.any { b -> b is Button && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
