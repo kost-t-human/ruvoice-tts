@@ -107,6 +107,7 @@ class PlayerSettingsTest : BookScreen() {
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
+        assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
     }
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */

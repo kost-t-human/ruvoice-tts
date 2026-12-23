@@ -27,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,8 +38,15 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.library.Docs
+import ru.kost.ruvoice.library.LibFilter
+import ru.kost.ruvoice.library.LibOrder
+import ru.kost.ruvoice.library.LibShow
+import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BackPoint
+import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordSplit
@@ -308,15 +316,32 @@ class MenuFitTest : BookScreen() {
         try {
             docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем"))
             main { Library.add(ctx, docs.pick("mem:Books")) {} }; waitFor("книга") { main { Library.index.books.isNotEmpty() } }
-            everyLook(Intent(ctx, BooksActivity::class.java), { main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(1)) }; a.findViewById<View>(R.id.libraryStage).isShown } }) {
-                for ((id, names) in listOf(R.id.libraryStage to R.array.library_stages, R.id.libraryBy to R.array.library_bys, R.id.librarySort to R.array.library_sorts)) {
-                    val b = main { shown(id) } as? TextView
-                    if (b == null) { if (!look.land) bad += "$look: кнопки '${a.findViewById<TextView>(id).text}' не видно"; continue }
-                    seen++; finger("${b.text}", b); main { if (cut(b)) bad += "$look: кнопка '${b.text}' обрезана" }
-                    check("меню '${b.text}'", ctx.resources.getStringArray(names).size) { b.performClick() }
-                }
+            everyLook(Intent(ctx, BooksActivity::class.java), { main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(1)) }; a.findViewById<View>(R.id.library).findViewById<View>(R.id.shelfFilter).isShown } }) {
+                seen += tools(!look.land, R.id.shelfFilter to 6, R.id.libraryBy to 3, R.id.shelfSort to 8, R.id.shelfBack to 0)
             }
-            assertTrue("$seen", seen >= 12)
+            assertTrue("$seen", seen >= 16)
         } finally { docs.finish() }
+    }
+    /** Кнопки над списком и сколько пунктов в меню каждой, 0 - меню нет. [must] - видны все без прокрутки. Возвращает, сколько видно. */
+    private fun tools(must: Boolean, vararg all: Pair<Int, Int>) = all.count { (id, count) ->
+        val b = main { shown(id) } as? TextView
+        if (b == null) { if (must) bad += "$look: кнопки ${ctx.resources.getResourceEntryName(id)} не видно"; return@count false }
+        finger("${b.text}", b); main { if (b.text.isNotEmpty() && cut(b)) bad += "$look: кнопка '${b.text}' обрезана" }
+        if (count > 0) check("меню '${b.text}'", count) { b.performClick() }
+        true
+    }
+
+    /** То же над последними книгами, с самым длинным фильтром: шапка уезжает, и списку остается место. */
+    @Test fun recentMenus() {
+        for (i in 1..6) store.put(BookEntry("content://gone/$i.${if (i > 3) "txt" else "fb2"}", "Книга $i", "Петров", 100, i * 1000L, emptyList(), null, false, listOf(ParaEdit(0, 0, 1, "а")), length = 1000))
+        PlayerPrefs(ctx).apply { keepFilter = true; recentFilter = LibFilter(LibShow.EDITS, "FB2"); recentSort = LibOrder(LibSort.ADDED) }
+        var seen = 0
+        everyLook(Intent(ctx, BooksActivity::class.java), { main { a.findViewById<View>(R.id.shelfAll).isShown } }) {
+            // при 320 dp внизу остаются еще и две кнопки в столбик: до порядка бывает нужно прокрутить
+            seen += tools(!look.land && look.sw == null, R.id.shelfFilter to 9, R.id.shelfAll to 0, R.id.shelfSort to 8, R.id.shelfBack to 0)
+            main { a.findViewById<AppBarLayout>(R.id.recentHead).setExpanded(false, false) }; Thread.sleep(300)
+            main { val r = Rect(); val on = a.findViewById<View>(R.id.books).getGlobalVisibleRect(r); if (!on || r.height() < 48 * a.resources.displayMetrics.density) bad += "$look: списку осталось ${r.height()} px" }
+        }
+        assertTrue("$seen", seen >= 8)
     }
 }
