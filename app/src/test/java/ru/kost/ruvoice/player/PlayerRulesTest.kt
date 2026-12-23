@@ -50,6 +50,13 @@ class PlayerRulesTest {
         assertEquals(Focus.DUCK, focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = true, firing = true))
     }
 
+    /** Громкость книги поверх громкости RuVoice, вместе не выше x3. */
+    @Test fun bookGainWithinLimit() {
+        assertEquals(1f, PlayerRules.gain(1f, 1f)); assertEquals(3f, PlayerRules.gain(3f, 1f)); assertEquals(2f, PlayerRules.gain(2f, 0.5f))
+        assertEquals("вместе не выше предела", 1.5f, PlayerRules.gain(3f, 2f)); assertEquals(1.25f, PlayerRules.gain(1.25f, 2f))
+        assertEquals("там уже предел", 1f, PlayerRules.gain(3f, 3f)); assertEquals("тише не делает", 1f, PlayerRules.gain(1f, 3f))
+    }
+
     @Test fun fadeInLastMinute() {
         assertEquals(1f, PlayerRules.fade(min), 1e-4f)
         assertEquals(0.55f, PlayerRules.fade(min / 2), 1e-4f)

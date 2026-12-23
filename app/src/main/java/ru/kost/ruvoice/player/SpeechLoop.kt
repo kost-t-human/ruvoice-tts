@@ -22,6 +22,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.NoteRef
@@ -115,6 +116,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         set(v) { field = v; synchronized(lock) { session?.applyCapacity(); lock.notifyAll() } }
     /** Темп со следующего куска: [PlayerPrefs.pace]. */
     @Volatile var tempo = prefs.pace
+    /** Громкость книги из настроек: с того, что еще не записано в трек, то есть через полсекунды. */
+    @Volatile var sound = prefs.sound
     /** Громкость вывода (приглушение, затухание по таймеру), сразу. */
     @Volatile var volume = 1f
         set(v) { field = v; synchronized(lock) { session?.track?.setVolume(v) } }
@@ -640,10 +643,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }
 
         /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
-        private fun frames(t: AudioTrack, pcm: ShortArray): Boolean {
-            var off = 0
+        private fun frames(t: AudioTrack, raw: ShortArray): Boolean {
+            var off = 0; var s = sound; var pcm = s.apply(raw, sr)
             val stall = Stall(STALL_MS)
             while (off < pcm.size) {
+                if (s != sound) { s = sound; pcm = Pcm.join(pcm, s.apply(raw, sr), off, sr * FADE_MS.toInt() / 1000) }
                 synchronized(lock) {
                     if (!alive || interrupted()) return false
                     if (!started) { t.setVolume(volume); t.play(); started = true }

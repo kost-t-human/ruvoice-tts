@@ -2,6 +2,7 @@ package ru.kost.ruvoice.player
 
 import android.media.AudioManager
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.ParaKind
@@ -15,6 +16,9 @@ import kotlin.math.abs
 object PlayerRules {
     /** Темп звука: ползунок плеера поверх ползунка RuVoice, вместе не дальше предела движка. */
     fun pace(tempo: Float, engine: Float): Float = (tempo * engine).coerceIn(0.5f, SileroTtsService.SR_MAX_RATE)
+
+    /** Во сколько раз усилить готовый звук: громкость книги поверх громкости RuVoice, с которой он посчитан, вместе не выше [Pcm.MAX_GAIN]. */
+    fun gain(book: Float, engine: Float): Float = minOf(book, Pcm.MAX_GAIN / engine).coerceAtLeast(1f)
 
     private const val MIN = 60_000L
 

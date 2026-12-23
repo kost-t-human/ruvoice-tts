@@ -73,6 +73,14 @@ object Pcm {
         }
     }
 
+    /** [a] до сэмпла [at], дальше [b], переход за [n] сэмплов без ступеньки. Длины равны, оба остаются как были. */
+    fun join(a: ShortArray, b: ShortArray, at: Int, n: Int): ShortArray {
+        val out = b.copyOf()
+        a.copyInto(out, 0, 0, at)
+        for (i in 0 until minOf(n, b.size - at)) out[at + i] = (a[at + i] + (b[at + i] - a[at + i]) * i / n).toShort()
+        return out
+    }
+
     /** Частота чужого движка (EnglishProxy, обычно 22050 или 24000) → наша. Линейная интерполяция:
      * речь почти вся ниже 8 кГц, на слух разницы с полифазным фильтром нет. */
     fun resample(pcm: ShortArray, from: Int, to: Int): ShortArray {

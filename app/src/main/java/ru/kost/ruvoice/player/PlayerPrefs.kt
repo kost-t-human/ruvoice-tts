@@ -4,6 +4,8 @@ import android.content.Context
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.Pcm
 
 /** Настройки плеера, prefs "player". Голос "" = голос из prefs "ruvoice". */
 class PlayerPrefs(ctx: Context) {
@@ -18,6 +20,12 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
+    /** Громкость книг поверх громкости RuVoice, 1-3. */
+    var loudness: Float
+        get() = p.getFloat("loudness", 1f)
+        set(v) { p.edit().putFloat("loudness", v.coerceIn(1f, Pcm.MAX_GAIN)).apply() }
+    /** Как звучит готовый звук книги. */
+    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume))
     var skipShort: Int
         get() = p.getInt("skipShort", 1)
         set(v) { p.edit().putInt("skipShort", v).apply() }

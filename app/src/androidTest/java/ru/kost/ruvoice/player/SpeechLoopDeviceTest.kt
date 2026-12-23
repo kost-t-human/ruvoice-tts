@@ -20,6 +20,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.ImageRef
@@ -1046,6 +1047,17 @@ class SpeechLoopDeviceTest {
         val n = made.get().speech.size
         l.resume(); waitFor("звучит") { made.get().speech.size > n }
         assertEquals(0.001f, made.get().last, 0f)
+        l.stop()
+    }
+    /** Громкость книги действует посреди звучащего куска: остаток того же куска пишется громче, сначала он не начинается. */
+    @Test fun loudnessChangesInsideChunk() = inSecondTapped { l, made ->
+        val tap = made.get(); val n = tap.speech.size; val (was, from) = tap.speech.last()
+        l.sound = BookSound(3f)
+        waitFor("громче") { tap.speech.size > n }
+        val (now, at) = tap.speech[n]
+        fun peak(a: ShortArray) = a.maxOf { kotlin.math.abs(it.toInt()) }
+        assertEquals("тот же кусок", was.size, now.size); assertTrue("с того же места: $at", at in from + 1 until from + was.size)
+        assertTrue("${peak(was)} и ${peak(now)}", peak(now) > peak(was)); assertTrue(peak(now) <= 32767 * 0.971)
         l.stop()
     }
     private fun inSecondTapped(run: (SpeechLoop, java.util.concurrent.atomic.AtomicReference<Tap>) -> Unit) {

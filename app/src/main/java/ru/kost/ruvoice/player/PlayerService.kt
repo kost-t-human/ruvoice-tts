@@ -896,8 +896,11 @@ class PlayerService : MediaLibraryService() {
     internal fun userPause() { awakeMark(); pause() }
     internal fun userStop() { awakeMark(); stop() }
     private fun repace() { loop?.tempo = prefs.pace; speed.tempo = prefs.pace }
-    /** Темп в настройках RuVoice сменили при открытой книге. Поле: система держит слушателя слабой ссылкой. */
-    private val engineRate = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || key == "rate") { repace(); changed() } }
+    /** Темп или громкость в настройках RuVoice сменили при открытой книге. Поле: система держит слушателя слабой ссылкой. */
+    private val engineRate = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "rate") { repace(); changed() }
+        if (key == null || key == "volume") loop?.sound = prefs.sound
+    }
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; repace()
         val t = prefs.tempo
@@ -1515,6 +1518,7 @@ class PlayerService : MediaLibraryService() {
         /** Сменились настройки плеера: датчик, картинка и подписи шторки - по новым сразу, а не со следующего запуска. */
         fun prefsChanged() = onMain { self?.run {
             motion?.stop(); motion = null; stir?.stop(); stir = null; updateMotion()
+            loop?.sound = prefs.sound
             if (book != null) loadArt()
             showButtons(); changed()
         } }

@@ -102,7 +102,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private val bool = { v: Any -> v as? Boolean }
         private val str = { v: Any -> v as? String }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
-            "voice" to str, "tempo" to num(0.5f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
+            "voice" to str, "tempo" to num(0.5f, 3f), "loudness" to num(1f, 3f), "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
             "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "asleepBack" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to int(0, 2),
