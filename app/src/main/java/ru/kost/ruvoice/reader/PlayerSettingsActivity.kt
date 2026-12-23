@@ -601,13 +601,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_others)
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
         // без фокуса о подсказках книга не знает
-        val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
-        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause"), off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
+        val speaks = listOf(R.string.ps_navigator_half, R.string.ps_navigator_quiet, R.string.ps_navigator_faint, R.string.ps_navigator_pause).map { getString(it) }
+        val ducks = listOf(50, 20, 0); val spoken = { if (p.navigatorPause) 3 else ducks.indexOfFirst { it <= p.duckPercent } }
+        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause", "duckPercent"), off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) }) {
+            choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 3; if (it < 3) p.duckPercent = maxOf(ducks[it], 10) })
+        }
         section(R.string.ps_group_pause)
-        val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
-        val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
-        pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
-        toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
+        val backs = listOf(PlayerRules.BACK_AUTO, PlayerRules.BACK_MORE, 0, 1, 2, 3, 5, 10); val back = { backs.indexOfLast { it == p.pauseBack || it in 0..p.pauseBack } }
+        val backNames = backs.map { if (it > 0) sentences(it.toFloat()) else if (it == 0) getString(R.string.ps_pause_back_none) else getString(R.string.ps_pause_back_auto, PlayerRules.rewind(Long.MAX_VALUE, it)) }
+        pick(R.string.ps_pause_back, { backNames[back()] }, keys("pauseBack"), note = { getString(R.string.ps_pause_back_hint) }) { choose(R.string.ps_pause_back, backNames, back(), { p.pauseBack = backs[it] }) }
+        toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
         section(R.string.ps_group_page)
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume, r::volumeKeysTurnPages) + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
@@ -627,6 +630,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             val secs = listOf(5, 10, 20, 30)
             choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, on(R.string.ps_second, p::secondPress), keys("secondPressSec")) { p.secondPressSec = secs[it] }
+            section(R.string.ps_group_stops)
+            val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
+            val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
+            pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
+            toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
             section(R.string.ps_group_shade)
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }

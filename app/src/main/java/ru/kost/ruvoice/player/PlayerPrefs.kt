@@ -74,6 +74,18 @@ class PlayerPrefs(ctx: Context) {
     var navigatorPause: Boolean
         get() = bool("navigatorPause")
         set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
+    /** Сколько процентов громкости остается у книги на подсказках навигатора. */
+    var duckPercent: Int
+        get() = int("duckPercent")
+        set(v) { p.edit().putInt("duckPercent", v).apply() }
+    /** После звонка и другого звука, на котором книга замолчала, она читает дальше сама; выключено - ждет человека. */
+    var callResume: Boolean
+        get() = bool("callResume")
+        set(v) { p.edit().putBoolean("callResume", v).apply() }
+    /** На сколько предложений раньше продолжать после паузы ([PlayerRules.rewind]). */
+    var pauseBack: Int
+        get() = int("pauseBack")
+        set(v) { p.edit().putInt("pauseBack", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
         get() = HeadsetKey.acts(string("headset"), whereAloud)

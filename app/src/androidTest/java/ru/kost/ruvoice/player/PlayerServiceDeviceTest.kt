@@ -792,6 +792,27 @@ class PlayerServiceDeviceTest {
         assertFalse("другой плеер занял насовсем", now.playing)
     }
 
+    /** Насколько тише на подсказках, меняется и во время подсказки; после звонка книга ждет, если так выбрано. */
+    @Test fun duckLevelAndCallWait() {
+        val p = PlayerPrefs(ctx); p.duckPercent = 50
+        open(); playTo()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); assertEquals(0.5f, PlayerService.volumeForTest, 0.001f)
+        p.duckPercent = 10; onMain { PlayerService.prefsChanged() }; assertEquals(0.1f, PlayerService.volumeForTest, 0.001f)
+        focus(AudioManager.AUDIOFOCUS_GAIN); assertEquals(1f, PlayerService.volumeForTest, 0.001f); assertTrue(now.playing)
+        p.callResume = false
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); assertFalse(now.playing)
+        focus(AudioManager.AUDIOFOCUS_GAIN); assertFalse("ждет человека", now.playing)
+        playTo(); assertTrue(now.playing)
+    }
+
+    /** Отступ после паузы: всегда столько, сколько выбрано, хоть пауза и короткая. */
+    @Test fun pauseBackAlways() {
+        PlayerPrefs(ctx).pauseBack = 2
+        open(); playTo(starts(1)[2]); onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        val at = now.offset; val all = starts(0) + starts(1); val n = states.size
+        playTo(); assertEquals(all[all.indexOf(at) - 2], states.drop(n).first { it.playing }.offset)
+    }
+
     /** "Пауза" на подсказках навигатора: книга встает и идет дальше сама с того же предложения, таймер идет как шел. */
     @Test fun navigatorPausesBook() {
         PlayerPrefs(ctx).navigatorPause = true

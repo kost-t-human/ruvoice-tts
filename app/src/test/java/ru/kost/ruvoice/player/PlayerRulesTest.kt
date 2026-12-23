@@ -16,6 +16,15 @@ class PlayerRulesTest {
     @Test fun rewindByPauseLength() {
         assertEquals(listOf(0, 0, 1, 1, 2, 2, 3, 3), listOf(0, min - 1, min, 10 * min - 1, 10 * min, 60 * min - 1, 60 * min, 9000 * min).map(PlayerRules::rewind))
         assertEquals("часы перевели назад", 0, PlayerRules.rewind(-5 * min))
+        assertEquals("больше", listOf(1, 2, 4, 6), listOf(0, min, 10 * min, 60 * min).map { PlayerRules.rewind(it, PlayerRules.BACK_MORE) })
+        for (n in listOf(0, 1, 5)) assertEquals("всегда $n", listOf(n, n), listOf(0, 9000 * min).map { PlayerRules.rewind(it, n) })
+    }
+
+    /** "После звонка продолжать самой" выключено: звонок - обычная пауза, а подсказка навигатора по-прежнему кончается чтением. */
+    @Test fun callWaitsForPerson() {
+        fun on(change: Int, firing: Boolean = false) = PlayerRules.onFocus(change, playing = true, firing = firing, focusPaused = false, duckPauses = true, resumes = false)
+        assertEquals(PlayerRules.Focus.STOP, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)); assertEquals(PlayerRules.Focus.TIMER_STOP, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, firing = true))
+        assertEquals(PlayerRules.Focus.PAUSE, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK))
     }
 
     /** Play, который машина шлет сама, едва подключившись, после долгой паузы не от человека. */

@@ -149,7 +149,8 @@ class PlayerSettingsTest : BookScreen() {
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
-            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
+            engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
+            duckPercent = 10; callResume = false; pauseBack = 3 }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
@@ -270,7 +271,11 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
-        pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
+        assertEquals(str(R.string.ps_navigator_quiet), value(R.string.ps_navigator))
+        for ((i, n) in listOf(50, 20, 10).withIndex()) { pick(R.string.ps_navigator, i); assertEquals(n, p.duckPercent); assertFalse(p.navigatorPause) }
+        pick(R.string.ps_navigator, 3); assertTrue(p.navigatorPause)
+        for ((i, n) in listOf(-1, -2, 0, 1, 2, 3, 5, 10).withIndex().reversed()) { pick(R.string.ps_pause_back, i); assertEquals(n, p.pauseBack) }
+        flip(R.string.ps_call_resume); assertFalse(p.callResume)
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         assertEquals("строка про чтец без него", ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader))
         flip(R.string.ps_volume_reader); assertTrue(r.volumeKeysWithReader)

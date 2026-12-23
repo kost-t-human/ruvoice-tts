@@ -510,7 +510,7 @@ class PlayerService : MediaLibraryService() {
             chosen || atImage -> position   // с картинки resume идет дальше нее
             asleep != null -> backAsleep(l, asleep)
             // отступ не уводит в дочитанную главу и за закладку: таймер до них сразу остановил бы книгу на том же месте
-            else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now))).let {
+            else -> backFrom(l, position, if (pausedAt == 0L) 0 else PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now), prefs.pauseBack)).let {
                 if (if (timerSet == PlayerRules.TO_MARK) nextMark(it) != nextMark() else (if (set != 0) set else timerSet) < 0 && Chapters.at(b.doc, it) != chapter) position else it
             }
         }
@@ -1269,8 +1269,8 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun onFocus(change: Int) {
-        when (PlayerRules.onFocus(change, playing, firing, focusPaused, prefs.navigatorPause)) {
-            PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
+        when (PlayerRules.onFocus(change, playing, firing, focusPaused, prefs.navigatorPause, prefs.callResume)) {
+            PlayerRules.Focus.DUCK -> { duck = prefs.duckPercent / 100f; loop?.volume = volume() }
             PlayerRules.Focus.UNDUCK -> unduck()
             PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }
             // время таймера могло выйти за время звонка, а процессор спал и тика не было
@@ -1722,6 +1722,7 @@ class PlayerService : MediaLibraryService() {
             if (prefs.tone != toned) { toned = prefs.tone; loop?.notesChanged() }
             // чтение не прерывается: фокус берется или отдается на ходу. На паузе от звонка - когда она кончится
             if (playing && asked != beside()) { unduck(); if (!requestFocus()) pause() }
+            if (duck < 1f) { duck = prefs.duckPercent / 100f; loop?.volume = volume() }
             if (book != null) loadArt()
             showButtons(); changed()
         } }

@@ -27,8 +27,14 @@ object PlayerRules {
     /** Сколько прошло с [pausedAt] (0 - паузы не было), по обычным часам: время переживает смерть процесса. */
     fun pausedFor(pausedAt: Long, now: Long): Long = if (pausedAt == 0L) 0 else (now - pausedAt).coerceAtLeast(0)
 
-    /** На сколько предложений отмотать при продолжении после паузы. */
-    fun rewind(pausedMs: Long): Int = when {
+    /** [PlayerPrefs.pauseBack]: чем дольше пауза, тем больше; то же, но вдвое дальше. */
+    const val BACK_AUTO = -1
+    const val BACK_MORE = -2
+
+    /** На сколько предложений отмотать при продолжении после паузы; [how] - [BACK_AUTO], [BACK_MORE] или всегда столько. */
+    fun rewind(pausedMs: Long, how: Int = BACK_AUTO): Int = when {
+        how >= 0 -> how
+        how == BACK_MORE -> listOf(1, 2, 4, 6)[rewind(pausedMs)]
         pausedMs < MIN -> 0
         pausedMs < 10 * MIN -> 1
         pausedMs < 60 * MIN -> 2
@@ -53,15 +59,15 @@ object PlayerRules {
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
     /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса; [duckPauses]: на
-     * подсказках навигатора не тише, а пауза, как на звонке. */
-    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false): Focus = when (change) {
+     * подсказках навигатора не тише, а пауза, как на звонке; [resumes]: после звонка продолжать самой. После подсказок - всегда. */
+    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false, resumes: Boolean = true): Focus = when (change) {
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
             if (duckPauses) onFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing, firing, focusPaused) else Focus.DUCK
         AudioManager.AUDIOFOCUS_GAIN -> if (focusPaused) Focus.RESUME else Focus.UNDUCK
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> when {
             firing -> Focus.TIMER_STOP
             change == AudioManager.AUDIOFOCUS_LOSS && (playing || focusPaused) -> Focus.STOP
-            playing -> Focus.PAUSE
+            playing -> if (resumes) Focus.PAUSE else Focus.STOP
             else -> Focus.NONE
         }
         else -> Focus.NONE
