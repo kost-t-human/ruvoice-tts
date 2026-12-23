@@ -280,6 +280,8 @@ class PlayerService : MediaLibraryService() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.player_channel), NotificationManager.IMPORTANCE_LOW))
         setMediaNotificationProvider(Notifications())
+        // передний план после паузы держим и карточку убираем сами ([hold], [stop]): своих десяти минут и карточки остановленной книги не надо
+        setForegroundServiceTimeoutMs(0); setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
         player = BookPlayer(main.looper, this)
         val b = MediaLibrarySession.Builder(this, BookControls(player, prefs), Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
             .setPeriodicPositionUpdateEnabled(false)   // ход полосы система рисует сама, раз в три секунды напоминать незачем
@@ -317,7 +319,8 @@ class PlayerService : MediaLibraryService() {
         if (bookUri == null) stopSelf()
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); super.onTaskRemoved(rootIntent) }
+    /** Без super: media3 1.9 гасит сервис и на паузе, а у нас он ждет кнопку наушников и конца звонка. */
+    override fun onTaskRemoved(rootIntent: Intent?) { save(wait = true); if (!isPlaybackOngoing) stopSelf() }
 
     override fun onDestroy() {
         SileroTtsService.onOtherReads = null
@@ -1112,7 +1115,7 @@ class PlayerService : MediaLibraryService() {
 
         /** Книга для карточки в шторке, когда плеер не поднят (после перезагрузки). Только запись из списка: саму книгу откроет
          * play, см. [playLater]. Список пуст - отказ, карточки не будет. Отказ и пока подключен кто-то, назвавшийся шторкой: ему
-         * media3 1.5.1 дает каталог, не спрашивая [onConnect] (MediaSessionImpl.onConnectOnHandler), а кто спросил, не говорит. */
+         * media3 дает каталог, не спрашивая [onConnect] (MediaSessionImpl.onConnectOnHandler), а кто спросил, не говорит. */
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             if (impostor(session.connectedControllers)) return Futures.immediateFailedFuture(SecurityException())
             val app = applicationContext
@@ -1823,7 +1826,7 @@ class PlayerService : MediaLibraryService() {
 class PlayerButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (overSpeech() || PlayerService.store(context).last() == null) return
-        // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряет, play/pause понимает
+        // кнопка проводной гарнитуры: этот код media3 1.5.1 при подъеме сервиса теряла, play/pause понимает любая
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         val i = if (key?.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) intent else Intent(intent).putExtra(Intent.EXTRA_KEY_EVENT,
             KeyEvent(key.downTime, key.eventTime, key.action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, key.repeatCount))

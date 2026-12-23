@@ -300,7 +300,7 @@ class PlayerServiceDeviceTest {
     /** Вторая строка шторки. */
     private val line get() = plain(onMain { controller.mediaMetadata.artist })
     /** Сессия глазами системы: по ней рисуют шторка и экран блокировки. */
-    private fun platform() = onMain { android.media.session.MediaController(ctx, svc.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)).platformToken) }
+    private fun platform() = onMain { android.media.session.MediaController(ctx, svc.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY, false)).platformToken) }
 
     /** Полоса шторки: доля равна проценту, на паузе стоит, при чтении идет сама; двинуть ее нельзя. */
     @Test fun shadeBarShowsPlace() {
@@ -588,7 +588,7 @@ class PlayerServiceDeviceTest {
         val said = CopyOnWriteArrayList<Boolean>(); PlayerService.testSignal = { said += it }
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
         fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, uid: Int = 1002, repeat: Int = 0) = onMain {
-            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY),
+            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY, false),
                 Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
         fun taps(n: Int) = repeat(n) { assertTrue(press(code = KeyEvent.KEYCODE_HEADSETHOOK)) }
@@ -1128,7 +1128,7 @@ class PlayerServiceDeviceTest {
     /** Кнопка гарнитуры достается нам, пока чужая читалка говорит нашим голосом: книга на паузе молчит, играющая встает. */
     @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
         fun press() = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))) }
         open(); playTo()
         SileroTtsService.otherSpokeAt = Long.MAX_VALUE
@@ -1682,7 +1682,7 @@ class PlayerServiceDeviceTest {
     @Test fun headsetPauseWhileFadingExtends() {
         timed(30)
         fun press(code: Int) = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code))) }
         fun almost() { shift += now.timerLeftMs - 40_000; tick(); waitFor("затихает", 5000) { onMain { PlayerService.volumeForTest } < 0.9f } }
         val full = 29 * 60_000L..30 * 60_000L
@@ -1715,7 +1715,7 @@ class PlayerServiceDeviceTest {
         fun text() = onMain { svc.whereForTest() }
         assertTrue(text(), Regex("Глава 1\\. \\d+ процент(а|ов)?, до конца главы \\d+ минут[аы]?, до конца книги \\d+ минут[аы]?\\.").matches(text()))
         fun press() = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1002, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))) }
         assertTrue(press()); assertTrue(now.playing)
         val at = now.offset; waitFor("предложение снова с начала") { now.offset == starts(1).last { it <= at } || now.offset > starts(1)[2] }
@@ -1820,7 +1820,7 @@ class PlayerServiceDeviceTest {
     @Test fun stopKeyPauses() {
         timed(10)
         fun press(pkg: String) = onMain { PlayerService.buttonForTest(
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false),
             Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))) }
         assertFalse("своя карточка - как прежде", press(ctx.packageName)); assertTrue(now.playing)
         assertTrue(press("com.android.bluetooth")); assertFalse(now.playing)
@@ -1939,7 +1939,7 @@ class PlayerServiceDeviceTest {
     /** Сервис жив и видел подключение. Поднятый самой кнопкой его не видел и играет всегда. */
     @Test fun autoPlayAfterConnectIgnoredWhileServiceAlive() {
         fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY, repeat: Int = 0) = onMain {
-            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY, false)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
         val bt = "com.android.bluetooth"
@@ -1962,7 +1962,7 @@ class PlayerServiceDeviceTest {
     /** "Второе нажатие после подключения": машина шлет play дважды подряд и молчит, человек нажимает еще раз и слышит книгу. */
     @Test fun secondPressAfterConnectStarts() {
         fun press(repeat: Int = 0, action: Int = KeyEvent.ACTION_DOWN) = onMain {
-            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY)
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY, false)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, KeyEvent.KEYCODE_MEDIA_PLAY, repeat)))
         }
         PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
@@ -2049,7 +2049,7 @@ class PlayerServiceDeviceTest {
         // готовая сразу картинка и есть защита: дождавшись ее, media3 снял бы передний план; маленькая успевает и так
         val noise = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { val r = java.util.Random(1); setPixels(IntArray(512 * 512) { r.nextInt() }, 0, 512, 0, 0, 512, 512) }
         val jpeg = ByteArrayOutputStream().also { noise.compress(Bitmap.CompressFormat.JPEG, 100, it) }.toByteArray()
-        val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY)
+        val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(ctx.packageName, 1, 1, 1, 0, true, Bundle.EMPTY, false)
         assertTrue("картинка для уведомления не готова сразу", onMain { svc.onGetSession(c).bitmapLoader.decodeBitmap(jpeg).isDone })
     }
 
