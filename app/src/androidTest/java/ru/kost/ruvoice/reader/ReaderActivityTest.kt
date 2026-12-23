@@ -1024,6 +1024,7 @@ class ReaderActivityTest : BookScreen() {
         reader(file("n.fb2", fb2("Сноски", listOf(ps), notes = "<body name=\"notes\"><section id=\"n1\"><p>Объяснение слова.</p></section></body>"))) {
             val note = withText(R.string.reader_last_note)
             fun none(why: String) { press(R.id.menu); waitFor("меню") { runCatching { onView(withText(R.string.reader_search)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }; onView(note).inRoot(isPlatformPopup()).check { v, _ -> assertNull(why, v) }; pressBack() }
+            PlayerPrefs(ctx).footnotes = false
             none("до сноски")
             seek(doc.chapters[0].paras.first { it.notes.isNotEmpty() }.run { start + text.indexOf("Дальше") })
             press(R.id.menu); tapOn(note, isPlatformPopup())
