@@ -203,6 +203,7 @@ class PlayerService : MediaLibraryService() {
     // --- таймер сна ---
     private val timer: SleepTimer = SleepTimer(::clock, object : SleepTimer.Listener {
         override fun onWarning() {
+            if (finishChapter()) return
             warned = true
             if (prefs.timerWarning == 1) loop?.warnTimer(true)
             fade.run(); updateMotion()
@@ -212,6 +213,8 @@ class PlayerService : MediaLibraryService() {
     })
     /** На сколько заведен: минуты, главы со знаком минус (-1 - до конца этой), [PlayerRules.TO_MARK] или 0. */
     private var timerSet = 0
+    /** Срок в минутах, вместо которого таймер теперь до конца главы ([PlayerPrefs.timerChapterMin]): касание заводит его снова. 0 - нет. */
+    private var finishing = 0
     /** Места закладок книги: какими были при последней записи на диск. */
     private var noted: List<Int> = emptyList()
     /** Сколько глав осталось дочитать, с этой; считается от главы [timerChapter], где было [timerCount]. */
@@ -753,11 +756,21 @@ class PlayerService : MediaLibraryService() {
     private fun wall() = System.currentTimeMillis() + clock() - SystemClock.elapsedRealtime()
 
     private fun setTimer(minutes: Int, leftMs: Long = minutes * 60_000L) {
-        timerSet = minutes; passEnd = false
+        timerSet = minutes; finishing = 0; passEnd = false
         keepReading(); clearWarning(); stopAfterChapter(); timerLeft = leftMs
         if (minutes > 0) timer.start(minutes, leftMs) else timer.cancel()
         showButtons()
         updateMotion()
+    }
+
+    /** Пора предупреждать, а глава вот-вот кончится: дальше таймер до ее конца, без затихания. false - остается как был. */
+    private fun finishChapter(): Boolean {
+        val doc = book?.doc ?: return false
+        if (!PlayerRules.finishChapter(((Chapters.near(doc, position, 1) ?: doc.length) - position) * 60_000L / speed.perMin, prefs.timerChapterMin)) return false
+        val was = timerSet
+        setTimer(-1); finishing = was
+        changed()
+        return true
     }
 
     /** Кнопки контроллеров сверх обычных: закладка всегда первой, таймер второй - без него завести на прежний срок, с ним
@@ -793,7 +806,7 @@ class PlayerService : MediaLibraryService() {
     /** Чтение встало по таймеру. [shake]: минуту ждать встряхивания, и только потом стоп - из фона, без уведомления,
      * система не дала бы ни датчика, ни запуска чтения. */
     private fun timerStopped(shake: Boolean = true) {
-        val set = timerSet
+        val set = if (finishing > 0) finishing else timerSet
         halt()
         setTimer(0)
         stoppedByTimer = true; timerBack = set; slept = AwakeMarks.slept(marks, position, pausedAt)
@@ -846,7 +859,7 @@ class PlayerService : MediaLibraryService() {
     private fun awakeMark(reset: Boolean = true) {
         endShake(); keepReading()
         if (playing || focusPaused) marks = AwakeMarks.add(marks, AwakeMark(position, wall()))
-        if (reset) timer.reset()
+        if (reset) { if (finishing > 0) setTimer(finishing) else timer.reset() }
         stopAfterChapter()
     }
 

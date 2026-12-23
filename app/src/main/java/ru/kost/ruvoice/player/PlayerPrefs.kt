@@ -87,6 +87,10 @@ class PlayerPrefs(ctx: Context) {
     var timerWarning: Int
         get() = p.getInt("timerWarning", 2)
         set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** Таймер в минутах дочитывает главу, если от нее осталось не больше стольких минут ([PlayerRules.finishChapter]); 0 - нет. */
+    var timerChapterMin: Int
+        get() = p.getInt("timerChapterMin", 0)
+        set(v) { p.edit().putInt("timerChapterMin", v).apply() }
     /** false = стоп. */
     var timerPause: Boolean
         get() = p.getBoolean("timerPause", false)

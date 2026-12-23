@@ -107,6 +107,11 @@ class PlayerRulesTest {
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
     }
 
+    @Test fun shortChapterIsFinished() {
+        assertEquals("ровно, чуть дольше, уже конец, выключено", listOf(true, false, false, false),
+            listOf(10 * min to 10, 10 * min + 1 to 10, 0L to 10, 1L to 0).map { (left, max) -> PlayerRules.finishChapter(left, max) })
+    }
+
     /** Свой список сроков таймера: что набрали пальцем, то и понятно, а негодное не берется целиком. */
     @Test fun ownTimerTerms() {
         assertEquals(listOf(5, 25, 40), PlayerRules.timerTerms("40, 5;25"))

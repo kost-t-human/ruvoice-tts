@@ -1660,6 +1660,27 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** За минуту до конца срока от главы осталось немного: вместо затихания она дочитывается. Касание возвращает срок в минутах, а
+     * после остановки он же заводится снова. До конца главы дольше выбранного - затихает и встает, как без настройки. */
+    @Test fun timerFinishesShortChapter() {
+        PlayerPrefs(ctx).apply { motion = true; timerPause = true; timerChapterMin = 5 }
+        timed(30)
+        fun almost() { tick(); shift += now.timerLeftMs - 50_000; tick() }
+        almost(); assertEquals("до конца главы", -1L, now.timerLeftMs)
+        assertEquals("не затихает", 1f, onMain { PlayerService.volumeForTest }, 0.001f)
+        PlayerService.awake(); waitFor("срок снова", 2000) { now.timerLeftMs in 29 * 60_000L..30 * 60_000L }
+        almost(); assertEquals(-1L, now.timerLeftMs)
+        val n = states.size
+        shift += 120_000; tick(); assertTrue("старый срок вышел, глава читается", now.playing)
+        waitFor("остановка") { !now.playing }
+        assertEquals("глава дочитана", chapter(1), now.offset); assertTrue(states.drop(n).none { it.playing && it.offset >= chapter(1) })
+        assertTrue(onMain { PlayerService.motionForTest() }); assertTrue(now.playing)
+        assertTrue("встряхнули: срок в минутах: ${now.timerLeftMs}", now.timerLeftMs in 29 * 60_000L..30 * 60_000L)
+        open(file("long.fb2", "Долгая", (1..60).joinToString("") { ch1 })); playTo(); send(PlayerService.TIMER, 30)
+        almost(); assertTrue("глава длинная: ${now.timerLeftMs}", now.timerLeftMs in 1..50_000)
+        waitFor("затихает", 3000) { onMain { PlayerService.volumeForTest } < 0.95f }
+    }
+
     /** До закладки: встает перед ее предложением посреди абзаца. Ближнюю сняли - до следующей, снова завели и прыгнули за последнюю - таймера нет,
      * чтение идет. Привычный срок прежний. */
     @Test fun timerToBookmark() {
