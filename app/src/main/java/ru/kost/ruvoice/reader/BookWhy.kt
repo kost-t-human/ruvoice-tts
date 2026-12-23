@@ -84,6 +84,33 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
         return t.result { kind, keys -> rows(kind, keys, stop) }.takeIf { !stop() }
     }
 
+    /** Голос русский: о других омографах движок не знает. */
+    val hasHomos get() = layer === Layers.RU
+
+    /** Омографы в местах [at] книги, по порядку; то, что книга пропускает, не в счет. [only] - одно это слово. [progress] - процент,
+     * [stop] - больше не нужны, и ответа нет. Модели отпускает после каждого слова: книга при этом может читаться. */
+    fun homos(at: IntRange, only: String? = null, progress: (Int) -> Unit = {}, stop: () -> Boolean): List<Homo>? {
+        val out = ArrayList<Homo>(); var last = -1
+        for (p in book.paras) {
+            if (p.start !in at || p.kind == ParaKind.IMAGE || p.text.isEmpty()) continue
+            if (stop()) return null
+            val percent = ((p.start - at.first) * 100L / (at.last - at.first + 1)).toInt()
+            if (percent != last) { last = percent; progress(percent) }
+            val all = why.homos(p.text).map { it to Pronounce(p, it).word.lowercase() }.filter { only == null || it.second == only }
+            if (all.isEmpty()) continue
+            val reading = why.Reading(book.text(p, 0)); val known = Pronounce.at(p, edits)
+            for ((r, word) in all) {
+                if (stop()) return null
+                val said = voice?.pack.withMorph { synchronized(models) { models.ensureStress(voice?.pack); why.word(reading, known, r.first, r.last + 1) } }.said?.lowercase()
+                if (said == "") continue
+                val s = book.sentenceStart(p.start + r.first)
+                // правка могла быть на всю фразу: чтение - одно это слово из нее
+                out += Homo(word, p.start + r.first, p.start + r.last + 1, said?.split(' ')?.singleOrNull { it.replace("+", "") == word } ?: said, s until book.sentenceEnd(s))
+            }
+        }
+        return out
+    }
+
     /** Выключенные строки своих списков этого языка. */
     fun off(): List<DictRow> = Dicts.Kind.values().flatMap { k ->
         prefs.langDictFiles(k, lang).filter { !Dicts.isSystem(Dicts.name(it)) && it.exists() }.flatMap { f ->
@@ -91,6 +118,9 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
         }
     }
 }
+
+/** Язык голоса, которым звучит открытая книга. */
+internal fun bookLang(ctx: Context) = Speaker.lang(PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))
 
 /** "з+амок" с ударениями над буквами; слов может быть несколько. */
 internal fun accents(said: String) = said.split(' ').joinToString(" ") { w -> w.split('-').joinToString("-", transform = DictLines::accentDisplay) }

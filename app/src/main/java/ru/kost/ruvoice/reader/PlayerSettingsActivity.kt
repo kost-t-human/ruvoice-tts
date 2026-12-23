@@ -548,6 +548,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             section(R.string.ps_group_pauses)
             words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
             oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
+            pick(R.string.ps_lead_try, { getString(R.string.ps_lead_try_what) }, null) {
+                LeadTrial(this, ::sampleBook, { change { p.leadIn = it } }) { trial = null }.let { leading = it; dialog = it.dialog; trial = it.trial }
+            }
         }
     }
 
@@ -884,21 +887,26 @@ class PlayerSettingsActivity : AppCompatActivity() {
         only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
     }
 
-    /** Звук окна "Голос книги". */
+    /** Звук окон "Голос книги" и "Подобрать на слух". */
     @VisibleForTesting internal var trial: SoundTrial? = null
+    @VisibleForTesting internal var leading: LeadTrial? = null
 
-    /** Прочитать голосом [name] предложение с нынешнего места книги, а без него готовую фразу; false - не звучит, и сказано почему. */
+    /** Предложение с нынешнего места книги, а без него готовая фраза. */
+    private fun sampleBook(): BookDoc {
+        var at = 0; PlayerService.watch { at = ReaderRules.place(it) }()   // нынешнее состояние приходит сразу
+        val doc = PlayerService.doc
+        val text = doc?.let { d -> PlayerService.phrases(at).firstOrNull()?.let { ReaderRules.sample(d, it) } }
+        return if (text != null) SoundTrial.one(text, doc.lang) else SoundTrial.one(getString(R.string.ps_sample).substringBefore('\n'), "ru")
+    }
+
+    /** Прочитать голосом [name] предложение из [sampleBook]; false - не звучит, и сказано почему. */
     private fun tryVoice(t: SoundTrial, name: String): Boolean {
         fun say(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
         val absent = getString(R.string.voice_absent, Speaker.label(name))
         t.silence()
         if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
         if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
-        var at = 0; PlayerService.watch { at = ReaderRules.place(it) }()   // нынешнее состояние приходит сразу
-        val doc = PlayerService.doc
-        val text = doc?.let { d -> PlayerService.phrases(at).firstOrNull()?.let { ReaderRules.sample(d, it) } }
-        val book = if (text != null) SoundTrial.one(text, doc.lang) else SoundTrial.one(getString(R.string.ps_sample).substringBefore('\n'), "ru")
-        t.play(t.reader(book, voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
+        t.play(t.reader(sampleBook(), voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
         return true
     }
 

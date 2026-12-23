@@ -1061,6 +1061,7 @@
     </plurals>
     <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
     <string name="reader_copy">Copy phrase</string>
+    <string name="reader_signs">Read character by character</string>
     <string name="reader_copied">Phrase copied</string>
     <string name="reader_marks_send">Send as text</string>
     <string name="reader_marks_cut">Not all bookmarks fit: %1$d of %2$d</string>
@@ -1137,6 +1138,21 @@
     <string name="fixes_all">Places in the book</string>
     <string name="fixes_done">The line is off, the book reads without it. The other counts are from before.</string>
     <string name="fixes_again">Count again</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">Check homographs</string>
+    <string name="homos_counting">Checking: %d%%</string>
+    <string name="homos_failed">Could not check</string>
+    <string name="homos_none">%s. No words that are spelled the same but read differently were found here</string>
+    <string name="homos_voice">This check needs a Russian voice: the engine does not know such words in other languages</string>
+    <string name="homos_intro">%s. Spelled the same, read differently. They are not errors: listen where you are in doubt</string>
+    <string name="homos_reading">%1$s, %2$s</string>
+    <string name="homos_word">%1$s: %2$s</string>
+    <string name="homos_open">show sentences</string>
+    <string name="homos_back">Back to words</string>
+    <string name="homos_places">%s. Sentences with different readings are next to each other</string>
+    <string name="homos_said">Read as: %s</string>
+    <string name="homos_listen">Listen</string>
+    <string name="homos_fix">Fix</string>
     <string name="dict_changed">The list was changed in another window. The new version is shown, repeat your edit.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d time</item>
@@ -1438,6 +1454,23 @@
     <string name="ps_lead">Silence before the first phrase</string>
     <string name="ps_lead_hint">After a pause, headphones and speakers take a moment to wake up and swallow the beginning of a word. The similar rule in the RuVoice settings does not affect books.</string>
     <string name="ps_lead_auto">Automatic: 300 ms, Bluetooth 600 ms</string>
+    <string name="ps_lead_try">Choose by ear</string>
+    <string name="ps_lead_try_what">A few numbers after a silence, about a minute. Best in the headphones you use for books</string>
+    <string name="lead_output">Sound goes to: %s</string>
+    <string name="lead_step">Check %1$d of %2$d. Silence now, a number will sound in a few seconds</string>
+    <string name="lead_ask">Did you hear the whole number, from its first sound?</string>
+    <string name="lead_whole">Heard it whole</string>
+    <string name="lead_eaten">The beginning was cut off</string>
+    <string name="lead_again">Once more</string>
+    <string name="lead_was">The number was %d</string>
+    <string name="lead_best">%d ms is enough. Tap \"Keep\" and books will start with this silence on any output</string>
+    <string name="lead_best_zero">No silence is needed. Tap \"Keep\" and books will start at once on any output</string>
+    <string name="lead_sample">Now a sentence will sound this way</string>
+    <string name="lead_none">The beginning is cut off even with the longest silence. Check again in a quiet place or turn the volume up</string>
+    <string name="lead_moved">The sound has moved to another device, starting over</string>
+    <string name="lead_noise">The phone is not silent: another app is playing. Stop it and tap \"Once more\"</string>
+    <string name="lead_cut">The check was interrupted. Tap \"Once more\"</string>
+    <string name="lead_keep">Keep</string>
     <string name="ps_pause_sentence">Pause after a sentence</string>
     <string name="ps_pause_paragraph">Pause after a paragraph</string>
     <string name="ps_pause_comma">Pause after a comma</string>
@@ -1768,7 +1801,7 @@
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_hold">Hold a word</string>
-    <string name="help_hold_text">Menu: read from here, fix the pronunciation or see why it reads so, look up or translate the word, copy the phrase</string>
+    <string name="help_hold_text">Menu: read from here, fix the pronunciation or see why it reads so, look up or translate the word, copy the phrase, read the word character by character</string>
     <string name="help_hold_read">Read aloud from here</string>
     <string name="help_hold_fix">Fix its pronunciation or see why it reads so</string>
     <string name="help_edge">Slide up or down at the edge</string>
@@ -1807,7 +1840,7 @@
     <string name="help_thrice">Three presses</string>
     <string name="help_reader">With a screen reader</string>
     <string name="help_para">A paragraph on the page</string>
-    <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup and copying are in the screen reader actions</string>
+    <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup, copying and reading a word character by character are in the screen reader actions</string>
     <string name="help_scroll">Scroll gesture</string>
     <string name="help_scroll_text">Turns the page</string>
     <string name="help_actions_text">Other steps through the book are in the screen reader actions</string>

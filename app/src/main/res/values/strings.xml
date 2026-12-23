@@ -1100,6 +1100,7 @@
     </plurals>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
+    <string name="reader_signs">Прочитать по знакам</string>
     <string name="reader_copied">Фраза скопирована</string>
     <string name="reader_marks_send">Отправить текстом</string>
     <string name="reader_marks_cut">Закладки вошли не все: %1$d из %2$d</string>
@@ -1176,6 +1177,21 @@
     <string name="fixes_all">Места в книге</string>
     <string name="fixes_done">Строка выключена, книга читает без неё. Остальные числа прежние.</string>
     <string name="fixes_again">Посчитать заново</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">Проверить омографы</string>
+    <string name="homos_counting">Идёт проверка: %d %%</string>
+    <string name="homos_failed">Не удалось проверить</string>
+    <string name="homos_none">%s. Слов, которые пишутся одинаково, а читаются по-разному, здесь не нашлось</string>
+    <string name="homos_voice">Проверить можно только с русским голосом: для других языков таких слов движок не знает</string>
+    <string name="homos_intro">%s. Пишутся одинаково, а читаются по-разному. Это не ошибки: где сомневаетесь, послушайте</string>
+    <string name="homos_reading">%1$s, %2$s</string>
+    <string name="homos_word">%1$s: %2$s</string>
+    <string name="homos_open">показать предложения</string>
+    <string name="homos_back">К списку слов</string>
+    <string name="homos_places">%s. Предложения с разным чтением стоят рядом</string>
+    <string name="homos_said">Читается: %s</string>
+    <string name="homos_listen">Послушать</string>
+    <string name="homos_fix">Исправить</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d раз</item>
@@ -1496,6 +1512,23 @@
     <string name="ps_lead">Тишина перед первой фразой</string>
     <string name="ps_lead_hint">После паузы наушники и колонки просыпаются не сразу и съедают начало слова. Похожее правило в настройках RuVoice на книги не действует.</string>
     <string name="ps_lead_auto">Сама: 300 мс, в Bluetooth 600 мс</string>
+    <string name="ps_lead_try">Подобрать на слух</string>
+    <string name="ps_lead_try_what">Несколько чисел после тишины, около минуты. Лучше в тех же наушниках, что и книги</string>
+    <string name="lead_output">Звук идёт сюда: %s</string>
+    <string name="lead_step">Проверка %1$d из %2$d. Сейчас тишина, через несколько секунд прозвучит число</string>
+    <string name="lead_ask">Число было слышно целиком, с первого звука?</string>
+    <string name="lead_whole">Слышно целиком</string>
+    <string name="lead_eaten">Начало съедено</string>
+    <string name="lead_again">Ещё раз</string>
+    <string name="lead_was">Это было число %d</string>
+    <string name="lead_best">Хватает %d мс. \"Оставить\" - и книги будут начинать с такой тишины на любом выходе</string>
+    <string name="lead_best_zero">Тишина не нужна. \"Оставить\" - и книги будут начинать сразу на любом выходе</string>
+    <string name="lead_sample">Сейчас так прозвучит предложение</string>
+    <string name="lead_none">Начало съедено и при самой долгой тишине. Проверьте ещё раз, где не шумно, или прибавьте громкость</string>
+    <string name="lead_moved">Звук переключился на другое устройство, начинаем сначала</string>
+    <string name="lead_noise">Телефон не замолкает: играет другая программа. Остановите её и нажмите \"Ещё раз\"</string>
+    <string name="lead_cut">Проверку прервали. Нажмите \"Ещё раз\"</string>
+    <string name="lead_keep">Оставить</string>
     <string name="ps_pause_sentence">Пауза после предложения</string>
     <string name="ps_pause_paragraph">Пауза после абзаца</string>
     <string name="ps_pause_comma">Пауза после запятой</string>
@@ -1838,7 +1871,7 @@
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_hold">Удерживать слово</string>
-    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово, скопировать фразу</string>
+    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово, скопировать фразу, прочитать слово по знакам</string>
     <string name="help_hold_read">Читать вслух отсюда</string>
     <string name="help_hold_fix">Исправить его произношение или узнать, почему так читается</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
@@ -1879,7 +1912,7 @@
     <string name="help_thrice">Три нажатия</string>
     <string name="help_reader">С экранным чтецом</string>
     <string name="help_para">Абзац страницы</string>
-    <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова и копирование - в действиях чтеца</string>
+    <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова, копирование и чтение слова по знакам - в действиях чтеца</string>
     <string name="help_scroll">Жест прокрутки</string>
     <string name="help_scroll_text">Листает страницу</string>
     <string name="help_actions_text">Другие шаги по книге - в действиях чтеца</string>

@@ -79,6 +79,20 @@ class Reason(val said: String?, val from: List<Source>, val lists: List<DictRow>
 /** Что в абзаце изменили списки и правки книги: место в нем ([to] = [from] - внутри вставленной сноски) и ключ строки; без [kind] - правка книги, она в [key] сама. */
 class Fix(val from: Int, val to: Int, val kind: Dicts.Kind?, val key: String)
 
+/** Омограф [word] на месте [at] книги, [end] - за ним; [said] - какое чтение выбрал движок (null - не разобрать), [sentence] - его предложение. */
+class Homo(val word: String, val at: Int, val end: Int, val said: String?, val sentence: IntRange)
+
+/** Все места слова [word]: [readings] - чтения с числом мест, частые сверху; [places] - по очереди от каждого чтения, чтобы разные стояли рядом. */
+class HomoWord(val word: String, val readings: List<Pair<String?, Int>>, val places: List<Homo>) {
+    companion object {
+        /** Сверху слова, которые в главе читаются и так и так, за ними частые. */
+        fun of(all: List<Homo>): List<HomoWord> = all.groupBy { it.word }.map { (w, l) ->
+            val by = l.groupBy { it.said }.entries.sortedByDescending { it.value.size }
+            HomoWord(w, by.map { it.key to it.value.size }, l.indices.flatMap { i -> by.mapNotNull { it.value.getOrNull(i) } })
+        }.sortedWith(compareByDescending<HomoWord> { it.readings.size > 1 }.thenByDescending { it.places.size })
+    }
+}
+
 /** Сколько раз по книге сработала строка [row] (без нее - правка книги [edit]) и первые места. */
 class FixCount(val row: DictRow?, val edit: String, val n: Int, val at: List<Int>)
 
@@ -105,7 +119,7 @@ class Why(private val d: SileroData, private val models: StressModels, private v
           private val names: Map<String, String> = emptyMap(), private val englishWords: Int = 0) {
 
     /** Слово текста между пробелами. */
-    private class Token(val from: Int, val to: Int, val key: String)
+    internal class Token(val from: Int, val to: Int, val key: String)
     private fun tokens(t: String) = WORD.findAll(Marks.blank(t)).map { Token(it.range.first, it.range.last + 1, key(it.value)) }.toList()
     // твердое "э" и "ъ" вместо апострофа пишет движок: слово то же
     private fun key(w: String) = Marks.key(w).replace('э', 'е').replace("ъ", "")
@@ -119,21 +133,34 @@ class Why(private val d: SileroData, private val models: StressModels, private v
 
     /** Почему место [from]..[to] абзаца читается так. [tts] - абзац, как его получает синтез, [edits] - правки книги в нем ([Pronounce.at]).
      * Зовет модели: не на главном потоке. */
-    fun word(tts: TtsText, edits: List<ParaEdit>, from: Int, to: Int): Reason {
+    fun word(tts: TtsText, edits: List<ParaEdit>, from: Int, to: Int): Reason = word(Reading(tts), edits, from, to)
+
+    /** Абзац [tts] для нескольких [word]: замены, куски и ударения считаются раз на все слова. */
+    inner class Reading(internal val tts: TtsText) {
+        private val text = Pipeline.wordSpaces(tts.text)
+        internal val traced by lazy { parts(text)?.map { (i, p) -> val t = Replacements.Trace(p); val r = replacements.apply(p, t); Traced(i, p, t, r, tokens(r)) } }
+        internal val plan by lazy { Pipeline.plan(text, d, 0, 0, replacements, rules, englishWords, layer = layer, allowed = allowed).map { it to tokens(it.text) } }
+        private val done = HashMap<Int, Accented>()
+        internal fun accented(s: Int) = done.getOrPut(s) { accent(plan[s].first.text, plan[s].second) }
+    }
+    /** Абзац запроса с места [at]: до замен и после. */
+    internal class Traced(val at: Int, val was: String, val trace: Replacements.Trace, val text: String, val all: List<Token>)
+
+    fun word(para: Reading, edits: List<ParaEdit>, from: Int, to: Int): Reason {
+        val tts = para.tts
         val edit = edits.filter { it.from < to && it.to > from }
         val a = minOf(from, edit.minOfOrNull { it.from } ?: from); val b = maxOf(to, edit.maxOfOrNull { it.to } ?: to)
         val mine = if (edit.isEmpty()) null else listOf(Source(Source.Who.EDIT))
         val here = tts.text.indices.filter { tts.toSource(it) in a until b }
         if (here.isEmpty()) return Reason("", mine ?: listOf(Source(Source.Who.SKIP)))
         val unknown = Reason(null, mine ?: listOf(Source(Source.Who.RULE)))
-        val text = Pipeline.wordSpaces(tts.text)
 
         // замены: что стало с местом и какие строки его задели
         val keys = ArrayList<String>(); val at = ArrayList<Int>(); var rows = emptyList<Source>()
-        for ((i, p) in parts(text) ?: return unknown) {
-            val trace = Replacements.Trace(p); val r = replacements.apply(p, trace); val all = tokens(r)
-            val x = here.first() - i; val y = here.last() + 1 - i
-            if (x < p.length && y > 0) {
+        for (t in para.traced ?: return unknown) {
+            val trace = t.trace; val r = t.text; val all = t.all
+            val x = here.first() - t.at; val y = here.last() + 1 - t.at
+            if (x < t.was.length && y > 0) {
                 rows = trace.hits.filter { it.from < y && maxOf(it.to, it.from + 1) > x }.map { Source(Source.Who.ROW, Dicts.Kind.REPLACE, it.key) }.distinct()
                 val out = trace.out(x, y)
                 if (out.none { r[it].isLetterOrDigit() }) return Reason("", mine ?: rows.ifEmpty { listOf(Source(Source.Who.RULE)) })
@@ -142,17 +169,16 @@ class Why(private val d: SileroData, private val models: StressModels, private v
             all.mapTo(keys) { it.key }
         }
         val from1 = mine ?: rows.ifEmpty { null }
-        val plan = Pipeline.plan(text, d, 0, 0, replacements, rules, englishWords, layer = layer, allowed = allowed).map { it to tokens(it.text) }
+        val plan = para.plan
         // те же слова в кусках для модели: по счету одинаковых
         val spots = plan.flatMapIndexed { s, (_, l) -> l.indices.map { s to it } }
         val said = ArrayList<String>(); val sources = ArrayList<Source>()
-        val done = HashMap<Int, Accented>()
         for (k in at) {
             val same = spots.filter { (s, i) -> plan[s].second[i].key == keys[k] }
             if (same.size != keys.count { it == keys[k] }) return Reason(null, from1 ?: unknown.from)
             val (s, i) = same[keys.subList(0, k).count { it == keys[k] }]
             if (plan[s].first.en) { plan[s].let { (seg, l) -> said += trimmed(seg.text.substring(l[i].from, l[i].to)) }; sources += Source(Source.Who.ENGLISH); continue }
-            val acc = done.getOrPut(s) { accent(plan[s].first.text, plan[s].second) }
+            val acc = para.accented(s)
             val got = acc.at(i)
             if (got.isEmpty()) return Reason(null, from1 ?: unknown.from)
             got.mapTo(said) { trimmed(acc.words[it]) }
@@ -166,7 +192,7 @@ class Why(private val d: SileroData, private val models: StressModels, private v
     private fun trimmed(w: String) = w.trim { !it.isLetterOrDigit() && it != '+' }
 
     /** Кусок после ударений: слова, кто о каком сказал последним и какие из них вышли из слов [src] куска. */
-    private inner class Accented(val words: List<String>, private val by: Map<Int, Source>, src: List<Token>) {
+    internal inner class Accented(val words: List<String>, private val by: Map<Int, Source>, src: List<Token>) {
         private val pair = lcs(src.map { it.key }, words.map(::key))
         fun same(i: Int) = pair[i] >= 0
         fun at(i: Int): IntRange = if (pair[i] >= 0) pair[i]..pair[i] else
@@ -226,6 +252,14 @@ class Why(private val d: SileroData, private val models: StressModels, private v
             }
         }
         return out
+    }
+
+    /** Места слов абзаца [t], о чтении которых движок решает по соседям: словарь омографов и слова, чью фразу он знает. Ищет в самой книге,
+     * до замен: их фраза ставит то же ударение, и слово остается в списке. */
+    fun homos(t: String): List<IntRange> {
+        if (layer !== Layers.RU) return emptyList()
+        val at = t.indices.filter { t[it] != '\u00AD' && t[it] != '\u0301' }
+        return dictOnly.tagHomos(String(CharArray(at.size) { t[at[it]] })).map { Pronounce.wordAt(t, at[it.start]) ?: at[it.start]..at[it.end - 1] }.distinct()
     }
 
     private companion object {

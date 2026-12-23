@@ -39,8 +39,6 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
-import ru.kost.ruvoice.Speaker
-import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.dictLabel
@@ -348,7 +346,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     private fun <T> hint(f: () -> T): T? = try { f() } catch (e: IOException) { Log.w("RuVoice", "подсказка произношения", e); null }
 
-    private fun lang() = Speaker.lang(PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))
+    private fun lang() = bookLang(ctx)
 
     /** Списки голоса книги по порядку чтения. "Основного" еще нет - его место все равно известно, строка его заведет. */
     private fun load(): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {

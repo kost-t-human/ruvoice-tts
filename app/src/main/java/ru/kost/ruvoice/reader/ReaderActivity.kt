@@ -43,6 +43,7 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.PopupMenu
@@ -70,6 +71,7 @@ import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
@@ -105,6 +107,8 @@ import ru.kost.ruvoice.player.Trouble
 import ru.kost.ruvoice.reader.RecordedActivity.Companion.handOut
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
+import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.SignBySign
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
@@ -386,7 +390,7 @@ class ReaderActivity : AppCompatActivity() {
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
-            pronouncing?.leave()   // поворот закроет окно, и книга продолжит
+            pronouncing?.leave(); trial?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
             val uri = now.uri
             if (uri != null && kept.doc != null) {
@@ -515,6 +519,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onTerm = { at, words -> pickWord(at, words, R.string.reader_term) { glossary(it.word) } }
         pv.hasTerms = ::hasTerms
         pv.onCopy = ::copyPhrase
+        pv.onSigns = ::pickSigns
         pv.onSkip = ::askSkip
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
@@ -1249,6 +1254,7 @@ class ReaderActivity : AppCompatActivity() {
             // там имена слушают: книга говорила бы поверх
             item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
             item(R.string.fixes_title, ::fixes)
+            item(R.string.homos_title, ::homos)
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1361,6 +1367,21 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
     @VisibleForTesting internal var fixing: FixesDialog? = null; private set
+
+    /** Омографы главы, которая перед глазами, а если страница идет за голосом - той, что звучит. */
+    private fun homos() {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return; val turn = kept.turn
+        val toc = ReaderRules.toc(doc); val here = pageStart().takeIf { playsPage() } ?: ReaderRules.place(now); val i = ReaderRules.tocIndex(toc, here)
+        val at = (toc.getOrNull(i) ?: return).start until (toc.getOrNull(i + 1)?.start ?: doc.length)
+        val refocus = returning(); val edits = { PlayerService.store(this).get(uri)?.edits.orEmpty() }
+        disk(edits) {
+            if (kept.doc === doc && kept.turn == turn && unwatch != null) HomosDialog(this, doc, chapterName(doc, here), at, it, PlayerService.mute, ::trial, { to -> jump(to) }, { word, known, then ->
+                // запись правки уже стоит в той же очереди: прочитаем с ней
+                pronounce(doc, uri, word, known) { if (homos?.dialog?.isShowing == true) disk(edits, then = then) }
+            }, refocus).also { w -> homos = w }.dialog.own()
+        }
+    }
+    @VisibleForTesting internal var homos: HomosDialog? = null; private set
 
     /** Пунктир под исправленными словами страницы; посчитается - появится. */
     private fun underline() {
@@ -1521,6 +1542,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (!prefs.wordApps) lookup()
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
+                SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
                 if (prefs.wordApps) lookup()
             }
@@ -1565,6 +1587,42 @@ class ReaderActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_copy).setItems(all.toTypedArray()) { _, i -> copy(all[i]); refocus() }
             .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
+
+    /** Какое слово куска с [from] до [to] прочитать по знакам. */
+    private fun pickSigns(from: Int, to: Int) {
+        val p = ReaderRules.para(kept.doc ?: return, from)
+        val all = SignBySign.all(p.text).filter { p.start + it.first in from until to }.map { p.text.substring(it) }
+        if (all.size < 2) { all.firstOrNull()?.let(::bySigns); return }
+        val refocus = returning()
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_signs).setItems(all.toTypedArray()) { _, i -> bySigns(all[i]) }
+            .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+    }
+
+    /** Прочитать слово [word] по знакам, как оно написано в книге: ни ее правил, ни словарей это не меняет. Книга ждет закрытия окна. */
+    private fun bySigns(word: String) {
+        val doc = kept.doc ?: return
+        val refocus = returning(); val t = trial(); var said: String? = null
+        val w = MaterialAlertDialogBuilder(this).setTitle(R.string.reader_signs).setMessage(word.replace("\u00AD", "")).setPositiveButton(R.string.close, null)
+            .setNeutralButton(R.string.lead_again, null).setOnDismissListener { t.close(); t.goOn(); refocus() }.show().own()
+        fun trouble(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        fun play() {
+            val text = said ?: return
+            t.silence()
+            if (!t.take()) { trouble(R.string.reader_trouble_focus); return }
+            fun start() = t.play(t.reader(SoundTrial.one(text, doc.lang)) { trouble(R.string.reader_trouble_failed) })
+            if (ScreenReaders.anyActive(this)) t.quiet(300, 4000) { start() } else start()   // чтец называет открывшееся окно
+        }
+        w.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { play() }
+        // имена знаков приходят с данными движка
+        disk({ SileroModels.shared(this).data; SignBySign.say(word, Layers.of(bookLang(this))) }) { if (w.isShowing) { said = it; play() } }
+    }
+
+    /** Звук из окна поверх книги: на первый звук она встает, окно закрыли - читает дальше. [stopped] - звук кончился. */
+    private fun trial(stopped: () -> Unit = {}): SoundTrial {
+        val doc = kept.doc; val turn = kept.turn
+        return SoundTrial(this, { now.playing.also { if (it) link.run { c -> c.pause() } } }, { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }, stopped).also { trial = it }
+    }
+    @VisibleForTesting internal var trial: SoundTrial? = null; private set
 
     /** Правила еще нет; строку своего текста в книги не записать: их список уходит в облачную копию. */
     private fun canSkip(r: SkipRule) = r !in PlayerService.mute && r !in player.brackets && !(r is SkipRule.Line && OwnText.mine(kept.uri.orEmpty()))

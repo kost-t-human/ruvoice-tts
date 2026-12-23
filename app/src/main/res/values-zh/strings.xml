@@ -1047,6 +1047,7 @@
     </plurals>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
+    <string name="reader_signs">逐字符朗读</string>
     <string name="reader_copied">句子已复制</string>
     <string name="reader_marks_send">以文本发送</string>
     <string name="reader_marks_cut">书签未全部包含：%1$d / %2$d</string>
@@ -1123,6 +1124,21 @@
     <string name="fixes_all">书中的位置</string>
     <string name="fixes_done">该行已关闭，本书不再使用它。其余次数为之前的结果。</string>
     <string name="fixes_again">重新统计</string>
+    <!-- Омографы главы (reader/HomosDialog) -->
+    <string name="homos_title">检查同形异读词</string>
+    <string name="homos_counting">正在检查：%d%%</string>
+    <string name="homos_failed">无法检查</string>
+    <string name="homos_none">%s。这里没有找到写法相同而读法不同的词</string>
+    <string name="homos_voice">只能用俄语语音检查：引擎不认识其他语言中的这类词</string>
+    <string name="homos_intro">%s。写法相同，读法不同。它们不是错误：有疑问时请试听</string>
+    <string name="homos_reading">%1$s，%2$s</string>
+    <string name="homos_word">%1$s：%2$s</string>
+    <string name="homos_open">显示句子</string>
+    <string name="homos_back">返回词语列表</string>
+    <string name="homos_places">%s。读法不同的句子排在一起</string>
+    <string name="homos_said">读作：%s</string>
+    <string name="homos_listen">试听</string>
+    <string name="homos_fix">修正</string>
     <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <plurals name="fixes_times">
         <item quantity="other">%d 次</item>
@@ -1415,6 +1431,23 @@
     <string name="ps_lead">第一句前的静音</string>
     <string name="ps_lead_hint">停顿之后，耳机和音箱需要片刻才能唤醒，会吞掉词的开头。RuVoice 设置中的同类规则对图书不起作用。</string>
     <string name="ps_lead_auto">自动：300 毫秒，蓝牙 600 毫秒</string>
+    <string name="ps_lead_try">试听选择</string>
+    <string name="ps_lead_try_what">静音之后播放几个数字，约一分钟。最好使用平时听书的耳机</string>
+    <string name="lead_output">声音输出到：%s</string>
+    <string name="lead_step">第 %1$d 次，共 %2$d 次。现在是静音，几秒后会读出一个数字</string>
+    <string name="lead_ask">数字从第一个音开始都听到了吗？</string>
+    <string name="lead_whole">完整听到</string>
+    <string name="lead_eaten">开头被吞掉</string>
+    <string name="lead_again">再来一次</string>
+    <string name="lead_was">刚才的数字是 %d</string>
+    <string name="lead_best">%d 毫秒就够了。点按\"保留\"，图书在任何设备上都会先静音这么久</string>
+    <string name="lead_best_zero">不需要静音。点按\"保留\"，图书在任何设备上都会立即开始</string>
+    <string name="lead_sample">现在按此设置读一句</string>
+    <string name="lead_none">即使静音最长，开头也被吞掉。请在安静处再试，或调高音量</string>
+    <string name="lead_moved">声音已切换到其他设备，重新开始</string>
+    <string name="lead_noise">手机没有安静下来：其他应用正在播放。请先停止它，再点按\"再来一次\"</string>
+    <string name="lead_cut">检查被中断。请点按\"再来一次\"</string>
+    <string name="lead_keep">保留</string>
     <string name="ps_pause_sentence">句子之后的停顿</string>
     <string name="ps_pause_paragraph">段落之后的停顿</string>
     <string name="ps_pause_comma">逗号之后的停顿</string>
@@ -1740,7 +1773,7 @@
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子、逐字符朗读词语</string>
     <string name="help_hold_read">从这里朗读</string>
     <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>
@@ -1778,7 +1811,7 @@
     <string name="help_thrice">按三次</string>
     <string name="help_reader">使用屏幕阅读器</string>
     <string name="help_para">页面上的段落</string>
-    <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
+    <string name="help_para_text">双击从该段朗读。读音、查词、复制和逐字符朗读在屏幕阅读器操作中</string>
     <string name="help_scroll">滚动手势</string>
     <string name="help_scroll_text">翻页</string>
     <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>
