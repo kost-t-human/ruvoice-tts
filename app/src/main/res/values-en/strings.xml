@@ -1142,6 +1142,7 @@
     <string name="ps_group_light">Screen brightness</string>
     <string name="ps_group_voice_place">Where the voice is now</string>
     <string name="ps_group_display">Rotation and screen timeout</string>
+    <string name="ps_group_look">Page look</string>
     <string name="ps_group_list">Book list</string>
     <string name="ps_group_ahead">Audio in advance</string>
     <string name="ps_group_words">Bookmarks and words</string>
@@ -1366,6 +1367,11 @@
     <string name="ps_justify">Justify text</string>
     <string name="ps_hyphens">Hyphenation</string>
     <string name="ps_color">Highlight color</string>
+    <string name="ps_marking">Highlight strength</string>
+    <string name="ps_marking_weak">Light</string>
+    <string name="ps_marking_normal">Normal</string>
+    <string name="ps_marking_strong">Strong, with a frame</string>
+    <string name="ps_marking_line">A line under the text</string>
     <string name="ps_widows">Avoid single lines</string>
     <string name="ps_widows_hint">The first or last line of a paragraph is never alone on a page</string>
     <string name="ps_turn">Screen rotation</string>

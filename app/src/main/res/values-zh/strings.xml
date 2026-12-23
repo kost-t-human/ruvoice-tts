@@ -1128,6 +1128,7 @@
     <string name="ps_group_light">屏幕亮度</string>
     <string name="ps_group_voice_place">当前朗读位置</string>
     <string name="ps_group_display">旋转与熄屏</string>
+    <string name="ps_group_look">页面外观</string>
     <string name="ps_group_list">书单</string>
     <string name="ps_group_ahead">提前生成语音</string>
     <string name="ps_group_words">书签与词语</string>
@@ -1346,6 +1347,11 @@
     <string name="ps_justify">两端对齐</string>
     <string name="ps_hyphens">断词</string>
     <string name="ps_color">高亮颜色</string>
+    <string name="ps_marking">高亮强度</string>
+    <string name="ps_marking_weak">弱</string>
+    <string name="ps_marking_normal">普通</string>
+    <string name="ps_marking_strong">强，带边框</string>
+    <string name="ps_marking_line">文字下划线</string>
     <string name="ps_widows">避免孤行</string>
     <string name="ps_widows_hint">段落的首行或末行不会单独留在一页</string>
     <string name="ps_turn">屏幕旋转</string>

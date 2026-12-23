@@ -1182,6 +1182,7 @@
     <string name="ps_group_light">Яркость экрана</string>
     <string name="ps_group_voice_place">Где сейчас голос</string>
     <string name="ps_group_display">Поворот и гашение</string>
+    <string name="ps_group_look">Вид страницы</string>
     <string name="ps_group_list">Список книг</string>
     <string name="ps_group_ahead">Звук заранее</string>
     <string name="ps_group_words">Закладки и слова</string>
@@ -1418,6 +1419,11 @@
     <string name="ps_justify">Выравнивать по ширине</string>
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_color">Цвет подсветки</string>
+    <string name="ps_marking">Сила подсветки</string>
+    <string name="ps_marking_weak">Слабая</string>
+    <string name="ps_marking_normal">Обычная</string>
+    <string name="ps_marking_strong">Сильная, с рамкой</string>
+    <string name="ps_marking_line">Чертой под строкой</string>
     <string name="ps_widows">Не оставлять одиночные строки</string>
     <string name="ps_widows_hint">Первая или последняя строка абзаца не остаётся на странице одна</string>
     <string name="ps_turn">Поворот экрана</string>

@@ -502,6 +502,24 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Сила подсветки: заливка слабее и обычная, сверху рамка, или только черта под строкой; сменили - фигура другая без нового места. */
+    @Test fun markingStrength() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.theme = ReaderTheme.WHITE; prefs.highlightColor = 3
+        main { pv.highlight(0..60, 5..10) }
+        fun box() = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }
+        // у самого верха строки букв нет
+        fun top() = draw(pv).let { b -> val r = box(); b.getPixel(r.centerX().toInt(), (r.top + 1.5f).toInt()) }
+        val normal = top(); val full = box(); assertNotEquals("заливка", ReaderTheme.WHITE.bg, normal)
+        prefs.marking = Marking.WEAK; val weak = top(); assertTrue("бледнее", luminance(weak) > luminance(normal)); assertNotEquals(ReaderTheme.WHITE.bg, weak)
+        prefs.marking = Marking.STRONG; val b = draw(pv); val r = box()
+        assertEquals("рамка", readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), b.getPixel(r.centerX().toInt(), r.top.toInt()))
+        prefs.marking = Marking.LINE; draw(pv); val line = box()
+        assertTrue("черта внизу строки: $line из $full", line.height() < full.height() / 3 && line.top > full.centerY()); assertEquals(full.left, line.left, 1f)
+        assertEquals(readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), draw(pv).getPixel(line.left.toInt() + 1, line.bottom.toInt() - 1))
+        prefs.theme = ReaderTheme.CONTRAST; draw(pv); assertEquals(line, box())
+        prefs.marking = Marking.NORMAL; draw(pv); assertEquals(full, box())
+    }
+
     @Test fun talkBackTextHasNoNbsp() {
         withView(book(ParaKind.TEXT to "Я и ты — вместе с ним.")) { pv, _ ->
             assertFalse(node(pv, 0).text.toString().contains('\u00A0'))

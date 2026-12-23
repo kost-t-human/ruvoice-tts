@@ -151,7 +151,7 @@ class PlayerSettingsTest : BookScreen() {
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; marking = Marking.WEAK; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; markNotes = true; wordApps = true; headings = Headings.LARGER; pinchFont = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
@@ -452,8 +452,9 @@ class PlayerSettingsTest : BookScreen() {
         } finally { ru.kost.ruvoice.SynthJob.toModel = null }
     }
 
-    @Test fun screenSettingsPersist() = settings(SCREEN) {
-        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color))
+    @Test fun screenSettingsPersist() = settings(SCREEN, more = true) {
+        pick(R.string.ps_marking, Marking.LINE.ordinal); assertEquals(Marking.LINE, r.marking)
+        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color)); assertFalse(shown(R.string.ps_marking))
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
         pick(R.string.ps_highlight, 1); assertTrue(r.highlight); assertFalse(p.highlightWord)
         pick(R.string.ps_color, 3); assertEquals(3, r.highlightColor)
@@ -729,7 +730,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows)
+        val rare = mapOf(TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val scale = sh("settings get system font_scale")
         try {
