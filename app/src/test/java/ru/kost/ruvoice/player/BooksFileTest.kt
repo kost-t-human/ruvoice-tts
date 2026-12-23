@@ -422,6 +422,15 @@ class BooksFileTest {
         assertTrue("один ключ в двух файлах", (BooksFile.PLAYER_DEFAULTS.keys intersect BooksFile.READING_DEFAULTS.keys).isEmpty())
     }
 
+    /** Сменил ли человек настройку: не записано или записано умолчание - нет, и шаг ползунка мимо сотой доли тоже. */
+    @Test fun changedAgainstDefault() {
+        assertFalse(BooksFile.changed("loudness", null)); assertFalse(BooksFile.changed("loudness", 1f)); assertTrue(BooksFile.changed("loudness", 1.25f))
+        assertFalse(BooksFile.changed("lineSpacing", 0.9f + 5 * 0.05f)); assertTrue(BooksFile.changed("lineSpacing", 1.2f))
+        assertTrue(BooksFile.changed("footnotes", false)); assertFalse(BooksFile.changed("theme", "PAPER")); assertTrue(BooksFile.changed("timerTerms", "5,25"))
+        val sp = FakePrefs(); BooksFile.put(sp, mapOf("tempo" to 2f, "motion" to false)); assertEquals(mapOf<String, Any?>("tempo" to 2f, "motion" to false), sp.all)
+        BooksFile.put(sp, mapOf("tempo" to null, "motion" to true)); assertEquals(mapOf<String, Any?>("motion" to true), sp.all)
+    }
+
     /** Пустые настройки: значения те же, что были до таблицы умолчаний. Вид страницы - ReadingPrefsTest. */
     @Test fun emptyPlayerPrefs() {
         val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = FakePrefs() })

@@ -1140,12 +1140,46 @@
     <string name="ps_tab_control">Управление</string>
     <string name="ps_tab_text">Текст</string>
     <string name="ps_tab_screen">Экран</string>
+    <string name="ps_tab_books">Книги</string>
     <string name="ps_engine" translatable="false">RuVoice</string>
     <string name="ps_more">Дополнительно</string>
+    <!-- Заголовки групп внутри вкладок настроек плеера. -->
+    <string name="ps_group_sound">Звук</string>
+    <string name="ps_group_aloud">Что читать вслух</string>
+    <string name="ps_group_start">Когда заводить самому</string>
+    <string name="ps_group_stop">Остановка</string>
+    <string name="ps_group_asleep">Когда уснули</string>
+    <string name="ps_group_motion">Движение телефона</string>
+    <string name="ps_group_clock">Время и сроки</string>
+    <string name="ps_group_skip">Перемотка</string>
+    <string name="ps_group_others">Музыка и навигатор</string>
+    <string name="ps_group_page">Листание и жесты</string>
+    <string name="ps_group_shade">Шторка и экран блокировки</string>
+    <string name="ps_group_lines">Строки и поля</string>
+    <string name="ps_group_light">Яркость экрана</string>
+    <string name="ps_group_voice_place">Где сейчас голос</string>
+    <string name="ps_group_display">Поворот и гашение</string>
+    <string name="ps_group_list">Список книг</string>
+    <string name="ps_group_ahead">Звук заранее</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: меньше</string>
     <string name="ps_greater">%s: больше</string>
     <string name="ps_change">изменить</string>
+    <!-- Чтецу вместо точки у названия строки, которую человек менял: "Громкость книг, изменено". -->
+    <string name="ps_changed">%s, изменено</string>
+    <!-- Действие строки для чтеца, глазами - долгое нажатие. -->
+    <string name="ps_back">вернуть как было</string>
+    <string name="ps_reset">Вернуть вкладку к исходному</string>
+    <string name="ps_reset_hint">Точкой отмечено то, что вы меняли. Долгое нажатие на такую строку вернёт её как было.</string>
+    <string name="ps_reset_ask">Что вернуть к исходному</string>
+    <string name="ps_reset_do">Вернуть</string>
+    <string name="ps_reset_none">На этой вкладке всё и так как было</string>
+    <plurals name="ps_restored">
+        <item quantity="one">Возвращена %d настройка</item>
+        <item quantity="few">Возвращено %d настройки</item>
+        <item quantity="many">Возвращено %d настроек</item>
+        <item quantity="other">Возвращено %d настройки</item>
+    </plurals>
     <string name="ps_done">Готово</string>
     <string name="ps_voice">Голос книги</string>
     <string name="ps_voice_main">Как в RuVoice: %s</string>
