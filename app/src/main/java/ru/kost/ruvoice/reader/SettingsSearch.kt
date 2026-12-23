@@ -1,0 +1,93 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.clickLabel
+
+/** Поиск по настройкам плеера [all]; своего списка настроек у него нет, строки дает экран. */
+internal class SettingsSearch(private val ctx: Context, private val all: List<Item>) {
+    /** [place] - вкладка и группа, [words] - где еще искать, кроме названия. [why] - почему строки сейчас нет на вкладке. [go] - нажали;
+     * null - идти некуда. */
+    class Item(val title: String, val place: String, val words: String, val why: String?, val go: (() -> Unit)?)
+
+    private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
+    private val field: EditText = view.findViewById(R.id.query)
+    private val found: TextView = view.findViewById(R.id.found)
+    private val main = Handler(Looper.getMainLooper())
+    private val texts = all.map { it.title to "${it.words} ${it.place}" }
+    private var hits = emptyList<Item>()
+    val dialog: AlertDialog
+
+    init {
+        val list = view.findViewById<RecyclerView>(R.id.hits).apply { layoutManager = LinearLayoutManager(ctx); adapter = Adapter() }
+        view.findViewById<TextInputLayout>(R.id.queryBox).hint = ctx.getString(R.string.ps_find)
+        field.imeOptions = EditorInfo.IME_ACTION_DONE   // ответ уже на экране: кнопка клавиатуры ее только прячет
+        found.setText(R.string.ps_find_hint)
+        val search = Runnable {
+            hits = ReaderRules.find(field.text.toString(), texts).map { all[it] }
+            list.adapter!!.notifyDataSetChanged(); list.scrollToPosition(0)
+            found.text = if (field.text.isBlank()) ctx.getString(R.string.ps_find_hint) else if (hits.isEmpty()) ctx.getString(R.string.ps_found_none)
+                else ctx.resources.getQuantityString(R.plurals.ps_found, hits.size, hits.size)
+        }
+        // чтец говорит число найденного: не на каждую букву
+        field.doAfterTextChanged { main.removeCallbacks(search); main.postDelayed(search, 300) }
+        dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_find).setView(view).setNegativeButton(R.string.close, null)
+            .setOnDismissListener { main.removeCallbacks(search) }.create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.show(); field.requestFocus()
+    }
+
+    private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
+        inner class VH(val line: TextView) : RecyclerView.ViewHolder(line)
+        override fun getItemCount() = hits.size
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_line, parent, false) as TextView)
+        override fun onBindViewHolder(h: VH, i: Int) = h.line.run {
+            val r = hits[i]
+            text = SpannableString(listOfNotNull(r.title, r.place, r.why).joinToString("\n")).apply {
+                setSpan(ForegroundColorSpan(MaterialColors.getColor(h.line, com.google.android.material.R.attr.colorOnSurfaceVariant)), if (r.why == null) r.title.length else 0, length, 0)
+                setSpan(RelativeSizeSpan(0.875f), r.title.length, length, 0)
+            }
+            clickLabel(if (r.go == null) null else ctx.getString(R.string.ps_find_go))
+            setOnClickListener { dialog.dismiss(); r.go?.invoke() }
+            isClickable = r.go != null
+        }
+    }
+
+    companion object {
+        /** Другие слова настройки: человек ищет "звонок", а строка называется "Играть вместе с музыкой". Подсказка под строкой ищется и так. */
+        val WORDS = mapOf(
+            R.string.ps_voice to R.string.ps_words_voice, R.string.reader_tempo to R.string.ps_words_tempo, R.string.ps_loud to R.string.ps_words_loud,
+            R.string.ps_clear to R.string.ps_words_clear, R.string.reader_read_notes to R.string.ps_words_notes, R.string.ps_page_notes to R.string.ps_words_notes,
+            R.string.ps_timer to R.string.ps_words_timer, R.string.ps_timer_every to R.string.ps_words_night, R.string.ps_night to R.string.ps_words_night,
+            R.string.ps_warn to R.string.ps_words_warn, R.string.ps_from to R.string.ps_words_from, R.string.ps_shake to R.string.ps_words_shake, R.string.ps_stir to R.string.ps_words_stir,
+            R.string.ps_skip_short to R.string.ps_words_skip, R.string.ps_skip_long to R.string.ps_words_skip,
+            R.string.ps_music to R.string.ps_words_music, R.string.ps_navigator to R.string.ps_words_navigator, R.string.ps_volume to R.string.ps_words_volume,
+            R.string.ps_mirror to R.string.ps_words_touch, R.string.ps_gestures to R.string.ps_words_touch,
+            R.string.ps_headset_next to R.string.ps_words_headset, R.string.ps_headset_previous to R.string.ps_words_headset, R.string.ps_headset_stop to R.string.ps_words_headset,
+            R.string.ps_headset_forward to R.string.ps_words_headset, R.string.ps_headset_rewind to R.string.ps_words_headset, R.string.ps_headset_sound to R.string.ps_words_headset,
+            R.string.ps_second to R.string.ps_words_second, R.string.ps_second_sec to R.string.ps_words_second, R.string.ps_art to R.string.ps_words_art,
+            R.string.ps_font to R.string.ps_words_font, R.string.ps_size to R.string.ps_words_size, R.string.ps_large to R.string.ps_words_size,
+            R.string.ps_lines to R.string.ps_words_lines, R.string.ps_sides to R.string.ps_words_sides, R.string.ps_top to R.string.ps_words_sides, R.string.ps_bottom to R.string.ps_words_sides,
+            R.string.ps_theme to R.string.ps_words_theme, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
+            R.string.ps_highlight to R.string.ps_words_mark, R.string.ps_color to R.string.ps_words_mark, R.string.ps_turn to R.string.ps_words_turn, R.string.ps_screen to R.string.ps_words_screen,
+            R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead)
+    }
+}

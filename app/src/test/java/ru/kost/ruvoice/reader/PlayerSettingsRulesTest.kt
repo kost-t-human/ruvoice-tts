@@ -124,5 +124,9 @@ class PlayerSettingsRulesTest {
         }
         assertTrue(all[0].size > 40)
         for (m in all) { assertEquals(all[0].keys, m.keys); for ((k, v) in m) assertFalse("$k: $v", v.any { it in "«»—–" }) }
+        // примеры в самом окне поиска находятся на каждом языке
+        for (m in all) for (word in m.getValue("ps_find_hint").substringAfterLast(':').substringAfterLast('：').split(',', '、')) {
+            assertTrue(word, ReaderRules.find(word, m.filterKeys { it != "ps_find_hint" }.values.map { it to "" }).isNotEmpty())
+        }
     }
 }

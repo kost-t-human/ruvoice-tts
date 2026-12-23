@@ -199,6 +199,35 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals("чужая кнопка сброшена", HeadsetAct.NOTHING, p.headset[HeadsetKey.PREVIOUS])
     }
 
+    /** Набрать [word] в поиске; строки ответа. */
+    private fun search(word: String): List<TextView> {
+        main { a.findViewById<View>(R.id.settings_search).performClick() }
+        val d = a.dialog as AlertDialog; val said = d.findViewById<TextView>(R.id.found)!!; val list = d.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!
+        assertEquals(str(R.string.ps_find_hint), main { said.text.toString() })
+        type(word); waitFor("ответ на '$word'") { main { said.text.toString() } != str(R.string.ps_find_hint) }; ins.waitForIdleSync()
+        val n = main { list.adapter!!.itemCount }
+        assertEquals(if (n == 0) str(R.string.ps_found_none) else ctx.resources.getQuantityString(R.plurals.ps_found, n, n), main { said.text.toString() })
+        waitFor("строки") { main { list.childCount > 0 } || n == 0 }
+        return main { (0 until list.childCount).map { list.getChildAt(it) as TextView } }
+    }
+    private fun List<TextView>.of(title: Int) = main { first { it.text.startsWith(str(title) + "\n") } }
+    private fun at() = main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition }
+    private fun inView(title: Int) = waitFor("на экране: ${str(title)}", 3000) { main { val v = row(title); val r = android.graphics.Rect(); v.isShown && v.getGlobalVisibleRect(r) && r.height() == v.height && v.alpha == 1f } }
+
+    /** Нашли на другой вкладке под "Дополнительно" - вкладка открыта, раскрыта и прокручена к строке. Скрытая - с причиной, и нажатие
+     * ведет к той, что ее прячет. */
+    @Test fun searchLeadsToRow() = settings {
+        tapOn(sameInstance(search(str(R.string.ps_timer_seconds)).of(R.string.ps_timer_seconds)), isDialog())
+        waitFor("вкладка таймера") { at() == TIMER }; inView(R.string.ps_timer_seconds)
+        val night = search(str(R.string.ps_night_from)).of(R.string.ps_night_from)
+        assertTrue(main { night.text.toString() }, str(R.string.ps_need_on, str(R.string.ps_night)) in main { night.text.toString() })
+        tapOn(sameInstance(night), isDialog()); inView(R.string.ps_night)
+        // у строки свои слова: "звонок" - это про музыку
+        val call = str(R.string.ps_find_hint).split(':', '：', ',', '、')[1]
+        tapOn(sameInstance(search(call).of(R.string.ps_music)), isDialog()); waitFor("управление") { at() == CONTROL }; inView(R.string.ps_music)
+        assertEquals(0, search("ъъъ").size); tapOn(withText(R.string.close), isDialog())
+    }
+
     /** Список остается в памяти до смены файла: запись та же самая, а не равная. */
     @Test fun keepBooksPersists() = settings(BOOKS) {
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
