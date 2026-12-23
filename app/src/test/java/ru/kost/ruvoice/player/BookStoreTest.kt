@@ -40,6 +40,17 @@ class BookStoreTest {
         BookStore(f).update("content://a") { it.copy(offered = true) }; assertEquals(a.copy(offered = true), BookStore(f).all().single())
     }
 
+    /** Записи, которые не менялись, берутся текстом из прошлого сохранения: файл от этого тот же. */
+    @Test fun keptTextsAreTheSameFile() {
+        val f = tmp.newFile("books.json").also { it.delete() }; val s = BookStore(f, keep = true)
+        for (i in 1..4) s.put(entry("content://$i", i * 10L).copy(title = "Книга, \"№ $i\""))
+        s.update("content://2") { it.copy(position = 77) }; s.update("content://2") { it.copy(position = 78, edits = listOf(ParaEdit(40, 1, 4, "х", "сло"))) }
+        s.remove("content://3"); s.put(entry("content://2", 5))
+        val want = s.all(); assertEquals(listOf("content://4", "content://1", "content://2"), want.map { it.uri })
+        assertEquals(want, BookStore(f).all())
+        assertEquals(want.associate { it.uri to BookStore.toJson(it).toString() }, org.json.JSONArray(f.readText()).let { a -> (0 until a.length()).map(a::getJSONObject) }.filter { it.has("uri") }.associate { it.getString("uri") to it.toString() })
+    }
+
     @Test fun corruptFileGivesEmpty() {
         val f = tmp.newFile("books.json"); f.writeText("\u0000{мусор[[")
         assertTrue(BookStore(f).all().isEmpty())

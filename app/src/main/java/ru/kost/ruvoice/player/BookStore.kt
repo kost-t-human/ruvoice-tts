@@ -9,6 +9,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.IdentityHashMap
 
 /** Отметка бодрствования: где звучало чтение, когда трогали плеер. [stir] - телефон только шевельнулся: человек ворочался. */
 data class AwakeMark(val offset: Int, val at: Long, val stir: Boolean = false)
@@ -92,7 +93,9 @@ data class Place(val offset: Int, val at: Long, val words: String, val note: Str
 class BookStore(private val file: File, private val keep: Boolean = false) {
     private val lock = locks.getOrPut(file.canonicalPath) { Memory() }
     /** Замок файла, он же разобранный список и какой это был файл. */
-    private class Memory { var kept: Kept? = null; var stamp: Any? = null }
+    private class Memory { var kept: Kept? = null; var stamp: Any? = null
+        /** Записи прошлого сохранения текстом: место пишется раз в полминуты, и меняется одна книга из всех. */
+        var texts = IdentityHashMap<BookEntry, String>() }
 
     /** [gone] - хеши убранных книг и когда убрали: общая папка ([PlacesFolder]) их не вернет. В файле это еще один элемент массива, прежняя
      * версия пропускает его как битую запись. */
@@ -177,7 +180,10 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
         try {
             val gone = if (k.gone.isEmpty()) emptyList() else listOf(JSONObject().put(GONE, JSONObject(k.gone)))
             // sync раньше rename: выключился телефон - под именем списка мог бы оказаться пустой файл
-            FileOutputStream(tmp).use { it.write(JSONArray(k.books.map(::toJson) + gone).toString().toByteArray()); it.fd.sync() }
+            val texts = IdentityHashMap<BookEntry, String>(k.books.size * 2)
+            for (e in k.books) texts[e] = lock.texts[e] ?: toJson(e).toString()
+            FileOutputStream(tmp).use { it.write((k.books.map { e -> texts[e] } + gone).joinToString(",", "[", "]").toByteArray()); it.fd.sync() }
+            if (keep) lock.texts = texts
             val stamp = stamp(tmp)   // под именем списка его уже могли бы сменить
             if (!tmp.renameTo(file)) throw IOException("rename ${tmp.path}")
             remember(k, stamp)
