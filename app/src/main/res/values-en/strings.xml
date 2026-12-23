@@ -1068,8 +1068,11 @@
     <string name="rec_skipped">Sentences not read: %1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Settings</string>
-    <string name="ps_tab_voice">Reading aloud</string>
-    <string name="ps_tab_look">Text appearance</string>
+    <string name="ps_tab_voice">Voice</string>
+    <string name="ps_tab_timer">Sleep timer</string>
+    <string name="ps_tab_control">Controls</string>
+    <string name="ps_tab_text">Text</string>
+    <string name="ps_tab_screen">Screen</string>
     <string name="ps_more">More</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: less</string>
@@ -1155,7 +1158,6 @@
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_synth">RuVoice settings</string>
-    <string name="ps_synth_hint">Sample rate, pauses, dictionaries, rules</string>
     <string name="ps_theme">Theme</string>
     <string name="ps_large">Large text</string>
     <string name="ps_large_hint">At least 28, wider line spacing, bolder</string>

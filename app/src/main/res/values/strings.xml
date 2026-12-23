@@ -1105,8 +1105,12 @@
     <string name="rec_skipped">Не прочитано предложений: %1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
-    <string name="ps_tab_voice">Чтение вслух</string>
-    <string name="ps_tab_look">Вид текста</string>
+    <string name="ps_tab_voice">Голос</string>
+    <string name="ps_tab_timer">Таймер сна</string>
+    <string name="ps_tab_control">Управление</string>
+    <string name="ps_tab_text">Текст</string>
+    <string name="ps_tab_screen">Экран</string>
+    <string name="ps_engine" translatable="false">RuVoice</string>
     <string name="ps_more">Дополнительно</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: меньше</string>
@@ -1196,7 +1200,6 @@
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_synth">Настройки RuVoice</string>
-    <string name="ps_synth_hint">Частота звука, паузы, словари, правила</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_large">Крупный шрифт</string>
     <string name="ps_large_hint">Не мельче 28, строки реже, буквы жирнее</string>

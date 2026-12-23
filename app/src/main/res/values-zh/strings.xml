@@ -1055,8 +1055,11 @@
     <string name="rec_skipped">未朗读的句子：%1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
-    <string name="ps_tab_voice">朗读</string>
-    <string name="ps_tab_look">文字外观</string>
+    <string name="ps_tab_voice">声音</string>
+    <string name="ps_tab_timer">睡眠定时器</string>
+    <string name="ps_tab_control">操作</string>
+    <string name="ps_tab_text">文字</string>
+    <string name="ps_tab_screen">屏幕</string>
     <string name="ps_more">更多</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
@@ -1140,7 +1143,6 @@
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_synth">RuVoice 设置</string>
-    <string name="ps_synth_hint">采样率、停顿、词典、规则</string>
     <string name="ps_theme">主题</string>
     <string name="ps_large">大字</string>
     <string name="ps_large_hint">不小于 28，行距更大，笔画更粗</string>
