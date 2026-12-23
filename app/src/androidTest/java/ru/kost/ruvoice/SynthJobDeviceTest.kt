@@ -363,6 +363,7 @@ class SynthJobDeviceTest {
                 val s = run(false, fault)
                 assertEquals("сервис, ${fault()}: error", 0, s.errors); assertEquals("сервис, ${fault()}: done", 1, s.done)
                 assertTrue("сервис не дочитал после сбоя", s.pcm.size > p.pcm.size)
+                assertEquals("фраза без куска попала в кэш", 0, SileroTtsService.phrases.size)
             }
             // читать нечего: не сбой
             SileroModels.beforeMel = null

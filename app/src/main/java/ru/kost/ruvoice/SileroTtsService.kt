@@ -220,7 +220,7 @@ object Pipeline {
         if (i < 0) return
         val seg = out[i]; val t = seg.text
         // короткую фразу чтеца без цифр, латиницы и значков не нормализуем лишний раз — раздуваться в ней нечему
-        if (t.length <= Rules.FAST_START_LEN && (!Splitter.mayInflate(t) || measure(t) <= Rules.FAST_START_LEN)) return
+        if (t.length <= Rules.FAST_START_LEN && (!Splitter.mayInflate(t, Rules.FAST_START_LEN) || measure(t) <= Rules.FAST_START_LEN)) return
         val c = Splitter.cutMeasured(t, Rules.FAST_START_LEN, measure)
         if (c + 1 >= t.length) return   // запрос короче порога без запятой и пробела — резать негде
         out[i] = seg.copy(text = t.substring(c + 1).trim())

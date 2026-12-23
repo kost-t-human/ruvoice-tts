@@ -328,6 +328,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // английский кусок не дошёл до движка (не ответил, минута после сбоя) и прочитан по-русски — такую фразу
             // не кэшируем: иначе она и после того, как движок ожил, звучала бы по-русски, с диска — и после перезапуска
             var enFallback = false
+            var broken = false   // кусок не прочитан или оборван: такую фразу тоже не кэшируем
             // Английский кусок чужим движком: готовый PCM на нашей частоте и слова с долей позиции для подсветки.
             // Громкость подтягиваем к Silero (у Google голос заметно громче), поверх — поправки пользователя.
             // null — не вышло; тогда сегмент читает Silero, латиница транслитерируется, как без правила.
@@ -350,7 +351,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 screenReader -> models.gate.run(true) { synchronized(models, block) }
                 else -> synchronized(models, block)
             }
-            // Звук сегмента и токены для подсветки; null — нечего читать, отменили или синтез упал (у плеера упал — Failed).
+            // Звук сегмента и токены для подсветки; null — нечего читать или отменили; Failed — упало.
             fun synthSegment(seg: Segment, dead: () -> Boolean = { gone() }, acc: java.util.concurrent.atomic.AtomicLong = synthMs, live: LinkedBlockingQueue<Any>? = null): SegOut? {
                 if (dead()) return null
                 val nice = android.os.Process.getThreadPriority(android.os.Process.myTid())
@@ -421,7 +422,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         if (req.player) Log.e(SileroModels.TAG, playerFailure("синтез", e, reqText, segments, seg))
                         else Log.e(SileroModels.TAG, "синтез не удался: «${seg.text.take(60)}»", e)
                         // сервис читает дальше без сегмента, плеер должен узнать: иначе абзац молча пропал бы
-                        if (req.player && !dead()) SegOut.Failed(if (e is OutOfMemoryError) TextToSpeech.ERROR_SERVICE else TextToSpeech.ERROR_SYNTHESIS) else null
+                        if (!dead()) SegOut.Failed(if (e is OutOfMemoryError) TextToSpeech.ERROR_SERVICE else TextToSpeech.ERROR_SYNTHESIS) else null
                     }
                 }
                 } catch (e: Exception) {
@@ -429,7 +430,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     // плееру это ошибка, как сбой forward; Error (OOM) не глушим: он вылетит из run()
                     if (req.player) Log.e(SileroModels.TAG, playerFailure("подготовка", e, reqText, segments, seg))
                     else Log.e(SileroModels.TAG, "подготовка не удалась: «${seg.text.take(60)}»", e)
-                    return if (req.player && !dead()) SegOut.Failed(TextToSpeech.ERROR_SYNTHESIS) else null
+                    return if (!dead()) SegOut.Failed(TextToSpeech.ERROR_SYNTHESIS) else null
                 } finally {
                     if (req.player) android.os.Process.setThreadPriority(nice)
                     acc.addAndGet(System.currentTimeMillis() - tSeg)
@@ -451,7 +452,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             }
             /** [unit] в пул; звук по частям идет в [live], за последней - [END], чем бы счет ни кончился. */
             fun submit(seg: Segment, live: LinkedBlockingQueue<Any>): Future<SegOut?> =
-                object : FutureTask<SegOut?>(Callable { unit(seg, live) }) { override fun done() { live.put(END) } }.also { pool.execute(it) }   // done - и у снятой, не начатой
+                object : FutureTask<SegOut?>(Callable { unit(seg, live) }) { override fun done() { live.offer(END) } }.also { pool.execute(it) }   // done - и у снятой, не начатой; put на прерванном потоке бросил бы
             // сегмент из заготовки, если она посчитана для этого же сегмента
             fun ready(i: Int) = pre?.takeIf { i < it.futures.size && it.texts[i] == segments[i].text }?.futures?.get(i)
             // Свои сегменты все в работе — заранее считаем начало следующего куска той же читалки, пока звучат наши.
@@ -523,7 +524,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     got += part.size
                     val last = got >= total; val all = if (rest.isEmpty()) part else rest + part
                     val cut = if (last || !sink.apart) all.size else Pcm.quietCut(all, sr)
-                    val piece = if (cut == all.size) all else all.copyOf(cut)
+                    val piece = all.copyOf(cut)   // копия: громкость мерят по исходному звуку модели
                     rest = if (cut == all.size) FloatArray(0) else all.copyOfRange(cut, all.size)
                     Pcm.gain(piece, volume, sr)
                     Pcm.fadeEdges(piece, sr, 5, start = given == 0, end = last)
@@ -561,7 +562,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 }
                 val res = work.get()
                 if (req.player && !voiced.begun) segmentStart(seg).let { if (res != null) sink.segment(it) }
-                if (res is SegOut.Failed) { if (!gone()) sink.error(res.code); return null }
+                if (res is SegOut.Failed) { if (req.player) { if (!gone()) sink.error(res.code); return null } else broken = true }
                 if (si == segments.lastIndex) endUrgent()
                 if (sink.hurry) segments = Pipeline.headFirst(segments, si + 1)
                 val after = segments.getOrNull(si + 1)
@@ -594,7 +595,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             sink.done()
             pre?.let { synthMs.addAndGet(it.ms.get()) }
             // в кэш — только доведённое до конца: оборванный TalkBack-ом звук был бы неполным
-            if (recorder != null && cacheKey != null && !gone() && !enFallback && audioMs > 0) phrases.put(cacheKey, recorder.entry(), diskCache)
+            if (recorder != null && cacheKey != null && !gone() && !enFallback && !broken && audioMs > 0) phrases.put(cacheKey, recorder.entry(), diskCache)
             // читалке уже сказано, что фраза кончилась: ошибка диска здесь не ошибка чтения
             try { audit.flush() } catch (e: IOException) { Log.w(SileroModels.TAG, "имена не записаны", e) }
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
@@ -610,7 +611,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         /** Звук [Model] пошел частями: дальше в очереди они. */
         class Begun(val durs: FloatArray, val frames: Int, val tokens: List<Marks.Token>)
         class Proxied(val pcm: ShortArray, val words: List<Pair<String, Double>>) : SegOut()
-        /** Подготовка текста или forward упали (исключение, нехватка памяти в forward); только у задач плеера. */
+        /** Подготовка текста или forward упали (исключение, нехватка памяти в forward). Плееру это ошибка, служба читает дальше. */
         class Failed(val code: Int) : SegOut()
     }
 

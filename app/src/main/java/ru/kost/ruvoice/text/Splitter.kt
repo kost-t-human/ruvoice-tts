@@ -168,8 +168,20 @@ object Splitter {
     }
 
     private const val inflating = "@#%&/_=+~$€₽"
-    /** В тексте есть чему раздуться при нормализации: цифры, латиница, значки, эмодзи. Нет — мерить незачем. */
-    fun mayInflate(t: String) = t.any { it in inflating || it.isDigit() || it.code >= 0x2000 || it in 'a'..'z' || it in 'A'..'Z' }
+    /** Может ли [t] стать при нормализации длиннее [maxLen]. Мерить — готовить весь кусок, а длинный запрос чтеца делится до первого
+     * звука. Оценка с запасом: цифра — слово, число — еще и единица («5 км²»), латинская буква — ее имя; значок, эмодзи — всегда мерить. */
+    fun mayInflate(t: String, maxLen: Int): Boolean {
+        var n = t.length; var digit = false
+        for (c in t) {
+            val d = c.isDigit()
+            if (d) n += if (digit) 12 else 36
+            else if (c in 'a'..'z' || c in 'A'..'Z') n += 10
+            else if (c in inflating || c.code >= 0x2000 && c !in "–—…‘’“”„\u202f\u2009") return true
+            if (n > maxLen) return true
+            digit = d
+        }
+        return false
+    }
 
     /** Разрез как [cut], но голова не длиннее [maxLen] по [measure]: раздулась — режем раньше, пропорционально
      * раздуванию, пока левее есть запятая или пробел. Без раздувания разрез тот же, что у [cut]. */
@@ -229,7 +241,7 @@ object Splitter {
     }
 
     private fun limit(s: String, maxLen: Int, measure: ((String) -> Int)?): List<String> {
-        if (s.length <= maxLen && (measure == null || !mayInflate(s) || measure(s) <= maxLen)) return listOf(s)
+        if (s.length <= maxLen && (measure == null || !mayInflate(s, maxLen) || measure(s) <= maxLen)) return listOf(s)
         val cut = if (measure == null) cut(s, maxLen) else cutMeasured(s, maxLen, measure)
         if (cut + 1 >= s.length) return listOf(s)  // адрес до самого конца или короткий кусок без запятой и пробела — резать негде
         return listOf(head(s, cut)) + limit(s.substring(cut + 1).trim(), maxLen, measure)
