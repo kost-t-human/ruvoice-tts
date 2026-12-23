@@ -186,6 +186,7 @@
     <string name="dict_regex_skipped">Regular expression rules skipped: %d, Demagog does not support them. Save them to a separate file?</string>
     <string name="dict_regex_save">Save</string>
     <string name="dict_menu">List actions</string>
+    <string name="dict_recent">Recent edits</string>
     <string name="stress_empty_hint">Words where the engine puts the stress in the wrong place. To add a word, tap the “Add word” button (+) at the bottom.</string>
     <string name="stress_word">Word</string>
     <string name="listen_as_model">As the model reads it</string>

@@ -186,6 +186,7 @@
     <string name="dict_regex_skipped">已跳过正则规则：%d 条，Demagog 不支持它们。要另存为单独的文件吗？</string>
     <string name="dict_regex_save">保存</string>
     <string name="dict_menu">列表操作</string>
+    <string name="dict_recent">最近的修改</string>
     <string name="stress_empty_hint">引擎把重音标错位置的单词。要添加单词，请点按下方的“添加单词”（+）按钮。</string>
     <string name="stress_word">单词</string>
     <string name="listen_as_model">听模型原读法</string>

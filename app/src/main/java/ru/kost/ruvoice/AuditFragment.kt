@@ -479,6 +479,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 snack(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000) {
                     setAction(R.string.undo) {
                         if (dictBefore == null) f.delete() else f.writeText(dictBefore)
+                        Dicts.forget(ctx.filesDir, dict, name, line)
                         prefs.audit.load(kind, auditBefore); refresh()
                     }.patient()
                 }

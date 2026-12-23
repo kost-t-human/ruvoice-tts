@@ -213,15 +213,19 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         warm()
         // открыли ради одной строки (из книги): сразу она
         (activity as? SettingsActivity)?.run { toOpen?.takeIf { it.first == kind }?.also { toOpen = null } }?.let { (_, l) ->
-            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) if (readOnly) search(l) else showDialog(i) } }
+            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) if (readOnly) search(Dicts.key(kind, l)!!) else showDialog(i) } }
         }
     }
 
-    /** Показать поиском строки с ключом строки [line]: на правку ее не открыть. */
-    private fun search(line: String) {
-        val key = Dicts.key(kind, line)?.removePrefix("~") ?: return
-        asked = key; filterField.setText(key)
+    /** Показать поиском строки с этим ключом: на правку одну не открыть. */
+    private fun search(key: String) { asked = key.removePrefix("~"); filterField.setText(asked) }
+    /** Недавняя правка: ее строка, какой она стала. Строку удалили или их несколько - поиск. */
+    private fun openRecent(r: Dicts.Recent) {
+        if (r.list != Dicts.name(file)) { prefs.setCurrent(kind, r.list); loadLines() }
+        (0 until lineCount).filter { Dicts.key(kind, line(it)) == r.key }.singleOrNull()?.let { showDialog(it) } ?: search(r.key)
     }
+    /** Записать правку строки [line] ([was] - какой она была): удалась - она среди недавних. */
+    protected fun saveLine(line: String, was: String?) { refresh(); val name = Dicts.name(file); if (persist()) Dicts.remember(requireContext().filesDir, kind, name, line, was) }
     /** Что ищет само приложение: по всем спискам, какую бы область ни выбрали на вкладке. */
     private var asked: String? = null
     private fun scope() = if (asked != null) Dicts.Scope.ALL else prefs.searchScope(kind)
@@ -418,8 +422,13 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         popup.inflate(R.menu.dict_list)
         popup.menu.findItem(R.id.dict_delete).isEnabled = prefs.dictFiles(kind).size > 1 && !readOnly
         popup.menu.findItem(R.id.dict_rename).isEnabled = !readOnly
+        val recent = Dicts.recent(requireContext().filesDir, kind)
+        popup.menu.findItem(R.id.dict_recent).isEnabled = recent.isNotEmpty()
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.dict_recent -> MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.dict_recent)
+                    .setItems(recent.map { "${it.key}, ${requireContext().dictLabel(it.list)}" }.toTypedArray()) { _, i -> openRecent(recent[i]) }
+                    .setNegativeButton(R.string.close, null).show()
                 R.id.dict_new -> nameDialog(R.string.dict_new, "") { newName ->
                     Dicts.file(requireContext().filesDir, kind, newName).writeText("")
                     prefs.setCurrent(kind, newName); loadLines()
@@ -428,6 +437,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                     persist()
                     if (file.renameTo(Dicts.file(requireContext().filesDir, kind, newName))) {
                         prefs.off(kind).let { if (name in it) prefs.setOff(kind, it - name + newName) }
+                        Dicts.renamed(requireContext().filesDir, kind, name, newName)
                         prefs.setCurrent(kind, newName); loadLines(); warm()
                     }
                 }
@@ -706,7 +716,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
                     val line = DictLines.formatStress(word, pos)
                     // ищем дубликат всегда, не только при добавлении: переименование слова в
                     // диалоге редактирования могло совпасть с уже существующей записью
-                    val dupIndex = findLineIndexForWord(word)
+                    val dupIndex = findLineIndexForWord(word); val was = editIndex?.let(::line)
                     when {
                         editIndex != null -> {
                             setLine(editIndex, line)
@@ -715,7 +725,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
                         dupIndex != null -> setLine(dupIndex, line)
                         else -> addLine(line)
                     }
-                    refresh(); persist()
+                    saveLine(line, was)
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -911,9 +921,9 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             .setView(view)
             .setPositiveButton(R.string.save) { _, _ ->
                 if (keyField.text?.isNotBlank() == true) {
-                    val line = currentLine()
+                    val line = currentLine(); val was = editIndex?.let(::line)
                     if (editIndex != null) setLine(editIndex, line) else addLine(line)
-                    refresh(); persist()
+                    saveLine(line, was)
                 }
             }
             .setNegativeButton(R.string.cancel, null)

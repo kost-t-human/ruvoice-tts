@@ -188,6 +188,7 @@
     <string name="dict_regex_skipped">Пропущено regex-правил: %d, Демагог их не понимает. Сохранить их отдельным файлом?</string>
     <string name="dict_regex_save">Сохранить</string>
     <string name="dict_menu">Действия со списком</string>
+    <string name="dict_recent">Недавние правки</string>
     <string name="stress_empty_hint">Слова, в которых движок ставит ударение не туда. Чтобы добавить слово, нажмите кнопку «Добавить слово» (+) внизу.</string>
     <string name="stress_word">Слово</string>
     <string name="listen_as_model">Как читает модель</string>

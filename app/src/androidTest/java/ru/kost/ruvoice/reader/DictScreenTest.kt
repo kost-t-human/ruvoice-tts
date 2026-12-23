@@ -2,12 +2,19 @@ package ru.kost.ruvoice.reader
 
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.`is`
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -18,6 +25,7 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.dictLabel
 import java.io.File
 
 /** Вкладки "Ударения" и "Замены". Списки у теста свои ([Dicts.testRoot]). */
@@ -41,6 +49,25 @@ class DictScreenTest : BookScreen() {
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
     private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }
     private fun lists(k: Dicts.Kind) = Dicts.dir(root, k).listFiles()!!.map { it.name }.filter { it.endsWith(".txt") }.sorted()
+
+    /** Недавняя правка открывает нынешнюю строку, порядок файла цел; строку удалили или их две - поиск по ключу. */
+    @Test fun recentOpensLine() {
+        stress.writeText("берег б+ерег\nзамок з+амок\nмука м+ука\n")
+        fun recent(key: String) { main { page()!!.requireView().findViewById<View>(R.id.dictMenu).performClick() }; tapOn(withText(R.string.dict_recent), isPlatformPopup()); tapOn(withText("$key, ${ctx.dictLabel(Dicts.MAIN)}"), isDialog()) }
+        fun word(w: String) = seen(allOf(withId(R.id.word), withText(w)), isDialog())
+        fun filter() = main { page()!!.requireView().findViewById<TextView>(R.id.filter).text.toString() }
+        screen {
+            main { page()!!.requireView().findViewById<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(1)!!.itemView.performClick() }
+            word("замок"); tapOn(withTagValue(`is`(3 as Any)), isDialog()); tapOn(withText(R.string.save), isDialog())
+            waitFor("записано") { "замок зам+ок" in stress.readText() }; assertEquals("берег б+ерег\nзамок зам+ок\nмука м+ука", stress.readText().trimEnd())
+        }
+        screen {   // другой экран: недавние - с диска
+            recent("замок"); word("замок"); tapOn(withText(R.string.delete), isDialog()); waitFor("удалено") { "замок" !in stress.readText() }
+            recent("замок"); waitFor("поиск") { filter() == "замок" }
+        }
+        stress.writeText("замок зам+ок\nзамок з+амок\n")
+        screen { recent("замок"); waitFor("поиск") { filter() == "замок" }; waitFor("обе") { main { page()!!.requireView().findViewById<RecyclerView>(R.id.list).adapter!!.itemCount } == 2 } }
+    }
 
     /** До согласия ничего не записано; другой вкладке подходит больше - предложена она, и список ложится туда. */
     @Test fun importAsksAndSuggestsTab() = screen {
