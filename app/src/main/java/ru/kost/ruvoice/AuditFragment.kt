@@ -1,13 +1,19 @@
 package ru.kost.ruvoice
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.text.TextUtils
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.divider.MaterialDivider
 import android.view.Gravity
 import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.core.text.HtmlCompat
 import android.view.LayoutInflater
@@ -29,6 +35,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.textfield.TextInputEditText
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.reader.PickFolder
+import ru.kost.ruvoice.reader.ReaderRules
 import ru.kost.ruvoice.text.Rules
 import ru.kost.ruvoice.text.Stress
 import androidx.core.widget.doAfterTextChanged
@@ -77,11 +85,74 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         if (uri != null) {
             accentIn = uri
             runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val name = getString(R.string.accent_book_file, displayName(uri).replace(bookExt, ""))
+            val name = getString(R.string.accent_book_file, displayName(uri).replace(AccentBatch.bookExt, ""))
             if (prefs.accentBookTxt) accentTxtLauncher.launch("$name.txt") else accentOutLauncher.launch("$name.fb2")
         }
     }
-    private fun releaseRead(uri: Uri) = runCatching { requireContext().contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    private fun releaseRead(uri: Uri) = AccentBatch.giveBack(requireContext(), uri)
+
+    // "Несколько книг": выбранное сразу уходит в очередь на диск (AccentBatch), и окно выбора папки может пережить и процесс
+    private val manyLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val res = requireContext().resources; val txt = prefs.accentBookTxt   // язык имен - выбранный в приложении
+        AccentBatch.pick(requireContext(), uris, BookAccent.Look(prefs), txt) { n ->
+            val name = n ?: res.getString(R.string.book_default)
+            name to res.getString(R.string.accent_book_file, AccentQueue.clean(name.replace(AccentBatch.bookExt, ""))) + if (txt) ".txt" else ".fb2"
+        }
+        pickFolder()
+    }
+    private val folderLauncher = registerForActivityResult(PickFolder()) { tree ->
+        if (tree == null) AccentBatch.folderRefused(requireContext()) else { AccentBatch.start(requireContext(), tree); askNotify() }
+    }
+    private fun pickFolder() = pick { folderLauncher.launch(null) }
+    /** Приложения для выбора файлов может и не быть. */
+    private fun pick(open: () -> Unit) = try { open() } catch (e: ActivityNotFoundException) { snack(requireView(), getString(R.string.books_no_picker)) }
+    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}   // размечать это не мешает
+    private fun askNotify() {
+        val ctx = requireContext()
+        if (Build.VERSION.SDK_INT < 33) return
+        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!ReaderRules.asksNotify(Build.VERSION.SDK_INT, granted, App.notifyAsked(ctx), false)) return
+        App.setNotifyAsked(ctx)
+        notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private var manyDialog: AlertDialog? = null
+    private var manyText: TextView? = null
+    /** Что сейчас в окне очереди: сменилось - окно строится заново, а ход только переписывает строку. */
+    private var manyShown: Any? = null
+    private fun manyKind(s: AccentBatch.State) = listOf(s.running, s.queue.stop, s.queue.failed.size, s.queue.next < 0)
+
+    private fun showMany(s: AccentBatch.State?) {
+        val row = view?.findViewById<TextView>(R.id.many) ?: return
+        row.visibility = if (s == null) View.GONE else View.VISIBLE
+        if (s == null) { manyDialog?.dismiss(); return }
+        val text = AccentBatch.text(resources, s)
+        row.text = getString(R.string.accent_many_row, getString(R.string.accent_many_title), text)
+        if (manyDialog?.isShowing != true) return
+        if (manyShown != manyKind(s)) many(s) else manyText?.text = text
+    }
+
+    /** Окно очереди: ход или итог, неудачные с причинами и что можно сделать. */
+    private fun many(s: AccentBatch.State) {
+        val ctx = requireContext(); val q = s.queue; val gap = (12 * resources.displayMetrics.density).toInt()
+        manyDialog?.dismiss()
+        fun line(t: CharSequence) = TextView(ctx).apply { TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge); text = t; isFocusable = true; setPadding(0, gap, gap, 0) }
+        manyShown = manyKind(s); manyText = line(AccentBatch.text(resources, s))
+        val lines = listOf(manyText!!) + q.failed.map { line(getString(R.string.accent_many_row, it.name, AccentBatch.reason(resources, it))) }
+        val buttons = ArrayList<Pair<Int, () -> Unit>>()
+        if (s.running) { buttons += R.string.accent_many_pause to { AccentBatch.cancel() }; buttons += R.string.close to {} }
+        else {
+            buttons += R.string.accent_many_remove to { AccentBatch.discard(ctx) }
+            if (q.next >= 0) {
+                if (q.stop == AccentQueue.Stop.FOLDER || q.stop == AccentQueue.Stop.NO_SPACE || q.folder.isEmpty()) buttons += (if (q.folder.isEmpty()) R.string.accent_many_folder else R.string.rec_other_folder) to { pickFolder() }
+                if (q.folder.isNotEmpty()) buttons += R.string.rec_go_on to { AccentBatch.start(ctx); askNotify() }
+            } else if (q.failed.isNotEmpty()) buttons += R.string.accent_many_again to { AccentBatch.start(ctx, again = true); askNotify() }
+        }
+        manyDialog = bodyDialog(R.string.accent_many_title, getString(R.string.accent_many_hint), lines, *buttons.toTypedArray())
+    }
+
+    override fun onDestroyView() { manyDialog?.dismiss(); manyDialog = null; manyText = null; super.onDestroyView() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,7 +165,6 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
     private companion object {
         const val SCAN_BATCH = 64
         const val KEY_ACCENT_IN = "accent_in"
-        val bookExt = Regex("\\.(fb2\\.zip|fb2|epub|txt|zip)$", RegexOption.IGNORE_CASE)
     }
 
     override fun load(v: View) {
@@ -153,6 +223,9 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 refresh()
             }
         }).attachToRecyclerView(recycler)
+        v.findViewById<View>(R.id.many).setOnClickListener { AccentBatch.state.value?.let(::many) }
+        AccentBatch.state.observe(viewLifecycleOwner, ::showMany)
+        AccentBatch.recall(requireContext())
         (activity as SettingsActivity).run { namesOf.also { namesOf = null } }?.let { scanOpen(v, it) }
         refresh()
     }
@@ -252,24 +325,31 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         val hardE = CheckBox(ctx).apply { setText(R.string.accent_book_hard_e); isChecked = prefs.accentBookHardE }
         val abbr = CheckBox(ctx).apply { setText(R.string.accent_book_abbr); isChecked = prefs.accentBookAbbr }
         val homoOnly = CheckBox(ctx).apply { setText(R.string.accent_book_homo_only); isChecked = prefs.accentBookHomoOnly }
-        bodyDialog(R.string.accent_book, getText(R.string.accent_book_help), listOf(format, group, hardE, abbr, homoOnly), R.string.cancel to {}, R.string.audit_scan_pick to {
+        fun keep() {
             prefs.accentBookTxt = format.checkedRadioButtonId == txt.id
             prefs.accentBookPlus = group.checkedRadioButtonId == plus.id
             prefs.accentBookHardE = hardE.isChecked
             prefs.accentBookAbbr = abbr.isChecked
             prefs.accentBookHomoOnly = homoOnly.isChecked
-            accentInLauncher.launch(arrayOf("*/*"))
-        })
+        }
+        bodyDialog(R.string.accent_book, TextUtils.concat(getText(R.string.accent_book_help), "\n\n", getText(R.string.accent_many_help)), listOf(format, group, hardE, abbr, homoOnly), R.string.cancel to {},
+            R.string.accent_many to {
+                keep()
+                // очередь одна: пока она не кончилась, показать ее
+                val s = AccentBatch.state.value
+                if (s != null && (s.running || s.queue.next >= 0)) many(s) else pick { manyLauncher.launch(arrayOf("*/*")) }
+            },
+            R.string.audit_scan_pick to { keep(); accentInLauncher.launch(arrayOf("*/*")) })
     }
 
     /**
      * Диалог, где кнопки, поля и текст справки — одна прокручиваемая область. Штатные кнопки при крупном шрифте
      * уезжали за экран или прокручивались отдельной полосой; здесь они сверху, [extra] (подпись, кнопка) — под чертой.
      */
-    private fun bodyDialog(title: Int, message: CharSequence, views: List<View>, vararg buttons: Pair<Int, () -> Unit>, extra: Triple<Int, Int, () -> Unit>? = null) {
+    private fun bodyDialog(title: Int, message: CharSequence, views: List<View>, vararg buttons: Pair<Int, () -> Unit>, extra: Triple<Int, Int, () -> Unit>? = null): AlertDialog {
         val ctx = requireContext()
         val pad = (24 * resources.displayMetrics.density).toInt()
-        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        lateinit var dialog: AlertDialog
         val text = TextView(ctx).apply {
             TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
             setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
@@ -313,6 +393,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             addView(box)
         }
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(title).setView(scroll).show()
+        return dialog
     }
 
     /** Кнопки в строку, а если не влезают — столбиком, как у кнопок диалога. */
@@ -325,9 +406,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         }
     }
 
-    private fun displayName(uri: Uri): String = runCatching {
-        requireContext().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: getString(R.string.book_default)
+    private fun displayName(uri: Uri): String = AccentBatch.name(requireContext(), uri) ?: getString(R.string.book_default)
 
     /** Книга целиком через конвейер сервиса (BookAccent), по абзацам; прервали или упало — недописанный файл удаляется. */
     private fun accentBook(src: Uri, out: Uri) {
@@ -346,7 +425,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 val bytes = ctx.contentResolver.openInputStream(src)?.use { it.readBytes() } ?: throw IllegalStateException(res.getString(R.string.err_open_file))
                 // абзацы идут быстрее процента: счётчик обновляем и по времени, чтобы было видно, что работа идёт
                 var shownAt = 0L; var shownPct = -1
-                val done = BookAccent.make(ctx, bytes, displayName(src).replace(bookExt, "")) { i, n ->
+                val done = BookAccent.make(ctx, bytes, displayName(src).replace(AccentBatch.bookExt, "")) { i, n ->
                     val pct = if (n == 0) 100 else i * 100 / n
                     val now = System.currentTimeMillis()
                     if (pct != shownPct || now - shownAt >= 400) {
@@ -363,7 +442,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 }
             } catch (e: Exception) { res.errorText(e) }
             if (!ok) runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, out) }
-            runCatching { ctx.contentResolver.releasePersistableUriPermission(src, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            AccentBatch.giveBack(ctx, src)
             activity?.runOnUiThread {
                 activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 dialog.dismiss()

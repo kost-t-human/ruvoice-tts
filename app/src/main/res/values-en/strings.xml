@@ -59,6 +59,27 @@
     <string name="accent_book_done">Book with stress marks saved</string>
     <string name="accent_book_lost">The selected book was lost while the file picker was opening. Please choose it again.</string>
     <string name="accent_book_cancelled">Stopped, file not saved</string>
+    <string name="accent_many">Several books</string>
+    <string name="accent_many_title">Marking books</string>
+    <string name="accent_many_help"><b>“Several books”</b>: choose the files, then a folder for the copies. The books are marked one after another, all with the same kind of stress marks, even with the app in the background. The original files do not change. The reading app you prepare the books for must understand the chosen stress mark.</string>
+    <string name="accent_many_hint">You can leave the app. A stopped queue continues from the same book, finished ones are not marked again. The reading app must understand the chosen stress mark.</string>
+    <string name="accent_many_row">%1$s\n%2$s</string>
+    <string name="accent_many_progress">Book %1$d of %2$d: %3$s, %4$d %%</string>
+    <string name="accent_many_waiting">Marking waits while a book is read aloud. It will continue by itself</string>
+    <string name="accent_many_done">Books marked: %1$d of %2$d</string>
+    <string name="accent_many_failed">Failed: %1$d</string>
+    <string name="accent_many_stopped">Marking is not finished. Books ready: %1$d of %2$d</string>
+    <string name="accent_many_need_folder">No folder chosen for the copies</string>
+    <string name="accent_many_no_folder">The folder for the copies is not available. Put the memory card back or choose another folder</string>
+    <string name="accent_many_no_space">Not enough space on the phone or in the folder for the copies</string>
+    <string name="accent_many_time">Android stops long work after 6 hours. You can continue it later</string>
+    <string name="accent_many_closed">Android interrupted the app</string>
+    <string name="accent_many_crashed">The app closed several times on this book</string>
+    <string name="accent_many_other">Could not process the book</string>
+    <string name="accent_many_pause">Stop</string>
+    <string name="accent_many_remove">Remove</string>
+    <string name="accent_many_folder">Choose folder</string>
+    <string name="accent_many_again">Retry failed</string>
     <string name="audit_added">“%1$s” added to “%2$s”</string>
 
     <!-- Voice -->

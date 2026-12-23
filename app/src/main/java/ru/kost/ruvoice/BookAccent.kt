@@ -1,6 +1,10 @@
 package ru.kost.ruvoice
 
 import android.content.Context
+import ru.kost.ruvoice.book.BookChoice
+import ru.kost.ruvoice.book.BookError
+import ru.kost.ruvoice.book.BookFormat
+import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.book.BookZip
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Marks
@@ -18,6 +22,11 @@ import ru.kost.ruvoice.text.Stress
 object BookAccent {
     enum class Mode { PLUS, ACUTE }
     const val ACUTE = '\u0301'
+
+    /** Как размечать: плюсы вместо знака над буквой, твердое "э", аббревиатуры словами, знак только в омографах. */
+    data class Look(val plus: Boolean, val hardE: Boolean, val abbr: Boolean, val homoOnly: Boolean) {
+        constructor(p: Prefs) : this(p.accentBookPlus, p.accentBookHardE, p.accentBookAbbr, p.accentBookHomoOnly)
+    }
 
     /** Замена [start, end) исходного текста на [text] в записи с «+» перед ударной гласной (вывод — [render]). */
     data class Edit(val start: Int, val end: Int, val text: String)
@@ -246,12 +255,11 @@ object BookAccent {
     }
 
     /**
-     * Книга [bytes] → fb2 с ударениями по настройкам приложения (замены, правила, голос; режим, «э» и аббревиатуры из Prefs).
-     * Свои модели на время работы, как у «Имён из книги». [progress] как у [fb2]; прервали — null.
+     * Книга [bytes] → fb2 с ударениями по настройкам приложения (замены, правила, голос) и с видом [look].
+     * Свои модели на время работы, как у «Имён из книги»; очередь книг дает одни на всех. [progress] как у [fb2]; прервали — null.
      */
-    fun make(ctx: Context, bytes: ByteArray, title: String, progress: (Int, Int) -> Boolean): String? {
+    fun make(ctx: Context, bytes: ByteArray, title: String, look: Look = Look(Prefs(ctx)), models: SileroModels = SileroModels(ctx), progress: (Int, Int) -> Boolean): String? {
         val prefs = Prefs(ctx)
-        val models = SileroModels(ctx)
         try {
             val d = SileroModels.data(ctx)
             val packs = Packs.installed(ctx.filesDir)
@@ -262,8 +270,8 @@ object BookAccent {
             val layer = Layers.of(lang)
             val r = prefs.rules()
             // твёрдое [э] — своей галочкой: в книге «кафэ» нужно не всем, кто её слушает
-            val hardE = prefs.accentBookHardE
-            val abbr = prefs.accentBookAbbr
+            val hardE = look.hardE
+            val abbr = look.abbr
             // off — переключатели относительно DEFAULT_OFF: key в off ровно тогда, когда нужное состояние не по умолчанию
             fun Set<String>.set(key: String, on: Boolean) = if (on == (key in Rules.DEFAULT_OFF)) this + key else this - key
             // без аббревиатур «КП» не читается по буквам и доходит до книги как есть (сокращения «г.», «т. е.» — правило abbrev — раскрываются)
@@ -274,15 +282,40 @@ object BookAccent {
             models.ensureStress(speaker?.pack)
             // омографы — слова, которым конвейер выбирает ударение по контексту: BERT, грамматика, фразы. Это русские
             // словари: у голоса другого языка галочку не применяем, иначе в книге не осталось бы ни одного ударения
-            val homo = if (!prefs.accentBookHomoOnly || lang != "ru") null else { w: String ->
+            val homo = if (!look.homoOnly || lang != "ru") null else { w: String ->
                 w.replace('ё', 'е').let { e -> listOf(w, e).any { it in d.homodict || it in d.gram || it in d.phrases } }
             }
-            return fb2(source(bytes, title), if (prefs.accentBookPlus) Mode.PLUS else Mode.ACUTE, hardE, prefs.accentBookAbbr, progress, homo) { p ->
+            return fb2(source(bytes, title), if (look.plus) Mode.PLUS else Mode.ACUTE, hardE, abbr, progress, homo) { p ->
+                models.ensureStress(speaker?.pack)   // очередь книг выгружает их, пока ждет плеер
                 // акцентор за книгу никто не подменит: models здесь свои, сервис выгружает SileroModels.shared
                 speaker?.pack.withMorph { Pipeline.plan(p, d, 0, 0, replacements, rules, layer = layer, allowed = allowed).map { Pipeline.accent(it.text, d, stress, allowed, rules) } }
             }
         } finally { models.releaseIfIdle() }
     }
+
+    /** Годится ли книга [bytes] для разметки без человека, который увидит результат: чужой формат, битый файл и архив с несколькими
+     * книгами - исключение. */
+    fun check(bytes: ByteArray, name: String) {
+        val d = BookFormats.detect(bytes, name)
+        d.refusal()?.let { throw it }
+        fun damaged() = BookError(BookError.Reason.DAMAGED)
+        when (d.format) {
+            BookFormat.TXT, BookFormat.MD -> {}
+            // без закрывающего тега файл недокачан
+            BookFormat.FB2 -> if (!closeRe.containsMatchIn(Book.decode(bytes).takeLast(4096))) throw damaged()
+            BookFormat.EPUB, BookFormat.ZIP -> BookZip(bytes).use { z ->
+                if (d.format == BookFormat.EPUB) { if (BookFormats.epubDrm(z)) throw BookError(BookError.Reason.DRM, "epub") }
+                else BookFormats.list(z).let { b ->
+                    if (b.items.size > 1) throw BookChoice(b)
+                    b.items[0].let { if ("!/" in it.path || it.format != BookFormat.FB2 && it.format != BookFormat.HTML) throw BookError(BookError.Reason.UNSUPPORTED, "zip + ${it.format.name.lowercase()}") }
+                }
+                Book.zipEntries(z)
+                if (z.damaged) throw damaged()
+            }
+            else -> throw BookError(BookError.Reason.UNSUPPORTED, d.format.name.lowercase())
+        }
+    }
+    private val closeRe = Regex("</(\\w+:)?FictionBook\\s*>")
 
     /** fb2 с ударениями → txt: абзац — строка, без описания, сносок и картинок (как у «Имён из книги»). */
     fun txt(fb2: String): String =

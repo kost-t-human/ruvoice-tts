@@ -14,6 +14,15 @@
         android:paddingHorizontal="16dp"
         android:paddingTop="12dp">
 
+        <!-- Очередь "Несколько книг", пока она есть -->
+        <Button
+            android:id="@+id/many"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:visibility="gone" />
+
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/namesOn"
             android:layout_width="match_parent"
