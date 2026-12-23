@@ -43,7 +43,10 @@ class CoversTest : BookScreen() {
     private val picker = object : Instrumentation.ActivityMonitor() {
         override fun onStartActivity(i: Intent) = if (i.action == Intent.ACTION_OPEN_DOCUMENT_TREE) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(picks)) else null
     }
-    @Before fun docs() { docs.start(); ins.addMonitor(picker) }
+    @Before fun docs() {
+        docs.start(); ins.addMonitor(picker)
+        ReadingPrefs(ctx).dimImagesAtNight = false   // телефон может быть и в темной теме
+    }
     @After fun noDocs() { ins.removeMonitor(picker); docs.finish() }
 
     private lateinit var a: BooksActivity
@@ -72,7 +75,6 @@ class CoversTest : BookScreen() {
     /** Обе вкладки, книга без обложки и битая - буква; файл заменили - обложка новая; настройка и темная тема. */
     @Test fun bothTabs() {
         docs.write("Books/a.fb2", fb2("Мост", Color.RED)); docs.write("Books/b.fb2", Docs.fb2("Туман")); docs.write("Books/c.fb2", "<FictionBook><description><title-info><book-title>Битая</book-title><coverpage><image href=\"#c\"/></coverpage></title-info></description><binary id=\"c\">AAAA</binary>")
-        ReadingPrefs(ctx).dimImagesAtNight = false   // телефон может быть и в темной теме
         screen { sc ->
             pick(); waitLook("Мост", "red"); Thread.sleep(500)
             main { for (t in listOf("Туман", "Битая")) { assertEquals(t, "", look(row(t))); assertEquals(t.take(1), row(t)!!.findViewById<TextView>(R.id.cover).text.toString()) } }

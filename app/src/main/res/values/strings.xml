@@ -1150,7 +1150,9 @@
     <string name="fixes_back">К списку исправлений</string>
     <string name="fixes_first">Места в книге. Показаны первые %d</string>
     <string name="fixes_all">Места в книге</string>
-    <string name="fixes_done">Строка выключена, книга читает без неё</string>
+    <string name="fixes_done">Строка выключена, книга читает без неё. Остальные числа прежние.</string>
+    <string name="fixes_again">Посчитать заново</string>
+    <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
     <plurals name="fixes_times">
         <item quantity="one">%d раз</item>
         <item quantity="few">%d раза</item>

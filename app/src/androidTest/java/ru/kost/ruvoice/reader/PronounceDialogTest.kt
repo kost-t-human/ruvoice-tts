@@ -462,6 +462,21 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает. */
+    @Test fun editorKeepsRowSwitchedInBook() {
+        stress.writeText("берег б+ерег\nзамок зам+ок\n")
+        reader {
+            fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
+            tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
+            assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "берег б+ерег", false))
+            tapOn(withText(R.string.save), isDialog()); tryFor { onView(withText(R.string.dict_changed)).check(matches(isDisplayed())) }
+            assertEquals("#off берег б+ерег\nзамок зам+ок\n", stress.readText())
+            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
+            waitFor("снова книга") { main { a.hasWindowFocus() } }
+            assertEquals("#off берег б+ерег\nзамок зам+ок\n", stress.readText().trimEnd() + "\n")
+        }
+    }
+
     /** Правка этой книги названа; список ее строк не показывает. */
     @Test fun whyNamesEdit() = reader {
         fix("замок", 0); tapVowel(3); save(); waitFor("записано") { store.all().single().edits.size == 1 }; closed()

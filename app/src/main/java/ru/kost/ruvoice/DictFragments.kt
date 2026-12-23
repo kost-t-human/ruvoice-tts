@@ -215,7 +215,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
     }
 
-    override fun save(v: View) = persist()
+    override fun save(v: View) { persist(quiet = true) }
 
     /** «Проверка» дописывает слова прямо в файл списка; устаревшие lines затёрли бы их первым же
      * persist (переименование, onPause). Правки вкладки пишутся сразу, так что перечитать безопасно. */
@@ -252,14 +252,21 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
 
     /** Пишет lines в файл напрямую, без View — вызывается и из onPause/save (где view есть),
      * и из действий над списком (свайп, Undo, диалог), где к моменту записи view уже могло
-     * не быть (например, Undo в Snackbar сработал после ухода со страницы). */
-    protected fun persist() {
+     * не быть (например, Undo в Snackbar сработал после ухода со страницы).
+     * false - файл тем временем изменили в другом окне (книга на второй половине экрана): чужое не затерто, правки отсюда
+     * не записались, и об этом сказано; [quiet] - правок и не было. */
+    protected fun persist(quiet: Boolean = false): Boolean {
         // системный собирается из полной копии без удалённых (Dicts.rebuildSystem); переписывать его
         // из lines незачем — только сдвинуло бы mtime и заставило заново разбирать 100 тыс. строк. Системный пака —
         // копия его stress.txt (Dicts.syncPacks), не пишем тоже. «Системный удалённые» пишем: смахивание там правит его
         val name = Dicts.name(file)
-        if (name != Dicts.SYSTEM && Dicts.packLang(name) == null) file.writeText(lines.joinToString("\n"))
-        stamp = diskStamp(); warm()
+        val own = name != Dicts.SYSTEM && Dicts.packLang(name) == null
+        val ok = synchronized(Dicts.writing) {
+            (!own || diskStamp() == stamp).also { if (it) { if (own) file.writeText(lines.joinToString("\n")); stamp = diskStamp() } }
+        }
+        if (!ok && view != null) { loadLines(); if (!quiet) snack(getString(R.string.dict_changed)) }
+        warm()
+        return ok
     }
 
     // ---- правки lines: только через эти методы, чтобы разбор и порядок не разъехались ----
@@ -329,7 +336,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val name = Dicts.name(file)
         val root = requireContext().filesDir // Undo может сработать уже без контекста
         val removed = removeLine(lineIndex)
-        persist(); moved(root, name, removed, away = true); refresh()
+        if (!persist()) return
+        moved(root, name, removed, away = true); refresh()
         // якорь на FAB: иначе снекбар ложится под «+», и тап по «Отменить» открывает диалог
         snack(recycler, getString(when (name) { Dicts.SYSTEM -> R.string.system_disabled; Dicts.REMOVED -> R.string.system_restored; else -> R.string.deleted }),
             6000) { // LENGTH_LONG (2,75 с) не хватает, чтобы дотянуться до «Отменить»
@@ -338,7 +346,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                 // за 6 с могли открыть другой список — возвращаем строку туда, откуда убрали
                 if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
                 insertLine(lineIndex.coerceAtMost(lines.size), removed)
-                persist(); moved(root, name, removed, away = false); refresh()
+                if (persist()) { moved(root, name, removed, away = false); refresh() }
             }
             patient()
         }

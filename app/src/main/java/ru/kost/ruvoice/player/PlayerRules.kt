@@ -68,7 +68,8 @@ object PlayerRules {
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> when {
             firing -> Focus.TIMER_STOP
             change == AudioManager.AUDIOFOCUS_LOSS && (playing || focusPaused) -> Focus.STOP
-            playing -> if (resumes) Focus.PAUSE else Focus.STOP
+            // и та, что уже молчит на подсказке: зазвонил телефон - ждет человека и она
+            playing || focusPaused && !resumes -> if (resumes) Focus.PAUSE else Focus.STOP
             else -> Focus.NONE
         }
         else -> Focus.NONE

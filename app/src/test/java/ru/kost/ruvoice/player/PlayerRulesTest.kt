@@ -96,6 +96,16 @@ class PlayerRulesTest {
         assertEquals(Focus.RESUME, PlayerRules.onFocus(AudioManager.AUDIOFOCUS_GAIN, playing = false, firing = false, focusPaused = true, duckPauses = true))
     }
 
+    /** Не продолжать после звонка, а на подсказках пауза: после одной подсказки читает дальше, а зазвонил на ней телефон - ждет. */
+    @Test fun callDuringNavigatorPause() {
+        fun on(change: Int, playing: Boolean, paused: Boolean) = PlayerRules.onFocus(change, playing, firing = false, focusPaused = paused, duckPauses = true, resumes = false)
+        assertEquals(Focus.PAUSE, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = true, paused = false))
+        assertEquals(Focus.RESUME, on(AudioManager.AUDIOFOCUS_GAIN, playing = false, paused = true))
+        assertEquals("вторая подсказка", Focus.NONE, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = false, paused = true))
+        assertEquals("звонок", Focus.STOP, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing = false, paused = true))
+        assertEquals("на обычной паузе", Focus.NONE, on(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing = false, paused = false))
+    }
+
     @Test fun callByAudioMode() {
         for (m in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) assertTrue("$m", PlayerRules.inCall(m))
         // проверка звонка роботом и разговор на другом устройстве книге не мешают

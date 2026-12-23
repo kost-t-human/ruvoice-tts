@@ -123,7 +123,9 @@ class FixesDialog(private val ctx: Context, private val doc: BookDoc, private va
                 if (on) { count(); return@post }
                 val at = all.indexOfFirst { it.row == row }
                 all = all.filter { it.row != row }; off = off + row
-                fixes(); found.text = ctx.getString(R.string.fixes_done); focus(at.coerceIn(0, rows.lastIndex))
+                // без этой строки другие могли сработать чаще или перестать, а счет толстой книги идет минуты: заново - по просьбе
+                fixes(); found.text = ctx.getString(R.string.fixes_done)
+                show(listOf(Row(ctx.getString(R.string.fixes_again), 0, true, ::count)) + rows); focus((at + 1).coerceIn(0, rows.lastIndex))
             }
         }
     }

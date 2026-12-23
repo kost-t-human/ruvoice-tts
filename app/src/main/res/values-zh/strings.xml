@@ -1097,7 +1097,9 @@
     <string name="fixes_back">返回修正列表</string>
     <string name="fixes_first">书中的位置，仅显示前 %d 处</string>
     <string name="fixes_all">书中的位置</string>
-    <string name="fixes_done">该行已关闭，本书不再使用它</string>
+    <string name="fixes_done">该行已关闭，本书不再使用它。其余次数为之前的结果。</string>
+    <string name="fixes_again">重新统计</string>
+    <string name="dict_changed">列表已在另一个窗口中更改。现已显示新内容，请重新修改。</string>
     <plurals name="fixes_times">
         <item quantity="other">%d 次</item>
     </plurals>

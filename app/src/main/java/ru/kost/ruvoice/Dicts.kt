@@ -79,17 +79,21 @@ object Dicts {
         writeIfChanged(file(root, kind, SYSTEM), text)
     }
 
+    /** Чтение и запись своих списков целиком - под этим замком: правят их вкладка настроек, книга и "Проверка", а на разделенном экране и
+     * одновременно. Не сам объект: под ним [rebuildSystem] перечитывает системный, главный поток ждал бы его. */
+    internal val writing = Any()
+
     /** Дописать строку в конец списка [name] (нет файла - создать). Возвращает прежний текст для «Отменить», null — файла не было. */
-    fun appendLine(root: File, kind: Kind, name: String, line: String): String? {
+    fun appendLine(root: File, kind: Kind, name: String, line: String): String? = synchronized(writing) {
         val f = file(root, kind, name)
         val before = if (f.exists()) f.readText() else null
         f.parentFile!!.mkdirs()
         f.appendText((if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + line + "\n")
-        return before
+        before
     }
 
     /** Убрать последнюю строку, равную [line], остальные как есть: «Отменить» для [appendLine]. Ее уже поправили - ничего не делать. */
-    fun removeLine(root: File, kind: Kind, name: String, line: String) {
+    fun removeLine(root: File, kind: Kind, name: String, line: String): Unit = synchronized(writing) {
         val f = file(root, kind, name).takeIf { it.exists() } ?: return
         val l = f.readText().split('\n').toMutableList()
         val i = l.lastIndexOf(line); if (i < 0) return
@@ -100,20 +104,20 @@ object Dicts {
     const val OFF = "#off "
 
     /** Выключить строку [line] списка [name] или, с [on], включить снова; одинаковые - все. false - такой строки уже нет. */
-    fun switchLine(root: File, kind: Kind, name: String, line: String, on: Boolean): Boolean {
+    fun switchLine(root: File, kind: Kind, name: String, line: String, on: Boolean): Boolean = synchronized(writing) {
         val f = file(root, kind, name).takeIf { it.exists() } ?: return false
         val was = if (on) OFF + line else line; val now = if (on) line else OFF + line
         val l = f.readText().split('\n')
         if (l.none { it.removeSuffix("\r") == was }) return false
         f.writeText(l.joinToString("\n") { if (it.removeSuffix("\r") == was) now else it })
-        return true
+        true
     }
 
     /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
     fun addRemoved(root: File, kind: Kind, line: String) { appendLine(root, kind, REMOVED, line) }
 
     /** Убрать из «Системный удалённые» строки с тем же ключом, что у [line]. */
-    fun dropRemoved(root: File, kind: Kind, line: String) {
+    fun dropRemoved(root: File, kind: Kind, line: String): Unit = synchronized(writing) {
         val f = file(root, kind, REMOVED).takeIf { it.exists() } ?: return
         val k = key(kind, line) ?: return
         f.writeText(f.readLines().filter { key(kind, it) != k }.joinToString("") { "$it\n" })
