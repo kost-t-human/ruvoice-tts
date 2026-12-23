@@ -1099,6 +1099,11 @@ class ReaderActivity : AppCompatActivity() {
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
             item(R.string.player_mark, ::mark)
+            // чтец отвечает сам, когда назовет то, куда вернулся фокус из меню; без него - голос книги
+            if (player.whereAloud) item(R.string.reader_where) {
+                if (ScreenReaders.anyActive(this@ReaderActivity)) pv.postDelayed({ where()?.let { findViewById<View>(R.id.root).announceForAccessibility(it) } }, 700)
+                else command(PlayerService.WHERE, 0)
+            }
             // фраза та, что звучит при выборе пункта, а не когда открыли меню: чтецом до него идут долго
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
@@ -1446,13 +1451,17 @@ class ReaderActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(e)
     }
 
-    /** Громкость листает, пока книга молчит; во время чтения и при экранном чтеце это громкость. */
+    /** Громкость листает, пока книга молчит; во время чтения и при экранном чтеце, если не просили иного, это громкость. */
     private fun turnsPages(key: Int) = (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) && !now.playing && prefs.volumeKeysTurnPages &&
-        !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        (prefs.volumeKeysWithReader || !byTouch())
+    /** Включен экранный чтец с исследованием касанием. */
+    private fun byTouch() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!turnsPages(keyCode)) return super.onKeyDown(keyCode, event)
         turnByHand(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) Zone.PREV else Zone.NEXT)
+        // фокус чтеца в тексте сам переходит на новую страницу; стоял на кнопке - поставить, иначе страница сменится молча
+        if (byTouch() && pv.focusedNode == null) focusLater { if (pv.focusedNode == null) pv.page?.let { pv.focusAt(it.startOffset) } }
         return true
     }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = turnsPages(keyCode) || super.onKeyUp(keyCode, event)

@@ -1050,6 +1050,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** "Где я" со временем до конца главы и книги. */
     @Test fun whereTellsTimeLeft() = reader {
+        waitFor("страниц столько-то") { main { pv.book!!.number(page!!) } != null }
         press(R.id.pageNumber)
         inWindow(withId(R.id.where)).check { v, _ ->
             val t = (v as TextView).text.toString()

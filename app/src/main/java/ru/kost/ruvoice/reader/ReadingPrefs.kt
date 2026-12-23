@@ -140,6 +140,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) { sp.edit().putString("keepScreenOn", v.name).apply() }
     /** Листание кнопками громкости, только когда книга не читается вслух. */
     var volumeKeysTurnPages: Boolean get() = getB("volumeKeysTurnPages"); set(v) = putB("volumeKeysTurnPages", v)
+    /** То же и при включенном экранном чтеце. */
+    var volumeKeysWithReader: Boolean get() = getB("volumeKeysWithReader"); set(v) = putB("volumeKeysWithReader", v)
     /** Картинки на темных темах (GRAY, BLACK) притушены до 85 %, как "Снижать яркость изображений" у AlReaderX. */
     var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */

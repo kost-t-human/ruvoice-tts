@@ -6,6 +6,7 @@ import ru.kost.ruvoice.library.LibFilter
 import ru.kost.ruvoice.library.LibOrder
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.audio.Pcm
 
@@ -27,6 +28,36 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
+    /** Паузы и высота голоса книг - из настроек RuVoice; выключено - свои ниже. Выключили впервые - начинают с тех, что звучат. */
+    var engineTone: Boolean
+        get() = bool("engineTone")
+        set(v) {
+            if (!v) engine.tone.let {
+                if (!p.contains("pauseSentence")) pauseSentence = it.sentenceMs
+                if (!p.contains("pauseParagraph")) pauseParagraph = it.paragraphMs
+                if (!p.contains("pauseComma")) pauseComma = it.commaMs
+                if (!p.contains("pauseDash")) pauseDash = it.dashMs
+                if (!p.contains("pitch")) pitch = it.pitch
+            }
+            p.edit().putBoolean("engineTone", v).apply()
+        }
+    var pauseSentence: Int
+        get() = int("pauseSentence")
+        set(v) { p.edit().putInt("pauseSentence", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseParagraph: Int
+        get() = int("pauseParagraph")
+        set(v) { p.edit().putInt("pauseParagraph", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseComma: Int
+        get() = int("pauseComma")
+        set(v) { p.edit().putInt("pauseComma", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pauseDash: Int
+        get() = int("pauseDash")
+        set(v) { p.edit().putInt("pauseDash", v.coerceIn(0, MAX_PAUSE)).apply() }
+    var pitch: Float
+        get() = float("pitch")
+        set(v) { p.edit().putFloat("pitch", v.coerceIn(0.5f, 2f)).apply() }
+    /** С какими паузами и высотой звучит книга. */
+    val tone: Tone get() = if (engineTone) engine.tone else Tone(pauseSentence, pauseParagraph, pauseComma, pauseDash, pitch)
     /** Громкость книг поверх громкости RuVoice, 1-3. */
     var loudness: Float
         get() = float("loudness")
@@ -45,8 +76,12 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
-        get() = HeadsetKey.acts(string("headset"))
+        get() = HeadsetKey.acts(string("headset"), whereAloud)
         set(v) { p.edit().putString("headset", HeadsetKey.save(v)).apply() }
+    /** "Где я" голосом книги: пункт в меню книги и действие кнопки наушников ([HeadsetAct.WHERE]). */
+    var whereAloud: Boolean
+        get() = bool("whereAloud")
+        set(v) { p.edit().putBoolean("whereAloud", v).apply() }
     /** Закладку с наушников подтверждает и звук. */
     var headsetMarkSound: Boolean
         get() = bool("headsetMarkSound")
@@ -94,6 +129,14 @@ class PlayerPrefs(ctx: Context) {
     var timerWarning: Int
         get() = int("timerWarning")
         set(v) { p.edit().putInt("timerWarning", v).apply() }
+    /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
+    var pressExtends: Boolean
+        get() = bool("pressExtends")
+        set(v) { p.edit().putBoolean("pressExtends", v).apply() }
+    /** Таймер в минутах дочитывает главу, если от нее осталось не больше стольких минут ([PlayerRules.finishChapter]); 0 - нет. */
+    var timerChapterMin: Int
+        get() = int("timerChapterMin")
+        set(v) { p.edit().putInt("timerChapterMin", v).apply() }
     /** false = стоп. */
     var timerPause: Boolean
         get() = bool("timerPause")
@@ -116,6 +159,10 @@ class PlayerPrefs(ctx: Context) {
     var motionVibrate: Boolean
         get() = bool("motionVibrate")
         set(v) { p.edit().putBoolean("motionVibrate", v).apply() }
+    /** Телефон положили экраном вниз - пауза ([FaceDown]). */
+    var faceDownPause: Boolean
+        get() = bool("faceDownPause")
+        set(v) { p.edit().putBoolean("faceDownPause", v).apply() }
     var resumeFromAsleep: Boolean
         get() = bool("resumeFromAsleep")
         set(v) { p.edit().putBoolean("resumeFromAsleep", v).apply() }
@@ -123,6 +170,14 @@ class PlayerPrefs(ctx: Context) {
     var illustrationArtwork: Boolean
         get() = bool("illustrationArtwork")
         set(v) { p.edit().putBoolean("illustrationArtwork", v).apply() }
+    /** Полоса в шторке - нынешняя глава; выключено - вся книга. */
+    var barChapter: Boolean
+        get() = bool("barChapter")
+        set(v) { p.edit().putBoolean("barChapter", v).apply() }
+    /** Сколько секунд стоять на прочитанной картинке, 0 - нет, -1 - ждать человека ([PlayerRules.imageStop]). */
+    var imageStop: Int
+        get() = int("imageStop")
+        set(v) { p.edit().putInt("imageStop", v).apply() }
     /** [BookStore]: разобранный список книг остается в памяти. */
     var keepBooks: Boolean
         get() = bool("keepBooks")
@@ -172,5 +227,5 @@ class PlayerPrefs(ctx: Context) {
         get() = LibFilter.parse(string("recentFilter"))
         set(v) { p.edit().putString("recentFilter", v.text()).apply() }
 
-    companion object { const val STIR = 0.4f }
+    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000 }
 }

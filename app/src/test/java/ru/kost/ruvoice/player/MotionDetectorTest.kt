@@ -53,6 +53,21 @@ class MotionDetectorTest {
         assertTrue((0..10).any { fast.feed(floatArrayOf(it * 0.1f, 0f, 9.8f), it * 20L) })
     }
 
+    /** Экраном вниз: секунду неподвижно и только после экрана вверх; в дрожащей руке, на ребре и во второй раз подряд - нет. */
+    @Test fun faceDownOnceAfterUp() {
+        fun feed(f: FaceDown, from: Long, ms: Long, v: (Int) -> FloatArray) = (0..(ms / 200).toInt()).map { from + it * 200 }.filterIndexed { i, t -> f.feed(v(i), t) }
+        val up = { _: Int -> floatArrayOf(0f, 2f, 9f) }; val down = { i: Int -> floatArrayOf(0.05f * (i % 2), 0f, -9.7f) }
+        val f = FaceDown()
+        assertEquals("включили уже лежащим", emptyList<Long>(), feed(f, 0, 3000, down))
+        feed(f, 4000, 400, up)
+        assertEquals("меньше секунды", emptyList<Long>(), feed(f, 5000, 800, down)); feed(f, 6000, 200, up)
+        assertEquals("через секунду и один раз", listOf(8000L), feed(f, 7000, 5000, down))
+        feed(f, 13_000, 200, up)
+        assertEquals("в руке дрожит", emptyList<Long>(), feed(f, 14_000, 3000) { floatArrayOf(0.5f * (it % 2), 0f, -9.6f) })
+        assertEquals("на ребре", emptyList<Long>(), feed(f, 18_000, 3000) { floatArrayOf(9.7f, 0f, -1f) })
+        assertEquals("и легла", listOf(23_000L), feed(f, 22_000, 3000, down))
+    }
+
     @Test fun tuned() {
         assertEquals(1f to 7f, PlayerRules.tuned(3f, 4f, 10f))
         assertEquals("не ниже шума", 0.2f to 5.5f, PlayerRules.tuned(0.3f, 1f, 10f))
