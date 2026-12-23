@@ -64,6 +64,7 @@ class ShotsTest : BookScreen() {
             val r = root() ?: return null; val here = clickable(r)
             here.firstOrNull { it.first == k }?.let { return it.second }
             if (k.words.isNotEmpty()) here.firstOrNull { it.first.words == k.words && it.first.id == k.id }?.let { return it.second }
+            if (k.id.isNotEmpty()) here.singleOrNull { it.first.id == k.id }?.let { return it.second }   // подпись сменилась: темп, номер страницы
             if (scroller(r)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != true) return null
             settle()
         }
@@ -78,8 +79,10 @@ class ShotsTest : BookScreen() {
             for (k in path) { if (find(k)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) return false; settle() }
             return true
         }
-        fun visit(path: List<Key>, title: String) {
-            if (SystemClock.elapsedRealtime() > ends) return
+        class Spot(val path: List<Key>, val title: String, val keys: Collection<Key>)
+        val todo = ArrayDeque<Spot>()
+        /** Снять то, что на экране, со всеми прокрутками; нажимать - потом, когда дойдет очередь: так путь к каждому окну самый короткий. */
+        fun look(path: List<Key>, title: String) {
             val r = root() ?: return; if (r.packageName != ctx.packageName || path.isNotEmpty() && top() in roots - home) return   // у чужого экрана свой обход
             if (!seen.add(sign(r))) return
             shot(title)
@@ -88,22 +91,24 @@ class ShotsTest : BookScreen() {
                 settle(); page++; if (root()?.let { seen.add(sign(it)) } != true) continue
                 shot("$title [$page]"); root()?.let { w -> clickable(w).map { it.first }.filter { k -> keys.none { it.words == k.words && it.id == k.id } }.let(keys::addAll) }
             }
-            if (path.size >= deep) return
-            var fresh = page == 1
-            for (k in keys) {
-                if (k.words.isEmpty() && k.id.isEmpty() || SystemClock.elapsedRealtime() > ends) continue
-                if (!fresh && !open(path)) return
-                fresh = false
+            if (path.size < deep) todo += Spot(path, title, keys.filter { (it.words.isNotEmpty() || it.id.isNotEmpty()) && it.id.substringAfter('/') !in listOf("touch_outside", "less", "greater") })
+        }
+        if (open(emptyList())) look(emptyList(), name)
+        while (todo.isNotEmpty()) {
+            val spot = todo.removeFirst(); var fresh = false
+            for (k in spot.keys) {
+                if (SystemClock.elapsedRealtime() > ends) { log.append("НЕ УСПЕЛ: ещё ${todo.size} окон\n"); return }
+                if (!fresh && !open(spot.path)) { log.append("НЕ ОТКРЫЛОСЬ: ${spot.title}\n"); break }
                 val was = root()?.let(::sign)
-                if (find(k)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) continue
+                if (find(k)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) { fresh = false; continue }
                 settle(); Thread.sleep(300)
-                visit(path + k, "$title > ${k.words.take(40).ifEmpty { k.id.substringAfter('/') }}")
+                look(spot.path + k, "${spot.title} > ${k.words.take(40).ifEmpty { k.id.substringAfter('/') }}")
                 // обычно хватает "Назад"; не вышло - путь пройти заново
                 if (root()?.let(::sign) != was) { ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); settle(); Thread.sleep(150) }
                 fresh = root()?.let(::sign) == was
             }
         }
-        if (open(emptyList())) visit(emptyList(), name)
+        File(out, "${args.getString("only").orEmpty()}list.txt").writeText(log.toString())
     }
     private fun crawl(name: String, intent: Intent) = crawl(name, Class.forName(intent.component!!.className), { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }, SystemClock.elapsedRealtime() + (args.getString("min")?.toLong() ?: 15) * 60_000)
 
