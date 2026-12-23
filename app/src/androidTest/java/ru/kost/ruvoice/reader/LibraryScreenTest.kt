@@ -96,6 +96,8 @@ class LibraryScreenTest : BookScreen() {
             val e = store.all().single()
             assertEquals(main { Library.uri(Library.index.books.single { it.title == "Старый мост" }).toString() }, e.uri); assertEquals("копии нет", copies, File(ctx.filesDir, "books").list().orEmpty().toSet())
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<ReaderActivity>().forEach { it.finish() } }
+            // плеер, закрываясь, пишет свое место: сначала дождаться его
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис остановлен", 10_000) { !PlayerService.runningForTest }
             store.update(e.uri) { it.copy(position = it.length / 2) }
             tab(0); tab(1); main { a.recreate() }; again()
             waitFor("вкладка та же, процент виден") { rows().any { it.first == "Старый мост" && it.second.startsWith(ctx.getString(R.string.books_percent, 50)) } }
