@@ -931,6 +931,7 @@
     <string name="reader_night">Ночная тема</string>
     <string name="reader_day">Дневная тема</string>
     <string name="reader_read_notes">Читать сноски</string>
+    <string name="reader_chess">Шахматная нотация</string>
     <string name="reader_note_title">Сноска</string>
     <string name="reader_note_close">Закрыть сноску</string>
     <string name="reader_prev_chapter">Предыдущая глава</string>

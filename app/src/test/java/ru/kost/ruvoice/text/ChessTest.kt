@@ -105,6 +105,8 @@ class ChessTest {
         "Поле с6, поле а3, ход е4." to "поле цэ шесть, поле а три, ход е четыре.",
         "12. Кf3" to "двенадцатый ход: конь эф три",
         "Белые: Крg1, Фd1, Лa1, пп. a2, b2. Чёрные: Крg8, п. h7." to "белые: король жэ один, ферзь дэ один, ладья а один, пешки а два, бэ два. | чёрные: король жэ восемь, пешка аш семь.",
+        "О-О, как больно!" to "оо, как больно!",
+        "О-О-ОТЕЦ, помоги!" to "ооотец, помоги!",
         "Он ушёл в 12. Конь остался." to "он ушёл в двенадцать. | конь остался.",
         "Рис. 12. Дом на горе." to "рисунок двенадцать. | дом на горе.")
 
@@ -145,5 +147,26 @@ class ChessTest {
 
     @Test(timeout = 20_000) fun longLineIsLinear() {
         for (s in listOf("e4 ", "1. ", "12. Кf3! ", "1.... ", " ", "К", "0-0-", "a1b", "! ", "½–½ ", "1. e4 1-0 ")) Chess.read(s.repeat(100_000 / s.length))
+    }
+
+    private val game = "1. e4 e5 2. Кf3 Кc6 3. Сb5 a6 4. Сa4 Кf6 5. 0-0 Сe7 6. Лe1 b5 7. Сb3 d6 8. c3 0-0 9. h3 Кa5 10. Сc2 c5 11. d4 Фc7 " +
+        "12. Кbd2 cd 13. cd Сb7 14. Кf1 Лac8 15. Сd3 d5 16. ed ed 17. dxe5 Кe4 18. Кg3 f5 19. ef Сxf6 20. Кxe4 dxe4 21. Сxe4 Лcd8"
+
+    @Test fun bookOfGames() {
+        assertTrue(Chess.isBook(sequenceOf("Глава 1. Испанская партия.", game)))
+        assertTrue("ход на абзац", Chess.isBook(game.split(Regex(" (?=\\d+\\.)")).asSequence()))
+        assertTrue("латинские фигуры", Chess.isBook(sequenceOf(game.replace("К", "N").replace("С", "B").replace("Л", "R").replace("Ф", "Q"))))
+        assertTrue("полная запись", Chess.isBook(generateSequence { "1. e2-e4 e7-e5 2. Кg1-f3 Кb8-c6 3. Сf1-b5 a7-a6 4. Сb5-a4 Кg8-f6 5. 0-0 Сf8-e7 6. Лf1-e1 b7-b5 7. Сa4-b3 d7-d6 8. c2-c3 0-0 9. h2-h3" }.take(3)))
+        assertTrue("два хода - еще не книга", !Chess.isBook(sequenceOf("Он сыграл 1. e4 e5 2. Кf3 и задумался.")))
+    }
+
+    @Test fun ordinaryBooks() {
+        val many = 1..60
+        for ((name, t) in mapOf<String, (Int) -> String>(
+            "счет матчей" to { "$it. Спартак - Динамо 0-0, 1-0, 2:1." }, "адреса" to { "$it. Кв. а4, дом 5, корп. b2." }, "формулы" to { "$it. a1 = b2 + c3, h2O." },
+            "ISO-коды" to { "$it. ISO 8601, код de, ed. $it. ab-c4." }, "аккорды" to { "$it. C4 E5 G4, Am, Dm, E7, C." }, "аккорды с басом" to { "$it. Bb7 Eb7 Ab7" },
+            "химия" to { "$it. H2 O2 CO2, B12, C6H12O6." }, "ответы теста" to { "$it. a4" }, "ответы вразнобой" to { "$it. ${"abcdefgh"[it % 8]}${it % 8 + 1}" },
+            "витамины" to { "$it. В6, В12, К2, С1." }, "ячейки" to { "$it. A1, B2, C3." }, "сноски" to { "Текст.$it с. $it" }))
+            assertTrue(name, !Chess.isBook(many.asSequence().map(t)))
     }
 }

@@ -39,8 +39,8 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     private val lang = voice?.lang ?: "ru"
     private val layer = Layers.of(lang)
     private val silent = skips + PlayerPrefs(app).brackets
-    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), skips = { silent })
-    private val why = prefs.rules().let { rules ->
+    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), chess = { PlayerService.chess }, skips = { silent })
+    private val why = prefs.rules().let { r -> if (doc.chess) r.with("chess", PlayerService.chess) else r }.let { rules ->
         val english = if (rules.on("en_proxy_books") && EnglishProxy.chosen(app, prefs.enEngine) != null) prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS) else 0
         Why(models.data, models, prefs.userDict(lang), prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
     }

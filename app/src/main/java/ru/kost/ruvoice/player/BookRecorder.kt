@@ -114,7 +114,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val log = RecordLog.start(dir(app), now.copy(folder = place.folder?.toString(), blank = place.blank), rest?.upTo(m) ?: listOf(m)).also(begun)
         cover(doc)
         val prefs = PlayerPrefs(app); val footnotes = prefs.footnotes; val edits = old?.edits.orEmpty(); val skips = old?.skips.orEmpty() + prefs.brackets
-        val book = BookSynth(app, doc, engine, now.rate, { footnotes }, { edits }, { voice }, stats, pool) { skips }
+        val book = BookSynth(app, doc, engine, now.rate, { footnotes }, { edits }, { voice }, stats, pool, chess = { old?.noChess != true }) { skips }
         val total = parts.sumOf { (it.until - it.from).toLong() }; var before = 0L
         for ((i, p) in parts.withIndex()) {
             if (i >= log.last.part) {

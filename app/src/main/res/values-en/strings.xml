@@ -910,6 +910,7 @@
     <string name="reader_night">Night theme</string>
     <string name="reader_day">Day theme</string>
     <string name="reader_read_notes">Read footnotes aloud</string>
+    <string name="reader_chess">Chess notation</string>
     <string name="reader_note_title">Footnote</string>
     <string name="reader_note_close">Close footnote</string>
     <string name="reader_prev_chapter">Previous chapter</string>

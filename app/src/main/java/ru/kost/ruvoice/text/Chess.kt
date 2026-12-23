@@ -29,7 +29,7 @@ object Chess {
     /** Пробел любой ширины: неразрывный плеер видит в книге, а движок - уже обычным, и фразы у них должны совпасть. */
     private const val SP = "[\\s\u00a0\u202f\u2000-\u200a]"
     // "счет 0-0" - не рокировка
-    private const val CASTLE = "(?<![Сс]ч[её]т$SP|[Сс]ч[её]том$SP|[Нн]ичь[яюей]$SP)[0OО]$DASH[0OО](?:$DASH[0OО])?"
+    private const val CASTLE = "(?<![Сс]ч[её]т$SP|[Сс]ч[её]том$SP|[Нн]ичь[яюей]$SP)[0OО]$DASH[0OО](?:$DASH[0OО])?(?!$DASH[\\p{L}\\d])"
     private const val LEFT = "(?<![\\p{L}\\d/+-])"
     private const val RIGHT = "(?![\\p{L}\\d])"
     // 1 рокировка; 2 фигура, 3 откуда, 4 взятие, 5 поле; 6 откуда, 7 взятие, 8 поле; 9 пешка откуда, 10 поле; 11 пешка "ed5"; 12 поле; 13 "ed"
@@ -58,7 +58,7 @@ object Chess {
         var end = -1   // где кончился прошлый ход или номер
         s = moveRe.replace(s) { m ->
             val run = follows(s, m, end); val g = m.groupValues
-            if (g[13].isNotEmpty() && !run) return@replace m.value
+            if (!run && loose(g)) return@replace m.value
             end = m.range.last + 1
             var v = m.value
             if (g[1].isNotEmpty()) v = v.replace('-', '–')   // "О-О" через дефис - растяжка гласной
@@ -77,6 +77,8 @@ object Chess {
         }
         return betweenRe.replace(s, "$1. ")
     }
+    /** "cd" и "О-О" буквами - ход только среди других ходов: "О-О, как больно". */
+    private fun loose(g: List<String>) = g[13].isNotEmpty() || g[1].isNotEmpty() && g[1][0] != '0'
     /** Ход [m] идет сразу за номером или за прошлым ходом, который кончился в [end]. */
     private fun follows(s: String, m: MatchResult, end: Int): Boolean {
         var i = m.range.first
@@ -114,7 +116,7 @@ object Chess {
         var end = -1
         s = moveRe.replace(s) { m ->
             val run = follows(s, m, end); val g = m.groupValues
-            if (g[13].isNotEmpty() && !run) return@replace m.value
+            if (!run && loose(g)) return@replace m.value
             end = m.range.last + 1
             val say = StringBuilder(when {
                 g[1].isNotEmpty() -> if (g[1].length > 3) "дл+инная рокир+овка" else "кор+откая рокир+овка"
@@ -138,4 +140,25 @@ object Chess {
         }
     }
     private const val TAKE = "бь+ёт"
+
+    /** Сколько номерованных ходов делают книгу шахматной. */
+    const val ENOUGH = 20
+    private val bookRe = Regex("($NUM)$GAP(?:$BLACK_DOTS|\\.)$SP*$MOVE")
+    /** Книга шахматная: в абзацах [paras] не меньше [ENOUGH] ходов с номерами по порядку, среди них ходы фигур и разные поля. */
+    fun isBook(paras: Sequence<String>): Boolean {
+        var n = 0; var pieces = 0; var last = -9; val squares = HashSet<String>()
+        for (p in paras) {
+            if ('.' !in p && '…' !in p) continue
+            for (m in bookRe.findAll(p)) {
+                val g = m.groupValues; val k = g[1].toInt(); val near = k == 1 || k - last in 0..2; last = k
+                // список, а не партия: "1. a4", "7. b5"; вариант возвращается к своему номеру, и его первый ход не в счет
+                if (!near) continue
+                n++
+                if (g[2].isNotEmpty() || g[3].isNotEmpty()) pieces++
+                squares += (g[6] + g[9] + g[11] + g[12] + g[13] + g[14]).takeLast(2)
+                if (n >= ENOUGH && pieces >= 5 && squares.size >= 8) return true
+            }
+        }
+        return false
+    }
 }
