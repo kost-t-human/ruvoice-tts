@@ -34,6 +34,8 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.dictLabel
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -423,6 +425,109 @@ class PronounceDialogTest : BookScreen() {
         undo(); waitFor("вернулась") { store.all().single().edits == edits }
     }
 
+    // --- почему так читается ---
+
+    private fun why() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.why)!!.text.toString() }
+    private fun reads(said: String) = waitFor("читается $said", 60_000) { why().startsWith(str(R.string.why_now, accents(said))) }
+    private fun line() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.whyLine)?.text?.toString() }
+
+    /** Своя строка названа вместе со списком; выключили - чтение и книга меняются, строка цела; включили - как было. */
+    @Test fun whyOwnRowSwitches() {
+        stress.writeText("замок зам+ок\n")
+        reader {
+            listenFrom(); fix("замок", 0); reads("зам+ок")
+            assertEquals(str(R.string.why_own, ctx.dictLabel(Dicts.MAIN), accents("зам+ок")), line())
+            assertTrue("окно заговорило", sent.isEmpty())
+            onView(withId(R.id.whySwitch)).inRoot(isDialog()).check(matches(withContentDescription(str(R.string.why_off_line, accents("зам+ок")))))
+            tapOn(withId(R.id.whySwitch), isDialog()); reads("з+амок")
+            assertEquals("#off замок зам+ок\n", stress.readText()); assertEquals(str(R.string.why_is_off, accents("зам+ок")), line())
+            onView(withId(R.id.whyOpen)).inRoot(isDialog()).check(matches(not(isDisplayed())))
+            tapOn(withText(R.string.cancel), isDialog()); closed()
+            val m = model(); assertFalse(m, "зам+ок" in m); main { a.findViewById<View>(R.id.play).performClick() }
+            // окно закрыли - включить строку можно из списка исправлений книги
+            openFixes(); tapOn(withText(containsString(accents("зам+ок"))), isDialog())
+            waitFor("включена") { stress.readText() == "замок зам+ок\n" }
+        }
+    }
+
+    /** "Открыть строку": редактор своего списка сразу с этой строкой, "назад" - в книгу. */
+    @Test fun whyOpensRow() {
+        stress.writeText("берег б+ерег\nзамок зам+ок\n")
+        reader {
+            fix("замок", 0); reads("зам+ок"); tapOn(withId(R.id.whyOpen), isDialog())
+            tryFor { onView(withId(R.id.word)).inRoot(isDialog()).check(matches(withText("замок"))) }
+            assertEquals("берег б+ерег\nзамок зам+ок\n", stress.readText())
+            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
+            waitFor("снова книга") { main { a.hasWindowFocus() } }
+        }
+    }
+
+    /** Правка этой книги названа; список ее строк не показывает. */
+    @Test fun whyNamesEdit() = reader {
+        fix("замок", 0); tapVowel(3); save(); waitFor("записано") { store.all().single().edits.size == 1 }; closed()
+        fix("замок", 0); reads("зам+ок"); assertTrue(why(), str(R.string.why_edit) in why()); assertNull(line())
+    }
+
+    /** Место в скобках молчит по настройке на все книги, а не по правилу этой: так и сказано. */
+    @Test fun whyNamesBrackets() {
+        PlayerPrefs(ctx).skipBrackets = 1
+        reader("Старый (замок) стоял на горе.", "Древний замок стоял у реки.", "Кто-то нарядил ёлка.") {
+            fix("замок", 0); waitFor("молчит", 60_000) { why() == str(R.string.why_silent) + "\n" + str(R.string.why_brackets) }
+            tapOn(withText(R.string.cancel), isDialog()); closed(); fix("замок", 1); reads("з+амок")
+        }
+    }
+
+    // --- исправления в этой книге ---
+
+    private fun openFixes() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.fixes_title), isPlatformPopup()) }
+    private fun found(text: String) = waitFor(text, 60_000) { main { a.fixing?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString() } == text }
+
+    /** Частые сверху, у каждой число; касание - места, оттуда в книгу; "назад" - к списку. Книга при этом молчит. */
+    @Test fun fixesCountedAndGo() {
+        stress.writeText("замок зам+ок\n"); replace.writeText("реки = речки\nслона = слоны\n")
+        reader {
+            openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 2, 2))
+            val rows = main { a.fixing!!.dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!.children.map { (it as TextView).text.toString() }.toList() }
+            assertEquals(rows.toString(), 2, rows.size)
+            assertTrue(rows[0], accents("зам+ок") in rows[0] && ctx.resources.getQuantityString(R.plurals.fixes_times, 2, 2) in rows[0])
+            assertTrue(rows[1], "реки" in rows[1])
+            tapOn(withText(rows[0]), isDialog()); tryFor { onView(withText(containsString("Древний замок"))).inRoot(isDialog()).check(matches(isDisplayed())) }
+            androidx.test.espresso.Espresso.pressBack(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 2, 2))
+            tapOn(withText(rows[0]), isDialog()); tapOn(withText(containsString("Древний замок")), isDialog())
+            waitFor("у места") { now.offset == paras[1].start }
+            assertFalse(now.playing)
+        }
+    }
+
+    /** Окно закрыли посреди счета: ни падения, ни окна; правила с регуляркой видны той же строкой. */
+    @Test fun fixesStopWithWindow() {
+        replace.writeText("~за(м)ок = крепость\n")
+        reader(*paras(400).toTypedArray(), "Старый замок стоял на горе.") {
+            openFixes(); waitFor("окно") { main { a.fixing?.dialog?.isShowing == true } }
+            main { a.fixing!!.dialog.dismiss() }
+            waitFor("счет брошен", 5000) { Thread.getAllStackTraces().keys.none { it.name == "book-fixes" } }
+            openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 1, 1))
+        }
+    }
+
+    /** Пунктир: выключен - нет ничего; включен - только под своим словом; строку выключили - уходит. Чтецу страница та же. */
+    @Test fun ownWordsUnderlined() {
+        stress.writeText("берег б+ерег\nзамок зам+ок\n")
+        fun nodes() = main { pv.nodeIds.map { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.run { "$text $stateDescription" } } }
+        fun lines() = main { android.graphics.PathMeasure(pv.fixPath, false).run { if (pv.fixPath.isEmpty) 0 else generateSequence(1) { it + 1 }.takeWhile { nextContour() }.count() + 1 } }
+        lateinit var plain: List<String?>
+        reader { Thread.sleep(1500); assertEquals(0, lines()); plain = nodes() }
+        ReadingPrefs(ctx).markFixes = true
+        reader {
+            waitFor("два замка", 60_000) { lines() == 2 }
+            assertEquals(plain, nodes())
+            assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок", false)); main { PlayerService.refresh() }
+            waitFor("ушел", 60_000) { lines() == 0 }
+            fix("замок", 1); tapVowel(3); save()
+            waitFor("правка книги", 60_000) { lines() == 1 }
+        }
+    }
+
     /** Омограф во всех книгах: совет добавить соседнее слово; с ним совета нет. Записи совет не мешает. */
     @Test fun homographAdvised() = reader {
         fun advice(on: Boolean) = tryFor { onView(withId(R.id.twoWays)).inRoot(isDialog()).check(matches(withEffectiveVisibility(if (on) Visibility.VISIBLE else Visibility.GONE))) }
@@ -460,7 +565,7 @@ class PronounceDialogTest : BookScreen() {
             // как с чтецом или клавиатурой: фокус достается окну сразу, а открыться оно должно с начала
             ins.setInTouchMode(false)
             main { pv.onPronounce!!(p.start, listOf(p.text.indexOf("замок").let { p.start + it until p.start + it + 5 })) }
-            waitFor("окно") { main { a.pronouncing?.dialog?.isShowing == true } }; Thread.sleep(1500)   // выехало, словари ответили
+            waitFor("окно") { main { a.pronouncing?.dialog?.isShowing == true } }; waitFor("источник", 60_000) { why() != str(R.string.why_wait) }; Thread.sleep(1500)   // выехало, словари ответили
             Win(a.pronouncing!!.dialog, "$land $font").run {
                 main { assertEquals("$what с начала", 0, scroll.scrollY); assertTrue("$what фокус ${d.currentFocus}", d.currentFocus?.parent === v(R.id.phrase)) }
                 ins.setInTouchMode(true); test(); main { d.dismiss() }

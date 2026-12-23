@@ -41,7 +41,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     private val player = PlayerPrefs(app)
     private val tidy get() = look.tidySpaces
     private val clock = AudioClock()
-    private val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
+    internal val names by lazy { if (layer === Layers.RU) NameStress.find(paras) else emptyMap() }
     /** Слова сносок и картинок по языку книги, не интерфейса. */
     val res: Resources = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(doc.lang)) }).resources
     private val noteStart = res.getString(R.string.tts_note_start)
@@ -63,7 +63,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
 
     /** Текст абзаца [p] с [from] для синтеза. */
-    private fun text(p: Para, from: Int, afterNote: Boolean = false): TtsText {
+    internal fun text(p: Para, from: Int, afterNote: Boolean = false): TtsText {
         val note = player.noteWords; val pic = player.imageWords
         return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic < 2) image else "", afterNote, skips(), tidy, caption = pic == 0)
     }

@@ -7,6 +7,13 @@ interface StressModels {
     fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray): FloatArray
 }
 
+/** Кто решил, как читать слово: правило движка, его словари ударений и "ё", нейросеть или слитые списки ударений. */
+enum class By { RULE, WORDS, NEURAL, DICT }
+
+/** Для "Почему так читается": слово на месте at в text решил by, key - слово, как его нашли в списках. Проходы говорят по
+ * порядку, прав последний; о слове, на котором "+" уже стоял, молчат. При чтении не задан, и ничего лишнего не считается. */
+typealias Heard = (text: String, at: Int, by: By, key: String) -> Unit
+
 private val verbEnd = Regex("[а-яё]+([её]т|ит|ут|ют|ат|ят|[её]шь|ишь|[её]м|им|[её]те|ите|л|ла|ло|ли|ть|ти|чь|ай|яй|уй|юй|ой|ей|йте|ся|сь)")
 /** Причастия и прилагательные, которых нет в таблице («сломанной», «кодвусийской»), и местоимения («одной», «той»). */
 private val participleAny = Regex("[а-яё]+((вш|ющ|ущ|ащ|ящ)[а-яё]+|(нн|н|т|ск|ш|щ)(ой|ей|ый|ий))")
@@ -26,7 +33,7 @@ internal fun verbLike(t: String, morph: Morph?) = t.isNotEmpty() && (morph == nu
  * языка (в нём и поправки пака); русский конвейер (таблицы, омографы, «ё», акцентор) остаётся как был. */
 class Stress(private val d: SileroData, private val models: StressModels, private val userDict: Map<String, String> = emptyMap(),
              private val rules: Rules = Rules(), private val morph: Morph? = Normalizer.morph, private val yo: YoDict? = YoDict.shared,
-             private val hardE: HardE? = HardE.shared, val layer: TextLayer = Layers.RU) {
+             private val hardE: HardE? = HardE.shared, val layer: TextLayer = Layers.RU, private val heard: Heard? = null) {
     private val vowels = "аоуыэиеяёю"
     private val tok = BertTokenizer(d)
     private val homoWordRe = Regex("(?=.*[а-яё])[а-яё+]+", RegexOption.IGNORE_CASE)
@@ -38,7 +45,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
     private val wordRe = Regex("[а-яё+]+", RegexOption.IGNORE_CASE)
 
     /** Ударения языка слоя (у белорусского — акцентор пака и словарь); null — русский конвейер ниже. */
-    private val own = layer.stress(models, userDict, rules)
+    private val own = layer.stress(models, userDict, rules, heard)
 
     /** source — текст сегмента до нормализации: нормализатор опускает регистр, а правилу «самого + Имя» нужна заглавная
      * следующего слова. По умолчанию — сам sentence (тесты, аудит). */
@@ -98,7 +105,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         // слова, пришедшие уже с «+» (фраза из словаря замен или ударение в самом тексте): словарь ударений их не трогает,
         // фраза конкретнее слова («обливаясь п+отом» против «потом = пот+ом»)
         val preset = wordRe.findAll(sentence).filter { '+' in it.value }.map { it.value.lowercase() }.toSet()
-        if (rules.on("gram")) step("gram", gramPass(surnamePass(s, source), source = source))
+        if (rules.on("gram")) { val was = s; step("gram", gramPass(surnamePass(s, source), source = source)); heard?.let { changed(was, s, it) } }
         if (rules.on("homo")) step("homo", homographPass(s))
         // «ё» только из текста: что поставили таблицы и омографы поверх «е» автора — назад; акцентор её не ставит
         if (rules.on("yo_text")) step("yo_text", YoDict.keepTextYo(s, source))
@@ -110,6 +117,12 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         // твёрдое [э] в заимствованиях — после всех ударений, чтобы модель и словари видели обычное «е»
         if (rules.on("hard_e") && hardE != null) step("hard_e", hardE.apply(s, source))
         return s
+    }
+
+    /** Какие слова поменял проход правил. */
+    private fun changed(was: String, now: String, heard: Heard) {
+        val a = wordRe.findAll(was).toList(); val b = wordRe.findAll(now).toList()
+        if (a.size == b.size) for (i in b.indices) if (a[i].value != b[i].value) heard(now, b[i].range.first, By.RULE, "")
     }
 
     /** Фамилия-омограф с заглавной не в начале предложения: «Иван Волков» — «в+олков», а не род. мн. «волк+ов» из exceptions
@@ -506,6 +519,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         val hits = tagHomos(sentence)
         if (hits.isEmpty()) return sentence
         val neural = hits.filter { it.pred == null }
+        if (heard != null) for (h in hits) heard.invoke(sentence, h.start, if (h.pred == null) By.NEURAL else By.RULE, "")
         if (neural.isNotEmpty()) {
             val ids = neural.map { tok.encode(it.marked) }
             val starts = LongArray(neural.size) { ids[it].indexOf(d.bertHomoStart.toLong()).toLong() }
@@ -728,10 +742,11 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         val (stressProbs, yoProbs) = if (batch.isEmpty()) Pair(emptyArray(), emptyArray()) else models.accentor(batch)
         trace?.let { t -> for ((k, w) in batch.withIndex()) t += "  $w: " + stressProbs[k].take(w.count { it in vowels }.coerceAtLeast(1)).joinToString(" ") { "%.2f".format(it) } }
         val out = StringBuilder()
-        var bi = 0
+        var bi = 0; var at = 0
         for (i in raw.indices) {
-            var rawWord = raw[i]; val cleanWord = clean[i]
+            var rawWord = raw[i]; val cleanWord = clean[i]; val from = at; at += rawWord.length
             if (!mask[i]) { out.append(rawWord); continue }
+            fun by(b: By) { if (heard != null && '+' !in raw[i]) heard.invoke(sentence, from, b, "") }
             val sp = stressProbs[bi]; val yp = yoProbs[bi]; bi++
             // бесспорная «ё» по словарю раньше модели: «ежик» → «ёжик», ударение на «ё» поставит ветка haveYo ниже;
             // слово из пользовательского словаря не трогаем, иначе он его не найдёт (как и setYo)
@@ -746,7 +761,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
                 val v = rest.indices.filter { rest[it] in vowels }
                 val pred = (sp.indices.maxByOrNull { sp[it] } ?: 0) - 1   // гласные «двух…» без «у»
                 val k = if ('ё' in rest) pl + rest.indexOf('ё') else if (pred in v.indices && sp[pred + 1] > 0.5f) pl + v[pred] else -1
-                if (k >= 0) { out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
+                if (k >= 0) { by(if ('ё' in rest) By.RULE else By.NEURAL); out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
             }
             val yoPre = if (!haveStress && haveYo) yoPrefix(lower) else null
             if (yoPre != null) {
@@ -754,15 +769,16 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
                 val v = lower.indices.filter { lower[it] in vowels }
                 val best = v.indices.filter { it < sp.size && v[it] >= pl }.maxByOrNull { sp[it] }
                 val k = if ('ё' in rest) pl + rest.indexOf('ё') else best?.let { v[it] } ?: -1
-                if (k >= 0) { out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
+                if (k >= 0) { by(if ('ё' in rest) By.RULE else By.NEURAL); out.append(rawWord.substring(0, k) + "+" + rawWord.substring(k)); continue }
             }
             if (!haveStress && haveYo) {
+                if (heard != null) by(if (raw[i].contains('ё', true)) By.RULE else By.WORDS)   // "ё" стояла в тексте или пришла из словаря "ё"
                 val yoPos = lower.indices.filter { lower[it] == 'ё' }
                 for ((k, p) in yoPos.withIndex()) rawWord = rawWord.substring(0, p + k) + "+" + rawWord.substring(p + k)
                 out.append(rawWord); continue
             }
             // исключение с «ё» при yo_text — мимо: его ударение стоит на месте «ё», а автор написал «е» («осел» не «ос+ел»)
-            if (cleanWord in d.exceptions && !(rules.on("yo_text") && d.exceptions.getValue(cleanWord)[1] != -1)) { out.append(accentuateException(cleanWord, rawWord, haveStress)); continue }
+            if (cleanWord in d.exceptions && !(rules.on("yo_text") && d.exceptions.getValue(cleanWord)[1] != -1)) { by(By.WORDS); out.append(accentuateException(cleanWord, rawWord, haveStress)); continue }
             val stressPred = sp.indices.maxByOrNull { sp[it] } ?: 0
             var stressedVowelIds = listOf(stressPred)
             val passedStress = sp[stressPred] > 0.5f
@@ -776,6 +792,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             // давало [2, 1], и «ё» акцентора на гласной 1 вписывалась: «суёт+е» (жалоба 28.10.2026)
             if (haveStress) stressedVowelIds = lower.split("+").dropLast(1).map { part -> part.count { it in vowels } }.runningReduce(Int::plus)
             val pos = positions(lower, stressedVowelIds, yoVowelIds)
+            by(if (pos.numVowels > 1) By.NEURAL else By.RULE)   // одна гласная - выбирать не из чего
             if (pos.numVowels == 0) { out.append(rawWord); continue }
             for (yoPos in pos.yo) if (yoPos in pos.stress && setYo && lower[yoPos] == 'е')
                 rawWord = rawWord.substring(0, yoPos) + (if (rawWord[yoPos].isLowerCase()) 'ё' else 'Ё') + rawWord.substring(yoPos + 1)
@@ -814,10 +831,11 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         return dictWordRe.replace(sentence) { m ->
             val parts = m.value.split('-'); val at = i; i += parts.size
             val bare = parts.map { it.replace("+", "") }
+            fun find(key: String, k: Int) = userDict[key]?.also { heard?.invoke(sentence, m.range.first + parts.take(k).sumOf { p -> p.length + 1 }, By.DICT, key) }
             if (parts.size > 1 && parts.none { it.lowercase() in preset })
-                userDict[bare.indices.joinToString("-") { key(at + it, bare[it]) }]?.let { return@replace cased(bare.joinToString("-"), it) }
+                find(bare.indices.joinToString("-") { key(at + it, bare[it]) }, 0)?.let { return@replace cased(bare.joinToString("-"), it) }
             parts.indices.joinToString("-") { k ->
-                if (parts[k].lowercase() in preset) parts[k] else userDict[key(at + k, bare[k])]?.let { cased(bare[k], it) } ?: parts[k]
+                if (parts[k].lowercase() in preset) parts[k] else find(key(at + k, bare[k]), k)?.let { cased(bare[k], it) } ?: parts[k]
             }
         }
     }

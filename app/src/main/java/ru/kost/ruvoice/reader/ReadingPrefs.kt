@@ -203,6 +203,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
+    /** Пунктир под словами, которые изменили свои строки словарей и правки книги. */
+    var markFixes: Boolean get() = getB("markFixes"); set(v) = putB("markFixes", v)
     /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются
      * те, что отвечают на "объяснить" и "перевести". */
     var wordApps: Boolean get() = getB("wordApps"); set(v) = putB("wordApps", v)

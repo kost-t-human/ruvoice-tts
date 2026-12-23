@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.LightingColorFilter
 import android.graphics.Paint
 import android.graphics.Path
@@ -242,6 +243,25 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Что не читается вслух: на странице бледнее. */
     fun muted(rules: List<SkipRule>) { if (rules != mute) { mute = rules; mutes(); invalidate() } }
+    /** Что изменили свои строки словарей и правки: пунктир под словом. Чтецу не говорится: источник - в окне "Как читать". */
+    fun fixed(at: List<IntRange>) { if (at != fixes) { fixes = at; dots(); invalidate() } }
+    private var fixes = emptyList<IntRange>()
+    @VisibleForTesting internal val fixPath = Path()
+    private val fixPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * density; pathEffect = DashPathEffect(floatArrayOf(2 * density, 2 * density), 0f) }
+    private fun dots() {
+        fixPath.reset()
+        val c = chapterLayout ?: return
+        for (r in fixes) for (s in segs) {
+            if (c.image(s.para) != null) continue
+            val (a, b) = c.cover(s, r) ?: continue
+            val l = c.layouts[s.para]
+            for (line in l.getLineForOffset(a)..l.getLineForOffset(b - 1)) {
+                val y = s.origin + l.getLineBaseline(line) + 3 * density
+                fixPath.moveTo(textLeft + c.x(s.para, line, max(a, l.getLineStart(line))), y)
+                fixPath.lineTo(textLeft + c.x(s.para, line, min(b, l.getLineVisibleEnd(line))), y)
+            }
+        }
+    }
     /** Где закладки: метка на правом поле у строки каждой (на левом полоса сна). */
     fun marked(at: List<Int>) { if (at != marks) { marks = at; ribbons(); a11y.invalidateRoot(); invalidate() } }
     private var marks = emptyList<Int>()
@@ -413,7 +433,7 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private fun paths() {
-        sentences(); fill(word, wordPath, WORD_LINE); mutes()
+        sentences(); fill(word, wordPath, WORD_LINE); mutes(); dots()
     }
     /** Для какой подсветки построены пути: черта под строкой - другая фигура. */
     private var marking = Marking.NORMAL
@@ -627,6 +647,7 @@ class PageView(ctx: Context) : View(ctx) {
                 if (m == Marking.STRONG || m == Marking.LINE) { frame(1f, 2f); fill.style = Paint.Style.FILL }
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
+            if (!fixPath.isEmpty) { fixPaint.color = mark(t); canvas.drawPath(fixPath, fixPaint) }
             drawRibbons(canvas, t)
         }
         drawNs = System.nanoTime() - t0

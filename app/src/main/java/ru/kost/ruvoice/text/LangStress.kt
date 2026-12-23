@@ -43,7 +43,7 @@ val UK_STRESS = StressTable(
  * [table] — гласные, служебные слова и слово языка.
  */
 class LangStress(private val models: StressModels, private val userDict: Map<String, String> = emptyMap(),
-                 private val accentor: Boolean = true, private val table: StressTable = BE_STRESS) {
+                 private val accentor: Boolean = true, private val table: StressTable = BE_STRESS, private val heard: Heard? = null) {
 
     private fun dict(w: String) = userDict[w]
 
@@ -100,14 +100,16 @@ class LangStress(private val models: StressModels, private val userDict: Map<Str
         var last = 0
         // слово из одних «ъ» («Ъ», «ъ-ъ») без них пустое: w[0] падал, и запрос молчал целиком (фаззинг 22.10)
         fun cased(w: String, repl: String) = if (w.isNotEmpty() && w[0].isUpperCase() && repl.isNotEmpty()) repl.replaceFirstChar { it.uppercaseChar() } else repl
+        var at = 0
+        fun by(b: By, key: String = "") { heard?.invoke(sentence, at, b, key) }
         fun one(w: String): String {
             val lower = w.lowercase()
-            return cased(w, if ('+' in w) w else (dict(lower) ?: marked[lower] ?: w))
+            return cased(w, if ('+' in w) w else (dict(lower)?.also { by(By.DICT, lower) } ?: marked[lower]?.also { by(By.NEURAL) } ?: w))
         }
         for (m in wordRe.findAll(sentence)) {
-            out.appendRange(sentence, last, m.range.first)
+            out.appendRange(sentence, last, m.range.first); at = m.range.first
             val w = bare(m.value)
-            val r = dict(w.lowercase())?.let { cased(w, it) } ?: w.split('-').joinToString("-", transform = ::one)
+            val r = dict(w.lowercase())?.let { by(By.DICT, w.lowercase()); cased(w, it) } ?: w.split('-').joinToString("-", transform = ::one)
             // то же слово (с готовым «+» или без) — «ъ» возвращаем; словарь мог дать другое написание — как есть
             out.append(if (r.replace("+", "").equals(w.replace("+", ""), true)) withHard(m.value, r) else r)
             last = m.range.last + 1

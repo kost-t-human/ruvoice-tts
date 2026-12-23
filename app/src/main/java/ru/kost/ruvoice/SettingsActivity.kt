@@ -65,6 +65,8 @@ class SettingsActivity : AppCompatActivity() {
     /** Книга, из меню которой открыли "Имена из книги" ([names]); вкладка имен забирает ее себе. */
     internal var namesOf: BookDoc? = null
     internal var namesShown: Set<String>? = null
+    /** Строка списка, ради которой открыли окно ([line]): ее вкладка забирает себе и открывает. */
+    internal var toOpen: Pair<Dicts.Kind, String>? = null
     /** Профиль сменили не отсюда (плитка в шторке) — поля страниц от прежнего, окно пересоздаётся. */
     private val profileWatch = ProfileWatch(this) { restartForProfile(getString(R.string.profile_switched, Profiles(this).active().name)) }
 
@@ -111,10 +113,11 @@ class SettingsActivity : AppCompatActivity() {
             Speaker.names(SileroModels.data(this), Packs.installed(filesDir)).isEmpty()) root.post { showPacks() }
 
         // книгу взять сейчас: экран плеера закроется, и плеер на паузе ее отпустит
+        if (savedInstanceState == null) intent.getStringExtra(EXTRA_LINE)?.let { toOpen = (if (intent.getIntExtra(EXTRA_TAB, 0) == TAB_STRESS) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) to it }
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_NAMES, false)) PlayerService.doc?.let {
             namesOf = it; setTitle(R.string.audit_scan); findViewById<MaterialToolbar>(R.id.toolbar).setTitle(R.string.audit_scan)
         }
-        if (!prefs.setupShown && namesOf == null) { prefs.setupShown = true; root.post { showSetupHelp() } }
+        if (!prefs.setupShown && namesOf == null && toOpen == null) { prefs.setupShown = true; root.post { showSetupHelp() } }
 
         findViewById<MaterialToolbar>(R.id.toolbar).wholeTitle()
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
@@ -535,7 +538,14 @@ class SettingsActivity : AppCompatActivity() {
         /** Номер вкладки «Профили» в pages — для плитки в шторке. */
         internal const val TAB_PROFILES = 5
         private const val TAB_AUDIT = 4
+        private const val TAB_STRESS = 2; private const val TAB_REPLACE = 3
         private const val EXTRA_NAMES = "names"
+        private const val EXTRA_LINE = "line"
+        /** Строка [line] своего списка [list] в редакторе; "назад" - обратно. */
+        fun line(ctx: Context, kind: Dicts.Kind, list: String, line: String): Intent {
+            Prefs(ctx).setCurrent(kind, list)
+            return Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, if (kind == Dicts.Kind.STRESS) TAB_STRESS else TAB_REPLACE).putExtra(EXTRA_LINE, line)
+        }
         /** Имена открытой в плеере книги; "назад" - обратно в нее. */
         fun names(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_AUDIT).putExtra(EXTRA_NAMES, true)
     }

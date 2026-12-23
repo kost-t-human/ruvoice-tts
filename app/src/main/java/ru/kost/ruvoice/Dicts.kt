@@ -96,6 +96,19 @@ object Dicts {
         l.removeAt(i); f.writeText(l.joinToString("\n"))
     }
 
+    /** С этого начинается выключенная строка своего списка: она остается на своем месте комментарием, и прежние версии ее тоже не читают. */
+    const val OFF = "#off "
+
+    /** Выключить строку [line] списка [name] или, с [on], включить снова; одинаковые - все. false - такой строки уже нет. */
+    fun switchLine(root: File, kind: Kind, name: String, line: String, on: Boolean): Boolean {
+        val f = file(root, kind, name).takeIf { it.exists() } ?: return false
+        val was = if (on) OFF + line else line; val now = if (on) line else OFF + line
+        val l = f.readText().split('\n')
+        if (l.none { it.removeSuffix("\r") == was }) return false
+        f.writeText(l.joinToString("\n") { if (it.removeSuffix("\r") == was) now else it })
+        return true
+    }
+
     /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
     fun addRemoved(root: File, kind: Kind, line: String) { appendLine(root, kind, REMOVED, line) }
 

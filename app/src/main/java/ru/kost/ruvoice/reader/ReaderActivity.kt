@@ -346,6 +346,7 @@ class ReaderActivity : AppCompatActivity() {
         if (isFinishing) return
         kept.pages?.screenOn = true
         kept.inPicture = false
+        pageFixes?.forget()
         trouble.check()
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
@@ -398,7 +399,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        closeWindows()
+        closeWindows(); pageFixes?.close()
         recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dialog.dismiss() }
         super.onDestroy()
     }
@@ -674,7 +675,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
         if (headTime) number()
-        land(); pill()
+        land(); pill(); underline()
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
@@ -940,7 +941,7 @@ class ReaderActivity : AppCompatActivity() {
         if (p == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
         want = null
         pv.turn(p, byVoice)
-        number()
+        number(); underline()
         helpHint()
         Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) b.next(p)?.let(pv::prepare); false }
     }
@@ -1245,6 +1246,7 @@ class ReaderActivity : AppCompatActivity() {
             if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
             // там имена слушают: книга говорила бы поверх
             item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
+            item(R.string.fixes_title, ::fixes)
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
@@ -1312,7 +1314,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, refocus: () -> Unit) {
         val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
-        w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri),
+        w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri), PlayerService.mute,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say ->   // не ту, что просили открыть за это время
             // запись и ее отмена; файлы - не на главном потоке
@@ -1347,6 +1349,24 @@ class ReaderActivity : AppCompatActivity() {
         })
     }
     @VisibleForTesting internal var pronouncing: PronounceDialog? = null
+
+    /** Какие свои строки сработали в книге; книгу сменили - окно закрывается вместе с остальными и счет бросает. */
+    private fun fixes() {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return
+        val refocus = returning(); val turn = kept.turn
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) {
+            if (kept.doc === doc && kept.turn == turn && unwatch != null) FixesDialog(this, doc, it, PlayerService.mute, { at -> jump(at) }, refocus).also { w -> fixing = w }.dialog.own()
+        }
+    }
+    @VisibleForTesting internal var fixing: FixesDialog? = null; private set
+
+    /** Пунктир под исправленными словами страницы; посчитается - появится. */
+    private fun underline() {
+        val doc = kept.doc; val uri = kept.uri; val p = pv.page
+        pv.fixed(if (!prefs.markFixes || doc == null || uri == null || p == null) emptyList()
+            else (pageFixes ?: PageFixes(this, ::underline).also { pageFixes = it }).of(doc, uri, p.startOffset until p.endOffset))
+    }
+    private var pageFixes: PageFixes? = null
 
     // --- запись в аудиофайл ---
 

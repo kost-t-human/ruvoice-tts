@@ -1064,6 +1064,46 @@
     <string name="pron_removed">修正已移除</string>
     <string name="pron_saved">已保存，读作：%s</string>
     <string name="pron_saved_skip">已保存，\"%s\"不朗读</string>
+    <string name="why_now">当前读作：%s</string>
+    <string name="why_silent">当前不朗读</string>
+    <string name="why_unknown">无法单独显示这里的读法</string>
+    <string name="why_wait">当前读作：正在查询</string>
+    <string name="why_edit">本书的修正</string>
+    <string name="why_skip">已被\"不读这类内容\"跳过</string>
+    <string name="why_brackets">已被设置\"不朗读括号内容\"跳过</string>
+    <string name="why_own">您的列表\"%1$s\"：%2$s</string>
+    <string name="why_list">列表\"%1$s\"：%2$s</string>
+    <string name="why_book">重音来自书中原文</string>
+    <string name="why_rule">引擎规则</string>
+    <string name="why_words">引擎重音词典</string>
+    <string name="why_neural">由神经网络决定</string>
+    <string name="why_english">由英语引擎朗读</string>
+    <string name="why_open">打开该行</string>
+    <string name="why_off">关闭</string>
+    <string name="why_on">开启</string>
+    <string name="why_is_off">已关闭：%s</string>
+    <string name="why_failed">无法更改该行：它已被修改或列表已删除</string>
+    <string name="why_open_line">打开该行：%s</string>
+    <string name="why_off_line">关闭：%s</string>
+    <string name="why_on_line">开启：%s</string>
+    <string name="fixes_title">本书中的修正</string>
+    <string name="fixes_counting">正在统计：%d%%</string>
+    <string name="fixes_none">您的词典行和修正在本书中从未生效</string>
+    <string name="fixes_failed">无法统计</string>
+    <string name="fixes_edit">%1$s。本书的修正，%2$s</string>
+    <string name="fixes_row">%1$s。列表\"%2$s\"，%3$s</string>
+    <string name="fixes_off">%1$s。列表\"%2$s\"，已关闭</string>
+    <string name="fixes_places">显示位置</string>
+    <string name="fixes_back">返回修正列表</string>
+    <string name="fixes_first">书中的位置，仅显示前 %d 处</string>
+    <string name="fixes_all">书中的位置</string>
+    <string name="fixes_done">该行已关闭，本书不再使用它</string>
+    <plurals name="fixes_times">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <plurals name="fixes_lines">
+        <item quantity="other">%d 行</item>
+    </plurals>
     <!-- Запись книги в аудиофайл (reader/RecordDialog) -->
     <string name="rec_menu">录制为音频文件</string>
     <string name="rec_menu_percent">录制：%1$d%%</string>
@@ -1542,6 +1582,8 @@
     <string name="ps_note_size_hint">相对于正文字号。字号越小，脚注占用的页面越少。</string>
     <string name="ps_mark_notes">书签备注与标记</string>
     <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
+    <string name="ps_mark_fixes">标记已修正的词语</string>
+    <string name="ps_mark_fixes_hint">被您的词典和修改改变读音的词语，在页面上以虚线标出</string>
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_ahead">充电时提前生成语音</string>
     <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
@@ -1672,9 +1714,9 @@
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音、查找或翻译词语、复制句子</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
     <string name="help_hold_read">从这里朗读</string>
-    <string name="help_hold_fix">修正该词读音</string>
+    <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>
     <string name="help_edge_left">在左边缘上下滑动</string>
     <string name="help_edge_right">在右边缘上下滑动</string>

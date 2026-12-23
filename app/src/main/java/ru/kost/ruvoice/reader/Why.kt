@@ -1,0 +1,219 @@
+package ru.kost.ruvoice.reader
+
+import ru.kost.ruvoice.Audit
+import ru.kost.ruvoice.DictLines
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Pipeline
+import ru.kost.ruvoice.SileroData
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.player.NameStress
+import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.TtsText
+import ru.kost.ruvoice.text.By
+import ru.kost.ruvoice.text.Heard
+import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.Marks
+import ru.kost.ruvoice.text.Replacements
+import ru.kost.ruvoice.text.Rules
+import ru.kost.ruvoice.text.Splitter
+import ru.kost.ruvoice.text.Ssml
+import ru.kost.ruvoice.text.Stress
+import ru.kost.ruvoice.text.StressModels
+import ru.kost.ruvoice.text.TextLayer
+import java.io.File
+
+/** Строка списка [list], как она записана в файле. */
+data class DictRow(val kind: Dicts.Kind, val list: String, val line: String) {
+    val own get() = !Dicts.isSystem(list)
+
+    companion object {
+        /** Строки включенных списков [files] (по порядку чтения), которые дали ключи [keys]: у одинаковых сильнее последняя, как при слиянии. */
+        fun find(kind: Dicts.Kind, files: List<File>, keys: Set<String>, layer: TextLayer, stop: () -> Boolean = { false }): Map<String, DictRow> {
+            val out = HashMap<String, DictRow>()
+            if (keys.isNotEmpty()) for (f in files) if (f.exists()) f.useLines { lines ->
+                for (line in lines) { if (stop()) break; key(kind, line, layer)?.let { if (it in keys) out[it] = DictRow(kind, Dicts.name(f), line) } }
+            }
+            return out
+        }
+        /** Ключ строки так, как его называет цепочка чтения. */
+        private fun key(kind: Dicts.Kind, line: String, layer: TextLayer): String? =
+            if (kind == Dicts.Kind.STRESS) DictLines.parseStress(line)?.first?.let { layer.dictWord(it.lowercase()) }
+            else Replacements.split(line)?.first?.let(Replacements::ruleKey)
+    }
+}
+
+/** Откуда чтение: правка этой книги, "Не читать такое", скобки во всех книгах, строка списка ([kind] и [key], сама она в [row]), ударение в тексте
+ * книги, правила движка, его словарь ударений, нейросеть, английский движок. */
+data class Source(val by: Who, val kind: Dicts.Kind? = null, val key: String = "", val row: DictRow? = null) {
+    enum class Who { EDIT, SKIP, BRACKETS, ROW, BOOK, RULE, WORDS, NEURAL, ENGLISH }
+}
+/** [said] - как прозвучит, с "+" перед ударной; "" - промолчит, null - по словам не разобрать. */
+class Reason(val said: String?, val from: List<Source>)
+
+/** Что в абзаце изменили списки и правки книги: место в нем ([to] = [from] - внутри вставленной сноски) и ключ строки; без [kind] - правка книги, она в [key] сама. */
+class Fix(val from: Int, val to: Int, val kind: Dicts.Kind?, val key: String)
+
+/** Сколько раз по книге сработала строка [row] (без нее - правка книги [edit]) и первые места. */
+class FixCount(val row: DictRow?, val edit: String, val n: Int, val at: List<Int>)
+
+/** Счет [Fix] по всей книге: на строку - число и несколько мест, текста книги здесь нет. */
+class FixTally {
+    private class Cell { var n = 0; val at = ArrayList<Int>(2) }
+    private val cells = HashMap<Pair<Dicts.Kind?, String>, Cell>()
+    fun add(para: Para, fixes: List<Fix>) {
+        for (f in fixes) cells.getOrPut(f.kind to f.key) { Cell() }.let { it.n++; if (it.at.size < PLACES) it.at += para.start + f.from }
+    }
+    /** Частые сверху, поровну - по порядку книги. [rows] - свои строки с такими ключами: системных здесь не считают. */
+    fun result(rows: (Dicts.Kind, Set<String>) -> Map<String, DictRow>): List<FixCount> {
+        val own = Dicts.Kind.values().associateWith { k -> rows(k, cells.keys.mapNotNullTo(HashSet()) { (kind, key) -> key.takeIf { kind == k } }) }
+        return cells.mapNotNull { (k, c) -> val row = k.first?.let { own.getValue(it)[k.second] ?: return@mapNotNull null }; FixCount(row, k.second, c.n, c.at) }
+            .sortedWith(compareByDescending<FixCount> { it.n }.thenBy { it.at[0] })
+    }
+    private companion object { /** Больше примеров не показать. */ const val PLACES = 50 }
+}
+
+/** Почему книга читается так, без Android. Идет теми же шагами, что синтез ([Pipeline.plan], [Pipeline.accent]), и спрашивает у них
+ * самих, кто сработал: своих правил здесь нет. [dict] и [replacements] - слитые списки книги, [names] - ударения имен из нее же. */
+class Why(private val d: SileroData, private val models: StressModels, private val dict: Map<String, String>, private val replacements: Replacements,
+          private val rules: Rules, private val layer: TextLayer = Layers.RU, private val allowed: String = d.allowed,
+          private val names: Map<String, String> = emptyMap(), private val englishWords: Int = 0) {
+
+    /** Слово текста между пробелами. */
+    private class Token(val from: Int, val to: Int, val key: String)
+    private fun tokens(t: String) = WORD.findAll(Marks.blank(t)).map { Token(it.range.first, it.range.last + 1, key(it.value)) }.toList()
+    // твердое "э" и "ъ" вместо апострофа пишет движок: слово то же
+    private fun key(w: String) = Marks.key(w).replace('э', 'е').replace("ъ", "")
+
+    /** Абзацы запроса, как их видят замены, с местом в [t]; null - переносы склеились, и места не найти. */
+    private fun parts(t: String): List<Pair<Int, String>>? {
+        if (rules.on("ssml") && Ssml.isSsml(t)) return null
+        var at = 0
+        return Splitter.paragraphs(t, rules, layer).map { p -> val i = t.indexOf(p, at); if (i < 0) return null; at = i + p.length; i to p }
+    }
+
+    /** Почему место [from]..[to] абзаца читается так. [tts] - абзац, как его получает синтез, [edits] - правки книги в нем ([Pronounce.at]).
+     * Зовет модели: не на главном потоке. */
+    fun word(tts: TtsText, edits: List<ParaEdit>, from: Int, to: Int): Reason {
+        val edit = edits.filter { it.from < to && it.to > from }
+        val a = minOf(from, edit.minOfOrNull { it.from } ?: from); val b = maxOf(to, edit.maxOfOrNull { it.to } ?: to)
+        val mine = if (edit.isEmpty()) null else listOf(Source(Source.Who.EDIT))
+        val here = tts.text.indices.filter { tts.toSource(it) in a until b }
+        if (here.isEmpty()) return Reason("", mine ?: listOf(Source(Source.Who.SKIP)))
+        val unknown = Reason(null, mine ?: listOf(Source(Source.Who.RULE)))
+        val text = Pipeline.wordSpaces(tts.text)
+
+        // замены: что стало с местом и какие строки его задели
+        val keys = ArrayList<String>(); val at = ArrayList<Int>(); var rows = emptyList<Source>()
+        for ((i, p) in parts(text) ?: return unknown) {
+            val trace = Replacements.Trace(p); val r = replacements.apply(p, trace); val all = tokens(r)
+            val x = here.first() - i; val y = here.last() + 1 - i
+            if (x < p.length && y > 0) {
+                rows = trace.hits.filter { it.from < y && maxOf(it.to, it.from + 1) > x }.map { Source(Source.Who.ROW, Dicts.Kind.REPLACE, it.key) }.distinct()
+                val out = trace.out(x, y)
+                if (out.none { r[it].isLetterOrDigit() }) return Reason("", mine ?: rows.ifEmpty { listOf(Source(Source.Who.RULE)) })
+                all.forEachIndexed { k, t -> if (t.from <= out.last && t.to > out.first && t.key.isNotEmpty()) at += keys.size + k }
+            }
+            all.mapTo(keys) { it.key }
+        }
+        val from1 = mine ?: rows.ifEmpty { null }
+        val plan = Pipeline.plan(text, d, 0, 0, replacements, rules, englishWords, layer = layer, allowed = allowed).map { it to tokens(it.text) }
+        // те же слова в кусках для модели: по счету одинаковых
+        val spots = plan.flatMapIndexed { s, (_, l) -> l.indices.map { s to it } }
+        val said = ArrayList<String>(); val sources = ArrayList<Source>()
+        val done = HashMap<Int, Accented>()
+        for (k in at) {
+            val same = spots.filter { (s, i) -> plan[s].second[i].key == keys[k] }
+            if (same.size != keys.count { it == keys[k] }) return Reason(null, from1 ?: unknown.from)
+            val (s, i) = same[keys.subList(0, k).count { it == keys[k] }]
+            if (plan[s].first.en) { plan[s].let { (seg, l) -> said += trimmed(seg.text.substring(l[i].from, l[i].to)) }; sources += Source(Source.Who.ENGLISH); continue }
+            val acc = done.getOrPut(s) { accent(plan[s].first.text, plan[s].second) }
+            val got = acc.at(i)
+            if (got.isEmpty()) return Reason(null, from1 ?: unknown.from)
+            got.mapTo(said) { trimmed(acc.words[it]) }
+            // слово стало другим еще до ударений: число, сокращение
+            if (!acc.same(i)) sources += Source(Source.Who.RULE) else got.mapTo(sources) { acc.source(it) }
+        }
+        if (said.isEmpty()) return unknown
+        return Reason(said.joinToString(" "), from1 ?: sources.distinct())
+    }
+
+    private fun trimmed(w: String) = w.trim { !it.isLetterOrDigit() && it != '+' }
+
+    /** Кусок после ударений: слова, кто о каком сказал последним и какие из них вышли из слов [src] куска. */
+    private inner class Accented(val words: List<String>, private val by: Map<Int, Source>, src: List<Token>) {
+        private val pair = lcs(src.map { it.key }, words.map(::key))
+        fun same(i: Int) = pair[i] >= 0
+        fun at(i: Int): IntRange = if (pair[i] >= 0) pair[i]..pair[i] else
+            (pair.take(i).lastOrNull { it >= 0 } ?: -1) + 1 until (pair.drop(i).firstOrNull { it >= 0 } ?: words.size)
+        fun source(j: Int) = by[j] ?: Source(if ('+' in words[j]) Source.Who.BOOK else Source.Who.RULE)
+    }
+
+    private fun accent(text: String, src: List<Token>): Accented {
+        val by = HashMap<Int, Source>()
+        val known = if (layer === Layers.RU) names.filterKeys(Audit.known(d, dict).let { k -> { w: String -> !k(w) } }) else emptyMap()
+        val stress = Stress(d, models, if (known.isEmpty()) dict else NameStress.Under(known, dict), rules, layer = layer, heard = counted { i, who, key ->
+            by[i] = when (who) {
+                By.DICT -> if (key in dict) Source(Source.Who.ROW, Dicts.Kind.STRESS, key) else Source(Source.Who.BOOK)
+                By.RULE -> Source(Source.Who.RULE); By.WORDS -> Source(Source.Who.WORDS); By.NEURAL -> Source(Source.Who.NEURAL)
+            }
+        })
+        return Accented(WORD.findAll(Pipeline.accent(text, d, stress, allowed, rules)).map { it.value }.toList(), by, src)
+    }
+
+    /** [Heard] с номером слова вместо места: проходы меняют длину текста, а число слов - нет. */
+    private fun counted(f: (Int, By, String) -> Unit): Heard {
+        var last: String? = null; var starts = IntArray(0)
+        return { text, at, by, key ->
+            if (text !== last) { last = text; starts = WORD.findAll(text).map { it.range.first }.toList().toIntArray() }
+            f(starts.binarySearch(at).let { if (it >= 0) it else -it - 2 }, by, key)
+        }
+    }
+
+    private val hits = ArrayList<Pair<Int, String>>()
+    /** Один словарь ударений: остальное на то, какие строки сработали, не влияет, а нейросеть на книгу ушла бы на часы. */
+    private val dictOnly by lazy {
+        val plain = listOf("gram", "homo", "yo_text", "accentor", "hard_e").fold(rules) { r, k -> r.with(k, false) }
+        Stress(d, models, dict, plain, layer = layer, heard = counted { i, _, key -> hits += i to key })
+    }
+
+    /** Что в абзаце изменили списки и правки книги: те же замены и тот же проход словаря, что при чтении, но без чисел и сокращений словами.
+     * Один поток на экземпляр. */
+    fun fixes(para: Para, tts: TtsText, edits: List<ParaEdit>): List<Fix> {
+        val out = edits.mapTo(ArrayList()) { Fix(it.from, it.to, null, DictLines.formatReplace(Pronounce(para, it.from until it.to).word.lowercase(), it.replacement.lowercase(), false)) }
+        val text = Pipeline.wordSpaces(tts.text)
+        for ((i, p) in parts(text) ?: return out) {
+            fun fix(a: Int, b: Int, kind: Dicts.Kind, key: String) {
+                val s = tts.toSource(i + a); val e = tts.toSource(i + maxOf(a, b - 1))
+                out += Fix(s, if (b - a > 1 && e == s) s else e + 1, kind, key)
+            }
+            val trace = Replacements.Trace(p); var r = replacements.apply(p, trace)
+            for (h in trace.hits) fix(h.from, h.to, Dicts.Kind.REPLACE, h.key)
+            if (dict.isEmpty()) continue
+            // знаки той же длины, как их ставит нормализатор: "+" автора и "ъ" вместо апострофа
+            r = ACUTE.replace(r, "+$1"); if (layer !== Layers.RU) r = APOSTROPHE.replace(r, "ъ")
+            hits.clear(); dictOnly.apply(r)
+            if (hits.isEmpty()) continue
+            val words = WORD.findAll(r).map { it.range }.toList()
+            for ((k, key) in hits) {
+                val w = words.getOrNull(k)?.let { w -> (w.first..w.last).filter { r[it].isLetter() } } ?: continue
+                fix(trace.from(w.first()), trace.to(w.last()), Dicts.Kind.STRESS, key)
+            }
+        }
+        return out
+    }
+
+    private companion object {
+        val WORD = Regex("\\S+")
+        val ACUTE = Regex("(\\p{L})[\u0301\u0300]")
+        val APOSTROPHE = Regex("(?<=\\p{L})['\u2019\u02BC`](?=\\p{L})")
+
+        /** Для каждого слова [a] - его пара в [b] (наибольшая общая последовательность), -1 - нет. */
+        fun lcs(a: List<String>, b: List<String>): IntArray {
+            val n = Array(a.size + 1) { IntArray(b.size + 1) }
+            for (i in a.indices.reversed()) for (j in b.indices.reversed()) n[i][j] = if (a[i] == b[j]) n[i + 1][j + 1] + 1 else maxOf(n[i + 1][j], n[i][j + 1])
+            val out = IntArray(a.size) { -1 }; var i = 0; var j = 0
+            while (i < a.size && j < b.size) if (a[i] == b[j]) out[i++] = j++ else if (n[i + 1][j] >= n[i][j + 1]) i++ else j++
+            return out
+        }
+    }
+}

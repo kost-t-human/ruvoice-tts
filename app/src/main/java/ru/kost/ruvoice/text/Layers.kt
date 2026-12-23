@@ -49,7 +49,7 @@ interface TextLayer {
 
     /** Ударения языка: словари (с системным пака) поверх акцентора пака; акцентор — по правилу accentor из [rules].
      * null — русский конвейер [Stress] (таблицы, омографы, «ё»). */
-    fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules): ((String) -> String)? = null
+    fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules, heard: Heard? = null): ((String) -> String)? = null
 
     /** Имя буквы, когда запрос — одна буква (правило letter_name, эхо ввода [LetterEcho]): [lone] — в запросе
      * ничего, кроме буквы, [end] — имя последнее во фразе. null — буквы в таблице языка нет. */
@@ -151,8 +151,8 @@ object BeLayer : TextLayer {
     override fun prepare(text: String, allowed: String, rules: Rules): String = BelNormalizer.prepare(text, allowed, rules)
     override fun questions(d: SileroData): QuestionLists = BE_QUESTIONS
     override fun dictWord(w: String): String = w.replace(BelNormalizer.APOSTROPHE, "")
-    override fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules) =
-        LangStress(models, userDict, rules.on("accentor"))::apply
+    override fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules, heard: Heard?) =
+        LangStress(models, userDict, rules.on("accentor"), heard = heard)::apply
     /** Белорусские имена букв, латиница — как в аббревиатурах [Latin]; «+» перед первой гласной, как у русских.
      * Второе слово («нескладовае») ударение получает от акцентора. */
     override fun letterName(c: Char, lone: Boolean, end: Boolean) = (BE_LETTERS[c.lowercaseChar()] ?: Latin.letterName(c))?.let { n ->
@@ -231,8 +231,8 @@ object UkLayer : TextLayer {
     override fun questions(d: SileroData): QuestionLists = UK_QUESTIONS
     /** «м'ясо» в словаре — «мясо»: так слово ищет [LangStress] (нормализатор ставит «ъ», поиск идёт без него). */
     override fun dictWord(w: String): String = w.replace(UkNormalizer.APOSTROPHE, "")
-    override fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules) =
-        LangStress(models, userDict, rules.on("accentor"), UK_STRESS)::apply
+    override fun stress(models: StressModels, userDict: Map<String, String>, rules: Rules, heard: Heard?) =
+        LangStress(models, userDict, rules.on("accentor"), UK_STRESS, heard)::apply
     /** Украинские имена букв; латиница — по-украински ([UK_LATIN]). «+» перед первой гласной, если в имени его нет. */
     override fun letterName(c: Char, lone: Boolean, end: Boolean) =
         (UK_LETTERS[c.lowercaseChar()] ?: UK_LATIN[c.lowercaseChar()])?.let { n ->
