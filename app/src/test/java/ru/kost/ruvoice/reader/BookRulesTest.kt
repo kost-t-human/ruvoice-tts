@@ -5,6 +5,8 @@ import org.junit.Test
 import ru.kost.ruvoice.library.LibStage
 import ru.kost.ruvoice.library.LibState
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.reader.BookRules.Day
 import java.util.TimeZone
 
@@ -51,6 +53,15 @@ class BookRulesTest {
         assertEquals("открыли и не листали", LibStage.NEW, BookRules.stage(e.copy(view = 0)))
     }
 
+    /** Для порядка и фильтра: точная доля и остаток на темпе книги, а не слушали - на темпе плеера; дочитанную слушать нечего. */
+    @Test fun seenForShelf() {
+        fun seen(e: BookEntry) = BookRules.seen(e, 1000, 2f)
+        seen(entry("a", 250, 1000).copy(tempo = 1.5f, openedAt = 7, bookmarks = listOf(Place(1, 1, "м")))).run { assertEquals(0.25, part!!, 1e-9); assertEquals(500.0, rest!!, 1e-9); assertEquals(7L, opened); assertEquals(1000, length); assertTrue(marks); assertFalse(edits) }
+        seen(entry("a", 0, 1000).copy(edits = listOf(ParaEdit(-1, 0, 1, "а", "б")))).run { assertEquals(0.0, part!!, 1e-9); assertEquals(500.0, rest!!, 1e-9); assertTrue(edits); assertFalse(marks) }
+        seen(entry("a", 0, 0).copy(finishedAt = 5)).run { assertEquals("отмечена не открывая", 1.0, part!!, 1e-9); assertNull(rest) }
+        seen(entry("a", 10, 0)).run { assertNull(part); assertNull(rest) }
+    }
+
     @Test fun iconOpensUnfinishedBook() {
         assertTrue(BookRules.resumes(entry("a", 0, 1000)) { false })
         assertTrue("длина неизвестна", BookRules.resumes(entry("a", 10, 0)) { false })
@@ -74,6 +85,7 @@ class BookRulesTest {
 
     @Test fun formatAndFolder() {
         assertEquals(listOf("FB2", "FB2", "EPUB", "", "", "TXT"), listOf("Мост.fb2", "Мост.fb2.zip", "a.b.EPUB", "Мост", "Глава 1. Начало", "dir/1.txt").map(BookRules::format))
+        assertEquals("хвост названия - не формат", listOf("ZIP", "ZIP", "PDF", "TXT", ""), listOf("Книга.zip", "Книга.Лем.zip", "Дом.pdf", "a.txt.gz", "Книга.Лем").map(BookRules::format))
         assertEquals(listOf("Лем", "", "", "Download"), listOf("primary:Books/Лем/a.fb2", "primary:a.fb2", "msf:123", "raw:/storage/emulated/0/Download/a.fb2").map(BookRules::folder))
     }
 

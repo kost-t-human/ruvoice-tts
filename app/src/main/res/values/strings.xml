@@ -821,11 +821,19 @@
     <string name="library_sort">Порядок: %s</string>
     <string name="library_choose">выбрать</string>
     <string name="library_shown">%1$s: %2$s</string>
+    <string name="shelf_all">Показать все</string>
+    <string name="shelf_back">В обратном порядке</string>
+    <string name="shelf_order_back">%s, в обратном порядке</string>
+    <string name="shelf_formats">Все форматы</string>
+    <string name="shelf_count">%1$s, %2$d</string>
+    <string name="shelf_none">С фильтром \"%s\" ничего не нашлось</string>
     <string-array name="library_stages">
         <item>Все</item>
         <item>Новые</item>
         <item>Начатые</item>
         <item>Дочитанные</item>
+        <item>С закладками</item>
+        <item>С правками произношения</item>
     </string-array>
     <string-array name="library_bys">
         <item>Папки</item>
@@ -836,6 +844,11 @@
         <item>По названию</item>
         <item>По автору</item>
         <item>Недавно добавленные</item>
+        <item>Недавно открытые</item>
+        <item>По сериям</item>
+        <item>Больше прочитано</item>
+        <item>Меньше осталось</item>
+        <item>Сначала длинные</item>
     </string-array>
     <string name="now_reading">Сейчас читается: %s</string>
     <string name="now_paused">На паузе: %s</string>
@@ -1235,6 +1248,8 @@
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>
     <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
+    <string name="ps_keep_filter">Помнить фильтр списка</string>
+    <string name="ps_keep_filter_hint">Выбрали в списке книг, например, \"Начатые\" - в следующий раз он откроется таким же. Выключено: каждый раз показываются все книги. Порядок книг запоминается всегда.</string>
     <string name="ps_synth">Настройки RuVoice</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_large">Крупный шрифт</string>
