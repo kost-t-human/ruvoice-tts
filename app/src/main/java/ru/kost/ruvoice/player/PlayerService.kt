@@ -613,6 +613,9 @@ class PlayerService : MediaLibraryService() {
         return Place(offset, now, if (OwnText.mine(book!!.uri.toString())) "" else PlayerRules.words(para.text, offset - para.start))
     }
 
+    /** Примета книги у места [offset]; у своего текста ее нет, как и слов в [placeAt]. */
+    private fun anchorAt(offset: Int): Place? = book!!.run { if (OwnText.mine(uri.toString())) null else PlayerRules.anchor(doc, offset, wall()) }
+
     /** Человек прыгает на [to]: место, откуда началась серия прыжков, - точка возврата, и в недавние места. */
     private fun jumping(to: Int) {
         val from = here(); val now = clock()
@@ -1368,11 +1371,11 @@ class PlayerService : MediaLibraryService() {
     private fun save(wait: Boolean = false) {
         if (book == null) return
         val now = wall()
-        val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val again = timerBack; val on = playing
+        val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val again = timerBack; val on = playing; val anchor = anchorAt(at)
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
         val paused = if (on) now else pausedAt; val read = if (on) now else readAt
         // более позднее время в записи - от страницы, которую листали глазами
-        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on) }
+        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 
@@ -1648,7 +1651,7 @@ class PlayerService : MediaLibraryService() {
         fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { if (asleep) backAsleep(it, at) else backFrom(it, at, 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
-        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); write(share = true) { PlayerRules.viewed(it, offset, at) } } }
+        fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); val anchor = anchorAt(if (offset < 0) position else offset); write(share = true) { PlayerRules.viewed(it, offset, at, anchor) } } }
 
         fun watch(w: Watcher): () -> Unit {
             // при погашенном экране место рассылается раз в тик: вернувшемуся на экран - нынешнее
