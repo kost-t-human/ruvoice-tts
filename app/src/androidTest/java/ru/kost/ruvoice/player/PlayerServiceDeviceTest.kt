@@ -2469,21 +2469,33 @@ class PlayerServiceDeviceTest {
         assertEquals(2, all.size); assertEquals(all.map { it.uri }.toSet(), copies()); assertNull(now.uri)
     }
 
-    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс.
-     * Свой текст без записанного списка цел. */
+    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс. */
     @Test fun fullDiskOpensAndRemoves() {
         books.mkdirs(); val wall = File(books, "wall").apply { writeText("") }
         PlayerService.storeFileForTest = File(wall, "books.json")
         open(); playTo()
         val uri = Uri.parse(now.uri)
         assertEquals(setOf("$uri"), copies())
-        val own = BookFiles.addText(ctx, "Свой текст, другого такого нет.")
-        fun remove() { PlayerService.remove(ctx, listOf(uri, own)) { assertTrue(it.isFailure) }; val done = CountDownLatch(1); InstrumentationRegistry.getInstrumentation().runOnMainSync { PlayerService.ioForTest { done.countDown() } }; assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)) }
-        remove(); assertNull(now.uri)
-        assertEquals("список не записался, а место есть: файлы целы", setOf("$uri", "$own"), copies())
-        PlayerService.fullForTest = true
-        try { remove() } finally { PlayerService.fullForTest = false }
-        assertEquals("диск полон: копии книги нет, свой текст цел", setOf("$own"), copies()); assertEquals("Свой текст, другого такого нет.", File(own.path!!).readText())
+        PlayerService.remove(ctx, uri)
+        waitFor("копии нет", 5000) { copies().isEmpty() }
+        val done = CountDownLatch(1); PlayerService.ioForTest { done.countDown() }
+        assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)); assertNull(now.uri)
+    }
+
+    /** Книга и свой текст в списке, а записать его больше нельзя: файлы целы; диск полон - копии книги нет, свой текст цел все равно. */
+    @Test fun removeKeepsFilesWithoutList() {
+        val dir = File(ctx.cacheDir, "test-store").apply { mkdirs() }; val words = "Свой текст, другого такого нет."
+        PlayerService.storeFileForTest = File(dir, "books.json")
+        try {
+            open(); playTo(); val uri = Uri.parse(now.uri); val own = BookFiles.addText(ctx, words); val store = PlayerService.store(ctx)
+            store.put(BookEntry("$own", "Свой", "", 0, 1, emptyList(), null, false, emptyList())); waitFor("книга в списке", 5000) { store.get("$uri") != null }
+            fun remove(): Boolean { var ok: Boolean? = null; PlayerService.remove(ctx, listOf(uri, own)) { ok = it.isSuccess }; waitFor("убрали или сказали", 10_000) { ok != null }; return ok!! }
+            assertTrue(dir.setWritable(false))
+            assertFalse(remove()); assertNull(now.uri); assertEquals("место есть: файлы целы", setOf("$uri", "$own"), copies())
+            PlayerService.fullForTest = true
+            assertFalse(remove()); assertEquals("диск полон", setOf("$own"), copies()); assertEquals(words, File(own.path!!).readText())
+            assertTrue(dir.setWritable(true)); assertTrue(remove()); assertEquals(emptySet<String>(), copies()); assertNull(store.get("$own"))
+        } finally { PlayerService.fullForTest = false; dir.setWritable(true); PlayerService.storeFileForTest = storeFile; dir.deleteRecursively() }
     }
 
     @Test fun artworkFollowsIllustrations() {
