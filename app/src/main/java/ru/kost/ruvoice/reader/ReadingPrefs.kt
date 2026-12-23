@@ -47,6 +47,9 @@ enum class Hyphenation(@StringRes val label: Int, val frequency: Int) {
     FULL(R.string.reader_hyph_full, Layout.HYPHENATION_FREQUENCY_FULL)
 }
 
+/** Размер заголовков и подзаголовков относительно текста. */
+enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f), LARGER(1.6f, 1.35f), TEXT(1f, 1f) }
+
 /** Применяет хозяин экрана чтения (план 5). */
 enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
@@ -99,6 +102,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         get() = enumOf("hyphenation")
         set(v) { sp.edit().putString("hyphenation", v.name).apply() }
 
+    var headings: Headings get() = enumOf("headings"); set(v) { sp.edit().putString("headings", v.name).apply() }
+
     /** Вместо старого night: true -> BLACK (ключ night переносится в init). */
     var theme: ReaderTheme
         get() = enumOf("theme")
@@ -114,7 +119,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
