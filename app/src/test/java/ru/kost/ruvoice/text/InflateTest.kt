@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.text
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.TestData
@@ -16,5 +17,11 @@ class InflateTest {
             for (max in listOf(40, 120, 200)) if (l.length <= max && n > max && !Splitter.mayInflate(l, max)) bad += "$max: $n $l"
         }
         assertTrue("${lines.size} строк: " + bad.take(20).joinToString("\n"), bad.size <= lines.size / 200)
+    }
+
+    /** Знак вплотную к букве получит пробел: ровно предел по буквам - уже больше предела. */
+    @Test fun gluedPunctuation() {
+        for (mark in "…,") { val t = "вот ".repeat(23) + "ну${mark}ладно"; assertTrue("$mark", Splitter.mayInflate(t, 100)) }
+        assertFalse(Splitter.mayInflate("вот ".repeat(23) + "ну ладно", 100))
     }
 }

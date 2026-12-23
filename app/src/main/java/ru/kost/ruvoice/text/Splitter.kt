@@ -169,14 +169,16 @@ object Splitter {
 
     private const val inflating = "@#%&/_=+~$€₽"
     /** Может ли [t] стать при нормализации длиннее [maxLen]. Мерить — готовить весь кусок, а длинный запрос чтеца делится до первого
-     * звука. Оценка с запасом: цифра — слово, число — еще и единица («5 км²»), латинская буква — ее имя; значок, эмодзи — всегда мерить. */
+     * звука. Оценка с запасом: цифра — слово, число — еще и единица («5 км²»), латинская буква — ее имя; значок, эмодзи — всегда мерить,
+     * знак вплотную к букве получит пробел. */
     fun mayInflate(t: String, maxLen: Int): Boolean {
         var n = t.length; var digit = false
-        for (c in t) {
+        for ((i, c) in t.withIndex()) {
             val d = c.isDigit()
             if (d) n += if (digit) 12 else 36
             else if (c in 'a'..'z' || c in 'A'..'Z') n += 10
             else if (c in inflating || c.code >= 0x2000 && c !in "–—…‘’“”„\u202f\u2009") return true
+            else if (c in ",.!?…" && i + 1 < t.length && t[i + 1].isLetter()) n++
             if (n > maxLen) return true
             digit = d
         }
