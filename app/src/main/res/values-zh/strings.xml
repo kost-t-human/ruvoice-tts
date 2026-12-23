@@ -1128,6 +1128,7 @@
     <string name="ps_group_display">旋转与熄屏</string>
     <string name="ps_group_list">书单</string>
     <string name="ps_group_ahead">提前生成语音</string>
+    <string name="ps_group_words">书签与词语</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
     <string name="ps_greater">%s：增大</string>
@@ -1310,6 +1311,10 @@
     <string name="ps_bright_dim">比最低亮度再暗 %1$d%%</string>
     <string name="ps_para">段落间距</string>
     <string name="ps_red">首行缩进</string>
+    <string name="ps_headings">标题</string>
+    <string name="ps_headings_normal">正常</string>
+    <string name="ps_headings_larger">更大</string>
+    <string name="ps_headings_text">与正文相同</string>
     <string name="ps_justify">两端对齐</string>
     <string name="ps_hyphens">断词</string>
     <string name="ps_color">高亮颜色</string>
@@ -1327,9 +1332,14 @@
     <string name="ps_volume_hint">图书未朗读时</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
+    <string name="ps_pinch">双指调整字号</string>
+    <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
+    <string name="ps_mark_notes">书签备注与标记</string>
+    <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
+    <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_ahead">充电时提前生成语音</string>
     <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
     <string name="ps_ahead_term">提前生成多久</string>
@@ -1442,6 +1452,10 @@
     <string name="help_down_text">隐藏底部按钮，向上滑动恢复</string>
     <string name="help_note">点按脚注编号</string>
     <string name="help_note_text">打开脚注内容</string>
+    <string name="help_mark">点按页边的书签标记</string>
+    <string name="help_mark_text">打开书签备注</string>
+    <string name="help_pinch">双指张开或捏合</string>
+    <string name="help_pinch_text">字号</string>
     <string name="help_image">点按图片中间</string>
     <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
     <string name="help_volume">音量键</string>

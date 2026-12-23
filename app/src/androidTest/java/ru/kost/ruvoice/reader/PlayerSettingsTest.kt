@@ -248,6 +248,8 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
         assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
+        assertFalse(r.markNotes); flip(R.string.ps_mark_notes); assertTrue(r.markNotes)
+        assertFalse(r.wordApps); flip(R.string.reader_word_apps); assertTrue(r.wordApps)
     }
 
     /** Группы на каждой вкладке - заголовки для чтеца; у группы, где все скрыто, заголовка нет. */
@@ -268,6 +270,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
+        assertFalse(r.pinchFont); flip(R.string.ps_pinch); assertTrue(r.pinchFont)
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)
@@ -460,6 +463,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_justify); assertFalse(r.justify)
         pick(R.string.ps_hyphens, 2); assertEquals(Hyphenation.FULL, r.hyphenation)
         flip(R.string.ps_widows); assertFalse(r.widows)
+        assertEquals(str(R.string.ps_headings_normal), value(R.string.ps_headings)); pick(R.string.ps_headings, 2); assertEquals(Headings.TEXT, r.headings); assertTrue(marked(R.string.ps_headings))
         flip(R.string.ps_page_notes); assertTrue(r.pageNotes)
         slide(R.string.ps_letters, 0.06f); assertEquals(0.06f, r.letterSpacingEm, 1e-4f)
         // у крупного шрифта свои нижние границы: ползунки с них и начинаются, "Жирнее" ничего бы не меняло

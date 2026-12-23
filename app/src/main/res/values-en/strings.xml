@@ -1142,6 +1142,7 @@
     <string name="ps_group_display">Rotation and screen timeout</string>
     <string name="ps_group_list">Book list</string>
     <string name="ps_group_ahead">Audio in advance</string>
+    <string name="ps_group_words">Bookmarks and words</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: less</string>
     <string name="ps_greater">%s: more</string>
@@ -1330,6 +1331,10 @@
     <string name="ps_bright_dim">%1$d%% darker than minimum</string>
     <string name="ps_para">Space between paragraphs</string>
     <string name="ps_red">First line indent</string>
+    <string name="ps_headings">Headings</string>
+    <string name="ps_headings_normal">Normal</string>
+    <string name="ps_headings_larger">Larger</string>
+    <string name="ps_headings_text">Same as text</string>
     <string name="ps_justify">Justify text</string>
     <string name="ps_hyphens">Hyphenation</string>
     <string name="ps_color">Highlight color</string>
@@ -1347,9 +1352,14 @@
     <string name="ps_volume_hint">When the book is silent</string>
     <string name="ps_mirror">Left edge turns forward</string>
     <string name="ps_mirror_hint">For the left hand, the right edge turns back</string>
+    <string name="ps_pinch">Font size with two fingers</string>
+    <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
+    <string name="ps_mark_notes">Bookmark notes and marks</string>
+    <string name="ps_mark_notes_hint">You can write a note to a bookmark, and its place is marked in the page margin</string>
+    <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>
     <string name="ps_ahead">Prepare audio while charging</string>
     <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio at normal speed takes about 200 MB, and what you have listened to is deleted.</string>
     <string name="ps_ahead_term">How far ahead to prepare</string>
@@ -1466,6 +1476,10 @@
     <string name="help_down_text">Hide the buttons below. Swipe up to bring them back</string>
     <string name="help_note">Tap a footnote number</string>
     <string name="help_note_text">Open its text</string>
+    <string name="help_mark">Tap a bookmark mark in the margin</string>
+    <string name="help_mark_text">Open its note</string>
+    <string name="help_pinch">Spread or pinch two fingers</string>
+    <string name="help_pinch_text">Font size</string>
     <string name="help_image">Tap the middle of a picture</string>
     <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
     <string name="help_volume">Volume buttons</string>

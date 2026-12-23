@@ -594,6 +594,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_page)
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
+        toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -643,6 +644,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }, back = keys("marginBottomDp")) { r.marginBottomDp = it.toInt() }
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
+            choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
             toggle(R.string.ps_justify, 0, r::justify, android8()) { r.justify = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
@@ -678,6 +680,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_list)
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
+        section(R.string.ps_group_words)
+        toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
+        toggle(R.string.reader_word_apps, R.string.ps_word_apps_hint, look::wordApps) { look.wordApps = it }
         section(R.string.ps_group_ahead)
         val ahead = on(R.string.ps_ahead) { p.aheadMinutes > 0 }
         toggle(R.string.ps_ahead, R.string.ps_ahead_hint, ahead, back = keys("aheadMinutes")) { p.aheadMinutes = if (it) 60 else 0 }

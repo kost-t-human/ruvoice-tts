@@ -1182,6 +1182,7 @@
     <string name="ps_group_display">Поворот и гашение</string>
     <string name="ps_group_list">Список книг</string>
     <string name="ps_group_ahead">Звук заранее</string>
+    <string name="ps_group_words">Закладки и слова</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: меньше</string>
     <string name="ps_greater">%s: больше</string>
@@ -1382,6 +1383,10 @@
     <string name="ps_bright_dim">темнее минимума на %1$d %%</string>
     <string name="ps_para">Отступ между абзацами</string>
     <string name="ps_red">Красная строка</string>
+    <string name="ps_headings">Заголовки</string>
+    <string name="ps_headings_normal">Обычные</string>
+    <string name="ps_headings_larger">Крупнее</string>
+    <string name="ps_headings_text">Как текст</string>
     <string name="ps_justify">Выравнивать по ширине</string>
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_color">Цвет подсветки</string>
@@ -1399,9 +1404,14 @@
     <string name="ps_volume_hint">Когда книга молчит</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
+    <string name="ps_pinch">Размер шрифта двумя пальцами</string>
+    <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
+    <string name="ps_mark_notes">Заметки и метки закладок</string>
+    <string name="ps_mark_notes_hint">К закладке можно написать заметку, а её место отмечено на полях страницы</string>
+    <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>
     <string name="ps_ahead">Готовить звук на зарядке</string>
     <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперед. Готовое потом звучит с диска и не считается на ходу. Час звука при обычном темпе занимает около 200 МБ, прочитанное удаляется.</string>
     <string name="ps_ahead_term">Насколько вперед готовить</string>
@@ -1528,6 +1538,10 @@
     <string name="help_down_text">Скрыть кнопки внизу. Провести вверх - вернуть</string>
     <string name="help_note">Коснуться номера сноски</string>
     <string name="help_note_text">Открыть её текст</string>
+    <string name="help_mark">Коснуться метки закладки на полях</string>
+    <string name="help_mark_text">Открыть её заметку</string>
+    <string name="help_pinch">Развести или свести два пальца</string>
+    <string name="help_pinch_text">Размер шрифта</string>
     <string name="help_image">Коснуться середины картинки</string>
     <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
     <string name="help_volume">Кнопки громкости</string>

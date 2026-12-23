@@ -54,7 +54,8 @@ object Help {
             row(R.string.help_right, if (r.tapZonesMirrored) R.string.help_prev else R.string.help_next),
             row(R.string.help_middle, R.string.help_play), row(R.string.help_swipe, R.string.help_swipe_text), row(R.string.help_hold, R.string.help_hold_text),
             row(R.string.help_edge, R.string.help_edge_text), row(R.string.help_down, R.string.help_down_text),
-            row(R.string.help_note, R.string.help_note_text), row(R.string.help_image, R.string.help_image_text),
+            if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
+            row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, row(R.string.help_image, R.string.help_image_text),
             if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, sentences(p.skipShort), sentences(p.skipLong)),
