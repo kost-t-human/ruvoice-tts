@@ -1102,6 +1102,11 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
+    <string name="ps_night">Start the timer only at night</string>
+    <string name="ps_night_hint">The sleep timer starts by itself if you start reading at night. By default that is from 22 to 6, and you can change the hours. The same hours mean all day.</string>
+    <string name="ps_night_idle">The timer already starts each time reading starts. To have it start only at night, turn off the row above.</string>
+    <string name="ps_night_from">Night starts at</string>
+    <string name="ps_night_to">Night ends at</string>
     <string name="ps_timer_seconds">Timer seconds</string>
     <string name="ps_timer_seconds_hint">The time left on the sleep timer is shown with seconds. If the running digits distract you, turn this off: only minutes remain, and they change once a minute.</string>
     <string name="ps_from">Where to continue after the timer</string>

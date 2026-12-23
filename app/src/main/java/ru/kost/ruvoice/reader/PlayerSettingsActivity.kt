@@ -218,12 +218,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         into.addView(it)
     }
 
-    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, set: (Boolean) -> Unit) {
+    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, idle: () -> Int = { 0 }, set: (Boolean) -> Unit) {
         val v = row(R.layout.item_rule, title, visible)
-        v.findViewById<TextView>(R.id.hint).run { if (hint == 0) visibility = View.GONE else setText(hint) }
+        val about = v.findViewById<TextView>(R.id.hint)
         val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
-        v.asSwitchRow(sw)
-        syncs += { sw.isChecked = get() }
+        v.asSwitchRow(sw); v.setOnClickListener { if (v.isEnabled) sw.toggle() }   // как в pick
+        syncs += {
+            val why = idle(); val text = if (why != 0) why else hint
+            if (text == 0) about.visibility = View.GONE else about.setText(text)
+            for (x in listOf(v, v.findViewById(R.id.title), sw)) x.isEnabled = why == 0
+            sw.isChecked = get()
+        }
         sw.setOnCheckedChangeListener { _, on -> change { set(on) } }
     }
 
@@ -328,6 +334,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
         }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
+        toggle(R.string.ps_night, R.string.ps_night_hint, p::timerNight, idle = { if (p.timerEveryStart) R.string.ps_night_idle else 0 }) { p.timerNight = it }
+        val night = { p.timerNight && !p.timerEveryStart }; val hours = (0..23).map { "$it:00" }
+        choice(R.string.ps_night_from, hours, p::timerNightFrom, night) { p.timerNightFrom = it }
+        choice(R.string.ps_night_to, hours, p::timerNightTo, night) { p.timerNightTo = it }
         toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }

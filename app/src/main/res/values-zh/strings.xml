@@ -1088,6 +1088,11 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_night">仅在夜间启动定时器</string>
+    <string name="ps_night_hint">在夜间开始朗读时，睡眠定时器会自动启动。默认为 22 点到 6 点，可以更改。两个时间相同表示全天。</string>
+    <string name="ps_night_idle">定时器已设为每次开始朗读时启动。如果只想在夜间启动，请关闭上面一项。</string>
+    <string name="ps_night_from">夜间开始时间</string>
+    <string name="ps_night_to">夜间结束时间</string>
     <string name="ps_timer_seconds">定时器显示秒数</string>
     <string name="ps_timer_seconds_hint">书中的睡眠定时器剩余时间精确到秒。如果跳动的数字让您分心，请关闭：只显示分钟，每分钟变化一次。</string>
     <string name="ps_from">定时停止后从哪里继续</string>

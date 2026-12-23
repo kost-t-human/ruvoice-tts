@@ -886,6 +886,19 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Таймер "только ночью": в свои часы заводится, в чужие нет. */
+    @Test fun timerArmedAtNightOnly() {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val p = PlayerPrefs(ctx).apply { timerNight = true; timerMinutes = 5 }
+        open()
+        // три часа с запасом: тест может попасть на смену часа
+        p.timerNightFrom = (hour + 3) % 24; p.timerNightTo = (hour + 6) % 24
+        playTo(); assertEquals("день", 0L, now.timerLeftMs)
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        p.timerNightFrom = (hour + 23) % 24; p.timerNightTo = (hour + 2) % 24
+        playTo(); waitFor("ночь", 2000) { now.timerLeftMs in 4 * 60_000L..5 * 60_000L }
+    }
+
     /** Экрана книги нет, телефон погашен: через границу глав читает дальше, сервис на переднем плане. */
     @Test fun chapterBoundaryScreenOff() {
         open(file("a.fb2", "Туман", p("Раз и два."), ch2))

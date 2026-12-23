@@ -27,6 +27,14 @@ class PlayerRulesTest {
         assertTrue("сервис только поднялся", PlayerRules.buttonMayStart(8 * 60 * min, null))
     }
 
+    @Test fun nightTimerHours() {
+        fun hours(from: Int, to: Int) = (0..23).filter { PlayerRules.nightHour(it, from, to) }
+        assertEquals("через полночь: 21 и 6 уже нет", listOf(0, 1, 2, 3, 4, 5, 22, 23), hours(22, 6))
+        assertEquals("днем", listOf(13, 14), hours(13, 15))
+        assertEquals("до полуночи", listOf(22, 23), hours(22, 0)); assertEquals("с полуночи", listOf(0, 1), hours(0, 2))
+        assertEquals("одинаковые - весь день", (0..23).toList(), hours(7, 7))
+    }
+
     private fun focus(change: Int, playing: Boolean = false, firing: Boolean = false, paused: Boolean = false) =
         PlayerRules.onFocus(change, playing, firing, paused)
 

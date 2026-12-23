@@ -1142,6 +1142,11 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_night">Заводить таймер только ночью</string>
+    <string name="ps_night_hint">Таймер сна заведётся сам, если чтение включили ночью. Обычно это с 22 до 6, часы можно сменить. Одинаковые часы - весь день.</string>
+    <string name="ps_night_idle">Таймер и так заводится при каждом запуске чтения. Чтобы заводился только ночью, выключите строку выше.</string>
+    <string name="ps_night_from">Ночь начинается в</string>
+    <string name="ps_night_to">Ночь кончается в</string>
     <string name="ps_timer_seconds">Секунды таймера</string>
     <string name="ps_timer_seconds_hint">Остаток таймера сна в книге виден с секундами. Если бегущие цифры мешают, выключите: останутся минуты, и меняться они будут раз в минуту.</string>
     <string name="ps_from">Откуда продолжать после таймера</string>

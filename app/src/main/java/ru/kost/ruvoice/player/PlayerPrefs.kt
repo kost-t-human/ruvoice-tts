@@ -41,6 +41,16 @@ class PlayerPrefs(ctx: Context) {
     var timerEveryStart: Boolean
         get() = p.getBoolean("timerEveryStart", false)
         set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }
+    /** То же, но только если чтение включили с [timerNightFrom] до [timerNightTo] часов ([PlayerRules.nightHour]). */
+    var timerNight: Boolean
+        get() = p.getBoolean("timerNight", false)
+        set(v) { p.edit().putBoolean("timerNight", v).apply() }
+    var timerNightFrom: Int
+        get() = p.getInt("timerNightFrom", 22)
+        set(v) { p.edit().putInt("timerNightFrom", v).apply() }
+    var timerNightTo: Int
+        get() = p.getInt("timerNightTo", 6)
+        set(v) { p.edit().putInt("timerNightTo", v).apply() }
     /** Остаток таймера на экране с секундами; выключено - минуты. */
     var timerSeconds: Boolean
         get() = p.getBoolean("timerSeconds", true)

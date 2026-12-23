@@ -122,7 +122,14 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun timerSettingsPersist() = settings(TIMER) {
         pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(ReaderSheets.term(ctx, 15), value(R.string.ps_timer))
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
+        assertFalse("ночь выключена, а часы видны", shown(R.string.ps_night_from))
+        flip(R.string.ps_night); assertTrue(p.timerNight); assertEquals("22:00", value(R.string.ps_night_from)); assertEquals("6:00", value(R.string.ps_night_to))
+        pick(R.string.ps_night_from, 23); assertEquals(23, p.timerNightFrom); pick(R.string.ps_night_to, 0); assertEquals(0, p.timerNightTo)
+        assertEquals(str(R.string.ps_night_hint), value(R.string.ps_night))
         flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
+        // при каждом запуске - ночной лишний: строка говорит почему, а нажатие (и чтецом) ничего не меняет
+        assertEquals(str(R.string.ps_night_idle), value(R.string.ps_night)); assertFalse(main { row(R.string.ps_night).isEnabled }); assertFalse(shown(R.string.ps_night_from))
+        flip(R.string.ps_night); assertTrue(p.timerNight)
         flip(R.string.ps_timer_seconds); assertFalse(p.timerSeconds)
         pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning)
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)

@@ -65,6 +65,9 @@ object PlayerRules {
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
 
+    /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
+    fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to
+
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
     private val TERM_GAP = Regex("[,;\\s，；、]+")

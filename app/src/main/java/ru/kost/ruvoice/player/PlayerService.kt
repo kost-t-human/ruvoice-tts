@@ -77,6 +77,7 @@ import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.Calendar
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -477,7 +478,7 @@ class PlayerService : MediaLibraryService() {
         val l = loop!!
         val now = wall()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
-        val set = if (user && prefs.timerEveryStart && timerSet == 0) prefs.timerMinutes else 0
+        val set = if (user && timerSet == 0 && (prefs.timerEveryStart || atNight(now))) prefs.timerMinutes else 0
         if (user && justStopped(now)) { chosen = true; slept = null }   // не уснул: с места остановки, как и по встряхиванию
         val asleep = slept?.first?.takeIf { !ended && !chosen && fromAsleep }
         val last = set < 0 && timerBack < 0 && asleep == null && atEnd()
@@ -759,6 +760,10 @@ class PlayerService : MediaLibraryService() {
             }.build())
         if (list != session.mediaButtonPreferences) session.setMediaButtonPreferences(list)
     }
+
+    /** Пора заводить таймер самому: ночь по местным часам. */
+    private fun atNight(now: Long) = prefs.timerNight &&
+        PlayerRules.nightHour(Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY), prefs.timerNightFrom, prefs.timerNightTo)
 
     /** Срок, на который таймер заводили в последний раз. */
     private fun usual() = prefs.timerMinutes.takeIf { it != 0 } ?: 30
