@@ -213,13 +213,13 @@ class BooksActivityTest : BookScreen() {
         waitFor("читает", 60_000) { now.playing && now.uri != null && now.uri != b.uri }
         ActivityScenario.launch(BooksActivity::class.java).use { sc ->
             fun row(i: Int) = (resumed() as BooksActivity).let { a -> main { titles(a)[i].second } }
-            fun menu(name: String, item: Int): Boolean {
+            fun menu(name: String, vararg items: Int): Boolean {
                 onView(withContentDescription(ctx.getString(R.string.books_more, name))).perform(click()); Thread.sleep(400)
-                return runCatching { onView(withText(item)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess
+                return items.any { runCatching { onView(withText(it)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
             }
             waitFor("звучит") { rows(sc).size == 2 && row(0).startsWith(ctx.getString(R.string.books_sounds)) }
             assertFalse(row(1), row(1).startsWith(ctx.getString(R.string.books_sounds)))
-            assertFalse("звучащую включать незачем", menu("Старый мост", R.string.books_aloud_on) || menu("Старый мост", R.string.books_aloud))
+            assertFalse("звучащую включать незачем", menu("Старый мост", R.string.books_aloud_on, R.string.books_aloud))
             androidx.test.espresso.Espresso.pressBack()
             onView(withId(R.id.nowToggle)).perform(click())
             waitFor("на паузе") { row(0).startsWith(ctx.getString(R.string.books_paused)) }
