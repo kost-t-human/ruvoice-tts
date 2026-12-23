@@ -1150,6 +1150,13 @@
         <item quantity="other">已录制 %d 个文件</item>
     </plurals>
     <string name="rec_skipped">未朗读的句子：%1$d</string>
+    <string name="rec_missed_show">显示</string>
+    <string name="rec_menu_missed">录音中未朗读：%1$d</string>
+    <string name="rec_missed_opening">正在打开书籍…</string>
+    <string name="rec_missed_hint">点按某处即可在该位置打开书籍。可以将章节重新录制为单独的文件：RuVoice 无法把它插入已完成的录音</string>
+    <string name="rec_missed_shown">已显示 %1$d 处，共 %2$d 处</string>
+    <string name="rec_missed_again">重新录制章节：%1$s</string>
+    <string name="rec_missed_gone">已无法找到这些位置：此后书籍被删除或更改，或应用已更新</string>
     <string name="rec_open">打开</string>
     <string name="rec_share">分享</string>
     <string name="rec_lost">找不到录制的音频：文件已被删除、移动或无法访问</string>

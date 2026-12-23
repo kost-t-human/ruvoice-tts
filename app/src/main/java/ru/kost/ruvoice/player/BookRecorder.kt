@@ -77,6 +77,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             check()
             if (mode == RecordMode.SAVE) save(log ?: throw IOException("нечего сохранять"), place) else write(engine, place, log) { log = it }
             if (files == 0) throw IOException("звука нет")
+            if (skipped > 0) try { File(app.noBackupFilesDir, MISSED).let { it.mkdirs(); RecordLog.start(it, log!!.head, listOf(log!!.last.copy(skipped = skipped, lost = lost))) } }
+                catch (e: IOException) { SileroTtsService.note("запись: места пропусков не сохранены") }   // запись готова и без них
             place.leave()
             return RecordState.Done(r, files, skipped)
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
@@ -393,7 +395,10 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         private const val DONE = "recorded"
         private fun ready(app: Context) = uris(File(app.noBackupFilesDir, DONE))
         /** Записанное больше не открывать: начата новая запись. */
-        internal fun forget(app: Context) { ready(app)[0]?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
+        internal fun forget(app: Context) { ready(app)[0]?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete(); File(app.noBackupFilesDir, MISSED).deleteRecursively() }
+        /** Дневник последней законченной записи, если в ней не все прочитано: его последнее место говорит, что. */
+        private const val MISSED = "missed"
+        fun missed(app: Context): RecordLog? = RecordLog.read(File(app.noBackupFilesDir, MISSED))
         /** Папку [tree] взяла себе библиотека: право теперь ее. */
         fun handOver(app: Context, tree: Uri) { ready(app).let { if (it[0] == tree) runCatching { File(app.noBackupFilesDir, DONE).writeText("\n${it[1]}") } } }
         /** Файлы последней законченной записи по порядку глав; пусто - их уже нет или читать не дают. Не на главном потоке. */

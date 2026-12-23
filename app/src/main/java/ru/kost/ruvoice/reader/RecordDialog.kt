@@ -24,6 +24,7 @@ import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
+import ru.kost.ruvoice.player.RecordLog
 import ru.kost.ruvoice.player.RecordMode
 import ru.kost.ruvoice.player.RecordRequest
 import ru.kost.ruvoice.player.RecordService
@@ -34,13 +35,14 @@ import ru.kost.ruvoice.uiLocale
 /** Запись глазами экрана; тест подставляет свою. */
 internal class Recorder(val state: LiveData<RecordState> = BookRecording.state,
                         val start: (Context, RecordRequest, RecordMode) -> Unit = BookRecording::start, val cancel: (Context) -> Unit = BookRecording::cancel,
-                        val discard: (Context) -> Unit = BookRecording::discard, val ask: (Context) -> Boolean = BookRecorder::ask)
+                        val discard: (Context) -> Unit = BookRecording::discard, val ask: (Context) -> Boolean = BookRecorder::ask,
+                        val missed: (Context) -> RecordLog? = BookRecorder::missed)
 
 /** Что записать в аудиофайл: глава (сначала та, где [place]) или вся книга, одним файлом или по главам. Книга из одной главы
  * не спрашивает. Деление и темп помнятся с прошлой записи, качество - из настроек. [record] - "Записать": глава
- * (индекс doc.toc, null - вся книга), как делить, темп. [onClose] - закрыли, не выбрав. */
+ * (индекс doc.toc, null - вся книга), как делить, темп. [onClose] - закрыли, не выбрав. [voice] - голос книги. */
 class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: Int, private val tempo: Float, onClose: () -> Unit,
-                   record: (Int?, RecordSplit, Float) -> Unit) {
+                   voice: String? = PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx), record: (Int?, RecordSplit, Float) -> Unit) {
     /** Без пустых глав: номера здесь свои, не doc.toc. */
     private val chapters = ReaderRules.toc(doc)
     private val names = chapters.indices.map { i -> ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) } }
@@ -69,7 +71,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         row.setOnClickListener { pick() }
         atTempo.visibility = if (tempo == 1f) View.GONE else View.VISIBLE
         atTempo.text = ctx.getString(R.string.rec_tempo, ReaderRules.tempo(tempo, ctx.uiLocale))
-        view.findViewById<TextView>(R.id.license).run { text = BookRecording.license(ctx, PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx)); if (text.isEmpty()) visibility = View.GONE }
+        view.findViewById<TextView>(R.id.license).run { text = BookRecording.license(ctx, voice); if (text.isEmpty()) visibility = View.GONE }
         update()
         what.setOnCheckedChangeListener { _, _ -> update() }
         files.setOnCheckedChangeListener { _, _ -> update() }

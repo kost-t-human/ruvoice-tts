@@ -50,8 +50,11 @@ class RecordService : Service() {
     }
 
     private fun finish(j: BookRecorder, end: RecordState) {
-        if (end !is RecordState.Idle) notes.notify(END_ID, note(j, end).setAutoCancel(true).apply { if (end is RecordState.Done) for (share in listOf(false, true))
-            addAction(R.drawable.ic_notification, getString(RecordedActivity.label(share)), PendingIntent.getActivity(this@RecordService, 0, RecordedActivity.intent(this@RecordService, share), PendingIntent.FLAG_IMMUTABLE)) }.build())
+        if (end !is RecordState.Idle) notes.notify(END_ID, note(j, end).setAutoCancel(true).apply { if (end is RecordState.Done) {
+            for (share in listOf(false, true))
+                addAction(R.drawable.ic_notification, getString(RecordedActivity.label(share)), PendingIntent.getActivity(this@RecordService, 0, RecordedActivity.intent(this@RecordService, share), PendingIntent.FLAG_IMMUTABLE))
+            if (end.skipped > 0) PendingIntent.getActivity(this@RecordService, 0, ReaderActivity.missed(this@RecordService), PendingIntent.FLAG_IMMUTABLE).let { setContentIntent(it); addAction(R.drawable.ic_notification, getString(R.string.rec_missed_show), it) }
+        } }.build())
         if (job === j) { release(); stopSelf(lastId) }
     }
 

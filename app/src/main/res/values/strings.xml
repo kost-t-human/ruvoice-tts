@@ -1212,6 +1212,13 @@
         <item quantity="other">Записано %d файла</item>
     </plurals>
     <string name="rec_skipped">Не прочитано предложений: %1$d</string>
+    <string name="rec_missed_show">Показать</string>
+    <string name="rec_menu_missed">Не прочитано в записи: %1$d</string>
+    <string name="rec_missed_opening">Открываем книгу…</string>
+    <string name="rec_missed_hint">Нажмите на место, и книга откроется на нём. Главу можно записать заново в отдельный файл: вставить её в готовую запись RuVoice не умеет</string>
+    <string name="rec_missed_shown">Показано мест: %1$d из %2$d</string>
+    <string name="rec_missed_again">Записать главу заново: %1$s</string>
+    <string name="rec_missed_gone">Эти места уже не найти: книгу с тех пор удалили или изменили, или обновилась сама программа</string>
     <string name="rec_open">Открыть</string>
     <string name="rec_share">Поделиться</string>
     <string name="rec_lost">Записанное аудио не найдено: файл удалили, перенесли или закрыли к нему доступ</string>

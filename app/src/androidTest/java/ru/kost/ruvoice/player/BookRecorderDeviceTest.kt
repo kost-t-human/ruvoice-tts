@@ -590,7 +590,10 @@ class BookRecorderDeviceTest {
             // последние кадры до диска не дошли: место раньше второго сбоя
             val log = BookRecorder.left(ctx)!!; val before = (log.last.frames downTo 0).first { log.at(it)!!.lost.size == 1 }
             AdtsFile(File(work, "stream.aac"), log.head.rate).use { it.cut(before) }
-            assertEquals(RecordState.Done(r, 1, skipped = 2), recorder(r, gaps, mode = RecordMode.RESUME).run()); clean()
+            assertEquals(RecordState.Done(r, 1, skipped = 2), recorder(r, gaps, mode = RecordMode.RESUME).run())
+            // список ждет до следующей записи, и после смерти процесса тоже
+            BookRecorder.cleanStale(ctx); BookRecorder.missed(ctx)!!.let { assertEquals(2 to listOf(one, two), it.last.run { skipped to lost }); assertEquals("test:book", it.head.uri) }
+            clean(); assertNull(BookRecorder.missed(ctx))
         } finally { SynthJob.toModel = null }
     }
 
