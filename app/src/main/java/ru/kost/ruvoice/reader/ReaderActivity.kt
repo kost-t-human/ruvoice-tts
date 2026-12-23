@@ -341,6 +341,7 @@ class ReaderActivity : AppCompatActivity() {
         if (isFinishing) return
         kept.pages?.screenOn = true
         kept.inPicture = false
+        pageFixes?.forget()
         trouble.check()
         now = NOTHING; drawn = null
         unwatch = PlayerService.watch(::onState)
@@ -393,7 +394,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        closeWindows()
+        closeWindows(); pageFixes?.close()
         recording?.let { recording = null; it.dialog.dismiss() }; unfinished?.let { unfinished = null; it.dialog.dismiss() }
         super.onDestroy()
     }
@@ -642,7 +643,7 @@ class ReaderActivity : AppCompatActivity() {
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
         else if (kept.follow) show(at, byVoice = !landing)
-        land(); pill()
+        land(); pill(); underline()
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
@@ -902,7 +903,7 @@ class ReaderActivity : AppCompatActivity() {
         if (p == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
         want = null
         pv.turn(p, byVoice)
-        number()
+        number(); underline()
         helpHint()
         Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) b.next(p)?.let(pv::prepare); false }
     }
@@ -1294,6 +1295,14 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
     @VisibleForTesting internal var fixing: FixesDialog? = null; private set
+
+    /** Пунктир под исправленными словами страницы; посчитается - появится. */
+    private fun underline() {
+        val doc = kept.doc; val uri = kept.uri; val p = pv.page
+        pv.fixed(if (!prefs.markFixes || doc == null || uri == null || p == null) emptyList()
+            else (pageFixes ?: PageFixes(this, ::underline).also { pageFixes = it }).of(doc, uri, p.startOffset until p.endOffset))
+    }
+    private var pageFixes: PageFixes? = null
 
     // --- запись в аудиофайл ---
 

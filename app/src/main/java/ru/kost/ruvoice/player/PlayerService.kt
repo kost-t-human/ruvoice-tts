@@ -1090,7 +1090,7 @@ class PlayerService : MediaLibraryService() {
     }
     private fun reread(e: BookEntry) {
         edits = e.edits; toned = prefs.tone
-        if (mute != e.skips) { mute = e.skips; push() }   // страница показывает, что молчит
+        mute = e.skips; revision++; push()   // страница показывает, что молчит и что исправлено
         val l = loop!!
         if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
         val at = here()
@@ -1690,6 +1690,8 @@ class PlayerService : MediaLibraryService() {
         @Volatile var ownVoice = ""; private set
         /** Что в открытой книге не читается. */
         @Volatile var mute = emptyList<SkipRule>(); private set
+        /** Растет, когда книга начинает читаться по новым правкам, спискам или голосу ([REFRESH]). Главный поток. */
+        var revision = 0; private set
         /** Предложения книги с [from] до [to]; пусто, если книга не открыта. С любого потока. */
         fun phrases(from: Int, to: Int = from + 1): List<IntRange> = self?.loop?.run { generateSequence(sentenceAt(from)) { r -> (r.last + 1).takeIf { it < to && it > r.first }?.let(::sentenceAt) }.toList() }.orEmpty()
         /** Каким голосом звучит открытая книга; null - голосом из общих настроек. С любого потока. */

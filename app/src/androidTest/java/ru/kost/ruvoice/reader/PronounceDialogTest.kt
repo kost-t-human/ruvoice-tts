@@ -488,6 +488,24 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    /** Пунктир: выключен - нет ничего; включен - только под своим словом; строку выключили - уходит. Чтецу страница та же. */
+    @Test fun ownWordsUnderlined() {
+        stress.writeText("берег б+ерег\nзамок зам+ок\n")
+        fun nodes() = main { pv.nodeIds.map { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.run { "$text $stateDescription" } } }
+        fun lines() = main { android.graphics.PathMeasure(pv.fixPath, false).run { if (pv.fixPath.isEmpty) 0 else generateSequence(1) { it + 1 }.takeWhile { nextContour() }.count() + 1 } }
+        lateinit var plain: List<String?>
+        reader { Thread.sleep(1500); assertEquals(0, lines()); plain = nodes() }
+        ReadingPrefs(ctx).markFixes = true
+        reader {
+            waitFor("два замка", 60_000) { lines() == 2 }
+            assertEquals(plain, nodes())
+            assertTrue(Dicts.switchLine(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN, "замок зам+ок", false)); main { PlayerService.refresh() }
+            waitFor("ушел", 60_000) { lines() == 0 }
+            fix("замок", 1); tapVowel(3); save()
+            waitFor("правка книги", 60_000) { lines() == 1 }
+        }
+    }
+
     /** Омограф во всех книгах: совет добавить соседнее слово; с ним совета нет. Записи совет не мешает. */
     @Test fun homographAdvised() = reader {
         fun advice(on: Boolean) = tryFor { onView(withId(R.id.twoWays)).inRoot(isDialog()).check(matches(withEffectiveVisibility(if (on) Visibility.VISIBLE else Visibility.GONE))) }

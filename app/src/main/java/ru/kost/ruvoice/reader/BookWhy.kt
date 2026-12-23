@@ -1,6 +1,10 @@
 package ru.kost.ruvoice.reader
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.util.Log
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.EnglishProxy
@@ -22,6 +26,7 @@ import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.withMorph
+import java.util.concurrent.Executors
 
 /** [Why] книги [doc] с тем голосом, списками и настройками, какие сейчас: их возьмет следующий абзац плеера. Создавать и звать не на
  * главном потоке и с одного. */
@@ -98,4 +103,46 @@ internal fun Context.sourceText(s: Source): String = when (s.by) {
     Source.Who.WORDS -> getString(R.string.why_words); Source.Who.NEURAL -> getString(R.string.why_neural); Source.Who.ENGLISH -> getString(R.string.why_english)
     Source.Who.ROW -> s.row?.let { getString(if (it.own) R.string.why_own else R.string.why_list, dictLabel(it.list), rowText(it.kind, it.line)) } ?: getString(R.string.why_rule)
     Source.Who.RULE -> getString(R.string.why_rule)
+}
+
+/** Что на странице изменили свои строки и правки ([ReadingPrefs.markFixes]). Считаются только абзацы, которые показывали, на потоке
+ * низкого приоритета; ушли со страницы - ее счет бросает. [ready] - появилось новое. Главный поток. */
+class PageFixes(ctx: Context, private val ready: () -> Unit) {
+    private val app = ctx.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "page-fixes") }
+    private var doc: BookDoc? = null
+    private var revision = -1
+    /** Начало абзаца - места в нем. */
+    private val known = HashMap<Int, List<IntRange>>()
+    private var page = IntRange.EMPTY
+    private var shown = emptyList<IntRange>()
+    /** Номер вопроса: прежний бросает работу. */
+    @Volatile private var id = 0
+    /** Цепочка чтения; только поток [io]. */
+    private var why: BookWhy? = null
+
+    /** Места на странице [at] книги [d]; чего еще не знает - посчитает и позовет [ready]. */
+    fun of(d: BookDoc, uri: String, at: IntRange): List<IntRange> {
+        val fresh = d !== doc || revision != PlayerService.revision
+        if (fresh) { doc = d; revision = PlayerService.revision; known.clear(); io.execute { why = null } }
+        if (!fresh && at == page) return shown   // так на каждом прочитанном слове
+        page = at; val me = ++id
+        val paras = generateSequence(ReaderRules.para(d, at.first)) { p -> (p.start + p.text.length + 1).takeIf { it <= at.last }?.let { ReaderRules.para(d, it) } }.toList()
+        shown = paras.flatMap { known[it.start].orEmpty() }
+        val todo = paras.filter { it.start !in known }
+        if (todo.isNotEmpty()) io.execute {
+            for (p in todo) {
+                if (id != me) return@execute
+                val r = try { (why ?: BookWhy(app, d, PlayerService.store(app).get(uri)?.edits.orEmpty(), PlayerService.mute).also { why = it }).marks(p) }
+                    catch (e: Exception) { Log.w("RuVoice", "исправления страницы: ${e.javaClass.simpleName}"); emptyList() }   // в сообщении бывает текст книги
+                main.post { if (id == me) { known[p.start] = r; if (p === todo.last()) { page = IntRange.EMPTY; ready() } } }
+            }
+        }
+        return shown
+    }
+
+    /** Списки могли смениться без плеера. */
+    fun forget() { doc = null }
+    fun close() { id++; io.shutdown() }
 }
