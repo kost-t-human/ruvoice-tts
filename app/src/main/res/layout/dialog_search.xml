@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Поиск по книге (reader/SearchDialog) и по настройкам плеера (reader/SettingsSearch). -->
+<!-- Поиск по книге (reader/SearchDialog), словарик книги (reader/GlossaryDialog) и поиск по настройкам плеера (reader/SettingsSearch). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:paddingTop="16dp"

@@ -487,6 +487,24 @@ class PlayerRulesTest {
         assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))
     }
 
+    /** Заметка: пишется к своей закладке, переживает постановку заново и сдвиг разбора; у своего текста слов в закладке нет, а заметка есть. */
+    @Test fun markNoteStaysWithMark() {
+        val m = Place(27, 1, "Он встал."); val e = book("a", 40).copy(bookmarks = listOf(Place(10, 1, "Над рекой"), m), parser = 14, length = 57)
+        val got = PlayerRules.noted(e, m, "  ${"ы".repeat(600)} ", 90)
+        assertEquals(listOf(e.bookmarks[0], m.copy(note = "ы".repeat(Place.MAX_NOTE), noteAt = 90)), got.bookmarks)
+        assertSame("то же самое не пишется", got, PlayerRules.noted(got, m, got.bookmarks[1].note, 95)); assertSame("и пустая у чистой", e, PlayerRules.noted(e, m, " ", 95))
+        assertEquals("стерли", m.copy(noteAt = 95), PlayerRules.noted(got, m, "", 95).bookmarks[1])
+        val free = e.copy(bookmarks = emptyList()); assertEquals("закладку сняли, пока писали", listOf(m.copy(note = "да", noteAt = 90)), PlayerRules.noted(free, m, "да", 90).bookmarks)
+        assertSame(free, PlayerRules.noted(free, m, "", 90))
+
+        val again = PlayerRules.marked(got, Place(27, 200, "Он встал."))!!.bookmarks.last(); assertEquals(200L to got.bookmarks[1].note, again.at to again.note)
+        val moved = PlayerRules.rebase(PlayerRules.noted(e, m, "Важно", 90), chapters(listOf("Ну.", "Он", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")))
+        assertEquals("Важно", moved.bookmarks.single { it.words == "Он встал." }.note); assertNotEquals(27, moved.bookmarks.single { it.words == "Он встал." }.offset)
+
+        val own = Place(5, 1, ""); val o = PlayerRules.noted(e.copy(bookmarks = listOf(own)), own, "Мое", 90)
+        assertEquals(own.copy(note = "Мое", noteAt = 90), o.bookmarks.single()); assertEquals(emptyList<Place>(), PlayerRules.unmark(o, o.bookmarks[0], 99).bookmarks)
+    }
+
     /** Короткая фраза из диалога и такие же слова в другой главе - не опора: соседние места они бы увели. */
     @Test fun ambiguousWordsMoveNothing() {
         val filler = List(60) { "Строка $it про дорогу, реку и туман над ней." }   // больше двух тысяч знаков

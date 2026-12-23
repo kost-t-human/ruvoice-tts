@@ -37,7 +37,7 @@ object ParaStyles {
     }
 
     /** Размер шрифта абзаца относительно основного. */
-    fun sizeScale(kind: ParaKind) = when (kind) { ParaKind.TITLE -> 1.3f; ParaKind.SUBTITLE -> 1.1f; else -> 1f }
+    fun sizeScale(kind: ParaKind, h: Headings) = when (kind) { ParaKind.TITLE -> h.title; ParaKind.SUBTITLE -> h.subtitle; else -> 1f }
 
     private val ONE_LETTER = Regex("(?<![\\p{L}\\p{M}\\p{N}])[авикосуяАВИКОСУЯ](?= )")
     private val BEFORE_DASH = Regex("(?<=\\S) (?=[—–])")
@@ -54,7 +54,7 @@ object ParaStyles {
     }
 
     /** [width] нужен только эпиграфу (отступ 30 % ширины); 0 - ширина экрана. [justify] - абзацы идут по ширине. */
-    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, alt: String = "", justify: Boolean = prefs.justify): CharSequence {
+    fun spanned(ctx: Context, p: Para, prefs: ReadingPrefs, width: Int = 0, alt: String = "", justify: Boolean = prefs.justify, headings: Headings = prefs.headings): CharSequence {
         val justified = justify && (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE)  // как в ChapterLayout
         val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(if (prefs.tidySpaces) Spaces.hide(p.text) else p.text, oneLetter = !justified))
         val n = s.length
@@ -75,7 +75,7 @@ object ParaStyles {
         when (p.kind) {
             ParaKind.TEXT -> indent(0f, prefs.redLineEm * em)
             ParaKind.TITLE, ParaKind.SUBTITLE -> {
-                whole(RelativeSizeSpan(sizeScale(p.kind))); whole(StyleSpan(Typeface.BOLD)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER))
+                whole(RelativeSizeSpan(sizeScale(p.kind, headings))); whole(StyleSpan(Typeface.BOLD)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER))
             }
             ParaKind.EPIGRAPH -> { whole(StyleSpan(Typeface.ITALIC)); indent(0.3f * w) }
             ParaKind.AUTHOR -> { whole(StyleSpan(Typeface.ITALIC)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_OPPOSITE)) }

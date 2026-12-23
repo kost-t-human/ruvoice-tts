@@ -137,9 +137,18 @@ class PageView(ctx: Context) : View(ctx) {
     var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
     /** Действия TalkBack на абзаце: место начала абзаца на странице и конец его куска. [onSkip] предлагается там, где [skips] не пуст. */
     var onLookup: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    var lookupName: () -> Int = { R.string.reader_lookup }
+    /** Слово в словарике книги; [hasTerms] - он в ней есть. */
+    var onTerm: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    var hasTerms: () -> Boolean = { false }
     var onCopy: ((from: Int, to: Int) -> Unit)? = null
     var onSkip: ((from: Int, to: Int) -> Unit)? = null
     var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
+    /** Коснулись метки закладки, у TalkBack - действие на абзаце, и закладок в нем может быть несколько. */
+    var onMark: ((at: List<Int>) -> Unit)? = null
+    /** Щипок закончен: во сколько раз раздвинули пальцы. [pinches] - есть ли сейчас такой жест. */
+    var onPinch: ((Float) -> Unit)? = null
+    var pinches: () -> Boolean = { false }
     /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
     /** Провели по середине страницы сверху вниз (down) или снизу вверх, раз за жест. */
@@ -227,6 +236,32 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Что не читается вслух: на странице бледнее. */
     fun muted(rules: List<SkipRule>) { if (rules != mute) { mute = rules; mutes(); invalidate() } }
+    /** Где закладки: метка на правом поле у строки каждой (на левом полоса сна). */
+    fun marked(at: List<Int>) { if (at != marks) { marks = at; ribbons(); a11y.invalidateRoot(); invalidate() } }
+    private var marks = emptyList<Int>()
+    /** Метки страницы: закладка и место рисунка. */
+    @VisibleForTesting internal var ribbons = emptyList<Pair<Int, RectF>>(); private set
+    private fun ribbons() {
+        val c = chapterLayout; val right = (width - cutout.right).toFloat(); val half = 4.5f * density
+        // поля нет или оно уже метки: она у самого края, поверх конца строки
+        val x = min(right - (textRight - cutout.right) / 2f, right - half)
+        ribbons = if (c == null) emptyList() else marks.mapNotNull { m ->
+            segs.firstNotNullOfOrNull { s -> c.cover(s, m..m)?.let { (a, _) -> s.origin + c.lineTop(s.para, c.layouts[s.para].getLineForOffset(a)) } }
+                ?.let { y -> m to RectF(x - half, y + 2 * density, x + half, y + 16 * density) }
+        }
+    }
+    /** Метка под пальцем: рисунок узкий, а касание - 48 dp от края. */
+    private fun ribbonAt(x: Float, y: Float) = ribbons.filter { (_, r) -> x >= width - cutout.right - 48 * density && abs(y - r.centerY()) <= 24 * density }.minByOrNull { (_, r) -> abs(y - r.centerY()) }
+    private fun marksOf(n: Node): List<Int> = if (onMark == null || n.note != null) emptyList() else marks.filter { it == n.offset || it in n.offset until end(n) }
+    private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ribbonPath = Path()
+    private fun drawRibbons(canvas: Canvas, t: ReaderTheme) {
+        ribbonPaint.color = mark(t)
+        for ((_, r) in ribbons) ribbonPath.run {
+            rewind(); moveTo(r.left, r.top); lineTo(r.right, r.top); lineTo(r.right, r.bottom); lineTo(r.centerX(), r.bottom - r.width() / 2); lineTo(r.left, r.bottom); close()
+            canvas.drawPath(this, ribbonPaint)
+        }
+    }
     /** Системная лупа идет за голосом: попросить показать первую строку читаемого. Только что трогали экран - смотрят сами. */
     private fun magnify() {
         val c = chapterLayout ?: return; val r = sentence ?: return
@@ -327,7 +362,7 @@ class PageView(ctx: Context) : View(ctx) {
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
         feet = if (c == null || p == null) emptyList() else feetOf(c, p, segs)
         nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) } + feet.map(::nodeOf)
-        paths(); sleptBar()
+        paths(); sleptBar(); ribbons()
         val focused = focusedNode ?: passing; passing = null
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
@@ -558,6 +593,7 @@ class PageView(ctx: Context) : View(ctx) {
                 canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
+            drawRibbons(canvas, t)
         }
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
@@ -568,7 +604,9 @@ class PageView(ctx: Context) : View(ctx) {
         n.firstOrNull { it.foot > 0 } ?: n.minByOrNull { hypot(it.bounds.centerX() - x, it.bounds.centerY() - y) } }
 
     private fun tap(x: Float, y: Float) {
-        noteAt(x, y)?.let { onNote?.invoke(it.note!!.id); return }
+        val n = noteAt(x, y)
+        ribbonAt(x, y)?.takeIf { (_, r) -> n == null || abs(r.centerY() - y) + abs(r.centerX() - x) < abs(n.bounds.centerY() - y) + abs(n.bounds.centerX() - x) }?.let { onMark?.invoke(listOf(it.first)); return }
+        n?.let { onNote?.invoke(it.note!!.id); return }
         val m = prefs.tapZonesMirrored
         when {
             x < width / 3f -> onZone?.invoke(if (m) Zone.NEXT else Zone.PREV)
@@ -614,7 +652,25 @@ class PageView(ctx: Context) : View(ctx) {
     }).apply { setOnDoubleTapListener(null) }  // иначе второй быстрый тап (листают подряд) уходит в onDoubleTap и теряется
 
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
-    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
+    override fun onTouchEvent(e: MotionEvent): Boolean = pinch(e) || gestures.onTouchEvent(e)
+
+    /** Между пальцами в начале щипка, px; 0 - щипка нет, -1 - палец уже сняли, ждем остальные. */
+    private var apart = 0f
+    /** Второй палец отменяет все, что начал первый: касание, долгое нажатие, листание, яркость. */
+    private fun pinch(e: MotionEvent): Boolean {
+        fun span() = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(24 * density)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) apart = 0f
+        if (apart == 0f) {
+            if (e.actionMasked != MotionEvent.ACTION_POINTER_DOWN || !pinches()) return false
+            apart = span()
+            MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; gestures.onTouchEvent(this); recycle() }
+        } else if (e.actionMasked == MotionEvent.ACTION_POINTER_UP && apart > 0) {
+            // третий палец - уже не щипок
+            val by = if (e.pointerCount == 2) span() / apart else 1f
+            apart = -1f; onPinch?.invoke(by)
+        }
+        return true
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val z = when (keyCode) {
@@ -715,16 +771,20 @@ class PageView(ctx: Context) : View(ctx) {
             node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK,
                 context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
             val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
+            val said = ArrayList<Int>()
+            if (marksOf(n).isNotEmpty()) { said += R.string.reader_mark_here; node.addAction(AccessibilityActionCompat(R.id.reader_mark_note, context.getString(R.string.reader_mark_note))) }
             if (kind != ParaKind.IMAGE) {
                 fun act(id: Int, name: Int, on: Boolean) { if (on) node.addAction(AccessibilityActionCompat(id, context.getString(name))) }
                 act(R.id.reader_pronounce, R.string.reader_pronounce, onPronounce != null)
-                act(R.id.reader_lookup, R.string.reader_lookup, onLookup != null)
+                act(R.id.reader_lookup, lookupName(), onLookup != null)
+                act(R.id.reader_term, R.string.reader_term, hasTerms())
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
                 val p = chapterLayout!!.paras[n.seg.para]
-                if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) node.stateDescription = context.getString(R.string.reader_muted)
+                if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) said += R.string.reader_muted
             }
             else if (imageOf(n) != null) node.addAction(AccessibilityActionCompat(R.id.reader_read_here, context.getString(R.string.reader_read_from_here)))
+            if (said.isNotEmpty()) node.stateDescription = said.joinToString(", ", transform = context::getString)
             node.isHeading = kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE
         }
 
@@ -738,8 +798,10 @@ class PageView(ctx: Context) : View(ctx) {
                 action == R.id.reader_pronounce && n.note == null ->
                     onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                action == R.id.reader_term && n.note == null -> onTerm?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
                 action == R.id.reader_copy && n.note == null -> onCopy?.invoke(n.offset, end(n))
                 action == R.id.reader_skip && n.note == null -> onSkip?.invoke(n.offset, end(n))
+                action == R.id.reader_mark_note && marksOf(n).isNotEmpty() -> onMark?.invoke(marksOf(n))
                 else -> return false
             }
             return true

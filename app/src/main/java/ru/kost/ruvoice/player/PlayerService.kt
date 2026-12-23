@@ -906,7 +906,8 @@ class PlayerService : MediaLibraryService() {
         val all = marks.map { it.offset }
         if (book !== b || b == null || all == noted) return@post
         noted = all
-        if (timerSet == PlayerRules.TO_MARK) { stopAfterChapter(); changed() }
+        if (timerSet == PlayerRules.TO_MARK) stopAfterChapter()
+        changed()   // метки закладок на странице
     }
     private fun countChapters() { chaptersLeft = (timerCount - (book?.let { Chapters.between(it.doc, timerChapter, chapter) } ?: 0)).coerceAtLeast(1) }
 
@@ -1730,6 +1731,8 @@ class PlayerService : MediaLibraryService() {
 
         /** Впереди есть закладка: таймеру "до закладки" есть где встать. Главный поток. */
         fun markAhead(): Boolean = self?.nextMark() != null
+        /** Где в открытой книге закладки. Главный поток. */
+        val marks: List<Int> get() = self?.takeIf { it.book != null }?.noted.orEmpty()
         /** Закладку сняли мимо сервиса: перечитать. */
         fun marksChanged() = onMain { self?.run { if (book != null) write { it } } }
 

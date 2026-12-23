@@ -845,6 +845,8 @@
     <string name="reader_panel_here">底部按钮已显示</string>
     <string name="reader_panel_told">按钮已隐藏。在页面上向上滑动即可恢复</string>
     <string name="reader_panel_back">恢复</string>
+    <string name="reader_font_now">字号 %d</string>
+    <string name="reader_font_back">恢复</string>
     <string name="reader_books">图书列表</string>
     <string name="reader_on_screen">屏幕上：%s</string>
     <string name="reader_chapter_n">第%1$d章</string>
@@ -898,6 +900,7 @@
     <string name="reader_day">日间主题</string>
     <string name="reader_read_notes">朗读脚注</string>
     <string name="reader_note_title">脚注</string>
+    <string name="reader_note_close">关闭脚注</string>
     <string name="reader_prev_chapter">上一章</string>
     <string name="reader_next_chapter">下一章</string>
     <string name="reader_to_page">转到页面</string>
@@ -947,6 +950,11 @@
     <string name="reader_no_places">您跳转前的位置会显示在这里</string>
     <string name="reader_mark_remove">删除书签：%s</string>
     <string name="reader_mark_removed">书签已删除</string>
+    <string name="reader_mark_note">书签备注</string>
+    <string name="reader_mark_note_of">书签备注：%s</string>
+    <string name="reader_mark_here">书签</string>
+    <string name="reader_mark_line">备注：%s</string>
+    <string name="reader_mark_ask">删除书签及其备注？</string>
     <string name="reader_not_saved">无法保存：%s</string>
     <string name="reader_session_start">上次开始之前，%s</string>
     <plurals name="reader_skipped">
@@ -997,6 +1005,14 @@
     <string name="reader_skipped_square">方括号里的所有内容</string>
     <string name="reader_muted">不朗读</string>
     <string name="reader_lookup">查词或翻译</string>
+    <string name="reader_word_apps">词典或翻译应用</string>
+    <!-- Словарик, который напечатан в самой книге. -->
+    <string name="reader_glossary">词汇表</string>
+    <string name="reader_term">在词汇表中查找</string>
+    <string name="reader_terms_none">词汇表中没有找到</string>
+    <plurals name="reader_terms">
+        <item quantity="other">%d 个词条</item>
+    </plurals>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
     <string name="reader_copied">句子已复制</string>
@@ -1114,6 +1130,7 @@
     <string name="ps_group_display">旋转与熄屏</string>
     <string name="ps_group_list">书单</string>
     <string name="ps_group_ahead">提前生成语音</string>
+    <string name="ps_group_words">书签与词语</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
     <string name="ps_greater">%s：增大</string>
@@ -1322,6 +1339,10 @@
     <string name="ps_bright_dim">比最低亮度再暗 %1$d%%</string>
     <string name="ps_para">段落间距</string>
     <string name="ps_red">首行缩进</string>
+    <string name="ps_headings">标题</string>
+    <string name="ps_headings_normal">正常</string>
+    <string name="ps_headings_larger">更大</string>
+    <string name="ps_headings_text">与正文相同</string>
     <string name="ps_justify">两端对齐</string>
     <string name="ps_hyphens">断词</string>
     <string name="ps_color">高亮颜色</string>
@@ -1341,9 +1362,14 @@
     <string name="ps_volume_reader_hint">图书未朗读时，这些按键用于翻页，不调节读屏音量。</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
+    <string name="ps_pinch">双指调整字号</string>
+    <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
+    <string name="ps_mark_notes">书签备注与标记</string>
+    <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
+    <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_ahead">充电时提前生成语音</string>
     <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
     <string name="ps_ahead_term">提前生成多久</string>
@@ -1456,6 +1482,10 @@
     <string name="help_down_text">隐藏底部按钮，向上滑动恢复</string>
     <string name="help_note">点按脚注编号</string>
     <string name="help_note_text">打开脚注内容</string>
+    <string name="help_mark">点按页边的书签标记</string>
+    <string name="help_mark_text">打开书签备注</string>
+    <string name="help_pinch">双指张开或捏合</string>
+    <string name="help_pinch_text">字号</string>
     <string name="help_image">点按图片中间</string>
     <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
     <string name="help_volume">音量键</string>

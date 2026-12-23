@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.content.SharedPreferences
 import org.junit.Assert.*
 import org.junit.Test
+import ru.kost.ruvoice.book.ParaKind
 
 /** SharedPreferences в памяти: Robolectric в проекте нет, а ReadingPrefs принимает prefs извне. */
 class FakePrefs(val m: MutableMap<String, Any?> = HashMap()) : SharedPreferences {
@@ -129,6 +130,15 @@ class ReadingPrefsTest {
         val p = prefs(); assertFalse(p.pageNotes); val before = p.look()
         p.pageNotes = true; assertEquals("$before|notes", p.look())
         p.pageNotes = false; assertEquals(before, p.look())
+    }
+
+    @Test fun headingsInLayoutKey() {
+        val p = prefs(); assertEquals(Headings.NORMAL, p.headings); val before = p.look()
+        p.headings = Headings.LARGER; assertEquals("$before|LARGER", p.look())
+        p.headings = Headings.NORMAL; assertEquals("прежние страницы не пересчитываются", before, p.look())
+        assertEquals("чужое значение", Headings.NORMAL, prefs(mapOf("headings" to "HUGE")).headings)
+        assertEquals(1.3f, ParaStyles.sizeScale(ParaKind.TITLE, Headings.NORMAL)); assertEquals(1.1f, ParaStyles.sizeScale(ParaKind.SUBTITLE, Headings.NORMAL))
+        for (h in Headings.entries) assertEquals(1f, ParaStyles.sizeScale(ParaKind.TEXT, h))
     }
 
     @Test fun tidySpacesInLayoutKey() {

@@ -25,16 +25,23 @@ class MarksTextTest {
     private val book = doc("Петров",
         listOf(ParaKind.TITLE to "Глава 1", ParaKind.TEXT to "Он вошел. Он сел.", ParaKind.IMAGE to "", ParaKind.TEXT to "Она ушла. Стало тихо."),
         listOf(ParaKind.TITLE to "Глава 2", ParaKind.TEXT to "Утро. День."))
-    private fun send(d: BookDoc, vararg at: Int) = MarksText.build(d, at.map { Place(it, 0, "") }, { o ->
+    private fun send(d: BookDoc, vararg at: Int) = send(d, at.map { Place(it, 0, "") }, null)
+    private fun send(d: BookDoc, marks: List<Place>, note: ((String) -> String)?) = MarksText.build(d, marks, { o ->
         val p = ReaderRules.para(d, o); val s = Sentences.starts(p.text, Rules(), Layers.of("ru")).toList().ifEmpty { listOf(0) }
         val i = s.indexOfLast { it <= o - p.start }.coerceAtLeast(0)
         p.start + s[i] until p.start + (s.getOrNull(i + 1) ?: p.text.length)
-    }, { o -> d.chapters.last { it.start <= o }.title }, "Иллюстрация") { n, of -> "вошло $n из $of" }
+    }, { o -> d.chapters.last { it.start <= o }.title }, "Иллюстрация", note) { n, of -> "вошло $n из $of" }
     private fun at(text: String) = book.chapters.flatMap { it.paras }.first { text in it.text }.let { it.start + it.text.indexOf(text) }
 
     @Test fun phraseAndBefore() = assertEquals(
         "Петров. Туман\n\nГлава 1\n\nОн вошел.\nОн сел.\n\nОна ушла.\nСтало тихо.\n\nГлава 2\n\nУтро.\nДень.",
         send(book, at("День"), at("Он сел"), at("тихо")))
+
+    @Test fun notesOnlyWhenAsked() {
+        val marks = listOf(Place(at("Он сел"), 0, "", "Почему?", 5), Place(at("День"), 0, ""))
+        assertEquals("Петров. Туман\n\nГлава 1\n\nОн вошел.\nОн сел.\nЗаметка: Почему?\n\nГлава 2\n\nУтро.\nДень.", send(book, marks) { "Заметка: $it" })
+        assertEquals(send(book, at("Он сел"), at("День")), send(book, marks, null))
+    }
 
     @Test fun firstPhrase() {
         assertEquals("заголовок уже написан", "Петров. Туман\n\nГлава 2\n\nУтро.", send(book, at("Утро")))

@@ -49,8 +49,8 @@ class BookSearch(private val doc: BookDoc, query: String, private val stop: () -
         return Hit(paras[i].start + k, pre + t.substring(a, b) + if (b < t.length) "…" else "", (pre.length + k - a) until (pre.length + end - a))
     }
 
-    private companion object {
-        const val AROUND = 40
+    companion object {
+        private const val AROUND = 40
         /** Той же длины, что исходный: смещения совпадают. */
         fun fold(s: String) = String(CharArray(s.length) { i -> when (val c = s[i].lowercaseChar()) { 'ё' -> 'е'; else -> if (c.isWhitespace()) ' ' else c } })
     }

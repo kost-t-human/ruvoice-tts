@@ -264,4 +264,29 @@ class ReaderRulesTest {
         assertEquals(16, at(8, 8)); assertEquals("с приклеенной запятой", 16, at(8, 9)); assertEquals(8 + text.length, at(text.length, text.length))
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
+
+    @Test fun pinchedFont() {
+        assertEquals(30f, ReaderRules.pinched(20f, 1.5f, false)); assertEquals(18f, ReaderRules.pinched(20f, 0.91f, false))
+        assertNull("дрожание", ReaderRules.pinched(20f, 1.07f, false)); assertNull(ReaderRules.pinched(20f, Float.NaN, false))
+        assertEquals(12f, ReaderRules.pinched(20f, 0.1f, false)); assertEquals("крупный шрифт не мельче 28", 28f, ReaderRules.pinched(40f, 0.1f, true))
+        assertEquals(64f, ReaderRules.pinched(40f, 9f, true)); assertNull("дальше некуда", ReaderRules.pinched(64f, 2f, false)); assertNull(ReaderRules.pinched(28f, 0.5f, true))
+    }
+
+    @Test fun glossarySearch() {
+        val all = listOf(Term("Алтарь", "Часть храма, где стоит престол."), Term("Престо\u0301л", "Стол в алтаре."), Term("Ёлка", "Дерево."), Term("Малая ектения", "Прошения."), Term("Кот", "Зверь."))
+        fun words(q: String) = ReaderRules.terms(all, q).map { it.word }
+        assertEquals(all, ReaderRules.terms(all, "  "))
+        assertEquals("само слово раньше объяснения", listOf("Престо\u0301л", "Алтарь"), words("престол"))
+        assertEquals("ё и е", listOf("Ёлка"), words("ЕЛ"))
+        assertEquals("другая форма", listOf("Малая ектения"), words("ектений")); assertEquals("Ёлка", words("ёлками").single())
+        assertEquals(emptyList<String>(), words("который")); assertEquals(emptyList<String>(), words("собака"))
+    }
+
+    @Test fun noteCardWhileItSounds() {
+        assertEquals(16, ReaderRules.noteCard(16, true, null, null))
+        assertEquals("на паузе посреди сноски стоит", 16, ReaderRules.noteCard(16, false, 16, null))
+        assertNull("молчащая книга сама не показывает", ReaderRules.noteCard(16, false, null, null)); assertNull(ReaderRules.noteCard(16, false, 8, null))
+        assertNull("дочитана", ReaderRules.noteCard(null, true, 16, null)); assertNull("закрыта крестиком", ReaderRules.noteCard(16, true, null, 16))
+        assertEquals("следующая сноска", 40, ReaderRules.noteCard(40, true, null, 16))
+    }
 }

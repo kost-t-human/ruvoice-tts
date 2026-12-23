@@ -865,6 +865,8 @@
     <string name="reader_panel_here">Кнопки внизу снова видны</string>
     <string name="reader_panel_told">Кнопки скрыты. Чтобы вернуть, проведите по странице снизу вверх</string>
     <string name="reader_panel_back">Вернуть</string>
+    <string name="reader_font_now">Шрифт %d</string>
+    <string name="reader_font_back">Вернуть</string>
     <string name="reader_books">Список книг</string>
     <string name="reader_on_screen">На экране: %s</string>
     <string name="reader_chapter_n">Глава %1$d</string>
@@ -924,6 +926,7 @@
     <string name="reader_day">Дневная тема</string>
     <string name="reader_read_notes">Читать сноски</string>
     <string name="reader_note_title">Сноска</string>
+    <string name="reader_note_close">Закрыть сноску</string>
     <string name="reader_prev_chapter">Предыдущая глава</string>
     <string name="reader_next_chapter">Следующая глава</string>
     <string name="reader_to_page">Перейти к странице</string>
@@ -976,6 +979,11 @@
     <string name="reader_no_places">Здесь появятся места, с которых вы переходили</string>
     <string name="reader_mark_remove">Удалить закладку: %s</string>
     <string name="reader_mark_removed">Закладка удалена</string>
+    <string name="reader_mark_note">Заметка к закладке</string>
+    <string name="reader_mark_note_of">Заметка к закладке: %s</string>
+    <string name="reader_mark_here">закладка</string>
+    <string name="reader_mark_line">Заметка: %s</string>
+    <string name="reader_mark_ask">Удалить закладку вместе с заметкой?</string>
     <string name="reader_not_saved">Не удалось сохранить: %s</string>
     <string name="reader_session_start">До последнего запуска, %s</string>
     <plurals name="reader_skipped">
@@ -1044,6 +1052,17 @@
     <string name="reader_skipped_square">Всё в квадратных скобках</string>
     <string name="reader_muted">не читается</string>
     <string name="reader_lookup">Найти или перевести</string>
+    <string name="reader_word_apps">Словарь или переводчик</string>
+    <!-- Словарик, который напечатан в самой книге. -->
+    <string name="reader_glossary">Словарик</string>
+    <string name="reader_term">Найти в словарике</string>
+    <string name="reader_terms_none">В словарике не найдено</string>
+    <plurals name="reader_terms">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
     <string name="reader_copied">Фраза скопирована</string>
@@ -1165,6 +1184,7 @@
     <string name="ps_group_display">Поворот и гашение</string>
     <string name="ps_group_list">Список книг</string>
     <string name="ps_group_ahead">Звук заранее</string>
+    <string name="ps_group_words">Закладки и слова</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: меньше</string>
     <string name="ps_greater">%s: больше</string>
@@ -1391,6 +1411,10 @@
     <string name="ps_bright_dim">темнее минимума на %1$d %%</string>
     <string name="ps_para">Отступ между абзацами</string>
     <string name="ps_red">Красная строка</string>
+    <string name="ps_headings">Заголовки</string>
+    <string name="ps_headings_normal">Обычные</string>
+    <string name="ps_headings_larger">Крупнее</string>
+    <string name="ps_headings_text">Как текст</string>
     <string name="ps_justify">Выравнивать по ширине</string>
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_color">Цвет подсветки</string>
@@ -1410,9 +1434,14 @@
     <string name="ps_volume_reader_hint">Пока книга молчит, эти кнопки листают и громкость чтеца не меняют.</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
+    <string name="ps_pinch">Размер шрифта двумя пальцами</string>
+    <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
+    <string name="ps_mark_notes">Заметки и метки закладок</string>
+    <string name="ps_mark_notes_hint">К закладке можно написать заметку, а её место отмечено на полях страницы</string>
+    <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>
     <string name="ps_ahead">Готовить звук на зарядке</string>
     <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперед. Готовое потом звучит с диска и не считается на ходу. Час звука при обычном темпе занимает около 200 МБ, прочитанное удаляется.</string>
     <string name="ps_ahead_term">Насколько вперед готовить</string>
@@ -1539,6 +1568,10 @@
     <string name="help_down_text">Скрыть кнопки внизу. Провести вверх - вернуть</string>
     <string name="help_note">Коснуться номера сноски</string>
     <string name="help_note_text">Открыть её текст</string>
+    <string name="help_mark">Коснуться метки закладки на полях</string>
+    <string name="help_mark_text">Открыть её заметку</string>
+    <string name="help_pinch">Развести или свести два пальца</string>
+    <string name="help_pinch_text">Размер шрифта</string>
     <string name="help_image">Коснуться середины картинки</string>
     <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
     <string name="help_volume">Кнопки громкости</string>

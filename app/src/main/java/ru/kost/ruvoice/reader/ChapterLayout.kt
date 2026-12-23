@@ -49,6 +49,7 @@ class ChapterLayout(
     private val blocks: List<ParaBlock>
     private val descent: Float
     private val justify: Boolean
+    private val headings = prefs.headings   // одни на верстку и отрисовку: настройку могут сменить между ними
     private val avail = width.coerceAtLeast(1)
     private val notePaint: TextPaint
     /** [shown] - [body] с номером впереди. */
@@ -69,7 +70,7 @@ class ChapterLayout(
         // в короткой строке (крупный шрифт, узкое окно) два-три пробела: растянутые, они стали бы дырами
         justify = prefs.justify && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
         layouts = ch.paras.map { para ->
-            val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty(), justify)
+            val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty(), justify, headings)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
                 .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
             val flowing = flowing(para)
@@ -171,7 +172,7 @@ class ChapterLayout(
     /** Низ глифов строки (px от верха layout абзаца). При межстрочном меньше 1 нижние выносные (у, р, д) уходят ниже
      *  getLineBottom: у последней строки страницы их нельзя обрезать. */
     fun inkBottom(para: Int, line: Int): Int =
-        layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind)).toInt()
+        layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind, headings)).toInt()
 
     private companion object {
         /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
