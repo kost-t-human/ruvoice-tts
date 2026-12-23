@@ -166,7 +166,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
                 val key = left; val line = rows.indexOfFirst { it.key == key }.coerceAtLeast(0)
                 if (!same && shown != null) shelf.scroll(line)
                 around(p, q, enter || shelf.chosen != null)
-                if (enter) rows.getOrNull(line)?.key.let { k -> shelf.focus(gently) { rows.indexOfFirst { it.key == k } } }
+                if (enter && !(gently && shelf.typing)) rows.getOrNull(line)?.key.let { k -> shelf.focus(gently) { rows.indexOfFirst { it.key == k } } }
                 if (shelf.acted != null) shelf.moved(old.map { it.key }, rows.map { it.key })
                 enter = false; left = null
             }

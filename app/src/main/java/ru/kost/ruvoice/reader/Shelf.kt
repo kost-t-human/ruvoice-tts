@@ -162,6 +162,8 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
             ?: listOf(R.id.shelfNoneAll, R.id.open).firstNotNullOfOrNull { id -> root.findViewById<View?>(id)?.takeIf { it.isShown } })
             ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }, 500)
+    /** Курсор в поиске: человек, может быть, печатает. */
+    val typing get() = input.hasFocus()
     /** Стоит ли чтец уже на чем то здесь. Обычный фокус не в счет: курсор остается в поиске, когда чтец давно в списке. */
     private fun busy() = (list.descendants + head.descendants).any { it.isAccessibilityFocused }
 
