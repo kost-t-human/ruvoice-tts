@@ -175,6 +175,13 @@
     <string name="dict_delete_confirm">删除列表“%1$s”（条目数：%2$d）？此操作无法撤销。</string>
     <string name="dict_cache">正在加载词典：%d %%</string>
     <string name="dict_imported">列表“%s”已导入</string>
+    <string name="dict_import_wait">正在检查文件…</string>
+    <string name="dict_import_counts">“%1$s”标签页。\n可识别的行：%2$d\n已关闭的行：%3$d\n无法识别的行：%4$d</string>
+    <string name="dict_import_bad">前几行无法识别的内容：</string>
+    <string name="dict_import_bad_stay">无法识别的行会原样保留在列表中，但不会让朗读变正确。</string>
+    <string name="dict_import_better">此文件更适合“%1$s”标签页：那里可识别 %2$d 行。</string>
+    <string name="dict_import_other">转到“%s”标签页</string>
+    <string name="dict_import_add">添加</string>
     <string name="dict_exported">列表已导出</string>
     <string name="dict_regex_skipped">已跳过正则规则：%d 条，Demagog 不支持它们。要另存为单独的文件吗？</string>
     <string name="dict_regex_save">保存</string>

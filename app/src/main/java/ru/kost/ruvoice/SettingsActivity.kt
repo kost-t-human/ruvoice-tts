@@ -158,6 +158,9 @@ class SettingsActivity : AppCompatActivity() {
         intent.removeExtra(EXTRA_TAB)
     }
 
+    /** Вкладка списков [kind]: она сама перечитает открытый список. */
+    internal fun openDicts(kind: Dicts.Kind) = findViewById<ViewPager2>(R.id.pager).setCurrentItem(if (kind == Dicts.Kind.STRESS) TAB_STRESS else TAB_REPLACE, false)
+
     /** "Сейчас читается: книга" под вкладками. */
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
     override fun onStart() { super.onStart(); now.start(); toBook() }

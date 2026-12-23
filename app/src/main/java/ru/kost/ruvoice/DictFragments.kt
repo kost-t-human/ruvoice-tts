@@ -21,6 +21,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.widget.doAfterTextChanged
@@ -34,6 +35,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -498,21 +500,53 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         dialog.show()
     }
 
-    /** Импорт файла списка: кодировка по содержимому (UTF-8, иначе cp1251 Демагога), имя —
-     * из имени файла, занятое имя получает « (2)»; список становится текущим. */
-    private fun importFrom(uri: Uri) {
+    /** Прочитанный файл списка: что из него выйдет на каждой вкладке. */
+    private class Incoming(val name: String, val text: String, val previews: Map<Dicts.Kind, DictPreview>)
+
+    /** Импорт файла списка: кодировка по содержимому (UTF-8, иначе cp1251 Демагога), имя - из имени файла. Файл читается и считается
+     * в фоне, до согласия в [ask] ничего не записано. */
+    @VisibleForTesting internal fun importFrom(uri: Uri) {
+        val v = view ?: return; val ctx = v.context.applicationContext; val byDefault = getString(R.string.dict_import_default)
+        val wait = snack(v, getString(R.string.dict_import_wait), Snackbar.LENGTH_INDEFINITE) { setAnchorView(v.findViewById<View>(R.id.add)) }
+        val handler = Handler(Looper.getMainLooper())
+        Thread {
+            val got = runCatching {
+                val text = Dicts.decode(ctx.contentResolver.openInputStream(uri)?.use(DictImport::read) ?: throw UserError("файл не открылся", R.string.err_open_file))
+                val display = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: byDefault
+                Incoming(display.substringBeforeLast('.').trim().take(60).ifEmpty { byDefault }.replace('/', ' ').replace('\\', ' '), text,
+                    Dicts.Kind.values().associateWith { DictImport.preview(text, it) })
+            }
+            handler.post { wait.dismiss(); if (view != null) got.fold({ ask(it, kind) }) { snack(resources.errorText(it)) } }
+        }.start()
+    }
+
+    private fun tabName(k: Dicts.Kind) = getString(if (k == Dicts.Kind.STRESS) R.string.tab_stress else R.string.tab_replace)
+
+    /** Показать, что понято как список [to], и спросить. Другой вкладке подошло бы больше строк - предложить ее, решает человек. */
+    private fun ask(f: Incoming, to: Dicts.Kind) {
+        val p = f.previews.getValue(to); val other = f.previews.values.first { it.kind != to }
+        val text = StringBuilder(getString(R.string.dict_import_counts, tabName(to), p.good, p.off, p.bad))
+        if (p.first.isNotEmpty()) text.append("\n\n").append(getString(R.string.dict_import_bad)).append(p.first.joinToString("") { (n, l) -> "\n$n: $l" }).append("\n\n").append(getString(R.string.dict_import_bad_stay))
+        val b = MaterialAlertDialogBuilder(requireContext()).setTitle(f.name)
+            .setPositiveButton(R.string.dict_import_add) { _, _ -> add(f, to) }.setNegativeButton(R.string.cancel, null)
+        if (other.fits > p.fits) {
+            text.append("\n\n").append(getString(R.string.dict_import_better, tabName(other.kind), other.fits))
+            b.setNeutralButton(getString(R.string.dict_import_other, tabName(other.kind))) { _, _ -> ask(f, other.kind) }
+        }
+        b.setMessage(text).show()
+    }
+
+    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. */
+    private fun add(f: Incoming, to: Dicts.Kind) {
         val ctx = requireContext()
         try {
-            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException(ctx.getString(R.string.err_open_file))
-            val display = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            } ?: getString(R.string.dict_import_default)
-            val base = display.substringBeforeLast('.').trim().take(60).ifEmpty { getString(R.string.dict_import_default) }.replace('/', ' ').replace('\\', ' ')
-            val name = Dicts.freeName(ctx.filesDir, kind, base)
-            Dicts.file(ctx.filesDir, kind, name).writeText(Dicts.importText(Dicts.decode(bytes), kind))
-            prefs.setCurrent(kind, name)
-            loadLines(); warm()
-            snack(getString(R.string.dict_imported, name))
+            val name = Dicts.freeName(ctx.filesDir, to, f.name)
+            Dicts.file(ctx.filesDir, to, name).writeText(Dicts.importText(f.text, to))
+            prefs.setCurrent(to, name)
+            if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
+            else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
         } catch (e: Exception) { snack(e.message ?: e.toString()) }
     }
 

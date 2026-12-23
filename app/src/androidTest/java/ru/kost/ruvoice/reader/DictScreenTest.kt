@@ -1,0 +1,59 @@
+package ru.kost.ruvoice.reader
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.containsString
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.kost.ruvoice.DictListFragment
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
+import java.io.File
+
+/** Вкладки "Ударения" и "Замены". Списки у теста свои ([Dicts.testRoot]). */
+@RunWith(AndroidJUnit4::class)
+class DictScreenTest : BookScreen() {
+    private lateinit var a: SettingsActivity
+    private val root = File(ctx.cacheDir, "test-dicts")
+    private val stress get() = Dicts.file(root, Dicts.Kind.STRESS, Dicts.MAIN)
+
+    @Before fun ownLists() {
+        root.deleteRecursively(); Prefs(ctx)
+        for (k in Dicts.Kind.values()) { Dicts.dir(root, k).mkdirs(); Dicts.file(root, k, Dicts.MAIN).writeText("") }
+        Dicts.testRoot = root
+        for (k in Dicts.Kind.values()) Prefs(ctx).run { setOff(k, emptySet()); setCurrent(k, Dicts.MAIN); setSearchScope(k, Dicts.Scope.ALL) }
+    }
+    @After fun dropLists() { Dicts.testRoot = null; root.deleteRecursively() }
+
+    private fun screen(test: () -> Unit) = ActivityScenario.launch<SettingsActivity>(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, 2)).use { sc ->
+        sc.onActivity { a = it }; waitFor("вкладка") { page() != null }; test()
+    }
+    private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
+    private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }
+    private fun lists(k: Dicts.Kind) = Dicts.dir(root, k).listFiles()!!.map { it.name }.filter { it.endsWith(".txt") }.sorted()
+
+    /** До согласия ничего не записано; другой вкладке подходит больше - предложена она, и список ложится туда. */
+    @Test fun importAsksAndSuggestsTab() = screen {
+        fun take(text: String) { val f = File(root, "Чужой.dic").apply { writeText(text) }; main { page()!!.importFrom(Uri.fromFile(f)) } }
+        take("замок з+амок\nсл|ово\n"); tapOn(withText(R.string.cancel), isDialog())
+        assertEquals(listOf("${Dicts.MAIN}.txt"), lists(Dicts.Kind.STRESS))
+        take("замок з+амок\nсл|ово\n"); seen(withText(containsString("2: сл|ово")), isDialog()); tapOn(withText(R.string.dict_import_add), isDialog())
+        waitFor("записан") { lists(Dicts.Kind.STRESS).size == 2 }
+        assertEquals("замок з+амок\nсл|ово\n", Dicts.file(root, Dicts.Kind.STRESS, open(Dicts.Kind.STRESS)).readText())
+        take("старый замок = старый з+амок\n"); tapOn(withText(ctx.getString(R.string.dict_import_other, ctx.getString(R.string.tab_replace))), isDialog())
+        assertEquals("сам не меняет", 1, lists(Dicts.Kind.REPLACE).size)
+        tapOn(withText(R.string.dict_import_add), isDialog())
+        waitFor("вкладка замен") { page() is ru.kost.ruvoice.ReplaceFragment }
+        assertEquals("старый замок = старый з+амок\n", Dicts.file(root, Dicts.Kind.REPLACE, open(Dicts.Kind.REPLACE)).readText()); assertEquals(2, lists(Dicts.Kind.STRESS).size)
+    }
+}

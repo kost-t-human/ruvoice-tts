@@ -175,6 +175,13 @@
     <string name="dict_delete_confirm">Delete the list “%1$s” (entries: %2$d)? This cannot be undone.</string>
     <string name="dict_cache">Loading dictionaries: %d %%</string>
     <string name="dict_imported">List “%s” imported</string>
+    <string name="dict_import_wait">Checking the file…</string>
+    <string name="dict_import_counts">“%1$s” tab.\nLines understood: %2$d\nTurned off: %3$d\nNot understood: %4$d</string>
+    <string name="dict_import_bad">First lines not understood:</string>
+    <string name="dict_import_bad_stay">Lines not understood stay in the list as they are, but they will not make anything read correctly.</string>
+    <string name="dict_import_better">The file fits the “%1$s” tab better: %2$d lines are understood there.</string>
+    <string name="dict_import_other">To the “%s” tab</string>
+    <string name="dict_import_add">Add</string>
     <string name="dict_exported">List exported</string>
     <string name="dict_regex_skipped">Regular expression rules skipped: %d, Demagog does not support them. Save them to a separate file?</string>
     <string name="dict_regex_save">Save</string>

@@ -220,11 +220,12 @@ object Dicts {
      * Демагога «слово=сл+ово» приводятся к «слово сл+ово». */
     fun importText(text: String, kind: Kind): String {
         val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
-        val out = if (kind == Kind.STRESS) lines.map { l ->
-            val t = l.trim()
-            if (t.startsWith("#") || '=' !in t || ' ' in t) l else t.replaceFirst('=', ' ')
-        } else lines
-        return out.joinToString("\n").let { if (it.endsWith("\n")) it else "$it\n" }
+        return lines.joinToString("\n") { importLine(it, kind) }.let { if (it.endsWith("\n")) it else "$it\n" }
+    }
+    /** Одна строка для [importText]. */
+    fun importLine(l: String, kind: Kind): String {
+        val t = l.trim()
+        return if (kind != Kind.STRESS || t.startsWith("#") || '=' !in t || ' ' in t) l else t.replaceFirst('=', ' ')
     }
 
     /** Список → файл Демагога: «ключ=замена» без пробелов, CRLF; regex-строки («~») Демагог не
