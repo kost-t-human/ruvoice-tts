@@ -555,6 +555,7 @@ class PlayerService : MediaLibraryService() {
         moveTo(at)
         hold(true)
         save()
+        if (prefs.aheadMinutes > 0) AheadJob.plan(this)
     }
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */
@@ -1382,7 +1383,7 @@ class PlayerService : MediaLibraryService() {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
             // сначала файл: на полном диске список без него не записать
-            io.execute { try { BookFiles.delete(app, uri); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
+            io.execute { try { BookFiles.delete(app, uri); Ahead.forget(Ahead.root(app), uri.toString()); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
         /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.

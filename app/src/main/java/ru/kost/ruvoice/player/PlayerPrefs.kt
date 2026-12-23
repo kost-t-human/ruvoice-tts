@@ -82,6 +82,10 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** На сколько минут вперед готовить звук книги, пока телефон на зарядке ([AheadMaker]); 0 - не готовить. */
+    var aheadMinutes: Int
+        get() = p.getInt("aheadMinutes", 0)
+        set(v) { p.edit().putInt("aheadMinutes", v).apply() }
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }

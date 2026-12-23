@@ -1,0 +1,145 @@
+package ru.kost.ruvoice.player
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import ru.kost.ruvoice.EnglishProxy
+import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.SileroModels
+import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.book.BookDoc
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+
+/** Зовет [AheadMaker], когда телефон на зарядке. Система дает службе минуты, остальное - в следующие запуски. */
+class AheadJob : JobService() {
+    private var maker: AheadMaker? = null
+
+    override fun onStartJob(p: JobParameters): Boolean {
+        val m = AheadMaker(applicationContext, PlayerService.openUri?.let { u -> PlayerService.doc(u)?.let { u to it } }); maker = m
+        thread(name = "ahead") { val more = m.run(); if (!m.stopped) jobFinished(p, more) }
+        return true
+    }
+
+    /** Зарядку вынули, вышло время или задачу сняли; снятую система заново не позовет. */
+    override fun onStopJob(p: JobParameters): Boolean { maker?.cancel(); return true }
+
+    companion object {
+        internal const val ID = 1
+        /** Короткая пауза - не повод занимать процессор: чтение вот-вот продолжат. */
+        private const val PAUSE_MS = 60_000L
+
+        /** Поставить или, если настройка выключена, снять. */
+        fun plan(ctx: Context) {
+            val js = ctx.getSystemService(JobScheduler::class.java)
+            if (PlayerPrefs(ctx).aheadMinutes == 0) { js.cancel(ID); return }
+            js.schedule(JobInfo.Builder(ID, ComponentName(ctx, AheadJob::class.java)).setRequiresCharging(true).setMinimumLatency(PAUSE_MS)
+                .setBackoffCriteria(10_000L, JobInfo.BACKOFF_POLICY_LINEAR)
+                .apply { if (Build.VERSION.SDK_INT >= 26) setRequiresStorageNotLow(true) }.build())
+        }
+
+        /** Сменили [PlayerPrefs.aheadMinutes]; выключили - готовое не нужно. */
+        fun changed(ctx: Context) {
+            plan(ctx); val app = ctx.applicationContext
+            if (PlayerPrefs(app).aheadMinutes == 0) thread(name = "ahead-clear") { synchronized(Ahead) { Ahead.clear(Ahead.root(app)) } }
+        }
+    }
+}
+
+/** Считает звук последней книги вперед от места чтения, столько, сколько выбрано в [PlayerPrefs.aheadMinutes], тем же циклом, что
+ * чтение ([BookSynth.Run]), и складывает в [Ahead]. [open] - uri и текст книги, открытой в плеере: ее не разбирать. */
+class AheadMaker(private val app: Context, private val open: Pair<String, BookDoc>?) {
+    @Volatile var stopped = false; private set
+    @Volatile private var run: BookSynth.Run? = null
+    fun cancel() { stopped = true; run?.cancel() }
+
+    private val power = app.getSystemService(PowerManager::class.java)
+    private val hot get() = Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+    /** Дальше сейчас нельзя: сняли, читают книгу или пишут ее в файл, телефон греется или бережет заряд. */
+    private val off get() = stopped || PlayerService.reading || BookRecording.running || hot || power.isPowerSaveMode
+    /** Моделью чтеца и читалок только что пользовались. */
+    private val spoken get() = SileroModels.shared(app).let { it.gate.urgentHeld > 0 || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
+
+    /** Все, что успеется, на своем потоке. true - позвать еще раз; встали из-за чтения - позовет его пауза. */
+    fun run(): Boolean = synchronized(AheadMaker) {
+        val prefs = PlayerPrefs(app); val root = Ahead.root(app)
+        if (prefs.aheadMinutes == 0) { synchronized(Ahead) { Ahead.clear(root) }; return false }
+        if (off) return !PlayerService.reading
+        val e = PlayerService.store(app).last() ?: return false
+        val models = SileroModels.player(app); val engine = Prefs(app); val pool = Executors.newSingleThreadExecutor { Thread(it, "ahead-pool").apply { isDaemon = true } }
+        var made = 0
+        models.hold()
+        try {
+            val doc = open?.takeIf { it.first == e.uri }?.second ?: BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc
+            val ahead = Ahead(root, doc)
+            val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, LoopStats(), pool) { e.skips }
+            val plan = plan(book, ahead, e, prefs)
+            ahead.keep(plan.map { (i, key) -> book.paras[i].start to key }, e.uri)
+            for ((i, key) in plan) {
+                val p = book.paras[i]
+                if (ahead.ms(p.start, key) != null || p.text.length > LONG) continue
+                if (off) return !PlayerService.reading
+                if (!ahead.room) return false
+                val chunks = synth(book, i, engine.sampleRate) ?: if (off) return !PlayerService.reading else continue
+                synchronized(Ahead) {
+                    if (prefs.aheadMinutes == 0) return false
+                    if (book.key(i) != key) return true   // настройки сменили на ходу: план уже не тот
+                    if (!ahead.write(p.start, key, chunks, engine.sampleRate)) return false
+                }
+                made++
+            }
+            return false
+        } catch (x: Throwable) {   // и нехватка памяти: рядом может быть экранный чтец
+            Log.e(SileroModels.TAG, BookSynth.failure("звук впрок", x)); return false
+        } finally {
+            pool.shutdown()
+            models.unhold(); SpeechLoop.unloadLater(app, engine)
+            if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
+            SileroTtsService.note("звук впрок: посчитано абзацев $made, готово ${Ahead.total(root).let { "${it.ms / 60_000} мин, ${it.bytes shr 20} МБ" }}")
+        }
+    }
+
+    /** Какие абзацы нужны и с каким ключом. Место - откуда пойдет чтение: уснувшего вернут назад. Срок по готовым точный, по остальным
+     * прикинут по числу знаков. */
+    private fun plan(book: BookSynth, ahead: Ahead, e: BookEntry, prefs: PlayerPrefs): List<Pair<Int, String>> {
+        val from = if (e.stoppedByTimer && prefs.resumeFromAsleep) e.slept?.first ?: e.position else e.position
+        var left = prefs.aheadMinutes * 60_000L; val plan = ArrayList<Pair<Int, String>>(); val perMin = prefs.charsPerMin; val sound = book.sound()
+        if (book.paras.isNotEmpty()) for (i in book.paraIndex(from)..book.paras.lastIndex) {
+            if (left <= 0 || stopped) break
+            val key = book.key(i, sound) ?: continue; val p = book.paras[i]
+            left -= ahead.ms(p.start, key) ?: (p.text.length * 60_000L / perMin)
+            plan += i to key
+        }
+        return plan
+    }
+
+    /** Абзац [i] целиком; null - сняли или что то в нем не прочиталось: таким его озвучит само чтение. */
+    private fun synth(book: BookSynth, i: Int, sampleRate: Int): List<Chunk>? {
+        val q = AudioQueue(Int.MAX_VALUE, sampleRate); val at = book.paras[i].start
+        val r = book.Run(q, at, until = at + 1, fast = false, strict = true, onSegment = { while (spoken && !off) Thread.sleep(POLL_MS); if (off) run?.cancel() })
+        run = r
+        if (stopped) return null
+        r.run()
+        val all = generateSequence { q.take() }.toList()
+        all.lastOrNull()?.error?.let { if (it is Error || it is NoVoiceException) throw it }
+        return all.filter { !it.paraEnd && !it.last }.takeIf { all.lastOrNull()?.run { last && error == null } == true && all.none { it.skip } }
+    }
+
+    private companion object {
+        const val POLL_MS = 200L
+        /** Столько тишины после речи экранного чтеца. */
+        const val QUIET_MS = 5_000L
+        /** Абзац держится в памяти целиком: этот - минут шесть, 35 МБ. */
+        // ponytail: длиннее не готовим, читаются синтезом; понадобятся - писать файл по куску
+        const val LONG = 5_000
+    }
+}
