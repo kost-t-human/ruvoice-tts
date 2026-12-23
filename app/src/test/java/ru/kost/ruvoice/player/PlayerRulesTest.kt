@@ -50,6 +50,12 @@ class PlayerRulesTest {
         assertEquals(Focus.DUCK, focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = true, firing = true))
     }
 
+    @Test fun callByAudioMode() {
+        for (m in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) assertTrue("$m", PlayerRules.inCall(m))
+        // проверка звонка роботом и разговор на другом устройстве книге не мешают
+        for (m in listOf(AudioManager.MODE_NORMAL, AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT)) assertFalse("$m", PlayerRules.inCall(m))
+    }
+
     /** Громкость книги поверх громкости RuVoice, вместе не выше x3. */
     @Test fun bookGainWithinLimit() {
         assertEquals(1f, PlayerRules.gain(1f, 1f)); assertEquals(3f, PlayerRules.gain(3f, 1f)); assertEquals(2f, PlayerRules.gain(2f, 0.5f))

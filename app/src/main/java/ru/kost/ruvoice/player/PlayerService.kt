@@ -31,6 +31,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -1068,13 +1069,43 @@ class PlayerService : MediaLibraryService() {
             .setOnAudioFocusChangeListener(focusListener, main).build()
     }
 
+    /** Настройки звука рядом с чужим, с которыми просили фокус в последний раз. */
+    private var asked: Any? = null
+    private fun beside(): Any = prefs.withMusic
+
+    /** Можно ли начать. С "Играть вместе с музыкой" фокуса не просим, а звонок видим сами. */
     @Suppress("DEPRECATION")
-    private fun requestFocus(): Boolean = testFocus?.invoke() ?: (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
-        if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
-        else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN))
+    private fun requestFocus(): Boolean {
+        asked = beside()
+        if (prefs.withMusic) {
+            if (PlayerRules.inCall(testMode ?: audio.mode)) return false   // пауза уже от звонка - его конца ждем по-прежнему
+            abandonFocus(); watchCalls(true)
+            return true
+        }
+        watchCalls(false)
+        return testFocus?.invoke() ?: (testMute || AudioManager.AUDIOFOCUS_REQUEST_GRANTED ==
+            if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focusRequest)
+            else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN))
+    }
+
+    /** Звонок без фокуса виден только по режиму звука. С Android 12 о смене говорит система, раньше - вопрос раз в секунду. */
+    private var calls = false
+    private fun watchCalls(on: Boolean) {
+        if (on == calls) return
+        calls = on; main.removeCallbacks(askMode)
+        if (Build.VERSION.SDK_INT < 31) { if (on) main.postDelayed(askMode, MODE_MS) }
+        else if (on) audio.addOnModeChangedListener(mainExecutor, modeListener) else audio.removeOnModeChangedListener(modeListener)
+    }
+    @get:RequiresApi(31) private val modeListener by lazy { AudioManager.OnModeChangedListener(::onMode) }
+    private val askMode = object : Runnable { override fun run() { onMode(audio.mode); if (calls) main.postDelayed(this, MODE_MS) } }
+    /** Решения те же, что у потери и возврата фокуса. */
+    private fun onMode(mode: Int) {
+        if (calls) if (PlayerRules.inCall(mode)) onFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) else if (focusPaused) onFocus(AudioManager.AUDIOFOCUS_GAIN)
+    }
 
     @Suppress("DEPRECATION")
     private fun abandonFocus() {
+        watchCalls(false)
         if (testMute) return
         if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focusRequest) else audio.abandonAudioFocus(focusListener)
     }
@@ -1314,6 +1345,7 @@ class PlayerService : MediaLibraryService() {
         private const val SLOW_COUNT = 3
         private const val SLOW_MS = 2 * 60_000L
         private const val TICK_MS = 10_000L
+        private const val MODE_MS = 1000L
         /** Сколько прочитано вслух, пока жив процесс. */
         @Volatile var listenedMs = 0L; private set
         private const val HOLD_MS = 10 * 60_000L
@@ -1519,6 +1551,8 @@ class PlayerService : MediaLibraryService() {
         fun prefsChanged() = onMain { self?.run {
             motion?.stop(); motion = null; stir?.stop(); stir = null; updateMotion()
             loop?.sound = prefs.sound
+            // чтение не прерывается: фокус берется или отдается на ходу. На паузе от звонка - когда она кончится
+            if (playing && asked != beside()) { unduck(); if (!requestFocus()) pause() }
             if (book != null) loadArt()
             showButtons(); changed()
         } }
@@ -1554,6 +1588,10 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting @Volatile var testMute = false
         /** Ответ на запрос фокуса вместо системы. */
         @VisibleForTesting @Volatile var testFocus: (() -> Boolean)? = null
+        /** Режим звука вместо системного, см. [modeForTest]. */
+        @VisibleForTesting @Volatile var testMode: Int? = null
+        /** Начался или кончился звонок. */
+        @VisibleForTesting fun modeForTest(mode: Int) { testMode = mode; self!!.onMode(mode) }
         /** Перед startForeground: бросает, как система. */
         @VisibleForTesting @Volatile var testForeground: (() -> Unit)? = null
         @VisibleForTesting @Volatile var testHoldMs: Long? = null

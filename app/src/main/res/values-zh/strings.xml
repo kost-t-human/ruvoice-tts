@@ -1140,6 +1140,12 @@
     <string name="ps_tune_wrong">摇动的力度没有超过翻身。请重试，并更用力地摇动。</string>
     <string name="ps_tune_again">再试一次</string>
     <string name="ps_asleep_back">从入睡处往回退</string>
+    <string name="ps_loud">图书音量</string>
+    <string name="ps_loud_hint">在手机音量和 RuVoice 设置之上再加大，与 RuVoice 合计不超过 ×3。不影响录制到文件。</string>
+    <string name="ps_clear">嘈杂环境中更清晰</string>
+    <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
+    <string name="ps_music">与音乐同时播放</string>
+    <string name="ps_music_hint">朗读图书时，其他应用的音乐不会停止；开始播放音乐时，图书也不会停止。来电时图书暂停，通话结束后自动继续。导航提示不会降低图书音量。耳机按键控制最后开始播放的应用。</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_synth">RuVoice 设置</string>

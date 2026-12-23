@@ -1155,6 +1155,12 @@
     <string name="ps_tune_wrong">The shake was no stronger than the tossing. Try again and shake harder.</string>
     <string name="ps_tune_again">Again</string>
     <string name="ps_asleep_back">Step back from where I fell asleep</string>
+    <string name="ps_loud">Book volume</string>
+    <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
+    <string name="ps_clear">Clearer in noise</string>
+    <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
+    <string name="ps_music">Play along with music</string>
+    <string name="ps_music_hint">Music from another app keeps playing while the book is read, and the book keeps reading when music starts. A call pauses the book, and it continues by itself afterwards. Navigation prompts will not make the book quieter. Headset buttons control whatever was started last.</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_synth">RuVoice settings</string>

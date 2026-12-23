@@ -88,7 +88,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testMode = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -746,6 +746,29 @@ class PlayerServiceDeviceTest {
         assertFalse(now.playing)
         focus(AudioManager.AUDIOFOCUS_GAIN)
         assertFalse("другой плеер занял насовсем", now.playing)
+    }
+
+    /** Вместе с музыкой: фокуса не просят, а звонок виден по режиму звука. Настройку меняют на ходу, и чтение не прерывается. */
+    @Test fun withMusicPausesOnlyForCall() {
+        val prefs = PlayerPrefs(ctx); var asked = 0
+        PlayerService.testFocus = { asked++; true }; PlayerService.testMode = AudioManager.MODE_NORMAL
+        fun mode(m: Int) = onMain { PlayerService.modeForTest(m) }
+        prefs.withMusic = true
+        open(); playTo(); assertEquals("фокус не нужен", 0, asked)
+        mode(AudioManager.MODE_RINGTONE); assertFalse("звонит", now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertFalse(now.playing)
+        mode(AudioManager.MODE_NORMAL); assertTrue("после звонка дальше", now.playing); assertEquals(0, asked)
+        mode(AudioManager.MODE_IN_COMMUNICATION); onMain { controller.pause() }; Thread.sleep(200); mode(AudioManager.MODE_NORMAL)
+        assertFalse("человек сам поставил паузу", now.playing)
+        PlayerService.testMode = AudioManager.MODE_IN_CALL; onMain { controller.play() }
+        waitFor("посреди разговора не начать", 5000) { now.trouble == Trouble.FOCUS }; assertFalse(now.playing)
+        PlayerService.testMode = AudioManager.MODE_NORMAL; playTo()
+        prefs.withMusic = false; onMain { PlayerService.prefsChanged() }
+        assertEquals("взяли на ходу", 1, asked); assertTrue(now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertTrue("теперь о звонке скажет фокус", now.playing)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); prefs.withMusic = true; onMain { PlayerService.prefsChanged() }; assertFalse(now.playing)
+        PlayerService.testMode = AudioManager.MODE_NORMAL; focus(AudioManager.AUDIOFOCUS_GAIN); assertTrue("пауза от звонка кончилась как началась", now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertFalse("дальше по-новому", now.playing)
     }
 
     @Test fun endOfBookThenPlayFromStart() {

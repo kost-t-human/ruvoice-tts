@@ -36,9 +36,11 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.uiLocale
 import java.io.File
 
 /** Настройки плеера: каждая строка пишет свое значение, чтение берет его на ходу. Prefs пользователя возвращает BookScreen. */
@@ -87,6 +89,8 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_voice, 1); assertTrue(p.voice.isNotEmpty()); pick(R.string.ps_voice, 0); assertEquals("", p.voice)
         slide(R.string.reader_tempo, 1.45f); waitFor("темп") { p.tempo == 1.45f }
         step(R.string.reader_tempo, R.id.less); waitFor("темп на шаг") { p.tempo == 1.4f }
+        slide(R.string.ps_loud, 2.25f); assertEquals(2.25f, p.loudness); assertEquals("×${ReaderRules.tempo(2.25f, a.uiLocale)}", main { row(R.string.ps_loud).findViewById<TextView>(R.id.value).text.toString() })
+        flip(R.string.ps_clear); assertTrue(p.clearVoice)
         flip(R.string.reader_read_notes); assertFalse(p.footnotes)
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
     }
@@ -96,6 +100,7 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
+        flip(R.string.ps_music); assertTrue(p.withMusic)
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertTrue(shown(R.string.ps_gestures))
@@ -325,7 +330,10 @@ class PlayerSettingsTest : BookScreen() {
             waitFor("темп у плеера, хоть вкладку и сменили") { now.tempo == 1.5f }
             flip(R.string.ps_shake); waitFor("датчик включился на ходу") { main { PlayerService.motionForTest() } }
             flip(R.string.ps_shake); waitFor("датчик выключился на ходу") { !main { PlayerService.motionForTest() } }
-            tab(VOICE); pick(R.string.ps_voice, 1)
+            tab(VOICE); slide(R.string.ps_loud, 2f); flip(R.string.ps_clear)
+            assertNotEquals(BookSound(), p.sound)
+            waitFor("громкость и тембр у чтения") { PlayerService.selfForTest?.loop?.sound == p.sound }; assertTrue(now.playing)
+            pick(R.string.ps_voice, 1)
             val n = states.size
             waitFor("читает новым голосом", 90_000) { now.playing && states.drop(n).map { it.offset }.distinct().size > 5 }
         }

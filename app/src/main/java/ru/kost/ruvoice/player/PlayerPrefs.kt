@@ -28,6 +28,10 @@ class PlayerPrefs(ctx: Context) {
     var clearVoice: Boolean
         get() = p.getBoolean("clearVoice", false)
         set(v) { p.edit().putBoolean("clearVoice", v).apply() }
+    /** Чужая музыка играет дальше вместе с книгой: фокуса плеер не просит. */
+    var withMusic: Boolean
+        get() = p.getBoolean("withMusic", false)
+        set(v) { p.edit().putBoolean("withMusic", v).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

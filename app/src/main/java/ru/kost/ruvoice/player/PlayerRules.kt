@@ -61,6 +61,9 @@ object PlayerRules {
         else -> Focus.NONE
     }
 
+    /** Телефон звонит или идет разговор, обычный или в мессенджере: по AudioManager.getMode, разрешения на это не нужно. */
+    fun inCall(mode: Int): Boolean = mode in AudioManager.MODE_RINGTONE..AudioManager.MODE_IN_COMMUNICATION
+
     /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
     fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
 
