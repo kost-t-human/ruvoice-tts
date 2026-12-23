@@ -582,6 +582,28 @@ class PlayerServiceDeviceTest {
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
     }
 
+    /** Кнопки шторки по выбору: меняются сразу и делают свое, одинаковые - одна, "ничего" - ни одной; вторая строка тоже по выбору. */
+    @Test fun shadeAsChosen() {
+        open(); val p = PlayerPrefs(ctx)
+        fun set(a: HeadsetAct, b: HeadsetAct) { p.shadeFirst = a; p.shadeSecond = b; onMain { PlayerService.prefsChanged() } }
+        fun doing(a: HeadsetAct) = PlayerService.DO + a.name
+        set(HeadsetAct.NEXT_CHAPTER, HeadsetAct.TEMPO)
+        waitFor("кнопки сменились", 2000) { buttons() == listOf(doing(HeadsetAct.NEXT_CHAPTER), doing(HeadsetAct.TEMPO)) }
+        send(doing(HeadsetAct.NEXT_CHAPTER), null); assertEquals(chapter(1), now.offset)
+        fun name() = onMain { controller.mediaButtonPreferences.last().displayName.toString() }
+        send(doing(HeadsetAct.TEMPO), null); assertEquals(1.25f, now.tempo); waitFor("на кнопке следующий", 2000) { name().contains("5") && !name().contains("25") }
+        repeat(3) { send(doing(HeadsetAct.TEMPO), null) }; assertEquals(2f, now.tempo); send(doing(HeadsetAct.TEMPO), null); assertEquals("по кругу", 0.75f, now.tempo)
+        set(HeadsetAct.LONG_BACK, HeadsetAct.LONG_BACK); waitFor("одна", 2000) { buttons() == listOf(doing(HeadsetAct.LONG_BACK)) }
+        send(doing(HeadsetAct.LONG_BACK), null); assertTrue(now.offset < chapter(1))
+        set(HeadsetAct.NOTHING, HeadsetAct.NOTHING); waitFor("ни одной", 2000) { buttons().isEmpty() }
+        assertNotEquals("чего в списке нет", SessionResult.RESULT_SUCCESS, onMain { controller.sendCustomCommand(SessionCommand(PlayerService.DO + "PAUSE", Bundle.EMPTY), Bundle.EMPTY) }.get(10, TimeUnit.SECONDS).resultCode)
+        send(PlayerService.TIMER, 0); send(PlayerService.SEEK, 0)
+        p.shadeLine = setOf(ShadePart.CHAPTER, ShadePart.PERCENT); onMain { PlayerService.prefsChanged() }; waitFor("процент и глава: $line", 2000) { line == "0 % · Глава 1" }
+        p.shadeLine = setOf(ShadePart.LEFT); onMain { PlayerService.prefsChanged() }; waitFor("остаток: $line", 2000) { line.startsWith(plain(ctx.getString(R.string.reader_left_book, "")).trim()) }
+        p.shadeLine = emptySet(); onMain { PlayerService.prefsChanged() }; waitFor("пусто: $line", 2000) { line.isEmpty() }
+        assertEquals("название на месте", "Туман", onMain { controller.mediaMetadata.title.toString() })
+    }
+
     /** Кнопки наушников делают выбранное; закладка с сигналом, место не двигается. Шторку, свое уведомление и чужие программы выбор не касается.
      * Единственная кнопка: одно нажатие - пауза, два - "вперед", три - "назад". */
     @Test fun headsetButtonsAsChosen() {

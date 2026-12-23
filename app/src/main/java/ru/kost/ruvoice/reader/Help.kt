@@ -38,6 +38,7 @@ object Help {
             HeadsetAct.PREVIOUS_CHAPTER -> ctx.getString(R.string.reader_prev_chapter)
             HeadsetAct.MARK -> ctx.getString(R.string.player_mark)
             HeadsetAct.TIMER -> ctx.getString(R.string.ps_headset_timer)
+            HeadsetAct.TEMPO -> ctx.getString(R.string.ps_act_tempo)
             HeadsetAct.WHERE -> ctx.getString(R.string.reader_where)
             HeadsetAct.PAUSE -> ctx.getString(R.string.player_pause)
             HeadsetAct.NOTHING -> ctx.getString(R.string.ps_headset_nothing)

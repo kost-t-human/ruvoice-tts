@@ -324,6 +324,9 @@ object PlayerRules {
         return if (pack.size < 2) null else Part(pack.count { it.order <= e.order }, pack.size, pack.count { it.order > e.order && !BookRules.finished(it) })
     }
 
+    /** Темп из готовых [all] (по возрастанию) за нынешним [now], за самым быстрым - самый медленный. */
+    fun nextTempo(now: Float, all: List<Float>): Float = all.firstOrNull { it > now + 0.001f } ?: all.first()
+
     /** Что читать после [uri]: первая недочитанная дальше в той же пачке; null - пачка кончилась или ее и не было. */
     fun next(all: List<BookEntry>, uri: String): BookEntry? {
         val e = all.firstOrNull { it.uri == uri && it.queue.isNotEmpty() } ?: return null
@@ -457,9 +460,28 @@ object PlayerRules {
     }
 }
 
-/** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
+/** Что умеют кнопки наушников, а из этого же списка - и кнопки шторки; [step] - ход по книге: от удержания повторяется. */
 enum class HeadsetAct(val step: Boolean = false) {
-    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, WHERE, PAUSE, NOTHING
+    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, TEMPO, WHERE, PAUSE, NOTHING;
+
+    companion object {
+        /** Из чего выбирают две кнопки шторки: шаг по предложениям и пауза там есть и так. */
+        val SHADE = listOf(MARK, TIMER, NEXT_CHAPTER, PREVIOUS_CHAPTER, LONG_FORWARD, LONG_BACK, TEMPO, NOTHING)
+        /** Записанное [saved], если оно из [among], иначе [usual]. */
+        fun of(saved: String, among: List<HeadsetAct>, usual: HeadsetAct) = among.firstOrNull { it.name == saved } ?: usual
+    }
+}
+
+/** Из чего складывается вторая строка шторки, в этом порядке. */
+enum class ShadePart {
+    SLEEP, PERCENT, LEFT, AUTHOR, CHAPTER;
+
+    companion object {
+        val USUAL = setOf(SLEEP, PERCENT, AUTHOR, CHAPTER)
+        /** "" - пустая строка; незнакомое пропускается, а когда знакомого нет вовсе - обычное. */
+        fun of(saved: String): Set<ShadePart> = if (saved.isEmpty()) emptySet() else saved.split(',').let { s -> entries.filter { it.name in s } }.toSet().ifEmpty { USUAL }
+        fun save(parts: Set<ShadePart>) = entries.filter(parts::contains).joinToString(",")
+    }
 }
 
 /** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */

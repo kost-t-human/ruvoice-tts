@@ -76,9 +76,11 @@ import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.reader.BookRules
+import ru.kost.ruvoice.reader.Help
 import ru.kost.ruvoice.reader.ReaderActivity
 import ru.kost.ruvoice.reader.ReaderRules
 import ru.kost.ruvoice.reader.ReaderSheets
+import ru.kost.ruvoice.reader.hours
 import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
@@ -806,16 +808,26 @@ class PlayerService : MediaLibraryService() {
      * добавить 10 минут или главу; к "до закладки" добавить нечего, там снова прежний срок. */
     private fun showButtons() {
         fun button(icon: Int, name: String, command: SessionCommand) = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(command)
-        val list = listOfNotNull(
-            button(CommandButton.ICON_BOOKMARK_UNFILLED, getString(R.string.player_mark), SessionCommand(MARK, Bundle.EMPTY)).build(),
-            when {
+        fun plain(act: HeadsetAct, icon: Int, name: String = Help.act(this, act, prefs)) = button(CommandButton.ICON_UNDEFINED, name, SessionCommand(DO + act.name, Bundle.EMPTY)).setCustomIconResId(icon)
+        fun of(act: HeadsetAct) = when (act) {
+            HeadsetAct.MARK -> button(CommandButton.ICON_BOOKMARK_UNFILLED, getString(R.string.player_mark), SessionCommand(MARK, Bundle.EMPTY))
+            HeadsetAct.TIMER -> when {
                 timerSet == 0 || timerSet == PlayerRules.TO_MARK -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_on, ReaderSheets.term(this, usual()).replaceFirstChar { it.lowercase() }), SessionCommand(TIMER_ON, Bundle.EMPTY))
                     .setCustomIconResId(R.drawable.ic_timer_on)
                 timerSet > 0 -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_more, MORE_MIN), SessionCommand(TIMER_MORE, Bundle().apply { putInt(ARG, MORE_MIN) }))
                     .setCustomIconResId(R.drawable.ic_timer_more)
                 else -> button(CommandButton.ICON_UNDEFINED, getString(R.string.player_timer_chapter), SessionCommand(TIMER_MORE, Bundle.EMPTY))
                     .setCustomIconResId(R.drawable.ic_timer_chapter)
-            }.build())
+            }
+            HeadsetAct.NEXT_CHAPTER -> plain(act, R.drawable.ic_shade_chapter_next)
+            HeadsetAct.PREVIOUS_CHAPTER -> plain(act, R.drawable.ic_shade_chapter_prev)
+            HeadsetAct.LONG_FORWARD -> plain(act, R.drawable.ic_shade_forward)
+            HeadsetAct.LONG_BACK -> plain(act, R.drawable.ic_shade_back)
+            // на кнопке - каким темп станет: нынешний и так слышно
+            HeadsetAct.TEMPO -> plain(act, R.drawable.ic_shade_tempo, getString(R.string.reader_tempo_desc, ReaderRules.tempo(nextTempo(), uiLocale)))
+            else -> null
+        }
+        val list = listOf(prefs.shadeFirst, prefs.shadeSecond).distinct().mapNotNull { of(it)?.build() }   // одинаковые - одна кнопка
         if (list != session.mediaButtonPreferences) session.setMediaButtonPreferences(list)
     }
 
@@ -981,6 +993,7 @@ class PlayerService : MediaLibraryService() {
         if (key == null || key == "rate") { repace(); changed() }
         if (key == null || key == "volume") loop?.sound = prefs.sound
     }
+    private fun nextTempo() = PlayerRules.nextTempo(prefs.tempo, ReaderSheets.TEMPOS)
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; repace()
         val t = prefs.tempo
@@ -1108,8 +1121,8 @@ class PlayerService : MediaLibraryService() {
     @VisibleForTesting internal fun impostor(all: List<MediaSession.ControllerInfo>) = all.any { it.packageName == SYSTEM_UI && !isShade(it.uid) }
 
     private inner class Commands : MediaLibrarySession.Callback {
-        /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу; играть, паузу и две
-         * кнопки ([showButtons]) может любой контроллер: часы, машина. Имя пакета и isTrusted не проверка: имя и pid контроллер
+        /** Команды плеера и каталог с названием книги - только своему приложению и системному интерфейсу; играть, паузу и
+         * кнопки шторки ([showButtons]) может любой контроллер: часы, машина. Имя пакета и isTrusted не проверка: имя и pid контроллер
          * media3 присылает о себе сам, от системы только uid. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val mine = controller.uid == Process.myUid() || isShade(controller.uid)
@@ -1127,7 +1140,7 @@ class PlayerService : MediaLibraryService() {
             return Futures.submit(Callable {
                 val e = store(app).last() ?: throw NoSuchElementException()
                 val about = MediaMetadata.Builder().setTitle(e.title)
-                    .setArtist(listOfNotNull(BookRules.percent(e)?.let { app.getString(R.string.books_percent, it) }, e.author.ifBlank { null }).joinToString(" · ").ifEmpty { app.getString(R.string.books_app) })
+                    .setArtist(prefs.shadeLine.mapNotNull { p -> when (p) { ShadePart.PERCENT -> BookRules.percent(e)?.let { app.getString(R.string.books_percent, it) }; ShadePart.AUTHOR -> e.author.ifBlank { null }; else -> null } }.joinToString(" · ").ifEmpty { app.getString(R.string.books_app) })
                     .setArtworkData(runCatching { BookFiles.art(app, Uri.parse(e.uri)).readBytes() }.getOrNull(), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).setIsBrowsable(false).setIsPlayable(true).build()
                 MediaSession.MediaItemsWithStartPosition(listOf(MediaItem.Builder().setMediaId(e.uri).setMediaMetadata(about).build()), 0, 0)
@@ -1147,7 +1160,7 @@ class PlayerService : MediaLibraryService() {
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
                 WHERE -> userWhere()
                 MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let { return it }
-                else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                else -> headset(HeadsetAct.SHADE.firstOrNull { DO + it.name == customCommand.customAction } ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -1213,6 +1226,7 @@ class PlayerService : MediaLibraryService() {
         HeadsetAct.MARK -> { userBookmark(null, aloud = prefs.headsetMarkSound); Unit }
         // уже идет - срок заново, как от касания
         HeadsetAct.TIMER -> { if (timerSet == 0) userTimer(usual()) else { awakeMark(); changed() }; Haptics.tick(this) }
+        HeadsetAct.TEMPO -> userTempo(nextTempo())
         HeadsetAct.WHERE -> userWhere()
         HeadsetAct.PAUSE -> userPause()
         HeadsetAct.NOTHING -> {}
@@ -1294,12 +1308,20 @@ class PlayerService : MediaLibraryService() {
     /** Минут до сна в строке шторки, 0 - таймера в минутах нет. */
     private fun sleepMin() = if (timerSet > 0) ReaderRules.minutes(leftMs()).coerceAtLeast(1) else 0
 
-    /** Вторая строка шторки: "сон через 24 мин · 43 % · Автор · Глава". */
+    /** Вторая строка шторки: "сон через 24 мин · 43 % · Автор · Глава", что из этого - [PlayerPrefs.shadeLine]. Продолжение серии
+     * есть всегда: это предложение, а не сведения. */
     private fun line(): String {
-        val doc = book!!.doc
+        val doc = book!!.doc; val at = if (ended) doc.length else position
         val sleep = if (timerSet == PlayerRules.TO_MARK) getString(R.string.player_sleep_mark) else if (timerSet < 0) { if (chaptersLeft == 1) getString(R.string.player_sleep_chapter) else resources.getQuantityString(R.plurals.player_sleep_chapters, chaptersLeft, chaptersLeft) } else sleepMin().takeIf { it > 0 }?.let { getString(R.string.player_sleep, it) }
-        return listOfNotNull(offer(), sleep, getString(R.string.books_percent, ReaderRules.percent(if (ended) doc.length else position, doc.length)), doc.author, doc.chapters[chapter].title)
-            .filter { it.isNotBlank() }.joinToString(" · ")
+        return (listOf(offer()) + prefs.shadeLine.map {
+            when (it) {
+                ShadePart.SLEEP -> sleep
+                ShadePart.PERCENT -> getString(R.string.books_percent, ReaderRules.percent(at, doc.length))
+                ShadePart.LEFT -> hours(ReaderRules.leftMin(timeLeft(at, doc.length))).ifEmpty { null }?.let { t -> getString(if (entry.queue.isEmpty()) R.string.reader_left_book else R.string.reader_left_file, t) }
+                ShadePart.AUTHOR -> doc.author
+                ShadePart.CHAPTER -> doc.chapters[chapter].title
+            }
+        }).filterNot { it.isNullOrBlank() }.joinToString(" · ")
     }
 
     private fun offer() = offered?.let { getString(R.string.player_next_series, it.label, LibRules.number(it.number!!, uiLocale)) }
@@ -1352,7 +1374,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */
-    private fun changed() { if (book != null && line() != metadata.artist) describe() else player.refresh(); push(); keepLoading() }
+    private fun changed() { if (book != null && line() != metadata.artist) describe() else player.refresh(); showButtons(); push(); keepLoading() }
 
     /** Книгу открывают, чтобы играть: до начала чтения процессор не спит. */
     private fun keepLoading() {
@@ -1481,12 +1503,14 @@ class PlayerService : MediaLibraryService() {
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
         const val WHERE = "ru.kost.ruvoice.WHERE"       // "Где я" голосом книги, без значения
         const val MARK = "ru.kost.ruvoice.MARK"        // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
+        /** Кнопки шторки, у которых своей команды нет: дальше имя [HeadsetAct]. Часы шлют команду без значения, поэтому действие в имени. */
+        const val DO = "ru.kost.ruvoice.DO_"
         const val ARG = "value"
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
         private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT, WHERE)
         /** Есть кнопками у любого контроллера. */
-        private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON)
+        private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON) + HeadsetAct.SHADE.map { DO + it.name }
         /** Скрытые AudioManager.VOLUME_CHANGED_ACTION и его поля: другого следа у клавиши громкости при погашенном экране нет. */
         private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val VOLUME_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE"
@@ -1725,7 +1749,7 @@ class PlayerService : MediaLibraryService() {
             if (duck < 1f) { duck = prefs.duckPercent / 100f; loop?.volume = volume() }
             if (holdForeground) hold(true)   // срок паузы мог смениться
             if (book != null) loadArt()
-            showButtons(); changed()
+            changed()
         } }
 
         /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */

@@ -664,6 +664,20 @@ class PlayerRulesTest {
         assertEquals("\"Где я\" выключили: кнопка снова обычная", usual, HeadsetKey.acts("STOP=WHERE", where = false))
     }
 
+    /** Строка шторки: порядок свой, пустая - тоже выбор, от незнакомого остается знакомое. */
+    @Test fun shadeLineParts() {
+        assertEquals("SLEEP,PERCENT,AUTHOR,CHAPTER", ShadePart.save(ShadePart.USUAL))
+        assertEquals(emptySet<ShadePart>(), ShadePart.of(ShadePart.save(emptySet())))
+        assertEquals(listOf(ShadePart.LEFT, ShadePart.CHAPTER), ShadePart.of("CHAPTER,ПОГОДА,LEFT").toList())
+        assertEquals(ShadePart.USUAL, ShadePart.of("ПОГОДА"))
+    }
+
+    @Test fun tempoButtonGoesRound() {
+        val all = listOf(0.75f, 1f, 1.5f)
+        assertEquals(listOf(0.75f, 1f, 1f, 1.5f, 0.75f, 0.75f), listOf(0.5f, 0.75f, 0.8f, 1f, 1.5f, 3f).map { PlayerRules.nextTempo(it, all) })
+        assertEquals("записано не ровно", 1.5f, PlayerRules.nextTempo(1.00001f, all)); assertEquals(1.5f, PlayerRules.nextTempo(0.99999f, all))
+    }
+
     @Test fun buttonWaitsForOtherReader() {
         assertTrue("говорит", PlayerRules.buttonOverSpeech(Long.MAX_VALUE, 50_000))
         assertTrue("только замолчала", PlayerRules.buttonOverSpeech(50_000, 52_999))

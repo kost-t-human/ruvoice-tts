@@ -88,6 +88,7 @@ import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.STIR_GAP_MS
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.uiLocale
@@ -653,6 +654,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val holdNames = holds.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) }
             pick(R.string.ps_hold, { holdNames[hold()] }, keys("holdMinutes"), note = { getString(R.string.ps_hold_hint) }) { choose(R.string.ps_hold, holdNames, hold(), { p.holdMinutes = holds[it] }) }
             section(R.string.ps_group_shade)
+            val shade = HeadsetAct.SHADE.map { Help.act(this, it) }
+            choice(R.string.ps_shade_first, shade, { HeadsetAct.SHADE.indexOf(p.shadeFirst) }, back = keys("shadeFirst")) { p.shadeFirst = HeadsetAct.SHADE[it] }
+            choice(R.string.ps_shade_second, shade, { HeadsetAct.SHADE.indexOf(p.shadeSecond) }, back = keys("shadeSecond"), hint = R.string.ps_shade_hint) { p.shadeSecond = HeadsetAct.SHADE[it] }
+            val parts = listOf(R.string.ps_shade_sleep, R.string.ps_shade_percent, R.string.ps_shade_left, R.string.library_author, R.string.ps_shade_chapter).map { getString(it) }
+            pick(R.string.ps_shade_line, { p.shadeLine.joinToString(", ") { parts[it.ordinal] }.ifEmpty { getString(R.string.ps_shade_empty) } }, keys("shadeLine")) {
+                val take = BooleanArray(parts.size) { ShadePart.entries[it] in p.shadeLine }
+                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_shade_line).setMultiChoiceItems(parts.toTypedArray(), take) { _, i, on -> take[i] = on }
+                    .setPositiveButton(R.string.save) { _, _ -> change { p.shadeLine = ShadePart.entries.filterTo(HashSet()) { take[it.ordinal] } } }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
         }

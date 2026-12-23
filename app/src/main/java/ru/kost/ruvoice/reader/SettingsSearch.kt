@@ -88,6 +88,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_headset_next to R.string.ps_words_headset, R.string.ps_headset_previous to R.string.ps_words_headset, R.string.ps_headset_stop to R.string.ps_words_headset,
             R.string.ps_headset_forward to R.string.ps_words_headset, R.string.ps_headset_rewind to R.string.ps_words_headset, R.string.ps_headset_sound to R.string.ps_words_headset,
             R.string.ps_second to R.string.ps_words_second, R.string.ps_second_sec to R.string.ps_words_second, R.string.ps_art to R.string.ps_words_art,
+            R.string.ps_shade_first to R.string.ps_words_shade, R.string.ps_shade_second to R.string.ps_words_shade, R.string.ps_shade_line to R.string.ps_words_shade,
             R.string.ps_font to R.string.ps_words_font, R.string.ps_size to R.string.ps_words_size, R.string.ps_large to R.string.ps_words_size, R.string.ps_headings to R.string.ps_words_size, R.string.ps_pinch to R.string.ps_words_size,
             R.string.ps_lines to R.string.ps_words_lines, R.string.ps_sides to R.string.ps_words_sides, R.string.ps_top to R.string.ps_words_sides, R.string.ps_bottom to R.string.ps_words_sides,
             R.string.ps_theme to R.string.ps_words_theme, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,

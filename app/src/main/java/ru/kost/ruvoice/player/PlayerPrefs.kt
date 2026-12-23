@@ -114,6 +114,17 @@ class PlayerPrefs(ctx: Context) {
     var markVibrate: Boolean
         get() = bool("markVibrate")
         set(v) { p.edit().putBoolean("markVibrate", v).apply() }
+    /** Две кнопки шторки, часов и экрана блокировки, рядом с паузой и шагами ([HeadsetAct.SHADE]). */
+    var shadeFirst: HeadsetAct
+        get() = HeadsetAct.of(string("shadeFirst"), HeadsetAct.SHADE, HeadsetAct.MARK)
+        set(v) { p.edit().putString("shadeFirst", v.name).apply() }
+    var shadeSecond: HeadsetAct
+        get() = HeadsetAct.of(string("shadeSecond"), HeadsetAct.SHADE, HeadsetAct.TIMER)
+        set(v) { p.edit().putString("shadeSecond", v.name).apply() }
+    /** Что во второй строке шторки. */
+    var shadeLine: Set<ShadePart>
+        get() = ShadePart.of(string("shadeLine"))
+        set(v) { p.edit().putString("shadeLine", ShadePart.save(v)).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

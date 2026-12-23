@@ -106,7 +106,7 @@ object ReaderSheets {
         return d
     }
 
-    private val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    internal val TEMPOS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
     /** Кнопки с подписями [names] рядами в [grid] листа [d]; [set] - остальное у кнопки. [even]: ряды поровну, если получится. */
     private fun rows(d: Dialog, grid: ViewGroup, names: List<String>, even: Boolean = false, set: (MaterialButton, Int) -> Unit) {
