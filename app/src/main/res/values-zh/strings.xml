@@ -336,6 +336,13 @@
     <string name="sr_now">读屏软件当前请求的语速为 %1$s，加上滑块后为 %2$s。</string>
     <string name="sr_now_limited">上限将其限制为 %1$s。</string>
     <string name="sr_now_none">读屏软件通过 RuVoice 朗读后，这里会显示最终语速。</string>
+    <string name="sr_try">试听</string>
+    <string name="sr_try_hint">新的语速和上限生效 15 秒，如果不按“保留”，会自动恢复原来的设置。</string>
+    <string name="sr_try_keep">保留</string>
+    <string name="sr_try_on">试用 15 秒。要保留，请再按一次同一按钮。</string>
+    <string name="sr_try_kept">已保留新语速。</string>
+    <string name="sr_try_back">试用结束，已恢复原来的语速。</string>
+    <string name="sr_try_same">请先移动语速或上限滑块。</string>
     <string name="sr_pitch">读屏音调</string>
     <string name="sr_volume">读屏音量</string>
     <string name="callers_title">谁在通过引擎朗读</string>

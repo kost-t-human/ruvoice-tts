@@ -335,6 +335,13 @@
     <string name="sr_now">The screen reader now asks for rate %1$s, together with the slider that makes %2$s.</string>
     <string name="sr_now_limited">The limit keeps it at %1$s.</string>
     <string name="sr_now_none">The resulting rate will appear here once the screen reader speaks through RuVoice.</string>
+    <string name="sr_try">Try it</string>
+    <string name="sr_try_hint">The new rate and limit work for 15 seconds, then the previous ones come back unless you press “Keep”.</string>
+    <string name="sr_try_keep">Keep</string>
+    <string name="sr_try_on">Trying it for 15 seconds. To keep it, press the same button again.</string>
+    <string name="sr_try_kept">The new rate is kept.</string>
+    <string name="sr_try_back">The trial is over, the previous rate is back.</string>
+    <string name="sr_try_same">Move the rate or limit slider first.</string>
     <string name="sr_pitch">Screen reading pitch</string>
     <string name="sr_volume">Screen reading volume</string>
     <string name="callers_title">Apps that use the engine</string>

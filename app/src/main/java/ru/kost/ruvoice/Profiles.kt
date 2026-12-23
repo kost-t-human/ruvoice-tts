@@ -182,6 +182,7 @@ class Profiles(private val context: Context) {
     /** Заполнить prefs снимком: ключи профиля, которых в снимке нет, сбрасываются к умолчанию. Значение
      * не того типа, что уже лежит в prefs (чужой или повреждённый файл), пропускается — геттер Prefs упал бы. */
     private fun load(data: Map<String, Any>) {
+        SrSpeed.stop()   // проба была поверх темпа прежнего профиля
         val cur = live.all
         val e = live.edit()
         cur.keys.filter { ProfileData.isProfileKey(it) && it !in data }.forEach { e.remove(it) }

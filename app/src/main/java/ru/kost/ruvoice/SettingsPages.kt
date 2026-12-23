@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import android.content.Context
 import java.util.Locale
 import androidx.core.os.ConfigurationCompat
@@ -348,7 +349,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                     speedRows(this)
                     rateSlider(R.id.srPitch, R.id.srPitchValue, prefs.srPitch, getString(R.string.sr_pitch))
                     rateSlider(R.id.srVolume, R.id.srVolumeValue, prefs.srVolume, getString(R.string.sr_volume))
-                }, listOf(R.string.sr_rate, R.string.sr_max_rate, R.string.sr_max_rate_hint).joinToString(" ") { getString(it) } + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
+                }, listOf(R.string.sr_rate, R.string.sr_max_rate, R.string.sr_max_rate_hint, R.string.sr_try, R.string.sr_try_hint).joinToString(" ") { getString(it) } + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
                 extra(callersBlock(inflater, list), getString(R.string.callers_title) + " " + getString(R.string.callers_hint) + " " + prefs.recentCallers().joinToString(" ") { it.first.label + " " + it.first.pkg })
             }
             // английский другим движком: при включении — предупреждение; под каждым тумблером — свой порог слов,
@@ -402,12 +403,21 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         filter(v, v.findViewById<EditText>(R.id.rulesFilter).text.toString())
     }
 
-    /** Темп чтеца и его предел, под ними - что выходит вместе с темпом самого чтеца, по его последнему запросу. */
+    /** Идет проба темпа ([SrSpeed.start]): на ползунках пробные числа, в настройки они не идут, пока не нажали «Оставить». */
+    private var tryingSpeed = false
+
+    /** Темп чтеца и его предел, под ними - что выходит вместе с темпом самого чтеца, по его последнему запросу, и проба. */
     private fun speedRows(box: View) {
-        val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, prefs.srRate, getString(R.string.sr_rate))
-        val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, prefs.srMaxRate, getString(R.string.sr_max_rate), 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
+        val trial = SrSpeed.trial()
+        tryingSpeed = trial != null
+        val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, trial?.rate ?: prefs.srRate, getString(R.string.sr_rate))
+        val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, trial?.max ?: prefs.srMaxRate, getString(R.string.sr_max_rate), 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
+        // ползунок вспомнил бы пробные числа и после конца пробы, а уход с экрана записал бы их в настройки
+        for (s in listOf(rate, max)) s.isSaveEnabled = false
         val now = box.findViewById<TextView>(R.id.srNow)
+        val button = box.findViewById<Button>(R.id.srTry)
         fun show() {
+            button.setText(if (tryingSpeed) R.string.sr_try_keep else R.string.sr_try)
             val asked = SrSpeed.asked
             fun num(v: Float) = java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols(requireContext().uiLocale)).format(v)
             val all = SrSpeed.mix(asked, rate.value, SrSpeed.NO_LIMIT); val kept = SrSpeed.mix(asked, rate.value, max.value)
@@ -415,14 +425,36 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 getString(R.string.sr_now, num(asked), num(all)) + if (kept < all - 0.005f) " " + getString(R.string.sr_now_limited, num(kept)) else ""
             if (now.text.toString() != text) now.text = text
         }
-        for (s in listOf(rate, max)) s.addOnChangeListener { _, _, _ -> show() }
-        refreshSpeed = { if (isAdded) show() }
-        SrSpeed.onAsked = askedChanged
+        fun begin() = SrSpeed.start(requireContext(), rate.value, max.value, getString(R.string.sr_try_back))
+        // сдвинули посреди пробы - слышно новое, и срок сначала
+        for (s in listOf(rate, max)) s.addOnChangeListener { _, _, _ -> if (tryingSpeed) begin(); show() }
+        fun say(text: Int) = Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
+        fun saved(r: Float, m: Float) = Math.abs(r - rate.value) < 0.01f && Math.abs(m - max.value) < 0.01f
+        button.setOnClickListener {
+            if (tryingSpeed) {
+                tryingSpeed = false
+                saveNow(); SrSpeed.stop()
+                say(R.string.sr_try_kept)
+            } else if (saved(prefs.srRate, prefs.srMaxRate)) say(R.string.sr_try_same)
+            else {
+                tryingSpeed = true; begin()
+                say(R.string.sr_try_on)
+            }
+            show()
+        }
+        refreshSpeed = {
+            if (tryingSpeed && SrSpeed.trial() == null) {
+                tryingSpeed = false
+                rate.value = snap(prefs.srRate, rate.valueFrom, rate.valueTo); max.value = snap(prefs.srMaxRate, max.valueFrom, max.valueTo)
+            }
+            show()
+        }
+        SrSpeed.onChange = speedChanged
         show()
     }
     private var refreshSpeed: () -> Unit = {}
-    private val askedChanged: () -> Unit = { activity?.runOnUiThread { refreshSpeed() } }
-    override fun onDestroyView() { if (SrSpeed.onAsked === askedChanged) SrSpeed.onAsked = null; refreshSpeed = {}; super.onDestroyView() }
+    private val speedChanged: () -> Unit = { activity?.runOnUiThread { refreshSpeed() } }
+    override fun onDestroyView() { if (SrSpeed.onChange === speedChanged) SrSpeed.onChange = null; refreshSpeed = {}; super.onDestroyView() }
 
     // Прямая речь (перенесена с вкладки «Голос»): голос из того же движка, что основной (prefs.voice —
     // вкладка «Голос» сохранила его в onPause до открытия этого окна).
@@ -715,8 +747,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         if (!english) saveQuote(v)
         if (!english) prefs.srMaxLen = (v.findViewById<EditText>(R.id.srMaxLen).str().toIntOrNull() ?: Rules.SR_MAX_LEN_DEFAULT)
             .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX)
-        v.findViewById<Slider>(R.id.srRate)?.let { prefs.srRate = it.value }
-        v.findViewById<Slider>(R.id.srMaxRate)?.let { prefs.srMaxRate = it.value }
+        if (!tryingSpeed) {
+            v.findViewById<Slider>(R.id.srRate)?.let { prefs.srRate = it.value }
+            v.findViewById<Slider>(R.id.srMaxRate)?.let { prefs.srMaxRate = it.value }
+        }
         v.findViewById<Slider>(R.id.srPitch)?.let { prefs.srPitch = it.value }
         v.findViewById<Slider>(R.id.srVolume)?.let { prefs.srVolume = it.value }
         v.findViewById<EditText>(R.id.enMinWords)?.let { prefs.enMinWords = (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS) }

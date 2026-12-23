@@ -343,6 +343,13 @@
     <string name="sr_now">Сейчас чтец просит темп %1$s, вместе с ползунком выходит %2$s.</string>
     <string name="sr_now_limited">Предел оставит %1$s.</string>
     <string name="sr_now_none">Здесь будет итоговый темп, когда чтец заговорит через RuVoice.</string>
+    <string name="sr_try">Попробовать</string>
+    <string name="sr_try_hint">Новый темп и предел действуют 15 секунд, потом сами возвращаются прежние, если не нажать «Оставить».</string>
+    <string name="sr_try_keep">Оставить</string>
+    <string name="sr_try_on">Проба на 15 секунд. Чтобы оставить, нажмите ту же кнопку ещё раз.</string>
+    <string name="sr_try_kept">Новый темп оставлен.</string>
+    <string name="sr_try_back">Проба кончилась, темп прежний.</string>
+    <string name="sr_try_same">Сначала сдвиньте ползунок темпа или предела.</string>
     <string name="sr_pitch">Высота чтения с экрана</string>
     <string name="sr_volume">Громкость чтения с экрана</string>
     <string name="callers_title">Кто читает через движок</string>

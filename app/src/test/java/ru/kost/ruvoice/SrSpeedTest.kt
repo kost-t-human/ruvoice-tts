@@ -19,4 +19,9 @@ class SrSpeedTest {
             assertEquals((speech / 100f * rate).coerceIn(0.5f, 6f), SrSpeed.mix(speech / 100f, rate, SrSpeed.NO_LIMIT), 0f)
         }
     }
+
+    @Test fun trialHasTerm() {
+        val t = SrSpeed.Trial(1f, 2f, until = 1000L)
+        assertTrue(t.on(999)); assertFalse(t.on(1000))
+    }
 }

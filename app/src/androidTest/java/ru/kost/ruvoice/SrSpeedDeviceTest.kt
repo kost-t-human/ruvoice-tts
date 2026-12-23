@@ -2,6 +2,7 @@ package ru.kost.ruvoice
 
 import android.content.Context
 import android.os.Process
+import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.Executors
 
-/** Предел темпа экранного чтеца: звук настоящего SynthJob и строки на экране правил. Prefs возвращаются как были. */
+/** Предел темпа экранного чтеца и проба: звук настоящего SynthJob и строки на экране правил. Prefs возвращаются как были. */
 @RunWith(AndroidJUnit4::class)
 class SrSpeedDeviceTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
@@ -32,7 +33,7 @@ class SrSpeedDeviceTest {
         SileroTtsService.phrases.clear()
     }
     @After fun tearDown() {
-        ScreenReaders.selfAs = null; pool.shutdownNow(); SileroTtsService.phrases.clear()
+        SrSpeed.stop(); ScreenReaders.selfAs = null; pool.shutdownNow(); SileroTtsService.phrases.clear()
         for ((n, m) in saved) restorePrefs(ctx.getSharedPreferences(n, Context.MODE_PRIVATE), m)
     }
 
@@ -89,5 +90,65 @@ class SrSpeedDeviceTest {
             assertEquals(at { it.getString(R.string.sr_now, "1", num(it, "1.5")) }, now())
         }
         assertEquals("сохранилось при уходе с экрана", 2.5f, prefs.srMaxRate, 0.001f)
+    }
+
+    private fun sound(rate: Float, max: Float = SrSpeed.NO_LIMIT) = ins.runOnMainSync { SrSpeed.start(ctx, rate, max, "") }
+
+    /** Пробу слышно сразу, конец пробы тоже, хотя обе фразы уже готовы в памяти. Настройки и их отпечаток на месте. */
+    @Test fun trialNotMixedWithReadyPhrases() {
+        val was = say(reader); val book = say(null, book = true); val app = say(other); val stamp = prefs.stamp()
+        val ready = SileroTtsService.phrases.size
+        sound(0.75f)
+        val slow = say(reader)
+        assertEquals(2.0, slow.toDouble() / was, 0.05)
+        assertEquals("звук пробы готов отдельно", ready + 1, SileroTtsService.phrases.size)
+        assertEquals(book, say(null, book = true)); assertEquals(app, say(other))
+        assertEquals(1.5f, prefs.srRate, 0f); assertEquals(stamp, prefs.stamp())
+        ins.runOnMainSync { SrSpeed.stop() }
+        assertEquals(was, say(reader))
+        sound(1.5f, 1.5f); assertEquals("предел тоже пробуют", slow, say(reader))
+    }
+
+    /** Срок вышел, пока главный поток занят (или телефон спал): фраза чтеца уже прежним темпом. */
+    @Test fun trialEndsWithoutMainThread() {
+        val was = say(reader)
+        sound(0.75f)
+        ins.runOnMainSync { Thread.sleep(SrSpeed.TRY_MS + 100); assertNull(SrSpeed.trial()); assertEquals(3f, SrSpeed.of(prefs, 2f), 0f) }
+        assertEquals(was, say(reader))
+    }
+
+    /** Кнопка: поворот и уход с экрана пробу не прерывают и пробное не записывают, само возвращается, «Оставить» записывает. */
+    @Test fun tryAndKeepOnScreen() {
+        ActivityScenario.launch(RulesActivity::class.java).use { sc ->
+            fun <T> at(f: (RulesActivity) -> T): T { var r: T? = null; sc.onActivity { r = f(it) }; return r!! }
+            fun rate() = at { it.findViewById<Slider>(R.id.srRate).value }
+            fun move(v: Float) = at { it.findViewById<Slider>(R.id.srRate).value = v }
+            fun press() = at { it.findViewById<Button>(R.id.srTry).performClick() }
+            fun label() = at { it.findViewById<Button>(R.id.srTry).text.toString() }
+            val tryIt = at { it.getString(R.string.sr_try) }; val keep = at { it.getString(R.string.sr_try_keep) }
+            press(); assertNull("нечего пробовать", SrSpeed.trial())
+            move(1f); assertNull(SrSpeed.trial())
+            press(); assertEquals(1f, SrSpeed.trial()!!.rate, 0.001f); assertEquals(keep, label())
+            sc.recreate()
+            assertEquals("поворот", 1f, rate(), 0.001f); assertEquals(keep, label()); assertNotNull(SrSpeed.trial())
+            sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); assertNotNull("ушли с экрана", SrSpeed.trial())
+            assertEquals("пробное записано", 1.5f, prefs.srRate, 0.001f)
+            sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            val t = System.currentTimeMillis(); while (label() == keep && System.currentTimeMillis() - t < SrSpeed.TRY_MS + 3000) Thread.sleep(100)
+            assertEquals(tryIt, label()); assertEquals("вернулось", 1.5f, rate(), 0.001f)
+            sc.recreate(); assertEquals(1.5f, rate(), 0.001f); assertEquals(1.5f, prefs.srRate, 0.001f)
+
+            move(1f); press(); move(1.2f); assertEquals("сдвинули посреди пробы", 1.2f, SrSpeed.trial()!!.rate, 0.001f)
+            press(); assertNull(SrSpeed.trial()); assertEquals(1.2f, prefs.srRate, 0.001f); assertEquals(tryIt, label())
+        }
+        assertEquals(1.2f, prefs.srRate, 0.001f)
+    }
+
+    /** Включили другой профиль - пробы поверх его темпа нет. */
+    @Test fun profileEndsTrial() {
+        val p = Profiles(ctx); val was = p.active().id
+        p.add("проба темпа"); sound(0.75f)
+        p.switchTo(was)
+        assertNull(SrSpeed.trial())
     }
 }
