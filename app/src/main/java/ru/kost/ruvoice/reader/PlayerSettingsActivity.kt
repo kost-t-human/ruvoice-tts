@@ -685,12 +685,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_page)
         choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
-        // шаг тот же, что у кнопок на экране: сколько в нем предложений, решает короткая перемотка
-        val aloud = { listOf(getString(R.string.ps_volume_aloud_usual), getString(R.string.ps_volume_aloud_step, sentences(p.skipShort.toFloat())), getString(R.string.ps_volume_aloud_step, getString(R.string.ps_side_para).lowercase(uiLocale))) }
-        pick(R.string.ps_volume_aloud, { aloud()[r.volumeKeysAloud.ordinal] }, keys("volumeKeysAloud"), note = { getString(R.string.ps_volume_aloud_hint) }) {
-            choose(R.string.ps_volume_aloud, aloud(), r.volumeKeysAloud.ordinal, { r.volumeKeysAloud = VolumeAloud.entries[it] })
-        }
-        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume) { r.volumeKeysTurnPages || r.volumeKeysAloud.act != null } + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -709,6 +703,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
             pick(R.string.ps_mark_back, { befores[p.markBack] }, keys("markBack"), note = { getString(R.string.ps_mark_back_hint) }) { choose(R.string.ps_mark_back, befores, p.markBack, { p.markBack = it }) }
             toggle(R.string.ps_mark_vibrate, R.string.ps_mark_vibrate_hint, p::markVibrate) { p.markVibrate = it }
             section(R.string.ps_group_gestures)
+            // шаг тот же, что у кнопок на экране: сколько в нем предложений, решает короткая перемотка
+            val aloud = { listOf(getString(R.string.ps_volume_aloud_usual), getString(R.string.ps_volume_aloud_step, sentences(p.skipShort.toFloat())), getString(R.string.ps_volume_aloud_step, getString(R.string.ps_side_para).lowercase(uiLocale))) }
+            pick(R.string.ps_volume_aloud, { aloud()[r.volumeKeysAloud.ordinal] }, keys("volumeKeysAloud"), note = { getString(R.string.ps_volume_aloud_hint) }) {
+                choose(R.string.ps_volume_aloud, aloud(), r.volumeKeysAloud.ordinal, { r.volumeKeysAloud = VolumeAloud.entries[it] })
+            }
+            toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume) { r.volumeKeysTurnPages || r.volumeKeysAloud.act != null } + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
             choice(R.string.ps_tap_sides, listOf(R.string.ps_tap_sides_turn, R.string.ps_tap_sides_forward, R.string.ps_headset_nothing), r::tapSides, R.string.ps_tap_sides_hint) { r.tapSides = it }
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }

@@ -50,6 +50,8 @@ class GoldenSynthTest {
     private val backup = File(dir, "prefs-backup.json")
     private val goldenFile = File(dir, "golden.tsv")
     private val mode = InstrumentationRegistry.getArguments().getString("golden")
+    /** `-e dicts other`: в словари нарочно добавили строки, которых в примерах нет, - звук обязан остаться прежним. */
+    private val otherDicts = InstrumentationRegistry.getArguments().getString("dicts") == "other"
 
     /** Копия ServiceSmokeTest.text (там поле private). */
     private val TEXT = "Поздним вечером старый смотритель запер тяжёлые ворота. На двери висел замок, а на холме стоял замок! " +
@@ -141,7 +143,7 @@ class GoldenSynthTest {
         val expected = if (mode == "record") null else {
             assertTrue("нет эталона, сначала record", goldenFile.exists())
             val lines = goldenFile.readLines().filter { it.isNotBlank() }
-            assertEquals("словари менялись после записи эталона: перезаписать эталон на теге synth-core-base",
+            if (!otherDicts) assertEquals("словари менялись после записи эталона: перезаписать эталон на теге synth-core-base",
                 lines.first(), "#dicts\t$fp")
             lines.drop(1).associate { l -> l.substringBefore('\t') to l }
         }
@@ -194,7 +196,7 @@ class GoldenSynthTest {
         Prefs(ctx)
         assertTrue("нет эталона, сначала record", goldenFile.exists())
         val lines = goldenFile.readLines().filter { it.isNotBlank() }
-        assertEquals("словари менялись после записи эталона", lines.first(), "#dicts\t${dictsFingerprint()}")
+        if (!otherDicts) assertEquals("словари менялись после записи эталона", lines.first(), "#dicts\t${dictsFingerprint()}")
         val expected = lines.drop(1).associate { l -> l.substringBefore('\t') to l.substringAfter('\t').substringBeforeLast('\t') }
         val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
         val diffs = ArrayList<String>(); var n = 0
