@@ -265,6 +265,19 @@ class PlayerServiceDeviceTest {
         onMain { controller.pause() }
         PlayerPrefs(ctx).tempoShared = false
         opened("Мост", b); assertEquals(1f, now.tempo); opened("Туман", a); assertEquals(1.5f, now.tempo)
+        // выключили при открытой книге: свой темп возвращается сразу, и запись, которая еще ждет очереди, его не затирает
+        PlayerPrefs(ctx).tempoShared = true; PlayerService.prefsChanged(); tempo(1.25f)
+        val slow = CountDownLatch(1)
+        try {
+            PlayerService.ioForTest { slow.await(20, TimeUnit.SECONDS) }
+            playTo(); onMain { controller.pause() }
+            PlayerPrefs(ctx).tempoShared = false; playTo()
+            assertEquals(1.5f, now.tempo); assertEquals(1.5f, svc.loop!!.tempo)
+        } finally { slow.countDown() }
+        onMain { controller.pause() }; waitFor("записано") { !entry().playing }
+        assertEquals(1.5f, saved("Туман"))
+        PlayerPrefs(ctx).tempoShared = true; PlayerService.prefsChanged(); tempo(1.25f)
+        PlayerPrefs(ctx).tempoShared = false; PlayerService.prefsChanged(); waitFor("из настроек") { now.tempo == 1.5f }
     }
 
     /** Файл мест при открытой книге: ничего нового - читает дальше; место с другого телефона позже - закрыта, и открывается с него. */

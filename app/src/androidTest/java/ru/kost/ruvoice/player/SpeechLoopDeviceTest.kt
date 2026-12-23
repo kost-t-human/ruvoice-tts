@@ -33,6 +33,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -156,6 +157,11 @@ class SpeechLoopDeviceTest {
         p.imageStop = 5; r = Rec(); l = loop(d, r); assertEquals(at, l.skipFrom(0, 1)); l.play(0); r.await()
         val gap = synchronized(r.words) { r.words.first { it.start > at }.at - r.words.last { it.start < at }.at }
         assertTrue("стоит $gap мс", gap > 4000); assertTrue("страница до картинки не дошла", r.numbers.contains(at))
+        // перед главой за картинкой еще пауза: стоят все равно один раз
+        val seen = AtomicInteger(); val eyes = object : Rec() { override fun onImage(waits: Boolean) { seen.incrementAndGet() } }
+        val ch = d.chapters[0].paras
+        loop(d.copy(chapters = listOf(Chapter("", ch.take(2)), Chapter("", ch.drop(2)))), eyes).play(0); eyes.await()
+        assertEquals(1, seen.get()); assertTrue("страница до картинки не дошла", eyes.numbers.contains(at))
     }
 
     /** На картинке чтение стоит столько, сколько выбрано, или до resume, и идет дальше нее, а не снова с нее, хоть и простояло до
