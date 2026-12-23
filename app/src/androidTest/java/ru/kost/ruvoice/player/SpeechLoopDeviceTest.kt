@@ -983,11 +983,12 @@ class SpeechLoopDeviceTest {
             PlayerPrefs(ctx).chapterSound = name
             val size = ChapterSound.load(File(dir, name), sr)!!.size
             fun read(what: String, from: Int, times: Int, whole: Boolean = false, run: (SpeechLoop, Rec, () -> Int) -> Unit = { _, _, _ -> }) {
-                val r = Rec(); val l = loop(d, r); val made = tap(l, 200); l.loadChime()
-                fun heard() = made.get()?.speech?.count { it.first.size == size } ?: 0
+                val r = Rec(); val l = loop(d, r); val made = java.util.concurrent.CopyOnWriteArrayList<Tap>(); l.loadChime()
+                l.trackFactory = { sr -> Tap(sr, 200).also { made += it } }   // после перехода трек новый
+                fun heard() = made.sumOf { t -> t.speech.count { it.first.size == size } }
                 l.play(from); run(l, r, ::heard); r.await()
-                assertEquals("$what: сколько раз", times, heard()); assertEquals(what, 0, r.errors); assertEquals("$what: один трек", 1, l.stats.tracks); assertEquals("$what: до конца", plain.last(), r.starts().last())
-                if (whole) assertEquals("$what: слова все и по порядку", plain, r.starts())
+                assertEquals("$what: сколько раз", times, heard()); assertEquals(what, 0, r.errors); assertEquals("$what: до конца", plain.last(), r.starts().last())
+                if (whole) { assertEquals("$what: слова все и по порядку", plain, r.starts()); assertEquals("$what: один трек", 1, l.stats.tracks) }
             }
             read("подряд", 0, 2, whole = true) { l, _, heard ->
                 waitFor("звук") { heard() == 1 }; Thread.sleep(700)

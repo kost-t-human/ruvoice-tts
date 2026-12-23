@@ -199,6 +199,7 @@ class BooksActivityTest : BookScreen() {
         asReader { recent {
             waitFor("строки") { all().size == 6 }
             choose(R.id.shelfFilter, n(stages[2], 2)); waitFor("начатые") { all() == listOf("Остров", "Сон") }
+            main { a.findViewById<View>(R.id.shelfQuery).requestFocus() }   // курсор остался в поиске, а чтец уже в списке
             Thread.sleep(1500); more("Остров", R.string.books_mark); waitFor("дочитана") { all() == listOf("Сон") }
             stands("на соседней", "Сон")
             more("Сон", R.string.books_remove); tapOn(withText(R.string.books_remove), isDialog())
