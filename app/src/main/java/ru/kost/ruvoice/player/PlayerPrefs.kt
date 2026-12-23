@@ -183,6 +183,14 @@ class PlayerPrefs(ctx: Context) {
     var timerVolume: Boolean
         get() = bool("timerVolume")
         set(v) { p.edit().putBoolean("timerVolume", v).apply() }
+    /** Сколько секунд после остановки таймером ждать встряхивания: из [PlayerRules.SHAKE_SECS]. */
+    var shakeSec: Int
+        get() = int("shakeSec")
+        set(v) { p.edit().putInt("shakeSec", v).apply() }
+    /** "Играть" после остановки таймером заводит его снова на тот же срок ([PlayerRules.timerAgain]). */
+    var timerAgain: Boolean
+        get() = bool("timerAgain")
+        set(v) { p.edit().putBoolean("timerAgain", v).apply() }
     /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
     var pressExtends: Boolean
         get() = bool("pressExtends")

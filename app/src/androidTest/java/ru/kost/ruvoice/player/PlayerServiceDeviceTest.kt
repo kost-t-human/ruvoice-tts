@@ -1654,6 +1654,35 @@ class PlayerServiceDeviceTest {
         assertFalse("датчик отпущен", onMain { PlayerService.motionForTest() })
     }
 
+    /** Ждать встряхивания 5 минут: на четвертой оно еще продолжает. */
+    @Test fun shakeWaitsAsLongAsAsked() {
+        PlayerPrefs(ctx).apply { motion = true; shakeSec = 300 }
+        timed(); expireAndStop(); val at = now.offset
+        shift += 4 * 60_000L
+        assertTrue(onMain { PlayerService.motionForTest() }); assertTrue("4:00 продолжает", now.playing); assertEquals(at, now.offset)
+    }
+
+    /** "Играть" после остановки таймером заводит его снова на тот же срок: в ту же минуту, ночью через два часа, но не утром и не после паузы
+     * рукой. Стоял у последней закладки - прежний срок. */
+    @Test fun playAfterTimerStartsItAgain() {
+        PlayerPrefs(ctx).apply { timerAgain = true; timerPause = true; timerMinutes = 45 }
+        timed(1); PlayerPrefs(ctx).timerMinutes = 45
+        fun minutes(n: Int) = (n - 1) * 60_000L..n * 60_000L
+        for (pause in listOf(0L, 2 * 3600_000L)) {
+            expireAndStop(); assertEquals(0L, now.timerLeftMs)
+            shift += pause; playTo(); assertTrue("через $pause мс: ${now.timerLeftMs}", now.timerLeftMs in minutes(1))
+        }
+        send(PlayerService.TIMER, 0); onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        playTo(); assertEquals("паузу ставил человек", 0L, now.timerLeftMs)
+        send(PlayerService.TIMER, 1); expireAndStop()
+        shift += 8 * 3600_000L; playTo(); assertEquals("утро", 0L, now.timerLeftMs)
+        send(PlayerService.SEEK, 0); send(PlayerService.MARK, starts(1)[1])
+        PlayerPrefs(ctx).run { timerMinutes = 45; resumeFromAsleep = false }
+        send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        waitFor("остановка у закладки") { !now.playing }
+        playTo(); assertTrue("закладок больше нет: ${now.timerLeftMs}", now.timerLeftMs in minutes(45))
+    }
+
     /** После паузы рукой датчик выключен; команда в ту же минуту его отпускает. */
     @Test fun shakeOnlyAfterTimer() {
         PlayerPrefs(ctx).apply { motion = true; timerPause = true }

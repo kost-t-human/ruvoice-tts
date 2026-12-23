@@ -88,10 +88,17 @@ object PlayerRules {
     /** Таймер предупреждает о конце, а до конца главы [leftMs]: дочитать ее, если это не дольше [maxMin] минут; 0 - не дочитывать. */
     fun finishChapter(leftMs: Long, maxMin: Int): Boolean = leftMs in 1..maxMin * MIN
 
-    /** Встряхивание продолжает чтение только минуту после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
-     * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
-    fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
-    const val SHAKE_MS = MIN
+    /** Встряхивание продолжает чтение только [waitMs] после остановки по таймеру. [timerStoppedAt] (elapsedRealtime) null:
+     * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или ожидание отменила команда. */
+    fun shakeResumes(timerStoppedAt: Long?, now: Long, waitMs: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..waitMs
+    /** Сколько секунд его ждать: из чего выбирают в настройках. */
+    val SHAKE_SECS = listOf(30, 60, 120, 300)
+    /** Столько после остановки человек точно не спит: "играть" ведет к месту остановки. */
+    const val JUST_MS = MIN
+
+    /** На что завести таймер, если читают дальше после того, как он остановил книгу ([PlayerPrefs.timerAgain]). [back] - прежний срок,
+     * [pausedMs] - сколько молчали: проснулись ночью - да, утром - уже нет. 0 - не заводить. */
+    fun timerAgain(on: Boolean, back: Int, pausedMs: Long): Int = if (on && pausedMs in 0 until 5 * 60 * MIN) back else 0
 
     /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
     fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to

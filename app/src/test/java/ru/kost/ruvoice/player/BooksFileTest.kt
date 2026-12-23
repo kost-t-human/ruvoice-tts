@@ -389,6 +389,7 @@ class BooksFileTest {
         assertEquals(0, take("breakPauses", 0)); assertNull(take("breakPauses", 7)); assertEquals(-1, take("leadIn", -1)); assertNull(take("leadIn", 60_000))
         assertEquals(15, take("timerWarnSec", 15.0)); assertNull(take("timerWarnSec", 0)); assertEquals(5, take("timerMoreMin", 5)); assertNull(take("timerMoreMin", -5)); assertNull(take("timerMoreMin", "5"))
         assertEquals(2, take("timerTouch", 2)); assertNull(take("timerTouch", true)); assertNull(take("timerTouch", 9)); assertNull(take("timerVolume", 0))
+        assertEquals(300, take("shakeSec", 300)); assertNull(take("shakeSec", 86_400)); assertNull(take("timerAgain", "true"))
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
@@ -432,7 +433,7 @@ class BooksFileTest {
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
         assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn)
-        assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume)
+        assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume); assertEquals(60, p.shakeSec); assertFalse(p.timerAgain)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter)
     }
 

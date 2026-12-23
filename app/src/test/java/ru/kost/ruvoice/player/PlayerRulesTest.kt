@@ -455,10 +455,17 @@ class PlayerRulesTest {
 
     /** Минуту после остановки по таймеру встряхивание продолжает чтение. */
     @Test fun shakeResumesForAMinuteAfterTimerStop() {
-        assertTrue(PlayerRules.shakeResumes(1_000, 1_000))
-        assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000))
-        assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000))
-        assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000))
+        assertTrue(PlayerRules.shakeResumes(1_000, 1_000, min))
+        assertTrue("0:59", PlayerRules.shakeResumes(1_000, 60_000, min))
+        assertFalse("1:01", PlayerRules.shakeResumes(1_000, 62_000, min))
+        assertTrue("ждать 5 минут", PlayerRules.shakeResumes(1_000, 4 * min, 5 * min)); assertFalse("ждать 30 с", PlayerRules.shakeResumes(1_000, 32_000, 30_000))
+        assertFalse("пауза рукой, фокус, наушники, конец книги", PlayerRules.shakeResumes(null, 1_000, min))
+    }
+
+    @Test fun timerAgainTillMorning() {
+        assertEquals(30, PlayerRules.timerAgain(true, 30, 2 * 60 * min)); assertEquals("до конца главы", -1, PlayerRules.timerAgain(true, -1, 0))
+        assertEquals("выключено", 0, PlayerRules.timerAgain(false, 30, min)); assertEquals("остановил не таймер", 0, PlayerRules.timerAgain(true, 0, min))
+        assertEquals("утро", 0, PlayerRules.timerAgain(true, 30, 8 * 60 * min)); assertEquals("часы перевели назад", 0, PlayerRules.timerAgain(true, 30, -min))
     }
 
     /** Ползунок плеера умножается на ползунок RuVoice, вместе не дальше ×6. */

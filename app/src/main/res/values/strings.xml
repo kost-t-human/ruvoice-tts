@@ -1244,6 +1244,8 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_again">Снова заводить таймер после остановки</string>
+    <string name="ps_again_hint">Включили книгу, которую остановил таймер, - он заводится на тот же срок. Если прошло больше 5 часов, не заводится.</string>
     <string name="ps_night">Заводить таймер только ночью</string>
     <string name="ps_night_hint">Таймер сна заведётся сам, если чтение включили ночью. Обычно это с 22 до 6, часы можно сменить. Одинаковые часы - весь день.</string>
     <string name="ps_night_idle">Таймер и так заводится при каждом запуске чтения. Чтобы заводился только ночью, выключите строку выше.</string>
@@ -1263,7 +1265,9 @@
     <string name="ps_from_stop_hint">Книга продолжит там, где замолчала. Если прошло больше минуты - на одно-три предложения раньше.</string>
     <string name="ps_from_other_hint">Другое место: кнопка \"%s\" в книге.</string>
     <string name="ps_shake">Встряхивание</string>
-    <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а минуту после остановки продолжает чтение</string>
+    <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а сразу после остановки продолжает чтение</string>
+    <string name="ps_shake_wait">Сколько ждать встряхивания после остановки</string>
+    <string name="ps_shake_wait_hint">Встряхнули за это время - чтение продолжится с того же места</string>
     <string name="ps_power">Сила встряхивания</string>
     <string name="ps_power_light">Слегка</string>
     <string name="ps_power_normal">Обычно</string>

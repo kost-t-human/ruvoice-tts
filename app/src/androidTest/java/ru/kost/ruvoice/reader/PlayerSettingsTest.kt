@@ -178,7 +178,7 @@ class PlayerSettingsTest : BookScreen() {
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; breakPauses = 0; leadIn = 1000
-            timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false }
+            timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true }
@@ -360,7 +360,8 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_night); assertTrue(p.timerNight); assertEquals("22:00", value(R.string.ps_night_from)); assertEquals("6:00", value(R.string.ps_night_to))
         pick(R.string.ps_night_from, 23); assertEquals(23, p.timerNightFrom); pick(R.string.ps_night_to, 0); assertEquals(0, p.timerNightTo)
         assertEquals(str(R.string.ps_night_hint), value(R.string.ps_night))
-        flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
+        flip(R.string.ps_again); assertTrue(p.timerAgain)
+        flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart); assertFalse("и так заводится", shown(R.string.ps_again))
         // при каждом запуске - ночной лишний: строка говорит почему, а нажатие (и чтецом) ничего не меняет
         assertEquals(str(R.string.ps_night_idle), value(R.string.ps_night)); assertFalse(main { row(R.string.ps_night).isEnabled }); assertFalse(shown(R.string.ps_night_from))
         flip(R.string.ps_night); assertTrue(p.timerNight)
@@ -377,6 +378,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_shake); assertTrue(p.motion); assertTrue(shown(R.string.ps_power))
         pick(R.string.ps_mode, 1); assertEquals(1, p.motionMode)
         flip(R.string.ps_vibrate); assertFalse(p.motionVibrate)
+        pick(R.string.ps_shake_wait, 3); assertEquals(300, p.shakeSec)
         // с датчиком в строке есть и встряхивание, без него - только касание; на сколько раньше - живое число из ползунка
         fun spoken() = main { all(row(R.string.ps_from), TextView::class.java).joinToString("\n") { it.text } }
         fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
