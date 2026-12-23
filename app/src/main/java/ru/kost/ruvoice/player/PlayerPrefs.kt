@@ -92,6 +92,13 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** Первые [secondPressSec] секунд после подключения наушников или машины книгу запускает только второе нажатие. Выключено - никакое, 10 с. */
+    var secondPress: Boolean
+        get() = p.getBoolean("secondPress", false)
+        set(v) { p.edit().putBoolean("secondPress", v).apply() }
+    var secondPressSec: Int
+        get() = p.getInt("secondPressSec", 10)
+        set(v) { p.edit().putInt("secondPressSec", v).apply() }
     /** На сколько предложений раньше места, где уснули, продолжать; [asleepBackMin] - минуты вместо них, 0 - нет. */
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)

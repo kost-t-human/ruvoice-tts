@@ -27,6 +27,16 @@ class PlayerRulesTest {
         assertTrue("сервис только поднялся", PlayerRules.buttonMayStart(8 * 60 * min, null))
     }
 
+    /** Второе нажатие после подключения - человек; повтор за полторы секунды шлет сама машина. */
+    @Test fun secondPressStarts() {
+        fun may(connected: Long, pressed: Long?, guard: Long = 20_000) = PlayerRules.buttonMayStart(31 * min, connected, guard, pressed)
+        assertFalse("первое", may(3000, null)); assertFalse("свой срок", may(20_000, null)); assertTrue(may(20_001, null)); assertTrue(may(5001, null, 5000))
+        assertFalse("повтор от машины", may(3000, 1499)); assertTrue("второе", may(3000, 1500))
+        assertTrue("второе до самого конца срока", may(20_000, 19_000))
+        assertFalse("прошлое было до подключения", may(3000, 3001))
+        assertTrue("пауза короткая", PlayerRules.buttonMayStart(30 * min, 0, 20_000, null))
+    }
+
     @Test fun nightTimerHours() {
         fun hours(from: Int, to: Int) = (0..23).filter { PlayerRules.nightHour(it, from, to) }
         assertEquals("через полночь: 21 и 6 уже нет", listOf(0, 1, 2, 3, 4, 5, 22, 23), hours(22, 6))

@@ -1213,6 +1213,15 @@
         <item quantity="many">%1$d минут</item>
         <item quantity="other">%1$d минуты</item>
     </plurals>
+    <string name="ps_second">Второе нажатие после подключения запускает книгу</string>
+    <string name="ps_second_hint">Машина или колонка, едва подключившись, сама жмёт \"Играть\". Поэтому, если книга молчала дольше получаса, первые секунды (обычно 10) кнопка гарнитуры не действует. Включите, и второе нажатие в это время запустит книгу.</string>
+    <string name="ps_second_sec">Сколько первое нажатие не действует</string>
+    <plurals name="ps_seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>

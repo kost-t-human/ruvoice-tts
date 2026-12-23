@@ -236,6 +236,8 @@ class PlayerService : MediaLibraryService() {
     @VisibleForTesting internal val loadLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:load").apply { setReferenceCounted(false) } }
     /** Когда подключили аудиоустройство, null - при нас не подключали. */
     private var connectedAt: Long? = null
+    /** Последнее нажатие play на гарнитуре, см. [PlayerPrefs.secondPress]. */
+    private var pressedAt: Long? = null
 
     // --- картинки ---
     private var imageStarts = IntArray(0)
@@ -1058,7 +1060,11 @@ class PlayerService : MediaLibraryService() {
                 controllerInfo.packageName == packageName) return false
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
-            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
+            val again = prefs.secondPress; val down = key.action == KeyEvent.ACTION_DOWN   // отпускание - не нажатие
+            val pressed = pressedAt?.takeIf { again && down }?.let { clock() - it }
+            if (down) pressedAt = clock()
+            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it },
+                    if (again) prefs.secondPressSec * 1000L else 10_000, pressed)) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
             return true
         }

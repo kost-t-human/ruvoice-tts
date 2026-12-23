@@ -1153,6 +1153,12 @@
     <plurals name="ps_minutes_back">
         <item quantity="other">%1$d 分钟</item>
     </plurals>
+    <string name="ps_second">连接后第二次按键开始朗读</string>
+    <string name="ps_second_hint">汽车或音箱刚连接时会自动发送“播放”。因此，如果书已停止半小时以上，连接后的最初几秒内（默认 10 秒）耳机按键不起作用。开启后，在这段时间内第二次按键会开始朗读。</string>
+    <string name="ps_second_sec">首次按键不起作用的时间</string>
+    <plurals name="ps_seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_keep_books">将书单保存在内存中</string>

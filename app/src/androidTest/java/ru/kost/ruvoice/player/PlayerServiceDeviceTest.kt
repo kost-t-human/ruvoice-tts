@@ -1781,6 +1781,26 @@ class PlayerServiceDeviceTest {
         assertFalse("пауза 29 минут: играть", press(bt, legacy))
     }
 
+    /** "Второе нажатие после подключения": машина шлет play дважды подряд и молчит, человек нажимает еще раз и слышит книгу. */
+    @Test fun secondPressAfterConnectStarts() {
+        fun press(repeat: Int = 0, action: Int = KeyEvent.ACTION_DOWN) = onMain {
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY)
+            PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, KeyEvent.KEYCODE_MEDIA_PLAY, repeat)))
+        }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        PlayerService.store(ctx).put(BookEntry("content://нет", "Т", "А", 0, 1, emptyList(), null, false, emptyList(), System.currentTimeMillis() - 31 * 60_000L))
+        onMain { PlayerService.devicesForTest(true) }
+        assertTrue(press()); shift += 3000; assertTrue("выключено: второе тоже не действует", press())
+        PlayerPrefs(ctx).apply { secondPress = true; secondPressSec = 20 }
+        shift += 60_000; onMain { PlayerService.devicesForTest(true) }
+        assertTrue("первое", press()); shift += 500; assertTrue("повтор от машины", press())
+        shift += 2000; assertTrue("удержание", press(repeat = 1)); assertTrue("отпустили", press(action = KeyEvent.ACTION_UP))
+        assertFalse("второе", press())
+        shift += 100; onMain { PlayerService.devicesForTest(true) }
+        shift += 15_000; assertTrue("новое подключение - счет сначала", press())
+        shift += 6000; assertFalse("срок вышел", press())
+    }
+
     @Test fun screenOffStopsWordUpdates() {
         open(); playTo()
         try {
