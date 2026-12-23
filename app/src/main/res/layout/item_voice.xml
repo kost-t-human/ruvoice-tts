@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Голос в окне "Голос книги". Кнопка без фокуса, иначе список не принимал бы касание самой строки. -->
+<ru.kost.ruvoice.reader.VoiceRow xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
+    android:descendantFocusability="blocksDescendants">
+    <include
+        layout="@layout/mtrl_alert_select_dialog_singlechoice"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_gravity="center_vertical" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/listen"
+        style="@style/Widget.Material3.Button.IconButton"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical"
+        android:layout_marginEnd="12dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:focusable="false"
+        app:icon="@drawable/ic_play" />
+</ru.kost.ruvoice.reader.VoiceRow>

@@ -921,6 +921,7 @@
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
+    <string name="reader_past">返回《%s》</string>
     <string name="reader_lost">找不到图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_failed">图书未能打开。%s</string>
@@ -1079,6 +1080,11 @@
         <item quantity="other">已录制 %d 个文件</item>
     </plurals>
     <string name="rec_skipped">未朗读的句子：%1$d</string>
+    <string name="rec_open">打开</string>
+    <string name="rec_share">分享</string>
+    <string name="rec_lost">找不到录制的音频：文件已被删除、移动或无法访问</string>
+    <string name="rec_no_player">手机上没有可打开音频文件的应用</string>
+    <string name="rec_too_many">文件太多，无法一次发送。请从录音文件夹中分批发送</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
     <string name="ps_tab_voice">声音</string>
@@ -1098,6 +1104,9 @@
     <string name="ps_voice_own">%s，仅用于本书</string>
     <string name="ps_voice_only">仅用于本书</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>
+    <string name="voice_try">试听：%s</string>
+    <string name="voice_hush">停止：%s</string>
+    <string name="voice_absent">手机上没有语音 %s，可在 RuVoice 设置中下载</string>
     <string name="ps_voice_tip">图书语音最好与屏幕阅读器的语音不同，但来自同一语音包：这样不会混淆，手机也不必在内存中保留两个模型。</string>
     <string name="ps_highlight">高亮</string>
     <string name="ps_highlight_none">无</string>

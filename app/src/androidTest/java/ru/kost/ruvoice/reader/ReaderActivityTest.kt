@@ -1149,6 +1149,29 @@ class ReaderActivityTest : BookScreen() {
         main { a.intent = Intent(a.intent).setData(threeChapters) }
     }
 
+    /** Не открылась новая - кнопка возвращает прошлую на ее место и молча; прошлой нет - нет и кнопки. */
+    @Test fun failedBookOffersPast() {
+        val gone = Uri.parse("content://ru.kost.ruvoice.debugfiles/none/x.fb2")
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(gone)).use { sc ->
+            sc.onActivity { a = it }; waitFor("не открылась") { shown(R.id.pickAgain) }
+            Thread.sleep(500); assertFalse("возвращаться некуда", shown(R.id.toPast))
+        }
+        reader { sc ->
+            seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0)
+            main { ReaderActivity.open(a, gone) }
+            waitFor("прошлая предложена") { shown(R.id.toPast) }
+            assertEquals(str(R.string.reader_past, "Старый мост"), text(R.id.toPast)); assertTrue("причина сказана", text(R.id.stateText).isNotBlank())
+            assertTrue(main { v<View>(R.id.toPast).height } >= 48 * a.resources.displayMetrics.density - 1)
+            main { a.intent = Intent(a.intent).setData(threeChapters) }
+            sc.recreate(); sc.onActivity { a = it }
+            waitFor("и после поворота") { shown(R.id.toPast) }
+            press(R.id.toPast)
+            waitFor("прошлая открыта") { now.uri == threeChapters.toString() && main { pv.isShown } && page != null }
+            assertEquals("на своем месте", at, now.offset); assertFalse(shown(R.id.toPast))
+            Thread.sleep(1000); assertFalse("на паузе", now.playing)
+        }
+    }
+
     private fun archive() = ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z ->
         for ((n, b) in listOf("Том/Мост.fb2" to fb2("Старый мост", listOf(paras(3))), "Туман.fb2" to fb2("Туман", listOf(paras(4))), "x.djvu" to "AT&TFORM")) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b.toByteArray()); z.closeEntry() }
     } }.toByteArray()

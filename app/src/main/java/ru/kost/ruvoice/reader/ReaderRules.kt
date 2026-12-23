@@ -10,6 +10,7 @@ import ru.kost.ruvoice.book.PrintPage
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -140,6 +141,10 @@ object ReaderRules {
         val a = (r.first - p.start).coerceIn(0, p.text.length)
         return p.text.substring(a, (r.last + 1 - p.start).coerceIn(a, p.text.length)).trim()
     }
+
+    /** Предложение [r] для пробы голоса, не длиннее [SAMPLE] знаков; null - произносить в нем нечего. */
+    fun sample(doc: BookDoc, r: IntRange): String? = PlayerRules.words(text(doc, r), 0, SAMPLE).takeIf { t -> t.any { it.isLetter() } }
+    const val SAMPLE = 200
 
     /** Первые [n] слов с места [offset], чтобы узнать его на слух и на глаз. */
     fun firstWords(doc: BookDoc, offset: Int, n: Int = 6): String {

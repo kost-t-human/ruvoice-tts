@@ -950,6 +950,7 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_failed">Книга не открылась. %s</string>
@@ -1129,6 +1130,11 @@
         <item quantity="other">Записано %d файла</item>
     </plurals>
     <string name="rec_skipped">Не прочитано предложений: %1$d</string>
+    <string name="rec_open">Открыть</string>
+    <string name="rec_share">Поделиться</string>
+    <string name="rec_lost">Записанное аудио не найдено: файл удалили, перенесли или закрыли к нему доступ</string>
+    <string name="rec_no_player">На телефоне нет программы, которая открывает аудиофайлы</string>
+    <string name="rec_too_many">Файлов слишком много, чтобы отправить их разом. Отправьте их частями из папки с записью</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
     <string name="ps_tab_voice">Голос</string>
@@ -1149,6 +1155,9 @@
     <string name="ps_voice_own">%s, только у этой книги</string>
     <string name="ps_voice_only">Только для этой книги</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>
+    <string name="voice_try">Прослушать: %s</string>
+    <string name="voice_hush">Остановить: %s</string>
+    <string name="voice_absent">Голоса %s на телефоне нет. Скачать его можно в настройках RuVoice</string>
     <string name="ps_voice_tip">Для книги лучше другой голос, чем у экранного чтеца, но из того же пака: так вы их не спутаете, а телефону не придётся держать в памяти две модели.</string>
     <string name="ps_highlight">Подсветка</string>
     <string name="ps_highlight_none">Нет</string>

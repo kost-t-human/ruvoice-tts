@@ -91,8 +91,11 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
 
     fun all(): List<BookEntry> = synchronized(lock) { load()?.books.orEmpty().sortedByDescending { it.openedAt } }
     /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет,
-     * и отмеченных дочитанными без открытия. */
-    fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 }
+     * и отмеченных дочитанными без открытия. [but] не открылась: не она и не соседи по ее пачке, их еще не читали. */
+    fun last(but: String? = null): BookEntry? = all().let { l ->
+        val pack = l.firstOrNull { it.uri == but }?.queue.orEmpty()
+        l.firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 && it.uri != but && (pack.isEmpty() || it.queue != pack) }
+    }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.books?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
