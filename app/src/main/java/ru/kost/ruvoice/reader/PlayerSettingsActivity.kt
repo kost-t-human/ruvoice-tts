@@ -646,7 +646,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val backs = listOf(PlayerRules.BACK_AUTO, PlayerRules.BACK_MORE, 0, 1, 2, 3, 5, 10); val back = { backs.indexOfLast { it == p.pauseBack || it in 0..p.pauseBack } }
         val backNames = backs.map { if (it > 0) sentences(it.toFloat()) else if (it == 0) getString(R.string.ps_pause_back_none) else getString(R.string.ps_pause_back_auto, PlayerRules.rewind(Long.MAX_VALUE, it)) }
         pick(R.string.ps_pause_back, { backNames[back()] }, keys("pauseBack"), note = { getString(R.string.ps_pause_back_hint) }) { choose(R.string.ps_pause_back, backNames, back(), { p.pauseBack = backs[it] }) }
-        toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
         section(R.string.ps_group_page)
         choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
@@ -657,11 +656,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
         headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
         toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, If(Need(R.string.ps_need_mark, R.string.ps_headset_next) { HeadsetAct.MARK in p.headset.values })) { p.headsetMarkSound = it }
-        toggle(R.string.ps_where, R.string.ps_where_hint, p::whereAloud) { p.whereAloud = it }
         rare {
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
             headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
             headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
+            toggle(R.string.ps_where, R.string.ps_where_hint, p::whereAloud) { p.whereAloud = it }
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             val secs = listOf(5, 10, 20, 30)
             choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, on(R.string.ps_second, p::secondPress), keys("secondPressSec")) { p.secondPressSec = secs[it] }
@@ -688,6 +687,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
             val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
             pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
+            toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
             toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
             val holds = listOf(10, 30, 60, 180); val hold = { holds.indexOfLast { it <= p.holdMinutes }.coerceAtLeast(0) }
             val holdNames = holds.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) }

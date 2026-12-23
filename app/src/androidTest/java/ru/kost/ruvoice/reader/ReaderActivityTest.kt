@@ -1262,7 +1262,7 @@ class ReaderActivityTest : BookScreen() {
             Thread.sleep(1500); assertFalse("закрытая не возвращается", shown(R.id.noteCard)); assertTrue(now.playing)
 
             seek(para(2).start); ReadingPrefs(ctx).pageNotes = true
-            press(R.id.play); waitFor("третий абзац позади", 90_000) { now.offset > para(2).start + para(2).notes[0].at }
+            playing(); waitFor("третий абзац позади", 90_000) { now.offset > para(2).start + para(2).notes[0].at }
             assertFalse("сноски внизу страницы", shown(R.id.noteCard))
         }
     }

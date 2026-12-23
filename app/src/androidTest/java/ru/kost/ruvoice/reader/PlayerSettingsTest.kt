@@ -831,6 +831,7 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun spokenAndWhole() {
         val rare = mapOf(VOICE to R.string.ps_tempo_step, TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking, BOOKS to R.string.ps_next_series)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
+        val tall = ArrayList<String>()
         val scale = sh("settings get system font_scale")
         try {
             for (s in listOf("1.0", "2.0")) {
@@ -848,7 +849,7 @@ class PlayerSettingsTest : BookScreen() {
                         ins.waitForIdleSync(); assertFalse(shown(it))
                     }
                     // без "Дополнительно" не длиннее двух экранов
-                    if (s == "1.0" && !land) main { val h = a.findViewById<View>(R.id.rows).height; val screen = a.findViewById<View>(R.id.scroll).height; assertTrue("вкладка $t: $h при экране $screen", h <= 2 * screen) }
+                    if (s == "1.0" && !land) main { val h = a.findViewById<View>(R.id.rows).height; val screen = a.findViewById<View>(R.id.scroll).height; if (h > 2 * screen) tall += "вкладка $t: $h при экране $screen" }
                     if (t in rare) { onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), click()); ins.waitForIdleSync() }
                     main { check("шрифт $s, лежа $land, вкладка $t") }
                     if (t == TIMER) {
@@ -872,6 +873,7 @@ class PlayerSettingsTest : BookScreen() {
                     }
                 }
             }
+            assertEquals("длинные вкладки", emptyList<String>(), tall)
         } finally { if (scale == "null" || scale.isEmpty()) sh("settings delete system font_scale") else sh("settings put system font_scale $scale") }
     }
 
