@@ -20,6 +20,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.ImageRef
@@ -905,6 +906,22 @@ class SpeechLoopDeviceTest {
         assertTrue("третья нет", r.starts().none { it >= d.chapters[2].start }); assertEquals(d.chapters[2].start, l.pause())
     }
 
+    /** Встать перед предложением посреди абзаца, в том числе когда оно делит кусок звука с прошлым ("Да. Нет."): из него ни слова,
+     * продолжение - с его начала. */
+    @Test fun stopBeforeSentenceInsideParagraph() {
+        val d = doc(listOf("Поздним вечером смотритель запер ворота. Да. Нет. Собака лаяла у сарая."))
+        for (next in sentences(d, 0).drop(1)) {
+            val r = Rec(); val l = loop(d, r)
+            l.stopAt = next
+            l.play(0)
+            assertTrue("onEnd", r.end.await(60, TimeUnit.SECONDS)); Thread.sleep(300)
+            assertEquals("слова до $next", d.chapters[0].paras[0].text.let { t -> t.indices.filter { it < next && t[it].isLetter() && (it == 0 || t[it - 1] == ' ') } }, r.starts())
+            assertTrue(l.waiting); assertEquals(next, l.pause())
+            r.end = CountDownLatch(1); l.resume(); r.await()
+            assertEquals("продолжает с него", next, r.starts().first { it >= next })
+        }
+    }
+
     /** "До конца главы", а следующая глава обрывается на первом же предложении: глава дочитана, это остановка таймером. */
     @Test fun chapterEndBeforeBreakIsTimerStop() {
         val d = doc(listOf("Раз и два."), listOf("Дальше было утро."))
@@ -1046,6 +1063,17 @@ class SpeechLoopDeviceTest {
         val n = made.get().speech.size
         l.resume(); waitFor("звучит") { made.get().speech.size > n }
         assertEquals(0.001f, made.get().last, 0f)
+        l.stop()
+    }
+    /** Громкость книги действует посреди звучащего куска: остаток того же куска пишется громче, сначала он не начинается. */
+    @Test fun loudnessChangesInsideChunk() = inSecondTapped { l, made ->
+        val tap = made.get(); val n = tap.speech.size; val (was, from) = tap.speech.last()
+        l.sound = BookSound(3f)
+        waitFor("громче") { tap.speech.size > n }
+        val (now, at) = tap.speech[n]
+        fun peak(a: ShortArray) = a.maxOf { kotlin.math.abs(it.toInt()) }
+        assertEquals("тот же кусок", was.size, now.size); assertTrue("с того же места: $at", at in from + 1 until from + was.size)
+        assertTrue("${peak(was)} и ${peak(now)}", peak(now) > peak(was)); assertTrue(peak(now) <= 32767 * 0.971)
         l.stop()
     }
     private fun inSecondTapped(run: (SpeechLoop, java.util.concurrent.atomic.AtomicReference<Tap>) -> Unit) {

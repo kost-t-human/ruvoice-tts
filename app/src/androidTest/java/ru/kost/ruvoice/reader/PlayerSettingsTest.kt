@@ -36,10 +36,14 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.audio.BookSound
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.HeadsetAct
+import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.uiLocale
 import java.io.File
 
 /** Настройки плеера: каждая строка пишет свое значение, чтение берет его на ходу. Prefs пользователя возвращает BookScreen. */
@@ -88,6 +92,8 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_voice, 1); assertTrue(p.voice.isNotEmpty()); pick(R.string.ps_voice, 0); assertEquals("", p.voice)
         slide(R.string.reader_tempo, 1.45f); waitFor("темп") { p.tempo == 1.45f }
         step(R.string.reader_tempo, R.id.less); waitFor("темп на шаг") { p.tempo == 1.4f }
+        slide(R.string.ps_loud, 2.25f); assertEquals(2.25f, p.loudness); assertEquals("×${ReaderRules.tempo(2.25f, a.uiLocale)}", main { row(R.string.ps_loud).findViewById<TextView>(R.id.value).text.toString() })
+        flip(R.string.ps_clear); assertTrue(p.clearVoice)
         flip(R.string.reader_read_notes); assertFalse(p.footnotes)
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
     }
@@ -97,6 +103,8 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
+        pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
+        flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertTrue(shown(R.string.ps_gestures))
@@ -107,6 +115,17 @@ class PlayerSettingsTest : BookScreen() {
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
+    }
+
+    /** У каждой кнопки наушников свое действие, остальные кнопки оно не трогает; про звук закладки - только если ее кто-то ставит. */
+    @Test fun headsetButtonsPersist() = settings(CONTROL, more = true) {
+        slide(R.string.ps_skip_short, 5f)
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, 5, 5), value(R.string.ps_headset_previous)); assertFalse(shown(R.string.ps_headset_sound))
+        pick(R.string.ps_headset_previous, HeadsetAct.MARK.ordinal); assertEquals(str(R.string.player_mark), value(R.string.ps_headset_previous))
+        flip(R.string.ps_headset_sound); assertFalse(p.headsetMarkSound)
+        pick(R.string.ps_headset_rewind, HeadsetAct.NOTHING.ordinal)
+        assertEquals(HeadsetKey.entries.associateWith { it.act } + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.REWIND to HeadsetAct.NOTHING), p.headset)
+        assertEquals(str(R.string.player_pause), value(R.string.ps_headset_stop))
     }
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */
@@ -293,7 +312,19 @@ class PlayerSettingsTest : BookScreen() {
                 all[2].performClick()
             }
             assertEquals(-4, set)
+            assertEquals("закладок впереди нет", View.GONE, main { byChapters.findViewById<View>(R.id.toMark)!!.visibility })
         } finally { main { byChapters.dismiss() } }
+
+        // до закладки: отмечено, прибавить нечего
+        val byMark = main { ReaderSheets.timer(a, PlayerRules.TO_MARK.toLong(), p, { set = it }, {}, markAhead = true) }
+        try {
+            main {
+                assertEquals(a.getString(R.string.reader_timer_desc_mark), byMark.findViewById<TextView>(R.id.timerTitle)!!.text.toString())
+                assertEquals(View.GONE, byMark.findViewById<View>(R.id.timerMore)!!.visibility)
+                byMark.findViewById<com.google.android.material.button.MaterialButton>(R.id.toMark)!!.run { assertTrue(isShown && isChecked); performClick() }
+            }
+            assertEquals(PlayerRules.TO_MARK, set)
+        } finally { main { byMark.dismiss() } }
     }
 
     /** Образец верстается заново при каждой правке. */
@@ -359,7 +390,10 @@ class PlayerSettingsTest : BookScreen() {
             waitFor("темп у плеера, хоть вкладку и сменили") { now.tempo == 1.5f }
             flip(R.string.ps_shake); waitFor("датчик включился на ходу") { main { PlayerService.motionForTest() } }
             flip(R.string.ps_shake); waitFor("датчик выключился на ходу") { !main { PlayerService.motionForTest() } }
-            tab(VOICE); pick(R.string.ps_voice, 1)
+            tab(VOICE); slide(R.string.ps_loud, 2f); flip(R.string.ps_clear)
+            assertNotEquals(BookSound(), p.sound)
+            waitFor("громкость и тембр у чтения") { PlayerService.selfForTest?.loop?.sound == p.sound }; assertTrue(now.playing)
+            pick(R.string.ps_voice, 1)
             val n = states.size
             waitFor("читает новым голосом", 90_000) { now.playing && states.drop(n).map { it.offset }.distinct().size > 5 }
         }
@@ -502,7 +536,7 @@ class PlayerSettingsTest : BookScreen() {
     /** Лист таймера с самым длинным списком: цифры целиком, кнопки крупные и не за краем, до нижней строки можно дойти. */
     private fun timerSheet(where: String) {
         val was = p.timerTerms; p.timerTerms = (1429..1440).toList()
-        val sheet = main { ReaderSheets.timer(a, 60_000, p, {}, {}) }
+        val sheet = main { ReaderSheets.timer(a, 60_000, p, {}, {}, markAhead = true) }
         try {
             onView(withId(R.id.editTerms)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo())
             main {
@@ -514,7 +548,7 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
                 for (b in all(sheet.findViewById(R.id.chapters), Button::class.java)) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}",
                     b.height >= min && b.lineCount == 1 && b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
-                for (id in listOf(R.id.toChapterEnd, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
                     assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }
             }

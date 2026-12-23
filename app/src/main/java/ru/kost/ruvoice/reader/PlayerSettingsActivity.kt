@@ -63,6 +63,8 @@ import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.errorText
 import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.player.Haptics
+import ru.kost.ruvoice.player.HeadsetAct
+import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.MotionListener
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
@@ -320,6 +322,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             syncs += { text = ReaderSheets.total(context, tempo ?: p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
         })
+        slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness) { p.loudness = it }
+        into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_loud_hint) })
+        toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it; PlayerService.notesChanged() }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it; PlayerService.notesChanged() }
     }
@@ -376,17 +381,50 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player; val r = look
         slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
         slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
+        toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
+        // без фокуса о подсказках книга не знает
+        val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
+        pick(R.string.ps_navigator, { speaks[spoken()] }, { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
         row(R.layout.item_rule, R.string.ps_gestures) { true }.run {   // только пояснение
             findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
             ViewCompat.setScreenReaderFocusable(this, true)
         }
+        toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
+        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
+        into.addView(TextView(this, null, 0, R.style.Section).apply { setText(R.string.ps_headset); setPadding(0, dp(24), 0, dp(4)); ViewCompat.setAccessibilityHeading(this, true) })
+        into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
+        headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
+        headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
+        toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, { HeadsetAct.MARK in p.headset.values }) { p.headsetMarkSound = it }
         toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
         val secs = listOf(5, 10, 20, 30)
         choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress) { p.secondPressSec = secs[it] }
-        toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
-        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
+        rare {
+            headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
+            headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
+            headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
+        }
+    }
+
+    private fun headsetRow(title: Int, key: HeadsetKey) {
+        fun steps(plural: Int, n: Int) = resources.getQuantityString(plural, n, n)
+        fun name(a: HeadsetAct) = when (a) {
+            HeadsetAct.FORWARD -> steps(R.plurals.player_forward, player.skipShort)
+            HeadsetAct.BACK -> steps(R.plurals.player_back, player.skipShort)
+            HeadsetAct.LONG_FORWARD -> steps(R.plurals.player_forward, player.skipLong)
+            HeadsetAct.LONG_BACK -> steps(R.plurals.player_back, player.skipLong)
+            HeadsetAct.NEXT_CHAPTER -> getString(R.string.reader_next_chapter)
+            HeadsetAct.PREVIOUS_CHAPTER -> getString(R.string.reader_prev_chapter)
+            HeadsetAct.MARK -> getString(R.string.player_mark)
+            HeadsetAct.TIMER -> getString(R.string.ps_headset_timer)
+            HeadsetAct.PAUSE -> getString(R.string.player_pause)
+            HeadsetAct.NOTHING -> getString(R.string.ps_headset_nothing)
+        }
+        pick(title, { name(player.headset.getValue(key)) }) {
+            choose(title, HeadsetAct.entries.map(::name), player.headset.getValue(key).ordinal, { player.headset += key to HeadsetAct.entries[it] })
+        }
     }
 
     private fun textRows() {

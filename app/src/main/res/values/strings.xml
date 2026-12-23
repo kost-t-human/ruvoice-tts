@@ -868,8 +868,11 @@
     <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
     <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
+    <string name="reader_timer_desc_mark">Таймер сна, до закладки</string>
     <string name="reader_timer_ch">гл.</string>
+    <string name="reader_timer_mk">закл.</string>
     <string name="reader_timer_chapter">До конца главы</string>
+    <string name="reader_timer_mark">До закладки</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="one">Таймер сна, осталась %1$d глава</item>
         <item quantity="few">Таймер сна, осталось %1$d главы</item>
@@ -1231,6 +1234,27 @@
         <item quantity="many">%1$d секунд</item>
         <item quantity="other">%1$d секунды</item>
     </plurals>
+    <string name="ps_loud">Громкость книг</string>
+    <string name="ps_loud_hint">Добавляется к громкости телефона и настроек RuVoice, вместе с RuVoice не больше ×3. На запись в файл не действует.</string>
+    <string name="ps_clear">Разборчивее в шуме</string>
+    <string name="ps_clear_hint">В метро и на улице слова слышно лучше: меньше гула, чётче согласные. В тишине голос звучит площе, там лучше выключить. На запись в файл не действует.</string>
+    <string name="ps_headset">Кнопки наушников</string>
+    <string name="ps_headset_hint">Одно нажатие всегда включает чтение и ставит на паузу. В машине такие же кнопки делают то же самое. Кнопки в шторке, на часах и на экране книги не меняются.</string>
+    <string name="ps_headset_next">Наушники: вперёд, обычно два нажатия</string>
+    <string name="ps_headset_previous">Наушники: назад, обычно три нажатия</string>
+    <string name="ps_headset_stop">Наушники: кнопка \"стоп\"</string>
+    <string name="ps_headset_forward">Наушники: перемотка вперёд</string>
+    <string name="ps_headset_rewind">Наушники: перемотка назад</string>
+    <string name="ps_headset_timer">Завести таймер сна</string>
+    <string name="ps_headset_nothing">Ничего не делать</string>
+    <string name="ps_headset_sound">Звук при закладке с наушников</string>
+    <string name="ps_headset_sound_hint">Закладка встаёт на предложение, которое звучит. Два коротких сигнала - поставлена, один низкий - не вышло. Выключено - только вибрация.</string>
+    <string name="ps_music">Играть вместе с музыкой</string>
+    <string name="ps_music_hint">Музыка из другого приложения не замолкает, когда книга читает, а книга - когда включилась музыка. Звонок ставит книгу на паузу, после него она продолжит сама. Подсказки навигатора книгу не приглушат. Кнопки наушников слушает то, что включили последним.</string>
+    <string name="ps_navigator">Когда говорит навигатор</string>
+    <string name="ps_navigator_hint">И на других коротких звуках, например сообщений</string>
+    <string name="ps_navigator_quiet">Книга тише</string>
+    <string name="ps_navigator_pause">Пауза, потом дальше сама</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>
@@ -1318,6 +1342,8 @@
         <item quantity="other">сон через %1$d главы</item>
     </plurals>
     <string name="player_sleep_chapter">сон в конце главы</string>
+    <string name="player_mark_none">Впереди нет закладок, таймер сна выключен</string>
+    <string name="player_sleep_mark">сон у закладки</string>
     <string name="player_mark">Поставить закладку</string>
     <string name="player_opening">Книга открывается</string>
     <string name="player_next_failed">Не открылся файл \"%1$s\". %2$s</string>

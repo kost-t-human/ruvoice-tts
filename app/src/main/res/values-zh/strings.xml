@@ -848,8 +848,11 @@
     <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
     <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
+    <string name="reader_timer_desc_mark">睡眠定时器，到下一个书签</string>
     <string name="reader_timer_ch">章</string>
+    <string name="reader_timer_mk">书签</string>
     <string name="reader_timer_chapter">到本章结束</string>
+    <string name="reader_timer_mark">到下一个书签</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="other">睡眠定时器，剩余 %1$d 章</item>
     </plurals>
@@ -1168,6 +1171,27 @@
     <plurals name="ps_seconds">
         <item quantity="other">%1$d 秒</item>
     </plurals>
+    <string name="ps_loud">图书音量</string>
+    <string name="ps_loud_hint">在手机音量和 RuVoice 设置之上再加大，与 RuVoice 合计不超过 ×3。不影响录制到文件。</string>
+    <string name="ps_clear">嘈杂环境中更清晰</string>
+    <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
+    <string name="ps_headset">耳机按键</string>
+    <string name="ps_headset_hint">按一次始终是开始朗读或暂停。车载的相同按键作用相同。通知栏、手表和图书页面上的按键不变。</string>
+    <string name="ps_headset_next">耳机：前进，通常按两次</string>
+    <string name="ps_headset_previous">耳机：后退，通常按三次</string>
+    <string name="ps_headset_stop">耳机：“停止”键</string>
+    <string name="ps_headset_forward">耳机：快进</string>
+    <string name="ps_headset_rewind">耳机：快退</string>
+    <string name="ps_headset_timer">启动睡眠定时器</string>
+    <string name="ps_headset_nothing">不执行任何操作</string>
+    <string name="ps_headset_sound">用耳机添加书签时发出提示音</string>
+    <string name="ps_headset_sound_hint">书签加在正在朗读的句子上。两声短音表示已添加，一声低音表示失败。关闭后只振动。</string>
+    <string name="ps_music">与音乐同时播放</string>
+    <string name="ps_music_hint">朗读图书时，其他应用的音乐不会停止；开始播放音乐时，图书也不会停止。来电时图书暂停，通话结束后自动继续。导航提示不会降低图书音量。耳机按键控制最后开始播放的应用。</string>
+    <string name="ps_navigator">导航播报时</string>
+    <string name="ps_navigator_hint">其他短提示音（例如消息）也一样</string>
+    <string name="ps_navigator_quiet">图书音量降低</string>
+    <string name="ps_navigator_pause">暂停，之后自动继续</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_keep_books">将书单保存在内存中</string>
@@ -1245,6 +1269,8 @@
         <item quantity="other">%1$d 章后睡眠</item>
     </plurals>
     <string name="player_sleep_chapter">本章结束时睡眠</string>
+    <string name="player_mark_none">前面没有书签，睡眠定时器已关闭</string>
+    <string name="player_sleep_mark">到书签时睡眠</string>
     <string name="player_mark">添加书签</string>
     <string name="player_opening">正在打开图书</string>
     <string name="player_next_failed">文件 \"%1$s\" 未能打开。%2$s</string>

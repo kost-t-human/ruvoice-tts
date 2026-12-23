@@ -851,8 +851,11 @@
     <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
     <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
+    <string name="reader_timer_desc_mark">Sleep timer, to the next bookmark</string>
     <string name="reader_timer_ch">ch.</string>
+    <string name="reader_timer_mk">mark</string>
     <string name="reader_timer_chapter">To the end of the chapter</string>
+    <string name="reader_timer_mark">To the next bookmark</string>
     <plurals name="reader_timer_desc_chapters">
         <item quantity="one">Sleep timer, %1$d chapter left</item>
         <item quantity="other">Sleep timer, %1$d chapters left</item>
@@ -1185,6 +1188,27 @@
         <item quantity="one">%1$d second</item>
         <item quantity="other">%1$d seconds</item>
     </plurals>
+    <string name="ps_loud">Book volume</string>
+    <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
+    <string name="ps_clear">Clearer in noise</string>
+    <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
+    <string name="ps_headset">Headset buttons</string>
+    <string name="ps_headset_hint">A single press always starts reading or pauses it. The same buttons in a car do the same. The buttons in the notification, on a watch and on the book screen do not change.</string>
+    <string name="ps_headset_next">Headset: forward, usually two presses</string>
+    <string name="ps_headset_previous">Headset: back, usually three presses</string>
+    <string name="ps_headset_stop">Headset: stop button</string>
+    <string name="ps_headset_forward">Headset: fast forward</string>
+    <string name="ps_headset_rewind">Headset: rewind</string>
+    <string name="ps_headset_timer">Set the sleep timer</string>
+    <string name="ps_headset_nothing">Do nothing</string>
+    <string name="ps_headset_sound">Sound when bookmarking from the headset</string>
+    <string name="ps_headset_sound_hint">The bookmark goes to the sentence being read. Two short beeps mean it is set, one low beep means it failed. When off, the phone only vibrates.</string>
+    <string name="ps_music">Play along with music</string>
+    <string name="ps_music_hint">Music from another app keeps playing while the book is read, and the book keeps reading when music starts. A call pauses the book, and it continues by itself afterwards. Navigation prompts will not make the book quieter. Headset buttons control whatever was started last.</string>
+    <string name="ps_navigator">When navigation speaks</string>
+    <string name="ps_navigator_hint">Also for other short sounds, such as messages</string>
+    <string name="ps_navigator_quiet">Book gets quieter</string>
+    <string name="ps_navigator_pause">Pause, then continue by itself</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
@@ -1265,6 +1289,8 @@
         <item quantity="other">sleep in %1$d chapters</item>
     </plurals>
     <string name="player_sleep_chapter">sleep at the end of the chapter</string>
+    <string name="player_mark_none">No bookmarks ahead, the sleep timer is off</string>
+    <string name="player_sleep_mark">sleep at the bookmark</string>
     <string name="player_mark">Add bookmark</string>
     <string name="player_opening">Opening the book</string>
     <string name="player_next_failed">The file \"%1$s\" did not open. %2$s</string>

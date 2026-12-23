@@ -1,7 +1,9 @@
 package ru.kost.ruvoice.player
 
 import android.media.AudioManager
+import android.view.KeyEvent
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.book.ParaKind
@@ -15,6 +17,9 @@ import kotlin.math.abs
 object PlayerRules {
     /** Темп звука: ползунок плеера поверх ползунка RuVoice, вместе не дальше предела движка. */
     fun pace(tempo: Float, engine: Float): Float = (tempo * engine).coerceIn(0.5f, SileroTtsService.SR_MAX_RATE)
+
+    /** Во сколько раз усилить готовый звук: громкость книги поверх громкости RuVoice, с которой он посчитан, вместе не выше [Pcm.MAX_GAIN]. */
+    fun gain(book: Float, engine: Float): Float = minOf(book, Pcm.MAX_GAIN / engine).coerceAtLeast(1f)
 
     private const val MIN = 60_000L
 
@@ -46,9 +51,11 @@ object PlayerRules {
 
     enum class Focus { NONE, DUCK, UNDUCK, PAUSE, RESUME, STOP, TIMER_STOP }
 
-    /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса. */
-    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean): Focus = when (change) {
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Focus.DUCK
+    /** [firing]: таймер сработал, дочитывается предложение; [focusPaused]: пауза от прошлой потери фокуса; [duckPauses]: на
+     * подсказках навигатора не тише, а пауза, как на звонке. */
+    fun onFocus(change: Int, playing: Boolean, firing: Boolean, focusPaused: Boolean, duckPauses: Boolean = false): Focus = when (change) {
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+            if (duckPauses) onFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, playing, firing, focusPaused) else Focus.DUCK
         AudioManager.AUDIOFOCUS_GAIN -> if (focusPaused) Focus.RESUME else Focus.UNDUCK
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> when {
             firing -> Focus.TIMER_STOP
@@ -58,6 +65,9 @@ object PlayerRules {
         }
         else -> Focus.NONE
     }
+
+    /** Телефон звонит или идет разговор, обычный или в мессенджере: по AudioManager.getMode, разрешения на это не нужно. */
+    fun inCall(mode: Int): Boolean = mode in AudioManager.MODE_RINGTONE..AudioManager.MODE_IN_COMMUNICATION
 
     /** Громкость в последнюю минуту таймера: от 1.0 к 0.1. */
     fun fade(leftMs: Long): Float = (0.1f + 0.9f * leftMs / MIN).coerceIn(0.1f, 1f)
@@ -85,6 +95,11 @@ object PlayerRules {
 
     /** До конца скольких глав заводится таймер, самое большее. */
     const val MAX_CHAPTERS = 5
+    /** Срок таймера "до закладки": на один раз, привычным сроком не становится. */
+    const val TO_MARK = -100
+    /** Предложение ближайшей закладки за [at]: перед ним встанет таймер; null - впереди закладок нет. [start] - начало предложения по
+     * месту: границы предложений могли сменить после того, как закладку поставили. */
+    fun nextMark(marks: List<Int>, at: Int, start: (Int) -> Int): Int? = marks.filter { it > at }.sorted().asSequence().map(start).firstOrNull { it > at }
 
     /** Выбранный срок, а если его в списке [terms] нет - ближайший, из двух одинаково близких меньший. Выключенный (0) и главы (меньше нуля) не меняются. */
     fun nearestTerm(minutes: Int, terms: List<Int>): Int = if (minutes <= 0) minutes else terms.minBy { abs(it - minutes) }
@@ -393,6 +408,34 @@ object PlayerRules {
     private fun places(here: List<Place>, there: List<Place>): List<Place> {
         val new = there.filter { t -> here.none { it.offset == t.offset && it.at >= t.at } }
         return if (new.isEmpty()) here else (here + new).sortedByDescending { it.at }.distinctBy { it.offset }.take(PLACES).sortedBy { it.at }
+    }
+}
+
+/** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
+enum class HeadsetAct(val step: Boolean = false) {
+    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, PAUSE, NOTHING
+}
+
+/** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */
+enum class HeadsetKey(val act: HeadsetAct, vararg val codes: Int) {
+    NEXT(HeadsetAct.FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD),
+    PREVIOUS(HeadsetAct.BACK, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD),
+    STOP(HeadsetAct.PAUSE, KeyEvent.KEYCODE_MEDIA_STOP),
+    FAST_FORWARD(HeadsetAct.LONG_FORWARD, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+    REWIND(HeadsetAct.LONG_BACK, KeyEvent.KEYCODE_MEDIA_REWIND);
+
+    companion object {
+        fun of(code: Int): HeadsetKey? = entries.firstOrNull { code in it.codes }
+        /** Больше нажатий подряд единственной кнопки ничего не значат. */
+        const val TAPS = 3
+        /** Единственная кнопка нажата [n] раз подряд; null - один раз, это пуск и пауза. */
+        fun taps(n: Int): HeadsetKey? = when (n) { 2 -> NEXT; TAPS -> PREVIOUS; else -> null }
+        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. */
+        fun acts(saved: String): Map<HeadsetKey, HeadsetAct> {
+            val own = saved.split(',').associate { it.substringBefore('=') to it.substringAfter('=') }
+            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] } ?: k.act }
+        }
+        fun save(acts: Map<HeadsetKey, HeadsetAct>): String = acts.filter { (k, a) -> a != k.act }.entries.joinToString(",") { (k, a) -> "$k=$a" }
     }
 }
 

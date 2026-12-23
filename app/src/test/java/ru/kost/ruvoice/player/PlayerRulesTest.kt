@@ -77,6 +77,29 @@ class PlayerRulesTest {
         assertEquals(Focus.DUCK, focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, playing = true, firing = true))
     }
 
+    /** "Пауза" на подсказках навигатора: все как у звонка, и сработавший таймер подсказка не отменяет. */
+    @Test fun navigatorPauses() {
+        val duck = AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        assertEquals(Focus.PAUSE, PlayerRules.onFocus(duck, playing = true, firing = false, focusPaused = false, duckPauses = true))
+        assertEquals("подсказка на паузе", Focus.NONE, PlayerRules.onFocus(duck, playing = false, firing = false, focusPaused = false, duckPauses = true))
+        assertEquals("подсказка посреди звонка", Focus.NONE, PlayerRules.onFocus(duck, playing = false, firing = false, focusPaused = true, duckPauses = true))
+        assertEquals(Focus.TIMER_STOP, PlayerRules.onFocus(duck, playing = true, firing = true, focusPaused = false, duckPauses = true))
+        assertEquals(Focus.RESUME, PlayerRules.onFocus(AudioManager.AUDIOFOCUS_GAIN, playing = false, firing = false, focusPaused = true, duckPauses = true))
+    }
+
+    @Test fun callByAudioMode() {
+        for (m in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) assertTrue("$m", PlayerRules.inCall(m))
+        // проверка звонка роботом и разговор на другом устройстве книге не мешают
+        for (m in listOf(AudioManager.MODE_NORMAL, AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT)) assertFalse("$m", PlayerRules.inCall(m))
+    }
+
+    /** Громкость книги поверх громкости RuVoice, вместе не выше x3. */
+    @Test fun bookGainWithinLimit() {
+        assertEquals(1f, PlayerRules.gain(1f, 1f)); assertEquals(3f, PlayerRules.gain(3f, 1f)); assertEquals(2f, PlayerRules.gain(2f, 0.5f))
+        assertEquals("вместе не выше предела", 1.5f, PlayerRules.gain(3f, 2f)); assertEquals(1.25f, PlayerRules.gain(1.25f, 2f))
+        assertEquals("там уже предел", 1f, PlayerRules.gain(3f, 3f)); assertEquals("тише не делает", 1f, PlayerRules.gain(1f, 3f))
+    }
+
     @Test fun fadeInLastMinute() {
         assertEquals(1f, PlayerRules.fade(min), 1e-4f)
         assertEquals(0.55f, PlayerRules.fade(min / 2), 1e-4f)
@@ -551,6 +574,27 @@ class PlayerRulesTest {
         assertEquals("идет по часам", 75 * 60_000L + 2000, at(true, 3000))
         s.tempo = 2.05f; at(true, 4000)
         assertEquals("шаг 0,05", n * 60_000L / s.perMin, b.durationMs)
+    }
+
+    /** Закладка на звучащем предложении - не впереди, даже если границы предложений сменились; порядок закладок любой. */
+    @Test fun nextMarkIsAhead() {
+        val start = { at: Int -> at / 10 * 10 }
+        assertEquals(30, PlayerRules.nextMark(listOf(70, 30, 10), 10, start))
+        assertEquals("в том же предложении", 70, PlayerRules.nextMark(listOf(15, 70), 12, start))
+        assertNull(PlayerRules.nextMark(listOf(10, 15), 12, start)); assertNull(PlayerRules.nextMark(emptyList(), 0, start))
+    }
+
+    /** Без настройки кнопки наушников делают то же, что делали; из настройки берется только понятное. */
+    @Test fun headsetKeysAndActs() {
+        val usual = HeadsetKey.acts("")
+        assertEquals(listOf(HeadsetAct.FORWARD, HeadsetAct.BACK, HeadsetAct.PAUSE, HeadsetAct.LONG_FORWARD, HeadsetAct.LONG_BACK),
+            listOf(87, 88, 86, 90, 89).map { usual.getValue(HeadsetKey.of(it)!!) })
+        assertEquals(HeadsetKey.NEXT, HeadsetKey.of(272)); assertEquals(HeadsetKey.PREVIOUS, HeadsetKey.of(273))
+        assertEquals("пуск и пауза не выбираются", listOf(null, null, null, null), listOf(79, 85, 126, 127).map(HeadsetKey::of))
+        assertEquals(listOf(null, HeadsetKey.NEXT, HeadsetKey.PREVIOUS), (1..3).map(HeadsetKey::taps))
+        val own = usual + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.STOP to HeadsetAct.NOTHING)
+        assertEquals(own, HeadsetKey.acts(HeadsetKey.save(own))); assertEquals("", HeadsetKey.save(usual))
+        assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.TIMER), HeadsetKey.acts("NEXT=ЧТО,=,STOP=TIMER,ДРУГАЯ=MARK"))
     }
 
     @Test fun buttonWaitsForOtherReader() {

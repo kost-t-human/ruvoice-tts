@@ -4,6 +4,8 @@ import android.content.Context
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.Pcm
 
 /** Настройки плеера, prefs "player". Голос "" = голос из prefs "ruvoice". */
 class PlayerPrefs(ctx: Context) {
@@ -18,6 +20,32 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putFloat("tempo", v.coerceIn(0.5f, 3f)).apply() }
     /** Темп, с которым книга звучит: [tempo] вместе с темпом из настроек RuVoice. */
     val pace: Float get() = PlayerRules.pace(tempo, engine.rate)
+    /** Громкость книг поверх громкости RuVoice, 1-3. */
+    var loudness: Float
+        get() = p.getFloat("loudness", 1f)
+        set(v) { p.edit().putFloat("loudness", v.coerceIn(1f, Pcm.MAX_GAIN)).apply() }
+    /** "Разборчивее в шуме": меньше гула, больше согласных ([BookSound.clear]). */
+    var clearVoice: Boolean
+        get() = p.getBoolean("clearVoice", false)
+        set(v) { p.edit().putBoolean("clearVoice", v).apply() }
+    /** Чужая музыка играет дальше вместе с книгой: фокуса плеер не просит. */
+    var withMusic: Boolean
+        get() = p.getBoolean("withMusic", false)
+        set(v) { p.edit().putBoolean("withMusic", v).apply() }
+    /** На подсказках навигатора: true - пауза, false - книга тише. */
+    var navigatorPause: Boolean
+        get() = p.getBoolean("navigatorPause", false)
+        set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
+    /** Что делает каждая кнопка наушников. */
+    var headset: Map<HeadsetKey, HeadsetAct>
+        get() = HeadsetKey.acts(p.getString("headset", "")!!)
+        set(v) { p.edit().putString("headset", HeadsetKey.save(v)).apply() }
+    /** Закладку с наушников подтверждает и звук. */
+    var headsetMarkSound: Boolean
+        get() = p.getBoolean("headsetMarkSound", true)
+        set(v) { p.edit().putBoolean("headsetMarkSound", v).apply() }
+    /** Как звучит готовый звук книги. */
+    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int
         get() = p.getInt("skipShort", 1)
         set(v) { p.edit().putInt("skipShort", v).apply() }

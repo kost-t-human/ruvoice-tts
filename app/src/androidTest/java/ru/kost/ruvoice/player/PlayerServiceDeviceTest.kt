@@ -88,7 +88,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testMode = null; PlayerService.testSignal = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -565,6 +565,33 @@ class PlayerServiceDeviceTest {
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
     }
 
+    /** Кнопки наушников делают выбранное; закладка с сигналом, место не двигается. Шторку, свое уведомление и чужие программы выбор не касается.
+     * Единственная кнопка: одно нажатие - пауза, два - "вперед", три - "назад". */
+    @Test fun headsetButtonsAsChosen() {
+        val said = CopyOnWriteArrayList<Boolean>(); PlayerService.testSignal = { said += it }
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, uid: Int = 1002, repeat: Int = 0) = onMain {
+            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY),
+                Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
+        }
+        fun taps(n: Int) = repeat(n) { assertTrue(press(code = KeyEvent.KEYCODE_HEADSETHOOK)) }
+        assertTrue(press()); assertEquals("по умолчанию шаг назад", starts(2)[0], now.offset)
+        assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_NEXT)); assertEquals("и вперед", s, now.offset)
+        val p = PlayerPrefs(ctx); p.headset += HeadsetKey.PREVIOUS to HeadsetAct.MARK
+        assertFalse("своя кнопка в уведомлении", press(ctx.packageName)); assertFalse("шторка", press("com.android.systemui", 1005001300)); assertFalse("часы", press("com.example.watch", uid = 10_123))
+        assertTrue(press()); assertTrue("удержание", press(repeat = 2))
+        waitFor("сигнал", 5000) { said.isNotEmpty() }
+        assertEquals(listOf(true), said.toList()); assertEquals(listOf(s), entry().bookmarks.map { it.offset }); assertEquals("место прежнее", s, now.offset)
+        val old = entry().bookmarks.single().at
+        p.headsetMarkSound = false; taps(3); waitFor("три нажатия", 5000) { entry().bookmarks.single().at > old }
+        Thread.sleep(700); assertFalse("третье не пауза", now.playing); assertEquals("без звука", 1, said.size)
+        p.headset += HeadsetKey.NEXT to HeadsetAct.NEXT_CHAPTER; taps(2)
+        waitFor("два нажатия", 2000) { now.offset == chapter(1) }; assertFalse(now.playing)
+        taps(1); waitFor("одно: читает", 5000) { now.playing }; taps(1); waitFor("одно: пауза", 5000) { !now.playing }
+        p.headset += HeadsetKey.STOP to HeadsetAct.TIMER; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertTrue(now.timerLeftMs > 0)
+        p.headset += HeadsetKey.STOP to HeadsetAct.NOTHING; val at = now; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertEquals(at.offset, now.offset)
+    }
+
     /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
     @Test fun markWaitsForDisk() {
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
@@ -746,6 +773,46 @@ class PlayerServiceDeviceTest {
         assertFalse(now.playing)
         focus(AudioManager.AUDIOFOCUS_GAIN)
         assertFalse("другой плеер занял насовсем", now.playing)
+    }
+
+    /** "Пауза" на подсказках навигатора: книга встает и идет дальше сама с того же предложения, таймер идет как шел. */
+    @Test fun navigatorPausesBook() {
+        PlayerPrefs(ctx).navigatorPause = true
+        timed(10)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertFalse("пауза", now.playing); assertEquals("не тише", 1f, PlayerService.volumeForTest, 0.001f)
+        val at = now.offset; assertTrue("с начала предложения: $at", at in starts(1)); assertTrue("таймер на месте", now.timerLeftMs > 9 * 60_000L)
+        val n = states.size
+        focus(AudioManager.AUDIOFOCUS_GAIN); assertTrue(now.playing)
+        waitFor("то же предложение") { states.drop(n).any { it.playing && it.wordEnd > it.offset } }
+        assertEquals(at, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue("подсказка, за ней звонок", now.playing)
+        PlayerPrefs(ctx).navigatorPause = false; onMain { PlayerService.prefsChanged() }; assertTrue("сменили на ходу", now.playing)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); assertTrue(now.playing); assertEquals(0.2f, PlayerService.volumeForTest, 0.001f)
+    }
+
+    /** Вместе с музыкой: фокуса не просят, а звонок виден по режиму звука. Настройку меняют на ходу, и чтение не прерывается. */
+    @Test fun withMusicPausesOnlyForCall() {
+        val prefs = PlayerPrefs(ctx); var asked = 0
+        PlayerService.testFocus = { asked++; true }; PlayerService.testMode = AudioManager.MODE_NORMAL
+        fun mode(m: Int) = onMain { PlayerService.modeForTest(m) }
+        prefs.withMusic = true
+        open(); playTo(); assertEquals("фокус не нужен", 0, asked)
+        mode(AudioManager.MODE_RINGTONE); assertFalse("звонит", now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertFalse(now.playing)
+        mode(AudioManager.MODE_NORMAL); assertTrue("после звонка дальше", now.playing); assertEquals(0, asked)
+        mode(AudioManager.MODE_IN_COMMUNICATION); onMain { controller.pause() }; Thread.sleep(200); mode(AudioManager.MODE_NORMAL)
+        assertFalse("человек сам поставил паузу", now.playing)
+        PlayerService.testMode = AudioManager.MODE_IN_CALL; onMain { controller.play() }
+        waitFor("посреди разговора не начать", 5000) { now.trouble == Trouble.FOCUS }; assertFalse(now.playing)
+        PlayerService.testMode = AudioManager.MODE_NORMAL; playTo()
+        prefs.withMusic = false; onMain { PlayerService.prefsChanged() }
+        assertEquals("взяли на ходу", 1, asked); assertTrue(now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertTrue("теперь о звонке скажет фокус", now.playing)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); prefs.withMusic = true; onMain { PlayerService.prefsChanged() }; assertFalse(now.playing)
+        PlayerService.testMode = AudioManager.MODE_NORMAL; focus(AudioManager.AUDIOFOCUS_GAIN); assertTrue("пауза от звонка кончилась как началась", now.playing)
+        mode(AudioManager.MODE_IN_CALL); assertFalse("дальше по-новому", now.playing)
     }
 
     @Test fun endOfBookThenPlayFromStart() {
@@ -1045,10 +1112,10 @@ class PlayerServiceDeviceTest {
     @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
         fun press() = onMain { PlayerService.buttonForTest(
             MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
-            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK))) }
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))) }
         open(); playTo()
         SileroTtsService.otherSpokeAt = Long.MAX_VALUE
-        assertFalse("играет: пауза как всегда", press())
+        assertFalse("играет: как всегда", press())
         onMain { controller.pause() }
         assertTrue("говорит", press())
         SileroTtsService.otherSpokeAt = SystemClock.elapsedRealtime() - 1000
@@ -1593,6 +1660,31 @@ class PlayerServiceDeviceTest {
         waitFor("читает дальше") { now.offset >= starts(3)[1] }
     }
 
+    /** До закладки: встает перед ее предложением посреди абзаца. Ближнюю сняли - до следующей, снова завели и прыгнули за последнюю - таймера нет,
+     * чтение идет. Привычный срок прежний. */
+    @Test fun timerToBookmark() {
+        open(); PlayerPrefs(ctx).apply { motion = true; timerPause = true; resumeFromAsleep = false; timerMinutes = 45 }
+        assertFalse("закладок нет", onMain { PlayerService.markAhead() })
+        val near = starts(1)[1]; val far = starts(2)[1]
+        for (at in listOf(far, near)) send(PlayerService.MARK, at)
+        waitFor("впереди есть", 2000) { onMain { PlayerService.markAhead() } }
+        playTo(); send(PlayerService.TIMER, PlayerRules.TO_MARK)
+        assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs); assertEquals(45, PlayerPrefs(ctx).timerMinutes)
+        assertTrue(line, line.startsWith(ctx.getString(R.string.player_sleep_mark) + " · "))
+        send(PlayerService.TIMER_MORE); assertEquals("прибавить нечего", PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        assertEquals("ближняя", near, svc.loop!!.stopAt)
+        PlayerService.store(ctx).update(now.uri!!) { e -> PlayerRules.unmark(e, e.bookmarks.first { it.offset == near }, 1) }; PlayerService.marksChanged()
+        waitFor("следующая", 2000) { svc.loop!!.stopAt == far }
+        val n = states.size
+        waitFor("остановка") { !now.playing }
+        assertEquals(far, now.offset); assertTrue("из предложения закладки ни слова", states.drop(n).none { it.playing && it.offset >= far }); assertEquals(0L, now.timerLeftMs)
+        assertTrue(onMain { PlayerService.motionForTest() }); assertTrue(now.playing)
+        assertTrue("встряхнули у последней закладки: прежний срок, а не чтение до утра", now.timerLeftMs in 44 * 60_000L..45 * 60_000L)
+        send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals("за последней", 0L, now.timerLeftMs)
+        send(PlayerService.SEEK, 0); send(PlayerService.TIMER, PlayerRules.TO_MARK); assertEquals(PlayerRules.TO_MARK.toLong(), now.timerLeftMs)
+        playTo(); send(PlayerService.SEEK, chapter(1)); assertEquals("прыгнули за последнюю", 0L, now.timerLeftMs); assertTrue(now.playing)
+    }
+
     /** Две главы: первая граница не останавливает, на второй книга встает. "Еще глава" и касание считают от нынешнего места,
      * кнопка шторки без таймера заводит прежний срок. */
     @Test fun timerCountsChapters() {
@@ -1760,7 +1852,7 @@ class PlayerServiceDeviceTest {
 
     /** Сервис жив и видел подключение. Поднятый самой кнопкой его не видел и играет всегда. */
     @Test fun autoPlayAfterConnectIgnoredWhileServiceAlive() {
-        fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, repeat: Int = 0) = onMain {
+        fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY, repeat: Int = 0) = onMain {
             val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
@@ -1772,7 +1864,7 @@ class PlayerServiceDeviceTest {
         onMain { PlayerService.devicesForTest(true) }
         assertTrue("машина подключилась и жмет play сама", press(bt, legacy))
         assertFalse("из шторки можно", press("com.android.systemui", 1005001300))
-        assertFalse("другие кнопки не трогаем", press(bt, legacy, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertFalse("другие кнопки не трогаем", press(bt, legacy, KeyEvent.KEYCODE_MEDIA_PAUSE))
         shift += 11_000
         assertFalse("через 11 секунд это человек", press(bt, legacy))
         assertTrue("удержание не дергает паузу", press(bt, legacy, repeat = 3))
