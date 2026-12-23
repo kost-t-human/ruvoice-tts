@@ -69,6 +69,42 @@ class MotionCore(
     }
 }
 
+/** Телефон положили экраном вниз: был экраном вверх, а теперь лежит ровно и неподвижно [HOLD_MS]. Срабатывает один раз, снова -
+ * только побывав экраном вверх. */
+class FaceDown {
+    private var up = false
+    private var still: FloatArray? = null
+    private var since = 0L
+
+    fun feed(values: FloatArray, nowMs: Long): Boolean {
+        if (values[2] > UP) up = true
+        if (!up || values[2] > DOWN) { still = null; return false }
+        // в руке над лицом телефон тоже экраном вниз, но дрожит
+        if (still?.let { MotionDetector.isMotion(it, values, STILL) } != false) { still = values.copyOf(); since = nowMs; return false }
+        if (nowMs - since < HOLD_MS) return false
+        up = false
+        return true
+    }
+
+    private companion object {
+        // ponytail: пороги на глаз, м/с². Срабатывает в руке - убавить STILL, не замечает стол - прибавить
+        const val UP = 3f; const val DOWN = -9f; const val STILL = 0.3f
+        const val HOLD_MS = 1000L
+    }
+}
+
+/** Акселерометр для [FaceDown]; когда слушать, решает хозяин. Нет датчика - ничего не происходит. */
+class FaceDownListener(ctx: Context, private val onDown: () -> Unit) : SensorEventListener {
+    private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val core = FaceDown()
+    fun start() { sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+    fun stop() { sm?.unregisterListener(this) }
+    /** То же, что onSensorChanged; тесты подают значения сюда. */
+    fun feed(values: FloatArray, nowMs: Long) { if (core.feed(values, nowMs)) onDown() }
+    override fun onSensorChanged(event: SensorEvent) = feed(event.values, event.timestamp / 1_000_000)
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+}
+
 /** Шаг, с которым меряется слабое движение: у SENSOR_DELAY_NORMAL он около 200 мс. */
 const val STIR_GAP_MS = 150L
 

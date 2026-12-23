@@ -1696,6 +1696,17 @@ class PlayerServiceDeviceTest {
         playTo(); almost(); assertFalse("выключено", press(KeyEvent.KEYCODE_MEDIA_PAUSE)); press(KeyEvent.KEYCODE_HEADSETHOOK); waitFor("пауза", 3000) { !now.playing }
     }
 
+    /** Положили экраном вниз - пауза, и сама она не кончится. Датчик слушают, только пока читают и просили. */
+    @Test fun faceDownPauses() {
+        open(); playTo()
+        assertFalse("выключено - датчик не нужен", onMain { PlayerService.faceDownForTest() })
+        PlayerPrefs(ctx).faceDownPause = true; PlayerService.prefsChanged()
+        assertTrue(onMain { PlayerService.faceDownForTest(up = false) }); assertTrue("и до того лежал так же", now.playing)
+        assertTrue(onMain { PlayerService.faceDownForTest() }); waitFor("пауза", 3000) { !now.playing }
+        assertFalse("на паузе датчик отпущен", onMain { PlayerService.faceDownForTest() })
+        Thread.sleep(1500); assertFalse(now.playing)
+    }
+
     /** "Где я": глава, процент и остаток словами, в последней главе до конца главы не говорится; кнопка наушников и команда ни чтения, ни
      * паузы не меняют. Выключили настройку - кнопка снова обычная. */
     @Test fun saysWhereWeAre() {

@@ -242,6 +242,7 @@ class PlayerService : MediaLibraryService() {
     private var stoppedByTimer = false
     private var motion: MotionListener? = null
     private var stir: MotionListener? = null
+    private var faceDown: FaceDownListener? = null
     /** Когда чтение встало по таймеру: минуту после этого встряхивание его продолжает. */
     private var shakeFrom: Long? = null
     /** На сколько был заведен таймер, который остановил чтение: вернуть его, когда читают дальше. Человек снял таймер - 0. */
@@ -930,6 +931,11 @@ class PlayerService : MediaLibraryService() {
         if (feel != (stir != null)) {
             stir?.stop()
             stir = if (feel) MotionListener(this, minOf(prefs.stirThreshold, prefs.motionThreshold), ::onStir, gapMs = STIR_GAP_MS).also { it.start() } else null
+        }
+        val lies = prefs.faceDownPause && playing
+        if (lies != (faceDown != null)) {
+            faceDown?.stop()
+            faceDown = if (lies) FaceDownListener(this) { if (playing) userPause() }.also { it.start() } else null
         }
         val want = prefs.motion && (shakeFrom != null || playing && timerSet != 0 && (prefs.motionMode == 0 || warned))
         if (want == (motion != null)) return
@@ -1792,6 +1798,13 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting fun stirForTest(): Boolean {
             val m = self!!.stir ?: return false; val t = self!!.clock() + 10_000
             for (i in 0..1) m.feed(floatArrayOf(i.toFloat(), 0f, 9.8f), t + i * 200)
+            return true
+        }
+        /** Положить телефон экраном вниз на две секунды; [up] - сперва он экраном вверх. false - датчик выключен. */
+        @VisibleForTesting fun faceDownForTest(up: Boolean = true): Boolean {
+            val f = self!!.faceDown ?: return false; val t = SystemClock.elapsedRealtime()
+            if (up) f.feed(floatArrayOf(0f, 0f, 9.8f), t)
+            for (i in 1..10) f.feed(floatArrayOf(0f, 0f, -9.8f), t + i * 200)
             return true
         }
         @VisibleForTesting val marksForTest get() = self!!.marks

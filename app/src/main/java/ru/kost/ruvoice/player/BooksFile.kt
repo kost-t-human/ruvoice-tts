@@ -106,7 +106,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 "loudness" to num(1f, 3f), "clearVoice" to bool, "withMusic" to bool, "navigatorPause" to bool, "headset" to str, "headsetMarkSound" to bool, "whereAloud" to bool, "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,
             "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerChapterMin" to int(0, 15), "pressExtends" to bool, "timerPause" to bool,
-            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
+            "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool, "faceDownPause" to bool,
             "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 10), "barChapter" to bool, "keepBooks" to bool, "aheadMinutes" to int(0, 480), "secondPress" to bool, "secondPressSec" to int(5, 30), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to int(0, 2),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(

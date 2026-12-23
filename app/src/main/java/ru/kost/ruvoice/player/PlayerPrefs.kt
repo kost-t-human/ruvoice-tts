@@ -146,6 +146,10 @@ class PlayerPrefs(ctx: Context) {
     var motionVibrate: Boolean
         get() = p.getBoolean("motionVibrate", true)
         set(v) { p.edit().putBoolean("motionVibrate", v).apply() }
+    /** Телефон положили экраном вниз - пауза ([FaceDown]). */
+    var faceDownPause: Boolean
+        get() = p.getBoolean("faceDownPause", false)
+        set(v) { p.edit().putBoolean("faceDownPause", v).apply() }
     var resumeFromAsleep: Boolean
         get() = p.getBoolean("resumeFromAsleep", true)
         set(v) { p.edit().putBoolean("resumeFromAsleep", v).apply() }
