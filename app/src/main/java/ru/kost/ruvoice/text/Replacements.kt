@@ -314,9 +314,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             // одинаковый ключ дважды — побеждает последняя строка: правку дописывают в конец списка.
             // Ключ без «~» и «$» сравнивается без регистра: так он и матчит («Ворон» в своём списке перебивает «ворон» системного)
             run {
-                fun same(k: String) = if (k.startsWith("~")) k else k.replace('\u2019', '\'').let { if (it.length > 1 && it[0] == '$' && it[1] != '$') it else it.lowercase() }
                 val seen = HashSet<String>(pairs.size * 2); var w = pairs.size
-                for (i in pairs.indices.reversed()) if (seen.add(same(pairs[i].first))) pairs[--w] = pairs[i]
+                for (i in pairs.indices.reversed()) if (seen.add(sameKey(pairs[i].first))) pairs[--w] = pairs[i]
                 pairs.subList(0, w).clear()
             }
             pairs.sortWith { a, b -> b.first.length - a.first.length }
@@ -438,6 +437,9 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             val key = t.substring(0, i).trim()
             return key.takeIf { it.isNotEmpty() }?.let { it to t.substring(i + sep.length).trim() }
         }
+
+        /** По чему [parse] узнает, что ключ [k] уже был. */
+        internal fun sameKey(k: String) = if (k.startsWith("~")) k else k.replace('\u2019', '\'').let { if (it.length > 1 && it[0] == '$' && it[1] != '$') it else it.lowercase() }
 
         /** Ключ строки [raw] (из [split]) так, как его называет [Trace]: без регистра, а с "$" и "~" как написан. */
         fun ruleKey(raw: String): String {

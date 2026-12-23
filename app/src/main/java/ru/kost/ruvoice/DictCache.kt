@@ -7,6 +7,9 @@ import ru.kost.ruvoice.bin.StressBin
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Replacements
 
+/** Слитые списки для чтения вместо тех, что на диске ([DictCache.tried]). [keys] - слова, чьи ударения могли стать другими. */
+class Lists(val dict: Map<String, String>, val replacements: Replacements, val keys: Set<String> = emptySet())
+
 /**
  * Разобранные словари на процесс: сервис TTS и настройки живут в одном процессе, поэтому
  * один снимок обслуживает и синтез, и прогрев из UI. Снимок привязан к сигнатуре набора
@@ -92,15 +95,43 @@ object DictCache {
         val s = sig(files) + sig(stress)
         replaceSnaps[lang]?.takeIf { it.sig == s }?.let { return it.value }
         // 62k строк: ~80 мс чтение + ~350–700 мс разбор на среднем телефоне (аллокации на ART)
-        val t = System.nanoTime()
-        val user = userWords(files, stress)
-        val lines = files.flatMap { f ->
-            if (user.isEmpty() || Dicts.name(f) != Dicts.SYSTEM) f.readLines()
-            else f.readLines().filter { keeps(it, user) }
-        }
+        val t = System.nanoTime(); val lines = merged(files, stress)
         val r = Replacements.parse(lines, onProgress?.let { cb -> { done -> cb(if (lines.isEmpty()) 100 else done * 100 / lines.size) } })
         android.util.Log.i("RuVoice", "словари замен: ${lines.size} строк, ${(System.nanoTime() - t) / 1_000_000} мс")
         return r.also { replaceSnaps[lang] = Snap(s, it) }
+    }
+    private fun merged(files: List<File>, stress: List<File>): List<String> {
+        val user = userWords(files, stress)
+        return files.flatMap { f ->
+            if (user.isEmpty() || Dicts.name(f) != Dicts.SYSTEM) f.readLines()
+            else f.readLines().filter { keeps(it, user) }
+        }
+    }
+
+    /** Чем стали бы списки [stress] и [replace], если бы в [file], одном из них, стоял текст [text]. Ни он, ни снимки чтения не меняются: правка
+     * пишется в копию в каталоге [tmp]. [base] - нынешние слитые ударения. */
+    fun tried(stress: List<File>, replace: List<File>, file: File, text: String, base: Map<String, String>, tmp: File, lang: String = "ru"): Lists {
+        val copy = File(File.createTempFile("try", "", tmp.apply { mkdirs() }).apply { delete(); mkdirs() }, file.name)   // имя прежнее: по нему свои отличают от системных
+        try {
+            copy.writeText(text)
+            fun List<File>.tried() = map { if (it == file) copy else it }
+            val replacements = Replacements.parse(merged(replace.tried(), stress.tried()))
+            if (file !in stress) return Lists(base, replacements)
+            val layer = Layers.of(lang)
+            fun words(l: List<String>) = HashMap<String, String>().apply { for (x in l) DictLines.parseStress(x)?.let { (w, v) -> put(layer.dictWord(w.lowercase()), layer.dictWord(v.lowercase())) } }
+            val was = words(if (file.exists()) file.readLines() else emptyList()); val now = words(copy.readLines())
+            val keys = (was.keys + now.keys).filterTo(HashSet()) { was[it] != now[it] }
+            val said = HashMap<String, String>()
+            if (keys.isNotEmpty()) for (f in stress.tried()) for ((k, v) in words(f.readLines())) if (k in keys) said[k] = v
+            return Lists(Over(base, keys, said), replacements, keys)
+        } finally { copy.parentFile!!.deleteRecursively() }
+    }
+
+    /** Словарь [base], в котором о словах [about] говорит [said]. Только поиск: size и перебор - одного [base]. */
+    private class Over(private val base: Map<String, String>, private val about: Set<String>, private val said: Map<String, String>) : Map<String, String> by base {
+        override fun get(key: String) = if (key in about) said[key] else base[key]
+        override fun containsKey(key: String) = if (key in about) key in said else base.containsKey(key)
+        override fun isEmpty() = said.isEmpty() && base.isEmpty()
     }
 
     /** Пересобрать снимок языка [lang] в фоне; колбэки зовутся из фонового потока. Возвращает поток —

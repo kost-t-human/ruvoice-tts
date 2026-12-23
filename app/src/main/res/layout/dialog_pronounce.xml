@@ -197,6 +197,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/changes"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:visibility="gone"
+            android:minHeight="48dp"
+            android:text="@string/changes_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/remove"
             style="@style/Widget.Material3.Button.TextButton"
             android:visibility="gone"

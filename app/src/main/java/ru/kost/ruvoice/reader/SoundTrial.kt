@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.Lists
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
@@ -56,8 +57,9 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
         return focused
     }
 
-    /** Чтец для [play]; [leadIn] - тишина перед первым звуком вместо той, что в настройках; [failed] - не смог. */
-    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, failed: (Throwable) -> Unit = {}): SpeechLoop {
+    /** Чтец для [play]; [leadIn] - тишина перед первым звуком вместо той, что в настройках; [lists] - читать по этим спискам;
+     * [failed] - не смог. */
+    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, lists: Lists? = null, failed: (Throwable) -> Unit = {}): SpeechLoop {
         lateinit var l: SpeechLoop; val prefs = PlayerPrefs(ctx)
         fun over(e: Throwable?) { main.post { if (loop === l) { stop(); if (e != null) failed(e) } } }
         l = SpeechLoop(ctx, book, prefs, { edits }, object : SpeechListener {
@@ -66,7 +68,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
             override fun onProgress(chars: Int, audioMs: Long) {}
             override fun onEnd() = over(null)
             override fun onError(e: Throwable) = over(e)
-        }, capacityMs = 10_000, ownVoice = voice, chess = { PlayerService.chess }, leadIn = { leadIn ?: prefs.leadIn })
+        }, capacityMs = 10_000, ownVoice = voice, chess = { PlayerService.chess }, leadIn = { leadIn ?: prefs.leadIn }, lists = lists)
         return l
     }
 

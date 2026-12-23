@@ -222,12 +222,15 @@ object Pipeline {
     }
 
     /** Текст сегмента → слова для модели с ударениями (до Stress.forModel), тем же путём, что synthSegment. */
-    fun accent(text: String, d: SileroData, stress: Stress, allowed: String, rules: Rules): String {
+    fun accent(text: String, d: SileroData, stress: Stress, allowed: String, rules: Rules): String =
+        marks(text, d, stress, rules).let { stress.apply(stress.layer.prepare(it.text, allowed, rules), it.text) }
+
+    /** Пометки слов сегмента: свои, короткого восклицания и вопроса. */
+    fun marks(text: String, d: SileroData, stress: Stress, rules: Rules): Marks.Parsed {
         var t = if (rules.on("exclaim")) Marks.exclaim(text) else text
         val q = stress.layer.questions(d)
         if (rules.on("question") && SentenceType.classify(t, q, rules) == "general_q") t = Marks.question(t, verb = q::verb)
-        val marks = Marks.parse(t, rules.focusLevel)
-        return stress.apply(stress.layer.prepare(marks.text, allowed, rules), marks.text)
+        return Marks.parse(t, rules.focusLevel)
     }
 }
 

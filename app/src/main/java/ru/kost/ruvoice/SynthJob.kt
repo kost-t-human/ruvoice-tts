@@ -64,6 +64,8 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    val strictVoice: Boolean = false,
                    /** ударения имен из самой книги ([NameStress]) */
                    val names: Map<String, String> = emptyMap(),
+                   /** списки вместо включенных: послушать правку до записи */
+                   val lists: Lists? = null,
                    /** паузы и высота вместо настроек RuVoice (свои у книги) */
                    val tone: Tone? = null,
                    /** ходы партий словами ([ru.kost.ruvoice.text.Chess]); null - как в правилах */
@@ -247,12 +249,12 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())
             // Текстовый слой — по языку пака голоса (не по сборке): ru — прежний русский путь, be — белорусский
             val layer = Layers.of(voice.lang)
-            val dict = if (noDict) emptyMap() else prefs.userDict(voice.lang)
+            val dict = if (noDict) emptyMap() else req.lists?.dict ?: prefs.userDict(voice.lang)
             // вкладка «Проверка»: имена — по исходному тексту сегмента
             val audit = prefs.audit; val known = Audit.known(d, dict)
             val names = if (voice.lang == "ru") req.names.filterKeys { !known(it) } else emptyMap()
             val stress = Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), rules, layer = layer)
-            val replacements = prefs.replacements(voice.lang)
+            val replacements = req.lists?.replacements ?: prefs.replacements(voice.lang)
             // Голос/темп/питч прямой речи — читаем один раз на запрос, как replacements.
             val quoteVoice = Speaker.resolve(prefs.quoteVoice, d, Voices.packs(context))?.takeIf { it.pack?.id == voice.pack?.id }
             val quoteSpeakerId = quoteVoice?.id

@@ -65,5 +65,26 @@
             android:layout_marginStart="6dp"
             android:text="@string/listen_stressed" />
     </LinearLayout>
+    <!-- Правка на копии списка: что она изменит в главе, которую читают (reader/ChangesDialog). Второй кнопки у новой строки нет. -->
+    <com.google.android.material.chip.ChipGroup
+        app:chipSpacingVertical="0dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <Button
+            android:id="@+id/changes"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:text="@string/changes_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <Button
+            android:id="@+id/changesWithout"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:minHeight="48dp"
+            android:visibility="gone"
+            android:text="@string/changes_without"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.chip.ChipGroup>
 </LinearLayout>
 </ScrollView>

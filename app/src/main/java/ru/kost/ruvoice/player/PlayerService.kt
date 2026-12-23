@@ -1605,6 +1605,8 @@ class PlayerService : MediaLibraryService() {
         val opened: Boolean get() = state.uri != null
         /** Какая открыта, с любого потока. */
         val openUri: String? get() = state.uri
+        /** Ее место, с любого потока. */
+        val openAt: Int get() = state.offset
         /** Книга [uri], если открыта она. Главный поток. */
         fun doc(uri: String): BookDoc? = self?.book?.takeIf { it.uri.toString() == uri }?.doc
 

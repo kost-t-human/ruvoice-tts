@@ -10,6 +10,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import ru.kost.ruvoice.AudioClock
 import ru.kost.ruvoice.EnglishProxy
+import ru.kost.ruvoice.Lists
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
@@ -27,11 +28,12 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
- * [footnotes], [edits], [skips], [voice] и [chess] (ходы партий словами, спрашивают только у шахматной книги) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее. */
+ * [footnotes], [edits], [skips], [voice] и [chess] (ходы партий словами, спрашивают только у шахматной книги) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее.
+ * [lists] - читать по этим спискам, а не по включенным. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
                 private val stats: LoopStats, private val pool: ExecutorService = playerPool,
-                private val ahead: Ahead? = null, private val chess: () -> Boolean = { true }, private val skips: () -> List<SkipRule> = { emptyList() }) {
+                private val ahead: Ahead? = null, private val lists: Lists? = null, private val chess: () -> Boolean = { true }, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -167,7 +169,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, tone = player.tone, chess = moves), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, chess = moves), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

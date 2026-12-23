@@ -581,6 +581,29 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    private fun changed(w: () -> ChangesDialog?): String { waitFor("посчитано", 90_000) { main { w()?.dialog?.findViewById<TextView>(R.id.found)?.text }.let { it != null && "%" !in it } }; return main { w()!!.dialog.findViewById<TextView>(R.id.found)!!.text.toString() } }
+
+    /** "Во всех книгах": видно обе главы с замком до записи; послушали - книга ждет, закрыли оба окна - читает. Из исправлений - строка перед выключением. */
+    @Test fun changesFromBook() {
+        stress.writeText("замок з+амок\n")   // свое слово сильнее фраз системного: оба замка сейчас такие
+        reader(*long) {
+            read(); fix("замок", 0); tapVowel(3); waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+            onView(withId(R.id.changes)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
+            tapOn(withId(R.id.scopeAll), isDialog()); tapOn(withId(R.id.changes), isDialog())
+            changed { a.pronouncing!!.changes }.let { assertTrue(it, ctx.resources.getQuantityString(R.plurals.changes_places, 2, 2) in it) }
+            assertEquals("замок з+амок\n", stress.readText()); tapOn(withText(R.string.close), isDialog()); assertTrue("окно правки на месте", main { a.pronouncing!!.dialog.isShowing })
+            tapOn(withText(R.string.cancel), isDialog()); closed(); waitFor("читает") { now.playing }
+        }
+        replace.writeText("реки = речки\n")
+        reader {
+            openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 1, 1))
+            tapOn(withText(containsString("реки")), isDialog()); tapOn(withText(R.string.changes_without), isDialog())
+            changed { a.fixing!!.changes }.let { assertTrue(it, ctx.resources.getQuantityString(R.plurals.changes_places, 1, 1) in it) }
+            assertEquals("реки = речки\n", replace.readText())
+            tapOn(withText(R.string.why_off), isDialog()); found(str(R.string.fixes_done)); assertEquals("#off реки = речки\n", replace.readText())
+        }
+    }
+
     /** Окно закрыли посреди счета: ни падения, ни окна; правила с регуляркой видны той же строкой. */
     @Test fun fixesStopWithWindow() {
         replace.writeText("~трол(л)ь = великан\n")   // не "замок": его раньше берут фразы системного списка

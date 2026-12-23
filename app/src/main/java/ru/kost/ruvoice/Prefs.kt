@@ -193,6 +193,15 @@ class Prefs(private val context: Context) {
     fun replacements(lang: String = "ru"): Replacements =
         DictCache.replacements(langDictFiles(Dicts.Kind.REPLACE, lang), stress = langDictFiles(Dicts.Kind.STRESS, lang), lang = lang)
 
+    /** Списки для чтения, если бы в списке [name] стоял текст, который [change] сделает из нынешнего: на диске и в чтении ничего не меняется.
+     * null - список выключен, и правка в нем ничего не даст. Списка еще нет - он встанет на свое место. */
+    fun tried(kind: Dicts.Kind, name: String, lang: String, change: (String) -> String): Lists? {
+        if (name in off(kind)) return null
+        val f = Dicts.file(context.filesDir, kind, name)
+        fun files(k: Dicts.Kind) = langDictFiles(k, lang).let { if (k == kind && f !in it) (it + f).sortedWith(Dicts.ORDER) else it }
+        return DictCache.tried(files(Dicts.Kind.STRESS), files(Dicts.Kind.REPLACE), f, change(if (f.exists()) f.readText() else ""), userDict(lang), File(context.cacheDir, "tried"), lang)
+    }
+
     /** Собирает JSON-файл экспорта настроек (текущие Prefs + все списки ударений и замен, кроме системных паков
      * (Dicts.portable), + профили). */
     fun exportJson(): String {
