@@ -283,7 +283,7 @@ class MenuFitTest : BookScreen() {
         check("меню настроек", 9) { bar.showOverflowMenu() }
         main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }
         waitFor("словарь") { main { shown(R.id.dictMenu) } != null }; Thread.sleep(500)
-        check("меню словаря", 7) { shown(R.id.dictMenu)!!.performClick() }
+        check("меню словаря", 8) { shown(R.id.dictMenu)!!.performClick() }
         // лежа при самом крупном масштабе поиск ниже края экрана
         if (main { scopes() } != null) check("где искать", ctx.resources.getStringArray(R.array.search_scopes).size) { scopes()!!.performClick() }
     }

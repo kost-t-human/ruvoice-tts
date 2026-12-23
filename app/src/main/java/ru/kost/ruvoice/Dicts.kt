@@ -145,6 +145,31 @@ object Dicts {
         true
     }
 
+    /** Тот же ли список: вкладка, уходя, переписывает его и меняет только переводы строк. */
+    private fun alike(a: String, b: String) = a == b || a.trimEnd().lines() == b.trimEnd().lines()
+
+    /** Убрать из списка [name] строки с номерами [drop]; прежний остается рядом копией под именем [copy] или, если занято, похожим - оно и
+     * возвращается. [off] выключает копию, зовется до ее появления. null - список уже не [was], ничего не тронуто. */
+    fun clean(root: File, kind: Kind, name: String, was: String, drop: Set<Int>, copy: String, off: (String) -> Unit): String? = synchronized(writing) {
+        val f = file(root, kind, name).takeIf { it.exists() && alike(it.readText(), was) } ?: return null
+        val spare = freeName(root, kind, copy); off(spare)
+        replace(file(root, kind, spare), was); replace(f, DictClean.without(was, drop))
+        spare
+    }
+
+    /** Вернуть список [name] из копии [copy] и убрать ее. false - после чистки (она дала [now]) его правили, или копии нет: все как есть. */
+    fun unclean(root: File, kind: Kind, name: String, now: String, copy: String): Boolean = synchronized(writing) {
+        val f = file(root, kind, name); val spare = file(root, kind, copy)
+        if (!f.exists() || !spare.exists() || !alike(f.readText(), now)) return false
+        replace(f, spare.readText()); spare.delete()
+        true
+    }
+    /** Через временный файл: не хватило места - прежний цел. */
+    private fun replace(f: File, text: String) {
+        val tmp = File(f.path + ".tmp")
+        try { tmp.writeText(text); if (!tmp.renameTo(f)) throw IOException("не переименован ${tmp.path}") } finally { tmp.delete() }
+    }
+
     /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
     fun addRemoved(root: File, kind: Kind, line: String) { appendLine(root, kind, REMOVED, line) }
 

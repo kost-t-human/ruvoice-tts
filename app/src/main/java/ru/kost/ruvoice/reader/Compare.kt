@@ -40,6 +40,10 @@ object Compare {
             Change(src.getOrNull(from)?.let { a.toSource(it.from) } ?: 0, src.getOrNull(to)?.let { a.toSource(it.to - 1) + 1 } ?: 1, near(p, i), near(q, j))
         }
     }
+    /** Одинаково ли обе читают слова [text] сами по себе. Где чтение решают соседи (омограф) - нет: по одному слову о нем не судят. */
+    internal fun alone(was: Why, now: Why, text: String, keys: Set<String>, heavy: (() -> List<Why.Word>) -> List<Why.Word> = { it() }): Boolean =
+        now.homos(text).isEmpty() && para(was, now, TtsText(text, IntArray(text.length + 1) { it }), keys = keys, heavy = heavy).isEmpty()
+
     private fun List<Why.Word>.text() = map { it.text }.filter { it.isNotEmpty() }.joinToString(" ")
 
     /** Где [a] и [b] расходятся: куски того и другого, пустой - [IntRange] с концом перед началом. */

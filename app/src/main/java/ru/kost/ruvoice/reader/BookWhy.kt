@@ -122,12 +122,16 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
             if (stop()) return null
             val percent = ((p.start - at.first) * 100L / (at.last - at.first + 1)).toInt()
             if (percent != last) { last = percent; progress(percent) }
-            voice?.pack.withMorph {
-                Compare.para(why, now.why, book.text(p, 0), now.book.text(p, 0), keys) { f -> if (stop()) emptyList() else synchronized(models) { models.ensureStress(voice?.pack); f() } }
-            }.mapTo(out) { c -> c to (book.sentenceStart(p.start + c.from) until book.sentenceEnd(book.sentenceStart(p.start + maxOf(c.from, c.to - 1)))) }
+            voice?.pack.withMorph { Compare.para(why, now.why, book.text(p, 0), now.book.text(p, 0), keys, heavy(stop)) }.mapTo(out) { c -> c to (book.sentenceStart(p.start + c.from) until book.sentenceEnd(book.sentenceStart(p.start + maxOf(c.from, c.to - 1)))) }
         }
         return out.takeIf { !stop() }
     }
+
+    /** Модели на один кусок: книга при этом может читаться. */
+    private fun heavy(stop: () -> Boolean) = { f: () -> List<Why.Word> -> if (stop()) emptyList() else synchronized(models) { models.ensureStress(voice?.pack); f() } }
+
+    /** Читает ли [now] слова [text] вне книги так же ([Compare.alone]). После [stop] ответ ничего не значит. */
+    fun same(now: BookWhy, text: String, stop: () -> Boolean): Boolean = voice?.pack.withMorph { Compare.alone(why, now.why, text, now.lists?.keys.orEmpty(), heavy(stop)) }
 
     /** Выключенные строки своих списков этого языка. */
     fun off(): List<DictRow> = Dicts.Kind.values().flatMap { k ->

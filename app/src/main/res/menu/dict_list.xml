@@ -2,6 +2,7 @@
 <!-- Меню «⋮» именного списка на вкладках «Ударения» и «Замены». -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/dict_recent" android:title="@string/dict_recent" />
+    <item android:id="@+id/dict_repeats" android:title="@string/repeats_title" />
     <item android:id="@+id/dict_new" android:title="@string/dict_new" />
     <item android:id="@+id/dict_rename" android:title="@string/dict_rename" />
     <item android:id="@+id/dict_delete" android:title="@string/dict_delete" />

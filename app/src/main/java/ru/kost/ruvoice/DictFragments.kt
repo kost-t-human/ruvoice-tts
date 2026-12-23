@@ -42,6 +42,7 @@ import com.google.android.material.textfield.TextInputLayout
 import java.io.File
 import java.util.Locale
 import ru.kost.ruvoice.reader.ChangesDialog
+import ru.kost.ruvoice.reader.RepeatsDialog
 import ru.kost.ruvoice.text.Replacements
 
 /** Имя списка для показа: встроенные (Dicts.MAIN, SYSTEM, REMOVED, NAMES) на диске по-русски, на экране — на языке интерфейса.
@@ -225,6 +226,31 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         if (r.list != Dicts.name(file)) { prefs.setCurrent(kind, r.list); loadLines() }
         (0 until lineCount).filter { Dicts.key(kind, line(it)) == r.key }.singleOrNull()?.let { showDialog(it) } ?: search(r.key)
     }
+    /** Строка открытого списка с этим ключом, а когда их несколько - все поиском. */
+    private fun openKey(key: String) = (0 until lineCount).filter { Dicts.key(kind, line(it)).equals(key, true) }.singleOrNull()?.let { showDialog(it) } ?: search(key)
+
+    @VisibleForTesting internal var repeats: RepeatsDialog? = null; private set
+    /** Убрать строки [drop] списка [name], каким он был при проверке ([was]). Прежний остается рядом, выключенный. */
+    private fun clean(name: String, was: String, drop: Set<Int>) {
+        val ctx = requireContext(); val root = ctx.filesDir
+        fun reload() { if (view != null) { loadLines(); warm() } }
+        fun attempt(f: () -> Boolean): Boolean {
+            val done = try { f() } catch (e: java.io.IOException) { reload(); snack(getString(R.string.err_write_file)); return false }
+            reload(); if (!done) snack(getString(R.string.dict_changed))
+            return done
+        }
+        var copy = ""
+        if (!attempt { Dicts.clean(root, kind, name, was, drop, getString(R.string.repeats_copy, ctx.dictLabel(name).take(40))) { prefs.setOff(kind, prefs.off(kind) + it) }?.also { copy = it } != null }) return
+        snack(recycler, getString(R.string.repeats_removed, drop.size, copy), 10_000) {
+            setTextMaxLines(5)
+            setAnchorView(requireView().findViewById<View>(R.id.add))
+            setAction(R.string.undo) {
+                if (attempt { Dicts.unclean(root, kind, name, DictClean.without(was, drop), copy) }) prefs.setOff(kind, prefs.off(kind) - copy)
+            }
+            patient()
+        }
+    }
+
     /** Записать правку строки [line] ([was] - какой она была): удалась - она среди недавних. */
     protected fun saveLine(line: String, was: String?) { refresh(); val name = Dicts.name(file); if (persist()) Dicts.remember(requireContext().filesDir, kind, name, line, was) }
     /** Что ищет само приложение: по всем спискам, какую бы область ни выбрали на вкладке. */
@@ -442,6 +468,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         popup.inflate(R.menu.dict_list)
         popup.menu.findItem(R.id.dict_delete).isEnabled = prefs.dictFiles(kind).size > 1 && !readOnly
         popup.menu.findItem(R.id.dict_rename).isEnabled = !readOnly
+        popup.menu.findItem(R.id.dict_repeats).isEnabled = !readOnly
         val recent = Dicts.recent(requireContext().filesDir, kind)
         popup.menu.findItem(R.id.dict_recent).isEnabled = recent.isNotEmpty()
         popup.setOnMenuItemClickListener { item ->
@@ -449,6 +476,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                 R.id.dict_recent -> MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.dict_recent)
                     .setItems(recent.map { "${it.key}, ${requireContext().dictLabel(it.list)}" }.toTypedArray()) { _, i -> openRecent(recent[i]) }
                     .setNegativeButton(R.string.close, null).show()
+                R.id.dict_repeats -> repeats = RepeatsDialog(requireContext(), kind, name, ::openKey, ::clean)
                 R.id.dict_new -> nameDialog(R.string.dict_new, "") { newName ->
                     Dicts.file(requireContext().filesDir, kind, newName).writeText("")
                     prefs.setCurrent(kind, newName); loadLines()

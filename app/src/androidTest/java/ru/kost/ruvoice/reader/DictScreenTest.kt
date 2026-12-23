@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.matcher.RootMatchers
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -118,6 +119,39 @@ class DictScreenTest : BookScreen() {
         }
         Prefs(ctx).setOff(Dicts.Kind.STRESS, setOf(Dicts.MAIN))
         screen { row(); tapOn(withText(R.string.changes_without), isDialog()); assertEquals(ctx.getString(R.string.changes_off, ctx.dictLabel(Dicts.MAIN)), checked()) }
+    }
+
+    /** Убираются одни точные повторы, рядом - прежний список, выключенный; "Отменить" возвращает файл, каким он был. */
+    @Test fun repeatsRemoveAndUndo() {
+        val was = "# свои\nзамок зам+ок\nберег б+ерег\nзамок з+амок\nберег б+ерег\nкот к+от\n"; stress.writeText(was)
+        fun find() { main { page()!!.requireView().findViewById<View>(R.id.dictMenu).performClick() }; tapOn(withText(R.string.repeats_title), isPlatformPopup()) }
+        fun box() = main { page()!!.repeats!!.dialog }
+        fun text(id: Int) = main { box().findViewById<TextView>(id)!!.text.toString() }
+        fun rows() = main { box().findViewById<RecyclerView>(R.id.hits)!!.run { (0 until adapter!!.itemCount).mapNotNull { (findViewHolderForAdapterPosition(it)?.itemView as TextView?)?.text?.toString() } } }
+        screen {
+            find(); waitFor("проверено", 120_000) { text(R.id.found) == ctx.getString(R.string.repeats_done) }
+            waitFor("группы") { rows().containsAll(listOf(ctx.getString(R.string.repeats_exact, 1), ctx.getString(R.string.repeats_rivals, 1))) }
+            assertTrue(rows().toString(), ctx.getString(R.string.repeats_rival_row, accents("з+амок"), accents("зам+ок")) in rows())
+            assertEquals("само окно ничего не пишет", was, stress.readText())
+            tapOn(withText(ctx.getString(R.string.repeats_rival_row, accents("з+амок"), accents("зам+ок"))), isDialog())
+            waitFor("поиск") { main { page()!!.requireView().findViewById<TextView>(R.id.filter).text.toString() } == "замок" }
+            find(); tapOn(withText(ctx.getString(R.string.repeats_remove, 1)), isDialog())
+            waitFor("убрано") { stress.readText() == "# свои\nзамок зам+ок\nзамок з+амок\nберег б+ерег\nкот к+от\n" }
+            val copy = ctx.getString(R.string.repeats_copy, ctx.dictLabel(Dicts.MAIN))
+            assertEquals(was, Dicts.file(root, Dicts.Kind.STRESS, copy).readText()); assertTrue(copy in Prefs(ctx).off(Dicts.Kind.STRESS))
+            tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернули") { stress.readText() == was }
+            assertEquals(listOf("${Dicts.MAIN}.txt"), lists(Dicts.Kind.STRESS)); assertFalse(copy in Prefs(ctx).off(Dicts.Kind.STRESS))
+        }
+    }
+
+    /** Окно закрыли посреди проверки большого списка - она брошена. */
+    @Test fun repeatsStop() {
+        stress.writeText((0 until 50_000).joinToString("\n") { i -> "слово" + String(CharArray(4) { k -> 'а' + i / intArrayOf(1, 20, 400, 8000)[k] % 20 }).let { "$it слов+о$it" } })
+        screen {
+            main { page()!!.requireView().findViewById<View>(R.id.dictMenu).performClick() }; tapOn(withText(R.string.repeats_title), isPlatformPopup())
+            waitFor("проверяет", 60_000) { main { page()!!.repeats!!.dialog.findViewById<TextView>(R.id.found)!!.text }.contains("%") }
+            main { page()!!.repeats!!.dialog.dismiss() }; waitFor("брошено", 30_000) { Thread.getAllStackTraces().keys.none { it.name == "dict-repeats" } }
+        }
     }
 
     /** До согласия ничего не записано; другой вкладке подходит больше - предложена она, и список ложится туда. */
