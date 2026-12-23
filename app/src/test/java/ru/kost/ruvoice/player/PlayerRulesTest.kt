@@ -35,6 +35,15 @@ class PlayerRulesTest {
         assertEquals("одинаковые - весь день", (0..23).toList(), hours(7, 7))
     }
 
+    /** Минуты слушателя: на темпе 2 за то же время проходит вдвое больше текста. */
+    @Test fun minutesBackByTempo() {
+        val s = ReadSpeed(1f, 1000)
+        assertEquals(7000, PlayerRules.minutesBack(10_000, 3, s.perMin))
+        s.tempo = 2f
+        assertEquals(4000, PlayerRules.minutesBack(10_000, 3, s.perMin))
+        assertEquals("не раньше начала книги", 0, PlayerRules.minutesBack(10_000, 10, s.perMin))
+    }
+
     private fun focus(change: Int, playing: Boolean = false, firing: Boolean = false, paused: Boolean = false) =
         PlayerRules.onFocus(change, playing, firing, paused)
 

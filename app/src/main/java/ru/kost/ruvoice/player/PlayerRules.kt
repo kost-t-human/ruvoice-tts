@@ -68,6 +68,9 @@ object PlayerRules {
     /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
     fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to
 
+    /** Место на [minutes] минут слушателя раньше [offset]; [perMin] - [ReadSpeed.perMin]. */
+    fun minutesBack(offset: Int, minutes: Int, perMin: Int): Int = (offset - minutes * perMin).coerceAtLeast(0)
+
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)
     private val TERM_GAP = Regex("[,;\\s，；、]+")

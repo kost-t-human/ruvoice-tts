@@ -346,11 +346,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val stirs = { sensor && p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
-            val back = if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
+            val min = p.asleepBackMin
+            val back = if (min > 0) getString(R.string.ps_from_back_hint, resources.getQuantityString(R.plurals.ps_minutes_back, min, min))
+                else if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
             (if (p.resumeFromAsleep) getString(if (stirs()) R.string.ps_from_quiet_hint else if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
                 "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
-        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
+        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, { p.resumeFromAsleep && p.asleepBackMin == 0 }) { p.asleepBack = it.toInt() }
+        val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
+        val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
+        pick(R.string.ps_asleep_back_min, { names[chosen()] }, p::resumeFromAsleep, { getString(R.string.ps_asleep_back_min_hint) }) {
+            choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
+        }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, shakes) {
             tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }

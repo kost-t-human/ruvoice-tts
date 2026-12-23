@@ -106,7 +106,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,
             "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "keepBooks" to bool, "asleepBack" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to int(0, 2),
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "keepBooks" to bool, "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to int(0, 2),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),

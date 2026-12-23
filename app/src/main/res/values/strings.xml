@@ -1205,6 +1205,14 @@
     <string name="ps_tune_wrong">Встряхнули не сильнее, чем ворочались. Повторите и встряхните резче.</string>
     <string name="ps_tune_again">Ещё раз</string>
     <string name="ps_asleep_back">Отступить назад от места, где уснули</string>
+    <string name="ps_asleep_back_min">Отступить назад в минутах</string>
+    <string name="ps_asleep_back_min_hint">Минуты вместо предложений: сколько их уйдёт на повтор при нынешнем темпе</string>
+    <plurals name="ps_minutes_back">
+        <item quantity="one">%1$d минуту</item>
+        <item quantity="few">%1$d минуты</item>
+        <item quantity="many">%1$d минут</item>
+        <item quantity="other">%1$d минуты</item>
+    </plurals>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>

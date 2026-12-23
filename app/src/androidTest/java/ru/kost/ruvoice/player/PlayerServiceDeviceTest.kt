@@ -1366,6 +1366,25 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Отступ в минутах: от отметки назад на минуты слушателя, с начала предложения; то же место обещает "С места, где уснул". */
+    @Test fun asleepMinutesBack() {
+        PlayerPrefs(ctx).apply { asleepBackMin = 3; timerPause = true }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open(file("a.fb2", "Туман", *Array(16) { ch1 }))
+        val far = chapter(15)
+        send(PlayerService.SEEK, far); playTo(far)
+        send(PlayerService.TIMER, 1); expireAndStop()
+        val mark = now.slept!!.first
+        val from = onMain { PlayerService.readFrom(mark, asleep = true) }
+        assertTrue("меньше 3 минут: $mark - $from", mark - from >= 3 * ReadSpeed.GUESS)
+        assertTrue("дальше предложения: $mark - $from", mark - from < 3 * ReadSpeed.GUESS + 60)
+        assertEquals("не раньше начала", 0, onMain { PlayerService.readFrom(chapter(1), asleep = true) })
+        shift += 90_000   // в первую минуту "играть" продолжило бы с остановки
+        val n = states.size
+        playTo()
+        assertEquals(from, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+    }
+
     @Test fun resumeFromAsleepOff() {
         PlayerPrefs(ctx).apply { resumeFromAsleep = false; timerPause = true }
         timed(); expireAndStop()

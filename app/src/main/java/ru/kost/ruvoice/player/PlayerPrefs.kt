@@ -92,9 +92,13 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** На сколько предложений раньше места, где уснули, продолжать; [asleepBackMin] - минуты вместо них, 0 - нет. */
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }
+    var asleepBackMin: Int
+        get() = p.getInt("asleepBackMin", 0)
+        set(v) { p.edit().putInt("asleepBackMin", v).apply() }
     /** С какой скоростью звучала последняя книга, знаков в минуту на темпе 1 ([ReadSpeed.base]): остаток времени в списке книг. */
     var charsPerMin: Int
         get() = p.getInt("charsPerMin", ReadSpeed.GUESS)

@@ -485,7 +485,7 @@ class PlayerService : MediaLibraryService() {
         val from = when {
             ended -> 0
             chosen -> position
-            asleep != null -> backFrom(l, asleep, prefs.asleepBack)
+            asleep != null -> backAsleep(l, asleep)
             // отступ не уводит в дочитанную главу: таймер до ее конца сразу остановил бы книгу на том же месте
             else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now))).let { if ((if (set != 0) set else timerSet) < 0 && Chapters.at(b.doc, it) != chapter) position else it }
         }
@@ -621,6 +621,10 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun backFrom(l: SpeechLoop, offset: Int, sentences: Int) = AwakeMarks.resumeOffset(offset, l.startsBack(offset, sentences), sentences)
+    /** Откуда читать после сна: раньше отметки [mark] на минуты или на предложения. */
+    private fun backAsleep(l: SpeechLoop, mark: Int): Int = prefs.asleepBackMin.let {
+        if (it > 0) backFrom(l, PlayerRules.minutesBack(mark, it, speed.perMin), 0) else backFrom(l, mark, prefs.asleepBack)
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -1532,7 +1536,7 @@ class PlayerService : MediaLibraryService() {
 
         /** Начало предложения, с которого пойдет чтение от [at]; [asleep] - это отметка бодрствования, от нее читают чуть раньше.
          * Главный поток. */
-        fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { backFrom(it, at, if (asleep) prefs.asleepBack else 0) } } ?: at
+        fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { if (asleep) backAsleep(it, at) else backFrom(it, at, 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); write(share = true) { PlayerRules.viewed(it, offset, at) } } }

@@ -1148,6 +1148,11 @@
     <string name="ps_tune_wrong">摇动的力度没有超过翻身。请重试，并更用力地摇动。</string>
     <string name="ps_tune_again">再试一次</string>
     <string name="ps_asleep_back">从入睡处往回退</string>
+    <string name="ps_asleep_back_min">按分钟往回退</string>
+    <string name="ps_asleep_back_min_hint">用分钟代替句子：按当前语速重听这部分所需的时间</string>
+    <plurals name="ps_minutes_back">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_keep_books">将书单保存在内存中</string>

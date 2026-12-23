@@ -142,11 +142,17 @@ class PlayerSettingsTest : BookScreen() {
         fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
         assertTrue(str(R.string.ps_from_shake_hint, earlier(2)) in spoken())
         slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
+        // минуты действуют вместо предложений
+        for ((i, n) in listOf(1, 3, 5, 10).withIndex()) {
+            pick(R.string.ps_asleep_back_min, i + 1); assertEquals(n, p.asleepBackMin); assertFalse(shown(R.string.ps_asleep_back))
+            assertTrue(str(R.string.ps_from_shake_hint, str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_minutes_back, n, n))) in spoken())
+        }
+        pick(R.string.ps_asleep_back_min, 0); assertEquals(0, p.asleepBackMin); assertTrue(shown(R.string.ps_asleep_back)); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
         slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, "") in spoken())
         assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from))
         flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_touch_hint, "") in spoken())
         assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
-        pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
+        pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back)); assertFalse(shown(R.string.ps_asleep_back_min))
         assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
         pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
         // замечать ворочание: место другое, и слова про него другие; встряхивание для этого не нужно
