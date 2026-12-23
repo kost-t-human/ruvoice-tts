@@ -1989,6 +1989,26 @@ class PlayerServiceDeviceTest {
         waitFor("обложка", 5000) { red(art()) }
     }
 
+    /** "Ждать меня" на картинке: стоит, а таймер идет и может кончиться; играть и ход по книге ведут дальше, погасший экран - тоже, через 10 с. */
+    @Test fun waitsAtImage() {
+        PlayerPrefs(ctx).apply { imageStop = -1; timerPause = true }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        openPictures(); send(PlayerService.TIMER, 30)
+        val at = doc.images.keys.single(); val after = at + 1
+        fun stand() { send(PlayerService.SEEK, 0); playTo(); waitFor("встала") { !now.playing }; assertEquals("на картинке", at, now.offset) }
+        stand(); val left = now.timerLeftMs
+        shift += 60_000; tick(); assertTrue("таймер идет: ${now.timerLeftMs}", now.timerLeftMs <= left - 60_000)
+        playTo(after); waitFor("книга кончилась") { !now.playing }
+        stand(); send(PlayerService.SEEK, after); waitFor("ход ведет дальше", 5000) { now.playing && now.offset >= after }
+        stand(); onMain { PlayerService.screenForTest(ctx, false) }
+        try {
+            Thread.sleep(5000); assertFalse(now.playing)
+            waitFor("экран погас: дальше сама", 10_000) { onMain { controller.playWhenReady } }
+        } finally { onMain { PlayerService.screenForTest(ctx, true) } }
+        send(PlayerService.TIMER, 1); stand(); expire(); waitFor("таймер кончился на картинке", 3000) { now.timerLeftMs == 0L }; assertFalse(now.playing)
+        waitFor("остановил таймер", 3000) { entry().stoppedByTimer }
+    }
+
     /** Картинка сменилась на паузе: сервис остается на переднем плане, гарнитура работает. */
     @Test fun artworkOnPauseKeepsForeground() {
         openPictures()

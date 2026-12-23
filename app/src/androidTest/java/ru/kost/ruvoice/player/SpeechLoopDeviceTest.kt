@@ -144,6 +144,35 @@ class SpeechLoopDeviceTest {
         assertFalse("слово на смене сцены", r.starts().any { it == a.length + 1 || it == a.length + 2 })
     }
 
+    /** На картинке чтение стоит столько, сколько выбрано, или до resume, и идет дальше нее, а не снова с нее, хоть и простояло до
+     * автостопа. Картинка в конце главы таймеру встать не мешает. */
+    @Test fun standsAtImage() {
+        val a = "Собака лаяла."; val at = a.length + 1; val b = "Утром пришел сосед."
+        val paras = listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at), Para(ParaKind.TEXT, b, emptyList(), emptyList(), at + 1))
+        fun doc(vararg ch: Chapter) = BookDoc("t", "a", "ru", ch.toList(), emptyMap(), null, mapOf(at to ImageRef("#u", "")))
+        val one = doc(Chapter("", paras)); val p = PlayerPrefs(ctx)
+        fun gap(r: Rec) = synchronized(r.words) { r.words.first { it.start > at }.at - r.words.last { it.start < at }.at }
+        fun run(stop: Int): Long { p.imageStop = stop; val r = Rec(); loop(one, r).play(0); r.await(); return gap(r) }
+        val usual = run(0); val five = run(5)
+        assertTrue("$usual и $five мс", five - usual in 4000..7000)
+
+        p.imageStop = -1
+        class Eyes : Rec() { val seen = CountDownLatch(1); override fun onImage(waits: Boolean) { assertTrue(waits); seen.countDown() } }
+        try {
+            for (auto in listOf(false, true)) {
+                if (auto) SpeechLoop.testAutoStopMs = 500
+                val r = Eyes(); val l = loop(one, r); l.play(0)
+                assertTrue(r.seen.await(60, TimeUnit.SECONDS)); Thread.sleep(1500)
+                assertTrue(l.waiting); assertEquals("место - картинка", at, l.pause()); assertEquals("дальше не читает", 2, r.starts().size)
+                SpeechLoop.testAutoStopMs = null
+                assertTrue(l.resume()); r.await(); assertEquals(listOf(at + 1), r.starts().drop(2).take(1)); assertEquals(1, r.numbers.count { it == at })
+            }
+        } finally { SpeechLoop.testAutoStopMs = null }
+
+        val r = Rec(); val l = loop(doc(Chapter("", paras.take(2)), Chapter("", paras.drop(2))), r); l.stopAt = at + 1; l.play(0); r.await()
+        assertTrue(l.waiting); assertEquals("встал перед главой", at + 1, l.pause())
+    }
+
     @Test fun underrunWaitsAndResumes() {
         val want = reference()
         for (delay in listOf(0f, 1.2f)) {   // 1.2: синтез медленнее звука, недоборы на каждом куске

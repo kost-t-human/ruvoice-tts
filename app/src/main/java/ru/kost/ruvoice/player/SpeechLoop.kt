@@ -42,6 +42,8 @@ interface SpeechListener {
     /** Звук дошел до предложения (или абзаца), которое дважды не вышло прочитать: оно пропущено. Повтор после паузы зовет
      * с тем же местом снова. */
     fun onSkip(bookStart: Int) {}
+    /** Картинка прочитана, и чтение на ней стоит ([PlayerPrefs.imageStop]): [waits] - на паузе до resume, иначе пойдет дальше само. */
+    fun onImage(waits: Boolean) {}
     /** Звук кончился раньше, чем посчитан следующий: тишина, пока не наберется запас. */
     fun onUnderrun() {}
     /** После каждого куска речи; [audioMs] - звук до растяжки темпом. */
@@ -458,11 +460,13 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         /** Предложение, которое синтез сейчас считает: вывод ждет его начала на ленте, -1 нет. */
         @Volatile var want = -1
         var pauseSentence = if (startPaused) from else -1
+        /** Стоит на прочитанной картинке ([look]). */
+        private var picture = false
 
         // --- место чтения на ленте; все под lock ---
         /** Звук прежнего места стоп, место чтения уже новое. */
         fun cut(paused: Boolean) {
-            cuts++; this.paused = paused; told = null
+            cuts++; this.paused = paused; told = null; picture = false
             goAt = SystemClock.elapsedRealtime(); pausedAt = goAt
             track?.let(::hush)
             applyCapacity()
@@ -661,7 +665,23 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     synchronized(lock) { phrase.also { phrase = null } }?.forEach { play(t, Played(it, sent)) }
                 }
                 play(t, c)
+                if (q.paraEnd && stopHead < 0) doc.images[q.para]?.let { if (it.key.isNotEmpty() && !it.decorative) look(t, c) }
             }
+        }
+
+        /** Картинка [c] прочитана: дать на нее посмотреть. Место паузы - она сама, чтобы страница не ушла, а resume пойдет дальше нее. */
+        private fun look(t: AudioTrack, c: Played) {
+            val sec = PlayerRules.imageStop(prefs.imageStop, screenOn)
+            if (sec == 0 || stopAt >= 0 && nextSentence(c.c.para) >= stopAt || drain(t)) return   // у таймера тут своя остановка
+            synchronized(lock) {
+                if (!alive || interrupted() || stopHead >= 0) return
+                if (sec < 0) {
+                    paused = true; cuts++; pausedAt = SystemClock.elapsedRealtime(); pauseSentence = c.c.para; picture = true
+                    applyCapacity(); wake.release()
+                }
+                listener.onImage(sec < 0)
+            }
+            if (sec > 0) play(t, Played(Chunk(ShortArray(sr * sec), false, emptyList(), -1), c.sent))
         }
 
         /** Место куска в книге; у тишины - ее абзац, -1 не из книги. */
@@ -859,7 +879,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     }
                     if (SystemClock.elapsedRealtime() - pausedAt >= (testAutoStopMs ?: AUTO_STOP_MS)) {
                         // 10 минут паузы: как stop() с запоминанием места, resume() начнет с него заново
-                        val s = pauseSentence
+                        val s = if (picture) nextSentence(pauseSentence) else pauseSentence
                         close()
                         if (session === this) { session = null; autoResume = s; finish() }
                         return NONE

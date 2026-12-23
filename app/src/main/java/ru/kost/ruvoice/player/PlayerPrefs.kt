@@ -153,6 +153,10 @@ class PlayerPrefs(ctx: Context) {
     var illustrationArtwork: Boolean
         get() = p.getBoolean("illustrationArtwork", true)
         set(v) { p.edit().putBoolean("illustrationArtwork", v).apply() }
+    /** Сколько секунд стоять на прочитанной картинке, 0 - нет, -1 - ждать человека ([PlayerRules.imageStop]). */
+    var imageStop: Int
+        get() = p.getInt("imageStop", 0)
+        set(v) { p.edit().putInt("imageStop", v).apply() }
     /** [BookStore]: разобранный список книг остается в памяти. */
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)

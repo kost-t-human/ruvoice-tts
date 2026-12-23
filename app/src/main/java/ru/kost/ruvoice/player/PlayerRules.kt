@@ -122,6 +122,10 @@ object PlayerRules {
         else -> 1
     }
 
+    /** Сколько секунд стоять на картинке: [set] - [PlayerPrefs.imageStop], 0 - нисколько, -1 - пока не попросят дальше. При погашенном
+     * экране смотреть не на что и ждать некого. */
+    fun imageStop(set: Int, screenOn: Boolean): Int = if (set < 0 && !screenOn) 10 else set
+
     /** Пауза после абзаца, 0 - нет: [read] - из него что то прозвучало, [muted] - его кусок молчит по просьбе человека. Весь
      * молчащий абзац своей паузы не дает: между соседями одна обычная. */
     fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean): Int =

@@ -107,6 +107,12 @@ class PlayerRulesTest {
         assertEquals(1f, PlayerRules.fade(5 * min), 1e-4f)
     }
 
+    /** "Ждать меня" - только при включенном экране; погас - обычные 10 секунд. */
+    @Test fun imageStopWithoutScreen() {
+        assertEquals(listOf(0, 5, 10, -1), listOf(0, 5, 10, -1).map { PlayerRules.imageStop(it, screenOn = true) })
+        assertEquals(listOf(0, 5, 10, 10), listOf(0, 5, 10, -1).map { PlayerRules.imageStop(it, screenOn = false) })
+    }
+
     /** Продлевает только нажатие, когда книга затихает: не раньше последней минуты, не на паузе, не при предупреждении голосом. */
     @Test fun pressExtendsWhileFading() {
         assertTrue(PlayerRules.pressExtends(on = true, playing = true, warning = 2, warned = true))
