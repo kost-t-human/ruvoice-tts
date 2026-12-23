@@ -88,7 +88,7 @@ class PlayerServiceDeviceTest {
     @After fun tearDown() {
         try { shutDown() } finally {
             unwatch?.invoke()
-            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testMode = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
+            SileroTtsService.otherSpokeAt = 0; PlayerService.testMute = false; PlayerService.testFocus = null; PlayerService.testMode = null; PlayerService.testSignal = null; PlayerService.testForeground = null; PlayerService.testHoldMs = null; PlayerService.storeFileForTest = null; PlayerService.testNow = null
             restorePrefs(live, liveSaved); restorePrefs(player, playerSaved)
             storeFile.delete(); books.deleteRecursively(); (files() - before).forEach { it.delete() }
         }
@@ -563,6 +563,23 @@ class PlayerServiceDeviceTest {
         assertEquals("поздняя +10 таймер не заводит", 0L, now.timerLeftMs)
         open()
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
+    }
+
+    /** "Назад" на наушниках ставит закладку и подает сигнал, место не двигается. Шторка, свое уведомление и выключенная настройка - шаг назад. */
+    @Test fun headsetBackMarks() {
+        val said = CopyOnWriteArrayList<Boolean>(); PlayerService.testSignal = { said += it }
+        open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
+        fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, action: Int = KeyEvent.ACTION_DOWN, repeat: Int = 0) = onMain {
+            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY),
+                Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, code, repeat)))
+        }
+        assertFalse("по умолчанию шаг назад", press())
+        PlayerPrefs(ctx).headsetMark = true
+        assertFalse("своя кнопка в уведомлении", press(ctx.packageName)); assertFalse("шторка", press("com.android.systemui", 1005001300))
+        assertFalse("вперед - по-прежнему", press(code = KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertTrue(press()); assertTrue(press(action = KeyEvent.ACTION_UP)); assertTrue("удержание", press(repeat = 2))
+        waitFor("сигнал", 5000) { said.isNotEmpty() }
+        assertEquals(listOf(true), said.toList()); assertEquals(listOf(s), entry().bookmarks.map { it.offset }); assertEquals("место прежнее", s, now.offset)
     }
 
     /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */

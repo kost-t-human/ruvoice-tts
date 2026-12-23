@@ -20,6 +20,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -926,8 +927,8 @@ class PlayerService : MediaLibraryService() {
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
     /** Закладка на предложение ([at] null - звучащее); еще одна на том же месте не заводится. Место - на миг нажатия, а вибрация и
-     * ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. null - книги нет. */
-    private fun userBookmark(at: Int?): ListenableFuture<SessionResult>? {
+     * ответ - когда записано: место закладки есть и в отказе, повтор ставит туда же. [aloud] - и сигнал: телефон в кармане. null - книги нет. */
+    private fun userBookmark(at: Int?, aloud: Boolean = false): ListenableFuture<SessionResult>? {
         val b = book ?: return null
         val p = placeAt(at?.coerceIn(0, b.doc.length - 1) ?: here())
         val e = entry; val store = store(this); val app = applicationContext; val f = SettableFuture.create<SessionResult>()
@@ -935,7 +936,8 @@ class PlayerService : MediaLibraryService() {
             var code = SessionResult.RESULT_SUCCESS; var full = false
             try { store.update(e) { PlayerRules.marked(it, p) ?: it.also { code = SessionResult.RESULT_ERROR_BAD_VALUE } }; PlacesFolder.push(app) }
             catch (x: Exception) { Log.e(SileroModels.TAG, "плеер: закладка не записана", x); code = SessionResult.RESULT_ERROR_IO; full = full(app, x) }
-            onMain { Haptics.tick(app, twice = code != SessionResult.RESULT_SUCCESS); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
+            val ok = code == SessionResult.RESULT_SUCCESS
+            onMain { Haptics.tick(app, twice = !ok); if (aloud) signal(ok); f.set(SessionResult(code, Bundle().apply { putInt(ARG, p.offset); putBoolean(FULL, full) })) }
         }
         awakeMark(); changed()
         return f
@@ -1049,8 +1051,11 @@ class PlayerService : MediaLibraryService() {
                 if (key.action == KeyEvent.ACTION_DOWN) userPause()
                 return true
             }
-            if (!playKey(intent) || wantsPlay || controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION ||
-                controllerInfo.packageName == packageName) return false
+            if (controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION || controllerInfo.packageName == packageName) return false
+            // второй код media3 тоже считает шагом назад
+            if (prefs.headsetMark && (key.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || key.keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD))
+                return key.action != KeyEvent.ACTION_DOWN || userBookmark(null, aloud = true) != null
+            if (!playKey(intent) || wantsPlay) return false
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
@@ -1576,6 +1581,15 @@ class PlayerService : MediaLibraryService() {
             return { onMain { watchers -= w } }
         }
 
+        /** Сигнал поверх книги: два коротких - сделано, один низкий - не вышло. Тоны системные, громкость та же, что у книги. */
+        private fun signal(ok: Boolean) {
+            testSignal?.let { it(ok); return }
+            if (testMute) return
+            val t = try { ToneGenerator(AudioManager.STREAM_MUSIC, 80) } catch (e: RuntimeException) { return }   // свободного трека в системе нет
+            t.startTone(if (ok) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_NACK)
+            Handler(Looper.getMainLooper()).postDelayed(t::release, 1000)
+        }
+
         private fun onMain(f: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) f() else Handler(Looper.getMainLooper()).post(f) }
 
         private fun playKey(intent: Intent): Boolean = when (IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)?.keyCode) {
@@ -1588,6 +1602,8 @@ class PlayerService : MediaLibraryService() {
         @VisibleForTesting @Volatile var testMute = false
         /** Ответ на запрос фокуса вместо системы. */
         @VisibleForTesting @Volatile var testFocus: (() -> Boolean)? = null
+        /** Вместо звука сигнала закладки. */
+        @VisibleForTesting @Volatile var testSignal: ((Boolean) -> Unit)? = null
         /** Режим звука вместо системного, см. [modeForTest]. */
         @VisibleForTesting @Volatile var testMode: Int? = null
         /** Начался или кончился звонок. */

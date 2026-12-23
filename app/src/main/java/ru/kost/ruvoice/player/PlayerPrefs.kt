@@ -36,6 +36,10 @@ class PlayerPrefs(ctx: Context) {
     var navigatorPause: Boolean
         get() = p.getBoolean("navigatorPause", false)
         set(v) { p.edit().putBoolean("navigatorPause", v).apply() }
+    /** Кнопка "назад" на наушниках: true - ставит закладку, false - предложения назад, как в шторке. */
+    var headsetMark: Boolean
+        get() = p.getBoolean("headsetMark", false)
+        set(v) { p.edit().putBoolean("headsetMark", v).apply() }
     /** Как звучит готовый звук книги. */
     val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
     var skipShort: Int

@@ -100,6 +100,8 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, 5, 5), value(R.string.ps_headset))
+        pick(R.string.ps_headset, 1); assertTrue(p.headsetMark); assertEquals(str(R.string.player_mark), value(R.string.ps_headset))
         pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)

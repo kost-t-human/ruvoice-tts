@@ -356,6 +356,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player; val r = look
         slider(R.string.ps_skip_short, { 1f }, 20f, 1f, ::sentences, { p.skipShort.toFloat() }) { p.skipShort = it.toInt() }
         slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }) { p.skipLong = it.toInt() }
+        val keys = { listOf(resources.getQuantityString(R.plurals.player_back, p.skipShort, p.skipShort), getString(R.string.player_mark)) }; val key = { if (p.headsetMark) 1 else 0 }
+        pick(R.string.ps_headset, { keys()[key()] }, note = { getString(R.string.ps_headset_hint) }) { choose(R.string.ps_headset, keys(), key(), { p.headsetMark = it == 1 }) }
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
         // без фокуса о подсказках книга не знает
         val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
