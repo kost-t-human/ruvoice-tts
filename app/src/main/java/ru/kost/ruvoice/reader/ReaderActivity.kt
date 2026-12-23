@@ -1075,6 +1075,8 @@ class ReaderActivity : AppCompatActivity() {
             item(R.string.reader_search) { SearchDialog(this@ReaderActivity, doc, ReaderRules.place(now)) { jump(it) }.dialog.own() }
             // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую
             if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
+            // там имена слушают: книга говорила бы поверх
+            item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }

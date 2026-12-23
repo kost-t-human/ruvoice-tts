@@ -27,6 +27,8 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResultCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.textfield.TextInputEditText
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.text.Rules
 import ru.kost.ruvoice.text.Stress
 import androidx.core.widget.doAfterTextChanged
@@ -50,6 +52,8 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
     private var hidden = false
     private lateinit var filterField: TextInputEditText
     private var items: List<Audit.Entry> = emptyList()
+    /** Имена книги, из меню которой открыли экран; null - все, что собраны. Хранит экран: вкладка, с которой ушли, строится заново. */
+    private var only: Set<String>? get() = (activity as? SettingsActivity)?.namesShown; set(v) { (activity as? SettingsActivity)?.namesShown = v }
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scan(uri) }
     @Volatile private var scanCancelled = false
     // «Книга с ударениями»: режим знака и «э» (Prefs), затем исходник, затем куда сохранить. Пока открыт выбор
@@ -149,7 +153,20 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 refresh()
             }
         }).attachToRecyclerView(recycler)
+        (activity as SettingsActivity).run { namesOf.also { namesOf = null } }?.let { scanOpen(v, it) }
         refresh()
+    }
+
+    /** Имена книги [doc], открытой в плеере: выбирать файл не надо, годится книга любого формата. */
+    private fun scanOpen(v: View, doc: BookDoc) {
+        val ru = voiceLang(requireContext(), PlayerService.bookVoice(requireContext()) ?: prefs.voice) == "ru"
+        if (ru) only = emptySet()   // до конца разбора список пуст
+        // страница еще не вставлена в экран: сообщению негде показаться
+        v.post {
+            if (view !== v) return@post
+            if (ru) scan(ofBook = true) { (doc.chapters.flatMap { it.paras } + doc.notes.values.flatten()).map { it.text } }
+            else snack(v, getString(R.string.audit_scan_not_ru))
+        }
     }
 
     override fun save(v: View) {}
@@ -160,6 +177,12 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
      * пробел — одно «предложение» для Stress.apply, как в сервисе, но без грамматики и BERT омографов.
      * Проценты: первая половина — проход по строкам, вторая — батчи акцентора. */
     private fun scan(uri: Uri) {
+        val ctx = requireContext().applicationContext; val res = requireContext().resources
+        scan { Book.text(ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException(res.getString(R.string.err_open_file))).lines() }
+    }
+
+    /** [ofBook] - книга открыта в плеере: показать только ее имена, и собранные раньше тоже. */
+    private fun scan(ofBook: Boolean = false, text: () -> List<String>) {
         val ctx = requireContext().applicationContext
         // строки — из ресурсов окна: у applicationContext на Android 6–12 язык системы, а не выбранный в «Язык и тема»
         val res = requireContext().resources
@@ -171,8 +194,9 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             val models = SileroModels(ctx)
             val audit = prefs.audit
             val before = audit.entries(kind).size
+            val names = HashSet<String>()
             val result = try {
-                val text = Book.text(ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException(res.getString(R.string.err_open_file)))
+                val lines = text()
                 val d = SileroModels.data(ctx)
                 // голос — русский (кнопка не пускает другие): словари, морфология и акцентор русские
                 val userDict = prefs.userDict()
@@ -183,7 +207,6 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 fun progress(pct: Int) { if (pct != shown) { shown = pct; activity?.runOnUiThread { live.show(pct, "$pct %") } } }
                 // слово → сколько раз и кусок текста вокруг первого вхождения (по границам слов)
                 val found = LinkedHashMap<String, Pair<Int, String>>()
-                val lines = text.lines()
                 for ((i, line) in lines.withIndex()) {
                     if (scanCancelled) break
                     progress(i * 50 / lines.size)
@@ -199,22 +222,23 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     progress(50 + i * 50 / batches.size)
                     for ((w, v) in batch.zip(stress.apply(batch.joinToString(" ")).split(" "))) {
                         val (count, context) = found.getValue(w)
-                        if ('+' in v) audit.add(kind, w, v, context, count)
+                        if ('+' in v) { audit.add(kind, w, v, context, count, whole = ofBook); names += w }
                     }
                 }
-                res.getString(R.string.audit_scan_done, audit.entries(kind).size - before)
+                if (ofBook) res.getString(R.string.audit_scan_book, audit.entries(kind).count { it.word in names })
+                else res.getString(R.string.audit_scan_done, audit.entries(kind).size - before)
             } catch (e: Exception) { res.errorText(e) } finally { audit.flush(); models.releaseIfIdle() }
             activity?.runOnUiThread {
                 dialog.dismiss()
-                if (view != null) { refresh(); snack(requireView(), result) }
+                if (view != null) { only = names.takeIf { ofBook }; refresh(); snack(requireView(), result) }
             }
         }.start()
     }
 
-    /** Язык голоса из настроек — им читается книга; голосов нет — «ru». Без SileroModels.data: зовётся с главного потока. */
-    private fun voiceLang(ctx: Context): String {
+    /** Язык голоса [voice], обычно из настроек — им читается книга; голосов нет — «ru». Без SileroModels.data: зовётся с главного потока. */
+    private fun voiceLang(ctx: Context, voice: String? = prefs.voice): String {
         val packs = Packs.installed(ctx.filesDir)
-        return Speaker.currentName(prefs.voice, SileroModels.speakers(ctx), packs)?.let { Speaker.lang(it, packs) } ?: "ru"
+        return Speaker.currentName(voice, SileroModels.speakers(ctx), packs)?.let { Speaker.lang(it, packs) } ?: "ru"
     }
 
     private fun accentDialog() {
@@ -349,10 +373,12 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
     }
 
     private fun refresh() {
-        val query = filterField.text?.toString()?.trim().orEmpty()
-        items = prefs.audit.entries(kind, hidden).filter { query.isEmpty() || it.word.contains(query, ignoreCase = true) }
+        val query = filterField.text?.toString()?.trim().orEmpty(); val only = only
+        // "Очистить" стерло бы и имена других книг, а их здесь не видно
+        view?.findViewById<View>(R.id.clear)?.visibility = if (only == null) View.VISIBLE else View.GONE
+        items = prefs.audit.entries(kind, hidden).filter { (only == null || it.word in only) && (query.isEmpty() || it.word.contains(query, ignoreCase = true)) }
             .sortedWith(if (prefs.auditSortAlpha) compareBy(Dicts.COLLATOR) { it.word } else compareByDescending<Audit.Entry> { it.count }.thenBy(Dicts.COLLATOR) { it.word })
-        emptyView.setText(if (hidden) R.string.audit_empty_hidden else R.string.audit_empty)
+        emptyView.setText(if (hidden) R.string.audit_empty_hidden else if (only != null) R.string.audit_empty_book else R.string.audit_empty)
         emptyView.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         // пустой список прячем, как в DictFragments: иначе чтец встаёт на фокусируемый список без слов и молчит
         recycler.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE

@@ -40,6 +40,8 @@
     <string name="audit_scan_pick">Choose file</string>
     <string name="audit_scan_help">The book file (txt, fb2, fb2.zip, epub) is scanned silently, and names are picked the same way as while reading aloud: capitalized words, not at the start of a sentence, with at least two vowels.\n\nWords the model already knows are left out: those in its dictionaries and morphology table (Паук “spider”, Верхушка “top”, Москва “Moscow”), in your stress lists including the system one, and words you already hid here by swiping. The stress shown for each name is the model\'s guess, check it by ear.\n\nNew names are added to the list, not replacing it, up to 2,000 entries in total. Progress is shown in percent. You can stop at any time, and the names found so far are kept.</string>
     <string name="audit_scan_done">New names: %d</string>
+    <string name="audit_scan_book">Names in this book: %d</string>
+    <string name="audit_empty_book">No names to check in this book: there are no unknown capitalized words, the ones you fixed are already in a dictionary, and the hidden ones appear when you tick “Hidden”.</string>
     <string name="audit_scan_not_ru">Names from a book are collected only for Russian voices: the dictionaries and checks are Russian. Choose a Russian voice on the Voice tab.</string>
     <string name="accent_book">Book with stress marks</string>
     <string name="accent_book_caption">Add stress marks to a whole book</string>

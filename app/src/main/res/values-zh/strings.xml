@@ -40,6 +40,8 @@
     <string name="audit_scan_pick">选择文件</string>
     <string name="audit_scan_help">书籍文件（txt、fb2、fb2.zip、epub）只读取、不朗读，人名的收集方式与朗读时相同：首字母大写、不在句首、至少含两个元音的单词。\n\n模型已经认识的词不会收集：它的词典和词形表中的词（Паук“蜘蛛”、Верхушка“顶端”、Москва“莫斯科”），您的重音列表（包括系统列表）中的词，以及在这里已滑动隐藏的词。每个名字的重音都是模型猜的，需要试听核对。\n\n收集结果会追加到列表中，不会替换原有内容，总共最多两千条。处理进度以百分比显示，可以随时中断，已收集的内容会保留。</string>
     <string name="audit_scan_done">新人名：%d</string>
+    <string name="audit_scan_book">本书人名：%d</string>
+    <string name="audit_empty_book">本书没有需要核对的人名：没有遇到陌生的大写单词；已更正的在词典中，已隐藏的可勾选“已隐藏”查看。</string>
     <string name="audit_scan_not_ru">只有俄语语音才能从书中收集人名：所用的词典和检查规则都是俄语的。请在“语音”标签页选择俄语语音。</string>
     <string name="accent_book">带重音标记的书</string>
     <string name="accent_book_caption">为整本书标注重音</string>

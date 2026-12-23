@@ -42,6 +42,15 @@ class AuditTest {
         assertEquals(Audit.MAX - 1, Audit(tmp.root).entries(Audit.Kind.NAMES).size)
     }
 
+    /** Та же книга еще раз: имена посчитаны в ней целиком, а не встретились еще столько же. */
+    @Test fun wholeBookAgainKeepsCount() {
+        val a = Audit(tmp.root); fun count() = a.entries(Audit.Kind.NAMES).single().count
+        repeat(2) { a.add(Audit.Kind.NAMES, "хагрид", "хагр+ид", "", 40, whole = true) }
+        assertEquals(40, count())
+        a.add(Audit.Kind.NAMES, "хагрид", "хагр+ид", ""); assertEquals(41, count())
+        a.add(Audit.Kind.NAMES, "хагрид", "хагр+ид", "", 90, whole = true); assertEquals(90, count())
+    }
+
     @Test fun hiddenWordsStayHiddenAndSurviveCap() {
         val a = Audit(tmp.root)
         a.add(Audit.Kind.NAMES, "хагрид", "хагр+ид", "")

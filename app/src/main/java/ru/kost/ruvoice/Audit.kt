@@ -29,11 +29,12 @@ class Audit(private val dir: File) {
         map
     }
 
-    /** Первое вхождение слова запоминает вариант и фразу, повторы только считаются. */
-    @Synchronized fun add(kind: Kind, word: String, variant: String, context: String, count: Int = 1) {
+    /** Первое вхождение слова запоминает вариант и фразу, повторы только считаются. [whole] - посчитано по всей книге: ее могли
+     * проверять и раньше, прежний счет не растет вдвое. */
+    @Synchronized fun add(kind: Kind, word: String, variant: String, context: String, count: Int = 1, whole: Boolean = false) {
         val map = list(kind)
         val e = map[word]
-        if (e != null) e.count += count
+        if (e != null) e.count = if (whole) maxOf(e.count, count) else e.count + count
         else {
             map[word] = Entry(word, variant, count, snippet(word, context))
             while (map.count { !it.value.hidden } > MAX) map.remove(map.entries.first { !it.value.hidden }.key)

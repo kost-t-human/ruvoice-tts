@@ -9,13 +9,18 @@ import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.google.android.material.chip.Chip
 import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.not
 import org.junit.After
@@ -23,9 +28,11 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.Audit
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
@@ -129,6 +136,28 @@ class PronounceDialogTest : BookScreen() {
         assertEquals("", stress.readText() + replace.readText())
         val m = model()
         assertTrue(m, "зам+ок" in m); assertTrue(m, "з+амок" in m.substringAfter("зам+ок"))
+    }
+
+    /** "Имена из книги": экран движка сразу с именами этой книги, без чужих; "назад" - в книгу, исправленное там слышно. */
+    @Test fun namesOfOpenBook() {
+        val names = Audit.Kind.NAMES; val audit = Prefs(ctx).run { auditReplace = false; audit }; val was = audit.text(names)
+        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }
+        audit.load(names, "чужанин\tчуж+анин\t7\tдругая книга\n")
+        try { reader("Кивнул старый Хагрид, тут его замок.", "Вышел старый Хагрид, запер замок.", "Кто-то нарядил ёлка, вот так.") {
+            main { a.findViewById<View>(R.id.menu).performClick() }
+            tapOn(withText(R.string.audit_scan), isPlatformPopup())
+            waitFor("имена собраны", 90_000) { audit.entries(names).any { it.word == "хагрид" && it.count == 2 } }
+            val settings = top() as SettingsActivity
+            waitFor("список") { main { settings.namesShown } == setOf("хагрид") }
+            onView(withText(containsString("чуж"))).check(doesNotExist())
+            onView(withId(R.id.clear)).check(matches(not(isDisplayed())))
+            tapOn(allOf(withId(R.id.word), withText(containsString(ctx.resources.getQuantityString(R.plurals.audit_times, 2, 2)))), RootMatchers.DEFAULT)
+            tapVowel(1); save()
+            waitFor("в словаре") { stress.readText() == "хагрид х+агрид\n" }
+            main { settings.onBackPressedDispatcher.onBackPressed() }
+            waitFor("снова книга") { top() === a }
+            val m = model(); assertTrue(m, "х+агрид" in m)
+        } } finally { audit.load(names, was) }
     }
 
     @Test fun undoReturnsFilesAndEdits() = reader {
