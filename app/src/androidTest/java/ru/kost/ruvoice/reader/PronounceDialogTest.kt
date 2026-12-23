@@ -277,6 +277,26 @@ class PronounceDialogTest : BookScreen() {
         waitFor("читает") { now.playing }
     }
 
+    private fun turn() {
+        val old = a; main { a.recreate() }
+        waitFor("экран пересоздан") { main { (ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? ReaderActivity)?.let { a = it }; a !== old && pv.page != null } }
+    }
+
+    /** Поворот и смена темы: окно открывается снова с набранным словом, фразой, ударением, разделом и областью. Записанное и
+     * отмененное не возвращается. */
+    @Test fun choiceOutlivesRotation() = reader {
+        val at = paras[0].text.indexOf("замок")
+        fix("замок", 0); tapVowel(at, 3); addWord("Старый"); tapOn(withId(R.id.scopeBook), isDialog())
+        tapOn(withId(R.id.modeReplace), isDialog()); type("крепость")
+        turn(); waitFor("окно") { main { a.pronouncing?.dialog?.isShowing } == true }
+        title("Старый замок"); assertEquals("крепость", field()); assertEquals("ударение", 3, checked(at))
+        assertEquals("область", R.id.scopeBook, main { a.pronouncing!!.dialog.findViewById<android.widget.RadioGroup>(R.id.scopes)!!.checkedRadioButtonId })
+        save(); waitFor("записано") { store.all().single().edits.map { it.word to it.replacement } == listOf("старый замок" to "крепость") }
+        turn(); Thread.sleep(1000); assertNull("вернулось записанное", main { a.pronouncing })
+        fix("ёлка", 2); tapOn(withText(R.string.cancel), isDialog()); closed()
+        turn(); Thread.sleep(1000); assertNull("вернулось отмененное", main { a.pronouncing })
+    }
+
     /** Соседние слова добавляются и убираются, выбор и текст человека остаются. */
     @Test fun phraseGrowsAndShrinks() = reader {
         val at = paras[0].text.indexOf("замок")
@@ -473,13 +493,15 @@ class PronounceDialogTest : BookScreen() {
         waitFor("одно слово") { store.all().single().edits.map { it.word } == listOf("кулибрант") }
     }
 
-    /** Список не записался: правки книги, снятые ради него, на месте. */
+    /** Список не записался: правки книги, снятые ради него, на месте, а окно вернулось с выбранным. */
     @Test fun formsAllOrNothing() = reader(*name) {
         openForms(R.id.scopeBook); save(); waitFor("записано") { store.all().single().edits.size == 3 }
         val was = store.all().single().edits.toSet(); File(stress.path + ".tmp").mkdir()
         waitFor("строка") { bar() != null }; main { a.closeWindows() }
         fix("Кулибрант", 0); tapOn(withId(R.id.scopeAll), isDialog()); waitFor("посчитано", 90_000) { formsShown() }
-        tapOn(withId(R.id.forms), isDialog()); waitFor("падежи") { main { a.pronouncing!!.forms?.dialog?.isShowing == true } }; save(); closed()
+        tapOn(withId(R.id.forms), isDialog()); waitFor("падежи") { main { a.pronouncing!!.forms?.dialog?.isShowing == true } }
+        val w = a.pronouncing!!; save(); waitFor("окно вернулось") { main { !w.dialog.isShowing && a.pronouncing !== w && a.pronouncing!!.dialog.isShowing } }
+        title("Кулибрант"); assertEquals(6, checked(0)); assertEquals(R.id.scopeAll, main { a.pronouncing!!.dialog.findViewById<android.widget.RadioGroup>(R.id.scopes)!!.checkedRadioButtonId })
         Thread.sleep(2000); assertEquals("", stress.readText()); assertEquals(was, store.all().single().edits.toSet())
     }
 

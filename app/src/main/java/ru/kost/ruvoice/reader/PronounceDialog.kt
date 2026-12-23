@@ -60,9 +60,12 @@ import java.util.concurrent.Executors
  * произносят только выбранное, "Прослушать в предложении" читает предложение и дальше до конца абзаца. Все тем же путем, что
  * книгу, ничего не записывая. [edits] - правки этой книги, [whole] - можно ли править всю ее. [pause] - остановить книгу перед
  * первым звуком, true - она читала; закроют окно - [resume]. [save] - записать фразу: как читать (null - убрать прежнюю правку)
- * и где, вместе с другими падежами слова; продолжить книгу после записи - дело того, кто пишет ([goOn]). [skips] - что в этой книге не читать. */
-class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place: Pronounce, private val edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
-                      pause: () -> Boolean, resume: () -> Unit, private val save: (Pronounce, Pronounce.Scope, String?, List<OtherForm>) -> Unit) {
+ * и где, вместе с другими падежами слова; продолжить книгу после записи - дело того, кто пишет ([goOn]). [skips] - что в этой книге не читать.
+ * [draft] - открыть с тем, что выбрали до поворота; [keep] - выбор сменился, null - окно закрыл человек. */
+class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, private val place: Pronounce, private val edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
+                      pause: () -> Boolean, resume: () -> Unit, draft: Draft? = null, private val keep: (Draft?) -> Unit = {}, private val save: (Pronounce, Pronounce.Scope, String?, List<OtherForm>) -> Unit) {
+    /** Выбор человека: слово, с которого открыли окно, фраза, гласные, поле замены, раздел и область. */
+    class Draft(val place: Pronounce, val edits: List<ParaEdit>, val phrase: Pronounce, val chosen: Map<Int, Int>, val text: String, val mode: Int, val scope: Int, val touched: Boolean)
     /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
     private val known = Pronounce.at(place.para, edits)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
@@ -77,7 +80,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     private val prefs = Prefs(ctx)
     private val work = Executors.newSingleThreadExecutor()
     /** Слово или фраза; внутри прежней фразы открывается вся она. */
-    private var p = place.over(known)
+    private var p = draft?.phrase ?: place.over(known)
     /** Выбранные гласные: место слова в абзаце - место в слове. Слово ушло из фразы и вернулось - выбор тот же. */
     private val chosen = HashMap<Int, Int>()
     /** Слова из словаря омографов, что встретились в окне. */
@@ -123,7 +126,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
-            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel) { _, _ -> keep(null) }.setOnCancelListener { keep(null) }
             .setOnDismissListener { asks++; othersOf = null; changes?.dialog?.dismiss(); forms?.dialog?.dismiss(); trial.close(); work.shutdown(); counting.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -131,9 +134,11 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         val modes = mode.children.map { it as Button }.toList()
         mode.doOnLayout { if (modes.any { b -> b.paint.measureText(b.text.toString()) + b.paddingLeft + b.paddingRight > mode.width / modes.size }) mode.post { inColumn(modes) } }
         readAs.text = p.word
+        draft?.let { chosen.putAll(it.chosen) }
         remember(p); rebuild()
-        val before = p.here(known).firstOrNull()?.replacement
-        show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
+        val old = place.over(known); val before = old.here(known).firstOrNull()?.replacement
+        if (draft != null) { readAs.text = draft.text; check(draft.mode); touched = draft.touched }
+        else show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
         mode.addOnButtonCheckedListener { _, id, on -> if (on) {
             // поля больше нет, а клавиатура закрывала бы раздел
             if (id != R.id.modeReplace) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
@@ -142,14 +147,13 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         readAs.doAfterTextChanged { picked() }
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         view.findViewById<View>(R.id.scopeBook).visibility = if (whole) View.VISIBLE else View.GONE
-        if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
+        if (draft != null) scopes.check(draft.scope) else if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
         view.findViewById<View>(R.id.remove).run {
             visibility = if (before == null) View.GONE else View.VISIBLE
-            val old = p
             setOnClickListener { saving = true; save(old, scope(), null, emptyList()); dialog.dismiss() }
         }
         scopes.setOnCheckedChangeListener { _, _ ->
-            pin(); unasked(); changed()
+            pin(); unasked(); changed(); keep()
             // на низком экране совет появился бы за краем
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
@@ -163,6 +167,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
         // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
         trial.reader(one(p.word)).preload()
         phrase.requestFocus()   // без касаний система отдала бы фокус "Прослушать", и низкое окно открылось бы с середины
+        keep()
     }
 
     private fun inColumn(modes: List<Button>) {
@@ -280,7 +285,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
 
     private fun Button.opens(row: DictRow) {
         contentDescription = ctx.getString(R.string.why_open_line, ctx.rowText(row.kind, row.line))
-        setOnClickListener { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
+        setOnClickListener { keep(null); dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
     }
 
     /** Все строки [all] об этом месте, действующие [acting] помечены: почему своя правка не победила. Раскрывается кнопкой. */
@@ -407,7 +412,8 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     /** Предложение, которое еще сверяется со списками, с прежним выбором уже не начнется. */
     private fun unasked() { if (preview == null) asks++ }
     /** Человек выбрал сам. */
-    private fun picked() { touched = true; pin(); unasked(); changed() }
+    private fun picked() { touched = true; pin(); unasked(); changed(); keep() }
+    private fun keep() = keep(Draft(place, edits, p, HashMap(chosen), readAs.text.toString(), mode.checkedButtonId, scopes.checkedRadioButtonId, touched))
 
     /** Окном занялись: верх остается там, где оно встало по центру, а совет, предупреждение и новые слова двигают только низ.
      * Не влезает или открыта клавиатура - выше его поднимает система, потом возвращает. */

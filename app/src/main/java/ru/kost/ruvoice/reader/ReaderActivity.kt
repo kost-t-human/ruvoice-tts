@@ -169,6 +169,8 @@ class ReaderActivity : AppCompatActivity() {
         var noteShut: Int? = null
         /** Заметка, которую пишут: закладка и текст. Поворот закрывает окно, но не должен стоить человеку слов. */
         var draft: Pair<Place, String>? = null
+        /** То же у окна "Как читать". */
+        var wording: PronounceDialog.Draft? = null
         /** Открыт список непрочитанного в записи: повернутый экран откроет его снова. */
         var missed = false
         /** Правки других книг, чьи слова есть в этой, null - еще не искали; и сказано ли о них на экране. */
@@ -242,6 +244,8 @@ class ReaderActivity : AppCompatActivity() {
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
+        // процесс выгружали: книга та, к которой писали заметку, откроется другая - заметку в эту запишет onState
+        if (kept.uri == null) savedInstanceState?.getBundle(DRAFT)?.run { kept.uri = getString("uri"); kept.draft = Place(getInt("offset"), getLong("at"), getString("words")!!, getString("note")!!, getLong("noteAt")) to getString("text")!! }
         recorder.state.observe(this, ::onRecord)
         if (kept.missed) missed()
         if (savedInstanceState == null) take(intent)
@@ -250,6 +254,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title, "kbps" to it.kbps, "mode" to askingHow.name)) }
+        kept.draft?.let { (p, text) -> out.putBundle(DRAFT, bundleOf("uri" to kept.uri, "offset" to p.offset, "at" to p.at, "words" to p.words, "note" to p.note, "noteAt" to p.noteAt, "text" to text)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
@@ -667,7 +672,9 @@ class ReaderActivity : AppCompatActivity() {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
-            kept.draft?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
+            // та же книга, прочитанная заново: окна откроются с тем, что в них было
+            kept.wording = kept.wording?.takeIf { kept.uri == s.uri && ReaderRules.para(doc, it.place.para.start) == it.place.para }
+            kept.draft?.takeIf { kept.uri != s.uri }?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null; kept.takes = null; kept.takesTold = false
             controls()
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
@@ -699,6 +706,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
+        if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
     }
@@ -1334,20 +1342,22 @@ class ReaderActivity : AppCompatActivity() {
     private fun pronounce(word: Pronounce) {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning(); val turn = kept.turn
-        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (kept.doc === doc && kept.turn == turn && unwatch != null) pronounce(doc, uri, word, it, refocus) }
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (kept.doc === doc && kept.turn == turn && unwatch != null) pronounce(doc, uri, word, it, refocus = refocus) }
     }
 
-    /** После записи плеер считает остаток книги заново: правка слышна сразу. */
-    private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, refocus: () -> Unit) {
+    /** После записи плеер считает остаток книги заново: правка слышна сразу. Не записалась - окно вернется с выбранным ([draft]). */
+    private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, draft: PronounceDialog.Draft? = null, refocus: () -> Unit) {
         val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
         w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri), PlayerService.mute,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
-            resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } }) { p, scope, say, forms ->   // не ту, что просили открыть за это время
+            resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } },   // не ту, что просили открыть за это время
+            draft, keep = { kept.wording = it }) { p, scope, say, forms ->
+            val was = kept.wording; kept.wording = null; var failed = true
             // запись и ее отмена; файлы - не на главном потоке
             // [done] - когда плеер взял новое
-            fun write(work: () -> (() -> Unit), done: () -> Unit = {}, then: (() -> Unit) -> Unit) =
-                disk(work, { sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
+            fun write(work: () -> (() -> Unit), done: () -> Unit = {}, last: () -> Unit = {}, then: (() -> Unit) -> Unit) =
+                disk(work, { last(); sameBook { it.send(PlayerService.REFRESH, 0).addListener(done, ContextCompat.getMainExecutor(this)) } }, then)
             write({
                 if (scope != Pronounce.Scope.ALL && store.get(uri) == null) throw IOException("books.json")   // список не записывается с самого открытия: правке некуда лечь
                 val lines = if (say != null && scope == Pronounce.Scope.ALL) (listOf(p.line(say)) + forms.map { it.line() }).groupBy({ it.first }, { it.second }) else emptyMap()
@@ -1366,8 +1376,11 @@ class ReaderActivity : AppCompatActivity() {
                 }
                 // места нет - не остается ничего: ни половины падежей, ни снятых ради них правок
                 try { for ((k, l) in lines) { Dicts.appendLines(filesDir, k, Dicts.MAIN, l); written += k } } catch (e: IOException) { back(); throw e }
-                back
-            }, done = w::goOn) { undo ->
+                failed = false; back
+            }, done = w::goOn, last = {
+                // экран скрыт - окно откроет onState, когда вернутся
+                if (failed && kept.doc === doc && kept.wording == null) { kept.wording = was; if (was != null && unwatch != null) pronounce(doc, uri, word, edits, was, refocus) }
+            }) { undo ->
                 val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay)).let { if (forms.isEmpty()) it else getString(R.string.pron_saved_forms, it, forms.size) }
                 bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
@@ -1854,6 +1867,7 @@ class ReaderActivity : AppCompatActivity() {
         private const val MISSED = "ru.kost.ruvoice.MISSED"
         fun missed(ctx: Context): Intent = Intent(ctx, ReaderActivity::class.java).setAction(MISSED)
         private const val RECORD = "record"
+        private const val DRAFT = "draft"
         @VisibleForTesting internal var recorder = Recorder()
         /** Итог записи, о котором уже сказали: живет, пока жив сам итог. */
         private var recordTold: RecordState? = null
