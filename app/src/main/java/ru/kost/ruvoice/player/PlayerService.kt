@@ -1804,6 +1804,14 @@ class PlayerService : MediaLibraryService() {
             io.execute { try { store.edit { PlayerRules.voiced(it, uri, voice) } } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: голос книги не записан", e) } }
         } }
 
+        /** Свой выбор открытой книги для "10:10", математики и ходов: записать и читать по нему со следующей фразы. */
+        fun setSigns(s: Signs) = onMain { self?.run {
+            val uri = book?.uri?.toString() ?: return@run
+            val store = store(this)
+            io.execute { try { store.update(uri) { it.copy(signs = s) } } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: выбор книги не записан", e) } }
+            userRefresh()
+        } }
+
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.run { touched(PlayerRules.touchExtends(prefs.timerTouch, warned || firing)) } }
 

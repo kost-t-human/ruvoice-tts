@@ -921,7 +921,6 @@
     <string name="reader_forward">forward</string>
     <string name="reader_contents">Contents</string>
     <string name="reader_menu">Book menu</string>
-    <string name="reader_panel_hide">Hide the buttons below</string>
     <string name="reader_panel_show">Show the buttons below</string>
     <string name="reader_panel_gone">Buttons below are hidden</string>
     <string name="reader_panel_here">Buttons below are back</string>
@@ -984,7 +983,6 @@
     <string name="reader_paragraph">Selected paragraph</string>
     <string name="reader_search">Search in the book</string>
     <string name="reader_night">Night theme</string>
-    <string name="reader_day">Day theme</string>
     <string name="reader_read_notes">Read footnotes aloud</string>
     <string name="reader_note_title">Footnote</string>
     <string name="reader_note_close">Close footnote</string>
@@ -1582,12 +1580,15 @@
     <string name="ps_brackets_square">Square</string>
     <string name="ps_brackets_both">Round and square</string>
     <string name="signs_title">Numbers and signs</string>
+    <string name="signs_book">Numbers and signs in this book</string>
+    <string name="signs_book_about">«10:10», math, chess</string>
+    <string name="ps_need_book">Needs an open Russian book</string>
     <string name="signs_pairs">Numbers with a colon, «10:10»</string>
-    <string name="signs_pairs_hint">«Time»: десять часов десять минут. «Score»: десять десять. «Ratio»: десять к десяти. With «By context» the words nearby decide. «10:10 утра», «21:10:45» and «Иоанна 3:16» do not depend on this. Each book can have its own choice in its menu.</string>
+    <string name="signs_pairs_hint">«Time»: десять часов десять минут. «Score»: десять десять. «Ratio»: десять к десяти. With «By context» the words nearby decide. «10:10 утра», «21:10:45» and «Иоанна 3:16» do not depend on this. Each book can have its own choice, see «Numbers and signs in this book».</string>
     <string name="signs_math">Math</string>
-    <string name="signs_math_hint">«By context» reads examples like «2 + 3 = 5», «Always in words» also reads «7-5» as «семь минус пять». Each book can have its own choice in its menu.</string>
+    <string name="signs_math_hint">«By context» reads examples like «2 + 3 = 5», «Always in words» also reads «7-5» as «семь минус пять». Each book can have its own choice, see «Numbers and signs in this book».</string>
     <string name="signs_chess">Chess</string>
-    <string name="signs_chess_hint">«12. Кf3» is read as «двенадцатый ход: конь эф три». The player recognizes a chess book by itself. Each book can have its own choice in its menu.</string>
+    <string name="signs_chess_hint">«12. Кf3» is read as «двенадцатый ход: конь эф три». The player recognizes a chess book by itself. Each book can have its own choice, see «Numbers and signs in this book».</string>
     <string name="signs_chess_auto">Recognize by the book</string>
     <string name="signs_common">Same as all books: %s</string>
     <string name="signs_engine">Same as the engine rules: %s</string>
@@ -1722,6 +1723,7 @@
     <string name="ps_record">Recording quality</string>
     <string name="ps_record_kbps">%1$d kbps, %2$d MB per hour</string>
     <string name="ps_theme">Theme</string>
+    <string name="ps_night_theme_hint">Switches between the last day theme and the last night theme.</string>
     <string name="ps_own_bg">Background color</string>
     <string name="ps_own_text">Text color</string>
     <string name="ps_own_mark">Highlight color in the custom theme</string>
@@ -1829,6 +1831,8 @@
     <string name="ps_edge_right">Right edge</string>
     <string name="ps_swipe_panel">Hide the buttons below by swiping down</string>
     <string name="ps_swipe_panel_hint">Swiping up brings them back even when this is off.</string>
+    <string name="ps_panel">Buttons below the page</string>
+    <string name="ps_panel_hint">When hidden, swipe up on the page or use the book menu to bring them back.</string>
     <string name="ps_back_shown">How long the return button stays</string>
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
@@ -1967,7 +1971,7 @@
     <string name="help_what">Gestures, buttons, headphones, screen reader</string>
     <string name="help_hint">Tap the left or right of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
     <string name="help_hint_mirrored">Tap a side of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
-    <string name="help_hint_spoken">Help explains what the page and the buttons can do. It is also in the book menu</string>
+    <string name="help_hint_spoken">Help explains what the page and the buttons can do. It is also in the book settings, the «Controls» tab</string>
     <string name="help_zone_back">Back</string>
     <string name="help_zone_play">Read,\npause</string>
     <string name="help_zone_next">Forward</string>

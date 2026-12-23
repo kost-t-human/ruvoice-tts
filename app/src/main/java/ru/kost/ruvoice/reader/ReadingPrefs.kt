@@ -13,6 +13,7 @@ import android.view.inspector.WindowInspector
 import android.text.Layout
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BooksFile
@@ -282,6 +283,12 @@ private fun blend(a: Int, b: Int, t: Float): Int {
 
 /** Экраны рядом с книгой: на темной теме книги темные и они, на светлой - как в системе. Сменилось - true, и видимый экран система
  *  строит заново. [base] - пока своего контекста у экрана нет. */
+fun Context.systemNight() = when (AppCompatDelegate.getDefaultNightMode()) {
+    AppCompatDelegate.MODE_NIGHT_YES -> true
+    AppCompatDelegate.MODE_NIGHT_NO -> false
+    else -> applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+}
+
 fun AppCompatActivity.nightWithBook(base: Context = this): Boolean {
     val mode = if (ReadingPrefs(base).dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
     return (delegate.localNightMode != mode).also { if (it) delegate.localNightMode = mode }

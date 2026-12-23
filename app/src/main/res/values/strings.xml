@@ -940,7 +940,6 @@
     <string name="reader_forward">вперёд</string>
     <string name="reader_contents">Оглавление</string>
     <string name="reader_menu">Меню книги</string>
-    <string name="reader_panel_hide">Скрыть кнопки внизу</string>
     <string name="reader_panel_show">Показать кнопки внизу</string>
     <string name="reader_panel_gone">Кнопки внизу скрыты</string>
     <string name="reader_panel_here">Кнопки внизу снова видны</string>
@@ -1007,7 +1006,6 @@
     <string name="reader_paragraph">Выбранный абзац</string>
     <string name="reader_search">Поиск по книге</string>
     <string name="reader_night">Ночная тема</string>
-    <string name="reader_day">Дневная тема</string>
     <string name="reader_read_notes">Читать сноски</string>
     <string name="reader_note_title">Сноска</string>
     <string name="reader_note_close">Закрыть сноску</string>
@@ -1650,12 +1648,15 @@
     <string name="ps_brackets_square">Квадратные</string>
     <string name="ps_brackets_both">Круглые и квадратные</string>
     <string name="signs_title">Числа и знаки</string>
+    <string name="signs_book">Числа и знаки в этой книге</string>
+    <string name="signs_book_about">«10:10», математика, шахматы</string>
+    <string name="ps_need_book">Нужна открытая русская книга</string>
     <string name="signs_pairs">Числа через двоеточие, «10:10»</string>
-    <string name="signs_pairs_hint">«Время»: десять часов десять минут. «Счёт»: десять десять. «Отношение»: десять к десяти. «По смыслу» решают слова рядом. «10:10 утра», «21:10:45» и «Иоанна 3:16» от выбора не зависят. Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_pairs_hint">«Время»: десять часов десять минут. «Счёт»: десять десять. «Отношение»: десять к десяти. «По смыслу» решают слова рядом. «10:10 утра», «21:10:45» и «Иоанна 3:16» от выбора не зависят. Для одной книги выбор свой, строка «Числа и знаки в этой книге».</string>
     <string name="signs_math">Математика</string>
-    <string name="signs_math_hint">«По смыслу» читает примеры вроде «2 + 3 = 5», «Всегда словами» ещё и «7-5» как «семь минус пять». Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_math_hint">«По смыслу» читает примеры вроде «2 + 3 = 5», «Всегда словами» ещё и «7-5» как «семь минус пять». Для одной книги выбор свой, строка «Числа и знаки в этой книге».</string>
     <string name="signs_chess">Шахматы</string>
-    <string name="signs_chess_hint">«12. Кf3» → «двенадцатый ход: конь эф три». Шахматную книгу плеер узнаёт сам. Для одной книги выбор свой, в её меню.</string>
+    <string name="signs_chess_hint">«12. Кf3» → «двенадцатый ход: конь эф три». Шахматную книгу плеер узнаёт сам. Для одной книги выбор свой, строка «Числа и знаки в этой книге».</string>
     <string name="signs_chess_auto">Узнавать по книге</string>
     <string name="signs_common">Как для всех книг: %s</string>
     <string name="signs_engine">Как в правилах движка: %s</string>
@@ -1792,6 +1793,7 @@
     <string name="ps_record">Качество записи</string>
     <string name="ps_record_kbps">%1$d кбит/с, %2$d МБ за час</string>
     <string name="ps_theme">Тема</string>
+    <string name="ps_night_theme_hint">Переключает между последней дневной и последней ночной темой.</string>
     <string name="ps_own_bg">Цвет фона</string>
     <string name="ps_own_text">Цвет текста</string>
     <string name="ps_own_mark">Цвет подсветки в своей теме</string>
@@ -1900,6 +1902,8 @@
     <string name="ps_edge_right">По правому</string>
     <string name="ps_swipe_panel">Прятать кнопки внизу движением вниз</string>
     <string name="ps_swipe_panel_hint">Движение вверх возвращает их и с выключенной.</string>
+    <string name="ps_panel">Кнопки внизу</string>
+    <string name="ps_panel_hint">Когда спрятаны, их возвращает движение по странице снизу вверх или меню книги.</string>
     <string name="ps_back_shown">Сколько видна кнопка возврата</string>
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
@@ -2048,7 +2052,7 @@
     <string name="help_what">Жесты, кнопки, наушники, экранный чтец</string>
     <string name="help_hint">Коснитесь страницы слева или справа, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
     <string name="help_hint_mirrored">Коснитесь страницы сбоку, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
-    <string name="help_hint_spoken">Что умеют страница и кнопки, рассказано в справке. Она есть и в меню книги</string>
+    <string name="help_hint_spoken">Что умеют страница и кнопки, рассказано в справке. Она есть и в настройках книг, вкладка «Управление»</string>
     <string name="help_zone_back">Назад</string>
     <string name="help_zone_play">Читать,\nпауза</string>
     <string name="help_zone_next">Вперёд</string>

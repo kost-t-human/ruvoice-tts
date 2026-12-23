@@ -193,12 +193,16 @@ class ReaderActivityTest : BookScreen() {
         assertEquals("чтецу его раздел первым", str(R.string.help_reader), Help.parts(ctx, true).first().title)
         reader {
             Thread.sleep(700); onView(withText(R.string.help_hint_mirrored)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
-            press(R.id.menu); tapOn(withText(R.string.help_title), isPlatformPopup())
-            inWindow(withText(R.string.help_left)).check(matches(isDisplayed())); close()
         }
     }
     private fun snap(name: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { b -> java.io.File(java.io.File(ctx.cacheDir, "ui-shots").apply { mkdirs() }, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
 
+    /** Выключатель [row] в настройках и назад в книгу. */
+    private fun settings(row: Int) {
+        main { PlayerSettingsActivity.open(a, row) }
+        waitFor("настройки") { runCatching { onView(withText(row)).check(matches(isDisplayed())) }.isSuccess }
+        onView(withText(row)).perform(androidx.test.espresso.action.ViewActions.click()); Thread.sleep(300); pressBack()
+    }
     private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
     private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
 
@@ -226,7 +230,7 @@ class ReaderActivityTest : BookScreen() {
         assertTrue(gone()); there()
         tap(0.5f); waitFor("читает") { now.playing }; tap(0.5f); waitFor("пауза") { !now.playing }
         swipeUp(); assertFalse(gone())
-        press(R.id.menu); tapOn(withText(R.string.reader_panel_hide), isPlatformPopup()); waitFor("скрыто из меню") { gone() }
+        settings(R.string.ps_panel); waitFor("скрыто из настроек") { sc.onActivity { a = it }; gone() && page != null }
         waitFor("страница") { main { pv.height } > tall && now.offset in page!!.run { startOffset until endOffset } }
         // читают глазами: к месту голоса - из меню
         val voice = page; tap(0.95f); waitFor("листнули") { page != voice }
@@ -1357,9 +1361,8 @@ class ReaderActivityTest : BookScreen() {
         seek(doc.chapters[1].start)
         waitFor("страница главы 2") { page?.startOffset == doc.chapters[1].start }
         val pages = main { a.kept.pages }; val was = page
-        press(R.id.menu)
-        tapOn(withText(R.string.reader_night), isPlatformPopup())
         val old = a
+        settings(R.string.reader_night)
         waitFor("пересоздана") { sc.onActivity { a = it }; a !== old && page != null }
         assertSame(pages, main { a.kept.pages }); assertEquals(was, page)
         assertTrue(ReadingPrefs(ctx).theme.dark)

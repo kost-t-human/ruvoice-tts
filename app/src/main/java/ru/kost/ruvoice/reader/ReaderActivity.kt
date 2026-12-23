@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -44,8 +43,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -472,11 +471,6 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Ночь ли в приложении, без своей темы экрана. */
-    private fun systemNight() = when (AppCompatDelegate.getDefaultNightMode()) {
-        AppCompatDelegate.MODE_NIGHT_YES -> true
-        AppCompatDelegate.MODE_NIGHT_NO -> false
-        else -> applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    }
     private fun theme() = prefs.colors(systemNight())
 
     private fun wire() {
@@ -1291,13 +1285,10 @@ class ReaderActivity : AppCompatActivity() {
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
-        item(if (theme().dark) R.string.reader_day else R.string.reader_night) { prefs.toggleNight(systemNight()); recreate() }
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
-        item(if (gone) R.string.reader_panel_show else R.string.reader_panel_hide) { hidePanel(!gone) }
-        item(R.string.reader_read_notes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }.setCheckable(true).isChecked = player.footnotes
-        if (now.uri != null && kept.doc?.let { Layers.of(it.lang) === Layers.RU } == true) item(R.string.signs_title, ::signs)
+        // остальное о виде и чтении - в настройках; спрятанные кнопки возвращают и отсюда: движения по странице у чтеца нет
+        if (gone) item(R.string.reader_panel_show) { hidePanel(false) }
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
-        item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         item(R.string.reader_books) { toBooks() }
         show(); dimPopup(prefs)
     }
@@ -1770,13 +1761,6 @@ class ReaderActivity : AppCompatActivity() {
     private fun skips(change: (List<SkipRule>) -> List<SkipRule>, then: () -> Unit = {}) {
         val uri = kept.uri ?: return; val store = PlayerService.store(this)
         disk({ store.update(uri) { it.copy(skips = change(it.skips)) } }, { command(PlayerService.REFRESH, 0) }) { then() }
-    }
-
-    /** Как эта книга читает "10:10", математику и ходы партий: новый выбор слышен со следующей фразы. */
-    private fun signs() {
-        val uri = kept.uri ?: return; val doc = kept.doc ?: return; val store = PlayerService.store(this)
-        SignsDialog(this, PlayerService.signs, doc.chess, { s -> disk({ store.update(uri) { it.copy(signs = s) } }, { command(PlayerService.REFRESH, 0) }) {} },
-            { PlayerSettingsActivity.open(this, R.string.signs_pairs) }) { it.own() }
     }
 
     /** Чего книга не читает: снятая отметка возвращает. */

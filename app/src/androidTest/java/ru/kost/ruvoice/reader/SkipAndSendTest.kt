@@ -83,7 +83,7 @@ class SkipAndSendTest : BookScreen() {
         waitFor("строка вернулась") { skips() == listOf(SkipRule.Brackets(false)) && PlayerService.mute.size == 1 }
     }
 
-    /** Книга с партиями: ходы словами сразу, "Числа и знаки" в меню выключают их для этой книги и помнят. */
+    /** Книга с партиями: ходы словами сразу, "Числа и знаки" в настройках выключают их для этой книги и помнят. */
     @Test fun chessBookReadsMoves() {
         val game = "1. e4 e5 2. Кf3 Кc6 3. Сb5 a6 4. Сa4 Кf6 5. 0-0 Сe7 6. Лe1 b5 7. Сb3 d6 8. c3 0-0 9. h3 Кa5 10. Сc2 c5 11. d4 Фc7 " +
             "12. Кd2 Сb7 13. Кf1 Лc8 14. Сd3 d5 15. Кg3 f5 16. Кh4 g6 17. Кf3 Кe4 18. Фe2 Фd7 19. Сe3 Лd8 20. Лd1 Крh8 21. Фc2 Фc7"
@@ -96,12 +96,11 @@ class SkipAndSendTest : BookScreen() {
             main { a.findViewById<View>(R.id.play).performClick() }
             waitFor("ход словами", 120_000) { "конь эф три" in said() }
             main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
-            main { a.findViewById<View>(R.id.menu).performClick() }
-            tapOn(withText(R.string.signs_title), isPlatformPopup())
+            openSigns()
             tapOn(withText(R.string.signs_chess), isDialog())
             tapOn(withText(startsWith(ctx.getString(R.string.signs_chess_off))), isDialog())
             waitFor("выключено и записано") { store.all().single().signs == Signs(chess = Signs.CHESS_OFF) && PlayerService.signs.chess == Signs.CHESS_OFF }
-            tapOn(withText(R.string.close), isDialog())
+            tapOn(withText(R.string.close), isDialog()); androidx.test.espresso.Espresso.pressBack(); waitFor("книга") { main { a.hasWindowFocus() } }
             sent.clear()
             main { a.findViewById<View>(R.id.play).performClick() }
             waitFor("дальше как раньше", 120_000) { said().isNotBlank() }
@@ -120,14 +119,13 @@ class SkipAndSendTest : BookScreen() {
             waitFor("отношение", 120_000) { "десять к десяти" in said() }
             main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
             val at = now.offset
-            main { a.findViewById<View>(R.id.menu).performClick() }
-            tapOn(withText(R.string.signs_title), isPlatformPopup())
+            openSigns()
             seen(withText(ctx.getString(R.string.signs_common, ctx.getString(R.string.signs_ratio).lowercase())), isDialog())
             tapOn(withText(R.string.signs_pairs), isDialog())
             tapOn(withText(startsWith(ctx.getString(R.string.signs_score))), isDialog())
             waitFor("записано") { store.all().single().signs == Signs(pair = Signs.SCORE) && PlayerService.signs.pair == Signs.SCORE }
             seen(withText(R.string.signs_score_eg), isDialog())
-            tapOn(withText(R.string.close), isDialog())
+            tapOn(withText(R.string.close), isDialog()); androidx.test.espresso.Espresso.pressBack(); waitFor("книга") { main { a.hasWindowFocus() } }
             assertEquals("место", at, now.offset)
             sent.clear()
             main { a.findViewById<View>(R.id.play).performClick() }
@@ -271,5 +269,11 @@ class SkipAndSendTest : BookScreen() {
         }
     }
 
+    /** "Числа и знаки в этой книге" в настройках плеера. */
+    private fun openSigns() {
+        main { PlayerSettingsActivity.open(a, R.string.signs_book) }
+        waitFor("строка") { runCatching { onView(withText(R.string.signs_book)).check(matches(isDisplayed())) }.isSuccess }
+        onView(withText(R.string.signs_book)).perform(androidx.test.espresso.action.ViewActions.click())
+    }
     private fun tapUntil(text: String) { waitFor("в окне '$text'") { runCatching { onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess } }
 }

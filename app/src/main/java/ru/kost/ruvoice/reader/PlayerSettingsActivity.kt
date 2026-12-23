@@ -96,6 +96,7 @@ import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.ShadePart
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
+import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.wholeTitle
@@ -548,6 +549,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = off(R.string.ps_tone, p::engineTone)) { p.pitch = it }
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
+        pick(R.string.signs_book, { getString(R.string.signs_book_about) }, null, If(Need(R.string.ps_need_book, 0) { PlayerService.doc?.let { Layers.of(it.lang) === Layers.RU } == true })) {
+            SignsDialog(this, PlayerService.signs, PlayerService.doc?.chess == true, PlayerService::setSigns, { showRow(R.string.signs_pairs) }) { dialog = it }
+        }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
         rare {
             section(R.string.reader_tempo)
@@ -796,6 +800,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun theme(set: () -> Unit) { val big = r.large; set(); r.large = big }
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
+        // исходное - у темы, здесь только быстро туда и обратно
+        toggle(R.string.reader_night, R.string.ps_night_theme_hint, { r.colors(systemNight()).dark }, back = null) { theme { r.toggleNight(systemNight()) } }
         val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
         fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
             pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
@@ -815,6 +821,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
         choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
+        toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
         rare {

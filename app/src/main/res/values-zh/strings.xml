@@ -917,7 +917,6 @@
     <string name="reader_forward">前进</string>
     <string name="reader_contents">目录</string>
     <string name="reader_menu">图书菜单</string>
-    <string name="reader_panel_hide">隐藏底部按钮</string>
     <string name="reader_panel_show">显示底部按钮</string>
     <string name="reader_panel_gone">底部按钮已隐藏</string>
     <string name="reader_panel_here">底部按钮已显示</string>
@@ -978,7 +977,6 @@
     <string name="reader_paragraph">所选段落</string>
     <string name="reader_search">在书中搜索</string>
     <string name="reader_night">夜间主题</string>
-    <string name="reader_day">日间主题</string>
     <string name="reader_read_notes">朗读脚注</string>
     <string name="reader_note_title">脚注</string>
     <string name="reader_note_close">关闭脚注</string>
@@ -1554,12 +1552,15 @@
     <string name="ps_brackets_square">方括号</string>
     <string name="ps_brackets_both">圆括号和方括号</string>
     <string name="signs_title">数字和符号</string>
+    <string name="signs_book">本书的数字和符号</string>
+    <string name="signs_book_about">«10:10»、数学、国际象棋</string>
+    <string name="ps_need_book">需要打开一本俄语图书</string>
     <string name="signs_pairs">带冒号的数字 «10:10»</string>
-    <string name="signs_pairs_hint">“时间”：десять часов десять минут。“比分”：десять десять。“比例”：десять к десяти。“按上下文”由旁边的词决定。«10:10 утра»、«21:10:45» 和 «Иоанна 3:16» 不受此选项影响。每本书可在其菜单中单独选择。</string>
+    <string name="signs_pairs_hint">“时间”：десять часов десять минут。“比分”：десять десять。“比例”：десять к десяти。“按上下文”由旁边的词决定。«10:10 утра»、«21:10:45» 和 «Иоанна 3:16» 不受此选项影响。每本书可单独选择，见“本书的数字和符号”。</string>
     <string name="signs_math">数学</string>
-    <string name="signs_math_hint">“按上下文”朗读 «2 + 3 = 5» 这样的算式，“始终读出”还会把 «7-5» 读作 «семь минус пять»。每本书可在其菜单中单独选择。</string>
+    <string name="signs_math_hint">“按上下文”朗读 «2 + 3 = 5» 这样的算式，“始终读出”还会把 «7-5» 读作 «семь минус пять»。每本书可单独选择，见“本书的数字和符号”。</string>
     <string name="signs_chess">国际象棋</string>
-    <string name="signs_chess_hint">«12. Кf3» 读作 «двенадцатый ход: конь эф три»。播放器会自动识别国际象棋书。每本书可在其菜单中单独选择。</string>
+    <string name="signs_chess_hint">«12. Кf3» 读作 «двенадцатый ход: конь эф три»。播放器会自动识别国际象棋书。每本书可单独选择，见“本书的数字和符号”。</string>
     <string name="signs_chess_auto">按图书识别</string>
     <string name="signs_common">与所有图书相同：%s</string>
     <string name="signs_engine">与引擎规则相同：%s</string>
@@ -1693,6 +1694,7 @@
     <string name="ps_record">录制音质</string>
     <string name="ps_record_kbps">%1$d kbps，每小时 %2$d MB</string>
     <string name="ps_theme">主题</string>
+    <string name="ps_night_theme_hint">在上次使用的日间主题和夜间主题之间切换。</string>
     <string name="ps_own_bg">背景颜色</string>
     <string name="ps_own_text">文字颜色</string>
     <string name="ps_own_mark">自定义主题的高亮颜色</string>
@@ -1800,6 +1802,8 @@
     <string name="ps_edge_right">右侧边缘</string>
     <string name="ps_swipe_panel">向下滑动隐藏底部按钮</string>
     <string name="ps_swipe_panel_hint">关闭后，向上滑动仍可恢复按钮。</string>
+    <string name="ps_panel">底部按钮</string>
+    <string name="ps_panel_hint">隐藏后，在页面上向上滑动或通过图书菜单恢复。</string>
     <string name="ps_back_shown">返回按钮显示多久</string>
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
@@ -1934,7 +1938,7 @@
     <string name="help_what">手势、按钮、耳机、屏幕阅读器</string>
     <string name="help_hint">点按页面左侧或右侧翻页，点按中间朗读。其他手势见帮助</string>
     <string name="help_hint_mirrored">点按页面两侧翻页，点按中间朗读。其他手势见帮助</string>
-    <string name="help_hint_spoken">帮助中介绍了页面和按钮的用法，也可从图书菜单打开</string>
+    <string name="help_hint_spoken">帮助中介绍了页面和按钮的用法，也可从图书设置中打开</string>
     <string name="help_zone_back">上一页</string>
     <string name="help_zone_play">朗读，\n暂停</string>
     <string name="help_zone_next">下一页</string>

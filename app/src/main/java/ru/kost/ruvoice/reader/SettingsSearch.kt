@@ -76,7 +76,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
         val WORDS = mapOf(
             R.string.ps_voice to R.string.ps_words_voice, R.string.reader_tempo to R.string.ps_words_tempo, R.string.ps_tempos to R.string.ps_words_tempo, R.string.ps_tempo_step to R.string.ps_words_tempo, R.string.ps_tempo_shared to R.string.ps_words_tempo,
             R.string.ps_note_words to R.string.ps_words_notes, R.string.ps_image_words to R.string.ps_words_image, R.string.ps_brackets to R.string.ps_words_brackets,
-            R.string.signs_pairs to R.string.ps_words_pairs, R.string.signs_math to R.string.ps_words_math, R.string.signs_chess to R.string.ps_words_chess,
+            R.string.signs_pairs to R.string.ps_words_pairs, R.string.signs_book to R.string.ps_words_pairs, R.string.signs_math to R.string.ps_words_math, R.string.signs_chess to R.string.ps_words_chess,
             R.string.ps_breaks to R.string.ps_words_breaks, R.string.ps_chapter to R.string.ps_words_chapter, R.string.ps_lead to R.string.ps_words_lead,
             R.string.ps_loud to R.string.ps_words_loud, R.string.ps_equalizer to R.string.ps_words_equalizer,
             R.string.ps_clear to R.string.ps_words_clear, R.string.reader_read_notes to R.string.ps_words_notes, R.string.ps_page_notes to R.string.ps_words_notes, R.string.ps_note_size to R.string.ps_words_notes,
@@ -97,7 +97,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_lines to R.string.ps_words_lines, R.string.ps_sides to R.string.ps_words_sides, R.string.ps_top to R.string.ps_words_sides, R.string.ps_bottom to R.string.ps_words_sides,
             R.string.ps_head to R.string.ps_words_head, R.string.ps_icon to R.string.ps_words_open, R.string.ps_shared to R.string.ps_words_shared, R.string.ps_next_file to R.string.ps_words_next, R.string.ps_next_series to R.string.ps_words_next, R.string.ps_record to R.string.ps_words_record,
             R.string.ps_own_bg to R.string.ps_words_own, R.string.ps_own_text to R.string.ps_words_own, R.string.ps_own_mark to R.string.ps_words_mark,
-            R.string.ps_theme to R.string.ps_words_theme, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
+            R.string.ps_theme to R.string.ps_words_theme, R.string.reader_night to R.string.ps_words_theme, R.string.ps_panel to R.string.ps_words_edges, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
             R.string.ps_highlight to R.string.ps_words_mark, R.string.ps_color to R.string.ps_words_mark, R.string.ps_marking to R.string.ps_words_mark, R.string.ps_turn to R.string.ps_words_turn, R.string.ps_screen to R.string.ps_words_screen,
             R.string.ps_covers to R.string.ps_words_covers, R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_keep_filter to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead)
     }
