@@ -51,6 +51,26 @@ class BookParserTest {
         assertEquals(p.text.length + 1, doc.length)
     }
 
+    /** Книга одним абзацем: куски до 2000 знаков, ничего не потеряно, и время растет с длиной, а не с ее квадратом (4 МБ шли 7 с). */
+    @Test(timeout = 20_000) fun hugeParagraph() {
+        for (word in listOf("слово ", "Слово за словом. ", "слово")) {
+            val text = word.repeat(4_000_000 / word.length).trim()
+            val parts = BookParser.splitPara(ParaKind.TEXT, text, emptyList(), emptyList())
+            assertTrue(word, parts.all { it.text.length in 1..2000 })
+            assertEquals(word, text.replace(" ", ""), parts.joinToString("") { it.text }.replace(" ", ""))
+            if ('.' in word) assertTrue("по предложениям", parts.all { it.text.endsWith(".") })
+        }
+    }
+
+    /** Незакрытый тег или комментарий в конце тела не уводит разбор в следующее. */
+    @Test fun brokenTailStaysInBody() {
+        for (tail in listOf("<p", "<!-- обрыв", "хвост")) {
+            val doc = parse(fb2("""<body><section><p>Слово<a l:href="#n1" type="note">1</a>.</p></section>$tail</body><body name="notes"><section id="n1"><p>Сноска.</p></section></body>"""))
+            assertEquals(tail, listOf("Слово1."), doc.chapters.flatMap { it.paras }.map { it.text }.filter { it != "хвост" })
+            assertEquals(tail, listOf("Сноска."), doc.notes["n1"]!!.map { it.text })
+        }
+    }
+
     @Test fun noteRefMissingIgnored() {
         val doc = parse(fb2("""<body><section><p>Слово<a l:href="#n9" type="note">*</a>.</p></section></body>"""))
         assertEquals(listOf(NoteRef(6, "n9", "*")), doc.chapters[0].paras[0].notes)
