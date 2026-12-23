@@ -676,6 +676,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun booksRows() {
         val p = player
         section(R.string.ps_group_list)
+        toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         section(R.string.ps_group_ahead)

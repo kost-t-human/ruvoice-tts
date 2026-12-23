@@ -130,7 +130,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerMinutes" to 30, "timerTerms" to PlayerRules.TIMER_TERMS.joinToString(","), "timerEveryStart" to false,
             "timerNight" to false, "timerNightFrom" to 22, "timerNightTo" to 6, "timerSeconds" to true, "timerWarning" to 2, "timerPause" to false,
             "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true,
-            "resumeFromAsleep" to true, "illustrationArtwork" to true, "keepBooks" to false, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,

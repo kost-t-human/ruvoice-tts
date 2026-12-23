@@ -1282,6 +1282,9 @@
     <string name="ps_navigator_pause">Pause, then continue by itself</string>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
+    <string name="ps_covers">Covers in the list</string>
+    <string name="ps_covers_hint">Shows the book cover next to its title. When off, or when a book has no cover, the first letter of the title is shown.</string>
+    <string name="ps_words_covers">pictures, thumbnails, letter</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
     <string name="ps_keep_books_hint">With hundreds of books, the list and bookmarks open faster, but the app takes more memory. With only a few books there is no difference.</string>
     <string name="ps_keep_filter">Remember the list filter</string>
