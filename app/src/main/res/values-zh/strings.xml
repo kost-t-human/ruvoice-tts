@@ -988,6 +988,7 @@
     <string name="reader_skipped_square">方括号里的所有内容</string>
     <string name="reader_muted">不朗读</string>
     <string name="reader_lookup">查词或翻译</string>
+    <string name="reader_word_apps">词典或翻译应用</string>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
     <string name="reader_copied">句子已复制</string>

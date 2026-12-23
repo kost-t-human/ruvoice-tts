@@ -480,7 +480,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
         pv.onPronounce = { at, words -> pickWord(at, words) }
-        pv.onLookup = { at, words -> pickWord(at, words, R.string.reader_lookup) { lookup(it.word) } }
+        pv.onLookup = { at, words -> pickWord(at, words, lookupName()) { lookup(it.word) } }
+        pv.lookupName = ::lookupName
         pv.onCopy = ::copyPhrase
         pv.onSkip = ::askSkip
         pv.onMark = ::openMark
@@ -1379,13 +1380,13 @@ class ReaderActivity : AppCompatActivity() {
             popup = this
             menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { jump(offset, play = true); true }
             kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }?.let { p ->
-                Pronounce.wordAt(p.text, offset - p.start)?.let { w ->
-                    val word = Pronounce(p, w)
-                    menu.add(getString(R.string.pron_word, word.word)).setOnMenuItemClickListener { pronounce(word); true }
-                    menu.add(R.string.reader_lookup).setOnMenuItemClickListener { lookup(word.word); true }
-                }
+                val word = Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) }
+                fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
+                word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
+                if (!prefs.wordApps) lookup()
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
+                if (prefs.wordApps) lookup()
             }
             setOnDismissListener { host.removeView(at) }
             show(); dimPopup(prefs)
@@ -1394,15 +1395,20 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- слово и фраза наружу, что не читать ---
 
-    /** Отдать слово словарю или переводчику, который есть на телефоне. */
+    private fun lookupName() = if (prefs.wordApps) R.string.reader_word_apps else R.string.reader_lookup
+
+    /** Отдать слово словарю или переводчику, который есть на телефоне. С [ReadingPrefs.wordApps] - и тем, кого нет в меню
+     * выделенного текста: они отвечают на "объяснить" и "перевести". */
     private fun lookup(word: String) {
-        val ask = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
-        val (own, others) = packageManager.queryIntentActivities(ask, 0).map { it.activityInfo }.filter { it.exported }.partition { it.packageName == packageName }
-        ask.putExtra(Intent.EXTRA_PROCESS_TEXT, word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+        val process = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+        val more = if (prefs.wordApps) WORD_ACTIONS.map { Intent(it).putExtra(Intent.EXTRA_TEXT, word) } else emptyList()
+        val found = (listOf(process) + more).map { ask -> ask to packageManager.queryIntentActivities(ask, 0).map { it.activityInfo }.filter { it.exported } }
+        val asks = found.filter { (_, l) -> l.any { it.packageName != packageName } }.map { it.first }
+        val (own, others) = found.flatMap { it.second }.map { ComponentName(it.packageName, it.name) }.distinct().partition { it.packageName == packageName }
         // ponytail: на Android 6 исключить себя из списка нельзя, там среди программ будет и RuVoice
-        val go = if (others.size == 1) ask.setClassName(others[0].packageName, others[0].name) else Intent.createChooser(ask, null)
-            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.map { ComponentName(it.packageName, it.name) }.toTypedArray())
-        try { if (others.isEmpty()) throw ActivityNotFoundException(); startActivity(go) }
+        val go = if (others.size == 1) asks[0].setComponent(others[0]) else if (asks.isEmpty()) null else Intent.createChooser(asks[0], null)
+            .putExtra(Intent.EXTRA_ALTERNATE_INTENTS, asks.drop(1).toTypedArray()).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.toTypedArray())
+        try { if (go == null) throw ActivityNotFoundException(); startActivity(go) }
         catch (e: ActivityNotFoundException) { Toast.makeText(this, R.string.reader_no_lookup, Toast.LENGTH_LONG).show() }
         catch (e: SecurityException) { Toast.makeText(this, R.string.reader_no_lookup, Toast.LENGTH_LONG).show() }   // чужое окно закрыто разрешением
     }
@@ -1503,6 +1509,8 @@ class ReaderActivity : AppCompatActivity() {
 
     companion object {
         private const val MORE_MIN = 10
+        /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
+        private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         private val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
         private val NOTHING = LiveState(null, 0, 0, null, 0, false, 1f)
 

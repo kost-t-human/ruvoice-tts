@@ -1035,6 +1035,7 @@
     <string name="reader_skipped_square">Всё в квадратных скобках</string>
     <string name="reader_muted">не читается</string>
     <string name="reader_lookup">Найти или перевести</string>
+    <string name="reader_word_apps">Словарь или переводчик</string>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
     <string name="reader_copied">Фраза скопирована</string>

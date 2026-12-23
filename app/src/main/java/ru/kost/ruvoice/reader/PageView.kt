@@ -137,6 +137,7 @@ class PageView(ctx: Context) : View(ctx) {
     var onPronounce: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
     /** Действия TalkBack на абзаце: место начала абзаца на странице и конец его куска. [onSkip] предлагается там, где [skips] не пуст. */
     var onLookup: ((paraStart: Int, words: List<IntRange>) -> Unit)? = null
+    var lookupName: () -> Int = { R.string.reader_lookup }
     var onCopy: ((from: Int, to: Int) -> Unit)? = null
     var onSkip: ((from: Int, to: Int) -> Unit)? = null
     var skips: (from: Int, to: Int) -> Boolean = { _, _ -> false }
@@ -751,7 +752,7 @@ class PageView(ctx: Context) : View(ctx) {
             if (kind != ParaKind.IMAGE) {
                 fun act(id: Int, name: Int, on: Boolean) { if (on) node.addAction(AccessibilityActionCompat(id, context.getString(name))) }
                 act(R.id.reader_pronounce, R.string.reader_pronounce, onPronounce != null)
-                act(R.id.reader_lookup, R.string.reader_lookup, onLookup != null)
+                act(R.id.reader_lookup, lookupName(), onLookup != null)
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
                 val p = chapterLayout!!.paras[n.seg.para]

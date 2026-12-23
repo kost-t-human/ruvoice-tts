@@ -114,5 +114,35 @@ class SkipAndSendTest : BookScreen() {
         } finally { ins.removeMonitor(stop) }
     }
 
+    /** "Словарь или переводчик": последний пункт вместо прежнего; слово уходит только по нажатию и во всех видах просьбы. */
+    @Test fun wordAppsLastInMenu() {
+        ReadingPrefs(ctx).wordApps = true
+        reader {
+            val asked = CopyOnWriteArrayList<Intent>()
+            val stop = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(i: Intent): Instrumentation.ActivityResult { asked += i; return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null) }
+            }
+            ins.addMonitor(stop)
+            try {
+                press(3, "сад")
+                val name = withText(R.string.reader_word_apps)
+                waitFor("меню") { runCatching { onView(name).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
+                onView(withText(R.string.reader_lookup)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("два пункта об одном", v) }
+                onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.ListView::class.java)).inRoot(isPlatformPopup()).check { v, _ ->
+                    val list = v as android.widget.ListView
+                    assertEquals("последний", ctx.getString(R.string.reader_word_apps), (list.adapter.getItem(list.adapter.count - 1) as android.view.MenuItem).title.toString())
+                }
+                assertTrue("само не уходит", asked.isEmpty())
+                tapOn(name, isPlatformPopup()); Thread.sleep(500)
+                asked.firstOrNull()?.let { i ->
+                    @Suppress("DEPRECATION") val all = listOf(i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: i) + i.getParcelableArrayExtra(Intent.EXTRA_ALTERNATE_INTENTS).orEmpty().map { it as Intent }
+                    for (x in all) assertEquals("$x", "сад", x.getStringExtra(Intent.EXTRA_PROCESS_TEXT) ?: x.getStringExtra(Intent.EXTRA_TEXT))
+                    println("просьбы: ${all.map { it.action }}")
+                }
+                assertEquals("чтецу", ctx.getString(R.string.reader_word_apps), info(node("сад")).actionList.single { it.id == R.id.reader_lookup }.label?.toString())
+            } finally { ins.removeMonitor(stop) }
+        }
+    }
+
     private fun tapUntil(text: String) { waitFor("в окне '$text'") { runCatching { onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess } }
 }

@@ -146,6 +146,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
+    /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются
+     * те, что отвечают на "объяснить" и "перевести". */
+    var wordApps: Boolean get() = getB("wordApps"); set(v) = putB("wordApps", v)
     /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */
     var tidySpaces: Boolean get() = getB("tidySpaces"); set(v) = putB("tidySpaces", v)
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */

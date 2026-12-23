@@ -1000,6 +1000,7 @@
     <string name="reader_skipped_square">Everything in square brackets</string>
     <string name="reader_muted">not read</string>
     <string name="reader_lookup">Look up or translate</string>
+    <string name="reader_word_apps">Dictionary or translator</string>
     <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
     <string name="reader_copy">Copy phrase</string>
     <string name="reader_copied">Phrase copied</string>
