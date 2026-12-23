@@ -1545,6 +1545,24 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Проба темпа выше ×3: по 90 с на ×3, ×3,5 и ×4 с темпом RuVoice 1 и 1,5 (вместе не выше предела движка). Запас - секунд слушания
+     * впереди; он тает - телефон не успевает. Ничего не требует, только меряет: потолок темпа решают по числам. -e bench 1 */
+    @Test fun benchmarkFastTempo() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")
+        val d = doc(List(200) { long })
+        for (engine in listOf(1f, 1.5f)) for (tempo in listOf(3f, 3.5f, 4f)) {
+            val pace = PlayerRules.pace(tempo, engine)
+            val r = Rec(); val l = loop(d, r); l.tempo = pace
+            l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
+            val left = ArrayList<Float>()
+            repeat(90) { Thread.sleep(1000); left += l.aheadMs / pace / 1000 }
+            val s = l.stats
+            out("BENCH темп $tempo × $engine = $pace: первый звук ${s.firstAudioMs} мс, недоборов ${s.underruns}, RTF %.3f, запас через 10/30/60/90 с: %.1f %.1f %.1f %.1f с, наименьший после 10 с %.1f с".format(
+                s.synthMs.toDouble() / s.audioMs.coerceAtLeast(1), left[9], left[29], left[59], left[89], left.drop(10).min()))
+            l.stop()
+        }
+    }
+
     /** Память и сборка мусора за 200 с чтения при screenOn = false: лента полна и назад, и вперед. -e bench 1 */
     @Test fun benchmarkTape() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("bench") == "1")

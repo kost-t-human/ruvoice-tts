@@ -137,6 +137,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @VisibleForTesting @Volatile var testBeforeEnd: (() -> Unit)? = null
     @VisibleForTesting val holdsModels: Boolean get() = synchronized(lock) { held }
     @VisibleForTesting fun testTrack(): AudioTrack? = session?.track
+    /** Сколько звука готово впереди, мс до растяжки темпом. */
+    @VisibleForTesting val aheadMs: Int get() = session?.queue?.bufferedMs ?: 0
     @VisibleForTesting @Volatile var lastChunkSamples = 0; private set
     @VisibleForTesting @Volatile var synthThreadId = 0; private set
     @VisibleForTesting @Volatile var outputThreadId = 0; private set
