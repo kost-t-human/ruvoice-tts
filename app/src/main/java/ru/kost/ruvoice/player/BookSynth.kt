@@ -16,6 +16,7 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.SynthRequest
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
 import java.util.concurrent.ExecutionException
@@ -23,11 +24,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
- * [footnotes], [edits], [skips] и [voice] читаются на каждый абзац. */
+ * [footnotes], [edits], [skips] и [voice] читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
                 private val stats: LoopStats, private val pool: ExecutorService = playerPool,
-                private val skips: () -> List<SkipRule> = { emptyList() }) {
+                private val ahead: Ahead? = null, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -57,6 +58,14 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
     fun sentenceStart(offset: Int): Int { val s = startsOf(paraIndex(offset)); return s.lastOrNull { it <= offset } ?: s[0] }
     fun sentenceEnd(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (paras[i].start + paras[i].text.length) }
+
+    /** Текст абзаца [p] с [from] для синтеза. */
+    private fun text(p: Para, from: Int, afterNote: Boolean = false) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
+    private val installedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
+    /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. */
+    fun sound(): List<Any?> = listOf(voice(), engine.bookStamp(), sr, installedAt)
+    /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
+    fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound) }
 
     /** Своя фраза (не текст книги) голосом книги с паузой после нее; null - не вышло. */
     fun say(text: String): List<Chunk>? {
@@ -93,11 +102,14 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             try {
                 while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
-                    fun build(from: Int, afterNote: Boolean) = TtsTexts.build(p, from, doc, footnotes(), edits(), noteStart, noteEnd, image, afterNote, skips(), tidy)
-                    val tts = build(off, afterNote && p.start + off == from)
-                    if (tts.text.isNotBlank()) {
+                    val tts = text(p, off, afterNote && p.start + off == from)
+                    val saved = if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) } else null
+                    if (saved != null) {
+                        for (c in saved) if (!alive || !queue.put(c, this)) return
+                        first = false; row = 0
+                    } else if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
-                        val before = if (off == 0) null else build(0, false).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
+                        val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this)
                         val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false

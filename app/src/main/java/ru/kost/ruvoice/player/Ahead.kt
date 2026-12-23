@@ -69,9 +69,8 @@ class Ahead(private val root: File, private val doc: BookDoc, private val free: 
         /** Книгу [uri] убрали из списка. */
         fun forget(root: File, uri: String) { if (try { File(root, OWNER).readText() } catch (e: IOException) { null } == uri) clear(root) }
 
-        /** Отпечаток всего, от чего зависит звук абзаца: [stamp] - Prefs.bookStamp, [app] - когда поставлено приложение. */
-        fun key(t: TtsText, voice: String?, stamp: List<Any>, sampleRate: Int, app: Long): String =
-            BookFiles.hash(listOf(t.text, (0..t.text.length).map(t::toSource), voice, stamp, sampleRate, app).joinToString("\u0001").toByteArray())
+        /** Отпечаток всего, от чего зависит звук абзаца; [sound] - голос, настройки и прочее, не его текст. */
+        fun key(t: TtsText, sound: List<Any?>): String = BookFiles.hash((listOf(t.text, (0..t.text.length).map(t::toSource)) + sound).joinToString("\u0001").toByteArray())
 
         // Файл: CRC32 остального, мс звука, число кусков, куски
         private const val CRC = 4

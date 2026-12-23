@@ -85,11 +85,11 @@ class AheadTest {
     /** Ключ меняется от всего, что слышно, и от места слов в книге. */
     @Test fun keyOfSound() {
         fun text(s: String, vararg map: Int) = TtsText(s, map)
-        val a = Ahead.key(text("Да", 0, 1, 2), "xenia", listOf(1, "x"), 48_000, 5L)
-        assertEquals(a, Ahead.key(text("Да", 0, 1, 2), "xenia", listOf(1, "x"), 48_000, 5L))
-        val other = listOf(Ahead.key(text("До", 0, 1, 2), "xenia", listOf(1, "x"), 48_000, 5L), Ahead.key(text("Да", 0, 1, 3), "xenia", listOf(1, "x"), 48_000, 5L),
-            Ahead.key(text("Да", 0, 1, 2), null, listOf(1, "x"), 48_000, 5L), Ahead.key(text("Да", 0, 1, 2), "xenia", listOf(2, "x"), 48_000, 5L),
-            Ahead.key(text("Да", 0, 1, 2), "xenia", listOf(1, "x"), 24_000, 5L), Ahead.key(text("Да", 0, 1, 2), "xenia", listOf(1, "x"), 48_000, 6L))
-        assertEquals(6, (other - a).toSet().size)
+        fun key(t: TtsText, vararg sound: Any?) = Ahead.key(t, sound.asList())
+        val t = text("Да", 0, 1, 2); val a = key(t, "xenia", listOf(1, "x"), 5L)
+        assertEquals(a, key(text("Да", 0, 1, 2), "xenia", listOf(1, "x"), 5L))
+        val other = listOf(key(text("До", 0, 1, 2), "xenia", listOf(1, "x"), 5L), key(text("Да", 0, 1, 3), "xenia", listOf(1, "x"), 5L),
+            key(t, null, listOf(1, "x"), 5L), key(t, "xenia", listOf(2, "x"), 5L), key(t, "xenia", listOf(1, "x"), 6L))
+        assertEquals(5, (other - a).toSet().size)
     }
 }
