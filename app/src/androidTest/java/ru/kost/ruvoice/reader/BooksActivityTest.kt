@@ -71,7 +71,7 @@ class BooksActivityTest : BookScreen() {
         ActivityScenario.launch(BooksActivity::class.java).use { sc ->
             waitFor("строка") { rows(sc).size == 1 }
             fun choose(item: Int) { onView(withContentDescription(ctx.getString(R.string.books_more, "Старый мост"))).perform(click()); tapOn(withText(item), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()) }
-            choose(R.string.books_mark); waitFor("дочитана") { rows(sc)[0].second.startsWith(ctx.getString(R.string.books_finished)) }
+            choose(R.string.books_mark); waitFor("дочитана") { ctx.getString(R.string.books_finished) in rows(sc)[0].second }   // впереди "На паузе"
             assertEquals("книга не закрыта", b.uri, now.uri); assertEquals(at, store.get(b.uri)!!.position)
             choose(R.string.books_restart); waitFor("сначала") { store.get(b.uri)!!.position == 0 && now.uri == null }
             Thread.sleep(500)

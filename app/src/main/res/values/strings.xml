@@ -728,7 +728,7 @@
         <item quantity="other">%1$d правки произношения</item>
     </plurals>
     <string name="list_comma">", "</string>
-    <string name="books_paste">Вставить и читать вслух</string>
+    <string name="books_paste">Вставить и читать</string>
     <string name="books_no_text">В буфере нет текста</string>
     <string name="books_link_only">Пришла только ссылка, без текста. Выделите текст статьи и выберите \"Слушать в RuVoice\"</string>
     <string name="listen_here">Слушать в RuVoice</string>

@@ -713,7 +713,7 @@
         <item quantity="other">%1$d pronunciation edits</item>
     </plurals>
     <string name="list_comma">", "</string>
-    <string name="books_paste">Paste and read aloud</string>
+    <string name="books_paste">Paste and play</string>
     <string name="books_no_text">There is no text in the clipboard</string>
     <string name="books_link_only">Only a link was received, without any text. Select the text of the article and choose \"Listen in RuVoice\"</string>
     <string name="listen_here">Listen in RuVoice</string>

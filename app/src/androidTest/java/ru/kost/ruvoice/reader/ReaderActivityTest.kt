@@ -520,8 +520,8 @@ class ReaderActivityTest : BookScreen() {
     @Test fun timerCountsDownByItself() = reader {
         waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
         val on = now.copy(playing = true, timerLeftMs = 20 * 60_000L); val desc = str(R.string.reader_timer_desc_left, 20)
-        main { a.onState(on) }
-        assertEquals("20:00", text(R.id.timer)); val width = main { v<View>(R.id.timer).width }
+        waitFor("20:00") { main { a.onState(on) }; text(R.id.timer) == "20:00" }   // пока страницы не посчитаны, на кнопке одни минуты
+        val width = main { v<View>(R.id.timer).width }
         val n = states.size; Thread.sleep(3300)
         assertEquals("плеер молчал", n, states.size)
         assertTrue(text(R.id.timer), text(R.id.timer) in listOf("19:57", "19:56")); assertEquals(desc, said(R.id.timer))
