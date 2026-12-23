@@ -1225,7 +1225,9 @@ class ReaderActivity : AppCompatActivity() {
             s === RecordState.Idle -> if (was is RecordState.Running) recordBar(of(was.request, getString(R.string.rec_cancelled)))
             s === recordTold -> {}   // итог висит до следующей записи, а сказать о нем надо один раз
             s is RecordState.Done -> tellDone()
-            s is RecordState.Stopped || s is RecordState.Failed -> unfinished(s)
+            // встала на глазах - сказать всегда, осталась от прошлого раза - пока не надоели; поворот не в счет
+            s is RecordState.Stopped && s !== recordAsked && !recorder.ask(applicationContext) && was !is RecordState.Running -> recordTold = s
+            s is RecordState.Stopped || s is RecordState.Failed -> { recordAsked = s; unfinished(s) }
         }
     }
 
@@ -1437,6 +1439,8 @@ class ReaderActivity : AppCompatActivity() {
         @VisibleForTesting internal var recorder = Recorder()
         /** Итог записи, о котором уже сказали: живет, пока жив сам итог. */
         private var recordTold: RecordState? = null
+        /** Итог, окно о котором уже посчитано ([Recorder.ask]). */
+        private var recordAsked: RecordState? = null
         private const val PASTE = "ru.kost.ruvoice.PASTE"
         private const val PICKED = "ru.kost.ruvoice.PICKED"
         /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */

@@ -401,6 +401,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
         /** Что осталось от прошлой записи; null - ничего. */
         fun left(app: Context): RecordLog? = RecordLog.read(dir(app))
+        /** [RecordLog.ask] о ней. */
+        fun ask(app: Context): Boolean = RecordLog.ask(dir(app))
         internal fun stopped(log: RecordLog, why: RecordError?, target: Uri = Uri.parse(log.head.target)) =
             log.last.let { RecordState.Stopped(log.head.request().copy(target = target), it.percent, it.chapter, it.files, why) }
 

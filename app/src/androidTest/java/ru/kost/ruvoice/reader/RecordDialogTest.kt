@@ -47,6 +47,9 @@ class RecordDialogTest : BookScreen() {
     private val modes = CopyOnWriteArrayList<RecordMode>()
     @Volatile private var cancels = 0
     @Volatile private var discards = 0
+    /** Сколько раз спрошено, показать ли окно о незаконченной, и сколько раз можно. */
+    private var asks = 0
+    private var limit = 99
     private val asked = CopyOnWriteArrayList<Intent>()
     /** Что выбрали; null - передумали. */
     private var target: Uri? = Uri.parse("content://test/one")
@@ -59,7 +62,7 @@ class RecordDialogTest : BookScreen() {
         }
     }
 
-    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }); ins.addMonitor(picker) }
+    @Before fun fake() { ReaderActivity.recorder = Recorder(state, { _, r, m -> modes += m; started += r }, { cancels++ }, { discards++; state.value = RecordState.Idle }, { asks++ < limit }); ins.addMonitor(picker) }
     @After fun real() { ReaderActivity.recorder = Recorder(); ins.removeMonitor(picker) }
 
     private fun str(id: Int, vararg x: Any) = ctx.getString(id, *x)
@@ -228,6 +231,29 @@ class RecordDialogTest : BookScreen() {
         tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(400); assertEquals(0, discards); assertNotNull(main { a.unfinished })
         tapOn(withText(R.string.delete), isDialog()); Thread.sleep(400); tapOn(withText(R.string.delete), isDialog()); waitFor("удалена") { discards == 1 }; gone()
         main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(withEffectiveVisibility(Visibility.VISIBLE))); main { a.closeWindows() }
+    }
+
+    /** Незаконченная с прошлого раза: окно само два запуска, поворот не в счет, дальше только из меню. Встала на глазах - всегда. */
+    @Test fun unfinishedTwiceThenMenu() {
+        val s = RecordState.Stopped(RecordRequest("book", 0..0, RecordSplit.ONE, 1f, target!!, "Смотритель"), 40, "", 0, null); limit = 2
+        fun shown() = main { a.unfinished?.dialog?.isShowing == true }
+        for (n in 1..2) {
+            set(s.copy())   // новый запуск приложения - новый объект
+            reader { sc ->
+                waitFor("окно, запуск $n") { shown() }
+                sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { shown() }; assertEquals("поворот посчитан", n, asks)
+                main { a.unfinished!!.dialog.dismiss() }; gone()
+            }
+        }
+        set(s.copy())
+        reader { sc ->
+            Thread.sleep(1500); assertFalse("третий раз", shown())
+            sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1500); assertFalse(shown()); assertEquals(3, asks)
+            waitFor("страница") { main { a.pv.page } != null }
+            menu(str(R.string.rec_menu_left, 40)); waitFor("из меню") { shown() }
+            tapOn(withText(R.string.rec_go_on), isDialog()); waitFor("дальше") { started.size == 1 }
+            set(running(40)); left(s.copy(percent = 41))
+        }
     }
 
     /** Прежнее место не годится - выбрать другое, и о нем сказать записи; книга изменилась - продолжать не предлагаем. */
