@@ -357,6 +357,7 @@ class PlayerService : MediaLibraryService() {
             if (r.play) playWhenLoaded = true
             stopped = false; changed(); return
         }
+        dropTaps()
         closeBook()
         bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
@@ -571,7 +572,7 @@ class PlayerService : MediaLibraryService() {
 
     /** Чтение встало: место, фокус, уведомление. Причину (пауза, стоп, фокус, конец книги) дописывает вызывающий. */
     private fun halt(byFocus: Boolean = false) {
-        reopening = null
+        reopening = null; dropTaps()
         val at = loop!!.pause()
         playing = false; sounding = false; firing = false; focusPaused = byFocus; atImage = false
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
@@ -598,13 +599,13 @@ class PlayerService : MediaLibraryService() {
 
     /** Пауза; во время паузы от звонка отменяет продолжение после него. */
     private fun pause() {
-        playWhenLoaded = false; reopening = null
+        playWhenLoaded = false; reopening = null; dropTaps()
         if (listening) halt()
         changed()
     }
 
     private fun stop() {
-        playWhenLoaded = false; reopening = null
+        playWhenLoaded = false; reopening = null; dropTaps()
         if (listening) halt()
         loop?.stop()
         stopped = true; ended = false; left = false
@@ -1177,6 +1178,7 @@ class PlayerService : MediaLibraryService() {
             // "играть" и "пауза" одним кодом - единственная кнопка: нажатия подряд считаем сами
             fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap()
             if (!legacy || !playKey(intent) || wantsPlay) return pass()
+            if (taps > 0 && pass()) return true   // первое нажатие уже пропустили: машина это или человек, второй раз не решаем
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
             val again = prefs.secondPress; val down = key.action == KeyEvent.ACTION_DOWN   // отпускание - не нажатие
@@ -1205,6 +1207,8 @@ class PlayerService : MediaLibraryService() {
         if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, ViewConfiguration.getDoubleTapTimeout().toLong())
         return true
     }
+    /** Книга встала сама или сменилась, пока ждали второго нажатия: одно из них пустило бы ее опять, уже через динамик. */
+    private fun dropTaps() { main.removeCallbacks(tapped); taps = 0 }
     /** Нажали другую кнопку: ждать нечего. */
     private fun endTaps() { if (taps > 0) { main.removeCallbacks(tapped); tapped.run() } }
 
@@ -1244,6 +1248,8 @@ class PlayerService : MediaLibraryService() {
         if (prefs.withMusic) {
             if (PlayerRules.inCall(testMode ?: audio.mode)) return false   // пауза уже от звонка - его конца ждем по-прежнему
             abandonFocus(); watchCalls(true)
+            // звонок мог начаться, пока не слушали
+            if (PlayerRules.inCall(testMode ?: audio.mode)) { if (!focusPaused) watchCalls(false); return false }
             return true
         }
         watchCalls(false)
@@ -1278,7 +1284,8 @@ class PlayerService : MediaLibraryService() {
         when (PlayerRules.onFocus(change, playing, firing, focusPaused, prefs.navigatorPause)) {
             PlayerRules.Focus.DUCK -> { duck = 0.2f; loop?.volume = volume() }
             PlayerRules.Focus.UNDUCK -> unduck()
-            PlayerRules.Focus.PAUSE -> { halt(byFocus = true); changed() }
+            // паузу уже нажали, ждали второго нажатия: после чужого звука не продолжать
+            PlayerRules.Focus.PAUSE -> { halt(byFocus = taps == 0); changed() }
             // время таймера могло выйти за время звонка, а процессор спал и тика не было
             PlayerRules.Focus.RESUME -> { timer.tick(); if (focusPaused) play(user = false) }
             PlayerRules.Focus.STOP -> pause()
@@ -1586,7 +1593,9 @@ class PlayerService : MediaLibraryService() {
             self?.takeIf { it.bookUri == uri }?.let { it.closeBook(); it.changed() }
             val app = ctx.applicationContext; val store = store(app)
             // сначала файл: на полном диске список без него не записать
-            io.execute { try { BookFiles.delete(app, uri); Ahead.forget(Ahead.root(app), uri.toString()); store.remove(uri.toString()) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
+            io.execute { try { BookFiles.delete(app, uri); val ahead = Ahead.root(app); val id = uri.toString(); Ahead.forget(ahead, id); store.remove(id)
+                Ahead.forget(ahead, id) }   // пока книга была в списке, звук впрок мог начаться заново
+            catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", e) } }
         }
 
         /** Начать книгу сначала ([PlayerRules.restart]); открытая закрывается, как у [remove]: ее место плеер держит у себя.

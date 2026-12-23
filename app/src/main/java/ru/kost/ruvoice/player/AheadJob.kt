@@ -83,7 +83,10 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
             val ahead = Ahead(root, doc)
             val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, stats, pool) { e.skips }
             val plan = plan(book, ahead, e, prefs)
-            ahead.keep(plan.map { (i, key) -> book.paras[i].start to key }, e.uri)
+            synchronized(Ahead) {
+                if (PlayerService.store(app).get(e.uri) == null) return true   // убрали, пока готовились: очередь следующей
+                ahead.keep(plan.map { (i, key) -> book.paras[i].start to key }, e.uri)
+            }
             for ((i, key) in plan) {
                 val p = book.paras[i]
                 if (ahead.ms(p.start, key) != null || p.text.length > LONG || key in failed) continue
@@ -94,6 +97,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
                 if (chunks == null) { if (off) return !PlayerService.reading; failed += key; continue }
                 synchronized(Ahead) {
                     if (prefs.aheadMinutes == 0) return false
+                    if (Ahead.owner(root) != e.uri) return true   // книгу убрали из списка
                     if (book.key(i) != key) return true   // настройки сменили на ходу: план уже не тот
                     if (!ahead.write(p.start, key, chunks, engine.sampleRate)) return false
                 }

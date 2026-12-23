@@ -393,12 +393,13 @@ object PlayerRules {
         // заметку написали после того, как закладку сняли на другом телефоне: слова человека важнее
         fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= maxOf(p.at, p.noteAt) }) p else if (auto != null) null else p.copy(at = now) }
         // закладка одна и та же - здешняя, а заметка у нее та, что правили позже
-        val mine = kept(here.bookmarks).map { p -> p.noted(there.bookmarks.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }
+        val theirs = kept(there.bookmarks)
+        val mine = kept(here.bookmarks).map { p -> p.noted(theirs.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }
         val later = readAt(there) > readAt(here)
         val place = if (!later) here else there.copy(uri = here.uri, title = here.title, author = here.author, playing = false, queue = here.queue, order = here.order, openedAt = maxOf(here.openedAt, there.openedAt), readAt = readAt(there),
             length = if (there.length > 0) there.length else here.length, tempo = if (there.tempo > 0) there.tempo else here.tempo, voice = there.voice.ifEmpty { here.voice }, pages = here.pages, pagesFor = here.pagesFor)
         // разные закладки на одном смещении бывают после rebase, поэтому сверяются и слова
-        val marks = kept(there.bookmarks).filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
+        val marks = theirs.filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
         val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
         if (here.uri == auto?.open) return here.copy(bookmarks = bookmarks, removed = removed, places = places)

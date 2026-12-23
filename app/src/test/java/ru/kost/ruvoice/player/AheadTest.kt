@@ -70,7 +70,8 @@ class AheadTest {
         assertEquals(listOf("100.k"), files().map { it.name })
         assertEquals(Ahead.Total(ahead().ms(100, "k")!!, files().single().length()), Ahead.total(root))
         Ahead.forget(root, "file:///b"); assertEquals("убрали другую книгу", 1, files().size)
-        Ahead.forget(root, "file:///a"); assertFalse(root.exists())
+        assertEquals("file:///a", Ahead.owner(root))
+        Ahead.forget(root, "file:///a"); assertFalse(root.exists()); assertNull(Ahead.owner(root))
         assertEquals(Ahead.Total(0, 0), Ahead.total(root)); Ahead.clear(root)
     }
 
