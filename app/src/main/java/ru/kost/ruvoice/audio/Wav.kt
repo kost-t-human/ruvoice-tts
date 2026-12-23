@@ -1,8 +1,16 @@
 package ru.kost.ruvoice.audio
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
 /** WAV, который пишет чужой движок в synthesizeToFile (EnglishProxy): PCM 8/16 бит или float 32, моно или стерео. */
 object Wav {
     class Audio(val pcm: ShortArray, val sampleRate: Int)
+
+    /** Файл моно 16 бит. */
+    fun build(pcm: ShortArray, sampleRate: Int): ByteArray = ByteBuffer.allocate(44 + pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + pcm.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+        .putInt(sampleRate).putInt(sampleRate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(pcm.size * 2).put(Pcm.toBytes(pcm)).array()
 
     /** null — не WAV или формат, который мы не разбираем. Размер data 0 или больше файла (движок писал
      * потоком и не вернулся поправить заголовок) — читаем до конца файла. */

@@ -1379,6 +1379,33 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(first, page)
     }
 
+    /** Громкость водит читающую книгу, если попросили: шаг на нажатие, сколько ни держи; срок таймера заново; на паузе - листает. */
+    @Test fun volumeKeysStepWhileReading() {
+        val prefs = ReadingPrefs(ctx)
+        fun help(spoken: Boolean = false) = Help.parts(ctx, spoken).single { it.title == str(R.string.help_page) }.rows.toMap()[str(R.string.help_volume)]
+        assertEquals("без настройки справка прежняя", str(R.string.help_volume_text), help()); assertNull("чтецу это громкость", help(spoken = true))
+        prefs.volumeKeysAloud = VolumeAloud.PARAGRAPH; prefs.volumeKeysWithReader = true
+        PlayerPrefs(ctx).run { timerMinutes = 20; timerEveryStart = true }
+        assertTrue("${help(true)}", str(R.string.help_volume_aloud, str(R.string.ps_side_para).lowercase()) in help(true)!!)
+        fun key(code: Int, repeat: Int = 0) = main { a.onKeyDown(code, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, repeat)) }
+        fun up(code: Int) = main { a.onKeyUp(code, KeyEvent(KeyEvent.ACTION_UP, code)) }
+        reader {
+            tap(0.5f); playing()
+            val paras = doc.chapters.flatMap { it.paras }.map { it.start }; fun para() = paras.indexOfLast { it <= now.offset }
+            val from = para()
+            waitFor("таймер") { now.timerLeftMs > 0 }; Thread.sleep(3000)
+            val n = states.size
+            assertTrue(key(KeyEvent.KEYCODE_VOLUME_DOWN)); for (r in 1..8) assertTrue(key(KeyEvent.KEYCODE_VOLUME_DOWN, r)); assertTrue("отпускание съедено", up(KeyEvent.KEYCODE_VOLUME_DOWN))
+            waitFor("абзац вперед") { para() == from + 1 }; Thread.sleep(500); assertEquals("удержание - один шаг", from + 1, para())
+            assertTrue("срок таймера заново", states.drop(n).any { it.timerLeftMs > 20 * 60_000L - 1000 })
+            key(KeyEvent.KEYCODE_VOLUME_UP); up(KeyEvent.KEYCODE_VOLUME_UP); waitFor("и назад") { para() == from }
+            assertTrue("чтение идет", now.playing)
+            tap(0.5f); waitFor("пауза") { !now.playing }
+            val at = now.offset; val first = page!!
+            key(KeyEvent.KEYCODE_VOLUME_DOWN); assertEquals("на паузе листает", first.endOffset, page!!.startOffset); assertEquals(at, now.offset)
+        }
+    }
+
     // --- по ревью ---
 
     private fun recreate(sc: ActivityScenario<ReaderActivity>) { sc.recreate(); sc.onActivity { a = it }; waitFor("страница после пересоздания") { page != null } }

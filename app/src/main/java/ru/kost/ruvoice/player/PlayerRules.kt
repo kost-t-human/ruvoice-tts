@@ -175,6 +175,17 @@ object PlayerRules {
     fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean, breaks: Int = 1): Int =
         pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter, breaks).let { if (read || it > 1) it else 0 }
 
+    /** Тишина после абзаца, мс: [ms] в [factor] раз. Длинную главы и сцены дальше не растят: 20 с вышли бы парой минут. После
+     * [last] ждать нечего. */
+    fun pauseMs(ms: Int, factor: Int, last: Boolean): Int =
+        if (last) minOf(ms, PlayerPrefs.MAX_PAUSE) * factor else minOf(ms * factor, maxOf(ms, PlayerPrefs.MAX_PAUSE * 8))
+
+    /** Ползунок длинной паузы: до [PlayerPrefs.MAX_PAUSE] деление - 50 мс, дальше секунда. */
+    const val PAUSE_FINE = PlayerPrefs.MAX_PAUSE / 50
+    const val PAUSE_STEPS = PAUSE_FINE + (PlayerPrefs.LONG_PAUSE - PlayerPrefs.MAX_PAUSE) / 1000
+    fun pauseAt(step: Int): Int = if (step <= PAUSE_FINE) step * 50 else PlayerPrefs.MAX_PAUSE + (step - PAUSE_FINE) * 1000
+    fun pauseStep(ms: Int): Int = if (ms <= PlayerPrefs.MAX_PAUSE) (ms + 25) / 50 else PAUSE_FINE + (ms - PlayerPrefs.MAX_PAUSE + 500) / 1000
+
     /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
         if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(PLACES)
@@ -591,6 +602,8 @@ object Chapters {
     /** На сколько глав [to] дальше [from]; оба - номера из [at]. */
     fun between(doc: BookDoc, from: Int, to: Int): Int = real(doc).run { indexOf(to) - indexOf(from) }
     fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()
+    /** Между абзацами [from] и [to] началась глава. */
+    fun crossed(starts: Set<Int>, from: Int, to: Int): Boolean = starts.any { it in from + 1..to }
 }
 
 /** Сколько знаков книги звучит за минуту, для оценки оставшегося времени: по словам, которые прошли подряд, вместе с
@@ -615,8 +628,8 @@ class ReadSpeed(tempo: Float, private val guess: Int = GUESS) {
     val perMin: Int get() = (if (ms < 60_000) (guess * tempo).toInt() else (chars * 60_000 / ms).toInt()).coerceAtLeast(1)
     /** Измеренная скорость, приведенная к темпу 1; null - минуты звука еще не было. */
     val base: Int? get() = if (ms < 60_000) null else (perMin / tempo).toInt()
-    /** Знаков в минуту на темпе 1. */
-    internal companion object { const val GUESS = 800 }
+    /** Знаков в минуту на темпе 1; [MIN] - меньше не запоминать: так медленно идут короткие фразы с паузами по [PlayerPrefs.LONG_PAUSE]. */
+    internal companion object { const val GUESS = 800; const val MIN = 20 }
 }
 
 /** Полоса шторки, в минутах слушателя: на темпе 2 книга вдвое короче, ход для системы всегда 1. Доля всегда равна доле

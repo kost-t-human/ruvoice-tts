@@ -21,6 +21,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.ImageRef
@@ -970,6 +971,43 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Свой звук между главами: тем же треком и только когда до главы дочитали подряд. На старте с главы, после перехода и без файла его нет,
+     * а слова и места всегда те же, что без него. */
+    @Test fun chapterSoundBetweenChapters() {
+        val d = doc(listOf("Поздним вечером старый смотритель запер ворота."), listOf("Дальше было утро.", "Птицы пели."), listOf("И снова настал день."))
+        val plain = Rec().also { loop(d, it).play(0); it.await() }.starts(); val (second, third) = d.chapters.drop(1).map { it.start }
+        val last = plain.last { it < second }
+        val dir = File(ctx.cacheDir, "test-sounds"); ChapterSound.testDir = dir
+        try {
+            val name = ChapterSound.publish(dir, "гонг.wav", ChapterSound.fit(FloatArray(sr * 2) { kotlin.math.sin(it * 0.06f) }, sr), "")
+            PlayerPrefs(ctx).chapterSound = name
+            val size = ChapterSound.load(File(dir, name), sr)!!.size
+            fun read(what: String, from: Int, times: Int, whole: Boolean = false, run: (SpeechLoop, Rec, () -> Int) -> Unit = { _, _, _ -> }) {
+                val r = Rec(); val l = loop(d, r); val made = tap(l, 200); l.loadChime()
+                fun heard() = made.get()?.speech?.count { it.first.size == size } ?: 0
+                l.play(from); run(l, r, ::heard); r.await()
+                assertEquals("$what: сколько раз", times, heard()); assertEquals(what, 0, r.errors); assertEquals("$what: один трек", 1, l.stats.tracks); assertEquals("$what: до конца", plain.last(), r.starts().last())
+                if (whole) assertEquals("$what: слова все и по порядку", plain, r.starts())
+            }
+            read("подряд", 0, 2, whole = true) { l, _, heard ->
+                waitFor("звук") { heard() == 1 }; Thread.sleep(700)
+                assertEquals("место прежнее", last, l.heardOffset)
+            }
+            read("с начала главы", second, 1)
+            read("переход", 0, 0) { l, r, _ -> waitFor("слово") { r.starts().isNotEmpty() }; l.seekTo(third) }
+            read("переход прямо со звука", 0, 1) { l, _, heard -> waitFor("звук") { heard() == 1 }; Thread.sleep(700); l.seekTo(third) }
+
+            val r = Rec(); val l = loop(d, r); val made = tap(l, 200); l.loadChime(); l.play(0)
+            fun heard() = made.get()?.speech?.count { it.first.size == size } ?: 0
+            waitFor("звук") { heard() == 1 }; Thread.sleep(700)
+            assertEquals("пауза на звуке - место в прошлой главе", 0, l.pause()); assertTrue(l.resume()); r.await()
+            assertEquals("предложение и звук повторились", 3, heard()); assertEquals(plain.last(), r.starts().last())
+
+            File(dir, name).writeText("не звук"); read("файл испорчен", 0, 0, whole = true)
+            File(dir, name).delete(); read("файл пропал", 0, 0, whole = true)
+        } finally { ChapterSound.testDir = null; dir.deleteRecursively() }
+    }
+
     /** Таймер продлили на главу, когда доигрывался конец первой, а начало второй уже взято: встать перед третьей. */
     @Test fun chapterStopMovesWhileTailPlays() {
         val d = doc(listOf("Поздним вечером старый смотритель запер ворота."), listOf("Дальше было утро."), listOf("И снова настал день."))
@@ -1511,6 +1549,45 @@ class SpeechLoopDeviceTest {
             assertTrue("пауза после абзаца: $gap мс", gap > 2500)
         }
         p.engineTone = true; assertEquals("вернули общие", common, p.tone); p.engineTone = false; assertEquals("свои помнятся", 2500, p.pauseParagraph)
+    }
+
+    /** Двадцать секунд тишины после предложения: пауза, переход, таймер и смена самой паузы ее не пережидают, вывод не считает себя
+     * вставшим, а следующая фраза к концу тишины готова. */
+    @Test fun longPauseIsNotWaitedOut() {
+        val all = reference(); val s = sentences(three, 0); val end = all.last { it < s[1] }
+        val p = PlayerPrefs(ctx); p.engineTone = false
+        fun silent(what: String, run: (SpeechLoop, Rec) -> Unit) {
+            p.pauseSentence = PlayerPrefs.LONG_PAUSE
+            val r = Rec(); val l = loop(three, r); l.play(0)
+            waitFor("$what: первое предложение") { end in r.starts() }; Thread.sleep(3000)
+            assertEquals("$what: тишина", end, r.starts().last()); assertEquals("$what: место прежнее", end, l.heardOffset)
+            assertTrue("$what: следующая фраза готова", l.aheadMs > 500)
+            run(l, r)
+            assertEquals(what, 0, r.errors); assertEquals(what, 0, l.stats.underruns); l.stop()
+        }
+        silent("переход") { l, r -> l.seekTo(s[2]); waitFor("переход", 8000) { r.starts().last() >= s[2] } }
+        silent("пауза") { l, r ->
+            val n = r.starts().size; assertEquals("вернется к началу услышанного", s[0], l.pause()); assertTrue(l.waiting)
+            assertTrue(l.resume()); waitFor("снова звучит", 8000) { r.starts().size > n }
+        }
+        silent("таймер") { l, r ->
+            val n = r.starts().size; l.stopAtSentenceEnd(); waitFor("встала", 3000) { r.ends == 1 }; assertTrue(l.waiting)
+            assertTrue(l.resume()); waitFor("дальше", 8000) { r.starts().size > n }; assertEquals("со следующего предложения", all.first { it >= s[1] }, r.starts()[n])
+        }
+        silent("паузу сменили") { l, r ->
+            p.pauseSentence = 200; l.notesChanged(); waitFor("следующее предложение", 8000) { r.starts().last() >= s[1] }
+            r.await(); assertEquals("слова книги все и по порядку", all, r.starts())
+        }
+    }
+
+    /** Тишину длиннее, чем терпит сторож вывода, книга просто дослушивает. */
+    @Test fun longPauseSounds() {
+        val all = reference(); val s = sentences(three, 0)
+        PlayerPrefs(ctx).run { engineTone = false; pauseSentence = 12_000; pauseParagraph = 0 }
+        val d = doc(listOf(P[0].substring(0, s[2]).trim())); val r = Rec(); val l = loop(d, r); l.play(0); r.await()
+        assertEquals(all.filter { it < s[2] }, r.starts()); assertEquals(0, r.errors); assertEquals(0, l.stats.underruns)
+        val gap = synchronized(r.words) { r.words.first { it.start >= s[1] }.at - r.words.last { it.start < s[1] }.at }
+        assertTrue("пауза $gap мс", gap in 12_000..16_000)
     }
 
     /** Знак книги сразу за меткой приклеен к последнему слову сноски: "вперед" из сноски, хоть с этого слова, его не повторяет. */

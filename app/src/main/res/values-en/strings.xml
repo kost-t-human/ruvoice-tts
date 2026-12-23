@@ -1576,6 +1576,14 @@
     <string name="ps_breaks_plain">Same as between paragraphs</string>
     <string name="ps_breaks_usual">Usual</string>
     <string name="ps_breaks_long">Long, twice the usual</string>
+    <string name="ps_chapter">Sound between chapters</string>
+    <string name="ps_chapter_hint">Plays before a new chapter when the book reads on to it by itself. Up to 10 seconds, not used in recordings.</string>
+    <string name="ps_chapter_add">Choose a file</string>
+    <string name="ps_chapter_play">Play the sound</string>
+    <string name="ps_chapter_added">Sound %s chosen</string>
+    <string name="ps_chapter_cut">Sound %s chosen, only the first 10 seconds are used</string>
+    <string name="ps_chapter_bad">The sound was not added: the file is damaged or is not a sound</string>
+    <string name="ps_chapter_silent">The sound was not added: the file is silent</string>
     <string name="ps_lead">Silence before the first phrase</string>
     <string name="ps_lead_hint">After a pause, headphones and speakers take a moment to wake up and swallow the beginning of a word. The similar rule in the RuVoice settings does not affect books.</string>
     <string name="ps_lead_auto">Automatic: 300 ms, Bluetooth 600 ms</string>
@@ -1755,8 +1763,12 @@
     <string name="ps_screen_never">Turn off as usual</string>
     <string name="ps_volume">Turn pages with volume buttons</string>
     <string name="ps_volume_hint">When the book is silent</string>
-    <string name="ps_volume_reader">Turn pages with volume and a screen reader on</string>
-    <string name="ps_volume_reader_hint">While the book is silent, these buttons turn pages and do not change the screen reader volume.</string>
+    <string name="ps_volume_aloud">Volume buttons while reading aloud</string>
+    <string name="ps_volume_aloud_hint">Up goes back, down goes forward. To change the volume, turn the screen off or leave the book.</string>
+    <string name="ps_volume_aloud_usual">Volume</string>
+    <string name="ps_volume_aloud_step">Skip: %s</string>
+    <string name="ps_volume_reader">Volume buttons with a screen reader on</string>
+    <string name="ps_volume_reader_hint">They turn pages and skip as chosen above, and then do not change the screen reader volume.</string>
     <string name="ps_mirror">Left edge turns forward</string>
     <string name="ps_mirror_hint">For the left hand, the right edge turns back</string>
     <string name="ps_tap_center">Tap the middle of the page</string>
@@ -1815,6 +1827,7 @@
     <string name="ps_words_image">illustrations, images, caption</string>
     <string name="ps_words_brackets">skip, remarks, references</string>
     <string name="ps_words_breaks">silence, scene, between chapters</string>
+    <string name="ps_words_chapter">gong, chime, jingle, melody, signal, chapter</string>
     <string name="ps_words_lead">cut off, swallows, beginning of a word, bluetooth, headphones</string>
     <string name="ps_words_timer">asleep, sleeping, bedtime, turn off</string>
     <string name="ps_words_night">automatically, by itself, evening, asleep</string>
@@ -1951,6 +1964,7 @@
     <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
     <string name="help_volume">Volume buttons</string>
     <string name="help_volume_text">Turn pages while the book is silent</string>
+    <string name="help_volume_aloud">While reading aloud: up goes back, down goes forward, by %s</string>
     <string name="help_buttons">Buttons and book list</string>
     <string name="help_steps">Back and forward buttons</string>
     <string name="help_steps_text">Tap for %1$s, hold for %2$s</string>

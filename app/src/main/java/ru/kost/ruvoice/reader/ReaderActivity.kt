@@ -482,13 +482,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun wire() {
         val tap = player.sideShort; val hold = player.sideLong
         fun side(v: View, on: Boolean) {
-            fun run(a: HeadsetAct) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
-                when (a) {
-                    HeadsetAct.FORWARD -> if (on) c.seekToNext() else c.seekToPrevious()
-                    HeadsetAct.LONG_FORWARD -> if (on) c.seekForward() else c.seekBack()
-                    else -> c.send(PlayerService.DO + if (on) a else a.backward, 0)
-                }
-            } }
+            fun run(a: HeadsetAct) = step(a, on)
             fun name(a: HeadsetAct) = Help.act(this, if (on) a else a.backward, player)
             v.contentDescription = name(tap)
             v.setOnClickListener { run(tap) }
@@ -586,6 +580,14 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
+    /** Шаг [a] (из [HeadsetAct.SIDES]) вперед или, если не [on], назад. */
+    private fun step(a: HeadsetAct, on: Boolean) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
+        when (a) {
+            HeadsetAct.FORWARD -> if (on) c.seekToNext() else c.seekToPrevious()
+            HeadsetAct.LONG_FORWARD -> if (on) c.seekForward() else c.seekBack()
+            else -> c.send(PlayerService.DO + if (on) a else a.backward, 0)
+        }
+    } }
     /** Еще один прыжок той же серии: точка возврата прежняя, кнопка держится дальше. */
     private fun sameSeries() { if (backShown()) offerBack() }
 
@@ -1823,20 +1825,27 @@ class ReaderActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(e)
     }
 
-    /** Громкость листает, пока книга молчит; во время чтения и при экранном чтеце, если не просили иного, это громкость. */
-    private fun turnsPages(key: Int) = (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) && !now.playing && prefs.volumeKeysTurnPages &&
-        (prefs.volumeKeysWithReader || !byTouch())
+    private val volumeKeys = VolumeKeys()
+    /** При экранном чтеце, если не просили иного, это всегда громкость. */
+    private fun ours() = prefs.volumeKeysWithReader || !byTouch()
+    private fun turns() = prefs.volumeKeysTurnPages && ours()
+    private fun steps() = prefs.volumeKeysAloud.act != null && ours()
     /** Включен экранный чтец с исследованием касанием. */
     private fun byTouch() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!turnsPages(keyCode)) return super.onKeyDown(keyCode, event)
-        turnByHand(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) Zone.PREV else Zone.NEXT)
+        when (volumeKeys.down(keyCode, event.repeatCount, now.playing, turns(), steps())) {
+            VolumeKeys.Does.VOLUME -> return super.onKeyDown(keyCode, event)
+            VolumeKeys.Does.NOTHING -> return true
+            // съеденная клавиша громкости не меняет, и таймер сна о ней не узнал бы
+            VolumeKeys.Does.STEP -> { PlayerService.awake(); prefs.volumeKeysAloud.act?.let { step(it, on = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) }; return true }
+            VolumeKeys.Does.TURN -> turnByHand(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) Zone.PREV else Zone.NEXT)
+        }
         // фокус чтеца в тексте сам переходит на новую страницу; стоял на кнопке - поставить, иначе страница сменится молча
         if (byTouch() && pv.focusedNode == null) focusLater { if (pv.focusedNode == null) pv.page?.let { pv.focusAt(it.startOffset) } }
         return true
     }
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = turnsPages(keyCode) || super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = volumeKeys.up(keyCode, now.playing, turns(), steps()) || super.onKeyUp(keyCode, event)
 
     companion object {
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */

@@ -24,6 +24,7 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
@@ -124,6 +125,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @Volatile var tempo = prefs.pace
     /** Громкость и тембр книги из настроек: с того, что еще не записано в трек, то есть через полсекунды. */
     @Volatile var sound = prefs.sound
+    /** Свой звук перед новой главой, готовый для трека; null - нет. */
+    @VisibleForTesting @Volatile var chime: ShortArray? = null; private set
+    private val chapterStarts by lazy { Chapters.starts(doc) }
+    /** Взять его из настроек. Читает с диска, не на главном потоке; пропал или испорчен - книга идет без него. */
+    fun loadChime() { chime = ChapterSound.file(ChapterSound.dir(app), prefs.chapterSound)?.let { ChapterSound.load(it, sr, engine.volume) } }
     /** Громкость вывода (приглушение, затухание по таймеру), сразу. */
     @Volatile var volume = 1f
         set(v) { field = v; synchronized(lock) { session?.track?.setVolume(v) } }
@@ -670,6 +676,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     val sent = history.last().sent
                     synchronized(lock) { phrase.also { phrase = null } }?.forEach { play(t, Played(it, sent)) }
                 }
+                // история пуста после паузы, перехода и на старте: там к главе пришли не чтением подряд
+                chime?.let { s -> if (history.lastOrNull { it.c.para >= 0 }?.let { q.para >= 0 && Chapters.crossed(chapterStarts, it.c.para, q.para) } == true)
+                    play(t, Played(Chunk(s, false, emptyList(), -1), history.last().sent)) }
                 play(t, c)
                 if (q.paraEnd && stopHead < 0) doc.images[q.para]?.let { if (it.key.isNotEmpty() && !it.decorative) look(t, c) }
             }
@@ -729,20 +738,22 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             // без слов: число (концы равны) или место пропущенного предложения (-1)
             if (ranges.isEmpty() && c.sourceStart >= 0) words.addLast(Word(base, c.sourceStart, if (c.skip) -1 else c.sourceStart))
             drained = false
-            if (!frames(t, pcm)) return
+            if (!frames(t, pcm, !c.speech && c.para >= 0 && pcm.size > sr * PlayerPrefs.MAX_PAUSE / 1000)) return
             if (c.speech && ranges.isNotEmpty()) synchronized(lock) {
                 if (alive && !interrupted()) listener.onProgress(ranges.last().third - ranges.first().second, c.pcm.size * 1000L / sr)
             }
         }
 
-        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. */
-        private fun frames(t: AudioTrack, raw: ShortArray): Boolean {
+        /** Неблокирующая запись с подсветкой по ходу; false: пауза или закрытие. Буфер полон, а вывод встал - ошибка. [idle] - длинная
+         * пауза книги: таймер попросил встать или ее саму сменили - остаток не ждать. */
+        private fun frames(t: AudioTrack, raw: ShortArray, idle: Boolean = false): Boolean {
             var off = 0; var s = sound
             val before = filter.copyOf()
             fun shape() = s.apply(raw, sr, before.copyInto(filter))
             var pcm = shape()
-            val stall = Stall(STALL_MS)
+            val stall = Stall(STALL_MS); val swapping = swap
             while (off < pcm.size) {
+                if (idle && (stopHead >= 0 || swap && !swapping)) return true
                 if (s != sound) { s = sound; pcm = Pcm.join(pcm, shape(), off, sr * FADE_MS.toInt() / 1000) }
                 synchronized(lock) {
                     if (!alive || interrupted()) return false

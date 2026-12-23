@@ -142,6 +142,8 @@ class PlayerService : MediaLibraryService() {
     private var loopRate = 0
     /** С какими паузами и высотой книгу считали в последний раз. */
     private var toned: Tone? = null
+    /** Какой звук между главами взял [loop]. */
+    private var chimed = ""
     private var ears: Ears? = null
     /** Правки книги для SpeechLoop: он читает их на каждый абзац из своего потока. */
     @Volatile private var edits: List<ParaEdit> = emptyList()
@@ -452,8 +454,9 @@ class PlayerService : MediaLibraryService() {
     private fun newLoop(doc: BookDoc): SpeechLoop {
         loopRate = Prefs(this).sampleRate; toned = prefs.tone
         val ears = Ears().also { this.ears = it }
-        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, chess = { chess }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume() }
+        return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, chess = { chess }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume(); loadChime(it) }
     }
+    private fun loadChime(l: SpeechLoop) { chimed = prefs.chapterSound; io.execute { l.loadChime() } }
 
     private fun closeBook(wait: Boolean = false) {
         endShake()
@@ -1816,6 +1819,7 @@ class PlayerService : MediaLibraryService() {
             motion?.stop(); motion = null; stir?.stop(); stir = null; updateMotion()
             loop?.sound = prefs.sound; if (book != null) unshare()
             if (prefs.tone != toned) { toned = prefs.tone; loop?.notesChanged() }
+            if (prefs.chapterSound != chimed) loop?.let(::loadChime)
             // чтение не прерывается: фокус берется или отдается на ходу. На паузе от звонка - когда она кончится
             if (playing && asked != beside()) { unduck(); if (!requestFocus()) pause() }
             if (duck < 1f) { duck = prefs.duckPercent / 100f; loop?.volume = volume() }

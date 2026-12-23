@@ -40,6 +40,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.restorePrefs
@@ -397,6 +398,20 @@ class PlayerServiceDeviceTest {
         assertFalse("не перетаскивается", onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) })
         PlayerPrefs(ctx).barChapter = false; PlayerService.prefsChanged()
         waitFor("снова книга", 3000) { duration() == book && kotlin.math.abs(at() - s.toDouble() / doc.length) < 0.005 }
+    }
+
+    /** Звук между главами выбрали, сменили и убрали на ходу: цикл чтения узнает сам, книга не начинается заново; новая книга его тоже берет. */
+    @Test fun chapterSoundOnTheGo() {
+        val dir = java.io.File(ctx.cacheDir, "test-sounds"); ChapterSound.testDir = dir
+        fun put(sec: Int) { PlayerPrefs(ctx).chapterSound = ChapterSound.publish(dir, "гонг.wav", ChapterSound.fit(FloatArray(8000 * sec) { kotlin.math.sin(it * 0.3f) }, 8000), PlayerPrefs(ctx).chapterSound); PlayerService.prefsChanged() }
+        fun size() = svc.loop!!.chime?.size ?: 0
+        try {
+            open(); onMain { controller.play() }; waitFor("читает") { now.playing }; val l = svc.loop; val g = l!!.generation; assertEquals(0, size())
+            put(1); waitFor("взят") { size() > 0 }; val one = size(); put(2); waitFor("сменен") { size() > one * 3 / 2 }
+            assertTrue("тот же цикл", svc.loop === l && l.generation == g && now.playing)
+            PlayerPrefs(ctx).chapterSound = ""; PlayerService.prefsChanged(); waitFor("убран") { size() == 0 }
+            put(1); waitFor("снова") { size() > 0 }; open(file("another.fb2", "Другая")); waitFor("у новой книги") { svc.loop !== l && size() > 0 }
+        } finally { ChapterSound.testDir = null; dir.deleteRecursively() }
     }
 
     /** Вторая строка: сколько до сна, процент, автор, глава. "+10" видно сразу, на паузе срок стоит. */

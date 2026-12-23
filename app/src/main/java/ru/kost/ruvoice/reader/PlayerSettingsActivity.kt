@@ -9,6 +9,8 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -58,6 +60,7 @@ import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.audio.AacFile
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -196,6 +199,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     @VisibleForTesting internal var probe: MotionListener? = null
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
+    private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addChapterSound(it) }
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
     private var themed = 0
@@ -250,6 +254,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
         trial?.run { if (isChangingConfigurations) { close(); goOn() } else leave() }   // поворот закроет окно, и книга продолжит
+        sounding?.run { if (isChangingConfigurations) stop() else leave() }
         if (untold) { main.removeCallbacks(tell); tell.run() }
         link.release()
         super.onStop()
@@ -416,13 +421,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
-     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы. */
+     * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы.
+     * [wide] - у какого деления самая длинная подпись, если не у края. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
-                       visible: If = If(), back: Back? = named(get), set: (Float) -> Unit) {
+                       visible: If = If(), back: Back? = named(get), wide: Float = to, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { format(get()) } ?: return
         if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
-        v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
+        v.findViewById<TitleValue>(R.id.head).widest = listOf(from(), to, wide).maxOf { value.paint.measureText(format(it)) }
         s.contentDescription = getString(title)
         s.setLabelFormatter { format(it) }
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
@@ -529,8 +535,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
             slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back) { set(it.toInt()) }
-        pause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
-        pause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
+        fun seconds(sec: Int) = resources.getQuantityString(R.plurals.ps_seconds, sec, sec)
+        // ползунок ходит по делениям: короткие паузы точно, длинные по секунде
+        fun longPause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
+            slider(title, { 0f }, PlayerRules.PAUSE_STEPS.toFloat(), 1f, { s -> PlayerRules.pauseAt(s.toInt()).let { if (it > PlayerPrefs.MAX_PAUSE) seconds(it / 1000) else getString(R.string.ps_ms, it) } },
+                { PlayerRules.pauseStep(get()).toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back, wide = PlayerRules.PAUSE_FINE.toFloat()) { set(PlayerRules.pauseAt(it.toInt())) }
+        longPause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
+        longPause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
         pause(R.string.ps_pause_comma, p::pauseComma, keys("pauseComma")) { p.pauseComma = it }
         pause(R.string.ps_pause_dash, p::pauseDash, keys("pauseDash")) { p.pauseDash = it }
         slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = off(R.string.ps_tone, p::engineTone)) { p.pitch = it }
@@ -549,6 +560,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
             section(R.string.ps_group_pauses)
             words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
+            pick(R.string.ps_chapter, { chapterSound()?.let { ChapterSound.name(it.name) } ?: getString(R.string.ps_warn_none) }, keys("chapterSound"), note = { getString(R.string.ps_chapter_hint) }) { pickChapterSound() }
+            into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.ps_chapter_play); setOnClickListener { hearChapterSound() }
+                syncs += { visibility = if (chapterSound() != null) View.VISIBLE else View.GONE }
+            })
             oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
             pick(R.string.ps_lead_try, { getString(R.string.ps_lead_try_what) }, null) {
                 LeadTrial(this, ::sampleBook, { change { p.leadIn = it } }) { trial = null }.let { leading = it; dialog = it.dialog; trial = it.trial }
@@ -661,7 +677,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_page)
         choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
-        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume, r::volumeKeysTurnPages) + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
+        // шаг тот же, что у кнопок на экране: сколько в нем предложений, решает короткая перемотка
+        val aloud = { listOf(getString(R.string.ps_volume_aloud_usual), getString(R.string.ps_volume_aloud_step, sentences(p.skipShort.toFloat())), getString(R.string.ps_volume_aloud_step, getString(R.string.ps_side_para).lowercase(uiLocale))) }
+        pick(R.string.ps_volume_aloud, { aloud()[r.volumeKeysAloud.ordinal] }, keys("volumeKeysAloud"), note = { getString(R.string.ps_volume_aloud_hint) }) {
+            choose(R.string.ps_volume_aloud, aloud(), r.volumeKeysAloud.ordinal, { r.volumeKeysAloud = VolumeAloud.entries[it] })
+        }
+        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume) { r.volumeKeysTurnPages || r.volumeKeysAloud.act != null } + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -1049,6 +1070,50 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
+
+    // --- звук между главами ---
+
+    private val sounds by lazy { ChapterSound.dir(this) }
+    private fun chapterSound() = ChapterSound.file(sounds, player.chapterSound)
+
+    private fun pickChapterSound() {
+        val all = ChapterSound.list(sounds)
+        fun find() = try { soundPicker.launch(arrayOf("audio/*", "application/ogg")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
+        if (all.isEmpty()) find() else choose(R.string.ps_chapter, listOf(getString(R.string.ps_warn_none)) + all.map(ChapterSound::name), all.indexOf(player.chapterSound) + 1,
+            { player.chapterSound = if (it == 0) "" else all[it - 1] }) { setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() } }
+    }
+
+    @VisibleForTesting internal fun addChapterSound(uri: Uri) {
+        val app = applicationContext
+        Thread {
+            val r = runCatching { ChapterSound.add(app, sounds, uri, BookFiles.name(app, uri), player.chapterSound) }
+            main.post {
+                r.onSuccess { (file) -> player.chapterSound = file; PlayerService.prefsChanged() }   // и если экран за это время ушел
+                if (isDestroyed) return@post
+                r.onSuccess { (file, cut) -> change {}; snack(getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file))) }.onFailure { snack(errorText(it)) }
+            }
+        }.start()
+    }
+
+    /** Звучит по кнопке "Прослушать". */
+    @VisibleForTesting internal var sounding: SoundTrial? = null
+    private fun hearChapterSound() {
+        sounding?.let { it.stop(); return }   // второе нажатие обрывает
+        val f = chapterSound() ?: return
+        val m = MediaPlayer(); lateinit var t: SoundTrial
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { m.release(); sounding = null; t.close(); t.goOn() }
+        if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
+        sounding = t
+        fun broken() { t.stop(); snack(getString(R.string.ps_chapter_bad)) }
+        m.setOnCompletionListener { t.stop() }; m.setOnErrorListener { _, _, _ -> broken(); true }
+        try {
+            m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            if (PlayerService.testMute) m.setVolume(0f, 0f)
+            m.setDataSource(f.path); m.prepare(); m.start()   // свой короткий файл, ждать нечего
+        } catch (e: Exception) { broken() }
+    }
+    /** Открыли окно, а в нем может быть свой звук. */
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) sounding?.stop() }
 
     // --- образец ---
 

@@ -65,6 +65,9 @@ object Help {
             TapSides.NOTHING -> R.string.help_nothing
         }
         val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing }
+        // чтецу его громкость остается, пока не попросили иного
+        val volume = if (spoken && !r.volumeKeysWithReader) "" else listOfNotNull(if (r.volumeKeysTurnPages) ctx.getString(R.string.help_volume_text) else null,
+            r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
         val page = part(R.string.help_page,
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
             row(R.string.help_middle, middle), row(R.string.help_swipe, R.string.help_swipe_text),
@@ -73,7 +76,7 @@ object Help {
             if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, row(R.string.help_image, R.string.help_image_text),
-            if (r.volumeKeysTurnPages) row(R.string.help_volume, R.string.help_volume_text) else null)
+            volume.ifEmpty { null }?.let { R.string.help_volume to it })
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),
             row(R.string.help_number, R.string.help_number_text),

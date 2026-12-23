@@ -1644,6 +1644,14 @@
     <string name="ps_breaks_plain">Как между абзацами</string>
     <string name="ps_breaks_usual">Обычные</string>
     <string name="ps_breaks_long">Длинные, вдвое дольше</string>
+    <string name="ps_chapter">Звук между главами</string>
+    <string name="ps_chapter_hint">Звучит перед новой главой, когда книга сама до неё дочитала. Не длиннее 10 секунд, в запись не идёт.</string>
+    <string name="ps_chapter_add">Выбрать файл</string>
+    <string name="ps_chapter_play">Прослушать звук</string>
+    <string name="ps_chapter_added">Выбран звук %s</string>
+    <string name="ps_chapter_cut">Выбран звук %s, взяты первые 10 секунд</string>
+    <string name="ps_chapter_bad">Звук не взят: файл повреждён или это не звук</string>
+    <string name="ps_chapter_silent">Звук не взят: в файле тишина</string>
     <string name="ps_lead">Тишина перед первой фразой</string>
     <string name="ps_lead_hint">После паузы наушники и колонки просыпаются не сразу и съедают начало слова. Похожее правило в настройках RuVoice на книги не действует.</string>
     <string name="ps_lead_auto">Сама: 300 мс, в Bluetooth 600 мс</string>
@@ -1825,8 +1833,13 @@
     <string name="ps_screen_never">Гасить как обычно</string>
     <string name="ps_volume">Листать кнопками громкости</string>
     <string name="ps_volume_hint">Когда книга молчит</string>
-    <string name="ps_volume_reader">Листать громкостью и с экранным чтецом</string>
-    <string name="ps_volume_reader_hint">Пока книга молчит, эти кнопки листают и громкость чтеца не меняют.</string>
+    <string name="ps_volume_aloud">Кнопки громкости во время чтения</string>
+    <string name="ps_volume_aloud_hint">Верхняя - назад, нижняя - вперёд. Громкость тогда меняют с погашенным экраном или вне книги.</string>
+    <string name="ps_volume_aloud_usual">Громкость</string>
+    <!-- %s: "1 предложение", "абзац" -->
+    <string name="ps_volume_aloud_step">Перемотка: %s</string>
+    <string name="ps_volume_reader">Кнопки громкости и с экранным чтецом</string>
+    <string name="ps_volume_reader_hint">Листают и перематывают, как выбрано выше, и громкость чтеца тогда не меняют.</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
     <string name="ps_tap_center">Коснуться середины страницы</string>
@@ -1887,6 +1900,7 @@
     <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
     <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
     <string name="ps_words_breaks">тишина, сцена, между главами</string>
+    <string name="ps_words_chapter">гонг, мелодия, сигнал, звонок, заставка, глава</string>
     <string name="ps_words_lead">съедает, глотает, начало слова, блютуз, наушники</string>
     <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
     <string name="ps_words_night">автоматически, сам, вечером, спать</string>
@@ -1899,7 +1913,7 @@
     <string name="ps_words_navigator">звонок, уведомления, карты, маршрут</string>
     <string name="ps_words_call">телефон, разговор, голосовое, сама</string>
     <string name="ps_words_back">отмотать, назад, вернуться, предложения, продолжить</string>
-    <string name="ps_words_skip">назад, вперёд, кнопки, предложения</string>
+    <string name="ps_words_skip">назад, вперёд, кнопки, предложения, перемотка</string>
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_hold_text">долгое нажатие, меню слова, произношение, скопировать, словарь</string>
@@ -2031,6 +2045,8 @@
     <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
     <string name="help_volume">Кнопки громкости</string>
     <string name="help_volume_text">Листают, пока книга молчит</string>
+    <!-- %s: "1 предложение", "абзац" -->
+    <string name="help_volume_aloud">Пока читает: верхняя - назад, нижняя - вперёд, шаг - %s</string>
     <string name="help_buttons">Кнопки и список книг</string>
     <string name="help_steps">Кнопки назад и вперёд</string>
     <string name="help_steps_text">Коснуться - %1$s, удерживать - %2$s</string>

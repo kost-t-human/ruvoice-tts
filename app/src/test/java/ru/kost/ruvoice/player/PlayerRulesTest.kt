@@ -602,6 +602,7 @@ class PlayerRulesTest {
         assertEquals("из любого куска - к следующей главе", listOf<Int?>(9, 9, 9, null), listOf(0, 3, 7, 12).map { Chapters.near(d, it, 1) })
         assertEquals(listOf<Int?>(null, 0), listOf(7, 12).map { Chapters.near(d, it, -1) })
         assertEquals(setOf(0, 9), Chapters.starts(d))
+        assertEquals("звук перед главой: ее начало пройдено, а не кусок и не она сама", listOf(true, true, false, false, false), listOf(0 to 9, 7 to 12, 0 to 4, 9 to 12, 12 to 9).map { (a, b) -> Chapters.crossed(Chapters.starts(d), a, b) })
         assertEquals("глава целиком, со всеми кусками", listOf(0 to 9, 0 to 9, 9 to d.length), listOf(0, 7, 12).map { Chapters.span(d, it) })
         assertEquals("куски не в счет", listOf(0, 1, -1), listOf(0 to 0, 0 to 3, 3 to 0).map { (a, b) -> Chapters.between(d, a, b) })
         val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)
@@ -767,6 +768,22 @@ class PlayerRulesTest {
         fun all(breaks: Int) = listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SCENE).map { PlayerRules.pauseFactor(it, false, breaks) } + PlayerRules.pauseFactor(ParaKind.TEXT, true, breaks)
         assertEquals("как между абзацами", listOf(1, 1, 1, 1), all(0)); assertEquals("длинные, а обычные абзацы прежние", listOf(1, 4, 6, 8), all(2))
         assertEquals("молчащая смена сцены своей паузы не добавляет", 0, PlayerRules.pauseAfter(ParaKind.SCENE, read = false, muted = false, beforeChapter = false, breaks = 0))
+    }
+
+    /** Обычные паузы в прежнее число раз; двадцать секунд перед главой не становятся парой минут, а выбранное не укорачивается. */
+    @Test fun longPauseIsCapped() {
+        for (f in 1..8) assertEquals(300 * f, PlayerRules.pauseMs(300, f, false))
+        assertEquals("прежний предел", 24_000, PlayerRules.pauseMs(3000, 8, false))
+        assertEquals(20_000, PlayerRules.pauseMs(20_000, 1, false)); assertEquals(24_000, PlayerRules.pauseMs(20_000, 4, false)); assertEquals(60_000, PlayerRules.pauseMs(60_000, 2, false))
+        assertEquals("конец книги ждать нечего", 3000, PlayerRules.pauseMs(20_000, 1, true)); assertEquals(300, PlayerRules.pauseMs(300, 1, true))
+    }
+
+    /** Деления ползунка: все прежние значения на месте, дальше по секунде до 20; старое не по шагу - к ближайшему. */
+    @Test fun pauseSlider() {
+        val all = (0..PlayerRules.PAUSE_STEPS).map(PlayerRules::pauseAt)
+        assertEquals((0..3000 step 50).toList() + (4000..20_000 step 1000), all)
+        assertEquals(all.indices.toList(), all.map(PlayerRules::pauseStep))
+        assertEquals(150, PlayerRules.pauseAt(PlayerRules.pauseStep(170))); assertEquals(5000, PlayerRules.pauseAt(PlayerRules.pauseStep(5400)))
     }
 
     @Test fun lastImageBeforePosition() {
