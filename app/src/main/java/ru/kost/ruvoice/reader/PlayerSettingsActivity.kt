@@ -323,6 +323,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
         }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
+        toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }
         val sensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null

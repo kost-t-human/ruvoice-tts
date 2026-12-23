@@ -860,6 +860,7 @@
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
+    <string name="reader_timer_min">%1$s мин</string>
     <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
     <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
@@ -1141,6 +1142,8 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_timer_seconds">Секунды таймера</string>
+    <string name="ps_timer_seconds_hint">Остаток таймера сна в книге виден с секундами. Если бегущие цифры мешают, выключите: останутся минуты, и меняться они будут раз в минуту.</string>
     <string name="ps_from">Откуда продолжать после таймера</string>
     <string name="ps_from_touch">С последнего касания</string>
     <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>

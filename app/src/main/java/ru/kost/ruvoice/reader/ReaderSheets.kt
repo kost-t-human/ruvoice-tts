@@ -72,7 +72,7 @@ object ReaderSheets {
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0 или главы со знаком минус. */
     fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer)
-        timerTitle(d, left)
+        timerTitle(d, left, prefs.timerSeconds)
         d.findViewById<TextView>(R.id.timerResets)!!.run {
             visibility = if (left > 0 || left < -1) View.VISIBLE else View.GONE
             setText(if (prefs.motion && prefs.motionMode == 0) R.string.reader_timer_resets_move else R.string.reader_timer_resets)   // в режиме 1 движение считается только в последнюю минуту
@@ -120,12 +120,15 @@ object ReaderSheets {
     }
 
     /** Заголовок листа таймера с живым остатком; чтецу - минутами, чтобы не говорил каждую секунду. */
-    fun timerTitle(d: Dialog, left: Long) = d.findViewById<TextView>(R.id.timerTitle)!!.run {
+    fun timerTitle(d: Dialog, left: Long, seconds: Boolean) = d.findViewById<TextView>(R.id.timerTitle)!!.run {
         val min = ReaderRules.minutes(left)
         val words = if (left < 0) chapters(context, left) else context.getString(if (min > 0) R.string.reader_timer_desc_left else R.string.reader_timer, min)
-        text = if (left > 0) context.getString(R.string.reader_timer_left, ReaderRules.clock(left)) else words
+        text = if (left > 0) context.getString(R.string.reader_timer_left, timerLeft(context, left, seconds)) else words
         contentDescription = words
     }
+
+    /** Остаток таймера цифрами: "19:42", без [seconds] "20 мин". */
+    fun timerLeft(ctx: Context, left: Long, seconds: Boolean): String = if (seconds) ReaderRules.clock(left) else ctx.getString(R.string.reader_timer_min, ReaderRules.clockMin(left))
 
     /** Заведенный по главам таймер словами; [left] - из LiveState, меньше нуля. */
     fun chapters(ctx: Context, left: Long): String =

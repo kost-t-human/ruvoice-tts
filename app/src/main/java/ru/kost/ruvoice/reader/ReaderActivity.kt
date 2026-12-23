@@ -690,16 +690,18 @@ class ReaderActivity : AppCompatActivity() {
     private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
     private var timerSheet: Dialog? = null
 
-    /** Обратный счет таймера, раз в секунду, пока экран виден и чтение идет. Чтецу - по минутам: иначе он говорил бы без умолку. */
+    /** Обратный счет таймера, раз в секунду или в минуту ([PlayerPrefs.timerSeconds]), пока экран виден и чтение идет. Чтецу - по
+     * минутам: иначе он говорил бы без умолку. */
     private val countdown = object : Runnable {
         override fun run() {
             timer.removeCallbacks(this)
-            val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val left = timerLeft(); val min = ReaderRules.minutes(left); val seconds = player.timerSeconds
+            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) ""
+                else ReaderSheets.timerLeft(this@ReaderActivity, left, seconds).takeIf(::roomy) ?: if (seconds) "$min" else ReaderRules.clockMin(left)
             if (timer.text.toString() != text) timer.text = text
             timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
-            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
-            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
+            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left, seconds) else timerSheet = null }
+            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, ReaderRules.nextTick(left, seconds))
         }
     }
 

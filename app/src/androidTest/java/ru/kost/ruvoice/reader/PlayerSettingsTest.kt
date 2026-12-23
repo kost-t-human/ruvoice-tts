@@ -118,6 +118,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(ReaderSheets.term(ctx, 15), value(R.string.ps_timer))
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
         flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
+        flip(R.string.ps_timer_seconds); assertFalse(p.timerSeconds)
         pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning)
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)
         assertFalse("датчик выключен, а строки силы видны", shown(R.string.ps_power))

@@ -843,6 +843,7 @@
     <string name="reader_timer_desc_off">Sleep timer is off</string>
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_left">Sleep timer, %1$s left</string>
+    <string name="reader_timer_min">%1$s min</string>
     <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
     <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
@@ -1101,6 +1102,8 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
+    <string name="ps_timer_seconds">Timer seconds</string>
+    <string name="ps_timer_seconds_hint">The time left on the sleep timer is shown with seconds. If the running digits distract you, turn this off: only minutes remain, and they change once a minute.</string>
     <string name="ps_from">Where to continue after the timer</string>
     <string name="ps_from_touch">From the last touch</string>
     <string name="ps_from_touch_shake">From the last touch or shake</string>

@@ -840,6 +840,7 @@
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
+    <string name="reader_timer_min">%1$s 分钟</string>
     <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
     <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
@@ -1087,6 +1088,8 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_timer_seconds">定时器显示秒数</string>
+    <string name="ps_timer_seconds_hint">书中的睡眠定时器剩余时间精确到秒。如果跳动的数字让您分心，请关闭：只显示分钟，每分钟变化一次。</string>
     <string name="ps_from">定时停止后从哪里继续</string>
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>

@@ -41,6 +41,10 @@ class PlayerPrefs(ctx: Context) {
     var timerEveryStart: Boolean
         get() = p.getBoolean("timerEveryStart", false)
         set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }
+    /** Остаток таймера на экране с секундами; выключено - минуты. */
+    var timerSeconds: Boolean
+        get() = p.getBoolean("timerSeconds", true)
+        set(v) { p.edit().putBoolean("timerSeconds", v).apply() }
     /** 0 нет, 1 голос, 2 затихание. */
     var timerWarning: Int
         get() = p.getInt("timerWarning", 2)
