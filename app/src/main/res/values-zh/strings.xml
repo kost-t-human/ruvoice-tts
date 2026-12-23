@@ -884,6 +884,7 @@
     <string name="reader_day">日间主题</string>
     <string name="reader_read_notes">朗读脚注</string>
     <string name="reader_note_title">脚注</string>
+    <string name="reader_note_close">关闭脚注</string>
     <string name="reader_prev_chapter">上一章</string>
     <string name="reader_next_chapter">下一章</string>
     <string name="reader_to_page">转到页面</string>

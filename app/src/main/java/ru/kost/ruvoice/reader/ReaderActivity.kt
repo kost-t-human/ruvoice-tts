@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -153,6 +154,9 @@ class ReaderActivity : AppCompatActivity() {
         var goOn: (Boolean) -> Unit = {}
         /** Чтение запустили не отсюда, а выделением или вставкой: фокус чтеца на кнопку паузы, когда оно пойдет. */
         var toPause = false
+        /** Место метки сноски на карточке и той, чью карточку закрыли крестиком. */
+        var note: Int? = null
+        var noteShut: Int? = null
         override fun onCleared() { added = { _, _ -> }; goOn = {}; pages?.close(); link?.release() }
     }
 
@@ -186,6 +190,8 @@ class ReaderActivity : AppCompatActivity() {
     private val forward: TextView by lazy { findViewById(R.id.forward) }
     private val panel: View by lazy { findViewById(R.id.panel) }
     private val pill: MaterialButton by lazy { findViewById(R.id.pill) }
+    private val noteText: TextView by lazy { findViewById(R.id.noteText) }
+    private val noteClose: MaterialButton by lazy { findViewById(R.id.noteClose) }
     private val trouble by lazy { TroubleRow(findViewById(R.id.trouble)) }
 
     // --- создание ---
@@ -405,6 +411,9 @@ class ReaderActivity : AppCompatActivity() {
         if (t.accent != 0) for (b in listOf(play, pill)) {
             b.backgroundTintList = ColorStateList.valueOf(t.accent); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
         }
+        val dp = resources.displayMetrics.density
+        findViewById<View>(R.id.noteCard).background = GradientDrawable().apply { setColor(t.bg); setStroke(dp.roundToInt(), t.text); cornerRadius = 12 * dp }
+        noteText.setTextColor(ink); noteClose.iconTint = ink
         // шапка в одну строку при любом шрифте: крупнее 21 dp ее текст не растет, целиком он есть в окнах за этими кнопками
         val top = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 21f, resources.displayMetrics)
         for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
@@ -458,6 +467,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.contents).setOnClickListener { contents() }
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
+        noteClose.setOnClickListener { kept.noteShut = kept.note; noteCard(null) }
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
@@ -590,7 +600,7 @@ class ReaderActivity : AppCompatActivity() {
         if (old.uri == s.uri && s.back != null && s.back !== old.back) offerBack()
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
-        if (doc == null || s.uri == null) { if (hidden) pill(); return }
+        if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
         pv.muted(PlayerService.mute)
         if (doc !== kept.doc) {
             kept.pages?.close()
@@ -601,6 +611,9 @@ class ReaderActivity : AppCompatActivity() {
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
             if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
         }
+        val note = if (player.footnotes) ReaderRules.spokenNote(doc, s) else null
+        if (note != kept.noteShut) kept.noteShut = null
+        noteCard(if (prefs.pageNotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut))
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
@@ -611,7 +624,7 @@ class ReaderActivity : AppCompatActivity() {
         if (pv.book == null) fit()
         val b = pv.book ?: return   // View еще без размера, fit() придет из разметки
         if (b.playing != s.playing) b.playing = s.playing
-        pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null, if (player.footnotes) ReaderRules.spokenNote(doc, s) else null)
+        pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null, note)
         if (old.slept != s.slept) pv.slept(s.slept)
         val at = ReaderRules.place(s)
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
@@ -1283,11 +1296,24 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun showNote(id: String) {
-        val note = kept.doc?.notes?.get(id) ?: return
+        val note = noteWords(id) ?: return
         PlayerService.awake()
         val refocus = returning()
-        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_note_title).setMessage(note.joinToString("\n") { if (prefs.tidySpaces) Spaces.drop(it.text) else it.text })
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_note_title).setMessage(note)
             .setPositiveButton(R.string.close, null).setOnDismissListener { refocus() }.show().own()
+    }
+    private fun noteWords(id: String) = kept.doc?.notes?.get(id)?.joinToString("\n") { if (prefs.tidySpaces) Spaces.drop(it.text) else it.text }
+
+    /** Карточка над панелью с текстом сноски, чья метка в [at] (их там бывает и две); null - убрать. Чтецу о ней не говорится. */
+    private fun noteCard(at: Int?) {
+        val card = findViewById<View>(R.id.noteCard)
+        if (at == kept.note && (at != null) == (card.visibility == View.VISIBLE)) return
+        val text = at?.let { ReaderRules.para(kept.doc!!, it) }?.let { p -> p.notes.filter { p.start + it.at == at }.mapNotNull { noteWords(it.id) } }.orEmpty().joinToString("\n")
+        kept.note = at
+        val focused = noteText.isAccessibilityFocused || noteClose.isAccessibilityFocused
+        noteText.text = text; (noteText.parent as View).scrollTo(0, 0)
+        card.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        if (focused && text.isEmpty()) focusPlay()
     }
 
     /** Куда вернуть фокус чтеца, когда закроется окно, которое сейчас откроют. О закрытии узнаем позже самого закрытия: если

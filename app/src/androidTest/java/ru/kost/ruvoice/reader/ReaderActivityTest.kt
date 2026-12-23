@@ -1065,6 +1065,44 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Карточка звучащей сноски: сама приходит и уходит, длинная не выше трети экрана, крестик убирает до конца сноски, на паузе
+     * стоит и после поворота, фраза от нее не обрывается. */
+    @Test fun noteCardFollowsVoice() {
+        fun mark(n: Int) = "<a l:href=\"#n$n\" type=\"note\">[$n]</a>"
+        val long = "Очень длинное объяснение. " + "Слово за словом и строка за строкой. ".repeat(40).trim()
+        val book = file("n.fb2", fb2("Сноски", listOf(listOf("Первый${mark(1)} абзац.", "Второй${mark(2)} абзац.", "Третий${mark(3)} абзац.") + paras(6)),
+            notes = "<body name=\"notes\">" + listOf("Короткое объяснение слова.", long, "Третье объяснение.").mapIndexed { i, t -> "<section id=\"n${i + 1}\"><p>$t</p></section>" }.joinToString("") + "</body>"))
+        fun para(n: Int) = doc.chapters[0].paras.filter { it.notes.isNotEmpty() }[n]
+        reader(book) { sc ->
+            assertFalse(shown(R.id.noteCard))
+            tap(0.5f)
+            waitFor("карточка", 90_000) { shown(R.id.noteCard) }
+            assertEquals("Короткое объяснение слова.", text(R.id.noteText)); assertEquals(str(R.string.reader_note_close), said(R.id.noteClose))
+            assertEquals("чтецу молчит", View.ACCESSIBILITY_LIVE_REGION_NONE, main { v<View>(R.id.noteCard).accessibilityLiveRegion or v<View>(R.id.noteText).accessibilityLiveRegion })
+            val from = states.size
+            waitFor("ушла сама") { !shown(R.id.noteCard) }
+            assertTrue("чтение не прервалось", states.drop(from).all { it.playing })
+
+            waitFor("длинная", 90_000) { shown(R.id.noteCard) }
+            main {
+                val card = v<View>(R.id.noteCard); val screen = a.resources.displayMetrics.heightPixels
+                assertTrue("${card.height} из $screen", card.height <= screen / 3 + 1); assertTrue("прокручивается", (v<View>(R.id.noteText).parent as View).canScrollVertically(1))
+                assertTrue("крестик", v<View>(R.id.noteClose).run { minOf(width, height) >= 48 * resources.displayMetrics.density - 1 })
+            }
+            press(R.id.play); waitFor("пауза") { !now.playing }
+            assertTrue("на паузе стоит", shown(R.id.noteCard))
+            recreate(sc)
+            waitFor("и после поворота") { shown(R.id.noteCard) }; assertEquals(long, text(R.id.noteText))
+            press(R.id.noteClose); assertFalse(shown(R.id.noteCard))
+            press(R.id.play); playing()
+            Thread.sleep(1500); assertFalse("закрытая не возвращается", shown(R.id.noteCard)); assertTrue(now.playing)
+
+            seek(para(2).start); ReadingPrefs(ctx).pageNotes = true
+            press(R.id.play); waitFor("третий абзац позади", 90_000) { now.offset > para(2).start + para(2).notes[0].at }
+            assertFalse("сноски внизу страницы", shown(R.id.noteCard))
+        }
+    }
+
     /** Другая книга в открытый экран, поворот и смена темы: страницы не верстаются заново, место на месте. */
     @Test fun nightToggleKeepsPagesNewIntentReplacesBook() = reader { sc ->
         val first = a.intent

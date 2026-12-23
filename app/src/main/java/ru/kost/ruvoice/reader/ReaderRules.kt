@@ -131,7 +131,11 @@ object ReaderRules {
         return s.offset.takeIf { at -> p.notes.any { p.start + it.at == at } && p.text.substring(at - p.start, (s.wordEnd - p.start).coerceIn(at - p.start, p.text.length)).none(Char::isLetterOrDigit) }
     }
 
-    fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
+    /** Чья сноска (место метки) сейчас на карточке: появляется, пока сноска [spoken] звучит, и стоит, если на ней поставили паузу
+     * ([shown] - та же); закрытая крестиком [shut] второй раз не лезет. */
+    fun noteCard(spoken: Int?, playing: Boolean, shown: Int?, shut: Int?): Int? = spoken?.takeIf { it != shut && (playing || it == shown) }
+
+    fun para(doc: BookDoc, offset: Int): Para =doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
     /** Текст куска книги внутри одного абзаца; у иллюстрации - ее описание. */
     fun text(doc: BookDoc, r: IntRange): String {
