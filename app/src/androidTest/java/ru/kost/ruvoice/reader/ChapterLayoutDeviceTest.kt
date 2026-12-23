@@ -411,6 +411,7 @@ class ChapterLayoutDeviceTest {
     /** Страницы глав уже посчитаны: верстается сначала та глава, которую ждут, соседи после. */
     @Test fun farJumpFirstOfNeighbours() {
         val doc = book(24, 30); val bp = pages(doc); fun at(c: Int) = doc.chapters[c].paras[3].start
+        awaitPage(bp, at(0))   // верстка начинается с просьбы
         var end = System.currentTimeMillis() + 120_000
         while (bp.laidOutChapters.size < 24 && System.currentTimeMillis() < end) Thread.sleep(20)
         assertEquals("страницы всех глав", 24, bp.laidOutChapters.size)

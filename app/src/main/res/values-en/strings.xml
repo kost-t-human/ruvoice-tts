@@ -1790,7 +1790,7 @@
     <string name="ps_marking_strong">Strong, with a frame</string>
     <string name="ps_marking_line">A line under the text</string>
     <string name="ps_head">In the book header</string>
-    <string name="ps_head_hint">More than two labels are shown only if they fit. A screen reader says everything selected.</string>
+    <string name="ps_head_hint">More than two labels are shown only if they fit. A screen reader says everything selected. On a narrow screen with large text the bookmark button gives way to the number; it is always in the book menu.</string>
     <string name="ps_head_percent">Percent</string>
     <string name="ps_head_page">Page number</string>
     <string name="ps_head_chapter">Time left in the chapter</string>

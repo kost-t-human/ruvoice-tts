@@ -80,11 +80,11 @@ class ReaderActivityTest : BookScreen() {
     /** Провести пальцем по странице: доли ее ширины и высоты. */
     /** [arc]: сначала вдоль, потом все сильнее вбок, как идет большой палец. */
     private fun drag(x0: Float, y0: Float, x1: Float, y1: Float, arc: Boolean = false) = main {
-        val t = SystemClock.uptimeMillis(); val w = pv.width; val h = pv.height
+        val t = SystemClock.uptimeMillis(); val w = pv.width; val h = pv.height; val at = IntArray(2).also(pv::getLocationInWindow)
         for (i in 0..11) {
             val k = minOf(i, 10) / 10f
             val act = when (i) { 0 -> MotionEvent.ACTION_DOWN; 11 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
-            MotionEvent.obtain(t, t + i * 15, act, w * (x0 + (x1 - x0) * if (arc) k * k else k), h * (y0 + (y1 - y0) * k), 0).let { pv.dispatchTouchEvent(it); it.recycle() }
+            MotionEvent.obtain(t, t + i * 15, act, at[0] + w * (x0 + (x1 - x0) * if (arc) k * k else k), at[1] + h * (y0 + (y1 - y0) * k), 0).let { a.dispatchTouchEvent(it); it.recycle() }   // через окно: яркость пишет оно
         }
     }
     private fun playing() { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
@@ -366,8 +366,8 @@ class ReaderActivityTest : BookScreen() {
         sc.moveToState(Lifecycle.State.CREATED)
         seek(doc.chapters[2].start + 200)
         sc.moveToState(Lifecycle.State.RESUMED)
-        assertNotEquals(here, page)
-        assertTrue("после возврата не то место: $page, ${now.offset}", main { ReaderRules.onPage(pv.page!!, now) })
+        // далекая глава верстается в фоне, до нее видна прежняя страница
+        waitFor("после возврата не то место: $page, ${now.offset}", 3000) { page != here && main { ReaderRules.onPage(pv.page!!, now) } }
         assertEquals(str(R.string.player_pause), said(R.id.play))
     }
 

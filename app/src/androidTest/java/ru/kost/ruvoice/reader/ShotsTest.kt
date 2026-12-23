@@ -49,12 +49,13 @@ class ShotsTest : BookScreen() {
     private fun clickable(r: AccessibilityNodeInfo): List<Pair<Key, AccessibilityNodeInfo>> {
         val times = HashMap<String, Int>()
         return all(r).filter { it.isClickable && it.isVisibleToUser && it.isEnabled && !it.isCheckable && !it.isEditable && it.className != "android.widget.SeekBar" }
+            .filter { x -> x.viewIdResourceName != null || x.className != "android.view.View" }   // абзацы страницы
             .filter { x -> all(x).none { it.isCheckable } && x.viewIdResourceName !in listOf("android:id/button1", "android:id/button2") }
             // из одинаковых строк длинного списка хватит двух
             .filter { x -> generateSequence(x.parent) { it.parent }.none { it.className?.endsWith("RecyclerView") == true } || times.merge("${x.viewIdResourceName}/${x.className}", 1, Int::plus)!! <= 2 }
             .mapIndexed { i, x -> Key(words(x), x.viewIdResourceName.orEmpty(), i) to x }.toList()
     }
-    private fun scroller(r: AccessibilityNodeInfo) = all(r).filter { it.isScrollable && it.isVisibleToUser && it.className?.contains("Pager") != true && it.className?.contains("Horizontal") != true && AccessibilityAction.ACTION_SCROLL_FORWARD in it.actionList && it.viewIdResourceName?.endsWith("/page") != true }
+    private fun scroller(r: AccessibilityNodeInfo) = all(r).filter { it.isScrollable && it.isVisibleToUser && it.className?.contains("Pager") != true && it.className?.contains("Horizontal") != true && AccessibilityAction.ACTION_SCROLL_FORWARD in it.actionList && it.viewIdResourceName != null }   // страница книги листается без id
         .maxByOrNull { Rect().also(it::getBoundsInScreen).height() }
     private fun find(k: Key): AccessibilityNodeInfo? {
         for (i in 0..12) {

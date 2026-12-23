@@ -1761,7 +1761,7 @@
     <string name="ps_marking_strong">强，带边框</string>
     <string name="ps_marking_line">文字下划线</string>
     <string name="ps_head">书籍顶栏显示</string>
-    <string name="ps_head_hint">文字超过两项时，放得下才会显示。屏幕阅读器会读出所有选中项。</string>
+    <string name="ps_head_hint">文字超过两项时，放得下才会显示。屏幕阅读器会读出所有选中项。屏幕较窄且字体较大时，书签按钮会让位给页码；图书菜单中始终有它。</string>
     <string name="ps_head_percent">百分比</string>
     <string name="ps_head_page">页码</string>
     <string name="ps_head_chapter">本章剩余时间</string>

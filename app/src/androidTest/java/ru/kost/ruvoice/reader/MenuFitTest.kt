@@ -223,7 +223,7 @@ class MenuFitTest : BookScreen() {
                     val parts = number.text.split(" · ").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
                     if (number.contentDescription.split(", ").size != 4) bad += "$look, $name: чтецу '${number.contentDescription}'"
                     val head = r.findViewById<ViewGroup>(R.id.header); val min = 48 * r.resources.displayMetrics.density - 1
-                    if (!r.findViewById<View>(R.id.mark).isShown) bad += "$look, $name: кнопки закладки нет"
+                    if (look.sw == null && !r.findViewById<View>(R.id.mark).isShown) bad += "$look, $name: кнопки закладки нет"
                     for (b in head.descendants.filterIsInstance<MaterialButton>().filter { it.isShown })
                         if (b.right > head.width || b.width < min && b.id != R.id.tempo || b.height < min) bad += "$look, $name: кнопка '${b.contentDescription}' ${b.left}..${b.right} из ${head.width}"
                 }

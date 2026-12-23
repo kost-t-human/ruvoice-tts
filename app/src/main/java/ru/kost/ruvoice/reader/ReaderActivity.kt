@@ -51,6 +51,8 @@ import androidx.core.content.IntentCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModel
@@ -454,7 +456,17 @@ class ReaderActivity : AppCompatActivity() {
         for (v in listOf(tempo, timer)) if (v.textSize > top) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, top)
         timer.fontFeatureSettings = "tnum"   // цифры одной ширины: от счета шапка не дергается
         numberSize = minOf(pageNumber.textSize, top)
-        pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post(::fitNumber) }
+        pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post { fitMark(); countdown.run(); fitNumber() } }
+    }
+    /** Кнопке закладки, если ее выбрали, место есть, пока части шапки остаются не мельче двух третей: в меню закладка есть всегда. */
+    private fun fitMark() {
+        if (HeadPart.MARK !in headParts || head.isEmpty()) return
+        val row = pageNumber.parent as ViewGroup; val mark = findViewById<View>(R.id.mark); if (row.width == 0) return
+        // текст таймера уступит сам, до двух цифр
+        val spare = if (timer.parent === row) timer.paint.run { measureText(timer.text.toString()) - measureText("00") }.coerceAtLeast(0f) else 0f
+        val left = row.width - row.children.filter { it.isVisible && it !== pageNumber && it !== mark }.sumOf { it.width } + spare - mark.minimumWidth - pageNumber.paddingLeft - pageNumber.paddingRight
+        val paint = TextPaint(pageNumber.paint).apply { textSize = numberSize * 2 / 3 }
+        mark.isVisible = left >= head.take(2).maxOf(paint::measureText)
     }
     private var numberSize = 0f
     /** Что выбрано для шапки; сменить это можно только в настройках, после них экран строится заново. */
@@ -1020,7 +1032,7 @@ class ReaderActivity : AppCompatActivity() {
         // пустая шапка остается кнопкой "Перейти": чтецу у нее обычные слова
         val said = all.ifEmpty { listOfNotNull(part(HeadPart.PERCENT), part(HeadPart.PAGE)) }.joinToString(", ") { it.second }
         if (head == text && pageNumber.contentDescription == said) return
-        head = text; fitNumber()
+        head = text; fitMark(); fitNumber()
         pageNumber.contentDescription = said
     }
 

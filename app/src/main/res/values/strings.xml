@@ -1860,7 +1860,7 @@
     <string name="ps_marking_strong">Сильная, с рамкой</string>
     <string name="ps_marking_line">Чертой под строкой</string>
     <string name="ps_head">В шапке книги</string>
-    <string name="ps_head_hint">Больше двух подписей видно, только если они помещаются. Экранный чтец говорит всё выбранное.</string>
+    <string name="ps_head_hint">Больше двух подписей видно, только если они помещаются. Экранный чтец говорит всё выбранное. На узком экране с крупным шрифтом кнопка закладки уступает место номеру, в меню книги она есть всегда.</string>
     <string name="ps_head_percent">Процент</string>
     <string name="ps_head_page">Номер страницы</string>
     <string name="ps_head_chapter">Время до конца главы</string>
