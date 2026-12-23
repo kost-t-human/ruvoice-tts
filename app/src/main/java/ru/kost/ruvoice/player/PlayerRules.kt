@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import android.media.AudioManager
+import android.view.KeyEvent
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.book.BookDoc
@@ -394,6 +395,34 @@ object PlayerRules {
     private fun places(here: List<Place>, there: List<Place>): List<Place> {
         val new = there.filter { t -> here.none { it.offset == t.offset && it.at >= t.at } }
         return if (new.isEmpty()) here else (here + new).sortedByDescending { it.at }.distinctBy { it.offset }.take(PLACES).sortedBy { it.at }
+    }
+}
+
+/** Что умеет кнопка наушников; [step] - ход по книге: от удержания повторяется. */
+enum class HeadsetAct(val step: Boolean = false) {
+    FORWARD(true), BACK(true), LONG_FORWARD(true), LONG_BACK(true), NEXT_CHAPTER, PREVIOUS_CHAPTER, MARK, TIMER, PAUSE, NOTHING
+}
+
+/** Кнопка наушников или машины: что делает без настройки ([act]) и какими кодами приходит. Пуск и пауза не выбираются. */
+enum class HeadsetKey(val act: HeadsetAct, vararg val codes: Int) {
+    NEXT(HeadsetAct.FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD),
+    PREVIOUS(HeadsetAct.BACK, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD),
+    STOP(HeadsetAct.PAUSE, KeyEvent.KEYCODE_MEDIA_STOP),
+    FAST_FORWARD(HeadsetAct.LONG_FORWARD, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+    REWIND(HeadsetAct.LONG_BACK, KeyEvent.KEYCODE_MEDIA_REWIND);
+
+    companion object {
+        fun of(code: Int): HeadsetKey? = entries.firstOrNull { code in it.codes }
+        /** Больше нажатий подряд единственной кнопки ничего не значат. */
+        const val TAPS = 3
+        /** Единственная кнопка нажата [n] раз подряд; null - один раз, это пуск и пауза. */
+        fun taps(n: Int): HeadsetKey? = when (n) { 2 -> NEXT; TAPS -> PREVIOUS; else -> null }
+        /** Выбранное ("NEXT=MARK,STOP=NOTHING") для всех кнопок; чего нет или не разобрать - как без настройки. */
+        fun acts(saved: String): Map<HeadsetKey, HeadsetAct> {
+            val own = saved.split(',').associate { it.substringBefore('=') to it.substringAfter('=') }
+            return entries.associateWith { k -> HeadsetAct.entries.firstOrNull { it.name == own[k.name] } ?: k.act }
+        }
+        fun save(acts: Map<HeadsetKey, HeadsetAct>): String = acts.filter { (k, a) -> a != k.act }.entries.joinToString(",") { (k, a) -> "$k=$a" }
     }
 }
 

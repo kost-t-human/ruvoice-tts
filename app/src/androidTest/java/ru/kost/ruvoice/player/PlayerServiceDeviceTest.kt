@@ -565,21 +565,31 @@ class PlayerServiceDeviceTest {
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
     }
 
-    /** "Назад" на наушниках ставит закладку и подает сигнал, место не двигается. Шторка, свое уведомление и выключенная настройка - шаг назад. */
-    @Test fun headsetBackMarks() {
+    /** Кнопки наушников делают выбранное; закладка с сигналом, место не двигается. Шторку, свое уведомление и чужие программы выбор не касается.
+     * Единственная кнопка: одно нажатие - пауза, два - "вперед", три - "назад". */
+    @Test fun headsetButtonsAsChosen() {
         val said = CopyOnWriteArrayList<Boolean>(); PlayerService.testSignal = { said += it }
         open(); val s = starts(2)[1]; send(PlayerService.SEEK, s)
-        fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, action: Int = KeyEvent.ACTION_DOWN, repeat: Int = 0) = onMain {
-            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY),
-                Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, code, repeat)))
+        fun press(pkg: String = "com.android.bluetooth", version: Int = MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, code: Int = KeyEvent.KEYCODE_MEDIA_PREVIOUS, uid: Int = 1002, repeat: Int = 0) = onMain {
+            PlayerService.buttonForTest(MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, uid, version, 0, true, Bundle.EMPTY),
+                Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
-        assertFalse("по умолчанию шаг назад", press())
-        PlayerPrefs(ctx).headsetMark = true
-        assertFalse("своя кнопка в уведомлении", press(ctx.packageName)); assertFalse("шторка", press("com.android.systemui", 1005001300))
-        assertFalse("вперед - по-прежнему", press(code = KeyEvent.KEYCODE_MEDIA_NEXT))
-        assertTrue(press()); assertTrue(press(action = KeyEvent.ACTION_UP)); assertTrue("удержание", press(repeat = 2))
+        fun taps(n: Int) = repeat(n) { assertTrue(press(code = KeyEvent.KEYCODE_HEADSETHOOK)) }
+        assertTrue(press()); assertEquals("по умолчанию шаг назад", starts(2)[0], now.offset)
+        assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_NEXT)); assertEquals("и вперед", s, now.offset)
+        val p = PlayerPrefs(ctx); p.headset += HeadsetKey.PREVIOUS to HeadsetAct.MARK
+        assertFalse("своя кнопка в уведомлении", press(ctx.packageName)); assertFalse("шторка", press("com.android.systemui", 1005001300)); assertFalse("часы", press("com.example.watch", uid = 10_123))
+        assertTrue(press()); assertTrue("удержание", press(repeat = 2))
         waitFor("сигнал", 5000) { said.isNotEmpty() }
         assertEquals(listOf(true), said.toList()); assertEquals(listOf(s), entry().bookmarks.map { it.offset }); assertEquals("место прежнее", s, now.offset)
+        val old = entry().bookmarks.single().at
+        p.headsetMarkSound = false; taps(3); waitFor("три нажатия", 5000) { entry().bookmarks.single().at > old }
+        Thread.sleep(700); assertFalse("третье не пауза", now.playing); assertEquals("без звука", 1, said.size)
+        p.headset += HeadsetKey.NEXT to HeadsetAct.NEXT_CHAPTER; taps(2)
+        waitFor("два нажатия", 2000) { now.offset == chapter(1) }; assertFalse(now.playing)
+        taps(1); waitFor("одно: читает", 5000) { now.playing }; taps(1); waitFor("одно: пауза", 5000) { !now.playing }
+        p.headset += HeadsetKey.STOP to HeadsetAct.TIMER; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertTrue(now.timerLeftMs > 0)
+        p.headset += HeadsetKey.STOP to HeadsetAct.NOTHING; val at = now; assertTrue(press(code = KeyEvent.KEYCODE_MEDIA_STOP)); assertEquals(at.offset, now.offset)
     }
 
     /** Диск занят: ответа нет, пока закладка не записана, а стоит она там, где были в миг нажатия. */
@@ -1089,10 +1099,10 @@ class PlayerServiceDeviceTest {
     @Test fun buttonIgnoredWhileOtherReaderSpeaks() {
         fun press() = onMain { PlayerService.buttonForTest(
             MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY),
-            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK))) }
+            Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))) }
         open(); playTo()
         SileroTtsService.otherSpokeAt = Long.MAX_VALUE
-        assertFalse("играет: пауза как всегда", press())
+        assertFalse("играет: как всегда", press())
         onMain { controller.pause() }
         assertTrue("говорит", press())
         SileroTtsService.otherSpokeAt = SystemClock.elapsedRealtime() - 1000
@@ -1785,7 +1795,7 @@ class PlayerServiceDeviceTest {
 
     /** Сервис жив и видел подключение. Поднятый самой кнопкой его не видел и играет всегда. */
     @Test fun autoPlayAfterConnectIgnoredWhileServiceAlive() {
-        fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, repeat: Int = 0) = onMain {
+        fun press(pkg: String, version: Int, code: Int = KeyEvent.KEYCODE_MEDIA_PLAY, repeat: Int = 0) = onMain {
             val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo(pkg, 1, 1, version, 0, true, Bundle.EMPTY)
             PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat)))
         }
@@ -1797,7 +1807,7 @@ class PlayerServiceDeviceTest {
         onMain { PlayerService.devicesForTest(true) }
         assertTrue("машина подключилась и жмет play сама", press(bt, legacy))
         assertFalse("из шторки можно", press("com.android.systemui", 1005001300))
-        assertFalse("другие кнопки не трогаем", press(bt, legacy, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertFalse("другие кнопки не трогаем", press(bt, legacy, KeyEvent.KEYCODE_MEDIA_PAUSE))
         shift += 11_000
         assertFalse("через 11 секунд это человек", press(bt, legacy))
         assertTrue("удержание не дергает паузу", press(bt, legacy, repeat = 3))

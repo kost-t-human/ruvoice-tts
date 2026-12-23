@@ -31,6 +31,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
@@ -43,6 +44,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -1045,23 +1047,54 @@ class PlayerService : MediaLibraryService() {
          * media3, шторка Android 13+ не кнопкой, а командой play, их правило не касается. */
         override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
             val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
-            if (key.repeatCount > 0 && key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND) return true
+            val legacy = controllerInfo.controllerVersion == MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION && controllerInfo.packageName != packageName
+            // кнопки наушников и машины шлет сама система или ее Bluetooth, часы и чужие пульты - программы со своим uid
+            val outside = legacy && controllerInfo.uid % PER_USER < Process.FIRST_APPLICATION_UID
+            val act = if (outside) HeadsetKey.of(key.keyCode)?.let(prefs.headset::getValue) else null
+            if (key.repeatCount > 0 && (key.keyCode != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && key.keyCode != KeyEvent.KEYCODE_MEDIA_REWIND || act?.step == false)) return true
+            if (act != null) { if (key.action == KeyEvent.ACTION_DOWN) { endTaps(); headset(act) }; return true }
             // "стоп" на наушниках и в машине - пауза: таймер, место и карточка остаются. Смахнули карточку - тот же код, но от нас самих
             if (key.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && controllerInfo.packageName != packageName) {
                 if (key.action == KeyEvent.ACTION_DOWN) userPause()
                 return true
             }
-            if (controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION || controllerInfo.packageName == packageName) return false
-            // второй код media3 тоже считает шагом назад
-            if (prefs.headsetMark && (key.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || key.keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD))
-                return key.action != KeyEvent.ACTION_DOWN || userBookmark(null, aloud = true) != null
-            if (!playKey(intent) || wantsPlay) return false
+            // "играть" и "пауза" одним кодом - единственная кнопка: нажатия подряд считаем сами
+            fun pass() = outside && (key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && key.action == KeyEvent.ACTION_DOWN && tap()
+            if (!legacy || !playKey(intent) || wantsPlay) return pass()
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
-            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
+            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return pass()
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
             return true
         }
+    }
+
+    // --- кнопки наушников ---
+
+    /** Сколько раз подряд нажата единственная кнопка. media3 понимает только два нажатия и третье принимает за паузу. Одно ждет столько же,
+     * сколько ждало у нее, а два - еще столько же: вдруг будет третье. */
+    private var taps = 0
+    private val tapped = Runnable { val n = taps; taps = 0; HeadsetKey.taps(n)?.let { headset(prefs.headset.getValue(it)) } ?: Util.handlePlayPauseButtonAction(session.player) }
+    private fun tap(): Boolean {
+        main.removeCallbacks(tapped)
+        if (++taps == HeadsetKey.TAPS) tapped.run() else main.postDelayed(tapped, ViewConfiguration.getDoubleTapTimeout().toLong())
+        return true
+    }
+    /** Нажали другую кнопку: ждать нечего. */
+    private fun endTaps() { if (taps > 0) { main.removeCallbacks(tapped); tapped.run() } }
+
+    private fun headset(act: HeadsetAct) = when (act) {
+        HeadsetAct.FORWARD -> userSkip(prefs.skipShort)
+        HeadsetAct.BACK -> userSkip(-prefs.skipShort)
+        HeadsetAct.LONG_FORWARD -> userSkip(prefs.skipLong, long = true)
+        HeadsetAct.LONG_BACK -> userSkip(-prefs.skipLong, long = true)
+        HeadsetAct.NEXT_CHAPTER -> userChapter(1)
+        HeadsetAct.PREVIOUS_CHAPTER -> userChapter(-1)
+        HeadsetAct.MARK -> { userBookmark(null, aloud = prefs.headsetMarkSound); Unit }
+        // уже идет - срок заново, как от касания
+        HeadsetAct.TIMER -> { if (timerSet == 0) userTimer(usual()) else { awakeMark(); changed() }; Haptics.tick(this) }
+        HeadsetAct.PAUSE -> userPause()
+        HeadsetAct.NOTHING -> {}
     }
 
     // --- фокус ---

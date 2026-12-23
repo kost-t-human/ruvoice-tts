@@ -547,6 +547,19 @@ class PlayerRulesTest {
         assertEquals("шаг 0,05", n * 60_000L / s.perMin, b.durationMs)
     }
 
+    /** Без настройки кнопки наушников делают то же, что делали; из настройки берется только понятное. */
+    @Test fun headsetKeysAndActs() {
+        val usual = HeadsetKey.acts("")
+        assertEquals(listOf(HeadsetAct.FORWARD, HeadsetAct.BACK, HeadsetAct.PAUSE, HeadsetAct.LONG_FORWARD, HeadsetAct.LONG_BACK),
+            listOf(87, 88, 86, 90, 89).map { usual.getValue(HeadsetKey.of(it)!!) })
+        assertEquals(HeadsetKey.NEXT, HeadsetKey.of(272)); assertEquals(HeadsetKey.PREVIOUS, HeadsetKey.of(273))
+        assertEquals("пуск и пауза не выбираются", listOf(null, null, null, null), listOf(79, 85, 126, 127).map(HeadsetKey::of))
+        assertEquals(listOf(null, HeadsetKey.NEXT, HeadsetKey.PREVIOUS), (1..3).map(HeadsetKey::taps))
+        val own = usual + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.STOP to HeadsetAct.NOTHING)
+        assertEquals(own, HeadsetKey.acts(HeadsetKey.save(own))); assertEquals("", HeadsetKey.save(usual))
+        assertEquals(usual + (HeadsetKey.STOP to HeadsetAct.TIMER), HeadsetKey.acts("NEXT=ЧТО,=,STOP=TIMER,ДРУГАЯ=MARK"))
+    }
+
     @Test fun buttonWaitsForOtherReader() {
         assertTrue("говорит", PlayerRules.buttonOverSpeech(Long.MAX_VALUE, 50_000))
         assertTrue("только замолчала", PlayerRules.buttonOverSpeech(50_000, 52_999))

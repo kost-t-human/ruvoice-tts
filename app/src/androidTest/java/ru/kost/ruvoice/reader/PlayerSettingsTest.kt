@@ -37,6 +37,8 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.player.HeadsetAct
+import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
@@ -100,14 +102,23 @@ class PlayerSettingsTest : BookScreen() {
         // кнопками до любого значения: жест чтеца на таком ползунке прыгает через два
         step(R.string.ps_skip_long, R.id.greater); assertEquals("за краем", 50, p.skipLong)
         step(R.string.ps_skip_long, R.id.less); assertEquals(49, p.skipLong); step(R.string.ps_skip_long, R.id.greater); assertEquals(50, p.skipLong)
-        assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, 5, 5), value(R.string.ps_headset))
-        pick(R.string.ps_headset, 1); assertTrue(p.headsetMark); assertEquals(str(R.string.player_mark), value(R.string.ps_headset))
         pick(R.string.ps_navigator, 1); assertTrue(p.navigatorPause)
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertTrue(shown(R.string.ps_gestures))
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
+    }
+
+    /** У каждой кнопки наушников свое действие, остальные кнопки оно не трогает; про звук закладки - только если ее кто-то ставит. */
+    @Test fun headsetButtonsPersist() = settings(CONTROL, more = true) {
+        slide(R.string.ps_skip_short, 5f)
+        assertEquals(ctx.resources.getQuantityString(R.plurals.player_back, 5, 5), value(R.string.ps_headset_previous)); assertFalse(shown(R.string.ps_headset_sound))
+        pick(R.string.ps_headset_previous, HeadsetAct.MARK.ordinal); assertEquals(str(R.string.player_mark), value(R.string.ps_headset_previous))
+        flip(R.string.ps_headset_sound); assertFalse(p.headsetMarkSound)
+        pick(R.string.ps_headset_rewind, HeadsetAct.NOTHING.ordinal)
+        assertEquals(HeadsetKey.entries.associateWith { it.act } + (HeadsetKey.PREVIOUS to HeadsetAct.MARK) + (HeadsetKey.REWIND to HeadsetAct.NOTHING), p.headset)
+        assertEquals(str(R.string.player_pause), value(R.string.ps_headset_stop))
     }
 
     /** Настройки движка - одним нажатием с любой вкладки; чтец называет кнопку полностью. */
