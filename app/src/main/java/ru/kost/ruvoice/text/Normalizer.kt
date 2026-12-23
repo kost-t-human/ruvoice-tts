@@ -194,7 +194,9 @@ object Normalizer {
     private fun joinSpaced(s: String): String {
         val t = s.replace(" ", ""); val low = t.lowercase()
         val list = low.none { it in "аеёиоуыэюя" } || low.all { it in "аеёиоуыэюяьъ" } || low.all { it in "авикосуя" } ||
-            low.zipWithNext().all { (a, b) -> a < b }
+            low.zipWithNext().all { (a, b) -> a < b } ||
+            // «буквы Р и С и дата», «в Б и Е в Крепости»: за каждой заглавной не больше одной буквы - союз или предлог
+            spacedWordStart.split(t).let { ps -> ps.size > 1 && ps.all { it.length <= 2 } }
         if (list) return s
         // «Я в ш о к е», «Он в д о м е» — впереди обычные слова в одну букву: целиком такого слова в таблице нет, а без них есть.
         // Глаголов в таблице нет, поэтому «с т о й», «у п а л» по окончанию остаются словом
@@ -1416,11 +1418,45 @@ object Normalizer {
     private fun cu(lemma: String) = UnitForms(forms(lemma), prefix = cubicPrefix)
     // Ключи регистрозависимы там, где это различает единицы (мПа/МПа, Mb/MB, т/Т); для остальных
     // есть строчный фолбэк в unitOf(). Порядок не важен — альтернация строится от длинных к коротким.
+    // «10 куб. см», «5 кв. км» — в знаки таблицы ниже; «54 кв. мили», «за кв. метр» — прилагательным в форме слова: число и падеж
+    // читаются потом как у любого «54 квадратные мили»
+    private val areaRe = Regex("""(?<![\p{L}])(кв|куб)(?:\.\s?|\s)(?:([мсдк]?м)|((?:милли|санти|деци|кило)?метр|фут|дюйм|ярд|аршин)(а|у|ом|е|ы|ов|ам|ами|ах)?|""" +
+        """(мил|в[её]рст|саж[её]н)(я|а|и|ы|е|ю|у|[ое]й|ью|ь|[яа]м|[яа]ми|[яа]х)?)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
+    private fun areas(text: String) = areaRe.replace(text) { m ->
+        val (short, unit, masc, mascEnd, fem, femEnd) = m.destructured
+        val cube = short.lowercase() == "куб"
+        val before = text.substring(0, m.range.first)
+        if (unit.isNotEmpty()) {
+            if (areaCountRe.containsMatchIn(before)) return@replace unit + if (cube) "³" else "²"
+            // без числа: «300 руб. за кв. м», «с кв. км», «сколько кв. м»
+            val adj = if (cube) "кубическ" else "квадратн"; val noun = areaShort.getValue(unit.lowercase())
+            return@replace when (prevOnlyWordRe.find(before)?.groupValues?.get(1)?.lowercase()) {
+                "за", "на", "в", "во", "каждый" -> adj + (if (cube) "ий " else "ый ") + noun
+                "с", "со", "от", "до", "одного", "каждого" -> adj + "ого " + noun + "а"
+                else -> adj + (if (cube) "их " else "ых ") + noun + "ов"
+            }
+        }
+        // «3 кв. метра», «две кв. мили»; у дроби — «2,5 кв. метра» — единственное
+        val few = fewBehindRe.containsMatchIn(before) || afterWholeRe.containsMatchIn(before)
+        val end = if (masc.isNotEmpty()) when (mascEnd.lowercase()) {
+            "" -> "ый"; "а" -> if (few) "ых" else "ого"; "у" -> "ому"; "ом", "ам" -> "ым"; "е" -> "ом"; "ы" -> "ые"; "ами" -> "ыми"; else -> "ых"
+        } else when (femEnd.lowercase()) {
+            "я", "а" -> "ая"; "и", "ы" -> if (few) "ые" else "ой"; "ю", "у" -> "ую"; "ям", "ам" -> "ым"; "ями", "ами" -> "ыми"; "ях", "ах", "" -> "ых"
+            "ь" -> if (fem.startsWith("м", true)) "ых" else "ая"
+            "ей" -> if (fem.startsWith("с", true)) "ых" else "ой"
+            else -> "ой"
+        }
+        (if (cube) "кубическ" + end.replace('ы', 'и') else "квадратн$end") + " " + masc + mascEnd + fem + femEnd
+    }
+    private val areaShort = mapOf("м" to "метр", "мм" to "миллиметр", "см" to "сантиметр", "дм" to "дециметр", "км" to "километр")
+    private val areaCountRe = Regex("""(?:\d|(?<!\p{L})(?:тыс|млн|млрд|трлн)\.?)\s*$""", RegexOption.IGNORE_CASE)
+    private val afterWholeRe = Regex("""(?<![\d.,])\d+\s*$""")
     private val unitTable: Map<String, UnitForms> = buildMap {
         // длина/площадь/объём
         for (k in listOf("км²", "км2", "км^2")) put(k, sq("километр"))
-        for (k in listOf("м²", "м2", "м^2", "кв.м", "кв. м")) put(k, sq("метр"))
-        for (k in listOf("м³", "м3", "м^3", "куб.м", "куб. м")) put(k, cu("метр"))
+        for (k in listOf("м²", "м2", "м^2")) put(k, sq("метр"))
+        for (k in listOf("м³", "м3", "м^3")) put(k, cu("метр"))
+        put("дм²", sq("дециметр")); put("дм³", cu("дециметр")); put("км³", cu("километр"))
         for (k in listOf("см²", "см2", "см^2")) put(k, sq("сантиметр"))
         for (k in listOf("см³", "см3", "см^3")) put(k, cu("сантиметр"))
         for (k in listOf("мм²", "мм2", "мм^2")) put(k, sq("миллиметр"))
@@ -1465,8 +1501,6 @@ object Normalizer {
         put("Гн", UnitForms(Triple("генри", "генри", "генри"))); put("мГн", UnitForms(Triple("миллигенри", "миллигенри", "миллигенри")))
         for (k in listOf("м/с²", "м/с2", "м/с^2")) put(k, u("метр", " в секунду в квадрате"))
         for (k in listOf("моль/л", "mol/l")) put(k, u("моль", " на литр"))
-        for (k in listOf("кв. км", "кв.км")) put(k, sq("километр"))
-        for (k in listOf("кв. миль", "кв. мили", "кв. миля", "кв.миль")) put(k, UnitForms(Triple("миля", "мили", "миль"), feminine = true, prefix = Triple("квадратная", "квадратных", "квадратных")))
         put("об/мин", u("оборот", " в минуту")); put("rpm", u("оборот", " в минуту")); put("fps", u("кадр", " в секунду"))
         put("mph", u("миля", " в час")); put("уз", UnitForms(Triple("узел", "узла", "узлов"))); put("рад", u("радиан"))
         put("моль", u("моль")); put("mol", u("моль")); put("ммоль", u("миллимоль")); put("mmol", u("миллимоль"))
@@ -3784,7 +3818,7 @@ object Normalizer {
         if (rules.on("emoji")) s = smileys(s)
         s = precomposedStressRe.replace(s) { "" + precomposedBase.getValue(it.value[0]) + '\u0301' }
         s = combiningAcuteRe.replace(s) { "+" + it.groupValues[1] }.replace(zeroWidthRe, "")
-        s = floatNoise(s)
+        if (rules.on(Rules.SCREEN_READER)) s = floatNoise(s)
         // «тел.» — «телефон» только перед номером (до phones, пока он цифрами): «лежало множество тел.» — слово.
         s = step("abbrev") { t -> telRe.replace(t, "телефон") }(s)
         // Телефоны — первыми: дальше разряды тысяч, минус и диапазоны разобрали бы номер на куски.
@@ -3797,6 +3831,7 @@ object Normalizer {
         if (rules.on("numbers")) s = unaryPlusRe.replace(s, "плюс ")
         // «5−2» (настоящий минус между числами) — «минус»; остальные «−» — как дефис для numberRe.
         s = minusBetweenRe.replace(s, " минус ").replace('−', '-')
+        s = step("units", ::areas)(s)
         s = tildeRe.replace(s, "примерно ")
         s = kThousandRe.replace(s, " тыс.")
         s = spacedOrdSuffixRe.replace(s) { m -> m.groupValues[1] + "-" }
@@ -3892,13 +3927,13 @@ object Normalizer {
     /** Значение ползунка от TalkBack Samsung — float как есть: «0.800000011920929, Темп» (снято с A32 21.12.2026). 15 знаков
      * дроби длиннее fracStems — число выпадало целиком. Дробь от 6 знаков, где за значащими цифрами 5+ нулей или девяток,
      * — шум float: округляем до значащих («0.8», «1»). Нули сразу за запятой — не шум: «0,000001» — одна миллионная.
-     * Точка или запятая — как в тексте. */
-    private val floatNoiseRe = Regex("""(?<![\d.,])(\d+)([.,])(?:(\d*?[1-9])0{5,}|(\d*?)9{5,})\d*(?![\d.,]\d)""")
+     * Только у чтеца и только с точкой: «99,999999999 процентов» в книге — не сто. */
+    private val floatNoiseRe = Regex("""(?<![\d.,])(\d+)\.(?:(\d*?[1-9])0{5,}|(\d*?)9{5,})\d*(?![\d.,]\d)""")
     private fun floatNoise(text: String) = floatNoiseRe.replace(text) { m ->
-        val int = m.groupValues[1]; val sep = m.groupValues[2]; val keep = m.groupValues[3].ifEmpty { m.groupValues[4] }
+        val int = m.groupValues[1]; val keep = m.groupValues[2].ifEmpty { m.groupValues[3] }
         if (m.value.length - int.length - 1 < 6) return@replace m.value
-        java.math.BigDecimal("$int.${m.value.substring(int.length + 1)}").setScale(keep.length, java.math.RoundingMode.HALF_UP)
-            .stripTrailingZeros().toPlainString().replace(".", sep)
+        java.math.BigDecimal(m.value).setScale(keep.length, java.math.RoundingMode.HALF_UP)
+            .stripTrailingZeros().toPlainString()
     }
 
     private fun numberWords(s: String): String {
@@ -4191,6 +4226,7 @@ object Normalizer {
 
     // Старая орфография и украинские слова в русском тексте: «вѣра», «міръ», «Ѳедоръ», «Січ». Этих букв у модели нет, и они выпадали:
     // «вра», «мр». Твёрдый знак в конце слова немой. Кириллическая «І» в римском числе («ХІV», «І съезд») остаётся.
+    // «ъ» у слова с ударением поставил словарь: «п+отомъ», иначе модель читает «п+атом». Одинокая «ґ» - испорченный знак: «23ґ30 см».
     private val oldLetterRe = Regex("[ѢѣѲѳѴѵІіЇїЄєҐґЎў]|[бвгджзйклмнпрстфхцчшщ]ъ(?![\\p{L}+])", RegexOption.IGNORE_CASE)
     private val oldWordRe = Regex("[\\p{L}+]+")
     private val romanLike = Regex("[IVXLCDMХСМІ]+")
@@ -4198,7 +4234,8 @@ object Normalizer {
     private val mutedHardRe = Regex("(?<=[бвгджзйклмнпрстфхцчшщ])ъ$", RegexOption.IGNORE_CASE)
     private fun oldLetters(text: String): String = if (!oldLetterRe.containsMatchIn(text)) text else oldWordRe.replace(text) { m ->
         if (romanLike.matches(m.value)) m.value
-        else mutedHardRe.replace(m.value, "").map { c -> OLD.indexOf(c).let { if (it < 0) c else NEW[it] } }.joinToString("")
+        else if (m.value == "ґ") (if (text.getOrNull(m.range.first - 1)?.isDigit() == true && text.getOrNull(m.range.last + 1)?.isDigit() == true) "×" else " ")
+        else (if ('+' in m.value) m.value else mutedHardRe.replace(m.value, "")).map { c -> OLD.indexOf(c).let { if (it < 0) c else NEW[it] } }.joinToString("")
     }
 
     // Пометка картинки от AlReaderX «(- Иллюстрация -)»: с дефисами вокруг модель на быстром темпе комкала слово
