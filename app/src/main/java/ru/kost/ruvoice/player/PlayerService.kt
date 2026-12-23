@@ -1410,6 +1410,7 @@ class PlayerService : MediaLibraryService() {
                         onMain {
                             if (settings && r.isSuccess) {
                                 f.applyPrefs(app, tempo = self?.book == null)
+                                AheadJob.changed(app)
                                 if (self?.book != null) { refresh(); prefsChanged() }
                             }
                             done(r)

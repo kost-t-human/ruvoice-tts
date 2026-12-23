@@ -1211,6 +1211,14 @@
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
+    <string name="ps_ahead">Prepare audio while charging</string>
+    <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio at normal speed takes about 200 MB, and what you have listened to is deleted.</string>
+    <string name="ps_ahead_term">How far ahead to prepare</string>
+    <string name="ps_ahead_ready">Ready now: %1$d min, %2$d MB</string>
+    <plurals name="ps_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
     <string name="ps_tidy">Remove extra spaces</string>
     <string name="ps_tidy_hint">Before full stops and commas, after opening quotes and brackets in Cyrillic text, both on the page and when reading aloud</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->

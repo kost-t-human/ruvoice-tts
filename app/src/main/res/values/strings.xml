@@ -1253,6 +1253,16 @@
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
+    <string name="ps_ahead">Готовить звук на зарядке</string>
+    <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперед. Готовое потом звучит с диска и не считается на ходу. Час звука при обычном темпе занимает около 200 МБ, прочитанное удаляется.</string>
+    <string name="ps_ahead_term">Насколько вперед готовить</string>
+    <string name="ps_ahead_ready">Сейчас готово: %1$d мин, %2$d МБ</string>
+    <plurals name="ps_hours">
+        <item quantity="one">%1$d час</item>
+        <item quantity="few">%1$d часа</item>
+        <item quantity="many">%1$d часов</item>
+        <item quantity="other">%1$d часа</item>
+    </plurals>
     <string name="ps_tidy">Убирать лишние пробелы</string>
     <string name="ps_tidy_hint">Перед точкой и запятой, после открывающей кавычки и скобки: и на странице, и в чтении вслух</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>

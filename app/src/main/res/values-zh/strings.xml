@@ -1196,6 +1196,13 @@
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
+    <string name="ps_ahead">充电时提前生成语音</string>
+    <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
+    <string name="ps_ahead_term">提前生成多久</string>
+    <string name="ps_ahead_ready">现已生成：%1$d 分钟，%2$d MB</string>
+    <plurals name="ps_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
     <string name="ps_tidy">去掉多余空格</string>
     <string name="ps_tidy_hint">去掉西里尔字母文本中句号和逗号前、左引号和左括号后的空格，页面显示和朗读均生效</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
