@@ -148,7 +148,7 @@ object Dicts {
         val was = if (on) OFF + line else line; val now = if (on) line else OFF + line
         val l = f.readText().split('\n')
         if (l.none { it.removeSuffix("\r") == was }) return false
-        f.writeText(l.joinToString("\n") { if (it.removeSuffix("\r") == was) now else it })
+        replace(f, l.joinToString("\n") { if (it.removeSuffix("\r") == was) now else it })
         true
     }
 
@@ -185,11 +185,12 @@ object Dicts {
     fun dropRemoved(root: File, kind: Kind, line: String): Unit = synchronized(writing) {
         val f = file(root, kind, REMOVED).takeIf { it.exists() } ?: return
         val k = key(kind, line) ?: return
-        f.writeText(f.readLines().filter { key(kind, it) != k }.joinToString("") { "$it\n" })
+        replace(f, f.readLines().filter { key(kind, it) != k }.joinToString("") { "$it\n" })
     }
 
-    private fun writeIfChanged(f: File, text: String) {
-        if (!f.exists() || f.length() != text.toByteArray().size.toLong() || f.readText() != text) { f.parentFile!!.mkdirs(); f.writeText(text) }
+    /** Список целиком; тот же самый не пишется, и место на диске ему не нужно. */
+    internal fun writeIfChanged(f: File, text: String) {
+        if (!f.exists() || f.length() != text.toByteArray().size.toLong() || f.readText() != text) { f.parentFile!!.mkdirs(); replace(f, text) }
     }
 
     /** Все списки вида: системный первым, за ним его удалённые, системные паков, остальные по алфавиту (ё на своём

@@ -27,6 +27,7 @@ import android.widget.RadioGroup
 import android.widget.RadioButton
 import android.widget.LinearLayout
 import androidx.core.widget.NestedScrollView
+import java.io.IOException
 import androidx.core.widget.TextViewCompat
 import android.widget.ImageButton
 import android.widget.TextView
@@ -549,17 +550,15 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     DictLines.formatStress(e.word, pos)
                 }
                 val dict = if (replace) Dicts.Kind.REPLACE else Dicts.Kind.STRESS
-                val f = Dicts.file(ctx.filesDir, dict, name)
-                // для «Отменить»: список и файл словаря как были (файла могло не быть)
-                val auditBefore = prefs.audit.text(kind)
-                val dictBefore = Dicts.appendLine(ctx.filesDir, dict, name, line)
-                prefs.audit.remove(kind, e.word); refresh()
+                val left = try { Dicts.appendLine(ctx.filesDir, dict, name, line); prefs.audit.remove(kind, e.word) }
+                    catch (x: IOException) { snack(requireView(), ctx.errorText(x)); return@setPositiveButton } finally { refresh() }
                 val shown = if (replace) line.substringAfter(" = ") else DictLines.accentDisplay(line.substringAfter(' '))
                 snack(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000) {
                     setAction(R.string.undo) {
-                        if (dictBefore == null) f.delete() else f.writeText(dictBefore)
-                        Dicts.forget(ctx.filesDir, dict, name, line)
-                        prefs.audit.load(kind, auditBefore); refresh()
+                        // только своя строка и своя запись: словарь и список за эти секунды могли дополнить
+                        try { Dicts.removeLine(ctx.filesDir, dict, name, line); left?.let { prefs.audit.restore(kind, it) } }
+                        catch (x: IOException) { view?.let { snack(it, ctx.errorText(x)) } }
+                        refresh()
                     }.patient()
                 }
             }

@@ -52,8 +52,18 @@ class BookStoreTest {
         f.writeText(f.readText().dropLast(1) + ",{\"uri\":\"x\"},5]")
         val s = BookStore(f)
         assertEquals(listOf(good), s.all())
-        s.put(entry("content://b", 2))
-        assertEquals(2, BookStore(f).all().size)
+        val torn = f.readText(); s.put(entry("content://b", 2))
+        assertEquals(2, BookStore(f).all().size); assertEquals("битую запись можно спасти руками", torn, File(f.path + ".bak").readText())
+        File(f.path + ".bak").delete(); s.put(entry("content://c", 3)); assertFalse("целый список копии не просит", File(f.path + ".bak").exists())
+    }
+
+    /** Диск не отдал файл или он не разобрался: "убрать" не делает вид, что убрал, - следом удалили бы и текст; и новый список поверх не ложится. */
+    @Test fun unreadIsNotEmpty() {
+        val f = tmp.newFile("books.json"); f.writeText("не json")
+        assertThrows(java.io.IOException::class.java) { BookStore(f).remove("content://a") }; assertEquals("не json", f.readText())
+        f.delete(); f.mkdir()   // чтение каталога - ошибка ввода-вывода
+        assertTrue(BookStore(f).all().isEmpty()); assertThrows(java.io.IOException::class.java) { BookStore(f).put(entry("content://a", 1)) }; assertTrue(f.isDirectory)
+        BookStore(File(tmp.root, "нет")).remove("content://a")
     }
 
     @Test fun unreadableFileBackedUp() {

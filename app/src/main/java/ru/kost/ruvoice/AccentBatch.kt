@@ -63,7 +63,9 @@ object AccentBatch {
     fun pick(ctx: Context, uris: List<Uri>, look: BookAccent.Look, txt: Boolean, outs: (String?) -> Pair<String, String>) = change(ctx) { app ->
         load(app)?.let { clean(app, it) }
         AccentService.forget(app)
-        val dir = dir(app); dir.mkdirs()
+        val dir = dir(app)
+        // список прошлой очереди мог не прочитаться, а готовая книга от нее под тем же номером ушла бы под чужим именем
+        dir.deleteRecursively(); dir.mkdirs()
         val held = app.contentResolver.persistedUriPermissions.map { it.uri }.toSet()
         var room = (if (Build.VERSION.SDK_INT >= 30) 512 else 128) - SPARE_RIGHTS - held.size
         val books = uris.distinct().map { u -> outs(name(app, u)).let { (name, out) -> AccentQueue.Item("$u", name, out, own = u !in held && room-- > 0) } }
@@ -100,7 +102,7 @@ object AccentBatch {
     /** Очередь меняется и запускается только на io: иначе служба, поднятая системой, пустила бы ту, которую как раз убирают. */
     private fun change(ctx: Context, work: (Context) -> AccentQueue?) { val app = ctx.applicationContext; io.execute {
         if (job != null) return@execute
-        queue = try { work(app) } catch (e: IOException) { SileroTtsService.note("разметка книг: очередь не записана"); load(app)?.copy(stop = AccentQueue.Stop.NO_SPACE) }
+        queue = try { work(app) } catch (e: IOException) { SileroTtsService.note("разметка книг: очередь не записана"); loaded = false; load(app)?.copy(stop = AccentQueue.Stop.NO_SPACE) }
         live.postValue(queue?.let { State(it, job != null) })
         if (job != null) main.post {   // после очереди: иначе короткая успела бы кончиться раньше, чем о ней сказали
             try { ContextCompat.startForegroundService(app, Intent(app, AccentService::class.java)) }

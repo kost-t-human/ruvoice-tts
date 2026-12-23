@@ -68,6 +68,17 @@ class AuditTest {
         assertEquals(Audit.MAX + 1, Audit(tmp.root).entries(Audit.Kind.NAMES).size)
     }
 
+    /** "Отменить" возвращает только свою запись: пойманное за эти секунды остается. */
+    @Test fun restoreKeepsWhatCameAfter() {
+        val a = Audit(tmp.root); fun words() = Audit(tmp.root).entries(Audit.Kind.NAMES).map { it.word to it.count }
+        repeat(3) { a.add(Audit.Kind.NAMES, "творог", "тв+орог", "") }
+        val e = a.remove(Audit.Kind.NAMES, "творог")!!; assertNull(a.remove(Audit.Kind.NAMES, "творог"))
+        a.add(Audit.Kind.NAMES, "хагрид", "хагр+ид", ""); a.restore(Audit.Kind.NAMES, e)
+        assertEquals(setOf("хагрид" to 1, "творог" to 3), words().toSet())
+        a.remove(Audit.Kind.NAMES, "творог"); a.add(Audit.Kind.NAMES, "творог", "твор+ог", ""); a.restore(Audit.Kind.NAMES, e)
+        assertEquals("попалось снова - свежая запись", 1, words().first { it.first == "творог" }.second)
+    }
+
     @Test fun textAndLoadRoundTrip() {
         val a = Audit(tmp.root)
         a.add(Audit.Kind.NAMES, "творог", "тв+орог", "ел творог"); a.hide(Audit.Kind.NAMES, "творог", true)

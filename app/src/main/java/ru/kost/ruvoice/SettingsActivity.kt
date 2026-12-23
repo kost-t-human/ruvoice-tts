@@ -289,7 +289,8 @@ class SettingsActivity : AppCompatActivity() {
                     val undo = importUndoFiles()
                     undo.first.writeText(prefs.exportJson())
                     undo.second.writeText(dictPaths().joinToString("\n"))
-                    prefs.importJson(text)
+                    // не записалось до конца - все как было, а не половина чужого файла
+                    try { prefs.importJson(text) } catch (e: Throwable) { try { undoImport() } catch (x: Throwable) { e.addSuppressed(x) }; throw e }
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -300,6 +301,15 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Снимок настроек до импорта и список словарей, что были тогда. */
     private fun importUndoFiles() = File(cacheDir, "import_undo.json") to File(cacheDir, "import_undo_dicts.txt")
+
+    /** Настройки и словари - как до импорта; те, что принес он, убираются. */
+    private fun undoImport() {
+        val (json, dicts) = importUndoFiles()
+        val keep = dicts.readText().lines().toSet()
+        dictPaths().filter { it !in keep }.forEach { File(it).delete() }
+        prefs.importJson(json.readText(), exact = true)
+        json.delete(); dicts.delete()
+    }
 
     /** Окно заново, а не recreate(): recreate восстанавливает состояние вьюх поверх load(), и старые
      * значения полей потом уезжают в Prefs при onPause (проверено на устройстве). Флаг на текущем
@@ -319,10 +329,7 @@ class SettingsActivity : AppCompatActivity() {
         snack(findViewById(R.id.root), getString(R.string.import_done), 10_000) {
             setAction(R.string.undo) {
                 replacing(Intent().putExtra(EXTRA_SNACK, getString(R.string.import_undone))) {
-                    val keep = dicts.readText().lines().toSet()
-                    dictPaths().filter { it !in keep }.forEach { File(it).delete() }
-                    prefs.importJson(json.readText(), exact = true)
-                    json.delete(); dicts.delete()
+                    undoImport()
                 }
             }
             addCallback(object : Snackbar.Callback() {

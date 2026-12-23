@@ -43,7 +43,10 @@ class Audit(private val dir: File) {
     }
 
     @Synchronized fun entries(kind: Kind, hidden: Boolean = false): List<Entry> = list(kind).values.filter { it.hidden == hidden }
-    @Synchronized fun remove(kind: Kind, word: String) { if (list(kind).remove(word) != null) { dirty += kind; flush() } }
+    /** Убранная запись - для [restore]. */
+    @Synchronized fun remove(kind: Kind, word: String): Entry? = list(kind).remove(word)?.also { dirty += kind; flush() }
+    /** «Отменить» для [remove]: собранное с тех пор остается. */
+    @Synchronized fun restore(kind: Kind, e: Entry) { list(kind).let { if (e.word !in it) it[e.word] = e }; dirty += kind; flush() }
     @Synchronized fun hide(kind: Kind, word: String, hidden: Boolean) { list(kind)[word]?.let { it.hidden = hidden; dirty += kind; flush() } }
     /** Убирает видимые или скрытые записи списка. */
     @Synchronized fun clear(kind: Kind, hidden: Boolean = false) { list(kind).values.removeAll { it.hidden == hidden }; dirty += kind; flush() }
@@ -51,11 +54,11 @@ class Audit(private val dir: File) {
     /** Файл списка как есть — для экспорта настроек. */
     @Synchronized fun text(kind: Kind): String { flush(); return File(dir, kind.file).takeIf { it.exists() }?.readText().orEmpty() }
     /** Список из экспорта целиком вместо нынешнего. */
-    @Synchronized fun load(kind: Kind, text: String) { flush(); File(dir, kind.file).writeText(text); lists.remove(kind) }
+    @Synchronized fun load(kind: Kind, text: String) { flush(); Dicts.replace(File(dir, kind.file), text); lists.remove(kind) }
 
     /** Пишет изменённые списки; сервис зовёт в конце запроса. */
     @Synchronized fun flush() {
-        for (kind in dirty) File(dir, kind.file).writeText(list(kind).values.joinToString("") { "${it.word}\t${it.variant}\t${it.count}\t${it.context}${if (it.hidden) "\th" else ""}\n" })
+        for (kind in dirty) Dicts.replace(File(dir, kind.file), list(kind).values.joinToString("") { "${it.word}\t${it.variant}\t${it.count}\t${it.context}${if (it.hidden) "\th" else ""}\n" })
         dirty.clear()
     }
 

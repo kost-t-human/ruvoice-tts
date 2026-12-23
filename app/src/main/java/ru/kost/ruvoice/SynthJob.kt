@@ -20,6 +20,7 @@ import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.player.NameStress
 import ru.kost.ruvoice.text.*
+import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
@@ -540,7 +541,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             pre?.let { synthMs.addAndGet(it.ms.get()) }
             // в кэш — только доведённое до конца: оборванный TalkBack-ом звук был бы неполным
             if (recorder != null && cacheKey != null && !gone() && !enFallback && audioMs > 0) phrases.put(cacheKey, recorder.entry(), diskCache)
-            audit.flush()
+            // читалке уже сказано, что фраза кончилась: ошибка диска здесь не ошибка чтения
+            try { audit.flush() } catch (e: IOException) { Log.w(SileroModels.TAG, "имена не записаны", e) }
             return SynthStats(req.text!!.length, segments.size, audioMs, synthMs.get(), pre?.futures?.size ?: -1, enCount, enEngine?.pkg, caller?.pkg, screenReader,
                 // синтез не успевает — чем занят телефон (Perf); с «Подробным журналом» — всегда. Сам замер — у сервиса, после ms
                 perf.takeIf { rules.on("verbose_log") || audioMs > 0 && synthMs.get() >= Perf.SLOW_RTF * audioMs }, enFallback)

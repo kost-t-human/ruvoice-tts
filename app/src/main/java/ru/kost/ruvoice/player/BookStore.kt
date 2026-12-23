@@ -85,8 +85,8 @@ data class Place(val offset: Int, val at: Long, val words: String, val note: Str
 }
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
- * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой,
- * (как и массив, где не разобралась ни одна запись) а перед первой перезаписью сохраняется как <файл>.bak. [keep] - разобранный
+ * на один файл в процессе. Битая запись пропускается, остальные живут; файл, который не json, читается как пустой.
+ * Перед первой перезаписью и такой файл, и файл с битой записью сохраняется как <файл>.bak, а если диск файла не отдал, он не перезаписывается. [keep] - разобранный
  * список остается в памяти, пока файл не сменился ([stamp]); пишется все равно сразу. */
 class BookStore(private val file: File, private val keep: Boolean = false) {
     private val lock = locks.getOrPut(file.canonicalPath) { Memory() }
@@ -95,7 +95,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
 
     /** [gone] - хеши убранных книг и когда убрали: общая папка ([PlacesFolder]) их не вернет. В файле это еще один элемент массива, прежняя
      * версия пропускает его как битую запись. */
-    private class Kept(val books: List<BookEntry> = emptyList(), val gone: Map<String, Long> = emptyMap())
+    private class Kept(val books: List<BookEntry> = emptyList(), val gone: Map<String, Long> = emptyMap(), /** Часть записей не разобралась. */ val torn: Boolean = false)
 
     fun all(): List<BookEntry> = synchronized(lock) { load()?.books.orEmpty().sortedByDescending { it.openedAt } }
     /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет,
@@ -113,16 +113,18 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** Человек убрал книгу из списка. */
     fun remove(uri: String, now: Long = System.currentTimeMillis()) = remove(setOf(uri), now)
     /** То же с несколькими, одной записью: пропадут все или, если место на диске кончилось, ни одна. */
-    fun remove(uris: Set<String>, now: Long = System.currentTimeMillis()) = rewrite { k ->
+    fun remove(uris: Set<String>, now: Long = System.currentTimeMillis()) = rewrite(whole = true) { k ->
         val (out, stay) = k.books.partition { it.uri in uris }
         val hashes = out.map { it.content }.filter { it.isNotEmpty() }
         if (out.isEmpty()) k else Kept(stay, if (hashes.isEmpty()) k.gone else k.gone.filterValues { now - it < PlayerRules.GONE_MS } + hashes.associateWith { now })
     }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
     fun edit(change: (List<BookEntry>) -> List<BookEntry>) = rewrite { k -> change(k.books).let { if (it === k.books) k else Kept(it, k.gone) } }
-    private fun rewrite(change: (Kept) -> Kept) = synchronized(lock) {
-        val read = load(); val old = read ?: Kept(); val new = change(old)
-        if (new !== old) save(new, bad = read == null)
+    /** [whole] - непрочитанный список не меняется, а бросает: за его записью следом удаляют и сам файл книги. */
+    private fun rewrite(whole: Boolean = false, change: (Kept) -> Kept) = synchronized(lock) {
+        val read = open(); if (whole && read == null) throw IOException("список книг не разобрался")
+        val old = read ?: Kept(); val new = change(old)
+        if (new !== old) save(new, bad = read?.torn ?: true)
     }
     /** Влить записи с другого телефона ([PlayerRules.merge]); сколько записей добавилось и сменилось. [auto] - из общей папки, а не
      * рукой: убранное остается убранным, а у книги [open], которая открыта в плеере, место не меняется. */
@@ -145,7 +147,9 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     private fun stamp(f: File): Any? = if (!keep) null else runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java).run { listOf(fileKey(), lastModifiedTime(), size()) } }.getOrNull()
     private fun remember(k: Kept?, stamp: Any?) { lock.stamp = stamp.takeIf { k != null }; lock.kept = k.takeIf { stamp != null } }
 
-    private fun load(): Kept? {
+    private fun load(): Kept? = try { open() } catch (e: IOException) { null }
+    /** Диск не отдал файл - бросает: это не пустой список, и писать поверх нельзя. */
+    private fun open(): Kept? {
         val stamp = stamp(file)   // до чтения: сменят между ними - в следующий раз прочтем снова
         return if (stamp != null && stamp == lock.stamp) lock.kept else read().also { remember(it, stamp) }
     }
@@ -153,13 +157,15 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** null: файл есть, но не json-массив или ни одна запись не разобралась. Нет файла: пусто. */
     private fun read(): Kept? {
         if (!file.exists()) return Kept()
-        val a = try { JSONArray(file.readText(Charsets.UTF_8)) } catch (e: Exception) { return null }
+        val text = file.readText(Charsets.UTF_8)
+        val a = try { JSONArray(text) } catch (e: Exception) { return null }
+        var torn = false
         val gone = HashMap<String, Long>()
         val list = (0 until a.length()).mapNotNull { try {
             val o = a.getJSONObject(it); val g = o.optJSONObject(GONE)
             if (g == null) fromJson(o) else { for (k in g.keys()) gone[k] = g.getLong(k); null }
-        } catch (e: Exception) { null } }
-        return if (a.length() > 0 && list.isEmpty() && gone.isEmpty()) null else Kept(list, gone) // записи есть, но ни одна не разобралась (формат новее)
+        } catch (e: Exception) { torn = true; null } }
+        return if (a.length() > 0 && list.isEmpty() && gone.isEmpty()) null else Kept(list, gone, torn) // записи есть, но ни одна не разобралась (формат новее)
     }
 
     /** [bad]: прежний файл не разобрался. */

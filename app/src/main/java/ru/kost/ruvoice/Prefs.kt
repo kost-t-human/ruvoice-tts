@@ -1,7 +1,9 @@
 package ru.kost.ruvoice
 
 import android.content.Context
+import android.util.Log
 import java.io.File
+import java.io.IOException
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Replacements
 import ru.kost.ruvoice.text.Rules
@@ -171,10 +173,12 @@ class Prefs(private val context: Context) {
         // 300–600 мс фриза на каждую вкладку и проскок ViewPager2 мимо нужной страницы.
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
         if (p.getLong("system_dicts_at", -1) != installedAt) {
-            Dicts.installSystem(context.filesDir) { path -> runCatching { context.assets.open(path).bufferedReader().readText() }.getOrNull() }
+            // места нет - читаем по прежним спискам, а эти положим в следующий раз
+            val laid = try { Dicts.installSystem(context.filesDir) { path -> runCatching { context.assets.open(path).bufferedReader().readText() }.getOrNull() }; true }
+                catch (e: IOException) { Log.e(SileroModels.TAG, "системные списки не обновлены", e); false }
             // пак не на русском, поставленный до появления системных списков паков
             Dicts.syncPacks(context.filesDir, Packs.installed(context.filesDir))
-            p.edit().putLong("system_dicts_at", installedAt).apply()
+            if (laid) p.edit().putLong("system_dicts_at", installedAt).apply()
         }
         // пустой список «Имена» один раз: удалённый пользователем не воскрешаем
         if (!p.getBoolean("names_dict_made", false)) {
@@ -302,8 +306,9 @@ class Prefs(private val context: Context) {
         parsed.audit?.forEach { (k, text) -> Audit.Kind.values().firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { audit.load(it, text) } }
         // «Системный be» в файле — свой список из версии, где имя было свободно (наш экспорт списков паков не пишет): под свободным именем
         fun write(kind: Dicts.Kind, dicts: Map<String, String>?) = dicts?.forEach { (name, body) ->
-            if (Dicts.validName(name)) Dicts.file(context.filesDir, kind, name.trim().let { if (Dicts.portable(it)) it else Dicts.freeName(context.filesDir, kind, it) })
-                .also { it.parentFile!!.mkdirs() }.writeText(body)
+            if (Dicts.validName(name)) synchronized(Dicts.writing) {
+                Dicts.writeIfChanged(Dicts.file(context.filesDir, kind, name.trim().let { if (Dicts.portable(it)) it else Dicts.freeName(context.filesDir, kind, it) }), body)
+            }
         }
         write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace)
         // системный из файла — чужой версии и со своими удалёнными: пересобрать по нашей полной копии
