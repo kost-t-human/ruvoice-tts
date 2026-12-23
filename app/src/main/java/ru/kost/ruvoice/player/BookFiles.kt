@@ -141,10 +141,12 @@ object BookFiles {
 
     /** Книгу убрали из списка: удалить ее копию и кэш или отдать право на uri. Исходный файл не трогается. */
     fun delete(ctx: Context, uri: Uri) {
-        BookCache.delete(cacheDir(ctx), uri.toString())
+        dropCache(ctx, uri)
         own(ctx, uri)?.let { it.delete(); return }
         release(ctx, uri)
     }
+
+    fun dropCache(ctx: Context, uri: Uri) = BookCache.delete(cacheDir(ctx), uri.toString())
 
     /** Картинка книги для карточки в шторке, когда книга закрыта; уходит вместе с кэшем книги. */
     fun art(ctx: Context, uri: Uri) = BookCache.art(cacheDir(ctx), uri.toString())

@@ -1669,12 +1669,11 @@ class PlayerService : MediaLibraryService() {
             io.execute {
                 val r = runCatching {
                     val ahead = Ahead.root(app); fun forget() = ids.forEach { Ahead.forget(ahead, it) }
-                    // сначала список: не записался - файлы целы. Кроме полного диска: там список не записать, пока копии не удалены
-                    try { store.remove(ids) } catch (e: Exception) {
-                        if (!full(app, e)) throw e
-                        uris.forEach { if (it.scheme == "file") BookFiles.delete(app, it) }; forget()
-                        store.remove(ids)
-                    }
+                    // сначала список: не записался - файлы целы. Диск полон - место дают звук впрок и кэш, потом копии книг; свой текст
+                    // короткий и другого такого нет, он ждет записи списка
+                    val free = listOf({ uris.forEach { BookFiles.dropCache(app, it) }; forget() },
+                        { uris.forEach { if (it.scheme == "file" && !OwnText.mine("$it")) BookFiles.delete(app, it) } }).iterator()
+                    while (true) try { store.remove(ids); break } catch (e: Exception) { if (!full(app, e) || !free.hasNext()) throw e; free.next()() }
                     uris.forEach { BookFiles.delete(app, it) }
                     forget()   // пока книга была в списке, звук впрок мог начаться заново
                 }.onFailure { Log.e(SileroModels.TAG, "плеер: книга не убрана из списка", it) }

@@ -2469,19 +2469,21 @@ class PlayerServiceDeviceTest {
         assertEquals(2, all.size); assertEquals(all.map { it.uri }.toSet(), copies()); assertNull(now.uri)
     }
 
-    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс. */
+    /** Место на диске кончилось, список книг не записать: книга все равно открывается, а "Убрать" удаляет ее копию и не роняет процесс.
+     * Свой текст без записанного списка цел. */
     @Test fun fullDiskOpensAndRemoves() {
         books.mkdirs(); val wall = File(books, "wall").apply { writeText("") }
         PlayerService.storeFileForTest = File(wall, "books.json")
         open(); playTo()
         val uri = Uri.parse(now.uri)
         assertEquals(setOf("$uri"), copies())
-        fun remove() { PlayerService.remove(ctx, uri); val done = CountDownLatch(1); InstrumentationRegistry.getInstrumentation().runOnMainSync { PlayerService.ioForTest { done.countDown() } }; assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)) }
+        val own = BookFiles.addText(ctx, "Свой текст, другого такого нет.")
+        fun remove() { PlayerService.remove(ctx, listOf(uri, own)) { assertTrue(it.isFailure) }; val done = CountDownLatch(1); InstrumentationRegistry.getInstrumentation().runOnMainSync { PlayerService.ioForTest { done.countDown() } }; assertTrue("поток файлов жив", done.await(5, TimeUnit.SECONDS)) }
         remove(); assertNull(now.uri)
-        assertEquals("список не записался, а место есть: файл цел", setOf("$uri"), copies())
+        assertEquals("список не записался, а место есть: файлы целы", setOf("$uri", "$own"), copies())
         PlayerService.fullForTest = true
         try { remove() } finally { PlayerService.fullForTest = false }
-        assertTrue("диск полон: копия удалена", copies().isEmpty())
+        assertEquals("диск полон: копии книги нет, свой текст цел", setOf("$own"), copies()); assertEquals("Свой текст, другого такого нет.", File(own.path!!).readText())
     }
 
     @Test fun artworkFollowsIllustrations() {
