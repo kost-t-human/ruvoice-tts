@@ -1135,6 +1135,7 @@
     <string name="ps_group_look">页面外观</string>
     <string name="ps_group_list">书单</string>
     <string name="ps_group_next">一本书读完时</string>
+    <string name="ps_group_record">录制为音频文件</string>
     <string name="ps_group_ahead">提前生成语音</string>
     <string name="ps_group_words">书签与词语</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1329,6 +1330,8 @@
     <string name="ps_next_go">直接朗读</string>
     <string name="ps_next_ask">提示并等待</string>
     <string name="ps_next_never">不提示</string>
+    <string name="ps_record">录制音质</string>
+    <string name="ps_record_kbps">%1$d kbps，每小时 %2$d MB</string>
     <string name="ps_theme">主题</string>
     <string name="ps_own_bg">背景颜色</string>
     <string name="ps_own_text">文字颜色</string>
@@ -1466,6 +1469,7 @@
     <string name="ps_words_books">慢, 打开很久, 卡顿</string>
     <string name="ps_words_open">启动, 快捷方式</string>
     <string name="ps_words_next">自动, 继续, 续集</string>
+    <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>

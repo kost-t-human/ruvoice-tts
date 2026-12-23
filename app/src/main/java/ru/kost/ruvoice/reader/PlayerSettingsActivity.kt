@@ -57,6 +57,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -744,8 +745,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 pick(title, { n[at()] }, back, note = { getString(hint) }) { choose(title, n, at(), set) } }
             next(R.string.ps_next_file, R.string.ps_next_file_hint, listOf(R.string.ps_next_go, R.string.ps_next_ask), { if (p.nextFile) 0 else 1 }, keys("nextFile")) { p.nextFile = it == 0 }
             next(R.string.ps_next_series, R.string.ps_next_series_hint, listOf(R.string.ps_next_ask, R.string.ps_next_go, R.string.ps_next_never), p::nextSeries, keys("nextSeries")) { p.nextSeries = it }
+            section(R.string.ps_group_record)
+            choice(R.string.ps_record, records.map { getString(R.string.ps_record_kbps, it, (AacFile.bytesPerS(it) * 3600 / 1e6).roundToInt()) },
+                { records.indexOfLast { it <= p.recordKbps }.coerceAtLeast(0) }, back = keys("recordKbps")) { p.recordKbps = records[it] }
         }
     }
+    /** Качество записи, которое берет кодировщик этого телефона. */
+    private val records by lazy { AacFile.able(Prefs(this).sampleRate) }
 
     // --- голос, темп, движение ---
 

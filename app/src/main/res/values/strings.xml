@@ -1189,6 +1189,7 @@
     <string name="ps_group_look">Вид страницы</string>
     <string name="ps_group_list">Список книг</string>
     <string name="ps_group_next">Когда книга кончилась</string>
+    <string name="ps_group_record">Запись в аудиофайл</string>
     <string name="ps_group_ahead">Звук заранее</string>
     <string name="ps_group_words">Закладки и слова</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1401,6 +1402,8 @@
     <string name="ps_next_go">Читать сразу</string>
     <string name="ps_next_ask">Предложить и ждать</string>
     <string name="ps_next_never">Не предлагать</string>
+    <string name="ps_record">Качество записи</string>
+    <string name="ps_record_kbps">%1$d кбит/с, %2$d МБ за час</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_own_bg">Цвет фона</string>
     <string name="ps_own_text">Цвет текста</string>
@@ -1541,6 +1544,7 @@
     <string name="ps_words_books">медленно, долго открывается, тормозит</string>
     <string name="ps_words_open">запуск, ярлык, последняя, при входе</string>
     <string name="ps_words_next">автоматически, само, дальше, продолжение, цикл, глава, пачка</string>
+    <string name="ps_words_record">битрейт, размер, аудиокнига, m4a, сохранить</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->

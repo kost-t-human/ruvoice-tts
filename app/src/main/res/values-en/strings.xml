@@ -1149,6 +1149,7 @@
     <string name="ps_group_look">Page look</string>
     <string name="ps_group_list">Book list</string>
     <string name="ps_group_next">When a book ends</string>
+    <string name="ps_group_record">Recording to an audio file</string>
     <string name="ps_group_ahead">Audio in advance</string>
     <string name="ps_group_words">Bookmarks and words</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
@@ -1349,6 +1350,8 @@
     <string name="ps_next_go">Read right away</string>
     <string name="ps_next_ask">Offer and wait</string>
     <string name="ps_next_never">Do not offer</string>
+    <string name="ps_record">Recording quality</string>
+    <string name="ps_record_kbps">%1$d kbps, %2$d MB per hour</string>
     <string name="ps_theme">Theme</string>
     <string name="ps_own_bg">Background color</string>
     <string name="ps_own_text">Text color</string>
@@ -1487,6 +1490,7 @@
     <string name="ps_words_books">slow, takes long, lags</string>
     <string name="ps_words_open">launch, shortcut, last, start</string>
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
+    <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>

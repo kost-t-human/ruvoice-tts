@@ -7,6 +7,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
+import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.Fonts
@@ -123,6 +124,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "motion" to bool, "motionThreshold" to num(0.2f, 20f), "stirThreshold" to num(0f, 20f), "motionMode" to int(0, 1), "motionVibrate" to bool, "faceDownPause" to bool,
             "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 10), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 480), "secondPress" to bool, "secondPressSec" to int(5, 30), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(100, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
             "recentSort" to SORT, "keepFilter" to bool, "libraryFilter" to str, "recentFilter" to str,
+            "recordKbps" to { v -> (v as? Number)?.toInt()?.takeIf { it in AacFile.KBPS } }, "recordByChapter" to bool, "recordTempo" to bool,
             "openList" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") })
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
@@ -141,6 +143,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerMinutes" to 30, "timerTerms" to PlayerRules.TIMER_TERMS.joinToString(","), "timerEveryStart" to false,
             "timerNight" to false, "timerNightFrom" to 22, "timerNightTo" to 6, "timerSeconds" to true, "timerWarning" to 2, "timerChapterMin" to 0, "pressExtends" to true, "timerPause" to false,
             "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true, "faceDownPause" to false,
+            "recordKbps" to AacFile.USUAL, "recordByChapter" to false, "recordTempo" to true,
             "openList" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
             "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "")
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(

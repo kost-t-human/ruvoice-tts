@@ -228,14 +228,14 @@ class ReaderActivity : AppCompatActivity() {
         paint(); wire()
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
-        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!); askingHow = RecordMode.valueOf(getString("mode")!!) }
+        savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
         recorder.state.observe(this, ::onRecord)
         if (savedInstanceState == null) take(intent)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title, "mode" to askingHow.name)) }
+        asking?.let { out.putBundle(RECORD, bundleOf("uri" to it.uri, "from" to it.chapters.first, "to" to it.chapters.last, "split" to it.split.name, "tempo" to it.tempo, "title" to it.title, "kbps" to it.kbps, "mode" to askingHow.name)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
@@ -1331,7 +1331,7 @@ class ReaderActivity : AppCompatActivity() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning()
         recordChoice = RecordDialog(this, doc, if (playsPage()) pageStart()!! else ReaderRules.place(now), PlayerPrefs(this).pace, refocus) { chapter, split, tempo ->
-            pickPlace(RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title), RecordMode.NEW, BookRecording.fileName(doc, chapter), refocus)
+            pickPlace(RecordRequest(uri, RecordDialog.range(doc, chapter), split, tempo, Uri.EMPTY, doc.title, PlayerPrefs(this).recordKbps), RecordMode.NEW, BookRecording.fileName(doc, chapter), refocus)
         }.also { it.dialog.own() }
     }
 

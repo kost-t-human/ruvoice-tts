@@ -86,7 +86,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_second to R.string.ps_words_second, R.string.ps_second_sec to R.string.ps_words_second, R.string.ps_art to R.string.ps_words_art,
             R.string.ps_font to R.string.ps_words_font, R.string.ps_size to R.string.ps_words_size, R.string.ps_large to R.string.ps_words_size, R.string.ps_headings to R.string.ps_words_size, R.string.ps_pinch to R.string.ps_words_size,
             R.string.ps_lines to R.string.ps_words_lines, R.string.ps_sides to R.string.ps_words_sides, R.string.ps_top to R.string.ps_words_sides, R.string.ps_bottom to R.string.ps_words_sides,
-            R.string.ps_head to R.string.ps_words_head, R.string.ps_icon to R.string.ps_words_open, R.string.ps_next_file to R.string.ps_words_next, R.string.ps_next_series to R.string.ps_words_next,
+            R.string.ps_head to R.string.ps_words_head, R.string.ps_icon to R.string.ps_words_open, R.string.ps_next_file to R.string.ps_words_next, R.string.ps_next_series to R.string.ps_words_next, R.string.ps_record to R.string.ps_words_record,
             R.string.ps_own_bg to R.string.ps_words_own, R.string.ps_own_text to R.string.ps_words_own, R.string.ps_own_mark to R.string.ps_words_mark,
             R.string.ps_theme to R.string.ps_words_theme, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
             R.string.ps_highlight to R.string.ps_words_mark, R.string.ps_color to R.string.ps_words_mark, R.string.ps_marking to R.string.ps_words_mark, R.string.ps_turn to R.string.ps_words_turn, R.string.ps_screen to R.string.ps_words_screen,
