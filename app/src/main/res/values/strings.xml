@@ -821,11 +821,19 @@
     <string name="library_sort">Порядок: %s</string>
     <string name="library_choose">выбрать</string>
     <string name="library_shown">%1$s: %2$s</string>
+    <string name="shelf_all">Показать все</string>
+    <string name="shelf_back">В обратном порядке</string>
+    <string name="shelf_order_back">%s, в обратном порядке</string>
+    <string name="shelf_formats">Все форматы</string>
+    <string name="shelf_count">%1$s, %2$d</string>
+    <string name="shelf_none">С фильтром \"%s\" ничего не нашлось</string>
     <string-array name="library_stages">
         <item>Все</item>
         <item>Новые</item>
         <item>Начатые</item>
         <item>Дочитанные</item>
+        <item>С закладками</item>
+        <item>С правками произношения</item>
     </string-array>
     <string-array name="library_bys">
         <item>Папки</item>
@@ -836,6 +844,11 @@
         <item>По названию</item>
         <item>По автору</item>
         <item>Недавно добавленные</item>
+        <item>Недавно открытые</item>
+        <item>По сериям</item>
+        <item>Больше прочитано</item>
+        <item>Меньше осталось</item>
+        <item>Сначала длинные</item>
     </string-array>
     <string name="now_reading">Сейчас читается: %s</string>
     <string name="now_paused">На паузе: %s</string>
@@ -937,6 +950,7 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_failed">Книга не открылась. %s</string>
@@ -1116,6 +1130,11 @@
         <item quantity="other">Записано %d файла</item>
     </plurals>
     <string name="rec_skipped">Не прочитано предложений: %1$d</string>
+    <string name="rec_open">Открыть</string>
+    <string name="rec_share">Поделиться</string>
+    <string name="rec_lost">Записанное аудио не найдено: файл удалили, перенесли или закрыли к нему доступ</string>
+    <string name="rec_no_player">На телефоне нет программы, которая открывает аудиофайлы</string>
+    <string name="rec_too_many">Файлов слишком много, чтобы отправить их разом. Отправьте их частями из папки с записью</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
     <string name="ps_tab_voice">Голос</string>
@@ -1187,6 +1206,9 @@
     <string name="ps_voice_own">%s, только у этой книги</string>
     <string name="ps_voice_only">Только для этой книги</string>
     <string name="ps_voice_missing">Голоса %1$s на телефоне нет, книгу читает %2$s</string>
+    <string name="voice_try">Прослушать: %s</string>
+    <string name="voice_hush">Остановить: %s</string>
+    <string name="voice_absent">Голоса %s на телефоне нет. Скачать его можно в настройках RuVoice</string>
     <string name="ps_voice_tip">Для книги лучше другой голос, чем у экранного чтеца, но из того же пака: так вы их не спутаете, а телефону не придётся держать в памяти две модели.</string>
     <string name="ps_highlight">Подсветка</string>
     <string name="ps_highlight_none">Нет</string>
@@ -1312,6 +1334,8 @@
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>
     <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
+    <string name="ps_keep_filter">Помнить фильтр списка</string>
+    <string name="ps_keep_filter_hint">Выбрали в списке книг, например, \"Начатые\" - в следующий раз он откроется таким же. Выключено: каждый раз показываются все книги. Порядок книг запоминается всегда.</string>
     <string name="ps_synth">Настройки RuVoice</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_large">Крупный шрифт</string>
@@ -1356,8 +1380,6 @@
     <string name="ps_volume_hint">Когда книга молчит</string>
     <string name="ps_mirror">Левый край листает вперёд</string>
     <string name="ps_mirror_hint">Для левой руки, правый край листает назад</string>
-    <string name="ps_gestures">Жесты на странице</string>
-    <string name="ps_gestures_hint">Коснуться слева или справа - листать, посередине - пауза и чтение. Долгое нажатие на слово - исправить его или читать отсюда. Вести пальцем вверх и вниз у левого или правого края - яркость. Провести посередине сверху вниз - скрыть кнопки внизу, снизу вверх - вернуть, то же есть в меню книги.</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
@@ -1461,4 +1483,59 @@
     <string name="book_updated">Файл книги обновился, место и закладки сохранены</string>
     <!-- Запись книги в аудиофайл: канал уведомлений, уведомление и причины сбоя -->
     <string name="record_channel">Запись книг</string>
+    <!-- Справка плеера книг: жест и что он делает -->
+    <string name="help_title">Справка</string>
+    <string name="help_what">Жесты, кнопки, наушники, экранный чтец</string>
+    <string name="help_hint">Коснитесь страницы слева или справа, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
+    <string name="help_hint_mirrored">Коснитесь страницы сбоку, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
+    <string name="help_hint_spoken">Что умеют страница и кнопки, рассказано в справке. Она есть и в меню книги</string>
+    <string name="help_zone_back">Назад</string>
+    <string name="help_zone_play">Читать,\nпауза</string>
+    <string name="help_zone_next">Вперёд</string>
+    <string name="help_page">Страница</string>
+    <string name="help_left">Коснуться слева</string>
+    <string name="help_right">Коснуться справа</string>
+    <string name="help_prev">Предыдущая страница</string>
+    <string name="help_next">Следующая страница</string>
+    <string name="help_middle">Коснуться посередине</string>
+    <string name="help_play">Читать вслух или пауза</string>
+    <string name="help_swipe">Провести пальцем вбок</string>
+    <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
+    <string name="help_hold">Удерживать слово</string>
+    <string name="help_hold_text">Меню: читать отсюда, исправить произношение, найти или перевести слово, скопировать фразу</string>
+    <string name="help_edge">Вести вверх или вниз у края</string>
+    <string name="help_edge_text">Яркость страницы</string>
+    <string name="help_down">Провести вниз посередине</string>
+    <string name="help_down_text">Скрыть кнопки внизу. Провести вверх - вернуть</string>
+    <string name="help_note">Коснуться номера сноски</string>
+    <string name="help_note_text">Открыть её текст</string>
+    <string name="help_image">Коснуться середины картинки</string>
+    <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
+    <string name="help_volume">Кнопки громкости</string>
+    <string name="help_volume_text">Листают, пока книга молчит</string>
+    <string name="help_buttons">Кнопки и список книг</string>
+    <string name="help_steps">Кнопки назад и вперёд</string>
+    <string name="help_steps_text">Коснуться - %1$s, удерживать - %2$s</string>
+    <plurals name="help_sentences">
+        <item quantity="one">%1$d предложение</item>
+        <item quantity="few">%1$d предложения</item>
+        <item quantity="many">%1$d предложений</item>
+        <item quantity="other">%1$d предложения</item>
+    </plurals>
+    <string name="help_number">Номер страницы</string>
+    <string name="help_number_text">Коснуться - перейти к другой странице или проценту</string>
+    <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить 10 минут или главу</string>
+    <string name="help_book">Книга в списке</string>
+    <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка</string>
+    <string name="help_once">Одно нажатие</string>
+    <string name="help_twice">Два нажатия</string>
+    <string name="help_thrice">Три нажатия</string>
+    <string name="help_reader">С экранным чтецом</string>
+    <string name="help_para">Абзац страницы</string>
+    <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова и копирование - в действиях чтеца</string>
+    <string name="help_scroll">Жест прокрутки</string>
+    <string name="help_scroll_text">Листает страницу</string>
+    <string name="help_actions_text">Большой шаг и соседняя глава - в действиях чтеца</string>
+    <string name="help_letters">Прочесть по словам и буквам</string>
+    <string name="help_letters_text">В меню книги \"%1$s\" и \"%2$s\" открываются обычным текстом</string>
 </resources>

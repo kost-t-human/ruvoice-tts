@@ -141,6 +141,29 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Первая книга: о жестах говорит плашка, один раз; ее кнопка и пункт меню открывают справку. Стороны и шаги в ней нынешние. */
+    @Test fun helpTellsGestures() {
+        ReadingPrefs(ctx).helpTold = false; PlayerPrefs(ctx).skipLong = 7
+        fun close() { tapOn(withText(R.string.close), isDialog()); Thread.sleep(400) }
+        fun part(title: Int) = Help.parts(ctx, false).single { it.title == str(title) }.rows.toMap()
+        reader {
+            Thread.sleep(700); snap("help-hint"); onView(withText(R.string.help_hint)).check(matches(isDisplayed()))
+            tapOn(withText(R.string.help_title), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+            inWindow(withText(R.string.help_left)).check(matches(isDisplayed())); Thread.sleep(400); snap("help-top")
+            inWindow(withText(ctx.resources.getQuantityString(R.plurals.help_sentences, 7, 7).let { str(R.string.help_steps_text, ctx.resources.getQuantityString(R.plurals.help_sentences, PlayerPrefs(ctx).skipShort, PlayerPrefs(ctx).skipShort), it) })).perform(androidx.test.espresso.action.ViewActions.scrollTo()).check(matches(isDisplayed()))
+            snap("help-middle"); close()
+        }
+        assertEquals(str(R.string.help_prev), part(R.string.help_page)[str(R.string.help_left)]); ReadingPrefs(ctx).run { tapZonesMirrored = true; volumeKeysTurnPages = false }
+        assertEquals(str(R.string.help_next), part(R.string.help_page)[str(R.string.help_left)]); assertNull(part(R.string.help_page)[str(R.string.help_volume)])
+        assertEquals("чтецу его раздел первым", str(R.string.help_reader), Help.parts(ctx, true).first().title)
+        reader {
+            Thread.sleep(700); onView(withText(R.string.help_hint_mirrored)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+            press(R.id.menu); tapOn(withText(R.string.help_title), isPlatformPopup())
+            inWindow(withText(R.string.help_left)).check(matches(isDisplayed())); close()
+        }
+    }
+    private fun snap(name: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { b -> java.io.File(java.io.File(ctx.cacheDir, "ui-shots").apply { mkdirs() }, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+
     private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
     private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
 
@@ -1147,6 +1170,29 @@ class ReaderActivityTest : BookScreen() {
         assertFalse("оглавление доступно", main { v<View>(R.id.contents).isEnabled })
         waitFor("окно прежней книги закрыто") { main { a.hasWindowFocus() } }
         main { a.intent = Intent(a.intent).setData(threeChapters) }
+    }
+
+    /** Не открылась новая - кнопка возвращает прошлую на ее место и молча; прошлой нет - нет и кнопки. */
+    @Test fun failedBookOffersPast() {
+        val gone = Uri.parse("content://ru.kost.ruvoice.debugfiles/none/x.fb2")
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(gone)).use { sc ->
+            sc.onActivity { a = it }; waitFor("не открылась") { shown(R.id.pickAgain) }
+            Thread.sleep(500); assertFalse("возвращаться некуда", shown(R.id.toPast))
+        }
+        reader { sc ->
+            seek(paras(12)[0].length + 5); val at = now.offset; assertTrue("$at", at > 0)
+            main { ReaderActivity.open(a, gone) }
+            waitFor("прошлая предложена") { shown(R.id.toPast) }
+            assertEquals(str(R.string.reader_past, "Старый мост"), text(R.id.toPast)); assertTrue("причина сказана", text(R.id.stateText).isNotBlank())
+            assertTrue(main { v<View>(R.id.toPast).height } >= 48 * a.resources.displayMetrics.density - 1)
+            main { a.intent = Intent(a.intent).setData(threeChapters) }
+            sc.recreate(); sc.onActivity { a = it }
+            waitFor("и после поворота") { shown(R.id.toPast) }
+            press(R.id.toPast)
+            waitFor("прошлая открыта") { now.uri == threeChapters.toString() && main { pv.isShown } && page != null }
+            assertEquals("на своем месте", at, now.offset); assertFalse(shown(R.id.toPast))
+            Thread.sleep(1000); assertFalse("на паузе", now.playing)
+        }
     }
 
     private fun archive() = ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z ->

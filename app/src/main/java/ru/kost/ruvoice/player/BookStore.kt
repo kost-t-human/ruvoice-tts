@@ -70,6 +70,8 @@ data class BookEntry(
     val removed: List<Place> = emptyList(),
     /** Когда человек снял отметку "дочитана", 0 - не снимал: отметка старше этого с другого телефона не берется. */
     val unfinishedAt: Long = 0,
+    /** Приметное место рядом с тем, где читают ([PlayerRules.anchor]): по его словам книгу без автора узнают, когда файл дописали. */
+    val anchor: Place? = null,
 )
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. */
 data class Place(val offset: Int, val at: Long, val words: String)
@@ -89,8 +91,11 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
 
     fun all(): List<BookEntry> = synchronized(lock) { load()?.books.orEmpty().sortedByDescending { it.openedAt } }
     /** Книга, которую продолжать, когда ее не назвали: последняя, кроме загруженных с другого телефона, у которых файла еще нет,
-     * и отмеченных дочитанными без открытия. */
-    fun last(): BookEntry? = all().firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 }
+     * и отмеченных дочитанными без открытия. [but] не открылась: не она и не соседи по ее пачке, их еще не читали. */
+    fun last(but: String? = null): BookEntry? = all().let { l ->
+        val pack = l.firstOrNull { it.uri == but }?.queue.orEmpty()
+        l.firstOrNull { !it.uri.startsWith(PlayerRules.LOST) && it.openedAt > 0 && it.uri != but && (pack.isEmpty() || it.queue != pack) }
+    }
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.books?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
@@ -174,7 +179,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
             .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt).put("timer", e.timer)
             .put("skips", JSONArray(e.skips.map { when (it) { is SkipRule.Line -> "=" + it.text; is SkipRule.Brackets -> if (it.square) "[" else "(" } }))
-            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt) }
+            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) } }
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words)
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -200,6 +205,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             timer = o.optInt("timer").takeIf { it in -PlayerRules.MAX_CHAPTERS..24 * 60 } ?: 0,
             skips = o.optJSONArray("skips")?.let { a -> List(a.length()) { a.optString(it) }.mapNotNull(::skip) }.orEmpty(),
             removed = places(o.optJSONArray("removed"), now), unfinishedAt = o.optLong("unfinishedAt", 0).coerceIn(0, now),
+            anchor = o.optJSONArray("anchor")?.let { place(it, now) },
         )
         /** Правило неизвестного вида (файл новой версии) - пропустить. */
         private fun skip(s: String): SkipRule? = when { s == "(" -> SkipRule.Brackets(false); s == "[" -> SkipRule.Brackets(true); s.startsWith("=") && s.drop(1).isNotBlank() -> SkipRule.Line(s.drop(1)); else -> null }

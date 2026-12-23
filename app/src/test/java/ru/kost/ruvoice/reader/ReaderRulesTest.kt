@@ -151,6 +151,16 @@ class ReaderRulesTest {
         assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
     }
 
+    /** Проба голоса: предложение книги, длинное - целыми словами; отбивку и картинку без описания произнести нельзя. */
+    @Test fun sampleOfVoice() {
+        assertEquals("Раз, два", ReaderRules.sample(doc, 6..13))
+        val long = "Слово ".repeat(60).trim() + "."
+        val d = BookDoc("", "", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, long, emptyList(), emptyList(), 0), Para(ParaKind.TEXT, "* * *", emptyList(), emptyList(), long.length + 1),
+            Para(ParaKind.IMAGE, "", emptyList(), emptyList(), long.length + 7)))), emptyMap(), null)
+        ReaderRules.sample(d, long.indices)!!.let { assertTrue("${it.length}", it.length in 190..ReaderRules.SAMPLE); assertTrue(it, it.endsWith("Слово")) }
+        assertNull(ReaderRules.sample(d, long.length + 1..long.length + 5)); assertNull(ReaderRules.sample(d, long.length + 7..long.length + 7))
+    }
+
     /** Процент вниз, а место по проценту - первое, где он уже есть: набрал 43 - шапка скажет 43, а не 42. */
     @Test fun percentAndPlace() {
         assertEquals(listOf(0, 0, 42, 43, 99, 100), listOf(0, 9, 429, 430, 999, 1000).map { ReaderRules.percent(it, 1000) })

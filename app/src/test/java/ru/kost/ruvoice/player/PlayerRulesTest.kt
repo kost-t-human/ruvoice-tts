@@ -229,6 +229,25 @@ class PlayerRulesTest {
         }
     }
 
+    /** "1.txt" без автора читали только глазами и без закладок: дописали главу - страница та же. Начали слушать с короткого
+     * заголовка - тоже. Другую книгу за нее не примут. */
+    @Test fun namelessReadByEye() {
+        fun txt(vararg p: List<String>) = doc(*p, title = "1", author = "")
+        fun open(a: BookEntry, n: BookDoc) = open(listOf(a), "u", n, "h2", file = "1.txt")
+        val d = txt(listOf("Глава первая") + story, listOf("Глава вторая", "- Да."), listOf("Утро вышло ясным, и дорога быстро просохла."))
+        val new = open(emptyList(), "u", d, "h1", file = "1.txt").entry; val more = List(12) { "Глава новая, строка $it про дорогу и дождь." }
+        val page = d.at("Глава вторая"); val seen = PlayerRules.viewed(new, page, 5, PlayerRules.anchor(d, page, 5))
+        assertEquals("короткое пропущено, взято следующее", d.at("Утро вышло"), seen.anchor!!.offset)
+        val was = d.chapters.map { c -> c.paras.map { it.text } }.toTypedArray()
+        val o = open(seen, txt(*was, more)); assertTrue(o.updated); assertEquals(page, o.entry.view); assertEquals(seen.anchor, o.entry.anchor)
+        val n = txt(more, *was); assertEquals("главу вставили раньше", n.at("Глава вторая"), open(seen, n).entry.view)
+        assertEquals("слушали с заголовка", page, open(new.copy(position = page, sessionStart = d.place("Глава вторая"), anchor = PlayerRules.anchor(d, page, 5)), txt(*was, more)).entry.position)
+        assertFalse("другая книга", open(seen, txt(more)).updated)
+        assertEquals("впереди одни короткие - берется прошлое", d.at("Утро вышло"), PlayerRules.anchor(txt(*was, listOf("Конец")), txt(*was, listOf("Конец")).at("Конец"), 5)!!.offset)
+        assertNull(PlayerRules.anchor(txt(listOf("Да.", "Нет.")), 0, 5))
+        assertEquals("запись прошлой версии: страница та же, примета появилась", seen.anchor, PlayerRules.viewed(seen.copy(anchor = null), page, 9, seen.anchor).run { assertEquals(5L, readAt); anchor })
+    }
+
     /** Книгу Б читали под своим адресом, и ее копия легла на место А: Б приходит со своим местом, А ждет. Двух записей одной книги нет. */
     @Test fun knownBookOverOther() {
         val d = doc(story); val n = doc(story, title = "Гроза"); val a = read("a", d, "h1"); val b = read("b", n, "h2").copy(position = n.at("Утром"))

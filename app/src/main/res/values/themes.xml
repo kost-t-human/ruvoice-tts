@@ -8,6 +8,13 @@
         <item name="actionOverflowButtonStyle">@style/RuVoice.Overflow</item>
     </style>
 
+    <!-- Экран без вида: отдал записанное другой программе и ушел (reader/RecordedActivity). -->
+    <style name="Theme.RuVoice.Unseen">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- ⋮ в шапках: у AppCompat она шириной 40dp, для пальца нужно 48. -->
     <style name="RuVoice.Overflow" parent="Widget.AppCompat.ActionButton.Overflow">
         <item name="android:minWidth">48dp</item>
