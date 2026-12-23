@@ -46,8 +46,20 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
         private const val NAME = "log"
         private fun line(m: Mark) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter).joinToString("\t") + "\n").toByteArray()
 
+        private const val ASKED = "asked"
+        private const val ASKS = 2
+        /** Показать ли самим окно о незаконченной записи: [ASKS] раза на нее, дальше она ждет в меню книги. Счет лежит рядом с
+         * дневником, а новый дневник (запись продолжили) начинает его заново. */
+        fun ask(dir: File): Boolean {
+            val f = File(dir, ASKED); val n = try { f.readText().toIntOrNull() ?: 0 } catch (e: IOException) { 0 }
+            if (n >= ASKS) return false
+            try { f.writeText("${n + 1}") } catch (e: IOException) {}   // не записалось - спросим лишний раз
+            return true
+        }
+
         /** Новый дневник вместо прежнего, с местами [marks]. */
         fun start(dir: File, head: Head, marks: List<Mark>): RecordLog {
+            File(dir, ASKED).delete()
             val f = File(dir, NAME); val tmp = File(dir, "$NAME.tmp")
             val json = JSONObject().put("uri", head.uri).put("first", head.first).put("last", head.last).put("split", head.split.name).put("tempo", head.tempo.toDouble())
                 .put("target", head.target).put("title", head.title).put("author", head.author).put("voice", head.voice).put("rate", head.rate).put("content", head.content)

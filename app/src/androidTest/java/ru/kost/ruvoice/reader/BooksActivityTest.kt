@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.view.View
 import android.widget.TextView
@@ -77,6 +78,29 @@ class BooksActivityTest : BookScreen() {
             Thread.sleep(500)
             store.get(b.uri)!!.run { assertEquals(0, position); assertEquals(0L, finishedAt); assertTrue(places.any { it.offset == at }) }
         }
+    }
+
+    /** Список темнеет вместе с темой книги и ее яркостью ниже минимума; пока его не было видно, тему сменили - заново один раз. */
+    @Test fun darkAndDimWithBook() {
+        val r = ReadingPrefs(ctx); val made = ArrayList<Activity>()
+        fun night(a: Activity) = a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        fun layer(a: Activity) = a.window.decorView.layerType
+        val watch = androidx.test.runner.lifecycle.ActivityLifecycleCallback { a, s -> if (s == Stage.CREATED && a is BooksActivity) made += a }
+        main { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(watch) }
+        try {
+            ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+                var system = false
+                sc.onActivity { system = night(it); assertEquals(View.LAYER_TYPE_NONE, layer(it)) }
+                for ((theme, bright, want) in listOf(Triple(ReaderTheme.BLACK, -0.3f, true), Triple(ReaderTheme.WHITE, -1f, system))) {
+                    val n = made.size
+                    sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); r.theme = theme; r.brightness = bright; sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    Thread.sleep(1500)
+                    assertTrue("$theme: заново ${made.size - n} раз", made.size - n <= 1)
+                    val a = resumed()!!
+                    main { assertEquals("$theme", want, night(a)); assertEquals("$theme", if (bright > -1f) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, layer(a)) }
+                }
+            }
+        } finally { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(watch) } }
     }
 
     @Test fun emptyListInvites() {

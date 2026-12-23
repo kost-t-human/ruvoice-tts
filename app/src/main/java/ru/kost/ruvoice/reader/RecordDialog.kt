@@ -17,6 +17,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.player.BookRecorder
 import ru.kost.ruvoice.player.BookRecording
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.RecordError
@@ -30,7 +31,7 @@ import ru.kost.ruvoice.uiLocale
 /** Запись глазами экрана; тест подставляет свою. */
 internal class Recorder(val state: LiveData<RecordState> = BookRecording.state,
                         val start: (Context, RecordRequest, RecordMode) -> Unit = BookRecording::start, val cancel: (Context) -> Unit = BookRecording::cancel,
-                        val discard: (Context) -> Unit = BookRecording::discard)
+                        val discard: (Context) -> Unit = BookRecording::discard, val ask: (Context) -> Boolean = BookRecorder::ask)
 
 /** Что записать в аудиофайл: глава (сначала та, где [place]) или вся книга, одним файлом или по главам. Книга из одной главы
  * не спрашивает. [record] - "Записать": глава (индекс doc.toc, null - вся книга), как делить, темп. [onClose] - закрыли, не

@@ -690,16 +690,18 @@ class ReaderActivity : AppCompatActivity() {
     private fun timerLeft() = now.timerLeftMs.let { if (it <= 0 || !now.playing) it else (it - (SystemClock.elapsedRealtime() - nowAt)).coerceAtLeast(1) }
     private var timerSheet: Dialog? = null
 
-    /** Обратный счет таймера, раз в секунду, пока экран виден и чтение идет. Чтецу - по минутам: иначе он говорил бы без умолку. */
+    /** Обратный счет таймера, раз в секунду или в минуту ([PlayerPrefs.timerSeconds]), пока экран виден и чтение идет. Чтецу - по
+     * минутам: иначе он говорил бы без умолку. */
     private val countdown = object : Runnable {
         override fun run() {
             timer.removeCallbacks(this)
-            val left = timerLeft(); val min = ReaderRules.minutes(left)
-            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) "" else ReaderRules.clock(left).takeIf(::roomy) ?: "$min"
+            val left = timerLeft(); val min = ReaderRules.minutes(left); val seconds = player.timerSeconds
+            val text = if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) ""
+                else ReaderSheets.timerLeft(this@ReaderActivity, left, seconds).takeIf(::roomy) ?: if (seconds) "$min" else ReaderRules.clockMin(left)
             if (timer.text.toString() != text) timer.text = text
             timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
-            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left) else timerSheet = null }
-            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, (left - 1) % 1000 + 1)
+            timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left, seconds) else timerSheet = null }
+            if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, ReaderRules.nextTick(left, seconds))
         }
     }
 
@@ -1223,7 +1225,9 @@ class ReaderActivity : AppCompatActivity() {
             s === RecordState.Idle -> if (was is RecordState.Running) recordBar(of(was.request, getString(R.string.rec_cancelled)))
             s === recordTold -> {}   // итог висит до следующей записи, а сказать о нем надо один раз
             s is RecordState.Done -> tellDone()
-            s is RecordState.Stopped || s is RecordState.Failed -> unfinished(s)
+            // встала на глазах - сказать всегда, осталась от прошлого раза - пока не надоели; поворот не в счет
+            s is RecordState.Stopped && s !== recordAsked && !recorder.ask(applicationContext) && was !is RecordState.Running -> recordTold = s
+            s is RecordState.Stopped || s is RecordState.Failed -> { recordAsked = s; unfinished(s) }
         }
     }
 
@@ -1435,6 +1439,8 @@ class ReaderActivity : AppCompatActivity() {
         @VisibleForTesting internal var recorder = Recorder()
         /** Итог записи, о котором уже сказали: живет, пока жив сам итог. */
         private var recordTold: RecordState? = null
+        /** Итог, окно о котором уже посчитано ([Recorder.ask]). */
+        private var recordAsked: RecordState? = null
         private const val PASTE = "ru.kost.ruvoice.PASTE"
         private const val PICKED = "ru.kost.ruvoice.PICKED"
         /** Не в Intent: длинный текст и тысяча файлов через binder не пролезут. */

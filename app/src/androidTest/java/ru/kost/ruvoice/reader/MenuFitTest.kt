@@ -222,18 +222,36 @@ class MenuFitTest : BookScreen() {
         }
     }
 
+    /** В шапке целиком и название, и кнопки, их [count]. */
+    private fun header(count: Int) = main {
+        val bar = a.findViewById<Toolbar>(R.id.toolbar)
+        val menu = bar.children.first { it is ActionMenuView } as ActionMenuView
+        val title = bar.children.first { it is TextView } as TextView
+        for (v in listOf<View>(title) + menu.children) {
+            val r = Rect().also { v.getDrawingRect(it); bar.offsetDescendantRectToMyCoords(v, it) }
+            val t = (v as? TextView)?.takeIf { it.text.isNotEmpty() }
+            if (r.left < 0 || r.right > bar.width || r.top < 0 || r.bottom > bar.height || t != null && cut(t)) bad += "шапка $look: '${t?.text ?: "⋮"}' не помещается: $r из ${bar.width}x${bar.height}"
+        }
+        if (menu.childCount != count) bad += "шапка $look: кнопок ${menu.childCount}"
+    }
+
+    /** Настройки плеера: шапка с кнопкой в настройки движка и подписи вкладок целиком, до последней вкладки можно дойти. */
+    @Test fun playerSettingsHeader() = everyLook(Intent(ctx, PlayerSettingsActivity::class.java), { true }) {
+        header(1); finger("RuVoice", a.findViewById(R.id.engine_settings))
+        val tabs = a.findViewById<TabLayout>(R.id.tabs)
+        for (i in 0 until tabs.tabCount) {
+            main { tabs.selectTab(tabs.getTabAt(i)) }; Thread.sleep(500)
+            main {
+                val v = tabs.getTabAt(i)!!.view; val t = v.descendants.filterIsInstance<TextView>().first { it.isShown }; val r = Rect()
+                if (cut(t)) bad += "$look: вкладка '${t.text}' обрезана"
+                if (!t.getGlobalVisibleRect(r) || r.width() < t.width - 1) bad += "$look: вкладка '${t.text}' видна не вся"
+            }
+        }
+    }
+
     @Test fun settingsMenus() = everyLook(Intent(ctx, SettingsActivity::class.java), { true }) {
         val bar = a.findViewById<Toolbar>(R.id.toolbar)
-        main {
-            val menu = bar.children.first { it is ActionMenuView } as ActionMenuView
-            val title = bar.children.first { it is TextView } as TextView
-            for (v in listOf<View>(title) + menu.children) {
-                val r = Rect().also { v.getDrawingRect(it); bar.offsetDescendantRectToMyCoords(v, it) }
-                val t = (v as? TextView)?.takeIf { it.text.isNotEmpty() }
-                if (r.left < 0 || r.right > bar.width || r.top < 0 || r.bottom > bar.height || t != null && cut(t)) bad += "шапка $look: '${t?.text ?: "⋮"}' не помещается: $r из ${bar.width}x${bar.height}"
-            }
-            if (menu.childCount != 2) bad += "шапка $look: кнопок ${menu.childCount}"
-        }
+        header(2)
         finger("⋮ настроек", overflow())
         check("меню настроек", 9) { bar.showOverflowMenu() }
         main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }

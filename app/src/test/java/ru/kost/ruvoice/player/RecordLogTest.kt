@@ -39,6 +39,15 @@ class RecordLogTest {
         file.writeBytes(whole.copyOf(ends[2]) + ByteArray(40) + '\n'.code.toByte() + whole.copyOfRange(ends[3], ends[4])); assertEquals(marks[1], read()!!.last)
     }
 
+    /** Сами спрашиваем о незаконченной записи два раза, счет переживает процесс; запись продолжили - снова два. */
+    @Test fun asksTwice() {
+        fun asks() = List(3) { RecordLog.ask(dir.root) }
+        RecordLog.start(dir.root, head, listOf(mark(5, 0))).add(mark(40, 12))
+        assertEquals(listOf(true, true, false), asks()); assertEquals("дневник цел", mark(40, 12), read()!!.last)
+        RecordLog.start(dir.root, head, listOf(mark(40, 12))); assertEquals(listOf(true, true, false), asks())
+        dir.root.deleteRecursively(); assertEquals("считать негде", listOf(true, true, true), asks())
+    }
+
     /** Звука меньше, чем обещано, - место раньше; новая часть пишется с нуля, и к прошлой не вернуться. */
     @Test fun placeBySound() {
         val l = RecordLog.start(dir.root, head, listOf(mark(5, 0))); l.add(mark(40, 12)); l.add(mark(90, 30))

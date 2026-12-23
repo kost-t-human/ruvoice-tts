@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -539,6 +540,21 @@ class ReaderActivityTest : BookScreen() {
         inWindow(withId(R.id.timerResets)).check(matches(withText(R.string.reader_timer_resets)))   // датчик в тестах выключен
         pressBack()
         main { a.onState(on.copy(playing = false, timerLeftMs = 0)) }; assertEquals("", text(R.id.timer))
+    }
+
+    /** "Секунды таймера" выключены: на кнопке и в окне минуты, и раньше чем через минуту ничего не меняется. */
+    @Test fun timerWithoutSeconds() = reader {
+        PlayerPrefs(ctx).timerSeconds = false
+        waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
+        val on = now.copy(playing = true, timerLeftMs = 20 * 60_000L); val full = str(R.string.reader_timer_min, "20")
+        waitFor("20 мин") { main { a.onState(on) }; text(R.id.timer) == full }
+        press(R.id.timer); val title = dv<TextView>(R.id.timerTitle); val words = main { title.text.toString() }; assertEquals(str(R.string.reader_timer_left, full), words)
+        var changes = 0
+        main { for (v in listOf(v<TextView>(R.id.timer), title)) v.doAfterTextChanged { changes++ } }
+        Thread.sleep(3300); assertEquals("на экране движение", 0, changes); assertEquals(full, text(R.id.timer)); assertEquals(words, main { title.text.toString() })
+        pressBack()
+        main { a.onState(on.copy(timerLeftMs = 61_500)) }; assertEquals(str(R.string.reader_timer_min, "2"), text(R.id.timer))
+        waitFor("последняя минута", 5000) { text(R.id.timer) == str(R.string.reader_timer_min, "<1") }; assertEquals(str(R.string.reader_timer_desc_left, 1), said(R.id.timer))
     }
 
     /** Касание страницы возвращает полный срок, и это видно. */

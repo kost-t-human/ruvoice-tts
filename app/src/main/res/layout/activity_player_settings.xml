@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Настройки плеера книг (reader/PlayerSettingsActivity): вкладки "Чтение вслух" и "Вид текста", строки собирает код.
+<!-- Настройки плеера книг (reader/PlayerSettingsActivity): вкладки и строки собирает код.
      Образец страницы не прокручивается: его видно, пока меняют размер и поля. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -22,6 +22,8 @@
             android:id="@+id/tabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:requiresFadingEdge="horizontal"
+            android:fadingEdgeLength="56dp"
             app:tabMode="auto"
             app:tabGravity="fill" />
     </com.google.android.material.appbar.AppBarLayout>

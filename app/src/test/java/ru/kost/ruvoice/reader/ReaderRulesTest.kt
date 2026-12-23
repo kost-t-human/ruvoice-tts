@@ -168,6 +168,16 @@ class ReaderRulesTest {
     @Test fun timerClock() = assertEquals(listOf("20:00", "19:42", "0:01", "0:00", "65:00"),
         listOf(1_200_000L, 1_181_001L, 1L, 0L, 3_900_000L).map(ReaderRules::clock))
 
+    /** Без секунд: минуты, а последняя - "<1"; следующий показ не раньше, чем надпись сменится, и ни одной смены не пропустит. */
+    @Test fun timerWithoutSeconds() {
+        assertEquals(listOf("20", "20", "2", "<1", "<1"), listOf(1_200_000L, 1_181_001L, 60_001L, 60_000L, 1L).map(ReaderRules::clockMin))
+        for ((seconds, show) in listOf(true to ReaderRules::clock, false to ReaderRules::clockMin)) {
+            val said = ArrayList<String>(); var left = 150_500L
+            while (left > 1) { said += show(left); left -= ReaderRules.nextTick(left, seconds) }
+            assertEquals(said.distinct(), said); assertEquals(if (seconds) 151 else 3, said.size)
+        }
+    }
+
     /** Два места в одном предложении - одно место для списка недавних. */
     @Test fun sameSentence() {
         val a = Para(ParaKind.TEXT, "Ну что, две полосочки. Она села.", emptyList(), emptyList(), 100)

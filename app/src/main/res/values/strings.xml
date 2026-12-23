@@ -860,6 +860,7 @@
     <string name="reader_timer_desc_off">Таймер сна выключен</string>
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
+    <string name="reader_timer_min">%1$s мин</string>
     <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
     <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
@@ -1105,8 +1106,12 @@
     <string name="rec_skipped">Не прочитано предложений: %1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Настройки</string>
-    <string name="ps_tab_voice">Чтение вслух</string>
-    <string name="ps_tab_look">Вид текста</string>
+    <string name="ps_tab_voice">Голос</string>
+    <string name="ps_tab_timer">Таймер сна</string>
+    <string name="ps_tab_control">Управление</string>
+    <string name="ps_tab_text">Текст</string>
+    <string name="ps_tab_screen">Экран</string>
+    <string name="ps_engine" translatable="false">RuVoice</string>
     <string name="ps_more">Дополнительно</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s: меньше</string>
@@ -1137,6 +1142,8 @@
         <item quantity="other">%1$d минуты</item>
     </plurals>
     <string name="ps_timer_every">Заводить таймер при каждом запуске чтения</string>
+    <string name="ps_timer_seconds">Секунды таймера</string>
+    <string name="ps_timer_seconds_hint">Остаток таймера сна в книге виден с секундами. Если бегущие цифры мешают, выключите: останутся минуты, и меняться они будут раз в минуту.</string>
     <string name="ps_from">Откуда продолжать после таймера</string>
     <string name="ps_from_touch">С последнего касания</string>
     <string name="ps_from_touch_shake">С последнего касания или встряхивания</string>
@@ -1195,8 +1202,9 @@
     <string name="ps_asleep_back">Отступить назад от места, где уснули</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
+    <string name="ps_keep_books">Держать список книг в памяти</string>
+    <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
     <string name="ps_synth">Настройки RuVoice</string>
-    <string name="ps_synth_hint">Частота звука, паузы, словари, правила</string>
     <string name="ps_theme">Тема</string>
     <string name="ps_large">Крупный шрифт</string>
     <string name="ps_large_hint">Не мельче 28, строки реже, буквы жирнее</string>

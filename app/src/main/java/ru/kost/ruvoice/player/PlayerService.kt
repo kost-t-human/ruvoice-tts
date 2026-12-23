@@ -1375,7 +1375,7 @@ class PlayerService : MediaLibraryService() {
         /** Место и закладки не сохраняются, и об этом еще не сказано: почему. До первой удачной записи - один раз. Главный поток. */
         fun tellUnsaved(): Int? = unsaved?.takeIf { !it.told }?.run { told = true; text }
 
-        fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"))
+        fun store(ctx: Context) = BookStore(storeFileForTest ?: File(ctx.filesDir, "books.json"), PlayerPrefs(ctx).keepBooks)
 
         /** Убрать книгу из списка вместе с ее копией; открытая закрывается. */
         fun remove(ctx: Context, uri: Uri) = onMain {

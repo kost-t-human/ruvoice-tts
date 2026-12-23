@@ -73,6 +73,10 @@ object ReaderRules {
 
     /** Остаток таймера с секундами, "19:42"; неполная секунда целая, как минута у [minutes]. */
     fun clock(leftMs: Long): String = ((leftMs + 999) / 1000).let { "%d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+    /** То же без секунд: "20", последняя минута "<1". */
+    fun clockMin(leftMs: Long): String = minutes(leftMs).let { if (it > 1) "$it" else "<1" }
+    /** Через сколько мс остаток на экране станет другим. */
+    fun nextTick(leftMs: Long, seconds: Boolean): Long = (leftMs - 1) % (if (seconds) 1000 else 60_000) + 1
 
     /** Сколько минут читать до конца главы или книги: неполная - целая, дольше получаса - до пяти минут, точнее не угадать. */
     fun leftMin(ms: Long): Int = minutes(ms).let { if (it <= 30) it else Math.round(it / 5f) * 5 }

@@ -170,6 +170,26 @@ class BookStoreTest {
         assertEquals("записи о книге не было - появилась", listOf(e.copy(bookmarks = e.bookmarks + p)), s.all())
     }
 
+    /** Список в памяти: файл не разбирают, пока он тот же; чужая запись, даже той же длины и того же времени, видна сразу. */
+    @Test fun keptUntilFileChanges() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f, keep = true); val plain = BookStore(f)
+        val a = entry("content://a", 1); val b = entry("content://b", 2)
+        s.put(a); s.put(b); assertEquals("на диске сразу", listOf(b, a), plain.all())
+        fun same() = s.get("content://a")!! === s.get("content://a")!!
+        assertTrue(same()); assertEquals(listOf(b, a), s.all())
+        assertSame("и у другого экземпляра", s.get("content://a"), BookStore(f, keep = true).get("content://a"))
+        s.update("content://a") { it.copy(position = 7) }; assertEquals(7, s.get("content://a")!!.position); assertEquals(7, plain.get("content://a")!!.position); assertTrue(same())
+        // другой процесс: свой файл поверх нашего
+        val time = f.lastModified(); val text = f.readText(); val other = text.replace("\"position\":7,", "\"position\":8,"); assertEquals(text.length, other.length); assertNotEquals(text, other)
+        val alien = File(tmp.root, "alien"); alien.writeText(other); alien.setLastModified(time); assertTrue(alien.renameTo(f)); f.setLastModified(time)
+        assertEquals(8, s.get("content://a")!!.position); assertTrue(same())
+        s.update("content://b") { it.copy(position = 9) }; assertEquals("чужое не затерто", listOf(9, 8), plain.all().map { it.position })
+        f.writeText("битый"); assertTrue(s.all().isEmpty()); assertTrue(f.delete()); assertTrue(s.all().isEmpty())
+        s.put(a); assertEquals(listOf(a), s.all())
+        // выключили: ничего не держит
+        assertNotSame(plain.get("content://a"), plain.get("content://a"))
+    }
+
     @Test fun readAtKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         val e = entry("content://a", 1).copy(readAt = 77, content = "h"); s.put(e)

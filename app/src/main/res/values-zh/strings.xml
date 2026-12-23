@@ -840,6 +840,7 @@
     <string name="reader_timer_desc_off">睡眠定时器已关闭</string>
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
+    <string name="reader_timer_min">%1$s 分钟</string>
     <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
     <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
@@ -1055,8 +1056,11 @@
     <string name="rec_skipped">未朗读的句子：%1$d</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
-    <string name="ps_tab_voice">朗读</string>
-    <string name="ps_tab_look">文字外观</string>
+    <string name="ps_tab_voice">声音</string>
+    <string name="ps_tab_timer">睡眠定时器</string>
+    <string name="ps_tab_control">操作</string>
+    <string name="ps_tab_text">文字</string>
+    <string name="ps_tab_screen">屏幕</string>
     <string name="ps_more">更多</string>
     <!-- Кнопки по бокам ползунка: "Темп: меньше". -->
     <string name="ps_less">%s：减小</string>
@@ -1084,6 +1088,8 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_timer_seconds">定时器显示秒数</string>
+    <string name="ps_timer_seconds_hint">书中的睡眠定时器剩余时间精确到秒。如果跳动的数字让您分心，请关闭：只显示分钟，每分钟变化一次。</string>
     <string name="ps_from">定时停止后从哪里继续</string>
     <string name="ps_from_touch">从最后一次触摸处</string>
     <string name="ps_from_touch_shake">从最后一次触摸或摇动处</string>
@@ -1139,8 +1145,9 @@
     <string name="ps_asleep_back">从入睡处往回退</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
+    <string name="ps_keep_books">将书单保存在内存中</string>
+    <string name="ps_keep_books_hint">书籍有数百本时，书单和书签打开更快，但应用会占用更多内存。书籍不多时没有区别。</string>
     <string name="ps_synth">RuVoice 设置</string>
-    <string name="ps_synth_hint">采样率、停顿、词典、规则</string>
     <string name="ps_theme">主题</string>
     <string name="ps_large">大字</string>
     <string name="ps_large_hint">不小于 28，行距更大，笔画更粗</string>
