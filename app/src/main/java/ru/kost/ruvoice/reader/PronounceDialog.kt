@@ -48,6 +48,7 @@ import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.TtsTexts
+import ru.kost.ruvoice.say
 import ru.kost.ruvoice.showStress
 import java.io.File
 import java.io.IOException
@@ -101,6 +102,8 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
     @Volatile private var whys = 0
     /** Строки, выключенные в этом окне: видны, пока оно открыто, и включаются обратно. */
     private val off = LinkedHashSet<DictRow>()
+    /** Раскрыто "Еще в списках". */
+    private var expanded = false
     val dialog: AlertDialog
 
     init {
@@ -248,16 +251,43 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, place
             val on = row !in off; val text = ctx.rowText(row.kind, row.line)
             val v = lines.children.firstOrNull { it.tag == row } ?: LayoutInflater.from(ctx).inflate(R.layout.item_why, lines, false).also { it.tag = row; lines.addView(it) }
             v.findViewById<TextView>(R.id.whyLine).text = if (on) ctx.sourceText(Source(Source.Who.ROW, row = row)) else ctx.getString(R.string.why_is_off, text)
-            v.findViewById<Button>(R.id.whyOpen).run {
-                visibility = if (on) View.VISIBLE else View.GONE; contentDescription = ctx.getString(R.string.why_open_line, text)
-                setOnClickListener { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
-            }
+            v.findViewById<Button>(R.id.whyOpen).run { visibility = if (on) View.VISIBLE else View.GONE; opens(row) }
             v.findViewById<Button>(R.id.whySwitch).run {
                 isEnabled = true; setText(if (on) R.string.why_off else R.string.why_on)
                 contentDescription = ctx.getString(if (on) R.string.why_off_line else R.string.why_on_line, text)
                 setOnClickListener { pin(); isEnabled = false; switch(row, !on) }
             }
         }
+        rivals(r.lists, r.from.mapNotNullTo(HashSet()) { it.row })
+    }
+
+    private fun Button.opens(row: DictRow) {
+        contentDescription = ctx.getString(R.string.why_open_line, ctx.rowText(row.kind, row.line))
+        setOnClickListener { dialog.dismiss(); ctx.startActivity(SettingsActivity.line(ctx, row.kind, row.list, row.line)) }
+    }
+
+    /** Все строки [all] об этом месте, действующие [acting] помечены: почему своя правка не победила. Раскрывается кнопкой. */
+    private fun rivals(all: List<DictRow>, acting: Set<DictRow>) {
+        val more = view.findViewById<Button>(R.id.whyMore); val box = view.findViewById<LinearLayout>(R.id.whyRivals)
+        val n = all.count { it !in acting }
+        box.removeViews(1, box.childCount - 1)   // первая - о порядке
+        for (row in all) LayoutInflater.from(ctx).inflate(R.layout.item_why, box, false).let { v ->
+            // вкладка названа: "Основной" есть и у замен, и у ударений
+            val text = ctx.getString(if (row.kind == Dicts.Kind.REPLACE) R.string.tab_replace else R.string.tab_stress) + ". " + ctx.sourceText(Source(Source.Who.ROW, row = row))
+            v.findViewById<TextView>(R.id.whyLine).text = if (row in acting) ctx.getString(R.string.why_acting, text) else text
+            v.findViewById<Button>(R.id.whyOpen).opens(row)
+            v.findViewById<View>(R.id.whySwitch).visibility = View.GONE
+            box.addView(v)
+        }
+        fun show() {
+            more.visibility = if (n > 0) View.VISIBLE else View.GONE
+            box.visibility = if (n > 0 && expanded) View.VISIBLE else View.GONE
+            val title = ctx.getString(R.string.why_more, n)
+            more.text = "$title ${if (expanded) '▴' else '▾'}"; more.contentDescription = title   // треугольник чтецу - состояние словами
+            more.say(ctx.getString(if (expanded) R.string.state_expanded else R.string.state_collapsed))
+        }
+        more.setOnClickListener { pin(); expanded = !expanded; show() }
+        show()
     }
 
     /** Выключить строку или включить снова: книга сразу читает по-новому. */

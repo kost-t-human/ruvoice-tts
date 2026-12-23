@@ -89,7 +89,38 @@ object Dicts {
         val before = if (f.exists()) f.readText() else null
         f.parentFile!!.mkdirs()
         f.appendText((if (before.isNullOrEmpty() || before.endsWith("\n")) "" else "\n") + line + "\n")
+        remember(root, kind, name, line)
         before
+    }
+
+    /** Недавняя правка: ключ [key] (как его дает [Dicts.key]) в списке [list]. */
+    data class Recent(val list: String, val key: String)
+    private const val RECENT = 10
+    /** Только ключи и списки, рядом со списками, но не список: в файл настроек не идет. Косой черты в имени списка не бывает. */
+    private fun recentFile(root: File, kind: Kind) = File(dir(root, kind), "Недавние.recent")
+
+    /** Последние добавленные и измененные строки своих списков, свежие первыми. Самой строки может уже не быть. */
+    fun recent(root: File, kind: Kind): List<Recent> = synchronized(writing) { stored(root, kind).filter { file(root, kind, it.list).exists() } }
+    private fun stored(root: File, kind: Kind) =
+        recentFile(root, kind).takeIf { it.exists() }?.readLines().orEmpty().filter { '/' in it }.map { Recent(it.substringBefore('/'), it.substringAfter('/')) }
+
+    /** Строка [line] списка [name] записана на место [was] или новой. Порядок строк в списке прежний. */
+    fun remember(root: File, kind: Kind, name: String, line: String, was: String? = null) {
+        if (isSystem(name)) return
+        val key = key(kind, line) ?: return; val old = was?.let { key(kind, it) }
+        recents(root, kind) { l -> listOf(Recent(name, key)) + l.filter { it.list != name || it.key != key && it.key != old } }
+    }
+    /** Правку отменили. */
+    fun forget(root: File, kind: Kind, name: String, line: String) { key(kind, line)?.let { k -> recents(root, kind) { it - Recent(name, k) } } }
+    /** Список переименовали. */
+    fun renamed(root: File, kind: Kind, from: String, to: String) = recents(root, kind) { l -> l.map { if (it.list == from) it.copy(list = to) else it } }
+
+    /** Не записалось - пропала только подсказка, сама правка на диске. */
+    private fun recents(root: File, kind: Kind, change: (List<Recent>) -> List<Recent>): Unit = synchronized(writing) {
+        try {
+            val now = change(stored(root, kind)).filter { file(root, kind, it.list).exists() }.take(RECENT)
+            recentFile(root, kind).writeText(now.joinToString("") { "${it.list}/${it.key}\n" })
+        } catch (e: IOException) { Log.w("RuVoice", "недавние правки: ${e.javaClass.simpleName}") }
     }
 
     /** Убрать последнюю строку, равную [line], остальные как есть: «Отменить» для [appendLine]. Ее уже поправили - ничего не делать. */
@@ -98,6 +129,7 @@ object Dicts {
         val l = f.readText().split('\n').toMutableList()
         val i = l.lastIndexOf(line); if (i < 0) return
         l.removeAt(i); f.writeText(l.joinToString("\n"))
+        forget(root, kind, name, line)
     }
 
     /** С этого начинается выключенная строка своего списка: она остается на своем месте комментарием, и прежние версии ее тоже не читают. */
@@ -220,11 +252,12 @@ object Dicts {
      * Демагога «слово=сл+ово» приводятся к «слово сл+ово». */
     fun importText(text: String, kind: Kind): String {
         val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
-        val out = if (kind == Kind.STRESS) lines.map { l ->
-            val t = l.trim()
-            if (t.startsWith("#") || '=' !in t || ' ' in t) l else t.replaceFirst('=', ' ')
-        } else lines
-        return out.joinToString("\n").let { if (it.endsWith("\n")) it else "$it\n" }
+        return lines.joinToString("\n") { importLine(it, kind) }.let { if (it.endsWith("\n")) it else "$it\n" }
+    }
+    /** Одна строка для [importText]. */
+    fun importLine(l: String, kind: Kind): String {
+        val t = l.trim()
+        return if (kind != Kind.STRESS || t.startsWith("#") || '=' !in t || ' ' in t) l else t.replaceFirst('=', ' ')
     }
 
     /** Список → файл Демагога: «ключ=замена» без пробелов, CRLF; regex-строки («~») Демагог не

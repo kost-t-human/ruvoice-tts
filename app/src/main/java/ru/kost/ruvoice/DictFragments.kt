@@ -21,6 +21,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.widget.doAfterTextChanged
@@ -34,6 +35,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -163,7 +165,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val filterLayout = v.findViewById<TextInputLayout>(R.id.filterLayout)
         val scopeTitles = resources.getStringArray(R.array.search_scopes)
         fun showScope() {
-            val scope = prefs.searchScope(kind)
+            val scope = scope()
             filterLayout.hint = getString(R.string.filter_scope_hint, scopeTitles[scope.ordinal])
             filterLayout.endIconContentDescription = getString(R.string.search_scope_now, scopeTitles[scope.ordinal]) // цвет значка TalkBack не видит
             filterLayout.setEndIconTintList(ColorStateList.valueOf(MaterialColors.getColor(filterLayout,
@@ -172,9 +174,9 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         showScope()
         filterLayout.setEndIconOnClickListener { anchor ->
             val popup = PopupMenu(requireContext(), anchor)
-            for (s in Dicts.Scope.values()) popup.menu.add(0, s.ordinal, s.ordinal, scopeTitles[s.ordinal].replaceFirstChar { it.uppercase() }).isChecked = s == prefs.searchScope(kind)
+            for (s in Dicts.Scope.values()) popup.menu.add(0, s.ordinal, s.ordinal, scopeTitles[s.ordinal].replaceFirstChar { it.uppercase() }).isChecked = s == scope()
             popup.menu.setGroupCheckable(0, true, true)
-            popup.setOnMenuItemClickListener { prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
+            popup.setOnMenuItemClickListener { asked = null; prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
             popup.show()
         }
         // шапка выше страницы (телефон лежа, крупный шрифт): поиск наверх, иначе он под нижним краем. Набирают - не трогать
@@ -202,7 +204,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         recycler.layoutManager = LinearLayoutManager(requireContext())
         recycler.adapter = createAdapter()
-        filterField.doAfterTextChanged { refresh() }
+        filterField.doAfterTextChanged { if (asked != null) { if (it.toString() != asked) asked = null; showScope() }; refresh() }
         addButton = v.findViewById<FloatingActionButton>(R.id.add).apply { contentDescription = getString(addLabelRes); setOnClickListener { showDialog(null) } }
         attachSwipeToDelete()
         // Файл могли поменять извне (импорт настроек + recreate, Task 25) — читаем заново,
@@ -211,9 +213,22 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         warm()
         // открыли ради одной строки (из книги): сразу она
         (activity as? SettingsActivity)?.run { toOpen?.takeIf { it.first == kind }?.also { toOpen = null } }?.let { (_, l) ->
-            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) showDialog(i) } }
+            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) if (readOnly) search(Dicts.key(kind, l)!!) else showDialog(i) } }
         }
     }
+
+    /** Показать поиском строки с этим ключом: на правку одну не открыть. */
+    private fun search(key: String) { asked = key.removePrefix("~"); filterField.setText(asked) }
+    /** Недавняя правка: ее строка, какой она стала. Строку удалили или их несколько - поиск. */
+    private fun openRecent(r: Dicts.Recent) {
+        if (r.list != Dicts.name(file)) { prefs.setCurrent(kind, r.list); loadLines() }
+        (0 until lineCount).filter { Dicts.key(kind, line(it)) == r.key }.singleOrNull()?.let { showDialog(it) } ?: search(r.key)
+    }
+    /** Записать правку строки [line] ([was] - какой она была): удалась - она среди недавних. */
+    protected fun saveLine(line: String, was: String?) { refresh(); val name = Dicts.name(file); if (persist()) Dicts.remember(requireContext().filesDir, kind, name, line, was) }
+    /** Что ищет само приложение: по всем спискам, какую бы область ни выбрали на вкладке. */
+    private var asked: String? = null
+    private fun scope() = if (asked != null) Dicts.Scope.ALL else prefs.searchScope(kind)
 
     override fun save(v: View) { persist(quiet = true) }
 
@@ -281,7 +296,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             .let { if (sorted) it.sortedWith(compareBy(Dicts.COLLATOR) { sortKey(parsedLines[it]!!) }) else it }
             .also { order = it }
         val query = filterField.text?.toString()?.trim().orEmpty()
-        val scope = prefs.searchScope(kind)
+        val scope = scope()
         val name = Dicts.name(file)
         shown = when {
             query.isEmpty() -> all
@@ -407,8 +422,13 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         popup.inflate(R.menu.dict_list)
         popup.menu.findItem(R.id.dict_delete).isEnabled = prefs.dictFiles(kind).size > 1 && !readOnly
         popup.menu.findItem(R.id.dict_rename).isEnabled = !readOnly
+        val recent = Dicts.recent(requireContext().filesDir, kind)
+        popup.menu.findItem(R.id.dict_recent).isEnabled = recent.isNotEmpty()
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.dict_recent -> MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.dict_recent)
+                    .setItems(recent.map { "${it.key}, ${requireContext().dictLabel(it.list)}" }.toTypedArray()) { _, i -> openRecent(recent[i]) }
+                    .setNegativeButton(R.string.close, null).show()
                 R.id.dict_new -> nameDialog(R.string.dict_new, "") { newName ->
                     Dicts.file(requireContext().filesDir, kind, newName).writeText("")
                     prefs.setCurrent(kind, newName); loadLines()
@@ -417,6 +437,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                     persist()
                     if (file.renameTo(Dicts.file(requireContext().filesDir, kind, newName))) {
                         prefs.off(kind).let { if (name in it) prefs.setOff(kind, it - name + newName) }
+                        Dicts.renamed(requireContext().filesDir, kind, name, newName)
                         prefs.setCurrent(kind, newName); loadLines(); warm()
                     }
                 }
@@ -489,21 +510,53 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         dialog.show()
     }
 
-    /** Импорт файла списка: кодировка по содержимому (UTF-8, иначе cp1251 Демагога), имя —
-     * из имени файла, занятое имя получает « (2)»; список становится текущим. */
-    private fun importFrom(uri: Uri) {
+    /** Прочитанный файл списка: что из него выйдет на каждой вкладке. */
+    private class Incoming(val name: String, val text: String, val previews: Map<Dicts.Kind, DictPreview>)
+
+    /** Импорт файла списка: кодировка по содержимому (UTF-8, иначе cp1251 Демагога), имя - из имени файла. Файл читается и считается
+     * в фоне, до согласия в [ask] ничего не записано. */
+    @VisibleForTesting internal fun importFrom(uri: Uri) {
+        val v = view ?: return; val ctx = v.context.applicationContext; val byDefault = getString(R.string.dict_import_default)
+        val wait = snack(v, getString(R.string.dict_import_wait), Snackbar.LENGTH_INDEFINITE) { setAnchorView(v.findViewById<View>(R.id.add)) }
+        val handler = Handler(Looper.getMainLooper())
+        Thread {
+            val got = runCatching {
+                val text = Dicts.decode(ctx.contentResolver.openInputStream(uri)?.use(DictImport::read) ?: throw UserError("файл не открылся", R.string.err_open_file))
+                val display = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: byDefault
+                Incoming(display.substringBeforeLast('.').trim().take(60).ifEmpty { byDefault }.replace('/', ' ').replace('\\', ' '), text,
+                    Dicts.Kind.values().associateWith { DictImport.preview(text, it) })
+            }
+            handler.post { wait.dismiss(); if (view != null) got.fold({ ask(it, kind) }) { snack(resources.errorText(it)) } }
+        }.start()
+    }
+
+    private fun tabName(k: Dicts.Kind) = getString(if (k == Dicts.Kind.STRESS) R.string.tab_stress else R.string.tab_replace)
+
+    /** Показать, что понято как список [to], и спросить. Другой вкладке подошло бы больше строк - предложить ее, решает человек. */
+    private fun ask(f: Incoming, to: Dicts.Kind) {
+        val p = f.previews.getValue(to); val other = f.previews.values.first { it.kind != to }
+        val text = StringBuilder(getString(R.string.dict_import_counts, tabName(to), p.good, p.off, p.bad))
+        if (p.first.isNotEmpty()) text.append("\n\n").append(getString(R.string.dict_import_bad)).append(p.first.joinToString("") { (n, l) -> "\n$n: $l" }).append("\n\n").append(getString(R.string.dict_import_bad_stay))
+        val b = MaterialAlertDialogBuilder(requireContext()).setTitle(f.name)
+            .setPositiveButton(R.string.dict_import_add) { _, _ -> add(f, to) }.setNegativeButton(R.string.cancel, null)
+        if (other.fits > p.fits) {
+            text.append("\n\n").append(getString(R.string.dict_import_better, tabName(other.kind), other.fits))
+            b.setNeutralButton(getString(R.string.dict_import_other, tabName(other.kind))) { _, _ -> ask(f, other.kind) }
+        }
+        b.setMessage(text).show()
+    }
+
+    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. */
+    private fun add(f: Incoming, to: Dicts.Kind) {
         val ctx = requireContext()
         try {
-            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException(ctx.getString(R.string.err_open_file))
-            val display = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            } ?: getString(R.string.dict_import_default)
-            val base = display.substringBeforeLast('.').trim().take(60).ifEmpty { getString(R.string.dict_import_default) }.replace('/', ' ').replace('\\', ' ')
-            val name = Dicts.freeName(ctx.filesDir, kind, base)
-            Dicts.file(ctx.filesDir, kind, name).writeText(Dicts.importText(Dicts.decode(bytes), kind))
-            prefs.setCurrent(kind, name)
-            loadLines(); warm()
-            snack(getString(R.string.dict_imported, name))
+            val name = Dicts.freeName(ctx.filesDir, to, f.name)
+            Dicts.file(ctx.filesDir, to, name).writeText(Dicts.importText(f.text, to))
+            prefs.setCurrent(to, name)
+            if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
+            else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
         } catch (e: Exception) { snack(e.message ?: e.toString()) }
     }
 
@@ -663,7 +716,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
                     val line = DictLines.formatStress(word, pos)
                     // ищем дубликат всегда, не только при добавлении: переименование слова в
                     // диалоге редактирования могло совпасть с уже существующей записью
-                    val dupIndex = findLineIndexForWord(word)
+                    val dupIndex = findLineIndexForWord(word); val was = editIndex?.let(::line)
                     when {
                         editIndex != null -> {
                             setLine(editIndex, line)
@@ -672,7 +725,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
                         dupIndex != null -> setLine(dupIndex, line)
                         else -> addLine(line)
                     }
-                    refresh(); persist()
+                    saveLine(line, was)
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -868,9 +921,9 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             .setView(view)
             .setPositiveButton(R.string.save) { _, _ ->
                 if (keyField.text?.isNotBlank() == true) {
-                    val line = currentLine()
+                    val line = currentLine(); val was = editIndex?.let(::line)
                     if (editIndex != null) setLine(editIndex, line) else addLine(line)
-                    refresh(); persist()
+                    saveLine(line, was)
                 }
             }
             .setNegativeButton(R.string.cancel, null)

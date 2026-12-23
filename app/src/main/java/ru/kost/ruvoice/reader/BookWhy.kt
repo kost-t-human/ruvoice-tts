@@ -45,16 +45,17 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
         Why(models.data, models, prefs.userDict(lang), prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
     }
 
-    private fun rows(kind: Dicts.Kind, keys: Set<String>, own: Boolean, stop: () -> Boolean = { false }) =
-        DictRow.find(kind, prefs.langDictFiles(kind, lang).filter { Dicts.isSystem(Dicts.name(it)) != own }, keys, layer, stop)
+    /** Строки своих списков: в системном 100 тысяч. */
+    private fun rows(kind: Dicts.Kind, keys: Set<String>, stop: () -> Boolean = { false }) =
+        DictRow.find(kind, prefs.langDictFiles(kind, lang).filter { !Dicts.isSystem(Dicts.name(it)) }, keys, layer, stop)
 
-    /** Почему место [p] читается так. Системный список читается, только когда своей строки с таким ключом нет: в нем 100 тысяч строк. */
+    /** Почему место [p] читается так. */
     fun word(p: Pronounce): Reason {
         val tts = book.text(p.para, 0); val at = Pronounce.at(p.para, edits)
         val r = voice?.pack.withMorph { synchronized(models) { models.ensureStress(voice?.pack); why.word(tts, at, p.range.first, p.range.last + 1) } }
-        // пропущено не правилами этой книги - значит настройкой на все книги
-        if (r.from.singleOrNull()?.by == Source.Who.SKIP && silent.size > skips.size && SkipRules.spans(p.para, skips).none { p.range.first in it }) return Reason("", listOf(Source(Source.Who.BRACKETS)))
-        return Reason(r.said, r.from.map { s -> s.kind?.let { k -> s.copy(row = rows(k, setOf(s.key), true)[s.key] ?: rows(k, setOf(s.key), false)[s.key]) } ?: s })
+            // пропущено не правилами этой книги - значит настройкой на все книги
+            .let { if (it.from.singleOrNull()?.by == Source.Who.SKIP && silent.size > skips.size && SkipRules.spans(p.para, skips).none { s -> p.range.first in s }) Reason("", listOf(Source(Source.Who.BRACKETS))) else it }
+        return r.withRows(listOf(p.word) + p.parts, layer) { prefs.langDictFiles(it, lang) }
     }
 
     private fun fixes(p: Para) = if (p.kind == ParaKind.IMAGE || p.text.isEmpty()) emptyList() else voice?.pack.withMorph { why.fixes(p, book.text(p, 0), Pronounce.at(p, edits)) }
@@ -65,7 +66,7 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     fun marks(p: Para): List<IntRange> {
         val all = fixes(p).filter { it.to > it.from }
         for ((kind, l) in all.filter { it.kind != null && (it.kind to it.key) !in own }.groupBy { it.kind!! }) {
-            val keys = l.mapTo(HashSet()) { it.key }; val found = rows(kind, keys, true)
+            val keys = l.mapTo(HashSet()) { it.key }; val found = rows(kind, keys)
             for (k in keys) own[kind to k] = k in found
         }
         return all.filter { it.kind == null || own[it.kind to it.key] == true }.map { p.start + it.from until p.start + it.to }
@@ -80,7 +81,7 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
             val percent = (p.start * 100L / doc.length.coerceAtLeast(1)).toInt()
             if (percent != last) { last = percent; progress(percent) }
         }
-        return t.result { kind, keys -> rows(kind, keys, true, stop) }.takeIf { !stop() }
+        return t.result { kind, keys -> rows(kind, keys, stop) }.takeIf { !stop() }
     }
 
     /** Выключенные строки своих списков этого языка. */
