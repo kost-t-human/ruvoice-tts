@@ -805,6 +805,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         section(R.string.ps_group_list)
         choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
+        toggle(R.string.ps_shared, R.string.ps_shared_hint, p::readShared) { p.readShared = it }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }

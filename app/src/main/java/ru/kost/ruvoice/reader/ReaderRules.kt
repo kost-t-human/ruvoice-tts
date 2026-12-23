@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import android.app.ApplicationExitInfo
+import android.content.Intent
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
@@ -151,6 +152,9 @@ object ReaderRules {
     /** Рассказать ли о батарее, пока чтение не оборвалось: один раз, когда слушают уже 10 минут или записывают книгу. */
     fun tellsBattery(told: Boolean, free: Boolean, listenedMs: Long, recording: Boolean, muted: Boolean): Boolean =
         !told && !free && !muted && (recording || listenedMs >= 10 * 60_000)
+
+    /** Читать ли присланное сразу: [on] ([PlayerPrefs.readShared]) - про "Поделиться", а не про "Открыть с помощью" и свой список. */
+    fun readsShared(action: String?, on: Boolean): Boolean = on && (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE)
 
     /** Где это на телефонах [maker] (Build.MANUFACTURER); null - общих слов хватит. */
     fun batteryPath(maker: String): Int? = when (maker.lowercase(Locale.ROOT)) {

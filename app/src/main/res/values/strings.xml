@@ -1696,6 +1696,8 @@
     <string name="ps_icon">Значок книг на рабочем столе открывает</string>
     <string name="ps_icon_book">Последнюю книгу</string>
     <string name="ps_icon_list">Список книг</string>
+    <string name="ps_shared">Сразу читать то, чем поделились</string>
+    <string name="ps_shared_hint">Отправили в плеер текст или книгу через \"Поделиться\" - чтение начнётся само. Выключено: они только откроются.</string>
     <string name="ps_next_file">Следующий из открытых файлов</string>
     <string name="ps_next_file_hint">Когда сразу открыто несколько файлов, например главы книги</string>
     <string name="ps_next_series">Следующая книга серии</string>
@@ -1884,6 +1886,7 @@
     <string name="ps_words_screen">гаснет, выключается, блокировка</string>
     <string name="ps_words_books">медленно, долго открывается, тормозит</string>
     <string name="ps_words_open">запуск, ярлык, последняя, при входе</string>
+    <string name="ps_words_shared">поделиться, отправить, статья, присланное, само</string>
     <string name="ps_words_next">автоматически, само, дальше, продолжение, цикл, глава, пачка</string>
     <string name="ps_words_record">битрейт, размер, аудиокнига, m4a, сохранить</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>

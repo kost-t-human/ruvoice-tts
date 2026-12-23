@@ -110,6 +110,12 @@ class ReaderRulesTest {
         assertFalse("тест", tells(muted = true, min = 60, recording = true))
     }
 
+    @Test fun sharedReadsOnlyWhenAsked() {
+        val send = listOf("android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE")
+        for (a in send) { assertTrue(a, ReaderRules.readsShared(a, true)); assertFalse(a, ReaderRules.readsShared(a, false)) }
+        for (a in listOf(null, "android.intent.action.VIEW", "ru.kost.ruvoice.PICKED")) assertFalse("$a: открыли, а не поделились", ReaderRules.readsShared(a, true))
+    }
+
     @Test fun batteryPathByMaker() {
         val s = R.string.reader_battery_samsung; val x = R.string.reader_battery_xiaomi; val h = R.string.reader_battery_huawei
         val v = R.string.reader_battery_vivo; val o = R.string.reader_battery_oppo

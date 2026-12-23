@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.OwnText
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -155,6 +156,34 @@ class OwnTextDeviceTest : BookScreen() {
             waitFor("книга") { now.uri != null }
             assertEquals(listOf("Старый мост"), store.all().map { it.title }); assertFalse(now.playing)
         }
+    }
+
+    /** "Сразу читать": присланный текст звучит, поворот второй раз не начинает, другой текст поверх играющего читается вместо него. */
+    @Test fun sharedReadsAtOnceWhenAsked() {
+        PlayerPrefs(ctx).readShared = true
+        ctx.startActivity(send(text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        opened(); waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        val a = top<ReaderActivity>()!!; val first = now.uri
+        main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
+        main { a.recreate() }
+        waitFor("новое окно") { top<ReaderActivity>().let { it != null && it !== a && it.pv.page != null } }
+        Thread.sleep(1500); assertFalse("поворот прочитал заново", now.playing)
+        ctx.startActivity(send(text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); waitFor("тот же текст снова читает") { now.playing && now.uri == first }
+        ctx.startActivity(send("Другой текст. Он тоже звучит.").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("второй читает", 90_000) { now.uri != null && now.uri != first && now.playing && now.wordEnd > now.offset }
+        assertEquals(2, store.all().size)
+    }
+
+    /** "Сразу читать" и файлы: один, пачка (первый из нее); "Открыть с помощью" молчит. */
+    @Test fun sharedFilesReadAtOnceWhenAsked() {
+        PlayerPrefs(ctx).readShared = true
+        val one = file("a.fb2", fb2("Старый мост", listOf(paras(3))))
+        val new = { i: Intent -> ctx.startActivity(i.setClass(ctx, ReaderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        new(Intent(Intent.ACTION_VIEW, one)); waitFor("книга") { now.uri != null }; Thread.sleep(1500); assertFalse("открыли, а не поделились", now.playing)
+        new(Intent(Intent.ACTION_SEND).setType("application/x-fictionbook+xml").putExtra(Intent.EXTRA_STREAM, one)); waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        val pack = arrayListOf(file("1.txt", "Раз и два. " + paras(1)[0]), file("2.txt", "Три и четыре."))
+        new(Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/plain").putParcelableArrayListExtra(Intent.EXTRA_STREAM, pack))
+        waitFor("читает первый из пачки", 90_000) { now.playing && now.wordEnd > now.offset && PlayerService.doc?.chapters?.first()?.paras?.first()?.text?.startsWith("Раз и два.") == true }
     }
 
     @Test fun linkAloneMakesNoBook() {

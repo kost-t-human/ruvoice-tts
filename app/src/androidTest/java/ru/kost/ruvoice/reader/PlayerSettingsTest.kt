@@ -175,7 +175,7 @@ class PlayerSettingsTest : BookScreen() {
         val names = Voices.voiceNames(ctx)
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
-            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true; openList = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; covers = false; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
@@ -283,6 +283,7 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
         assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
+        assertFalse(p.readShared); flip(R.string.ps_shared); assertTrue(p.readShared)
         pick(R.string.ps_icon, 1); assertTrue(p.openList); pick(R.string.ps_icon, 0); assertFalse(p.openList)
         more(); assertTrue(p.nextFile); pick(R.string.ps_next_file, 1); assertFalse(p.nextFile)
         assertEquals(PlayerRules.SERIES_OFFER, p.nextSeries); pick(R.string.ps_next_series, 1); assertEquals(PlayerRules.SERIES_SELF, p.nextSeries); pick(R.string.ps_next_series, 2); assertEquals(PlayerRules.SERIES_NEVER, p.nextSeries)

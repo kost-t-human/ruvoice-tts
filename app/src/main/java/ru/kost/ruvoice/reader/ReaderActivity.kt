@@ -259,40 +259,48 @@ class ReaderActivity : AppCompatActivity() {
     private fun take(i: Intent) {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
+        val shared = ReaderRules.readsShared(i.action, player.readShared)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
-        else if (uri != null) {
-            again = false; val k = kept; val turn = ++k.turn
-            open(uri)
-            if (aloud == uri) Handler(Looper.getMainLooper()).postDelayed({ if (k.turn == turn) k.added(Result.success(uri to null), true) }, calmMs())
-            aloud = null
-        }
+        else if (uri != null) { takeFile(uri, play = shared || aloud == uri); aloud = null }
         else when (i.action) {
-            Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = false)   // чужой текст сам не звучит
+            Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = shared)   // без просьбы в настройках чужой текст не звучит
             Intent.ACTION_PROCESS_TEXT -> takeText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), play = true)
             PASTE -> pasted?.let { pasted = null; takeText(it, play = true) }
             CONTINUE -> goOn()
             MISSED -> missed()
             PICKED -> picked?.let { picked = null; takeAll(it) }
-            Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>())   // прислать могут что угодно
+            Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>(), play = shared)   // прислать могут что угодно
         }
     }
 
+    /** Открыть файл; [play] - и читать, когда договорит чтец. */
+    private fun takeFile(uri: Uri, play: Boolean) {
+        again = false; val k = kept; val turn = ++k.turn
+        open(uri)
+        if (play) Handler(Looper.getMainLooper()).postDelayed({ if (k.turn == turn) k.added(Result.success(uri to null), true) }, calmMs())
+    }
+
     /** Несколько файлов сразу: читаются подряд, открывается первый. */
-    private fun takeAll(uris: List<Uri>) {
+    private fun takeAll(uris: List<Uri>, play: Boolean = false) {
         val files = uris.distinct().filter { it.scheme != "file" || !foreign(it) && !OwnText.mine(it.toString()) }
         if (files.isEmpty()) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks(); return }
+        if (files.size == 1) { takeFile(files[0], play); return }
         val k = kept; val turn = ++k.turn; val app = applicationContext
         again = false
-        if (files.size == 1) { open(files[0]); return }
-        k.adding = turn; k.aloud = false; controls()
-        PlayerService.addAll(this, files) { r ->
+        k.adding = turn; k.aloud = play; controls()
+        val calm = SystemClock.uptimeMillis() + if (play) calmMs() else 0
+        fun done(r: Result<PlayerService.Companion.Added>) {
             if (k.adding == turn) k.adding = 0
-            if (r.exceptionOrNull() is InterruptedException) return@addAll   // попросили другую книгу
+            if (r.exceptionOrNull() is InterruptedException) return   // попросили другую книгу
             r.onSuccess { a ->
                 val left = listOfNotNull(if (a.over > 0) getString(R.string.books_over, files.size - a.over, a.over) else null, if (a.failed > 0) getString(R.string.books_unread, a.failed) else null)
                 if (left.isNotEmpty()) Toast.makeText(app, left.joinToString("\n"), Toast.LENGTH_LONG).show()
             }
             if (k.turn == turn) k.added(r.map { it.first to null }, k.aloud)   // как у текста: более новую просьбу не перебивать
+        }
+        PlayerService.addAll(this, files) { r ->
+            val wait = calm - SystemClock.uptimeMillis()   // файлы пишутся и сами: чтец мог уже договорить
+            if (wait <= 0 || r.exceptionOrNull() is InterruptedException) done(r) else Handler(Looper.getMainLooper()).postDelayed({ done(r) }, wait)
         }
     }
 
@@ -1835,7 +1843,7 @@ class ReaderActivity : AppCompatActivity() {
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
         fun open(ctx: Context, uri: Uri) = ctx.startActivity(Intent(ctx, ReaderActivity::class.java).setData(uri))
-        /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает. */
+        /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает (кроме "Поделиться" с [PlayerPrefs.readShared]). */
         fun aloud(ctx: Context, uri: Uri) { aloud = uri; open(ctx, uri) }
         private var aloud: Uri? = null
 

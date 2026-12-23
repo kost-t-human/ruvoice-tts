@@ -347,6 +347,10 @@ class PlayerPrefs(ctx: Context) {
     var openList: Boolean
         get() = bool("openList")
         set(v) { p.edit().putBoolean("openList", v).apply() }
+    /** Присланное через "Поделиться" читается сразу; выключено - только открывается. */
+    var readShared: Boolean
+        get() = bool("readShared")
+        set(v) { p.edit().putBoolean("readShared", v).apply() }
     /** Следующий файл пачки начинается сам; выключено - его называют, а включает play. */
     var nextFile: Boolean
         get() = bool("nextFile")

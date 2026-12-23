@@ -1630,6 +1630,8 @@
     <string name="ps_icon">The books icon on the home screen opens</string>
     <string name="ps_icon_book">The last book</string>
     <string name="ps_icon_list">The book list</string>
+    <string name="ps_shared">Read shared items right away</string>
+    <string name="ps_shared_hint">Send a text or a book to the player with \"Share\", and reading starts by itself. When off, it only opens.</string>
     <string name="ps_next_file">The next of the opened files</string>
     <string name="ps_next_file_hint">When several files are opened at once, chapters of a book for example</string>
     <string name="ps_next_series">The next book in the series</string>
@@ -1816,6 +1818,7 @@
     <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
     <string name="ps_words_books">slow, takes long, lags</string>
     <string name="ps_words_open">launch, shortcut, last, start</string>
+    <string name="ps_words_shared">share, send, article, received, automatically</string>
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>

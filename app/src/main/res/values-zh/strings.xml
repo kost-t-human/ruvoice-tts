@@ -1603,6 +1603,8 @@
     <string name="ps_icon">主屏幕上的书籍图标打开</string>
     <string name="ps_icon_book">上次阅读的书</string>
     <string name="ps_icon_list">书单</string>
+    <string name="ps_shared">立即朗读分享的内容</string>
+    <string name="ps_shared_hint">通过“分享”把文本或图书发送到播放器后，会自动开始朗读。关闭时只会打开。</string>
     <string name="ps_next_file">已打开文件中的下一个</string>
     <string name="ps_next_file_hint">同时打开多个文件时，例如一本书的各章</string>
     <string name="ps_next_series">系列中的下一本</string>
@@ -1788,6 +1790,7 @@
     <string name="ps_words_screen">熄屏, 变黑, 锁屏</string>
     <string name="ps_words_books">慢, 打开很久, 卡顿</string>
     <string name="ps_words_open">启动, 快捷方式</string>
+    <string name="ps_words_shared">分享, 发送, 文章, 自动</string>
     <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
