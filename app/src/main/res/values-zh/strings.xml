@@ -1097,6 +1097,11 @@
         <item quantity="other">%1$d 分钟</item>
     </plurals>
     <string name="ps_timer_every">每次开始朗读时启动定时器</string>
+    <string name="ps_night">仅在夜间启动定时器</string>
+    <string name="ps_night_hint">在夜间开始朗读时，睡眠定时器会自动启动。默认为 22 点到 6 点，可以更改。两个时间相同表示全天。</string>
+    <string name="ps_night_idle">定时器已设为每次开始朗读时启动。如果只想在夜间启动，请关闭上面一项。</string>
+    <string name="ps_night_from">夜间开始时间</string>
+    <string name="ps_night_to">夜间结束时间</string>
     <string name="ps_timer_seconds">定时器显示秒数</string>
     <string name="ps_timer_seconds_hint">书中的睡眠定时器剩余时间精确到秒。如果跳动的数字让您分心，请关闭：只显示分钟，每分钟变化一次。</string>
     <string name="ps_from">定时停止后从哪里继续</string>
@@ -1152,6 +1157,17 @@
     <string name="ps_tune_wrong">摇动的力度没有超过翻身。请重试，并更用力地摇动。</string>
     <string name="ps_tune_again">再试一次</string>
     <string name="ps_asleep_back">从入睡处往回退</string>
+    <string name="ps_asleep_back_min">按分钟往回退</string>
+    <string name="ps_asleep_back_min_hint">用分钟代替句子：按当前语速重听这部分所需的时间</string>
+    <plurals name="ps_minutes_back">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <string name="ps_second">连接后第二次按键开始朗读</string>
+    <string name="ps_second_hint">汽车或音箱刚连接时会自动发送“播放”。因此，如果书已停止半小时以上，连接后的最初几秒内（默认 10 秒）耳机按键不起作用。开启后，在这段时间内第二次按键会开始朗读。</string>
+    <string name="ps_second_sec">首次按键不起作用的时间</string>
+    <plurals name="ps_seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_keep_books">将书单保存在内存中</string>

@@ -886,6 +886,19 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Таймер "только ночью": в свои часы заводится, в чужие нет. */
+    @Test fun timerArmedAtNightOnly() {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val p = PlayerPrefs(ctx).apply { timerNight = true; timerMinutes = 5 }
+        open()
+        // три часа с запасом: тест может попасть на смену часа
+        p.timerNightFrom = (hour + 3) % 24; p.timerNightTo = (hour + 6) % 24
+        playTo(); assertEquals("день", 0L, now.timerLeftMs)
+        onMain { controller.pause() }; waitFor("пауза") { !now.playing }
+        p.timerNightFrom = (hour + 23) % 24; p.timerNightTo = (hour + 2) % 24
+        playTo(); waitFor("ночь", 2000) { now.timerLeftMs in 4 * 60_000L..5 * 60_000L }
+    }
+
     /** Экрана книги нет, телефон погашен: через границу глав читает дальше, сервис на переднем плане. */
     @Test fun chapterBoundaryScreenOff() {
         open(file("a.fb2", "Туман", p("Раз и два."), ch2))
@@ -1353,6 +1366,25 @@ class PlayerServiceDeviceTest {
         }
     }
 
+    /** Отступ в минутах: от отметки назад на минуты слушателя, с начала предложения; то же место обещает "С места, где уснул". */
+    @Test fun asleepMinutesBack() {
+        PlayerPrefs(ctx).apply { asleepBackMin = 3; timerPause = true }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        open(file("a.fb2", "Туман", *Array(16) { ch1 }))
+        val far = chapter(15)
+        send(PlayerService.SEEK, far); playTo(far)
+        send(PlayerService.TIMER, 1); expireAndStop()
+        val mark = now.slept!!.first
+        val from = onMain { PlayerService.readFrom(mark, asleep = true) }
+        assertTrue("меньше 3 минут: $mark - $from", mark - from >= 3 * ReadSpeed.GUESS)
+        assertTrue("дальше предложения: $mark - $from", mark - from < 3 * ReadSpeed.GUESS + 60)
+        assertEquals("не раньше начала", 0, onMain { PlayerService.readFrom(chapter(1), asleep = true) })
+        shift += 90_000   // в первую минуту "играть" продолжило бы с остановки
+        val n = states.size
+        playTo()
+        assertEquals(from, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
+    }
+
     @Test fun resumeFromAsleepOff() {
         PlayerPrefs(ctx).apply { resumeFromAsleep = false; timerPause = true }
         timed(); expireAndStop()
@@ -1747,6 +1779,26 @@ class PlayerServiceDeviceTest {
         onMain { PlayerService.devicesForTest(true) }
         PlayerService.store(ctx).update("content://нет") { it.copy(pausedAt = System.currentTimeMillis() - 29 * 60_000L) }
         assertFalse("пауза 29 минут: играть", press(bt, legacy))
+    }
+
+    /** "Второе нажатие после подключения": машина шлет play дважды подряд и молчит, человек нажимает еще раз и слышит книгу. */
+    @Test fun secondPressAfterConnectStarts() {
+        fun press(repeat: Int = 0, action: Int = KeyEvent.ACTION_DOWN) = onMain {
+            val c = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.android.bluetooth", 1, 1, MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION, 0, true, Bundle.EMPTY)
+            PlayerService.buttonForTest(c, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(1, 1, action, KeyEvent.KEYCODE_MEDIA_PLAY, repeat)))
+        }
+        PlayerService.testNow = { SystemClock.elapsedRealtime() + shift }
+        PlayerService.store(ctx).put(BookEntry("content://нет", "Т", "А", 0, 1, emptyList(), null, false, emptyList(), System.currentTimeMillis() - 31 * 60_000L))
+        onMain { PlayerService.devicesForTest(true) }
+        assertTrue(press()); shift += 3000; assertTrue("выключено: второе тоже не действует", press())
+        PlayerPrefs(ctx).apply { secondPress = true; secondPressSec = 20 }
+        shift += 60_000; onMain { PlayerService.devicesForTest(true) }
+        assertTrue("первое", press()); shift += 500; assertTrue("повтор от машины", press())
+        shift += 2000; assertTrue("удержание", press(repeat = 1)); assertTrue("отпустили", press(action = KeyEvent.ACTION_UP))
+        assertFalse("второе", press())
+        shift += 100; onMain { PlayerService.devicesForTest(true) }
+        shift += 15_000; assertTrue("новое подключение - счет сначала", press())
+        shift += 6000; assertFalse("срок вышел", press())
     }
 
     @Test fun screenOffStopsWordUpdates() {

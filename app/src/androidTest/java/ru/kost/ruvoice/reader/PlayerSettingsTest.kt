@@ -100,6 +100,8 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_volume); assertFalse(r.volumeKeysTurnPages)
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
         assertTrue(shown(R.string.ps_gestures))
+        assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
+        assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
         // список остается в памяти до смены файла: запись та же самая, а не равная
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
@@ -122,7 +124,14 @@ class PlayerSettingsTest : BookScreen() {
     @Test fun timerSettingsPersist() = settings(TIMER) {
         pick(R.string.ps_timer, 1); assertEquals(15, p.timerMinutes); assertEquals(ReaderSheets.term(ctx, 15), value(R.string.ps_timer))
         pick(R.string.ps_timer, 8); assertEquals(-1, p.timerMinutes)
+        assertFalse("ночь выключена, а часы видны", shown(R.string.ps_night_from))
+        flip(R.string.ps_night); assertTrue(p.timerNight); assertEquals("22:00", value(R.string.ps_night_from)); assertEquals("6:00", value(R.string.ps_night_to))
+        pick(R.string.ps_night_from, 23); assertEquals(23, p.timerNightFrom); pick(R.string.ps_night_to, 0); assertEquals(0, p.timerNightTo)
+        assertEquals(str(R.string.ps_night_hint), value(R.string.ps_night))
         flip(R.string.ps_timer_every); assertTrue(p.timerEveryStart)
+        // при каждом запуске - ночной лишний: строка говорит почему, а нажатие (и чтецом) ничего не меняет
+        assertEquals(str(R.string.ps_night_idle), value(R.string.ps_night)); assertFalse(main { row(R.string.ps_night).isEnabled }); assertFalse(shown(R.string.ps_night_from))
+        flip(R.string.ps_night); assertTrue(p.timerNight)
         flip(R.string.ps_timer_seconds); assertFalse(p.timerSeconds)
         pick(R.string.ps_warn, 1); assertEquals(1, p.timerWarning)
         pick(R.string.ps_fire, 1); assertTrue(p.timerPause)
@@ -135,11 +144,17 @@ class PlayerSettingsTest : BookScreen() {
         fun earlier(n: Int) = str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_sentences, n, n))
         assertTrue(str(R.string.ps_from_shake_hint, earlier(2)) in spoken())
         slide(R.string.ps_asleep_back, 7f); assertEquals(7, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
+        // минуты действуют вместо предложений
+        for ((i, n) in listOf(1, 3, 5, 10).withIndex()) {
+            pick(R.string.ps_asleep_back_min, i + 1); assertEquals(n, p.asleepBackMin); assertFalse(shown(R.string.ps_asleep_back))
+            assertTrue(str(R.string.ps_from_shake_hint, str(R.string.ps_from_back_hint, ctx.resources.getQuantityString(R.plurals.ps_minutes_back, n, n))) in spoken())
+        }
+        pick(R.string.ps_asleep_back_min, 0); assertEquals(0, p.asleepBackMin); assertTrue(shown(R.string.ps_asleep_back)); assertTrue(str(R.string.ps_from_shake_hint, earlier(7)) in spoken())
         slide(R.string.ps_asleep_back, 0f); assertEquals(0, p.asleepBack); assertTrue(str(R.string.ps_from_shake_hint, "") in spoken())
         assertEquals(str(R.string.ps_from_touch_shake), value(R.string.ps_from))
         flip(R.string.ps_shake); assertEquals(str(R.string.ps_from_touch), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_touch_hint, "") in spoken())
         assertTrue(str(R.string.ps_from_other_hint, str(R.string.reader_asleep)) in spoken())
-        pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back))
+        pick(R.string.ps_from, 1); assertFalse(p.resumeFromAsleep); assertFalse(shown(R.string.ps_asleep_back)); assertFalse(shown(R.string.ps_asleep_back_min))
         assertEquals(str(R.string.ps_from_stop), value(R.string.ps_from)); assertTrue(str(R.string.ps_from_stop_hint) in spoken())
         pick(R.string.ps_from, 0); assertTrue(p.resumeFromAsleep)
         // замечать ворочание: место другое, и слова про него другие; встряхивание для этого не нужно

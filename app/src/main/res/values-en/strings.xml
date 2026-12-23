@@ -1111,6 +1111,11 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="ps_timer_every">Start the timer each time reading starts</string>
+    <string name="ps_night">Start the timer only at night</string>
+    <string name="ps_night_hint">The sleep timer starts by itself if you start reading at night. By default that is from 22 to 6, and you can change the hours. The same hours mean all day.</string>
+    <string name="ps_night_idle">The timer already starts each time reading starts. To have it start only at night, turn off the row above.</string>
+    <string name="ps_night_from">Night starts at</string>
+    <string name="ps_night_to">Night ends at</string>
     <string name="ps_timer_seconds">Timer seconds</string>
     <string name="ps_timer_seconds_hint">The time left on the sleep timer is shown with seconds. If the running digits distract you, turn this off: only minutes remain, and they change once a minute.</string>
     <string name="ps_from">Where to continue after the timer</string>
@@ -1167,6 +1172,19 @@
     <string name="ps_tune_wrong">The shake was no stronger than the tossing. Try again and shake harder.</string>
     <string name="ps_tune_again">Again</string>
     <string name="ps_asleep_back">Step back from where I fell asleep</string>
+    <string name="ps_asleep_back_min">Step back in minutes</string>
+    <string name="ps_asleep_back_min_hint">Minutes instead of sentences: how long the repeated part takes at the current tempo</string>
+    <plurals name="ps_minutes_back">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="ps_second">Second press after connecting starts the book</string>
+    <string name="ps_second_hint">A car or a speaker presses Play by itself as soon as it connects. So if the book has been silent for more than half an hour, the headset button does nothing for the first few seconds (10 by default). Turn this on, and a second press during that time starts the book.</string>
+    <string name="ps_second_sec">How long the first press does nothing</string>
+    <plurals name="ps_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="ps_art">Illustration instead of the cover</string>
     <string name="ps_art_hint">In notifications and on the lock screen, the picture that reading has reached</string>
     <string name="ps_keep_books">Keep the book list in memory</string>

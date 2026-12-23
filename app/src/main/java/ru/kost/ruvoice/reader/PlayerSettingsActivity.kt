@@ -218,12 +218,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         into.addView(it)
     }
 
-    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, set: (Boolean) -> Unit) {
+    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, idle: () -> Int = { 0 }, set: (Boolean) -> Unit) {
         val v = row(R.layout.item_rule, title, visible)
-        v.findViewById<TextView>(R.id.hint).run { if (hint == 0) visibility = View.GONE else setText(hint) }
+        val about = v.findViewById<TextView>(R.id.hint)
         val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
-        v.asSwitchRow(sw)
-        syncs += { sw.isChecked = get() }
+        v.asSwitchRow(sw); v.setOnClickListener { if (v.isEnabled) sw.toggle() }   // как в pick
+        syncs += {
+            val why = idle(); val text = if (why != 0) why else hint
+            if (text == 0) about.visibility = View.GONE else about.setText(text)
+            for (x in listOf(v, v.findViewById(R.id.title), sw)) x.isEnabled = why == 0
+            sw.isChecked = get()
+        }
         sw.setOnCheckedChangeListener { _, on -> change { set(on) } }
     }
 
@@ -328,6 +334,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
         }
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
+        toggle(R.string.ps_night, R.string.ps_night_hint, p::timerNight, idle = { if (p.timerEveryStart) R.string.ps_night_idle else 0 }) { p.timerNight = it }
+        val night = { p.timerNight && !p.timerEveryStart }; val hours = (0..23).map { "$it:00" }
+        choice(R.string.ps_night_from, hours, p::timerNightFrom, night) { p.timerNightFrom = it }
+        choice(R.string.ps_night_to, hours, p::timerNightTo, night) { p.timerNightTo = it }
         toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
         choice(R.string.ps_warn, listOf(R.string.ps_warn_none, R.string.ps_warn_voice, R.string.ps_warn_fade).map { getString(it) }, { p.timerWarning.coerceIn(0, 2) }) { p.timerWarning = it }
         choice(R.string.ps_fire, listOf(R.string.ps_fire_stop, R.string.ps_fire_pause).map { getString(it) }, { if (p.timerPause) 1 else 0 }) { p.timerPause = it == 1 }
@@ -336,11 +346,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val stirs = { sensor && p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, note = {
-            val back = if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
+            val min = p.asleepBackMin
+            val back = if (min > 0) getString(R.string.ps_from_back_hint, resources.getQuantityString(R.plurals.ps_minutes_back, min, min))
+                else if (p.asleepBack > 0) getString(R.string.ps_from_back_hint, sentences(p.asleepBack.toFloat())) else ""
             (if (p.resumeFromAsleep) getString(if (stirs()) R.string.ps_from_quiet_hint else if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
                 "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
-        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, p::resumeFromAsleep) { p.asleepBack = it.toInt() }
+        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, { p.resumeFromAsleep && p.asleepBackMin == 0 }) { p.asleepBack = it.toInt() }
+        val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
+        val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
+        pick(R.string.ps_asleep_back_min, { names[chosen()] }, p::resumeFromAsleep, { getString(R.string.ps_asleep_back_min_hint) }) {
+            choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
+        }
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, shakes) {
             tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }
@@ -365,6 +382,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
             ViewCompat.setScreenReaderFocusable(this, true)
         }
+        toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
+        val secs = listOf(5, 10, 20, 30)
+        choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress) { p.secondPressSec = secs[it] }
         toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
     }

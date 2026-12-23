@@ -30,9 +30,11 @@ object PlayerRules {
     }
 
     /** Машина и колонка жмут play сами, едва подключившись: после паузы дольше 30 минут play в первые 10 с после
-     * подключения не от человека. Работает, пока сервис жив: поднятый самой кнопкой подключения не видел и играет. [connectedMs]: сколько прошло с подключения аудиоустройства, null - неизвестно. */
-    fun buttonMayStart(pausedMs: Long, connectedMs: Long?): Boolean =
-        pausedMs <= 30 * MIN || connectedMs == null || connectedMs > 10_000
+     * подключения не от человека. Работает, пока сервис жив: поднятый самой кнопкой подключения не видел и играет. [connectedMs]: сколько прошло с подключения аудиоустройства, null - неизвестно.
+     * [pressedMs]: сколько с прошлого нажатия, если второе после подключения считать человеком; раньше полутора секунд это машина
+     * повторяет свое. null - не считать. */
+    fun buttonMayStart(pausedMs: Long, connectedMs: Long?, guardMs: Long = 10_000, pressedMs: Long? = null): Boolean =
+        pausedMs <= 30 * MIN || connectedMs == null || connectedMs > guardMs || pressedMs != null && pressedMs in 1500..connectedMs
 
     /** Громкость сменил человек клавишей: на одно деление. Программа и подключенные наушники ставят сразу нужную, и сразу после
      * подключения не в счет и одно деление. У края шкалы клавиша ничего не меняет, и такого нажатия не видно. [connectedMs] - как у [buttonMayStart]. */
@@ -64,6 +66,12 @@ object PlayerRules {
      * чтение встало не от таймера (пауза, фокус, наушники, конец книги) или минуту отменила команда. */
     fun shakeResumes(timerStoppedAt: Long?, now: Long): Boolean = timerStoppedAt != null && now - timerStoppedAt in 0..SHAKE_MS
     const val SHAKE_MS = MIN
+
+    /** Час [hour] ночной: с [from] до [to], можно через полночь; одинаковые - весь день. */
+    fun nightHour(hour: Int, from: Int, to: Int): Boolean = if (from < to) hour in from until to else hour >= from || hour < to
+
+    /** Место на [minutes] минут слушателя раньше [offset]; [perMin] - [ReadSpeed.perMin]. */
+    fun minutesBack(offset: Int, minutes: Int, perMin: Int): Int = (offset - minutes * perMin).coerceAtLeast(0)
 
     /** Обычные сроки таймера сна, минуты. */
     val TIMER_TERMS = listOf(10, 15, 20, 30, 45, 60, 90, 120)

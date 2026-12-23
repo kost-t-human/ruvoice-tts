@@ -41,6 +41,16 @@ class PlayerPrefs(ctx: Context) {
     var timerEveryStart: Boolean
         get() = p.getBoolean("timerEveryStart", false)
         set(v) { p.edit().putBoolean("timerEveryStart", v).apply() }
+    /** То же, но только если чтение включили с [timerNightFrom] до [timerNightTo] часов ([PlayerRules.nightHour]). */
+    var timerNight: Boolean
+        get() = p.getBoolean("timerNight", false)
+        set(v) { p.edit().putBoolean("timerNight", v).apply() }
+    var timerNightFrom: Int
+        get() = p.getInt("timerNightFrom", 22)
+        set(v) { p.edit().putInt("timerNightFrom", v).apply() }
+    var timerNightTo: Int
+        get() = p.getInt("timerNightTo", 6)
+        set(v) { p.edit().putInt("timerNightTo", v).apply() }
     /** Остаток таймера на экране с секундами; выключено - минуты. */
     var timerSeconds: Boolean
         get() = p.getBoolean("timerSeconds", true)
@@ -82,9 +92,20 @@ class PlayerPrefs(ctx: Context) {
     var keepBooks: Boolean
         get() = p.getBoolean("keepBooks", false)
         set(v) { p.edit().putBoolean("keepBooks", v).apply() }
+    /** Первые [secondPressSec] секунд после подключения наушников или машины книгу запускает только второе нажатие. Выключено - никакое, 10 с. */
+    var secondPress: Boolean
+        get() = p.getBoolean("secondPress", false)
+        set(v) { p.edit().putBoolean("secondPress", v).apply() }
+    var secondPressSec: Int
+        get() = p.getInt("secondPressSec", 10)
+        set(v) { p.edit().putInt("secondPressSec", v).apply() }
+    /** На сколько предложений раньше места, где уснули, продолжать; [asleepBackMin] - минуты вместо них, 0 - нет. */
     var asleepBack: Int
         get() = p.getInt("asleepBack", 2)
         set(v) { p.edit().putInt("asleepBack", v).apply() }
+    var asleepBackMin: Int
+        get() = p.getInt("asleepBackMin", 0)
+        set(v) { p.edit().putInt("asleepBackMin", v).apply() }
     /** С какой скоростью звучала последняя книга, знаков в минуту на темпе 1 ([ReadSpeed.base]): остаток времени в списке книг. */
     var charsPerMin: Int
         get() = p.getInt("charsPerMin", ReadSpeed.GUESS)

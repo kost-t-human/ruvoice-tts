@@ -27,6 +27,33 @@ class PlayerRulesTest {
         assertTrue("сервис только поднялся", PlayerRules.buttonMayStart(8 * 60 * min, null))
     }
 
+    /** Второе нажатие после подключения - человек; повтор за полторы секунды шлет сама машина. */
+    @Test fun secondPressStarts() {
+        fun may(connected: Long, pressed: Long?, guard: Long = 20_000) = PlayerRules.buttonMayStart(31 * min, connected, guard, pressed)
+        assertFalse("первое", may(3000, null)); assertFalse("свой срок", may(20_000, null)); assertTrue(may(20_001, null)); assertTrue(may(5001, null, 5000))
+        assertFalse("повтор от машины", may(3000, 1499)); assertTrue("второе", may(3000, 1500))
+        assertTrue("второе до самого конца срока", may(20_000, 19_000))
+        assertFalse("прошлое было до подключения", may(3000, 3001))
+        assertTrue("пауза короткая", PlayerRules.buttonMayStart(30 * min, 0, 20_000, null))
+    }
+
+    @Test fun nightTimerHours() {
+        fun hours(from: Int, to: Int) = (0..23).filter { PlayerRules.nightHour(it, from, to) }
+        assertEquals("через полночь: 21 и 6 уже нет", listOf(0, 1, 2, 3, 4, 5, 22, 23), hours(22, 6))
+        assertEquals("днем", listOf(13, 14), hours(13, 15))
+        assertEquals("до полуночи", listOf(22, 23), hours(22, 0)); assertEquals("с полуночи", listOf(0, 1), hours(0, 2))
+        assertEquals("одинаковые - весь день", (0..23).toList(), hours(7, 7))
+    }
+
+    /** Минуты слушателя: на темпе 2 за то же время проходит вдвое больше текста. */
+    @Test fun minutesBackByTempo() {
+        val s = ReadSpeed(1f, 1000)
+        assertEquals(7000, PlayerRules.minutesBack(10_000, 3, s.perMin))
+        s.tempo = 2f
+        assertEquals(4000, PlayerRules.minutesBack(10_000, 3, s.perMin))
+        assertEquals("не раньше начала книги", 0, PlayerRules.minutesBack(10_000, 10, s.perMin))
+    }
+
     private fun focus(change: Int, playing: Boolean = false, firing: Boolean = false, paused: Boolean = false) =
         PlayerRules.onFocus(change, playing, firing, paused)
 

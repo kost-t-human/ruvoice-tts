@@ -77,6 +77,7 @@ import ru.kost.ruvoice.uiLocale
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.Calendar
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -235,6 +236,8 @@ class PlayerService : MediaLibraryService() {
     @VisibleForTesting internal val loadLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:load").apply { setReferenceCounted(false) } }
     /** Когда подключили аудиоустройство, null - при нас не подключали. */
     private var connectedAt: Long? = null
+    /** Последнее нажатие play на гарнитуре, см. [PlayerPrefs.secondPress]. */
+    private var pressedAt: Long? = null
 
     // --- картинки ---
     private var imageStarts = IntArray(0)
@@ -477,14 +480,14 @@ class PlayerService : MediaLibraryService() {
         val l = loop!!
         val now = wall()
         if (user && (pausedAt == 0L || now - pausedAt !in 0 until 60_000)) placeAt(position, now).let { p -> write { it.copy(sessionStart = p) } }
-        val set = if (user && prefs.timerEveryStart && timerSet == 0) prefs.timerMinutes else 0
+        val set = if (user && timerSet == 0 && (prefs.timerEveryStart || atNight(now))) prefs.timerMinutes else 0
         if (user && justStopped(now)) { chosen = true; slept = null }   // не уснул: с места остановки, как и по встряхиванию
         val asleep = slept?.first?.takeIf { !ended && !chosen && fromAsleep }
         val last = set < 0 && timerBack < 0 && asleep == null && atEnd()
         val from = when {
             ended -> 0
             chosen -> position
-            asleep != null -> backFrom(l, asleep, prefs.asleepBack)
+            asleep != null -> backAsleep(l, asleep)
             // отступ не уводит в дочитанную главу: таймер до ее конца сразу остановил бы книгу на том же месте
             else -> backFrom(l, position, PlayerRules.rewind(PlayerRules.pausedFor(pausedAt, now))).let { if ((if (set != 0) set else timerSet) < 0 && Chapters.at(b.doc, it) != chapter) position else it }
         }
@@ -620,6 +623,10 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun backFrom(l: SpeechLoop, offset: Int, sentences: Int) = AwakeMarks.resumeOffset(offset, l.startsBack(offset, sentences), sentences)
+    /** Откуда читать после сна: раньше отметки [mark] на минуты или на предложения. */
+    private fun backAsleep(l: SpeechLoop, mark: Int): Int = prefs.asleepBackMin.let {
+        if (it > 0) backFrom(l, PlayerRules.minutesBack(mark, it, speed.perMin), 0) else backFrom(l, mark, prefs.asleepBack)
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -759,6 +766,10 @@ class PlayerService : MediaLibraryService() {
             }.build())
         if (list != session.mediaButtonPreferences) session.setMediaButtonPreferences(list)
     }
+
+    /** Пора заводить таймер самому: ночь по местным часам. */
+    private fun atNight(now: Long) = prefs.timerNight &&
+        PlayerRules.nightHour(Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY), prefs.timerNightFrom, prefs.timerNightTo)
 
     /** Срок, на который таймер заводили в последний раз. */
     private fun usual() = prefs.timerMinutes.takeIf { it != 0 } ?: 30
@@ -1049,7 +1060,11 @@ class PlayerService : MediaLibraryService() {
                 controllerInfo.packageName == packageName) return false
             if (PlayerButtonReceiver.overSpeech()) return true
             val at = if (book != null) pausedAt else store(this@PlayerService).last()?.pausedAt ?: 0
-            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it })) return false
+            val again = prefs.secondPress; val down = key.action == KeyEvent.ACTION_DOWN   // отпускание - не нажатие
+            val pressed = pressedAt?.takeIf { again && down }?.let { clock() - it }
+            if (down) pressedAt = clock()
+            if (PlayerRules.buttonMayStart(PlayerRules.pausedFor(at, System.currentTimeMillis()), connectedAt?.let { clock() - it },
+                    if (again) prefs.secondPressSec * 1000L else 10_000, pressed)) return false
             SileroTtsService.note("плеер: play от ${controllerInfo.packageName} сразу после подключения пропущен")
             return true
         }
@@ -1527,7 +1542,7 @@ class PlayerService : MediaLibraryService() {
 
         /** Начало предложения, с которого пойдет чтение от [at]; [asleep] - это отметка бодрствования, от нее читают чуть раньше.
          * Главный поток. */
-        fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { backFrom(it, at, if (asleep) prefs.asleepBack else 0) } } ?: at
+        fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { if (asleep) backAsleep(it, at) else backFrom(it, at, 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); write(share = true) { PlayerRules.viewed(it, offset, at) } } }
