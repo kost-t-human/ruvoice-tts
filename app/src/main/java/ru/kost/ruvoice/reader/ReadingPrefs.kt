@@ -204,6 +204,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
     /** Их размер, % от текста. */
     var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
+    /** Полоса на левом поле у куска, прозвучавшего, пока слушатель, может быть, спал. */
+    var sleptBar: Boolean get() = getB("sleptBar"); set(v) = putB("sleptBar", v)
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
     /** Пунктир под словами, которые изменили свои строки словарей и правки книги. */

@@ -1596,6 +1596,7 @@
     <string name="ps_tune_end">Готово. Порог ворочания %1$s, встряхивания %2$s</string>
     <string name="ps_tune_wrong">Встряхнули не сильнее, чем ворочались. Повторите и встряхните резче.</string>
     <string name="ps_tune_again">Ещё раз</string>
+    <string name="ps_slept_bar">Полоса у проспанного куска</string>
     <string name="ps_asleep_back">Отступить назад от места, где уснули</string>
     <string name="ps_asleep_back_min">Отступить назад в минутах</string>
     <string name="ps_asleep_back_min_hint">Минуты вместо предложений: сколько их уйдёт на повтор при нынешнем темпе</string>

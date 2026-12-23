@@ -1532,6 +1532,7 @@
     <string name="ps_tune_end">Done. Tossing threshold %1$s, shaking %2$s</string>
     <string name="ps_tune_wrong">The shake was no stronger than the tossing. Try again and shake harder.</string>
     <string name="ps_tune_again">Again</string>
+    <string name="ps_slept_bar">Bar beside the part you slept through</string>
     <string name="ps_asleep_back">Step back from where I fell asleep</string>
     <string name="ps_asleep_back_min">Step back in minutes</string>
     <string name="ps_asleep_back_min_hint">Minutes instead of sentences: how long the repeated part takes at the current tempo</string>

@@ -1506,6 +1506,7 @@
     <string name="ps_tune_end">完成。翻身阈值 %1$s，摇动阈值 %2$s</string>
     <string name="ps_tune_wrong">摇动的力度没有超过翻身。请重试，并更用力地摇动。</string>
     <string name="ps_tune_again">再试一次</string>
+    <string name="ps_slept_bar">在睡着后朗读的部分旁显示竖条</string>
     <string name="ps_asleep_back">从入睡处往回退</string>
     <string name="ps_asleep_back_min">按分钟往回退</string>
     <string name="ps_asleep_back_min_hint">用分钟代替句子：按当前语速重听这部分所需的时间</string>

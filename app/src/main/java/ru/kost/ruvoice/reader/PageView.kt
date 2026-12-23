@@ -176,7 +176,7 @@ class PageView(ctx: Context) : View(ctx) {
     private var word: IntRange? = null
     private var note: Int? = null
     private var sleptRange: IntRange? = null
-    private var sleptRect: RectF? = null
+    internal var sleptRect: RectF? = null; private set
 
     private val density = resources.displayMetrics.density
     /** Вырез экрана в px (слева, сверху, справа, снизу), прибавляется к полям. */
@@ -304,6 +304,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. */
     fun slept(range: IntRange?) {
+        if (range == sleptRange) return
         sleptRange = range
         sleptBar(); invalidate()
     }

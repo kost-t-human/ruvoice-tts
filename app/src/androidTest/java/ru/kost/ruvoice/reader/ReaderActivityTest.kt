@@ -399,10 +399,14 @@ class ReaderActivityTest : BookScreen() {
         val e = store.all().single(); val len = e.length
         val stop = len * 2 / 3; val mark = len / 3
         store.put(e.copy(position = stop, slept = mark..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
-        reader(Uri.parse(e.uri)) {
+        reader(Uri.parse(e.uri)) { sc ->
             assertFalse(now.playing)
             assertTrue("открылась не на проспанном: $page", mark in page!!.run { startOffset until endOffset })
             assertTrue(shown(R.id.asleep)); assertFalse("закрывает текст", shown(R.id.pill)); assertFalse(shown(R.id.back)); assertTrue(shown(R.id.forward))
+            fun bar() = main { pv.sleptRect } != null
+            assertTrue("полоса", bar()); assertTrue(str(R.string.help_slept) in Help.parts(ctx, false)[0].rows.map { it.first })
+            fun again(on: Boolean) { ReadingPrefs(ctx).sleptBar = on; sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED) }   // как из настроек
+            again(false); waitFor("без полосы") { !bar() }; again(true); waitFor("снова с ней") { bar() }
             press(R.id.asleep)
             onView(withText(startsWith(str(R.string.reader_asleep_touch, "").trim()))).inRoot(isDialog()).check(matches(isDisplayed()))
             tapOn(withText(startsWith(str(R.string.reader_asleep_stop, "").trim())), isDialog())

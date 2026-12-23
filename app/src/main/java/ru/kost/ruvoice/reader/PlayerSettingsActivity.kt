@@ -626,6 +626,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
         val asleep = other(R.string.ps_from, p::resumeFromAsleep)
         slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, visible = asleep + other(R.string.ps_asleep_back_min) { p.asleepBackMin == 0 }, back = keys("asleepBack")) { p.asleepBack = it.toInt() }
+        toggle(R.string.ps_slept_bar, R.string.help_slept_text, look::sleptBar) { look.sleptBar = it }
         section(R.string.ps_group_motion)
         toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, sensor) { p.motion = it }
         // измеренная сила (не из списка) - калибровка датчика: ее не отмечаем и не сбрасываем

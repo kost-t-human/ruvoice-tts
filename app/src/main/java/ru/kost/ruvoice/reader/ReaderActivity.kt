@@ -696,7 +696,7 @@ class ReaderActivity : AppCompatActivity() {
         val b = pv.book ?: return   // View еще без размера, fit() придет из разметки
         if (b.playing != s.playing) b.playing = s.playing
         pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null, note)
-        if (old.slept != s.slept) pv.slept(s.slept)
+        pv.slept(if (prefs.sleptBar) s.slept else null)
         val at = ReaderRules.place(s)
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
         if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
@@ -957,7 +957,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight, known) }
         val fresh = pv.book !== b
-        if (fresh) { pv.book = b; pv.highlight(now.sentence, null); pv.slept(now.slept); pv.entry = ReaderRules.place(now).takeIf { !now.playing } }
+        if (fresh) { pv.book = b; pv.highlight(now.sentence, null); pv.entry = ReaderRules.place(now).takeIf { !now.playing } }
         show(b.anchor, byVoice = true)
         if (fresh) onState(now)   // пока страницы не было, состояние прошло мимо плашек, входа чтеца и яркости
     }

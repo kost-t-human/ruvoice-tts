@@ -462,13 +462,13 @@ class SynthJobDeviceTest {
         } finally { pool.shutdownNow() }
     }
 
-    /** Разбор абзаца на сегменты падает на его тексте (Ssml): у плеера один error() без исключения наружу. */
-    @Test fun planFailureIsErrorForPlayer() {
+    /** Негодная длина паузы в разметке: абзац читается, а не падает. */
+    @Test fun badBreakIsRead() {
         val pool = Executors.newSingleThreadExecutor()
         try {
             val sink = MemSink()
-            assertNull(SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("<speak>Первое.<break time=\"soon\"/> Второе.</speak>"), sink))
-            assertEquals(1, sink.errors); assertEquals(0, sink.done)
+            assertNotNull(SynthJob(ctx, null, pool, AudioClock()).run(bookRequest("<speak>Первое.<break time=\"soon\"/> Второе.</speak>"), sink))
+            assertEquals(0, sink.errors); assertEquals(1, sink.done)
         } finally { pool.shutdownNow() }
     }
 
