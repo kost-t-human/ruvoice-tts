@@ -142,6 +142,11 @@ class PlayerRulesTest {
         assertEquals("обычный список сам годится", PlayerRules.TEMPOS, PlayerRules.tempos(PlayerRules.TEMPOS.joinToString(";")))
     }
 
+    @Test fun leadIn() {
+        assertEquals(listOf(300, 600), listOf(false, true).map { PlayerRules.leadIn(-1, it) })
+        assertEquals("свое и в Bluetooth", listOf(0, 0, 1000, 1000), listOf(0, 1000).flatMap { ms -> listOf(false, true).map { PlayerRules.leadIn(ms, it) } })
+    }
+
     @Test fun termStaysNearest() {
         val terms = listOf(10, 20, 60)
         assertEquals(listOf(10, 10, 10, 20, 20, 60, 60), listOf(1, 10, 15, 16, 40, 41, 500).map { PlayerRules.nearestTerm(it, terms) })
@@ -666,6 +671,9 @@ class PlayerRulesTest {
         assertEquals(listOf(1, 2, 2, 1), listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.IMAGE).map { PlayerRules.pauseFactor(it, false) })
         assertEquals("перед главой", 4, PlayerRules.pauseFactor(ParaKind.TITLE, true))
         assertEquals("смена сцены", 3, PlayerRules.pauseFactor(ParaKind.SCENE, false))
+        fun all(breaks: Int) = listOf(ParaKind.TEXT, ParaKind.TITLE, ParaKind.SCENE).map { PlayerRules.pauseFactor(it, false, breaks) } + PlayerRules.pauseFactor(ParaKind.TEXT, true, breaks)
+        assertEquals("как между абзацами", listOf(1, 1, 1, 1), all(0)); assertEquals("длинные, а обычные абзацы прежние", listOf(1, 4, 6, 8), all(2))
+        assertEquals("молчащая смена сцены своей паузы не добавляет", 0, PlayerRules.pauseAfter(ParaKind.SCENE, read = false, muted = false, beforeChapter = false, breaks = 0))
     }
 
     @Test fun lastImageBeforePosition() {

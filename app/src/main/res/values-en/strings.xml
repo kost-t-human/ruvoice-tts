@@ -352,7 +352,7 @@
     <string name="rule_letter_echo_all_hint">A phrase made of one letter plus words like “deletion” or “capital”, which keyboards and screen readers send as you type or delete («Удаление заглавная Р», «р удалено»), is read with the letter name: «удаление, эр, заглавная», not a growled «ррр». For the screen reader this always works, this switch turns it on for books and other apps too. It applies only if the phrase has no other words. If “Single letter or symbol by name” is off, this does not happen anywhere.</string>
     <string name="rule_letter_name">Single letter or symbol by name</string>
     <string name="rule_lead_in">Silence before a phrase</string>
-    <string name="rule_lead_in_hint">300 ms of silence before the first word, if more than 2.5 seconds have passed since the last sound. In the first fraction of a second after it starts, the Android audio player may swallow the beginning of the sound, and with silence in front, it is the silence that gets lost, not speech. Turn it off if the delay after a pause bothers you.</string>
+    <string name="rule_lead_in_hint">300 ms of silence before the first word, if more than 2.5 seconds have passed since the last sound. In the first fraction of a second after it starts, the Android audio player may swallow the beginning of the sound, and with silence in front, it is the silence that gets lost, not speech. Turn it off if the delay after a pause bothers you. Books in the player ignore this rule: they have their own setting on the \"Voice\" tab.</string>
     <string name="rule_letter_name_hint">A request that is a single letter (in TalkBack: the letter under the cursor, typing echo, a key) is read as the letter name: «б» as «бэ», «ь» as «мягкий знак» (soft sign). A single symbol is read by name: «#» as «решётка». Letters that are words of their own inside text are not changed.</string>
     <string name="rule_letter_name_hint_be">A request that is a single letter (in TalkBack: the letter under the cursor, typing echo, a key) is read as the letter name: «б» as «бэ», «ь» as «мяккі знак» (soft sign), «ў» as «у нескладовае» (non-syllabic u). Letters that are words of their own inside text are not changed.</string>
     <string name="rule_letter_name_hint_uk">A request that is a single letter (in TalkBack: the letter under the cursor, typing echo, a key) is read as the letter name: «б» as «бе», «ь» as «м’який знак» (soft sign), «ґ» as «ґе». Letters that are words of their own inside text are not changed.</string>
@@ -1116,6 +1116,7 @@
     <string name="ps_group_sound">Sound</string>
     <string name="ps_group_aloud">What is read aloud</string>
     <string name="ps_group_inside">Footnotes, pictures, brackets</string>
+    <string name="ps_group_pauses">Pauses</string>
     <string name="ps_group_start">When to start by itself</string>
     <string name="ps_group_stop">Stopping</string>
     <string name="ps_group_asleep">After falling asleep</string>
@@ -1301,6 +1302,14 @@
     <string name="ps_brackets_round">Round</string>
     <string name="ps_brackets_square">Square</string>
     <string name="ps_brackets_both">Round and square</string>
+    <string name="ps_breaks">Pauses at headings and chapters</string>
+    <string name="ps_breaks_hint">The usual ones are twice the paragraph pause after a heading, three times between scenes and four times before a chapter. Also applies to recording to a file.</string>
+    <string name="ps_breaks_plain">Same as between paragraphs</string>
+    <string name="ps_breaks_usual">Usual</string>
+    <string name="ps_breaks_long">Long, twice the usual</string>
+    <string name="ps_lead">Silence before the first phrase</string>
+    <string name="ps_lead_hint">After a pause, headphones and speakers take a moment to wake up and swallow the beginning of a word. The similar rule in the RuVoice settings does not affect books.</string>
+    <string name="ps_lead_auto">Automatic: 300 ms, Bluetooth 600 ms</string>
     <string name="ps_pause_sentence">Pause after a sentence</string>
     <string name="ps_pause_paragraph">Pause after a paragraph</string>
     <string name="ps_pause_comma">Pause after a comma</string>
@@ -1407,6 +1416,8 @@
     <string name="ps_words_notes">footnotes, remarks</string>
     <string name="ps_words_image">illustrations, images, caption</string>
     <string name="ps_words_brackets">skip, remarks, references</string>
+    <string name="ps_words_breaks">silence, scene, between chapters</string>
+    <string name="ps_words_lead">cut off, swallows, beginning of a word, bluetooth, headphones</string>
     <string name="ps_words_timer">asleep, sleeping, bedtime, turn off</string>
     <string name="ps_words_night">automatically, by itself, evening, asleep</string>
     <string name="ps_words_from">asleep, overslept, missed, place</string>

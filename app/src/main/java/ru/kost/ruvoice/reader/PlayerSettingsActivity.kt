@@ -285,7 +285,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
-        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets")) PlayerService.notesChanged()
+        if (moved("footnotes", "tidySpaces", "noteWords", "imageWords", "skipBrackets", "breakPauses")) PlayerService.notesChanged()
         if (moved("aheadMinutes")) AheadJob.changed(this)
         sync()
         if (seen) relayout()
@@ -543,6 +543,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
             words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
+            section(R.string.ps_group_pauses)
+            words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
+            oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
         }
     }
 

@@ -145,7 +145,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     else if (p.kind == ParaKind.IMAGE && player.imageStop != 0 && doc.images[p.start]?.decorative == false &&
                         !queue.put(Chunk(ShortArray(0), false, emptyList(), p.start, paraEnd = true, para = p.start), this)) return
                     val next = paras.getOrNull(i + 1)
-                    val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts)
+                    val pause = PlayerRules.pauseAfter(p.kind, tts.text.isNotBlank(), SkipRules.spans(p, skips()).isNotEmpty(), next != null && next.start in chapterStarts, player.breakPauses)
                     if (pause > 0 &&
                         !queue.put(Chunk(ShortArray(sr * player.tone.paragraphMs / 1000 * pause), false, emptyList(), -1, paraEnd = true, para = p.start), this)) return
                     i++; off = 0

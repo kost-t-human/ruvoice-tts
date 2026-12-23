@@ -67,6 +67,14 @@ class PlayerPrefs(ctx: Context) {
     var pauseDash: Int
         get() = int("pauseDash")
         set(v) { p.edit().putInt("pauseDash", v.coerceIn(0, MAX_PAUSE)).apply() }
+    /** Паузы у заголовков, сцен и глав: 0 как между абзацами, 1 обычные, 2 вдвое длиннее ([PlayerRules.pauseFactor]). */
+    var breakPauses: Int
+        get() = int("breakPauses")
+        set(v) { p.edit().putInt("breakPauses", v).apply() }
+    /** Тишина перед первым звуком после паузы, мс; -1 - сама ([PlayerRules.leadIn]). */
+    var leadIn: Int
+        get() = int("leadIn")
+        set(v) { p.edit().putInt("leadIn", v).apply() }
     var pitch: Float
         get() = float("pitch")
         set(v) { p.edit().putFloat("pitch", v.coerceIn(0.5f, 2f)).apply() }

@@ -118,6 +118,8 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.reader_read_notes); assertFalse("сноски не читают, а слова вокруг видны", shown(R.string.ps_note_words)); flip(R.string.reader_read_notes)
         pick(R.string.ps_image_words, 1); assertEquals(1, p.imageWords)
         pick(R.string.ps_brackets, 3); assertEquals(listOf(SkipRule.Brackets(false), SkipRule.Brackets(true)), p.brackets)
+        pick(R.string.ps_breaks, 2); assertEquals(2, p.breakPauses)
+        assertEquals(str(R.string.ps_lead_auto), value(R.string.ps_lead)); pick(R.string.ps_lead, 1); assertEquals(0, p.leadIn); pick(R.string.ps_lead, 5); assertEquals(1500, p.leadIn); assertEquals(str(R.string.ps_ms, 1500), value(R.string.ps_lead))
         var sheet: android.app.Dialog? = null; var got = 0f
         try {
             main { sheet = ReaderSheets.tempo(a, 1f, {}) { got = it } }
@@ -175,7 +177,7 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
-            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3 }
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; breakPauses = 0; leadIn = 1000 }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true }

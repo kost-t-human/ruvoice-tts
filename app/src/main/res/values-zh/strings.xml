@@ -353,7 +353,7 @@
     <string name="rule_letter_echo_all_hint">键盘和读屏软件发出的、由一个字母加上“删除”“大写”等字样组成的语句（«Удаление заглавная Р»、«р удалено»）会读出字母名称：«удаление, эр, заглавная»，而不是 «ррр»。对读屏软件始终有效；此开关让书籍和其他应用也同样处理。仅当语句中没有其他单词时生效。关闭“按名称读单个字母或符号”后，任何地方都不会这样处理。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
-    <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。</string>
+    <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
     <string name="rule_letter_name_hint">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мягкий знак»。单个符号按名称读出：«#» 读作 «решётка»。文本中由单个字母构成的单词不受影响。</string>
     <string name="rule_letter_name_hint_be">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мяккі знак»，«ў» 读作 «у нескладовае»。文本中由单个字母构成的单词不受影响。</string>
     <string name="rule_letter_name_hint_uk">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бе»，«ь» 读作 «м’який знак»，«ґ» 读作 «ґе»。文本中由单个字母构成的单词不受影响。</string>
@@ -1102,6 +1102,7 @@
     <string name="ps_group_sound">声音效果</string>
     <string name="ps_group_aloud">朗读内容</string>
     <string name="ps_group_inside">脚注、图片和括号</string>
+    <string name="ps_group_pauses">停顿</string>
     <string name="ps_group_start">何时自动启动</string>
     <string name="ps_group_stop">停止</string>
     <string name="ps_group_asleep">入睡之后</string>
@@ -1281,6 +1282,14 @@
     <string name="ps_brackets_round">圆括号</string>
     <string name="ps_brackets_square">方括号</string>
     <string name="ps_brackets_both">圆括号和方括号</string>
+    <string name="ps_breaks">标题与章节处的停顿</string>
+    <string name="ps_breaks_hint">通常：标题后为段落停顿的 2 倍，场景之间为 3 倍，新章节前为 4 倍。录制到文件时同样生效。</string>
+    <string name="ps_breaks_plain">与段落之间相同</string>
+    <string name="ps_breaks_usual">通常</string>
+    <string name="ps_breaks_long">较长，为通常的两倍</string>
+    <string name="ps_lead">第一句前的静音</string>
+    <string name="ps_lead_hint">停顿之后，耳机和音箱需要片刻才能唤醒，会吞掉词的开头。RuVoice 设置中的同类规则对图书不起作用。</string>
+    <string name="ps_lead_auto">自动：300 毫秒，蓝牙 600 毫秒</string>
     <string name="ps_pause_sentence">句子之后的停顿</string>
     <string name="ps_pause_paragraph">段落之后的停顿</string>
     <string name="ps_pause_comma">逗号之后的停顿</string>
@@ -1386,6 +1395,8 @@
     <string name="ps_words_notes">脚注, 注释</string>
     <string name="ps_words_image">插图, 说明</string>
     <string name="ps_words_brackets">跳过, 注释, 引用</string>
+    <string name="ps_words_breaks">静音, 场景, 章节之间</string>
+    <string name="ps_words_lead">吞字, 开头, 蓝牙, 耳机</string>
     <string name="ps_words_timer">睡着, 入睡, 睡觉, 关闭</string>
     <string name="ps_words_night">自动, 晚上, 睡觉</string>
     <string name="ps_words_from">睡着, 错过, 位置</string>

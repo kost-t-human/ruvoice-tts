@@ -352,7 +352,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         val k = tempo
         val t = trackFactory(sr)
         try {
-            val lead = ShortArray(sr * (if (bluetooth(t)) LEAD_IN_A2DP_MS else SileroTtsService.LEAD_IN_MS) / 1000)
+            val lead = ShortArray(sr * PlayerRules.leadIn(prefs.leadIn, bluetooth(t)) / 1000)
             val parts = listOf(lead) + chunks.map { if (it.speech && k != 1f) Tempo.stretch(it.pcm, sr, k) else it.pcm }
             val pcm = sound.apply(ShortArray(parts.sumOf { it.size }).also { all -> parts.fold(0) { at, p -> p.copyInto(all, at); at + p.size } }, sr, DoubleArray(BookSound.STATE))
             t.setVolume(volume); t.play()
@@ -714,7 +714,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 lastChunkSamples = pcm.size
                 // долгая тишина (пауза, недобор, первый play): выход уснул, первое слово съест подъем громкости
                 if (SystemClock.elapsedRealtime() - soundAt > SileroTtsService.LEAD_GAP_MS && frames == head(t)) {
-                    val ms = if (bluetooth(t)) LEAD_IN_A2DP_MS else SileroTtsService.LEAD_IN_MS
+                    val ms = PlayerRules.leadIn(prefs.leadIn, bluetooth(t))
                     if (!frames(t, ShortArray(sr * ms / 1000))) return
                 }
                 if (markPending) { markFrame = frames; markPending = false }
@@ -948,7 +948,6 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 }.start()
             }
         }
-        private const val LEAD_IN_A2DP_MS = 600
         private const val PHRASE_WAIT_MS = 20_000L
         private const val AUTO_STOP_MS = 10 * 60_000L
         private const val WAKE_MS = 10 * 60_000L

@@ -360,7 +360,7 @@
     <string name="rule_letter_echo_all_hint">Фраза из одной буквы и слов вроде «удаление», «заглавная», которые присылают клавиатура и экранный чтец («Удаление заглавная Р», «р удалено»), читается с именем буквы: «удаление, эр, заглавная», а не «ррр». У экранного чтеца это работает всегда; тумблер включает то же для книг и других приложений. Срабатывает, только если во фразе больше нет других слов. Выключите «Одиночная буква или знак по имени» — не будет нигде.</string>
     <string name="rule_letter_name">Одиночная буква или знак по имени</string>
     <string name="rule_lead_in">Тишина перед фразой</string>
-    <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает.</string>
+    <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает. Книг в плеере правило не касается: у них своя настройка на вкладке \"Голос\".</string>
     <string name="rule_letter_name_hint">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бэ», «ь» → «мягкий знак». Одиночный знак — по имени: «#» → «решётка». Внутри текста буквы-слова не трогаются.</string>
     <string name="rule_letter_name_hint_be">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бэ», «ь» → «мяккі знак», «ў» → «у нескладовае». Внутри текста буквы-слова не трогаются.</string>
     <string name="rule_letter_name_hint_uk">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бе», «ь» → «м’який знак», «ґ» → «ґе». Внутри текста буквы-слова не трогаются.</string>
@@ -1156,6 +1156,7 @@
     <string name="ps_group_sound">Звук</string>
     <string name="ps_group_aloud">Что читать вслух</string>
     <string name="ps_group_inside">Сноски, картинки, скобки</string>
+    <string name="ps_group_pauses">Паузы</string>
     <string name="ps_group_start">Когда заводить самому</string>
     <string name="ps_group_stop">Остановка</string>
     <string name="ps_group_asleep">Когда уснули</string>
@@ -1353,6 +1354,14 @@
     <string name="ps_brackets_round">Круглые</string>
     <string name="ps_brackets_square">Квадратные</string>
     <string name="ps_brackets_both">Круглые и квадратные</string>
+    <string name="ps_breaks">Паузы у заголовков и глав</string>
+    <string name="ps_breaks_hint">Обычные вдвое длиннее паузы абзаца после заголовка, втрое между сценами и вчетверо перед главой. Действует и на запись в файл.</string>
+    <string name="ps_breaks_plain">Как между абзацами</string>
+    <string name="ps_breaks_usual">Обычные</string>
+    <string name="ps_breaks_long">Длинные, вдвое дольше</string>
+    <string name="ps_lead">Тишина перед первой фразой</string>
+    <string name="ps_lead_hint">После паузы наушники и колонки просыпаются не сразу и съедают начало слова. Похожее правило в настройках RuVoice на книги не действует.</string>
+    <string name="ps_lead_auto">Сама: 300 мс, в Bluetooth 600 мс</string>
     <string name="ps_pause_sentence">Пауза после предложения</string>
     <string name="ps_pause_paragraph">Пауза после абзаца</string>
     <string name="ps_pause_comma">Пауза после запятой</string>
@@ -1461,6 +1470,8 @@
     <string name="ps_words_notes">примечания, комментарии</string>
     <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
     <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
+    <string name="ps_words_breaks">тишина, сцена, между главами</string>
+    <string name="ps_words_lead">съедает, глотает, начало слова, блютуз, наушники</string>
     <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
     <string name="ps_words_night">автоматически, сам, вечером, спать</string>
     <string name="ps_words_from">засыпать, уснул, проспал, заснул, место</string>

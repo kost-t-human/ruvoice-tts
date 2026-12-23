@@ -129,13 +129,18 @@ object PlayerRules {
     /** Начало последнего IMAGE-абзаца не позже [offset]; [starts] по возрастанию. */
     fun lastImage(starts: IntArray, offset: Int): Int? = starts.lastOrNull { it <= offset }
 
-    /** Во сколько раз пауза после абзаца длиннее обычной. */
-    fun pauseFactor(kind: ParaKind, beforeChapter: Boolean): Int = when {
+    /** Во сколько раз пауза после абзаца длиннее обычной; [breaks] - [PlayerPrefs.breakPauses]. */
+    fun pauseFactor(kind: ParaKind, beforeChapter: Boolean, breaks: Int = 1): Int = when {
         beforeChapter -> 4
         kind == ParaKind.SCENE -> 3
         kind == ParaKind.TITLE || kind == ParaKind.SUBTITLE -> 2
         else -> 1
-    }
+    }.let { if (it == 1) 1 else (it * breaks).coerceAtLeast(1) }
+
+    /** Тишина перед первым звуком, мс; -1 - сама ([leadIn]). */
+    val LEAD_INS = listOf(-1, 0, 300, 600, 1000, 1500)
+    /** Сколько ее: выход просыпается, и подъем громкости съел бы начало слова; [bluetooth] просыпается дольше. */
+    fun leadIn(set: Int, bluetooth: Boolean): Int = if (set >= 0) set else if (bluetooth) 600 else SileroTtsService.LEAD_IN_MS
 
     /** Сколько секунд стоять на картинке: [set] - [PlayerPrefs.imageStop], 0 - нисколько, -1 - пока не попросят дальше. При погашенном
      * экране смотреть не на что и ждать некого. */
@@ -143,8 +148,8 @@ object PlayerRules {
 
     /** Пауза после абзаца, 0 - нет: [read] - из него что то прозвучало, [muted] - его кусок молчит по просьбе человека. Весь
      * молчащий абзац своей паузы не дает: между соседями одна обычная. */
-    fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean): Int =
-        pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter).let { if (read || it > 1) it else 0 }
+    fun pauseAfter(kind: ParaKind, read: Boolean, muted: Boolean, beforeChapter: Boolean, breaks: Int = 1): Int =
+        pauseFactor(if (!read && muted) ParaKind.TEXT else kind, beforeChapter, breaks).let { if (read || it > 1) it else 0 }
 
     /** Недавние места вместе с [p]: не чаще одного в минуту, кроме [always], последние [PLACES]. */
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
