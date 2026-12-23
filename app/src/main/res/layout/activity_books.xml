@@ -37,26 +37,57 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-        <FrameLayout
+        <!-- поиск и кнопки уезжают вместе со списком, как в библиотеке -->
+        <androidx.coordinatorlayout.widget.CoordinatorLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/books"
+            <com.google.android.material.appbar.AppBarLayout
+                android:id="@+id/recentHead"
+                android:background="@android:color/transparent"
+                app:elevation="0dp"
+                app:liftOnScroll="false"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-            <TextView
-                android:id="@+id/empty"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:padding="32dp"
-                android:visibility="gone"
-                android:text="@string/books_empty"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="?attr/colorOnSurfaceVariant"
+                android:layout_height="wrap_content">
+                <LinearLayout
+                    android:orientation="vertical"
+                    app:layout_scrollFlags="scroll|enterAlways"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <include layout="@layout/shelf" />
+                    <TextView
+                        android:id="@+id/recentStatus"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="8dp"
+                        android:visibility="gone"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </com.google.android.material.appbar.AppBarLayout>
+            <FrameLayout
+                app:layout_behavior="@string/appbar_scrolling_view_behavior"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </FrameLayout>
+                android:layout_height="match_parent">
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/books"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:id="@+id/empty"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:padding="32dp"
+                    android:visibility="gone"
+                    android:text="@string/books_empty"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <include layout="@layout/shelf_none" />
+            </FrameLayout>
+        </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
         <!-- Ширина по подписи, а не поровну: лежа при крупном шрифте длинная подпись переносилась и списку не оставалось места. -->
         <LinearLayout

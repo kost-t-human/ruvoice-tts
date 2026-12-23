@@ -2,6 +2,8 @@ package ru.kost.ruvoice.player
 
 import android.content.Context
 import ru.kost.ruvoice.library.LibBy
+import ru.kost.ruvoice.library.LibFilter
+import ru.kost.ruvoice.library.LibOrder
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.Tone
@@ -204,13 +206,26 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putInt("charsPerMin", v.coerceIn(100, 5000)).apply() }
     /** То же при нынешнем темпе RuVoice: на него множится темп книги ([pace]). */
     val bookPerMin: Int get() = (charsPerMin * engine.rate).toInt()
-    /** Как разложена библиотека и порядок книг в ней. */
+    /** Как разложена библиотека, порядок книг в ней и в последних. */
     var libraryBy: LibBy
         get() = LibBy.entries.getOrElse(int("libraryBy")) { LibBy.FOLDERS }
         set(v) { p.edit().putInt("libraryBy", v.ordinal).apply() }
-    var librarySort: LibSort
-        get() = LibSort.entries.getOrElse(int("librarySort")) { LibSort.NAME }
-        set(v) { p.edit().putInt("librarySort", v.ordinal).apply() }
+    var librarySort: LibOrder
+        get() = LibOrder.of(int("librarySort"), LibSort.NAME)
+        set(v) { p.edit().putInt("librarySort", v.code).apply() }
+    var recentSort: LibOrder
+        get() = LibOrder.of(int("recentSort"), LibSort.OPENED)
+        set(v) { p.edit().putInt("recentSort", v.code).apply() }
+    /** Фильтр обеих вкладок списка живет дольше экрана; выключено - при новом запуске снова все книги. */
+    var keepFilter: Boolean
+        get() = bool("keepFilter")
+        set(v) { p.edit().putBoolean("keepFilter", v).apply() }
+    var libraryFilter: LibFilter
+        get() = LibFilter.parse(string("libraryFilter"))
+        set(v) { p.edit().putString("libraryFilter", v.text()).apply() }
+    var recentFilter: LibFilter
+        get() = LibFilter.parse(string("recentFilter"))
+        set(v) { p.edit().putString("recentFilter", v.text()).apply() }
 
     companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000 }
 }

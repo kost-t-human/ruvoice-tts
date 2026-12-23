@@ -1,6 +1,8 @@
 package ru.kost.ruvoice.player
 
 import android.app.ActivityManager
+import android.app.Instrumentation.ActivityMonitor
+import android.app.Instrumentation.ActivityResult
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
@@ -18,8 +20,11 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -46,6 +51,7 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.reader.RecordedActivity
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -71,7 +77,7 @@ class BookRecorderDeviceTest {
         docs.start(); PlayerService.storeFileForTest = storeFile.also { it.delete() }; BookRecorder.testPcm = { chunks += it }
     }
     @After fun tearDown() {
-        drop()
+        drop(); BookRecorder.forget(ctx)
         BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null
         packDir.deleteRecursively()
         PlayerService.storeFileForTest = null; storeFile.delete(); books.deleteRecursively()
@@ -120,8 +126,9 @@ class BookRecorderDeviceTest {
         } finally { x.release() }
     }
     private fun ms(samples: Long) = samples * 1000 / sr
+    /** Право читать готовое держится до следующей записи ([readyIsHandedOut]): здесь его отдают, будто она началась. */
     private fun clean() {
-        assertFalse("временное осталось", work.exists())
+        assertFalse("временное осталось", work.exists()); BookRecorder.forget(ctx)
         assertTrue("право не отдано", ctx.contentResolver.persistedUriPermissions.none { it.uri.authority == Docs.AUTHORITY })
     }
     private fun drop() = BookRecorder.discard(ctx)
@@ -196,6 +203,38 @@ class BookRecorderDeviceTest {
         clean()
         assertEquals(RecordState.Done(r, 4), recorder(r, d).run())
         assertEquals("прежние целы", files, list(tree, dir)); assertEquals(names, list(tree, "$dir (1)").keys.sorted())
+    }
+
+    /** Что ушло системе по кнопке; сами чужие окна не открываются. */
+    private fun handed(share: Boolean): Intent? {
+        var got: Intent? = null
+        val m = object : ActivityMonitor() { override fun onStartActivity(i: Intent) = if (i.action != Intent.ACTION_VIEW && i.action != Intent.ACTION_CHOOSER) null else ActivityResult(0, null).also { got = i } }
+        ins.addMonitor(m)
+        try { ActivityScenario.launch<RecordedActivity>(RecordedActivity.intent(ctx, share)).use { sc -> waitFor("экран ушел") { sc.state == Lifecycle.State.DESTROYED } } } finally { ins.removeMonitor(m) }
+        return got?.let { if (share) IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java) else it }
+    }
+
+    /** "Открыть" и "Поделиться": все главы по порядку, право только читать, работает и после смерти процесса, а новая запись его
+     * отдает. Удалили - сказано, и ничего не упало. */
+    @Test fun readyIsHandedOut() {
+        val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION; val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        fun rights() = ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY }.map { Triple(it.uri, it.isReadPermission, it.isWritePermission) }
+        val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done)
+        assertEquals("остается только чтение", listOf(Triple(target, true, false)), rights()); assertFalse(work.exists())
+        BookRecorder.cleanStale(ctx)   // процесс умер и поднялся
+        handed(false)!!.let { assertEquals(Intent.ACTION_VIEW, it.action); assertEquals(target, it.data); assertEquals(read, it.flags and (read or write)) }
+        handed(true)!!.let { assertEquals(Intent.ACTION_SEND, it.action); assertEquals(target, IntentCompat.getParcelableExtra(it, Intent.EXTRA_STREAM, Uri::class.java)); assertEquals(read, it.flags and (read or write)) }
+        val tree = newFolder(); assertTrue(recorder(request(tree, RecordSplit.CHAPTERS)).run() is RecordState.Done)
+        assertEquals("прежнее право отдано", listOf(Triple(tree, true, false)), rights())
+        docs.write("out/Туман/заметка.txt", "чужое")
+        val all = listOf("01 Вечер.m4a", "02 Утро.m4a").map { DocumentsContract.buildDocumentUriUsingTree(tree, "mem:out/Туман/$it") }
+        assertEquals(all, BookRecorder.recorded(ctx)); assertEquals(all[0], handed(false)!!.data)
+        handed(true)!!.let { assertEquals(Intent.ACTION_SEND_MULTIPLE, it.action); assertEquals(all, IntentCompat.getParcelableArrayListExtra(it, Intent.EXTRA_STREAM, Uri::class.java)) }
+        // папку взяла библиотека: право ее, и следующая запись его не отдаст
+        onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { Library.index.folders.any { it.tree == "$tree" } && BookRecorder.borrowed(ctx) == null }
+        assertEquals(all, BookRecorder.recorded(ctx))
+        docs.delete("out/Туман"); assertNull(handed(false)); assertNull(handed(true))
+        BookRecorder.forget(ctx); assertEquals(listOf(tree), rights().map { it.first }); assertNull("записи не было", handed(true))
     }
 
     @Test fun cancelKeepsReadyChaptersOnly() {
@@ -718,7 +757,7 @@ class BookRecorderDeviceTest {
         val all = ms(chunks.sumOf { it.pcm.size.toLong() }); val got = duration(target)
         assertTrue("файл $got мс, куски $all мс", got - all in 0..150)
         waitFor("служба ушла", 5000) { !foreground && notes.activeNotifications.none { it.id == 4 } }
-        if (seen) assertTrue("о готовом сказано", notes.activeNotifications.any { it.id == 5 })
+        if (seen) assertEquals("о готовом сказано, с кнопками", listOf(R.string.rec_open, R.string.rec_share).map { ctx.getString(it) }, notes.activeNotifications.first { it.id == 5 }.notification.actions?.map { it.title.toString() })
 
         val second = newFile(); chunks.clear()
         onMain { BookRecording.start(ctx, r.copy(target = second, title = "Свое название")) }

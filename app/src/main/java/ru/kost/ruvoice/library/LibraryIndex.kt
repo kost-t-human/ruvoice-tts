@@ -3,6 +3,7 @@ package ru.kost.ruvoice.library
 import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.player.PlayerRules
+import ru.kost.ruvoice.reader.BookRules
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -19,15 +20,48 @@ data class LibBook(val tree: String, val id: String, val dir: String, val name: 
     val label get() = title.ifBlank { PlayerRules.stem(name) }
     /** Тот же файл, через какую бы папку до него ни дошли. */
     val file get() = LibRules.file(LibRules.authority(tree), id)
+    val format get() = BookRules.format(name)
 }
 
 /** Как разложены книги. */
 enum class LibBy { FOLDERS, SERIES, AUTHORS }
-enum class LibSort { NAME, AUTHOR, ADDED }
+/** Порядок книг: по названию, автору, когда добавлена и открыта, по серии и номеру, больше прочитано, меньше осталось слушать,
+ * длиннее. Номер хранится в настройках: новые - в конец. */
+enum class LibSort { NAME, AUTHOR, ADDED, OPENED, SERIES, READ, LEFT, SIZE }
+/** [back] - в обратном порядке. [code] - одним числом для настроек, обратный порядок отрицательный. */
+data class LibOrder(val by: LibSort = LibSort.NAME, val back: Boolean = false) {
+    val code get() = if (back) -1 - by.ordinal else by.ordinal
+    companion object {
+        fun of(code: Int, usual: LibSort) = LibOrder(LibSort.entries.getOrElse(if (code < 0) -1 - code else code) { usual }, code < 0)
+    }
+}
 enum class LibStage { NEW, STARTED, FINISHED }
 
 /** Что с книгой: у начатой [percent] прочитано (null - неизвестно) и [left] минут слушать дальше (0 - неизвестно). */
 data class LibState(val stage: LibStage = LibStage.NEW, val percent: Int? = null, val left: Int = 0)
+
+/** Все, что нужно от записи о книге для показа, порядка и фильтра. [opened] и [length] 0, [part] (прочитанная доля) и [rest]
+ * (сколько слушать, в знаках на темпе 1) null - неизвестно. */
+class LibSeen(val state: LibState = LibState(), val opened: Long = 0, val length: Int = 0, val part: Double? = null, val rest: Double? = null,
+              val marks: Boolean = false, val edits: Boolean = false)
+
+enum class LibShow { NEW, STARTED, FINISHED, MARKS, EDITS }
+/** Какие книги показать; [show] null и [format] "" - любые. */
+data class LibFilter(val show: LibShow? = null, val format: String = "") {
+    val on get() = show != null || format.isNotEmpty()
+    fun fits(b: LibBook, s: LibSeen) = when (show) {
+        null -> true
+        LibShow.NEW -> s.state.stage == LibStage.NEW; LibShow.STARTED -> s.state.stage == LibStage.STARTED; LibShow.FINISHED -> s.state.stage == LibStage.FINISHED
+        LibShow.MARKS -> s.marks; LibShow.EDITS -> s.edits
+    } && (format.isEmpty() || b.format == format)
+    fun text() = "${show?.name.orEmpty()}|$format"
+    companion object {
+        fun parse(s: String) = LibFilter(LibShow.entries.firstOrNull { it.name == s.substringBefore('|') }, s.substringAfter('|', "").takeIf(LibRules::known).orEmpty())
+    }
+}
+/** Сколько книг покажет каждый пункт фильтра, если выбрать его, не трогая второй: [shows] при нынешнем формате (null - все книги),
+ * [formats] при нынешней стадии ("" - все форматы, остальные только те, что есть). */
+class LibCounts(val shows: Map<LibShow?, Int>, val formats: Map<String, Int>)
 
 /** Где в библиотеке стоят: папка [dir] внутри выбранной [tree]. [tree] "" - список выбранных папок. У серий и авторов ([by])
  * [tree] всегда "", а [dir] - стопка книг ([LibRules.stack]), "" - все стопки. */
@@ -94,51 +128,58 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         else -> books.firstOrNull { LibRules.stack(it, p.by) == p.dir }?.let { if (p.by == LibBy.SERIES) it.series else it.author }.orEmpty()
     }
 
+    /** Только книги под фильтром [f] и папки, где такие есть. */
+    fun only(f: LibFilter, read: (LibBook) -> LibSeen): LibIndex = if (!f.on) this else books.filter { f.fits(it, read(it)) }.let { l -> val has = l.mapTo(HashSet()) { it.tree }; LibIndex(folders.filter { it.tree in has }, l) }
+
+    /** Из каких книг собирается показ: поиск [query] смотрит всю библиотеку, без него - все, что в папке или стопке [p]. */
+    fun within(p: LibPlace, query: String): List<LibBook> = when {
+        query.isNotEmpty() -> LibRules.found(books, query)
+        p.by != LibBy.FOLDERS -> if (p.dir.isEmpty()) books else books.filter { LibRules.stack(it, p.by) == p.dir }
+        else -> if (p.tree.isEmpty()) books else books.filter { it.tree == p.tree && LibRules.under(it.dir, p.dir) }
+    }
+
     /** Строки папки или стопки [p]: папки по названиям, потом книги. [read] - что с книгой. */
-    fun rows(p: LibPlace, read: (LibBook) -> LibState, sort: LibSort = LibSort.NAME): List<LibRow> {
+    fun rows(p: LibPlace, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder()): List<LibRow> {
         if (p.by != LibBy.FOLDERS) return stacks(p, read, sort)
         if (p.tree.isEmpty()) {
             val n = books.groupBy { it.tree }
-            return piles(folders.map { LibRow(it.tree, it.name, folder = LibPlace(it.tree), count = n[it.tree].orEmpty().size, lost = it.lost) to n[it.tree].orEmpty() }, sort) { it.title }
+            return piles(folders.map { LibRow(it.tree, it.name, folder = LibPlace(it.tree), count = n[it.tree].orEmpty().size, lost = it.lost) to n[it.tree].orEmpty() }, read, sort) { it.title }
         }
         val dirs = HashMap<String, ArrayList<LibBook>>(); val here = ArrayList<LibBook>()
         for (b in books) if (b.tree == p.tree) {
             if (b.dir == p.dir) here += b
             else if (LibRules.under(b.dir, p.dir)) dirs.getOrPut(b.dir.substring(if (p.dir.isEmpty()) 0 else p.dir.length + 1).substringBefore('/')) { ArrayList() } += b
         }
-        return piles(dirs.map { (d, all) -> LibRow("$d/", d, folder = p.copy(dir = if (p.dir.isEmpty()) d else "${p.dir}/$d"), count = all.size) to all }, sort) { it.title } + lines(sorted(here, sort), read)
+        return piles(dirs.map { (d, all) -> LibRow("$d/", d, folder = p.copy(dir = if (p.dir.isEmpty()) d else "${p.dir}/$d"), count = all.size) to all }, read, sort) { it.title } + lines(LibRules.sorted(here, sort, read), read)
     }
 
     /** Серии или авторы, за ними книги, у которых стопки нет: одинокая книга серии стоит сама по себе. */
-    private fun stacks(p: LibPlace, read: (LibBook) -> LibState, sort: LibSort): List<LibRow> {
+    private fun stacks(p: LibPlace, read: (LibBook) -> LibSeen, sort: LibOrder): List<LibRow> {
         val series = p.by == LibBy.SERIES; val all = books.groupBy { LibRules.stack(it, p.by) }
-        if (p.dir.isNotEmpty()) return all[p.dir].orEmpty().let { lines(if (series) LibRules.inSeries(it) else sorted(it, sort), read) }
+        if (p.dir.isNotEmpty()) return all[p.dir].orEmpty().let { lines(if (series) LibRules.inSeries(it, sort.back) else LibRules.sorted(it, sort, read), read) }
         val (piles, alone) = all.entries.partition { (k, v) -> k.isNotEmpty() && (!series || v.size > 1) }
-        return piles(piles.map { (k, v) -> LibRow("$k/", if (series) v[0].series else v[0].author, folder = p.copy(dir = k), count = v.size) to v }, sort) { if (series) it.title else LibRules.surname(it.title) } +
-            lines(sorted(alone.flatMap { it.value }, sort), read)
+        return piles(piles.map { (k, v) -> LibRow("$k/", if (series) v[0].series else v[0].author, folder = p.copy(dir = k), count = v.size) to v }, read, sort) { if (series) it.title else LibRules.surname(it.title) } +
+            lines(LibRules.sorted(alone.flatMap { it.value }, sort, read), read)
     }
 
-    /** Папки и стопки по названиям; для "недавно добавленных" выше та, куда книга пришла позже. */
-    private fun piles(l: List<Pair<LibRow, List<LibBook>>>, sort: LibSort, name: (LibRow) -> String): List<LibRow> =
-        l.natural { name(it.first) }.let { s -> if (sort == LibSort.ADDED) s.sortedByDescending { (_, b) -> b.maxOfOrNull { it.added } ?: 0 } else s }.map { it.first }
+    /** Папки и стопки по названиям; для недавно добавленных и открытых выше та, где такая книга новее. */
+    private fun piles(l: List<Pair<LibRow, List<LibBook>>>, read: (LibBook) -> LibSeen, sort: LibOrder, name: (LibRow) -> String): List<LibRow> =
+        l.natural { name(it.first) }.let { s -> when (sort.by) {
+            LibSort.ADDED -> s.by(!sort.back, naturalOrder()) { (_, b) -> b.maxOfOrNull { it.added }?.takeIf { it > 0 } }
+            LibSort.OPENED -> s.by(!sort.back, naturalOrder()) { (_, b) -> b.maxOfOrNull { read(it).opened }?.takeIf { it > 0 } }
+            LibSort.NAME, LibSort.AUTHOR, LibSort.SERIES -> if (sort.back) s.asReversed() else s
+            else -> s
+        } }.map { it.first }
 
     /** Книги всей библиотеки, где в названии, авторе, серии или имени файла есть все слова [query]. */
-    fun search(query: String, read: (LibBook) -> LibState, sort: LibSort = LibSort.NAME): List<LibRow> {
-        val words = LibRules.plain(query).split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
+    fun search(query: String, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder()): List<LibRow> {
         val names = folders.associate { it.tree to it.name }
-        return lines(sorted(books.filter { b -> val hay = LibRules.plain("${b.title} ${b.author} ${b.series} ${b.name}"); words.all { it in hay } }, sort), read) { listOf(names[it.tree].orEmpty(), it.dir).filter { s -> s.isNotEmpty() }.joinToString("/") }
+        return lines(LibRules.sorted(LibRules.found(books, query), sort, read), read) { listOf(names[it.tree].orEmpty(), it.dir).filter { s -> s.isNotEmpty() }.joinToString("/") }
     }
 
-    private fun sorted(list: List<LibBook>, sort: LibSort): List<LibBook> = list.sortedBy { it.name }.natural { it.label }.let { l -> when (sort) {
-        LibSort.NAME -> l
-        LibSort.AUTHOR -> l.natural { LibRules.surname(it.author) }.sortedBy { it.author.isBlank() }
-        LibSort.ADDED -> l.sortedByDescending { it.added }
-    } }
-
-    private fun lines(list: List<LibBook>, read: (LibBook) -> LibState, where: (LibBook) -> String = { "" }): List<LibRow> {
+    private fun lines(list: List<LibBook>, read: (LibBook) -> LibSeen, where: (LibBook) -> String = { "" }): List<LibRow> {
         val same = list.groupingBy { it.label to it.author }.eachCount()
-        return list.map { b -> LibRow(b.tree + "\n" + b.id, b.label, b.author, book = b, state = read(b), where = where(b).ifEmpty { if (same[b.label to b.author]!! > 1) b.name else "" }) }
+        return list.map { b -> LibRow(b.tree + "\n" + b.id, b.label, b.author, book = b, state = read(b).state, where = where(b).ifEmpty { if (same[b.label to b.author]!! > 1) b.name else "" }) }
     }
 
     // --- файл ---
@@ -188,14 +229,54 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
 }
 
 private inline fun <T> List<T>.natural(name: (T) -> String): List<T> = map { PlayerRules.pieces(name(it)) to it }.sortedWith { a, b -> PlayerRules.compare(a.first, b.first) }.map { it.second }
+/** По [key], [down] - от большего; поровну - как стояли, null (неизвестно) в конце и в обратном порядке. */
+private inline fun <T, K : Any> List<T>.by(down: Boolean, order: Comparator<K>, key: (T) -> K?): List<T> {
+    val known = ArrayList<Pair<K, T>>(size); val rest = ArrayList<T>()
+    for (x in this) { val k = key(x); if (k == null) rest += x else known += k to x }
+    return known.sortedWith { a, b -> if (down) order.compare(b.first, a.first) else order.compare(a.first, b.first) }.map { it.second } + rest
+}
 
 object LibRules {
+    /** Книги, где в названии, авторе, серии или имени файла есть все слова [query]. */
+    fun found(books: List<LibBook>, query: String): List<LibBook> {
+        val words = plain(query).split(' ').filter { it.isNotEmpty() }
+        return if (words.isEmpty()) emptyList() else books.filter { b -> val hay = plain("${b.title} ${b.author} ${b.series} ${b.name}"); words.all { it in hay } }
+    }
+
+    /** Книги по порядку [o]; о которых для него ничего не известно - последними, по названию. */
+    fun sorted(books: List<LibBook>, o: LibOrder, read: (LibBook) -> LibSeen): List<LibBook> = books.sortedBy { it.name }.natural { it.label }.run { when (o.by) {
+        LibSort.NAME -> if (o.back) asReversed() else this
+        LibSort.AUTHOR -> by(o.back, PlayerRules::compare) { b -> if (b.author.isBlank()) null else PlayerRules.pieces(surname(b.author)) }
+        LibSort.ADDED -> by(!o.back, naturalOrder()) { it.added.takeIf { t -> t > 0 } }
+        LibSort.OPENED -> by(!o.back, naturalOrder()) { read(it).opened.takeIf { t -> t > 0 } }
+        LibSort.SERIES -> by(o.back, naturalOrder()) { it.number }.by(o.back, PlayerRules::compare) { b -> stack(b, LibBy.SERIES).ifEmpty { null }?.let(PlayerRules::pieces) }
+        LibSort.READ -> by(!o.back, naturalOrder()) { read(it).part }
+        LibSort.LEFT -> by(o.back, naturalOrder()) { read(it).rest }
+        // длину книги узнают, когда ее открыли; остальные за ними, по размеру файла
+        LibSort.SIZE -> by(!o.back, naturalOrder()) { it.size.takeIf { n -> n > 0 } }.by(!o.back, naturalOrder()) { read(it).length.takeIf { n -> n > 0 } }
+    } }
+
+    fun counts(books: List<LibBook>, f: LibFilter, read: (LibBook) -> LibSeen): LibCounts {
+        val shows = HashMap<LibShow?, Int>(); val formats = java.util.TreeMap<String, Int>()
+        val each = (listOf(null) + LibShow.entries).map { LibFilter(it) }; val now = LibFilter(f.show)
+        for (e in each) shows[e.show] = 0
+        formats[""] = 0; formats[f.format] = 0
+        for (b in books) {
+            val s = read(b); val x = b.format
+            if (f.format.isEmpty() || f.format == x) for (e in each) if (e.fits(b, s)) shows[e.show] = shows.getValue(e.show) + 1
+            if (now.fits(b, s)) for (k in setOf("", x)) formats[k] = (formats[k] ?: 0) + 1
+        }
+        return LibCounts(shows, formats)
+    }
+
     /** Больше книг в библиотеку не берется, глубже вложенные папки не смотрятся. */
     const val MAX = 20_000
     const val DEPTH = 32
 
     /** Что открывает BookOpen, PDF - не на всяком телефоне. Архивы - с книгой внутри: gz с другим именем это tar и журналы. */
     private val EXT = setOf("fb2", "epub", "txt", "md", "html", "htm", "xhtml", "docx", "docm", "dotx", "dotm", "odt", "rtf", "doc", "mobi", "azw", "azw3", "prc", "pdb", "fb3", "fbz", "zip")
+    /** Расширение [e] - формат книги, а не хвост названия после точки. */
+    fun known(e: String) = e.lowercase().let { it in EXT || it == "pdf" }
     fun isBook(name: String, size: Long): Boolean {
         if (name.startsWith(".") || size == 0L) return false
         val low = name.lowercase(); val at = low.lastIndexOf('.')
@@ -216,8 +297,9 @@ object LibRules {
     fun tree(uri: String): String? = IN_TREE.find(uri)?.value
     private val IN_TREE = Regex("^content://[^/]+/tree/[^/]+(?=/document/[^/]+$)")
 
-    /** Книги одной серии, как их читают: по номеру, с одним номером по названию, без номера последние. */
-    fun inSeries(books: List<LibBook>): List<LibBook> = books.natural { it.label }.sortedWith(compareBy(nullsLast()) { it.number })
+    /** Книги одной серии, как их читают: по номеру, с одним номером по названию, без номера последние. Выбранный порядок здесь
+     * не в счет, кроме обратного ([back]). */
+    fun inSeries(books: List<LibBook>, back: Boolean = false): List<LibBook> = books.natural { it.label }.by(back, naturalOrder()) { it.number }
     /** В какой стопке книга: серия или автор без оглядки на регистр, "ё" и пробелы; "" - ни в какой. */
     fun stack(b: LibBook, by: LibBy) = plain(if (by == LibBy.SERIES) b.series else b.author).trim()
     /** Автор для порядка по фамилии: в файлах она стоит последней, а перед запятой - первой. */

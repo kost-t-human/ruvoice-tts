@@ -147,14 +147,14 @@ class PlayerSettingsTest : BookScreen() {
         val names = Voices.voiceNames(ctx)
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
-            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = true; keepFilter = true
             aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 1000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.GRAY; highlightColor = 2; brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysWithReader = true; pageNotes = true; tidySpaces = true; tapZonesMirrored = true }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
-        val plain = setOf(R.string.ps_voice, R.string.ps_gestures, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
+        val plain = setOf(R.string.ps_voice, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
         try {
             settings { for (t in VOICE..BOOKS) {
@@ -202,11 +202,55 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(HeadsetAct.FORWARD, p.headset[HeadsetKey.NEXT]); assertEquals("чужая кнопка сброшена", HeadsetAct.NOTHING, p.headset[HeadsetKey.PREVIOUS])
     }
 
+    /** Набрать [word] в поиске; строки ответа. */
+    private fun search(word: String): List<TextView> {
+        main { a.findViewById<View>(R.id.settings_search).performClick() }
+        val d = a.dialog as AlertDialog; val said = d.findViewById<TextView>(R.id.found)!!; val list = d.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!
+        assertEquals(str(R.string.ps_find_hint), main { said.text.toString() })
+        type(word); waitFor("ответ на '$word'") { main { said.text.toString() } != str(R.string.ps_find_hint) }; ins.waitForIdleSync()
+        val n = main { list.adapter!!.itemCount }
+        assertEquals(if (n == 0) str(R.string.ps_found_none) else ctx.resources.getQuantityString(R.plurals.ps_found, n, n), main { said.text.toString() })
+        waitFor("строки") { main { list.childCount > 0 } || n == 0 }
+        return main { (0 until list.childCount).map { list.getChildAt(it) as TextView } }
+    }
+    private fun List<TextView>.of(title: Int) = main { first { it.text.startsWith(str(title) + "\n") } }
+    private fun at() = main { a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition }
+    private fun inView(title: Int) = waitFor("на экране: ${str(title)}", 3000) { main { val v = row(title); val r = android.graphics.Rect(); v.isShown && v.getGlobalVisibleRect(r) && r.height() == v.height && v.alpha == 1f } }
+
+    /** Нашли на другой вкладке под "Дополнительно" - вкладка открыта, раскрыта и прокручена к строке. Скрытая - с причиной, и нажатие
+     * ведет к той, что ее прячет. */
+    @Test fun searchLeadsToRow() = settings {
+        tapOn(sameInstance(search(str(R.string.ps_timer_seconds)).of(R.string.ps_timer_seconds)), isDialog())
+        waitFor("вкладка таймера") { at() == TIMER }; inView(R.string.ps_timer_seconds)
+        val night = search(str(R.string.ps_night_from)).of(R.string.ps_night_from)
+        assertTrue(main { night.text.toString() }, str(R.string.ps_need_on, str(R.string.ps_night)) in main { night.text.toString() })
+        tapOn(sameInstance(night), isDialog()); inView(R.string.ps_night)
+        // у строки свои слова: "звонок" - это про музыку
+        val call = str(R.string.ps_find_hint).split(':', '：', ',', '、')[1]
+        tapOn(sameInstance(search(call).of(R.string.ps_music)), isDialog()); waitFor("управление") { at() == CONTROL }; inView(R.string.ps_music)
+        assertEquals(0, search("ъъъ").size); tapOn(withText(R.string.close), isDialog())
+    }
+
+    /** "Настроить" в листах темпа и таймера открывает настройки сразу на своей строке. */
+    @Test fun sheetsLeadToTheirRows() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use {
+            for ((button, link, tab, title) in listOf(listOf(R.id.timer, R.id.timerSettings, TIMER, R.string.ps_timer), listOf(R.id.tempo, R.id.tempoSettings, VOICE, R.string.reader_tempo))) {
+                waitFor("страница") { (resumed() as? ReaderActivity)?.let { b -> main { b.pv.page != null } } == true }
+                val book = resumed()!!; main { book.findViewById<View>(button).performClick() }
+                onView(withId(link)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo()); tapOn(withId(link), isDialog())
+                waitFor("настройки") { (resumed() as? PlayerSettingsActivity)?.also { a = it } != null }
+                assertEquals(tab, at()); inView(title)
+                main { a.finish() }
+            }
+        }
+    }
+
     /** Список остается в памяти до смены файла: запись та же самая, а не равная. */
     @Test fun keepBooksPersists() = settings(BOOKS) {
         fun kept(): Boolean { store.put(BookEntry("content://a", "Мост", "", 0, 1, emptyList(), null, false, emptyList())); return store.get("content://a") === store.get("content://a") }
         assertFalse(kept()); flip(R.string.ps_keep_books); assertTrue(p.keepBooks); assertTrue(kept())
         flip(R.string.ps_keep_books); assertFalse(kept())
+        assertFalse(p.keepFilter); flip(R.string.ps_keep_filter); assertTrue(p.keepFilter)
     }
 
     /** Группы на каждой вкладке - заголовки для чтеца; у группы, где все скрыто, заголовка нет. */
@@ -232,7 +276,7 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_face_down); assertTrue(p.faceDownPause)
         pick(R.string.ps_bar, 1); assertTrue(p.barChapter); assertEquals(str(R.string.ps_bar_chapter), value(R.string.ps_bar))
         flip(R.string.ps_mirror); assertTrue(r.tapZonesMirrored)
-        assertTrue(shown(R.string.ps_gestures))
+        assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
@@ -361,6 +405,47 @@ class PlayerSettingsTest : BookScreen() {
         }
         main { PlayerService.setOwnVoice("net_paka/golos") }
         settings { assertEquals(str(R.string.ps_voice_missing, Speaker.label("net_paka/golos"), label(3)), value(R.string.ps_voice)) }
+    }
+
+    /** "Прослушать" у голоса: предложение с места книги, выбор и место прежние; книга ждет закрытия окна. */
+    @Test fun voiceSample() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        fun row(i: Int): View? = main { (a.dialog as AlertDialog).listView.run { getChildAt(i - firstVisiblePosition) } }
+        fun button(i: Int): Button { waitFor("строка $i") { row(i) != null }; return row(i)!!.findViewById(R.id.listen) }
+        fun loop() = main { a.trial!!.loop }
+        fun words(s: String) = s.lowercase().replace("+", "").replace('ё', 'е').split(Regex("[^а-я]+")).filter { it.isNotEmpty() }
+        try {
+            settings {
+                voiceWindow(); ru.kost.ruvoice.SynthJob.toModel = { sent += it }
+                tapOn(sameInstance(button(1)), isDialog()); waitFor("готовая фраза без книги", 90_000) { sent.isNotEmpty() && loop() == null }
+                assertEquals("поздним", words(sent.joinToString(" ")).first()); assertEquals("", p.voice)
+                tapOn(withText(R.string.cancel), isDialog())
+
+                openBook(); PlayerService.open(ctx, uriOf("a.fb2"), 200, false); waitFor("место") { now.offset in 100..200 }
+                val at = now.offset; val said = main { ReaderRules.text(PlayerService.doc!!, PlayerService.phrases(at).first()) }
+                voiceWindow(); sent.clear()
+                assertEquals(str(R.string.voice_try, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                tapOn(sameInstance(button(2)), isDialog()); assertEquals(str(R.string.voice_hush, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                waitFor("прозвучало", 90_000) { sent.isNotEmpty() && loop() == null }
+                assertEquals(said, words(said), words(sent.joinToString(" ")))
+                assertEquals(str(R.string.voice_try, Speaker.label(Voices.voiceNames(ctx)[1])), button(2).contentDescription)
+                assertTrue("окно открыто", main { a.dialog!!.isShowing }); assertEquals("", p.voice); assertEquals(at, now.offset)
+                tapOn(sameInstance(button(1)), isDialog()); assertNotNull(loop()); tapOn(sameInstance(button(1)), isDialog()); assertNull("второе касание - тишина", loop())
+                tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(1000); assertFalse("стояла на паузе", now.playing)
+
+                fun read() { PlayerService.goOn(); waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset } }
+                read(); voiceWindow(); Thread.sleep(300); assertTrue("окно само книгу не трогает", now.playing)
+                tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                tapOn(withText(R.string.cancel), isDialog()); waitFor("читает после отмены") { now.playing }
+                voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                choice(1); waitFor("читает после выбора") { now.playing }; assertEquals(Voices.voiceNames(ctx)[0], p.voice)
+                voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                main { a.trial!!.leave() }   // onStop зовет его, когда уходят с экрана
+                tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(1000); assertFalse("после ухода с экрана", now.playing)
+                read(); voiceWindow(); tapOn(sameInstance(button(1)), isDialog()); waitFor("пауза") { !now.playing }
+                it.recreate(); waitFor("читает после поворота") { now.playing }
+            }
+        } finally { ru.kost.ruvoice.SynthJob.toModel = null }
     }
 
     @Test fun screenSettingsPersist() = settings(SCREEN) {
@@ -668,7 +753,15 @@ class PlayerSettingsTest : BookScreen() {
                     }
                     if (t == VOICE) {
                         voiceWindow(); onView(only).inRoot(isDialog()).check(matches(isCompletelyDisplayed()))
-                        main { (a.dialog as AlertDialog).listView.let { l -> assertTrue("шрифт $s, лежа $land: список ${l.height}", l.height >= 96 * a.resources.displayMetrics.density) } }
+                        main { (a.dialog as AlertDialog).listView.let { l ->
+                            assertTrue("шрифт $s, лежа $land: список ${l.height}", l.height >= 96 * a.resources.displayMetrics.density)
+                            for (v in all(l, VoiceRow::class.java)) {
+                                val n = v.getChildAt(0) as TextView; val b = v.getChildAt(1); val min = 48 * a.resources.displayMetrics.density - 1
+                                assertTrue("шрифт $s, лежа $land: ${n.text}, кнопка ${b.width}x${b.height}", b.width >= min && b.height >= min && b.right <= v.width && b.bottom <= v.height)
+                                assertFalse("слово разорвано: ${n.text}", (1 until n.lineCount).map { n.layout.getLineStart(it) }.any { n.text[it - 1].isLetter() && n.text[it].isLetter() })
+                                v.createAccessibilityNodeInfo().let { i -> assertEquals(n.text.toString(), i.text.toString()); assertTrue(i.isCheckable); assertEquals(v.isChecked, i.isChecked) }
+                            }
+                        } }
                         choice(Voices.voiceNames(ctx).size)
                     }
                 }
@@ -691,7 +784,7 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals("$where: кнопки разной ширины", 1, all.map { (it.width + 1) / 3 }.toSet().size)
                 for (b in all(sheet.findViewById(R.id.chapters), Button::class.java)) assertTrue("$where: ${b.text}, ${b.width}x${b.height}, строк ${b.lineCount}",
                     b.height >= min && b.lineCount == 1 && b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight && b.right <= (b.parent as View).width)
-                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms)) sheet.findViewById<Button>(id)!!.let { b ->
+                for (id in listOf(R.id.toChapterEnd, R.id.toMark, R.id.timerMore, R.id.timerOff, R.id.editTerms, R.id.timerSettings)) sheet.findViewById<Button>(id)!!.let { b ->
                     assertTrue("$where: ${b.text} обрезана", b.lineCount > 1 || b.paint.measureText(b.text.toString()) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
                 }
             }

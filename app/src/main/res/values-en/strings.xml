@@ -804,11 +804,19 @@
     <string name="library_sort">Order: %s</string>
     <string name="library_choose">choose</string>
     <string name="library_shown">%1$s: %2$s</string>
+    <string name="shelf_all">Show all</string>
+    <string name="shelf_back">Reverse order</string>
+    <string name="shelf_order_back">%s, reversed</string>
+    <string name="shelf_formats">All formats</string>
+    <string name="shelf_count">%1$s, %2$d</string>
+    <string name="shelf_none">Nothing found with the filter \"%s\"</string>
     <string-array name="library_stages">
         <item>All</item>
         <item>New</item>
         <item>Started</item>
         <item>Finished</item>
+        <item>With bookmarks</item>
+        <item>With pronunciation edits</item>
     </string-array>
     <string-array name="library_bys">
         <item>Folders</item>
@@ -819,6 +827,11 @@
         <item>By title</item>
         <item>By author</item>
         <item>Recently added</item>
+        <item>Recently opened</item>
+        <item>By series</item>
+        <item>Most read first</item>
+        <item>Least left first</item>
+        <item>Longest first</item>
     </string-array>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
@@ -915,6 +928,7 @@
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
+    <string name="reader_past">Back to “%s”</string>
     <string name="reader_lost">The book file was not found. Your place is kept, pick the file again.</string>
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>
     <string name="reader_failed">The book did not open. %s</string>
@@ -1080,6 +1094,11 @@
         <item quantity="other">%d files recorded</item>
     </plurals>
     <string name="rec_skipped">Sentences not read: %1$d</string>
+    <string name="rec_open">Open</string>
+    <string name="rec_share">Share</string>
+    <string name="rec_lost">The recorded audio was not found: the file was deleted, moved, or access to it was closed</string>
+    <string name="rec_no_player">There is no app on this phone that opens audio files</string>
+    <string name="rec_too_many">There are too many files to send at once. Send them in parts from the recording folder</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">Settings</string>
     <string name="ps_tab_voice">Voice</string>
@@ -1121,6 +1140,22 @@
     <string name="ps_reset_ask">What to restore</string>
     <string name="ps_reset_do">Restore</string>
     <string name="ps_reset_none">Nothing has been changed on this tab</string>
+    <!-- Поиск по настройкам. ps_need_* - почему найденной строки сейчас нет на вкладке, %s - название другой строки. -->
+    <string name="ps_find">Find a setting</string>
+    <string name="ps_find_hint">For example: call, asleep, bigger</string>
+    <string name="ps_find_go">go to the setting</string>
+    <plurals name="ps_found">
+        <item quantity="one">%d setting found</item>
+        <item quantity="other">%d settings found</item>
+    </plurals>
+    <string name="ps_found_none">Nothing found. Try another word.</string>
+    <string name="ps_need_on">Hidden now. First turn on: %s</string>
+    <string name="ps_need_off">Hidden now. First turn off: %s</string>
+    <string name="ps_need_other">Hidden now. First change: %s</string>
+    <string name="ps_need_mark">Hidden now. First choose the bookmark for one of the headset buttons</string>
+    <string name="ps_need_sensor">This phone has no motion sensor</string>
+    <string name="ps_need_reader">Shown while a screen reader is on</string>
+    <string name="ps_need_android">Needs Android 8 or newer</string>
     <plurals name="ps_restored">
         <item quantity="one">%d setting restored</item>
         <item quantity="other">%d settings restored</item>
@@ -1132,6 +1167,9 @@
     <string name="ps_voice_own">%s, only for this book</string>
     <string name="ps_voice_only">Only for this book</string>
     <string name="ps_voice_missing">The voice %1$s is not on this phone, the book is read by %2$s</string>
+    <string name="voice_try">Listen: %s</string>
+    <string name="voice_hush">Stop: %s</string>
+    <string name="voice_absent">The voice %s is not on this phone. You can download it in the RuVoice settings</string>
     <string name="ps_voice_tip">For books it is better to use a different voice from the screen reader\'s, but from the same pack: you will not mix them up, and the phone does not have to keep two models in memory.</string>
     <string name="ps_highlight">Highlighting</string>
     <string name="ps_highlight_none">None</string>
@@ -1140,6 +1178,8 @@
     <string name="ps_timer">Sleep timer length</string>
     <string name="ps_terms">Sleep timer lengths</string>
     <string name="ps_terms_edit">Edit the list</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">Settings</string>
     <string name="ps_terms_hint">Minutes, separated by commas</string>
     <string name="ps_terms_default">Restore the default</string>
     <string name="ps_terms_bad">Enter numbers from 1 to 1440, 12 at most</string>
@@ -1269,6 +1309,8 @@
     <string name="ps_bar_chapter">Current chapter</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
     <string name="ps_keep_books_hint">With hundreds of books, the list and bookmarks open faster, but the app takes more memory. With only a few books there is no difference.</string>
+    <string name="ps_keep_filter">Remember the list filter</string>
+    <string name="ps_keep_filter_hint">If you choose \"Started\" in the book list, for example, it opens the same way next time. When off, all books are shown every time. The order is always remembered.</string>
     <string name="ps_synth">RuVoice settings</string>
     <string name="ps_theme">Theme</string>
     <string name="ps_large">Large text</string>
@@ -1315,8 +1357,6 @@
     <string name="ps_volume_reader_hint">While the book is silent, these buttons turn pages and do not change the screen reader volume.</string>
     <string name="ps_mirror">Left edge turns forward</string>
     <string name="ps_mirror_hint">For the left hand, the right edge turns back</string>
-    <string name="ps_gestures">Gestures on the page</string>
-    <string name="ps_gestures_hint">Tap the left or right side to turn pages, the middle to pause and read. Hold a word to fix it or to read from there. Slide up and down at the left or right edge to change brightness. Swipe down in the middle to hide the buttons below, swipe up to bring them back. The book menu does the same.</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>
@@ -1330,6 +1370,37 @@
     </plurals>
     <string name="ps_tidy">Remove extra spaces</string>
     <string name="ps_tidy_hint">Before full stops and commas, after opening quotes and brackets in Cyrillic text, both on the page and when reading aloud</string>
+    <!-- Другие слова, по которым находится настройка (reader/SettingsSearch.kt); на экране их не видно. -->
+    <string name="ps_words_voice">narrator, speaker</string>
+    <string name="ps_words_tempo">speed, rate, faster, slower</string>
+    <string name="ps_words_loud">quiet, louder, boost, sound</string>
+    <string name="ps_words_clear">equalizer, noise, street</string>
+    <string name="ps_words_notes">footnotes, remarks</string>
+    <string name="ps_words_timer">asleep, sleeping, bedtime, turn off</string>
+    <string name="ps_words_night">automatically, by itself, evening, asleep</string>
+    <string name="ps_words_from">asleep, overslept, missed, place</string>
+    <string name="ps_words_shake">shake, sensor, motion</string>
+    <string name="ps_words_stir">asleep, bed, sensor, toss and turn</string>
+    <string name="ps_words_warn">gradually, fade out, end of timer</string>
+    <string name="ps_words_music">call, calls, video, background, other apps</string>
+    <string name="ps_words_navigator">call, notifications, maps, directions</string>
+    <string name="ps_words_skip">back, forward, buttons</string>
+    <string name="ps_words_volume">page turn, flip</string>
+    <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
+    <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
+    <string name="ps_words_second">car, speaker, bluetooth, starts by itself</string>
+    <string name="ps_words_art">picture, notification, lock screen</string>
+    <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>
+    <string name="ps_words_font">letters, typeface, ttf, otf</string>
+    <string name="ps_words_lines">line spacing, density</string>
+    <string name="ps_words_sides">margins, edges, width</string>
+    <string name="ps_words_theme">night, dark, black, white, sepia, background, color</string>
+    <string name="ps_words_bright">dimmer, brighter, night, eyes</string>
+    <string name="ps_words_mark">marking, word, marker, karaoke</string>
+    <string name="ps_words_turn">orientation, portrait, landscape, lying down</string>
+    <string name="ps_words_screen">turns off, goes dark, lock, timeout</string>
+    <string name="ps_words_books">slow, takes long, lags</string>
+    <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
@@ -1379,4 +1450,58 @@
     <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
     <string name="book_updated">The book file was updated. Your place and bookmarks are kept</string>
     <string name="record_channel">Book recording</string>
+    <!-- Book player help: a gesture and what it does -->
+    <string name="help_title">Help</string>
+    <string name="help_what">Gestures, buttons, headphones, screen reader</string>
+    <string name="help_hint">Tap the left or right of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
+    <string name="help_hint_mirrored">Tap a side of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
+    <string name="help_hint_spoken">Help explains what the page and the buttons can do. It is also in the book menu</string>
+    <string name="help_zone_back">Back</string>
+    <string name="help_zone_play">Read,\npause</string>
+    <string name="help_zone_next">Forward</string>
+    <string name="help_page">Page</string>
+    <string name="help_left">Tap the left side</string>
+    <string name="help_right">Tap the right side</string>
+    <string name="help_prev">Previous page</string>
+    <string name="help_next">Next page</string>
+    <string name="help_middle">Tap the middle</string>
+    <string name="help_play">Read aloud or pause</string>
+    <string name="help_swipe">Swipe sideways</string>
+    <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
+    <string name="help_hold">Hold a word</string>
+    <string name="help_hold_text">Menu: read from here, fix the pronunciation, look up or translate the word, copy the phrase</string>
+    <string name="help_edge">Slide up or down at the edge</string>
+    <string name="help_edge_text">Page brightness</string>
+    <string name="help_down">Swipe down in the middle</string>
+    <string name="help_down_text">Hide the buttons below. Swipe up to bring them back</string>
+    <string name="help_note">Tap a footnote number</string>
+    <string name="help_note_text">Open its text</string>
+    <string name="help_image">Tap the middle of a picture</string>
+    <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
+    <string name="help_volume">Volume buttons</string>
+    <string name="help_volume_text">Turn pages while the book is silent</string>
+    <string name="help_buttons">Buttons and book list</string>
+    <string name="help_steps">Back and forward buttons</string>
+    <string name="help_steps_text">Tap for %1$s, hold for %2$s</string>
+    <plurals name="help_sentences">
+        <item quantity="one">%1$d sentence</item>
+        <item quantity="other">%1$d sentences</item>
+    </plurals>
+    <string name="help_number">Page number</string>
+    <string name="help_number_text">Tap to go to another page or percent</string>
+    <string name="help_timer_text">Tap to choose the time. Hold while the timer is running to add 10 minutes or a chapter</string>
+    <string name="help_face">Put the phone face down</string>
+    <string name="help_book">A book in the list</string>
+    <string name="help_book_text">Hold to read aloud at once, mark as finished, start over or remove from the list</string>
+    <string name="help_once">One press</string>
+    <string name="help_twice">Two presses</string>
+    <string name="help_thrice">Three presses</string>
+    <string name="help_reader">With a screen reader</string>
+    <string name="help_para">A paragraph on the page</string>
+    <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup and copying are in the screen reader actions</string>
+    <string name="help_scroll">Scroll gesture</string>
+    <string name="help_scroll_text">Turns the page</string>
+    <string name="help_actions_text">The long step and the next or previous chapter are in the screen reader actions</string>
+    <string name="help_letters">Read by words and letters</string>
+    <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>
 </resources>

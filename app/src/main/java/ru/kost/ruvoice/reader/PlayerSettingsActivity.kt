@@ -1,10 +1,12 @@
 package ru.kost.ruvoice.reader
 
+import android.animation.ObjectAnimator
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
@@ -28,6 +30,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -38,6 +41,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.MenuItemCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
+import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
@@ -58,6 +63,7 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.action
+import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.asHeading
 import ru.kost.ruvoice.asSwitchRow
@@ -77,6 +83,7 @@ import ru.kost.ruvoice.player.Haptics
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.MotionListener
+import ru.kost.ruvoice.player.NoVoiceException
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.STIR_GAP_MS
@@ -135,15 +142,33 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private var more = false
 
     /** Строки, которые сейчас собираются. */
-    private class Page(var into: LinearLayout) {
+    private class Page(var into: LinearLayout, val tab: Int, /** Только перечислить строки, не строя: для поиска. */ val dry: Boolean = false) {
         /** По одному на строку: показать нынешнее значение. Строки зависят друг от друга, поэтому после каждой правки все. */
         val syncs = ArrayList<() -> Unit>()
         val all = ArrayList<Row>()
-        /** Строки под последним заголовком. */
+        /** Строки под последним заголовком и он сам; 0 - заголовка не было. */
         var group = ArrayList<Row>()
+        var head = 0
+        /** Собирается "Дополнительно". */
+        var rare = false
+        var showMore = {}
     }
-    /** Настройка на вкладке. [value] - нынешнее значение словами, [back] - как вернуть умолчание; null - отметки и возврата нет. */
-    private class Row(val title: Int, val visible: () -> Boolean, val value: () -> String, val back: Back?)
+    /** Настройка на вкладке. [value] - нынешнее значение словами, [about] - пояснение под строкой, [back] - как вернуть умолчание; null -
+     * отметки и возврата нет. */
+    private class Row(val title: Int, val visible: If, val value: () -> String, val about: () -> String, val back: Back?, on: Page) { val tab = on.tab; val head = on.head; val rare = on.rare }
+
+    /** Условие видимости: [ok], а если нет - поиск говорит [why] и ведет к строке [row], где это меняют (0 - менять нечего). */
+    private class Need(val why: Int, val row: Int, val ok: () -> Boolean)
+    /** Строка видна, когда выполнено все; без условий - всегда. */
+    private class If(vararg val needs: Need) : () -> Boolean {
+        fun miss() = needs.firstOrNull { !it.ok() }
+        override fun invoke() = miss() == null
+        operator fun plus(more: If) = If(*needs, *more.needs)
+    }
+    private fun on(row: Int, ok: () -> Boolean) = If(Need(R.string.ps_need_on, row, ok))
+    private fun off(row: Int, on: () -> Boolean) = If(Need(R.string.ps_need_off, row) { !on() })
+    private fun other(row: Int, ok: () -> Boolean) = If(Need(R.string.ps_need_other, row, ok))
+    private fun android8() = If(Need(R.string.ps_need_android, 0) { Build.VERSION.SDK_INT >= 26 })
     /** Менял ли человек строку и как вернуть ее к исходному. */
     private class Back(val changed: () -> Boolean, val restore: () -> Unit)
     /** Строка, которая пишет только ключи [k]: вернуть - убрать их. */
@@ -186,6 +211,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).run {
             setNavigationOnClickListener { finish() }
             wholeTitle()
+            menu.add(0, R.id.settings_search, 0, R.string.ps_find).setIcon(R.drawable.ic_search).setOnMenuItemClickListener { search(); true }.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             // словом: шестеренка в самих настройках ничего бы не сказала
             menu.add(0, R.id.engine_settings, 0, R.string.ps_engine).run {
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
@@ -206,6 +232,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fill()
         if (savedInstanceState?.getBoolean("themed") == true) focusRow(R.string.ps_theme)
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
+        if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -219,6 +246,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
+        trial?.run { if (isChangingConfigurations) { close(); goOn() } else leave() }   // поворот закроет окно, и книга продолжит
         if (untold) { main.removeCallbacks(tell); tell.run() }
         link.release()
         super.onStop()
@@ -236,7 +264,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     // --- строки ---
 
     private fun fill() {
-        rows.removeAllViews(); page = Page(rows)
+        rows.removeAllViews(); page = Page(rows, tab)
         findViewById<View>(R.id.sample).visibility = if (seen) View.VISIBLE else View.GONE
         tabs[tab].rows()
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_reset_hint); setPadding(0, dp(24), 0, 0) })
@@ -270,14 +298,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private var untold = false
     private val tell = Runnable { untold = false; sendTempo(); PlayerService.prefsChanged() }
 
-    /** Каждая настройка проходит здесь: отсюда у нее отметка "изменено" и возврат к исходному. */
-    private fun row(layout: Int, title: Int, visible: () -> Boolean, back: Back?, value: () -> String): View = layoutInflater.inflate(layout, into, false).also { v ->
-        val r = Row(title, visible, value, back); page.all += r; page.group += r
+    /** Каждая настройка проходит здесь: отсюда у нее отметка "изменено", возврат к исходному и место в поиске. null - вид не нужен, только
+     * перечисляем. */
+    private fun row(layout: Int, title: Int, visible: If, back: Back?, about: () -> String, value: () -> String): View? {
+        val r = Row(title, visible, value, about, back, page); page.all += r; page.group += r
+        return if (page.dry) null else layoutInflater.inflate(layout, into, false).also { fit(it, r) }
+    }
+
+    private fun fit(v: View, r: Row) {
+        val title = r.title; val back = r.back
         val name = v.findViewById<TextView>(R.id.title); name.setText(title)
         v.tag = title
-        syncs += { v.visibility = if (visible()) View.VISIBLE else View.GONE }
+        syncs += { v.visibility = if (r.visible()) View.VISIBLE else View.GONE }
         into.addView(v)
-        if (back == null) return@also
+        if (back == null) return
         // у ползунка жмут на название; чтецу оно не видно, а у самого ползунка своих действий не бывает - они у кнопок по бокам
         val head = v.findViewById<View>(R.id.head); val press = head ?: v
         press.setOnLongClickListener { restore(listOf(r)); true }; press.isLongClickable = false
@@ -330,16 +364,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Заголовок группы: строки под ним до следующего заголовка. Все они скрыты - скрыт и он. */
     private fun section(title: Int) {
-        val mine = ArrayList<Row>(); page.group = mine
-        into.addView(TextView(this, null, 0, R.style.Section).apply {
+        val mine = ArrayList<Row>(); page.group = mine; page.head = title
+        if (!page.dry) into.addView(TextView(this, null, 0, R.style.Section).apply {
             setText(title); setPadding(0, dp(16), 0, dp(4)); asHeading()
             syncs += { visibility = if (mine.any { it.visible() }) View.VISIBLE else View.GONE }
         })
     }
 
     /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
-    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: () -> Boolean = { true }, idle: () -> Int = { 0 }, back: Back? = named(get), set: (Boolean) -> Unit) {
-        val v = row(R.layout.item_rule, title, visible, back) { getString(if (get()) R.string.state_on else R.string.state_off) }
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: If = If(), idle: () -> Int = { 0 }, back: Back? = named(get), set: (Boolean) -> Unit) {
+        val v = row(R.layout.item_rule, title, visible, back, { words(hint) }) { getString(if (get()) R.string.state_on else R.string.state_off) } ?: return
         val about = v.findViewById<TextView>(R.id.hint)
         val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
         v.asSwitchRow(sw); v.setOnClickListener { if (v.isEnabled) sw.toggle() }   // как в pick
@@ -353,8 +387,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** [note] - пояснение под значением, чтец говорит его вместе со строкой. */
-    private fun pick(title: Int, value: () -> String, back: Back?, visible: () -> Boolean = { true }, note: (() -> String)? = null, click: () -> Unit) {
-        val v = row(R.layout.item_picker, title, visible, back, value)
+    private fun pick(title: Int, value: () -> String, back: Back?, visible: If = If(), note: (() -> String)? = null, click: () -> Unit) {
+        val v = row(R.layout.item_picker, title, visible, back, note ?: { "" }, value) ?: return
         v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
         val hint = v.findViewById<TextView>(R.id.hint)
         syncs += { hint.text = value() }
@@ -362,25 +396,23 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
-    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: () -> Boolean = { true }, back: Back? = named(at), set: (Int) -> Unit) =
+    private fun choice(title: Int, names: List<String>, at: () -> Int, visible: If = If(), back: Back? = named(at), set: (Int) -> Unit) =
         pick(title, { names[at()] }, back, visible) { choose(title, names, at(), set) }
 
     private inline fun <reified E : Enum<E>> choice(title: Int, names: List<Int>, noinline get: () -> E, noinline set: (E) -> Unit) =
         choice(title, names.map { getString(it) }, { get().ordinal }, back = named(get)) { set(enumValues<E>()[it]) }
 
-    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}): Unit = choose(title, names.toTypedArray(), at, set, also)
-    /** [names] окно держит у себя: сменить подпись - записать в них и сказать списку. */
-    private fun choose(title: Int, names: Array<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit) {
+    private fun choose(title: Int, names: List<String>, at: Int, set: (Int) -> Unit, also: MaterialAlertDialogBuilder.() -> Unit = {}) {
         dialog = MaterialAlertDialogBuilder(this).setTitle(title)
-            .setSingleChoiceItems(names, at) { d, i -> d.dismiss(); change { set(i) } }
+            .setSingleChoiceItems(names.toTypedArray(), at) { d, i -> d.dismiss(); change { set(i) } }
             .setNegativeButton(R.string.cancel, null).apply(also).show()
     }
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
      * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
-                       visible: () -> Boolean = { true }, back: Back? = named(get), set: (Float) -> Unit) {
-        val v = row(R.layout.item_slider, title, visible, back) { format(get()) }
+                       visible: If = If(), back: Back? = named(get), set: (Float) -> Unit) {
+        val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { format(get()) } ?: return
         if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
         v.findViewById<TitleValue>(R.id.head).widest = maxOf(value.paint.measureText(format(from())), value.paint.measureText(format(to)))
@@ -399,11 +431,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun words(id: Int) = if (id == 0) "" else getString(id)
     private fun number(v: Float) = ReaderRules.tempo(v, uiLocale)
     private fun sentences(n: Float) = n.toInt().let { resources.getQuantityString(R.plurals.ps_sentences, it, it) }
 
     /** Все строки из [add] - под кнопкой "Дополнительно". */
     private fun rare(add: () -> Unit) {
+        page.rare = true
+        if (page.dry) { add(); page.rare = false; return }
         val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setText(R.string.ps_more); setIconResource(R.drawable.ic_arrow_drop_down)
@@ -418,8 +453,43 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val top = into
         top.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         top.addView(block)
-        page.into = block; add(); page.into = top
+        page.into = block; add(); page.into = top; page.rare = false
+        page.showMore = ::show
         show()
+    }
+
+    // --- поиск ---
+
+    /** Строки всех вкладок из тех же функций, что их строят: второго списка настроек нет. */
+    private fun everyRow(): List<Row> {
+        val shown = page
+        return tabs.flatMapIndexed { i, t -> page = Page(LinearLayout(this), i, dry = true); t.rows(); page.all }.also { page = shown }
+    }
+
+    private fun search() {
+        dialog = SettingsSearch(this, everyRow().map { r ->
+            val miss = r.visible.miss(); val to = if (miss == null) r.title else miss.row
+            SettingsSearch.Item(getString(r.title),
+                place = listOf(tabs[r.tab].name, r.head).filter { it != 0 }.joinToString(", ") { getString(it) },
+                words = r.about() + " " + words(SettingsSearch.WORDS[r.title] ?: 0),
+                why = miss?.let { getString(it.why, words(to)) },
+                go = if (to == 0) null else ({ showRow(to) }))
+        }).dialog
+    }
+
+    /** Открыть вкладку со строкой [title] и показать ее глазам и чтецу. */
+    private fun showRow(title: Int) {
+        val r = everyRow().firstOrNull { it.title == title } ?: return
+        findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(r.tab)) }
+        if (r.rare && !more) { more = true; page.showMore() }
+        val v = rows.findViewWithTag<View>(title); val scroll = findViewById<NestedScrollView>(R.id.scroll)
+        v.doOnPreDraw {
+            val at = Rect(); scroll.offsetDescendantRectToMyCoords(v, at)
+            scroll.scrollTo(0, at.top - dp(56))   // чтобы заголовок группы был виден
+            ObjectAnimator.ofFloat(v, View.ALPHA, 1f, 0.2f, 1f, 0.2f, 1f).setDuration(1200).start()
+        }
+        v.requestLayout()
+        focusRow(title)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
@@ -446,18 +516,18 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
-            slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = { !p.engineTone }, back = back) { set(it.toInt()) }
+            slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back) { set(it.toInt()) }
         pause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
         pause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
         pause(R.string.ps_pause_comma, p::pauseComma, keys("pauseComma")) { p.pauseComma = it }
         pause(R.string.ps_pause_dash, p::pauseDash, keys("pauseDash")) { p.pauseDash = it }
-        slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = { !p.engineTone }) { p.pitch = it }
+        slider(R.string.ps_pitch, { 0.5f }, 2f, 0.05f, ::number, p::pitch, visible = off(R.string.ps_tone, p::engineTone)) { p.pitch = it }
         section(R.string.ps_group_aloud)
         toggle(R.string.reader_read_notes, 0, p::footnotes) { p.footnotes = it }
         toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
     }
 
-    private val sensor by lazy { getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null }
+    private val sensor by lazy { val has = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null; If(Need(R.string.ps_need_sensor, 0) { has }) }
 
     private fun timerRows() {
         val p = player
@@ -473,7 +543,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_start)
         toggle(R.string.ps_timer_every, 0, p::timerEveryStart) { p.timerEveryStart = it }
         toggle(R.string.ps_night, R.string.ps_night_hint, p::timerNight, idle = { if (p.timerEveryStart) R.string.ps_night_idle else 0 }) { p.timerNight = it }
-        val night = { p.timerNight && !p.timerEveryStart }; val hours = (0..23).map { "$it:00" }
+        val night = off(R.string.ps_timer_every, p::timerEveryStart) + on(R.string.ps_night, p::timerNight); val hours = (0..23).map { "$it:00" }
         choice(R.string.ps_night_from, hours, p::timerNightFrom, night) { p.timerNightFrom = it }
         choice(R.string.ps_night_to, hours, p::timerNightTo, night) { p.timerNightTo = it }
         section(R.string.ps_group_stop)
@@ -482,9 +552,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val ends = listOf(0, 5, 10, 15); val end = { ends.indexOfLast { it <= p.timerChapterMin }.coerceAtLeast(0) }
         val endNames = ends.map { if (it == 0) getString(R.string.ps_warn_none) else resources.getQuantityString(R.plurals.ps_minutes, it, it) }
         pick(R.string.ps_timer_chapter, { endNames[end()] }, keys("timerChapterMin"), note = { getString(R.string.ps_timer_chapter_hint) }) { choose(R.string.ps_timer_chapter, endNames, end(), { p.timerChapterMin = ends[it] }) }
-        toggle(R.string.ps_press, R.string.ps_press_hint, p::pressExtends, { p.timerWarning == 2 }) { p.pressExtends = it }   // без затихания не о чем
-        val shakes = { sensor && p.motion }
-        val stirs = { sensor && p.stirThreshold > 0 }
+        toggle(R.string.ps_press, R.string.ps_press_hint, p::pressExtends, other(R.string.ps_warn) { p.timerWarning == 2 }) { p.pressExtends = it }   // без затихания не о чем
+        val shakes = sensor + on(R.string.ps_shake, p::motion)
+        val stirs = sensor + on(R.string.ps_stir) { p.stirThreshold > 0 }
         val from = { listOf(getString(if (stirs()) R.string.ps_from_quiet else if (shakes()) R.string.ps_from_touch_shake else R.string.ps_from_touch), getString(R.string.ps_from_stop)) }
         section(R.string.ps_group_asleep)
         pick(R.string.ps_from, { from()[if (p.resumeFromAsleep) 0 else 1] }, keys("resumeFromAsleep"), note = {
@@ -494,15 +564,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
             (if (p.resumeFromAsleep) getString(if (stirs()) R.string.ps_from_quiet_hint else if (shakes()) R.string.ps_from_shake_hint else R.string.ps_from_touch_hint, back) else getString(R.string.ps_from_stop_hint)) +
                 "\n" + getString(R.string.ps_from_other_hint, getString(R.string.reader_asleep))
         }) { choose(R.string.ps_from, from(), if (p.resumeFromAsleep) 0 else 1, { p.resumeFromAsleep = it == 0 }) }
-        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, visible = { p.resumeFromAsleep && p.asleepBackMin == 0 }, back = keys("asleepBack")) { p.asleepBack = it.toInt() }
+        val asleep = other(R.string.ps_from, p::resumeFromAsleep)
+        slider(R.string.ps_asleep_back, { 0f }, 10f, 1f, ::sentences, { p.asleepBack.toFloat() }, visible = asleep + other(R.string.ps_asleep_back_min) { p.asleepBackMin == 0 }, back = keys("asleepBack")) { p.asleepBack = it.toInt() }
         section(R.string.ps_group_motion)
-        toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, { sensor }) { p.motion = it }
+        toggle(R.string.ps_shake, R.string.ps_shake_hint, p::motion, sensor) { p.motion = it }
         // измеренная сила (не из списка) - калибровка датчика: ее не отмечаем и не сбрасываем
         fun strength(key: String, names: List<Pair<Int, Float>>, get: () -> Float) = keys(key).let { k -> Back({ k.changed() && names.any { it.second == get() } }, k.restore) }
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, strength("motionThreshold", POWERS, p::motionThreshold), shakes) {
             tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, p::motionThreshold) { p.motionThreshold = it }
         }
-        toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, { sensor }, back = Back({ p.stirThreshold == 0f }, keys("stirThreshold").restore)) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
+        toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, sensor, back = Back({ p.stirThreshold == 0f }, keys("stirThreshold").restore)) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
         pick(R.string.ps_stir_power, { power(STIRS, p.stirThreshold) }, strength("stirThreshold", STIRS, p::stirThreshold), stirs) {
             // сильнее встряхивания ворочание не бывает
             tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, p::stirThreshold) { p.stirThreshold = it }
@@ -514,7 +585,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             section(R.string.ps_group_clock)
             val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
             val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
-            pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), p::resumeFromAsleep, { getString(R.string.ps_asleep_back_min_hint) }) {
+            pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), asleep, { getString(R.string.ps_asleep_back_min_hint) }) {
                 choose(R.string.ps_asleep_back_min, names, chosen(), { p.asleepBackMin = mins[it] })
             }
             toggle(R.string.ps_timer_seconds, R.string.ps_timer_seconds_hint, p::timerSeconds) { p.timerSeconds = it }
@@ -531,25 +602,22 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
         // без фокуса о подсказках книга не знает
         val speaks = listOf(R.string.ps_navigator_quiet, R.string.ps_navigator_pause).map { getString(it) }; val spoken = { if (p.navigatorPause) 1 else 0 }
-        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause"), { !p.withMusic }, { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
+        pick(R.string.ps_navigator, { speaks[spoken()] }, keys("navigatorPause"), off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) }) { choose(R.string.ps_navigator, speaks, spoken(), { p.navigatorPause = it == 1 }) }
         section(R.string.ps_group_pause)
         val stands = listOf(0, 5, 10, -1); val stand = { stands.indexOfLast { it == p.imageStop || it in 0..p.imageStop } }
         val standNames = stands.map { if (it > 0) resources.getQuantityString(R.plurals.ps_seconds, it, it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }
         pick(R.string.ps_image, { standNames[stand()] }, keys("imageStop"), note = { getString(R.string.ps_image_hint) }) { choose(R.string.ps_image, standNames, stand(), { p.imageStop = stands[it] }) }
-        toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, { sensor }) { p.faceDownPause = it }
+        toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
         section(R.string.ps_group_page)
         toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
-        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, { r.volumeKeysTurnPages && ScreenReaders.anyActive(this) }) { r.volumeKeysWithReader = it }
+        toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume, r::volumeKeysTurnPages) + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
         toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored) { r.tapZonesMirrored = it }
-        row(R.layout.item_rule, R.string.ps_gestures, { true }, null) { "" }.run {   // только пояснение
-            findViewById<TextView>(R.id.hint).setText(R.string.ps_gestures_hint); findViewById<View>(R.id.toggle).visibility = View.GONE
-            ViewCompat.setScreenReaderFocusable(this, true)
-        }
+        pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
         headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
-        toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, { HeadsetAct.MARK in p.headset.values }) { p.headsetMarkSound = it }
+        toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, If(Need(R.string.ps_need_mark, R.string.ps_headset_next) { HeadsetAct.MARK in p.headset.values })) { p.headsetMarkSound = it }
         toggle(R.string.ps_where, R.string.ps_where_hint, p::whereAloud) { p.whereAloud = it }
         rare {
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
@@ -557,7 +625,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             val secs = listOf(5, 10, 20, 30)
-            choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, p::secondPress, keys("secondPressSec")) { p.secondPressSec = secs[it] }
+            choice(R.string.ps_second_sec, secs.map { resources.getQuantityString(R.plurals.ps_seconds, it, it) }, { secs.indexOfLast { it <= p.secondPressSec }.coerceAtLeast(0) }, on(R.string.ps_second, p::secondPress), keys("secondPressSec")) { p.secondPressSec = secs[it] }
             section(R.string.ps_group_shade)
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
@@ -565,20 +633,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun headsetRow(title: Int, key: HeadsetKey) {
-        fun steps(plural: Int, n: Int) = resources.getQuantityString(plural, n, n)
-        fun name(a: HeadsetAct) = when (a) {
-            HeadsetAct.FORWARD -> steps(R.plurals.player_forward, player.skipShort)
-            HeadsetAct.BACK -> steps(R.plurals.player_back, player.skipShort)
-            HeadsetAct.LONG_FORWARD -> steps(R.plurals.player_forward, player.skipLong)
-            HeadsetAct.LONG_BACK -> steps(R.plurals.player_back, player.skipLong)
-            HeadsetAct.NEXT_CHAPTER -> getString(R.string.reader_next_chapter)
-            HeadsetAct.PREVIOUS_CHAPTER -> getString(R.string.reader_prev_chapter)
-            HeadsetAct.MARK -> getString(R.string.player_mark)
-            HeadsetAct.TIMER -> getString(R.string.ps_headset_timer)
-            HeadsetAct.WHERE -> getString(R.string.reader_where)
-            HeadsetAct.PAUSE -> getString(R.string.player_pause)
-            HeadsetAct.NOTHING -> getString(R.string.ps_headset_nothing)
-        }
+        fun name(a: HeadsetAct) = Help.act(this, a)
         // ключ на все кнопки один, а возвращается только эта
         pick(title, { name(player.headset.getValue(key)) }, Back({ player.headset[key] != key.act }) { player.headset += key to key.act }) {
             val acts = HeadsetAct.entries.filter { it != HeadsetAct.WHERE || player.whereAloud }
@@ -598,7 +653,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         })
         slider(R.string.ps_size, { if (r.large) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp, back = keys("fontSizeSp")) { r.fontSizeSp = it }
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large, back = Back(r::large) { r.large = false }) { r.large = it }
-        toggle(R.string.ps_bold, 0, r::bold, { !r.large }) { r.bold = it }
+        toggle(R.string.ps_bold, 0, r::bold, off(R.string.ps_large, r::large)) { r.bold = it }
         toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
         section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
@@ -609,7 +664,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }, back = keys("marginBottomDp")) { r.marginBottomDp = it.toInt() }
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
-            toggle(R.string.ps_justify, 0, r::justify, { Build.VERSION.SDK_INT >= 26 }) { r.justify = it }
+            toggle(R.string.ps_justify, 0, r::justify, android8()) { r.justify = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
         }
@@ -629,11 +684,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             r.brightness = if (it) -1f else (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
         }
         slider(R.string.ps_bright, { -60f }, 100f, 5f, { if (it < 0) getString(R.string.ps_bright_dim, -it.toInt()) else getString(R.string.ps_bright_value, it.toInt().coerceAtLeast(1)) },
-            { r.brightness * 100 }, visible = { r.brightness > -1f }) { r.brightness = it / 100 }
+            { r.brightness * 100 }, visible = off(R.string.ps_bright_system) { r.brightness <= -1f }) { r.brightness = it / 100 }
         section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
-        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, r::highlight) { r.highlightColor = it }
+        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight)) { r.highlightColor = it }
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
@@ -641,21 +696,21 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun booksRows() {
         val p = player
-        // сюда же "Помнить фильтр списка"
         section(R.string.ps_group_list)
-        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, { Build.VERSION.SDK_INT >= 26 }) { p.keepBooks = it }
+        toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
+        toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         section(R.string.ps_group_ahead)
-        val on = { p.aheadMinutes > 0 }
-        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, on, back = keys("aheadMinutes")) { p.aheadMinutes = if (it) 60 else 0 }
+        val ahead = on(R.string.ps_ahead) { p.aheadMinutes > 0 }
+        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, ahead, back = keys("aheadMinutes")) { p.aheadMinutes = if (it) 60 else 0 }
         choice(R.string.ps_ahead_term, AHEAD.map { if (it < 60) resources.getQuantityString(R.plurals.ps_minutes, it, it) else resources.getQuantityString(R.plurals.ps_hours, it / 60, it / 60) },
-            { AHEAD.indexOfLast { it <= p.aheadMinutes }.coerceAtLeast(0) }, on, Back({ on() && p.aheadMinutes != 60 }) { if (on()) p.aheadMinutes = 60 }) { p.aheadMinutes = AHEAD[it] }
+            { AHEAD.indexOfLast { it <= p.aheadMinutes }.coerceAtLeast(0) }, ahead, Back({ ahead() && p.aheadMinutes != 60 }) { if (ahead()) p.aheadMinutes = 60 }) { p.aheadMinutes = AHEAD[it] }
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply {
             tag = R.string.ps_ahead_ready
             var asked = false   // файлов бывают тысячи: считать не на каждую правку
             syncs += {
-                visibility = if (on()) View.VISIBLE else View.GONE
-                if (on() && !asked) thread { val t = Ahead.total(Ahead.root(applicationContext)); main.post { text = getString(R.string.ps_ahead_ready, t.ms / 60_000, t.bytes / 1_000_000) } }
-                asked = on()
+                visibility = if (ahead()) View.VISIBLE else View.GONE
+                if (ahead() && !asked) thread { val t = Ahead.total(Ahead.root(applicationContext)); main.post { text = getString(R.string.ps_ahead_ready, t.ms / 60_000, t.bytes / 1_000_000) } }
+                asked = ahead()
             }
         })
     }
@@ -694,14 +749,44 @@ class PlayerSettingsActivity : AppCompatActivity() {
         // с галкой первая строка ведет себя иначе: дает книге нынешний голос насовсем, и дальше он от общего не зависит
         fun first() = getString(if (only?.isChecked == true) R.string.ps_voice_pin else R.string.ps_voice_main, Speaker.label(base))
         val names = all.map { if (it.isEmpty()) first() else Speaker.label(it) }.toTypedArray()
-        choose(R.string.ps_voice, names, at(), {
-            if (only?.isChecked == true) PlayerService.setOwnVoice(all[it].ifEmpty { base })
-            else { player.voice = all[it]; PlayerService.setOwnVoice("") }
-            PlayerService.refresh()
-        }) { if (only != null) setCustomTitle(titled(context, R.string.ps_voice, only)) }
+        lateinit var list: VoiceList; lateinit var t: SoundTrial; var picked = false
+        fun sound(row: Int) { (dialog as? AlertDialog)?.listView?.let { list.sound(it, row) } }
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sound(-1) }
+        dialog = MaterialAlertDialogBuilder(this).run {
+            list = VoiceList(context, names) { i -> if (list.sounding == i) t.stop() else if (tryVoice(t, all[i].ifEmpty { base })) sound(i) }
+            if (only == null) setTitle(R.string.ps_voice) else setCustomTitle(titled(context, R.string.ps_voice, only))
+            setSingleChoiceItems(list, at()) { d, i ->
+                picked = true; d.dismiss(); t.close()
+                change {
+                    if (only?.isChecked == true) PlayerService.setOwnVoice(all[i].ifEmpty { base })
+                    else { player.voice = all[i]; PlayerService.setOwnVoice("") }
+                    PlayerService.refresh(t::goOn)   // книга ждала - дальше уже новым голосом
+                }
+            }
+            setNegativeButton(R.string.cancel, null).setOnDismissListener { trial = null; t.close(); if (!picked) t.goOn() }.show()
+        }
+        trial = t
         if (only == null) return
         dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
         only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
+    }
+
+    /** Звук окна "Голос книги". */
+    @VisibleForTesting internal var trial: SoundTrial? = null
+
+    /** Прочитать голосом [name] предложение с нынешнего места книги, а без него готовую фразу; false - не звучит, и сказано почему. */
+    private fun tryVoice(t: SoundTrial, name: String): Boolean {
+        fun say(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
+        val absent = getString(R.string.voice_absent, Speaker.label(name))
+        t.silence()
+        if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
+        if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
+        var at = 0; PlayerService.watch { at = ReaderRules.place(it) }()   // нынешнее состояние приходит сразу
+        val doc = PlayerService.doc
+        val text = doc?.let { d -> PlayerService.phrases(at).firstOrNull()?.let { ReaderRules.sample(d, it) } }
+        val book = if (text != null) SoundTrial.one(text, doc.lang) else SoundTrial.one(getString(R.string.ps_sample).substringBefore('\n'), "ru")
+        t.play(t.reader(book, voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
+        return true
     }
 
     /** Заголовок окна, а под ним [under]: в самом списке строка сдвинула бы номера. */
@@ -892,9 +977,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private const val BUZZ_MS = 300L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
 
-        /** Открыть с экрана книги [from]. Сменилось то, что он читает один раз при создании, - он строится заново; остальное
+        /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он строится заново; остальное
          * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
-        fun open(from: ComponentActivity) {
+        fun open(from: ComponentActivity, row: Int = 0) {
             val look = ReadingPrefs(from); val player = PlayerPrefs(from)
             fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong)
             val before = seen()
@@ -904,7 +989,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 l?.unregister()
                 if (seen() != before) from.recreate()
             }
-            l.launch(Intent(from, PlayerSettingsActivity::class.java))
+            l.launch(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
         }
     }
 }

@@ -14,8 +14,12 @@
     <item name="reader_skip" type="id" />
     <!-- Кнопка "Дополнительно" в настройках плеера. -->
     <item name="more_settings" type="id" />
+    <!-- Лупа в их шапке: поиск по настройкам. -->
+    <item name="settings_search" type="id" />
     <!-- "RuVoice" в их шапке: настройки движка. -->
     <item name="engine_settings" type="id" />
+    <!-- Прокрутка окна "Справка" плеера. -->
+    <item name="help" type="id" />
     <!-- Последняя плашка внизу экрана, тег корня окна (Snack.kt). -->
     <item name="snack" type="id" />
 </resources>

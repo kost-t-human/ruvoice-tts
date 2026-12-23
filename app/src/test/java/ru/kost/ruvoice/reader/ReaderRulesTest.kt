@@ -151,6 +151,16 @@ class ReaderRulesTest {
         assertEquals("за концом абзаца пусто", "", ReaderRules.text(doc, short.start + 8..short.start + 20))
     }
 
+    /** Проба голоса: предложение книги, длинное - целыми словами; отбивку и картинку без описания произнести нельзя. */
+    @Test fun sampleOfVoice() {
+        assertEquals("Раз, два", ReaderRules.sample(doc, 6..13))
+        val long = "Слово ".repeat(60).trim() + "."
+        val d = BookDoc("", "", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, long, emptyList(), emptyList(), 0), Para(ParaKind.TEXT, "* * *", emptyList(), emptyList(), long.length + 1),
+            Para(ParaKind.IMAGE, "", emptyList(), emptyList(), long.length + 7)))), emptyMap(), null)
+        ReaderRules.sample(d, long.indices)!!.let { assertTrue("${it.length}", it.length in 190..ReaderRules.SAMPLE); assertTrue(it, it.endsWith("Слово")) }
+        assertNull(ReaderRules.sample(d, long.length + 1..long.length + 5)); assertNull(ReaderRules.sample(d, long.length + 7..long.length + 7))
+    }
+
     /** Процент вниз, а место по проценту - первое, где он уже есть: набрал 43 - шапка скажет 43, а не 42. */
     @Test fun percentAndPlace() {
         assertEquals(listOf(0, 0, 42, 43, 99, 100), listOf(0, 9, 429, 430, 999, 1000).map { ReaderRules.percent(it, 1000) })
@@ -230,6 +240,19 @@ class ReaderRulesTest {
         assertEquals(listOf(null, "vi", "vi", "1", "2", "1"), listOf(9, 10, 19, 20, 399, 900).map { ReaderRules.printedAt(p, it)?.label })
         assertEquals(10, ReaderRules.printedTyped(p, " VI ", 500)!!.offset); assertNull(ReaderRules.printedTyped(p, "3", 0)); assertNull(ReaderRules.printedTyped(p, "", 0))
         assertEquals("два тома в книге: ближняя", listOf(20, 400), listOf(100, 300).map { ReaderRules.printedTyped(p, "1", it)!!.offset })
+    }
+
+    @Test fun findsSettings() {
+        val all = listOf("Тема" to "Экран. Ночь, чёрный фон", "Играть вместе с музыкой" to "звонок, звонки", "Встряхивание" to "Таймер сна, экран",
+            "Приглушать картинки в тёмных темах" to "", "与音乐同时播放" to "来电, 通话")
+        fun find(q: String) = ReaderRules.find(q, all)
+        assertEquals("по названию - первым", listOf(0, 2), ReaderRules.find("экран", listOf("Экран" to "", "Тема" to "", "Сон" to "экран")))
+        assertEquals("регистр, е и ё", listOf(3), find("ТЕМНЫХ")); assertEquals(listOf(3), find("тёмных")); assertEquals(listOf(0), find("черный"))
+        assertEquals(listOf(1), find("звонок")); assertEquals("без окончания", listOf(1), find("звонков")); assertEquals(listOf(1), find("музыка"))
+        assertEquals("начало слова, не середина", listOf(0), find("фон")); assertEquals(emptyList<Int>(), find("лефон"))
+        assertEquals("все слова, порядок любой", listOf(1), find(" музыкой,  играть ")); assertEquals(emptyList<Int>(), find("музыкой ночь"))
+        assertEquals("иероглифы и с середины", listOf(4), find("音乐")); assertEquals(listOf(4), find("通话"))
+        for (q in listOf("", "  ", "...")) assertEquals(emptyList<Int>(), find(q))
     }
 
     /** Слова вставленной сноски стоят на ее метке, слова книги - нет. */

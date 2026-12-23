@@ -20,46 +20,7 @@
             app:layout_scrollFlags="scroll|enterAlways"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/librarySearch"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="12dp"
-                android:hint="@string/library_search"
-                app:endIconMode="clear_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/libraryQuery"
-                    android:inputType="text"
-                    android:imeOptions="actionSearch"
-                    android:maxLines="1"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <!-- Не чипы: у чипа подпись в одну строку. Группа переносит кнопки, которым не хватило ширины -->
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/libraryTools"
-                android:paddingHorizontal="12dp"
-                android:visibility="gone"
-                app:chipSpacingVertical="0dp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/libraryStage"
-                    style="@style/LibraryTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/libraryBy"
-                    style="@style/LibraryTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/librarySort"
-                    style="@style/LibraryTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </com.google.android.material.chip.ChipGroup>
+            <include layout="@layout/shelf" />
             <LinearLayout
                 android:id="@+id/libraryPath"
                 android:orientation="horizontal"
@@ -135,5 +96,6 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
+        <include layout="@layout/shelf_none" />
     </FrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

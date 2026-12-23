@@ -10,6 +10,7 @@ import ru.kost.ruvoice.book.PrintPage
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -74,6 +75,22 @@ object ReaderRules {
     fun printedAt(pages: List<PrintPage>, offset: Int): PrintPage? = pages.lastOrNull { it.offset <= offset }
     /** Набранная страница издания; таких две (два тома в книге) - ближняя к [near]. null - такой нет. */
     fun printedTyped(pages: List<PrintPage>, text: String, near: Int): PrintPage? = text.trim().let { t -> pages.filter { it.label.equals(t, true) } }.minByOrNull { abs(it.offset - near) }
+
+    /** Что из [all] (название и остальное, где искать) отвечает на [query]: номера, найденное по названию первым. Нужны все слова запроса,
+     * каждое с начала слова; не нашлось ничего - еще раз без окончаний. */
+    fun find(query: String, all: List<Pair<String, String>>): List<Int> {
+        fun plain(s: String) = " " + s.lowercase().replace('ё', 'е').replace(NOT_WORD, " ")
+        val words = plain(query).trim().split(' ').filter { it.isNotEmpty() }
+        val texts = all.map { (name, rest) -> plain(name).let { it to it + plain(rest) } }
+        fun hits(words: List<String>): List<Int> {
+            // иероглифы пишут без пробелов: где начало слова, не узнать
+            fun String.has() = words.all { w -> (if (Character.isIdeographic(w.codePointAt(0))) w else " $w") in this }
+            val (named, other) = texts.indices.filter { texts[it].second.has() }.partition { texts[it].first.has() }
+            return named + other
+        }
+        return if (words.isEmpty()) emptyList() else hits(words).ifEmpty { hits(words.map { if (it.length > 4) it.take(maxOf(4, it.length - 2)) else it }) }
+    }
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */
     fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt()
@@ -140,6 +157,10 @@ object ReaderRules {
         val a = (r.first - p.start).coerceIn(0, p.text.length)
         return p.text.substring(a, (r.last + 1 - p.start).coerceIn(a, p.text.length)).trim()
     }
+
+    /** Предложение [r] для пробы голоса, не длиннее [SAMPLE] знаков; null - произносить в нем нечего. */
+    fun sample(doc: BookDoc, r: IntRange): String? = PlayerRules.words(text(doc, r), 0, SAMPLE).takeIf { t -> t.any { it.isLetter() } }
+    const val SAMPLE = 200
 
     /** Первые [n] слов с места [offset], чтобы узнать его на слух и на глаз. */
     fun firstWords(doc: BookDoc, offset: Int, n: Int = 6): String {

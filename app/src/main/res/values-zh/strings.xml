@@ -801,11 +801,19 @@
     <string name="library_sort">排序：%s</string>
     <string name="library_choose">选择</string>
     <string name="library_shown">%1$s：%2$s</string>
+    <string name="shelf_all">显示全部</string>
+    <string name="shelf_back">倒序</string>
+    <string name="shelf_order_back">%s，倒序</string>
+    <string name="shelf_formats">全部格式</string>
+    <string name="shelf_count">%1$s，%2$d</string>
+    <string name="shelf_none">按“%s”筛选，没有找到书籍</string>
     <string-array name="library_stages">
         <item>全部</item>
         <item>未读</item>
         <item>在读</item>
         <item>已读完</item>
+        <item>有书签</item>
+        <item>有发音修改</item>
     </string-array>
     <string-array name="library_bys">
         <item>文件夹</item>
@@ -816,6 +824,11 @@
         <item>按书名</item>
         <item>按作者</item>
         <item>最近添加</item>
+        <item>最近打开</item>
+        <item>按系列</item>
+        <item>读得最多的在前</item>
+        <item>剩余最少的在前</item>
+        <item>最长的在前</item>
     </string-array>
     <string name="now_reading">正在朗读：%s</string>
     <string name="now_paused">已暂停：%s</string>
@@ -909,6 +922,7 @@
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
+    <string name="reader_past">返回《%s》</string>
     <string name="reader_lost">找不到图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_failed">图书未能打开。%s</string>
@@ -1067,6 +1081,11 @@
         <item quantity="other">已录制 %d 个文件</item>
     </plurals>
     <string name="rec_skipped">未朗读的句子：%1$d</string>
+    <string name="rec_open">打开</string>
+    <string name="rec_share">分享</string>
+    <string name="rec_lost">找不到录制的音频：文件已被删除、移动或无法访问</string>
+    <string name="rec_no_player">手机上没有可打开音频文件的应用</string>
+    <string name="rec_too_many">文件太多，无法一次发送。请从录音文件夹中分批发送</string>
     <!-- Плеер книг: настройки (reader/PlayerSettingsActivity) -->
     <string name="player_settings">设置</string>
     <string name="ps_tab_voice">声音</string>
@@ -1108,6 +1127,21 @@
     <string name="ps_reset_ask">选择要恢复默认的设置</string>
     <string name="ps_reset_do">恢复</string>
     <string name="ps_reset_none">此页没有更改过的设置</string>
+    <!-- Поиск по настройкам. ps_need_* - почему найденной строки сейчас нет на вкладке, %s - название другой строки. -->
+    <string name="ps_find">查找设置</string>
+    <string name="ps_find_hint">例如：来电、睡着、大字</string>
+    <string name="ps_find_go">转到该设置</string>
+    <plurals name="ps_found">
+        <item quantity="other">找到 %d 项设置</item>
+    </plurals>
+    <string name="ps_found_none">未找到，请换一个词试试。</string>
+    <string name="ps_need_on">当前已隐藏。请先开启：%s</string>
+    <string name="ps_need_off">当前已隐藏。请先关闭：%s</string>
+    <string name="ps_need_other">当前已隐藏。请先更改：%s</string>
+    <string name="ps_need_mark">当前已隐藏。请先将某个耳机按键设为书签</string>
+    <string name="ps_need_sensor">此手机没有运动传感器</string>
+    <string name="ps_need_reader">开启屏幕阅读器后才会显示</string>
+    <string name="ps_need_android">需要 Android 8 或更高版本</string>
     <plurals name="ps_restored">
         <item quantity="other">已恢复 %d 项设置</item>
     </plurals>
@@ -1118,6 +1152,9 @@
     <string name="ps_voice_own">%s，仅用于本书</string>
     <string name="ps_voice_only">仅用于本书</string>
     <string name="ps_voice_missing">手机上没有语音 %1$s，当前由 %2$s 朗读图书</string>
+    <string name="voice_try">试听：%s</string>
+    <string name="voice_hush">停止：%s</string>
+    <string name="voice_absent">手机上没有语音 %s，可在 RuVoice 设置中下载</string>
     <string name="ps_voice_tip">图书语音最好与屏幕阅读器的语音不同，但来自同一语音包：这样不会混淆，手机也不必在内存中保留两个模型。</string>
     <string name="ps_highlight">高亮</string>
     <string name="ps_highlight_none">无</string>
@@ -1126,6 +1163,8 @@
     <string name="ps_timer">睡眠定时器时长</string>
     <string name="ps_terms">睡眠定时器时长列表</string>
     <string name="ps_terms_edit">编辑列表</string>
+    <!-- Кнопка внизу листов темпа и таймера: открыть настройки плеера на этой строке. -->
+    <string name="ps_open">设置</string>
     <string name="ps_terms_hint">分钟数，用逗号分隔</string>
     <string name="ps_terms_default">恢复默认</string>
     <string name="ps_terms_bad">请输入 1 到 1440 的数字，最多 12 个</string>
@@ -1251,6 +1290,8 @@
     <string name="ps_bar_chapter">当前章节</string>
     <string name="ps_keep_books">将书单保存在内存中</string>
     <string name="ps_keep_books_hint">书籍有数百本时，书单和书签打开更快，但应用会占用更多内存。书籍不多时没有区别。</string>
+    <string name="ps_keep_filter">记住书单筛选</string>
+    <string name="ps_keep_filter_hint">例如在书单中选择“在读”后，下次打开仍是这个筛选。关闭时，每次都显示全部书籍。排序始终会被记住。</string>
     <string name="ps_synth">RuVoice 设置</string>
     <string name="ps_theme">主题</string>
     <string name="ps_large">大字</string>
@@ -1297,8 +1338,6 @@
     <string name="ps_volume_reader_hint">图书未朗读时，这些按键用于翻页，不调节读屏音量。</string>
     <string name="ps_mirror">点按左侧翻到下一页</string>
     <string name="ps_mirror_hint">适合左手使用，点按右侧返回上一页</string>
-    <string name="ps_gestures">页面手势</string>
-    <string name="ps_gestures_hint">点按左侧或右侧翻页，点按中间暂停或朗读。长按词语可修正读音或从这里朗读。沿左侧或右侧边缘上下滑动调节亮度。在中间向下滑动隐藏底部按钮，向上滑动恢复，图书菜单中也可操作。</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>
@@ -1311,6 +1350,37 @@
     </plurals>
     <string name="ps_tidy">去掉多余空格</string>
     <string name="ps_tidy_hint">去掉西里尔字母文本中句号和逗号前、左引号和左括号后的空格，页面显示和朗读均生效</string>
+    <!-- Другие слова, по которым находится настройка (reader/SettingsSearch.kt); на экране их не видно. -->
+    <string name="ps_words_voice">朗读者, 发音人</string>
+    <string name="ps_words_tempo">语速, 速度, 快, 慢</string>
+    <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
+    <string name="ps_words_clear">均衡器, 噪音, 街上</string>
+    <string name="ps_words_notes">脚注, 注释</string>
+    <string name="ps_words_timer">睡着, 入睡, 睡觉, 关闭</string>
+    <string name="ps_words_night">自动, 晚上, 睡觉</string>
+    <string name="ps_words_from">睡着, 错过, 位置</string>
+    <string name="ps_words_shake">晃动, 传感器, 动作</string>
+    <string name="ps_words_stir">睡着, 床上, 传感器, 翻身</string>
+    <string name="ps_words_warn">渐弱, 淡出, 定时结束</string>
+    <string name="ps_words_music">来电, 通话, 视频, 后台, 其他应用</string>
+    <string name="ps_words_navigator">来电, 通知, 地图, 导航</string>
+    <string name="ps_words_skip">后退, 前进, 快进, 按钮</string>
+    <string name="ps_words_volume">音量键, 翻页</string>
+    <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
+    <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
+    <string name="ps_words_second">汽车, 车载, 蓝牙, 自动播放</string>
+    <string name="ps_words_art">图片, 通知, 锁屏</string>
+    <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>
+    <string name="ps_words_font">字体, 字形, ttf, otf</string>
+    <string name="ps_words_lines">行距, 疏密</string>
+    <string name="ps_words_sides">边距, 页边, 宽度</string>
+    <string name="ps_words_theme">夜间, 深色, 黑, 白, 背景, 颜色</string>
+    <string name="ps_words_bright">变暗, 变亮, 夜间, 眼睛</string>
+    <string name="ps_words_mark">突出显示, 单词, 标记</string>
+    <string name="ps_words_turn">方向, 竖屏, 横屏, 躺着</string>
+    <string name="ps_words_screen">熄屏, 变黑, 锁屏</string>
+    <string name="ps_words_books">慢, 打开很久, 卡顿</string>
+    <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <!-- Голосом книги и в уведомлении, когда чтение оборвалось из-за ошибок синтеза -->
@@ -1357,4 +1427,57 @@
     <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
     <string name="book_updated">图书文件已更新，阅读位置和书签均已保留</string>
     <string name="record_channel">图书录制</string>
+    <!-- 图书播放器帮助：手势及其作用 -->
+    <string name="help_title">帮助</string>
+    <string name="help_what">手势、按钮、耳机、屏幕阅读器</string>
+    <string name="help_hint">点按页面左侧或右侧翻页，点按中间朗读。其他手势见帮助</string>
+    <string name="help_hint_mirrored">点按页面两侧翻页，点按中间朗读。其他手势见帮助</string>
+    <string name="help_hint_spoken">帮助中介绍了页面和按钮的用法，也可从图书菜单打开</string>
+    <string name="help_zone_back">上一页</string>
+    <string name="help_zone_play">朗读，\n暂停</string>
+    <string name="help_zone_next">下一页</string>
+    <string name="help_page">页面</string>
+    <string name="help_left">点按左侧</string>
+    <string name="help_right">点按右侧</string>
+    <string name="help_prev">上一页</string>
+    <string name="help_next">下一页</string>
+    <string name="help_middle">点按中间</string>
+    <string name="help_play">朗读或暂停</string>
+    <string name="help_swipe">横向滑动</string>
+    <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
+    <string name="help_hold">长按词语</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音、查找或翻译词语、复制句子</string>
+    <string name="help_edge">在边缘上下滑动</string>
+    <string name="help_edge_text">页面亮度</string>
+    <string name="help_down">在中间向下滑动</string>
+    <string name="help_down_text">隐藏底部按钮，向上滑动恢复</string>
+    <string name="help_note">点按脚注编号</string>
+    <string name="help_note_text">打开脚注内容</string>
+    <string name="help_image">点按图片中间</string>
+    <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
+    <string name="help_volume">音量键</string>
+    <string name="help_volume_text">未朗读时用于翻页</string>
+    <string name="help_buttons">按钮和图书列表</string>
+    <string name="help_steps">后退和前进按钮</string>
+    <string name="help_steps_text">点按：%1$s，长按：%2$s</string>
+    <plurals name="help_sentences">
+        <item quantity="other">%1$d 句</item>
+    </plurals>
+    <string name="help_number">页码</string>
+    <string name="help_number_text">点按可跳转到其他页或百分比</string>
+    <string name="help_timer_text">点按选择时间。计时期间长按可增加 10 分钟或一章</string>
+    <string name="help_face">手机屏幕朝下放置</string>
+    <string name="help_book">列表中的图书</string>
+    <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除</string>
+    <string name="help_once">按一次</string>
+    <string name="help_twice">按两次</string>
+    <string name="help_thrice">按三次</string>
+    <string name="help_reader">使用屏幕阅读器</string>
+    <string name="help_para">页面上的段落</string>
+    <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
+    <string name="help_scroll">滚动手势</string>
+    <string name="help_scroll_text">翻页</string>
+    <string name="help_actions_text">大步跳转和相邻章节在屏幕阅读器操作中</string>
+    <string name="help_letters">按词和字母阅读</string>
+    <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>
 </resources>

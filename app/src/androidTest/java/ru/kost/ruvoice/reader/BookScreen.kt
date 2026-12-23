@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.Display
 import android.view.Surface
+import android.view.accessibility.AccessibilityManager
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -53,7 +55,7 @@ abstract class BookScreen {
         for (n in listOf("player", "reading")) ctx.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; rate = 1f; setRule("en_proxy_books", false); setupShown = true }
         PlayerPrefs(ctx).apply { motion = false; stirThreshold = 0f }
-        ReadingPrefs(ctx).orientation = ScreenOrientation.PORTRAIT   // телефон может лежать на боку
+        ReadingPrefs(ctx).run { helpTold = true; orientation = ScreenOrientation.PORTRAIT }   // телефон может лежать на боку
         PlayerService.testMute = true
         storeFile.delete(); PlayerService.storeFileForTest = storeFile
         unwatch = main { PlayerService.watch { states += it } }   // на главном: первое состояние есть сразу
@@ -95,6 +97,17 @@ abstract class BookScreen {
     protected fun waitFor(what: String, ms: Long = 30_000, ok: () -> Boolean) {
         val t = SystemClock.elapsedRealtime()
         while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; ${states.lastOrNull()}"); Thread.sleep(20) }
+    }
+
+    /** Как при включенном чтеце: без этого режима система фокус чтеца не дает. */
+    protected fun asReader(test: () -> Unit) {
+        val ui = ins.uiAutomation; val flags = ui.serviceInfo.flags
+        fun touch(f: Int) { ui.serviceInfo = ui.serviceInfo.apply { this.flags = f } }
+        try {
+            touch(flags or AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE)
+            waitFor("режим чтеца") { ctx.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled }
+            test()
+        } finally { touch(flags) }
     }
 
     /** Касание того, что только что появилось: на телефоне включены анимации, до их конца Espresso видит вид не целиком или
