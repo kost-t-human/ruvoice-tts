@@ -804,14 +804,15 @@ object Normalizer {
             measuredNounAhead(rest)) m.value
         else "${m.groupValues[1]}:${m.groupValues[2]}"
     }
-    private fun times(text: String) = timeRe.replace(timeDots(text)) { m ->
+    // always — «чч:мм» всегда время (правило pair_time), и без слова рядом
+    private fun times(text: String, always: Boolean) = timeRe.replace(timeDots(text)) { m ->
         val (prep, h, mi, sec, frac, after) = m.destructured
         val hour = h.toInt(); val minute = mi.toInt()
         // «24:00» — полночь, «24:15» — уже не время
         if (hour !in 0..23 && !(hour == 24 && minute == 0) || minute !in 0..59) return@replace m.value
         val second = sec.toIntOrNull()
         if (sec.isNotEmpty() && (second == null || second !in 0..59)) return@replace m.value
-        val hasTrigger = prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
+        val hasTrigger = always || prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
         val case = timePrepCase[prep.lowercase()] ?: Case.NOM
         val sb = StringBuilder()
         if (prep.isNotEmpty()) sb.append(prep).append(' ')
@@ -3927,7 +3928,8 @@ object Normalizer {
         s = step("dates", ::dates)(s)
         // до времени: «масштаб до 1:10», «20:5 = 4» оно прочло бы часами
         s = Pairs.read(s, rules)
-        s = step("times", ::times)(s)
+        if (rules.on("arith") && rules.on("arith_always")) s = Pairs.always(s)
+        if (rules.on("times") || rules.on("pair_time")) s = times(s, rules.on("pair_time"))
         s = step("years", ::yearsWithG)(s)
         s = step("abbrev", ::cityAbbrev)(s)
         s = step("units", ::cardinalGenitiveSuffixUnit)(s)

@@ -29,13 +29,14 @@ import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.player.TtsText
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.withMorph
 import java.util.concurrent.Executors
 
 /** [Why] книги [doc] с тем голосом, списками и настройками, какие сейчас: их возьмет следующий абзац плеера. Создавать и звать не на
- * главном потоке и с одного. [own] - свой голос книги, если она не открыта, [chess] - ходы ее партий словами; [lists] - списки вместо включенных. */
+ * главном потоке и с одного. [own] - свой голос книги, если она не открыта, [signs] - ее выбор для "10:10", математики и ходов; [lists] - списки вместо включенных. */
 class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<ParaEdit>, private val skips: List<SkipRule>,
-              own: String? = null, private val chess: Boolean = PlayerService.chess, private val lists: Lists? = null) {
+              own: String? = null, signs: Signs = PlayerService.signs, private val lists: Lists? = null) {
     private val app = ctx.applicationContext
     private val prefs = Prefs(app)
     private val models = SileroModels.shared(app)
@@ -43,8 +44,8 @@ class BookWhy(ctx: Context, private val doc: BookDoc, private val edits: List<Pa
     val lang = voice?.lang ?: "ru"
     private val layer = Layers.of(lang)
     private val silent = skips + PlayerPrefs(app).brackets
-    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), chess = { chess }, skips = { silent })
-    private val why = prefs.rules().let { r -> if (doc.chess) r.with("chess", chess) else r }.let { rules ->
+    private val book = BookSynth(app, doc, prefs, prefs.sampleRate, { PlayerPrefs(app).footnotes }, { edits }, { null }, LoopStats(), signs = { signs }, skips = { silent })
+    private val why = book.chosen.rules(prefs.rules()).let { rules ->
         val english = if (rules.on("en_proxy_books") && EnglishProxy.chosen(app, prefs.enEngine) != null) prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS) else 0
         Why(models.data, models, lists?.dict ?: prefs.userDict(lang), lists?.replacements ?: prefs.replacements(lang), rules, layer, voice?.sym?.allowed ?: models.data.allowed, book.names, english)
     }

@@ -481,7 +481,7 @@ object PlayerRules {
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
                 else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = if (auto != null) here.edits else (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) },
-            skips = if (auto != null) here.skips else (here.skips + there.skips).distinct(), noChess = here.noChess || auto == null && there.noChess,
+            skips = if (auto != null) here.skips else (here.skips + there.skips).distinct(), signs = if (auto != null) here.signs else here.signs.or(there.signs),
             offered = here.offered || auto == null && there.offered)   // без самих правок чужая отметка отняла бы предложение
         return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }

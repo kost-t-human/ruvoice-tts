@@ -23,6 +23,7 @@ import ru.kost.ruvoice.book.BookError
 import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.text.Signs
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.File
@@ -121,7 +122,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val log = RecordLog.start(dir(app), now.copy(folder = place.folder?.toString(), blank = place.blank), rest?.upTo(m) ?: listOf(m)).also(begun)
         cover(doc)
         val prefs = PlayerPrefs(app); val footnotes = prefs.footnotes; val edits = old?.edits.orEmpty(); val skips = old?.skips.orEmpty() + prefs.brackets
-        val book = BookSynth(app, doc, engine, now.rate, { footnotes }, { edits }, { voice }, stats, pool, chess = { old?.noChess != true }) { skips }
+        val book = BookSynth(app, doc, engine, now.rate, { footnotes }, { edits }, { voice }, stats, pool, signs = { old?.signs ?: Signs() }) { skips }
         val total = parts.sumOf { (it.until - it.from).toLong() }; var before = 0L
         for ((i, p) in parts.withIndex()) {
             if (i >= log.last.part) {

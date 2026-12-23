@@ -352,6 +352,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 }, listOf(R.string.sr_rate, R.string.sr_max_rate, R.string.sr_max_rate_hint, R.string.sr_try, R.string.sr_try_hint).joinToString(" ") { getString(it) } + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
                 extra(callersBlock(inflater, list), getString(R.string.callers_title) + " " + getString(R.string.callers_hint) + " " + prefs.recentCallers().joinToString(" ") { it.first.label + " " + it.first.pkg })
             }
+            // "10:10" читается одним способом: включили один - остальные гаснут
+            if (key in Rules.PAIRS) toggle.setOnCheckedChangeListener { _, on -> if (on) for (k in Rules.PAIRS) if (k != key) list.findViewWithTag<MaterialSwitch>(k)?.isChecked = false }
             // английский другим движком: при включении — предупреждение; под каждым тумблером — свой порог слов,
             // под последним — движок, голос, темп и громкость (общие)
             if (key == "en_proxy_books" || key == "en_proxy_sr") {

@@ -456,6 +456,12 @@
     <string name="rule_years_hint_uk">«у 1812 р.» is read as «у тисяча вісімсот дванадцятому році», «у 1990-х роках» as «у тисяча дев’ятсот дев’яностих роках», also «1941-1945 роки».</string>
     <string name="rule_times">Time of day</string>
     <string name="rule_times_hint">«в 21:30» is read as «в двадцать один час тридцать минут». Only with a preposition or a word like «утра/вечера» (a.m./p.m.) nearby, so a Bible reference like «Иоанна 3:16» is left alone.</string>
+    <string name="rule_pair_time">«10:10» always as time</string>
+    <string name="rule_pair_time_hint">«10:10» is read as «десять часов десять минут» even without a preposition nearby. Only one of the three can be on: time, score or ratio. With all of them off, the words nearby decide: «в 10:10», «со счётом 10:10», «в масштабе 1:10».</string>
+    <string name="rule_pair_score">«10:10» as a score</string>
+    <string name="rule_pair_score_hint">For books about sports: «10:10» is read as «десять десять». «10:10 утра», «21:10:45» and «Иоанна 3:16» are read as usual.</string>
+    <string name="rule_pair_ratio">«10:10» as a ratio</string>
+    <string name="rule_pair_ratio_hint">For recipes, photography and scales: «10:10» is read as «десять к десяти». «10:10 утра», «21:10:45» and «Иоанна 3:16» are read as usual.</string>
     <string name="rule_times_hint_be">«21:30» is read as «дваццаць адна гадзіна трыццаць хвілін», «у 7.30» as «у сем гадзін трыццаць хвілін».</string>
     <string name="rule_times_hint_uk">«21:30» is read as «двадцять одна година тридцять хвилин», «о 7.30» as «о сьомій тридцять».</string>
     <string name="rule_phones">Phone numbers</string>
@@ -500,6 +506,8 @@
     <string name="rule_sections_hint_uk">«2.10.3» is read as «два крапка десять крапка три», «п. 4.12» as an item number, not a date. Two numbers with a dot and no label («1.2») stay a decimal or a date.</string>
     <string name="rule_arith">Arithmetic</string>
     <string name="rule_arith_hint">«2 + 3 = 5» is read as «два плюс три равно пять», also the multiplication and division signs, «^» and a minus before «=».</string>
+    <string name="rule_arith_always">Arithmetic everywhere</string>
+    <string name="rule_arith_always_hint">For problem books: signs between numbers and letters are always read. «7-5» is read as «семь минус пять», «x - y» as «икс минус игрек», «12:4» as «двенадцать разделить на четыре». In an ordinary book, ranges such as «7-5» are read this way too. Needs «Arithmetic» to be on.</string>
     <string name="rule_arith_hint_be">«2 + 3 = 5» is read as «два плюс тры роўна пяць», «10²» as «дзесяць у квадраце», «x > 5» as «экс больш за пяць», also the multiplication and division signs, «√» and sizes like «5х10».</string>
     <string name="rule_arith_hint_uk">«2 + 3 = 5» is read as «два плюс три дорівнює п’ять», «10²» as «десять у квадраті», «x > 5» as «екс більше за п’ять», also the multiplication and division signs, «√» and sizes like «5х10».</string>
     <string name="rule_thousands">Digit groups in large numbers</string>
@@ -977,7 +985,6 @@
     <string name="reader_night">Night theme</string>
     <string name="reader_day">Day theme</string>
     <string name="reader_read_notes">Read footnotes aloud</string>
-    <string name="reader_chess">Chess notation</string>
     <string name="reader_note_title">Footnote</string>
     <string name="reader_note_close">Close footnote</string>
     <string name="reader_prev_chapter">Previous chapter</string>
@@ -1571,6 +1578,34 @@
     <string name="ps_brackets_round">Round</string>
     <string name="ps_brackets_square">Square</string>
     <string name="ps_brackets_both">Round and square</string>
+    <string name="signs_title">Numbers and signs</string>
+    <string name="signs_pairs">Numbers with a colon, «10:10»</string>
+    <string name="signs_pairs_hint">«Time»: десять часов десять минут. «Score»: десять десять. «Ratio»: десять к десяти. With «By context» the words nearby decide. «10:10 утра», «21:10:45» and «Иоанна 3:16» do not depend on this. Each book can have its own choice in its menu.</string>
+    <string name="signs_math">Math</string>
+    <string name="signs_math_hint">«By context» reads examples like «2 + 3 = 5», «Always in words» also reads «7-5» as «семь минус пять». Each book can have its own choice in its menu.</string>
+    <string name="signs_chess">Chess</string>
+    <string name="signs_chess_hint">«12. Кf3» is read as «двенадцатый ход: конь эф три». The player recognizes a chess book by itself. Each book can have its own choice in its menu.</string>
+    <string name="signs_chess_auto">Recognize by the book</string>
+    <string name="signs_common">Same as all books: %s</string>
+    <string name="signs_engine">Same as the engine rules: %s</string>
+    <string name="signs_all">For all books</string>
+    <string name="signs_sense">By context</string>
+    <string name="signs_sense_eg">«в 10:10» as «в десять часов десять минут», «счёт 2:1» as «счёт два один», «масштаб 1:10» as «масштаб один к десяти»</string>
+    <string name="signs_time">Time</string>
+    <string name="signs_time_eg">«10:10» as «десять часов десять минут»</string>
+    <string name="signs_score">Score</string>
+    <string name="signs_score_eg">«10:10» as «десять десять»</string>
+    <string name="signs_ratio">Ratio</string>
+    <string name="signs_ratio_eg">«10:10» as «десять к десяти»</string>
+    <string name="signs_math_eg">«2 + 3 = 5» as «два плюс три равно пять»</string>
+    <string name="signs_math_always">Always in words</string>
+    <string name="signs_math_always_eg">«7-5» as «семь минус пять», «12:4» as «двенадцать разделить на четыре»</string>
+    <string name="signs_math_off">Off</string>
+    <string name="signs_math_off_eg">Operation signs are not read in words</string>
+    <string name="signs_chess_on">Moves in words</string>
+    <string name="signs_chess_on_eg">«12. Кf3» as «двенадцатый ход: конь эф три»</string>
+    <string name="signs_chess_off">As ordinary text</string>
+    <string name="signs_chess_off_eg">«12. Кf3» is read without the words for «move» and «knight»</string>
     <string name="ps_breaks">Pauses at headings and chapters</string>
     <string name="ps_breaks_hint">The usual ones are twice the paragraph pause after a heading, three times between scenes and four times before a chapter. Also applies to recording to a file.</string>
     <string name="ps_breaks_plain">Same as between paragraphs</string>
@@ -1826,6 +1861,9 @@
     <string name="ps_words_notes">footnotes, remarks</string>
     <string name="ps_words_image">illustrations, images, caption</string>
     <string name="ps_words_brackets">skip, remarks, references</string>
+    <string name="ps_words_pairs">colon, time, score, sports, scale, ratio, hours</string>
+    <string name="ps_words_math">arithmetic, formulas, plus, minus, problem book</string>
+    <string name="ps_words_chess">moves, game, notation, pieces</string>
     <string name="ps_words_breaks">silence, scene, between chapters</string>
     <string name="ps_words_chapter">gong, chime, jingle, melody, signal, chapter</string>
     <string name="ps_words_lead">cut off, swallows, beginning of a word, bluetooth, headphones</string>

@@ -68,8 +68,8 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    val lists: Lists? = null,
                    /** паузы и высота вместо настроек RuVoice (свои у книги) */
                    val tone: Tone? = null,
-                   /** ходы партий словами ([ru.kost.ruvoice.text.Chess]); null - как в правилах */
-                   val chess: Boolean? = null)
+                   /** как читать "10:10", математику и ходы партий вместо правил; null - как в правилах */
+                   val signs: Signs? = null)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -190,7 +190,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // плееру fast_start не нужен: следующий кусок он считает заранее сам
             val rules = (if (req.player) baseRules.with("fast_start", false)
                 else if (!screenReader) baseRules else baseRules.screenReader().let { if (it.on("sr_edit_field") && Rules.isEditField(reqText, prefs.srEditMarkers)) it.editField() else it }).let { r -> req.fastStart?.let { r.with("fast_start", it) } ?: r }
-                .let { r -> req.chess?.let { r.with("chess", it) } ?: r }
+                .let { r -> req.signs?.rules(r) ?: r }
             // правило verbose_log: книжный запрос — в журнал как пришёл (невидимые знаки и ударения кодами), с голосом и темпом:
             // видно, что прислала читалка. Фразы экранного чтеца не пишем — там переписка; книгу плеера тоже
             if (!screenReader && !req.player && rules.on("verbose_log")) note("от ${caller?.pkg ?: "?"}: голос $wantedName, темп %.2f, высота %.2f: «%s»".format(rate, pitch, visible(reqText)))

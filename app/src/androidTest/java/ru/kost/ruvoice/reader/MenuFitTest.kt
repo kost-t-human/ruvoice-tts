@@ -155,9 +155,9 @@ class MenuFitTest : BookScreen() {
             }
             val back = main { ReaderActivity::class.java.getDeclaredMethod("backLabel", Int::class.java).apply { isAccessible = true }.invoke(r, doc.chapters[1].start) as String }
             finger("⋮ книги", a.findViewById(R.id.menu))
-            check("меню книги", 15, back) { a.findViewById<View>(R.id.menu).performClick() }
+            check("меню книги", 16, back) { a.findViewById<View>(R.id.menu).performClick() }
             main { state.value = RecordState.Running(RecordRequest("x", 0..0, RecordSplit.ONE, 1f, uri), 34, "", false) }
-            check("меню книги, запись", 15, back) { a.findViewById<View>(R.id.menu).performClick() }
+            check("меню книги, запись", 16, back) { a.findViewById<View>(R.id.menu).performClick() }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             // такой абзац в книге не один раз, поэтому есть и "Не читать такое"
             for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 6) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }

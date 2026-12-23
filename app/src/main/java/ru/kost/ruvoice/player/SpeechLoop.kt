@@ -31,6 +31,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.BookSynth.Companion.failure
+import ru.kost.ruvoice.text.Signs
 
 /** Колбэки идут с потока вывода (THREAD_PRIORITY_URGENT_AUDIO) под замком плеера, onError и с потока синтеза, onEnd и
  * с потока, позвавшего pause() или stopAtSentenceEnd():
@@ -82,11 +83,11 @@ class LoopStats {
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
  * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет.
- * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). [chess]: ходы шахматной книги словами. [lists]: списки вместо включенных. */
+ * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). [signs]: выбор книги для "10:10", математики и ходов. [lists]: списки вместо включенных. */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
                  private val capacityMs: Int = 45000,
-                 private val ownVoice: () -> String = { "" }, private val chess: () -> Boolean = { true }, private val skips: () -> List<SkipRule> = { emptyList() },
+                 private val ownVoice: () -> String = { "" }, private val signs: () -> Signs = { Signs() }, private val skips: () -> List<SkipRule> = { emptyList() },
                  private val leadIn: () -> Int = { prefs.leadIn }, lists: Lists? = null) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
@@ -94,7 +95,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, chess = chess, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null)
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, signs = signs, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null)
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()
