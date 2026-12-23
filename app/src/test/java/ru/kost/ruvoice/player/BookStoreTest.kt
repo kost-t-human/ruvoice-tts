@@ -153,6 +153,20 @@ class BookStoreTest {
         assertEquals(old, s.get("content://a"))
     }
 
+    /** Заметка лежит за тем, что читает прежняя версия, и только у закладок с заметкой; негодная - пусто, а закладка цела. */
+    @Test fun markNoteKeptPastOldFields() {
+        val f = tmp.newFile("books.json"); val s = BookStore(f); val plain = Place(9, 90, "Он встал"); val noted = Place(40, 91, "Дождь", "Кто \"он\"?\nПеречитать", 95)
+        s.put(entry("content://a", 1).copy(bookmarks = listOf(plain, noted, plain.copy(offset = 50, noteAt = 96))))
+        assertEquals(listOf(plain, noted, plain.copy(offset = 50, noteAt = 96)), s.get("content://a")!!.bookmarks)
+        val o = org.json.JSONArray(f.readText()).getJSONObject(0); val all = o.getJSONArray("bookmarks")
+        assertEquals("без заметки запись прежняя", 3, all.getJSONArray(0).length())
+        assertEquals("прежняя версия читает свое", listOf(40, 91L, "Дождь"), all.getJSONArray(1).let { listOf(it.getInt(0), it.getLong(1), it.getString(2)) })
+        all.getJSONArray(1).put(3, 7).put(4, "вчера"); all.put(org.json.JSONArray("[60, 1, \"Да\", \"${"ы".repeat(900)}\", 99999999999999999]"))
+        f.writeText("[$o]")
+        val got = s.get("content://a")!!.bookmarks
+        assertEquals(noted.copy(note = "", noteAt = 0), got[1]); assertEquals(Place.MAX_NOTE, got[3].note.length); assertTrue(got[3].noteAt <= System.currentTimeMillis())
+    }
+
     /** Плеер пишет место, экран книги в это время правки: ни то ни другое не теряется. */
     @Test fun updateChangesOnlyGivenFields() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)

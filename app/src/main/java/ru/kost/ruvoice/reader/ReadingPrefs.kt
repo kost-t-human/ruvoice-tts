@@ -144,6 +144,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
+    /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
+    var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
     /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */
     var tidySpaces: Boolean get() = getB("tidySpaces"); set(v) = putB("tidySpaces", v)
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */

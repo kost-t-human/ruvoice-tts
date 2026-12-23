@@ -41,6 +41,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.AwakeMark
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Skipped
@@ -1100,6 +1101,57 @@ class ReaderActivityTest : BookScreen() {
             seek(para(2).start); ReadingPrefs(ctx).pageNotes = true
             press(R.id.play); waitFor("третий абзац позади", 90_000) { now.offset > para(2).start + para(2).notes[0].at }
             assertFalse("сноски внизу страницы", shown(R.id.noteCard))
+        }
+    }
+
+    private fun marks() = store.all().single().bookmarks
+    /** Закладка на [n]-м абзаце главы, как будто ее поставили раньше. */
+    private fun putMark(n: Int): Int = doc.chapters[0].paras[n].let { p ->
+        store.update(store.all().single().uri) { it.copy(bookmarks = it.bookmarks + Place(p.start, 1, p.text.take(30))) }
+        PlayerService.marksChanged(); p.start
+    }
+    private fun ribbonTap(i: Int = 0) { val r = main { pv.ribbons[i].second }; tap(0.97f, r.centerY() / pv.height) }
+
+    /** Выключено - ни меток, ни кнопки заметки; включено - касание метки открывает заметку, поворот не теряет написанного. */
+    @Test fun markNotesOnPageAndInList() = reader { sc ->
+        val at = putMark(1); waitFor("закладка у плеера") { main { PlayerService.marks } == listOf(at) }
+        assertTrue(main { pv.ribbons }.isEmpty())
+        press(R.id.contents); waitFor("закладки") { main { a.toc?.entry?.bookmarks?.size == 1 } }
+        tapOn(withText(R.string.reader_tab_marks), isDialog())
+        inWindow(withId(R.id.note)).check(matches(withEffectiveVisibility(Visibility.GONE))); tapOn(withText(R.string.close), isDialog())
+
+        ReadingPrefs(ctx).markNotes = true
+        recreate(sc); waitFor("метка") { main { pv.ribbons.map { it.first } } == listOf(at) }
+        val was = page
+        ribbonTap(); waitFor("окно") { main { a.noting?.isShowing } == true }
+        assertEquals("не листает", was, page)
+        type(R.id.field, "Кто этот смотритель?")
+        recreate(sc); waitFor("окно с тем же текстом") { main { a.noting?.isShowing } == true && field(R.id.field) == "Кто этот смотритель?" }
+        ok(); waitFor("записана") { marks().single().note == "Кто этот смотритель?" }
+
+        press(R.id.contents); waitFor("закладки") { main { a.toc?.entry?.bookmarks?.size == 1 } }
+        tapOn(withText(R.string.reader_tab_marks), isDialog())
+        inWindow(withText(containsString(str(R.string.reader_mark_line, "Кто этот смотритель?")))).check(matches(isDisplayed()))
+        dv<View>(R.id.note).let { v -> main { assertTrue("${v.width}x${v.height}", minOf(v.width, v.height) >= 48 * v.resources.displayMetrics.density - 1) } }
+        tapOn(withId(R.id.note), isDialog()); waitFor("окно заметки") { main { a.noting?.isShowing } == true }
+        onView(withId(R.id.field)).inRoot(isDialog()).perform(replaceText("Сторож"), closeSoftKeyboard())
+        ok(); waitFor("поправлена") { marks().single().note == "Сторож" }
+        tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.cancel), isDialog()); assertEquals(1, marks().size)
+        tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.delete), isDialog())
+        waitFor("удалена") { marks().isEmpty() && main { pv.ribbons }.isEmpty() }
+    }
+
+    /** Закладку ставят во время чтения: метка есть сразу, фраза не прервалась; окно заметки чтение не останавливает. */
+    @Test fun markShownWhileReading() {
+        ReadingPrefs(ctx).markNotes = true
+        reader {
+            tap(0.5f); playing()
+            val from = states.size
+            press(R.id.menu); tapOn(withText(R.string.player_mark), isPlatformPopup())
+            waitFor("метка") { main { pv.ribbons }.isNotEmpty() }
+            ribbonTap(); waitFor("окно") { main { a.noting?.isShowing } == true }
+            val n = states.size; waitFor("еще слова") { states.size > n + 3 }
+            assertTrue("чтение не прервалось", states.drop(from).all { it.playing }); pressBack()
         }
     }
 

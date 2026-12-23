@@ -933,6 +933,11 @@
     <string name="reader_no_places">您跳转前的位置会显示在这里</string>
     <string name="reader_mark_remove">删除书签：%s</string>
     <string name="reader_mark_removed">书签已删除</string>
+    <string name="reader_mark_note">书签备注</string>
+    <string name="reader_mark_note_of">书签备注：%s</string>
+    <string name="reader_mark_here">书签</string>
+    <string name="reader_mark_line">备注：%s</string>
+    <string name="reader_mark_ask">删除书签及其备注？</string>
     <string name="reader_not_saved">无法保存：%s</string>
     <string name="reader_session_start">上次开始之前，%s</string>
     <plurals name="reader_skipped">

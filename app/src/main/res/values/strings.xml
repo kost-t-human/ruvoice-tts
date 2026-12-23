@@ -962,6 +962,11 @@
     <string name="reader_no_places">Здесь появятся места, с которых вы переходили</string>
     <string name="reader_mark_remove">Удалить закладку: %s</string>
     <string name="reader_mark_removed">Закладка удалена</string>
+    <string name="reader_mark_note">Заметка к закладке</string>
+    <string name="reader_mark_note_of">Заметка к закладке: %s</string>
+    <string name="reader_mark_here">закладка</string>
+    <string name="reader_mark_line">Заметка: %s</string>
+    <string name="reader_mark_ask">Удалить закладку вместе с заметкой?</string>
     <string name="reader_not_saved">Не удалось сохранить: %s</string>
     <string name="reader_session_start">До последнего запуска, %s</string>
     <plurals name="reader_skipped">

@@ -939,6 +939,11 @@
     <string name="reader_no_places">Places you jumped from will appear here</string>
     <string name="reader_mark_remove">Delete bookmark: %s</string>
     <string name="reader_mark_removed">Bookmark deleted</string>
+    <string name="reader_mark_note">Bookmark note</string>
+    <string name="reader_mark_note_of">Note for bookmark: %s</string>
+    <string name="reader_mark_here">bookmark</string>
+    <string name="reader_mark_line">Note: %s</string>
+    <string name="reader_mark_ask">Delete the bookmark together with its note?</string>
     <string name="reader_not_saved">Could not save: %s</string>
     <string name="reader_session_start">Before the last start, %s</string>
     <plurals name="reader_skipped">

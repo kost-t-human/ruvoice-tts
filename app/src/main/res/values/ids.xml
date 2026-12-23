@@ -12,6 +12,8 @@
     <item name="reader_lookup" type="id" />
     <item name="reader_copy" type="id" />
     <item name="reader_skip" type="id" />
+    <!-- Там же: заметка к закладке, которая стоит в этом абзаце. -->
+    <item name="reader_mark_note" type="id" />
     <!-- Кнопка "Дополнительно" в настройках плеера. -->
     <item name="more_settings" type="id" />
     <!-- "RuVoice" в их шапке: настройки движка. -->

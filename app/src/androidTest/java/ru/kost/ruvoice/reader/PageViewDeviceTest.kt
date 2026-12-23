@@ -133,6 +133,27 @@ class PageViewDeviceTest {
         }
     }
 
+    /** Метка закладки на правом поле у своей строки; рядом листание, а у чтеца - состояние и действие на абзаце. */
+    @Test fun markRibbonTapAndAction() {
+        val second = long.length + 1
+        withView(book(ParaKind.TEXT to long, ParaKind.TEXT to "$long.")) { pv, _ ->
+            val got = ArrayList<List<Int>>(); val zones = ArrayList<Zone>()
+            main { pv.onMark = { got += it }; pv.onZone = { zones += it }; pv.marked(listOf(second)) }
+            val r = main { pv.ribbons.single() }.second
+            assertTrue("$r на поле", r.left >= pv.textLeft + pv.textWidth && r.right <= pv.width)
+            assertTrue("чернила", draw(pv).let { b -> b.getPixel(r.centerX().toInt(), r.top.toInt() + 3) != b.getPixel(1, 1) })
+            tap(pv, r.centerX(), r.centerY()); assertEquals(listOf(listOf(second)), got); assertTrue(zones.isEmpty())
+            tap(pv, pv.width - 5f, r.centerY() + 60 * ctx.resources.displayMetrics.density); assertEquals(listOf(Zone.NEXT), zones)
+
+            assertNull(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(node(pv, 0)).stateDescription)
+            val info = androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(node(pv, 1))
+            assertEquals(ctx.getString(R.string.reader_mark_here), info.stateDescription?.toString())
+            assertEquals(ctx.getString(R.string.reader_mark_note), info.actionList.single { it.id == R.id.reader_mark_note }.label?.toString())
+            assertTrue(main { provider(pv).performAction(id(pv, 1), R.id.reader_mark_note, null) }); assertEquals(2, got.size)
+            main { pv.marked(emptyList()) }; assertTrue(main { pv.ribbons }.isEmpty())
+        }
+    }
+
     @Test fun offsetAtFindsWord() {
         val doc = book(ParaKind.TEXT to long, ParaKind.TEXT to "Второй абзац.")
         withView(doc) { pv, _ ->

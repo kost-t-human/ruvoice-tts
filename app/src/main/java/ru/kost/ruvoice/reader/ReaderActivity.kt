@@ -31,6 +31,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
@@ -50,6 +51,7 @@ import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.PlaybackException
@@ -157,6 +159,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Место метки сноски на карточке и той, чью карточку закрыли крестиком. */
         var note: Int? = null
         var noteShut: Int? = null
+        /** Заметка, которую пишут: закладка и текст. Поворот закрывает окно, но не должен стоить человеку слов. */
+        var draft: Pair<Place, String>? = null
         override fun onCleared() { added = { _, _ -> }; goOn = {}; pages?.close(); link?.release() }
     }
 
@@ -479,6 +483,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onLookup = { at, words -> pickWord(at, words, R.string.reader_lookup) { lookup(it.word) } }
         pv.onCopy = ::copyPhrase
         pv.onSkip = ::askSkip
+        pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
         pv.onMiddleSwipe = ::hidePanel
@@ -601,11 +606,12 @@ class ReaderActivity : AppCompatActivity() {
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
-        pv.muted(PlayerService.mute)
+        pv.muted(PlayerService.mute); pv.marked(if (prefs.markNotes) PlayerService.marks else emptyList())
         if (doc !== kept.doc) {
             kept.pages?.close()
             kept.pages = null; kept.look = null; want = null; pv.page = null; pv.book = null
             forget()
+            kept.draft?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null
             controls()
             val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
@@ -633,6 +639,7 @@ class ReaderActivity : AppCompatActivity() {
         land(); pill()
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
+        if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
     }
@@ -1068,10 +1075,47 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var t: TocDialog
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
+            if (prefs.markNotes) { p -> editNote(p, p.note) {} } else null,
             { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
+
+    /** Заметка закладки, которая стоит в [at]; закладок в абзаце бывает несколько, тогда спросить, какой. */
+    private fun openMark(at: List<Int>) {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return; val store = PlayerService.store(this)
+        PlayerService.awake()
+        val refocus = returning()
+        fun open(offset: Int) = disk({ store.get(uri)?.bookmarks.orEmpty().lastOrNull { it.offset == offset } }) { p -> if (p != null && kept.doc === doc && noting?.isShowing != true) editNote(p, p.note, refocus) }
+        if (at.size == 1) { open(at[0]); return }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_mark_note).setItems(at.map { markWords(doc, it) }.toTypedArray()) { _, i -> open(at[i]) }
+            .setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+    }
+    private fun markWords(doc: BookDoc, at: Int) = ReaderRules.firstWords(doc, at, 12).ifEmpty { getString(R.string.book_illustration) }
+
+    /** Окно заметки к закладке [p] с текстом [text]. Чтение идет дальше. Пока не записано, текст цел: не вышло - окно вернется с ним. */
+    private fun editNote(p: Place, text: String, refocus: () -> Unit) {
+        val doc = kept.doc ?: return; val uri = kept.uri ?: return; val store = PlayerService.store(this)
+        val view = layoutInflater.inflate(R.layout.dialog_note, null)
+        view.findViewById<TextView>(R.id.words).text = markWords(doc, p.offset)
+        val field = view.findViewById<TextView>(R.id.field)
+        field.text = text; kept.draft = p to text
+        field.doAfterTextChanged { PlayerService.awake(); kept.draft = p to field.text.toString() }
+        fun save() {
+            val new = field.text.toString(); kept.draft = null
+            var failed = true
+            disk({ writeNote(uri, p, new); failed = false; store.get(uri) },
+                { if (failed && kept.doc === doc) { kept.draft = p to new; if (!isDestroyed) editNote(p, new, refocus) } }) { e -> toc?.run { entry = e; back(p) } ?: refocus() }
+        }
+        val d = MaterialAlertDialogBuilder(this).setTitle(R.string.reader_mark_note).setView(view)
+            .setPositiveButton(R.string.save) { _, _ -> save() }.setNegativeButton(R.string.cancel) { _, _ -> kept.draft = null; refocus() }.setOnCancelListener { kept.draft = null; refocus() }.create()
+        // готовую заметку сначала читают: клавиатура ее не закрывает
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or if (text.isEmpty()) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        d.show(); noting = d.own()
+        if (text.isEmpty()) field.requestFocus()
+    }
+    private fun writeNote(uri: String, p: Place, text: String) { PlayerService.store(this).update(uri) { PlayerRules.noted(it, p, text, System.currentTimeMillis()) }; PlacesFolder.push(this) }
+    @VisibleForTesting internal var noting: Dialog? = null; private set
 
     private fun goTo() {
         val doc = kept.doc ?: return; val b = kept.pages ?: return; val p = pv.page ?: return
@@ -1413,7 +1457,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Закладки простым текстом в любую программу. */
     private fun sendMarks(doc: BookDoc, marks: List<Place>) {
         val image = getString(R.string.book_illustration)
-        disk({ MarksText.build(doc, marks, { at -> PlayerService.phrases(at).firstOrNull() ?: ReaderRules.para(doc, at).let { it.start..it.start + it.text.length } }, { chapterName(doc, it) }, image) { n, of -> getString(R.string.reader_marks_cut, n, of) } }) {
+        disk({ MarksText.build(doc, marks, { at -> PlayerService.phrases(at).firstOrNull() ?: ReaderRules.para(doc, at).let { it.start..it.start + it.text.length } }, { chapterName(doc, it) }, image, if (prefs.markNotes) { s -> getString(R.string.reader_mark_line, s) } else null) { n, of -> getString(R.string.reader_marks_cut, n, of) } }) {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it).putExtra(Intent.EXTRA_SUBJECT, doc.title)
             startActivity(Intent.createChooser(send, null))
         }
