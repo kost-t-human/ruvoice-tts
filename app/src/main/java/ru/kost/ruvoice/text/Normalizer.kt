@@ -3776,7 +3776,9 @@ object Normalizer {
         // Комбинированное ударение (U+0301) → «+» перед гласной, как ждёт модель; невидимые
         // соединители (U+200B–U+200D, U+2060, U+FEFF, U+034F) и мягкий перенос книг (U+00AD) выкидываем — иначе слово рвётся на куски.
         // Эмодзи — до выкидывания соединителей: «👨‍👩‍👧» держится на U+200D, а «1️⃣» ушёл бы в числа.
-        var s = if (rules.on("emoji_off")) noSmileys(text, Emoji.shared) else text
+        // Шахматные ходы - самыми первыми: фигурки ♘ забрали бы эмодзи, «0-0» - счет, «+» - ударение.
+        val moves = if (rules.on("chess")) Chess.read(text) else text
+        var s = if (rules.on("emoji_off")) noSmileys(moves, Emoji.shared) else moves
         if (rules.on("emoji")) s = Emoji.shared?.apply(s) ?: s
         s = namedReadings(s)
         if (rules.on("emoji")) s = smileys(s)

@@ -136,7 +136,8 @@ object Splitter {
         // Реальный пайплайн режет на предложения ДО Normalizer.prepare() (review round 1 п.1):
         // без этого «Всё. . . Дальше.» резалось бы по каждой точке многоточия. punctuation()
         // идемпотентна, повторный вызов внутри prepare() ничего не портит.
-        val cleaned = Normalizer.punctuation(text, rules, layer.mathMinus)
+        // шахматные ходы - до знаков: "!!" слилось бы в "!", а точка номера рвала бы ход
+        val cleaned = Normalizer.punctuation(if (rules.on("chess") && "chess" !in layer.unsupported) Chess.shield(text) else text, rules, layer.mathMinus)
         val maxLen = rules.maxLen
         val merged = mutableListOf<String>()
         for (piece in sentenceEnd.split(cleaned.trim())) {
