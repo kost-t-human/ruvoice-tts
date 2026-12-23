@@ -1830,6 +1830,23 @@ class PlayerServiceDeviceTest {
         assertTrue("${now.timerLeftMs}", now.timerLeftMs > 12_000)
     }
 
+    /** Касание и громкость таймер не заводят: срок идет, а место, где человек не спал, запоминается. "Перед остановкой" - только там. */
+    @Test fun touchOnlyMarks() {
+        val p = PlayerPrefs(ctx).apply { timerTouch = 1; timerVolume = false; timerWarning = 2 }
+        timed(10)
+        shift += 120_000; tick()
+        val left = now.timerLeftMs
+        PlayerService.awake()
+        assertTrue("касание посреди срока: ${now.timerLeftMs}", onMain { now.timerLeftMs } <= left)
+        assertTrue("место запомнили", onMain { PlayerService.marksForTest }.last().run { !stir && offset >= starts(1)[1] })
+        shift += now.timerLeftMs - 40_000; tick()
+        onMain { PlayerService.volumeForTest(ctx, 5, 4) }; assertTrue("громкость: ${now.timerLeftMs}", now.timerLeftMs <= 40_000)
+        PlayerService.awake(); waitFor("перед остановкой касание продлевает", 2000) { now.timerLeftMs > 9 * 60_000 }
+        p.timerTouch = 2; shift += now.timerLeftMs - 40_000; tick()
+        PlayerService.awake(); assertTrue("нет: ${now.timerLeftMs}", onMain { now.timerLeftMs } <= 40_000)
+        onMain { controller.seekToNext() }; waitFor("команда продлевает всегда", 2000) { now.timerLeftMs > 9 * 60_000 }
+    }
+
     /** Клавиша громкости - касание, и с погашенным экраном: срок снова полный, предупреждение снято. Программа ставит сразу нужную. */
     @Test fun volumeKeyPostponesTimer() {
         PlayerPrefs(ctx).timerWarning = 2

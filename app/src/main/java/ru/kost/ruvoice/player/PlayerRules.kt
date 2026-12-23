@@ -82,6 +82,9 @@ object PlayerRules {
      * [PlayerPrefs.timerWarning], [warned] - последняя минута уже идет. */
     fun pressExtends(on: Boolean, playing: Boolean, warning: Int, warned: Boolean): Boolean = on && playing && warning == 2 && warned
 
+    /** Касание страницы заводит таймер заново: [set] - [PlayerPrefs.timerTouch], [ending] - таймер уже предупредил или вышел. */
+    fun touchExtends(set: Int, ending: Boolean): Boolean = set == 0 || set == 1 && ending
+
     /** Таймер предупреждает о конце, а до конца главы [leftMs]: дочитать ее, если это не дольше [maxMin] минут; 0 - не дочитывать. */
     fun finishChapter(leftMs: Long, maxMin: Int): Boolean = leftMs in 1..maxMin * MIN
 

@@ -1069,7 +1069,13 @@ class PlayerService : MediaLibraryService() {
         return listOfNotNull(name?.trimEnd('.'), rest.joinToString(", ")).joinToString(". ", postfix = ".")
     }
     @VisibleForTesting internal fun whereForTest() = whereText(loop!!)
-    private fun touched() { endShake(); if (playing || atImage) { awakeMark(); push() } }
+    /** Коснулись страницы или громкости: человек не спит. [again] false: срок идет своим чередом, а место запоминается. */
+    private fun touched(again: Boolean) {
+        endShake()
+        if (!playing && !atImage) return
+        if (again) awakeMark() else marks = AwakeMarks.add(marks, AwakeMark(position, wall()))
+        push()
+    }
     private fun userChapter(step: Int) {
         book?.let { Chapters.near(it.doc, position, step) }?.let(::userSeek)
     }
@@ -1395,7 +1401,7 @@ class PlayerService : MediaLibraryService() {
                 AudioManager.ACTION_AUDIO_BECOMING_NOISY -> if (firing) timerStopped(shake = false) else if (shakeFrom != null) shakeExpired.run() else pause()
                 // клавиша громкости - касание: экран при этом может быть погашен, а телефон в кармане
                 VOLUME_CHANGED -> if (playing && timerSet != 0 && intent.getIntExtra(VOLUME_STREAM, -1) == AudioManager.STREAM_MUSIC &&
-                    PlayerRules.volumeKey(intent.getIntExtra(VOLUME_WAS, 0), intent.getIntExtra(VOLUME_NOW, 0), connectedAt?.let { clock() - it })) touched()
+                    PlayerRules.volumeKey(intent.getIntExtra(VOLUME_WAS, 0), intent.getIntExtra(VOLUME_NOW, 0), connectedAt?.let { clock() - it })) touched(prefs.timerVolume)
             }
         }
     }
@@ -1706,7 +1712,7 @@ class PlayerService : MediaLibraryService() {
         } }
 
         /** Касание экрана книги: человек не спит. */
-        fun awake() = onMain { self?.touched() }
+        fun awake() = onMain { self?.run { touched(PlayerRules.touchExtends(prefs.timerTouch, warned || firing)) } }
 
         /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
         fun refresh(done: () -> Unit = {}) = onMain { self?.userRefresh(done) }

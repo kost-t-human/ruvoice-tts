@@ -175,6 +175,14 @@ class PlayerPrefs(ctx: Context) {
     var timerMoreMin: Int
         get() = int("timerMoreMin")
         set(v) { p.edit().putInt("timerMoreMin", v).apply() }
+    /** Касание страницы заводит таймер заново: 0 всегда, 1 только перед остановкой, 2 нет ([PlayerRules.touchExtends]). */
+    var timerTouch: Int
+        get() = int("timerTouch")
+        set(v) { p.edit().putInt("timerTouch", v).apply() }
+    /** И клавиша громкости. */
+    var timerVolume: Boolean
+        get() = bool("timerVolume")
+        set(v) { p.edit().putBoolean("timerVolume", v).apply() }
     /** Пауза на наушниках, пока книга затихает, заводит таймер заново ([PlayerRules.pressExtends]). */
     var pressExtends: Boolean
         get() = bool("pressExtends")

@@ -606,11 +606,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
             pick(R.string.ps_tune, { if (stirs()) getString(R.string.ps_tune_values, number(p.stirThreshold), number(p.motionThreshold)) else getString(R.string.ps_tune_value, number(p.motionThreshold)) }, null, shakes) { measure() }
             section(R.string.ps_group_extend)
             fun minutes(n: Int) = resources.getQuantityString(R.plurals.ps_minutes, n, n)
+            val touches = listOf(R.string.ps_touch_always, R.string.ps_touch_end, R.string.ps_warn_none)
+            oneOf(R.string.ps_touch, R.string.ps_touch_hint, touches.indices.toList(), { getString(touches[it]) }, p::timerTouch) { p.timerTouch = it }
+            toggle(R.string.ps_timer_volume, 0, p::timerVolume) { p.timerVolume = it }
             oneOf(R.string.ps_extend, R.string.ps_extend_hint, PlayerRules.MORE_MINS, ::minutes, p::timerMoreMin) { p.timerMoreMin = it }
             section(R.string.ps_group_clock)
-            // "перед самой остановкой" у встряхивания - это же время, даже когда предупреждения нет
+            // "перед самой остановкой" у встряхивания и касания - это же время, даже когда предупреждения нет
             oneOf(R.string.ps_warn_ahead, R.string.ps_warn_ahead_hint, PlayerRules.WARN_SECS, { if (it < 60) resources.getQuantityString(R.plurals.ps_seconds, it, it) else minutes(it / 60) }, p::timerWarnSec,
-                other(R.string.ps_warn) { p.timerWarning != 0 || p.motion && p.motionMode == 1 }) { p.timerWarnSec = it }
+                other(R.string.ps_warn) { p.timerWarning != 0 || p.motion && p.motionMode == 1 || p.timerTouch == 1 }) { p.timerWarnSec = it }
             val mins = listOf(0, 1, 3, 5, 10); val names = mins.map { if (it == 0) getString(R.string.ps_warn_none) else ReaderSheets.term(this, it) }
             val chosen = { mins.indexOfLast { it <= p.asleepBackMin } }
             pick(R.string.ps_asleep_back_min, { names[chosen()] }, keys("asleepBackMin"), asleep, { getString(R.string.ps_asleep_back_min_hint) }) {

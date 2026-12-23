@@ -100,6 +100,11 @@ class PlayerRulesTest {
         assertEquals("там уже предел", 1f, PlayerRules.gain(3f, 3f)); assertEquals("тише не делает", 1f, PlayerRules.gain(1f, 3f))
     }
 
+    @Test fun touchExtendsAsAsked() {
+        assertEquals("всегда, перед остановкой, нет", listOf(true, false, false), (0..2).map { PlayerRules.touchExtends(it, ending = false) })
+        assertEquals("остановка близко", listOf(true, true, false), (0..2).map { PlayerRules.touchExtends(it, ending = true) })
+    }
+
     @Test fun fadeInLastMinute() {
         assertEquals(1f, PlayerRules.fade(min), 1e-4f)
         assertEquals(0.55f, PlayerRules.fade(min / 2), 1e-4f)

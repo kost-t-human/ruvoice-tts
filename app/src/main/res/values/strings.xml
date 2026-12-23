@@ -878,8 +878,11 @@
     <string name="reader_timer_desc_left">Таймер сна, осталось %1$d мин</string>
     <string name="reader_timer_left">Таймер сна, осталось %1$s</string>
     <string name="reader_timer_min">%1$s мин</string>
-    <string name="reader_timer_resets">Коснулись страницы или кнопки громкости - отсчёт начинается заново</string>
-    <string name="reader_timer_resets_move">Коснулись страницы, кнопки громкости или встряхнули телефон - отсчёт начинается заново</string>
+    <string name="reader_timer_resets">Отсчёт начинается заново от %1$s</string>
+    <string name="reader_resets_touch">касания страницы</string>
+    <string name="reader_resets_touch_end">касания страницы перед остановкой</string>
+    <string name="reader_resets_volume">кнопки громкости</string>
+    <string name="reader_resets_shake">встряхивания</string>
     <string name="reader_timer_desc_chapter">Таймер сна, до конца главы</string>
     <string name="reader_timer_desc_mark">Таймер сна, до закладки</string>
     <string name="reader_timer_ch">гл.</string>
@@ -1287,6 +1290,11 @@
     <string name="ps_warn_none">Нет</string>
     <string name="ps_warn_voice">Голосом</string>
     <string name="ps_warn_fade">Звук затихает</string>
+    <string name="ps_touch">Касание страницы заводит таймер заново</string>
+    <string name="ps_touch_hint">Кнопки плеера заводят его заново всегда</string>
+    <string name="ps_touch_always">Всегда</string>
+    <string name="ps_touch_end">Только перед остановкой</string>
+    <string name="ps_timer_volume">Кнопка громкости заводит таймер заново</string>
     <string name="ps_warn_ahead">За сколько предупреждать</string>
     <string name="ps_warn_ahead_hint">Столько до остановки остаётся, когда звучит предупреждение или звук начинает затихать. У короткого таймера не больше половины срока.</string>
     <string name="ps_extend">Сколько минут добавляет плюс</string>

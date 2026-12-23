@@ -78,8 +78,11 @@ object ReaderSheets {
         d.findViewById<View>(R.id.timerSettings)!!.setOnClickListener { d.dismiss(); settings() }
         timerTitle(d, left, prefs.timerSeconds)
         d.findViewById<TextView>(R.id.timerResets)!!.run {
-            visibility = if (left > 0 || left < -1 && !toMark) View.VISIBLE else View.GONE
-            setText(if (prefs.motion && prefs.motionMode == 0) R.string.reader_timer_resets_move else R.string.reader_timer_resets)   // в режиме 1 движение считается только в последнюю минуту
+            val by = listOfNotNull(when (prefs.timerTouch) { 0 -> R.string.reader_resets_touch; 1 -> R.string.reader_resets_touch_end; else -> null },
+                R.string.reader_resets_volume.takeIf { prefs.timerVolume },
+                R.string.reader_resets_shake.takeIf { prefs.motion && prefs.motionMode == 0 })   // в режиме 1 движение считается только перед остановкой
+            visibility = if (by.isNotEmpty() && (left > 0 || left < -1 && !toMark)) View.VISIBLE else View.GONE
+            text = ctx.getString(R.string.reader_timer_resets, by.joinToString(", ") { ctx.getString(it) })
         }
         fun choice(b: MaterialButton, minutes: Int) {
             b.isCheckable = true; b.isChecked = minutes == if (left <= 0) left.toInt() else prefs.timerMinutes

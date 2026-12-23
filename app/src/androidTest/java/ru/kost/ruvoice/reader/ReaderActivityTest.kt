@@ -576,8 +576,16 @@ class ReaderActivityTest : BookScreen() {
         inWindow(withId(R.id.timerTitle)).check(matches(withText(containsString("18:5"))))
         val was = dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } }; Thread.sleep(1500)
         assertNotEquals(was, dv<TextView>(R.id.timerTitle).let { main { it.text.toString() } })
-        inWindow(withId(R.id.timerResets)).check(matches(withText(R.string.reader_timer_resets)))   // датчик в тестах выключен
+        inWindow(withId(R.id.timerResets)).check(matches(withText(str(R.string.reader_timer_resets, "${str(R.string.reader_resets_touch)}, ${str(R.string.reader_resets_volume)}"))))   // датчик в тестах выключен
         pressBack()
+        // ничего не продлевает - и строки нет
+        val p = PlayerPrefs(ctx); val mine = p.timerTouch to p.timerVolume
+        try {
+            p.timerTouch = 2; p.timerVolume = false
+            press(R.id.timer)
+            inWindow(withId(R.id.timerResets)).check(matches(withEffectiveVisibility(Visibility.GONE)))
+            pressBack()
+        } finally { p.timerTouch = mine.first; p.timerVolume = mine.second }
         main { a.onState(on.copy(playing = false, timerLeftMs = 0)) }; assertEquals("", text(R.id.timer))
     }
 

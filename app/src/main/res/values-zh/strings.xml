@@ -858,8 +858,11 @@
     <string name="reader_timer_desc_left">睡眠定时器，剩余 %1$d 分钟</string>
     <string name="reader_timer_left">睡眠定时器，剩余 %1$s</string>
     <string name="reader_timer_min">%1$s 分钟</string>
-    <string name="reader_timer_resets">触摸页面或按音量键后，倒计时会重新开始</string>
-    <string name="reader_timer_resets_move">触摸页面、按音量键或摇动手机后，倒计时会重新开始</string>
+    <string name="reader_timer_resets">以下操作会重新开始倒计时：%1$s</string>
+    <string name="reader_resets_touch">触摸页面</string>
+    <string name="reader_resets_touch_end">停止前触摸页面</string>
+    <string name="reader_resets_volume">按音量键</string>
+    <string name="reader_resets_shake">摇动手机</string>
     <string name="reader_timer_desc_chapter">睡眠定时器，到本章结束</string>
     <string name="reader_timer_desc_mark">睡眠定时器，到下一个书签</string>
     <string name="reader_timer_ch">章</string>
@@ -1221,6 +1224,11 @@
     <string name="ps_warn_none">无</string>
     <string name="ps_warn_voice">语音</string>
     <string name="ps_warn_fade">声音渐弱</string>
+    <string name="ps_touch">触摸页面会重新开始定时</string>
+    <string name="ps_touch_hint">播放器按钮始终会重新开始定时</string>
+    <string name="ps_touch_always">始终</string>
+    <string name="ps_touch_end">仅在即将停止时</string>
+    <string name="ps_timer_volume">按音量键会重新开始定时</string>
     <string name="ps_warn_ahead">提前多久提醒</string>
     <string name="ps_warn_ahead_hint">停止前这么久发出语音提醒或声音开始减弱。较短的定时器不超过其时长的一半。</string>
     <string name="ps_extend">加号增加的分钟数</string>

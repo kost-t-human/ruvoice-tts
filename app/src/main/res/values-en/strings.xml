@@ -861,8 +861,11 @@
     <string name="reader_timer_desc_left">Sleep timer, %1$d min left</string>
     <string name="reader_timer_left">Sleep timer, %1$s left</string>
     <string name="reader_timer_min">%1$s min</string>
-    <string name="reader_timer_resets">Touch the page or a volume key and the countdown starts over</string>
-    <string name="reader_timer_resets_move">Touch the page or a volume key, or shake the phone, and the countdown starts over</string>
+    <string name="reader_timer_resets">The countdown starts over after %1$s</string>
+    <string name="reader_resets_touch">a touch on the page</string>
+    <string name="reader_resets_touch_end">a touch on the page just before the stop</string>
+    <string name="reader_resets_volume">a volume key</string>
+    <string name="reader_resets_shake">a shake</string>
     <string name="reader_timer_desc_chapter">Sleep timer, to the end of the chapter</string>
     <string name="reader_timer_desc_mark">Sleep timer, to the next bookmark</string>
     <string name="reader_timer_ch">ch.</string>
@@ -1239,6 +1242,11 @@
     <string name="ps_warn_none">None</string>
     <string name="ps_warn_voice">By voice</string>
     <string name="ps_warn_fade">Sound fades out</string>
+    <string name="ps_touch">Touching the page restarts the timer</string>
+    <string name="ps_touch_hint">Player buttons always restart it</string>
+    <string name="ps_touch_always">Always</string>
+    <string name="ps_touch_end">Only just before the stop</string>
+    <string name="ps_timer_volume">A volume key restarts the timer</string>
     <string name="ps_warn_ahead">How early to warn</string>
     <string name="ps_warn_ahead_hint">This is how long before the stop the warning sounds or the sound starts to fade. For a short timer, no more than half of its length.</string>
     <string name="ps_extend">Minutes the plus adds</string>
