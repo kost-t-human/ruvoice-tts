@@ -226,6 +226,10 @@ class SkipAndSendTest : BookScreen() {
     @Test fun signBySign() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор \u00ABА0-01\u00BB стоит в углу. " + paras(1, 9)[0], "Он молчит."))))) {
         val sent = CopyOnWriteArrayList<String>()
         fun loop() = main { a.trial?.loop }
+        fun offered() = R.id.reader_signs in info(node("Прибор")).actionList.map { it.id }
+        assertFalse("выключено", offered()); press(0, "0-01"); waitFor("меню") { runCatching { onView(withText(R.string.reader_copy)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
+        onView(withText(R.string.reader_signs)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("выключено", v) }; androidx.test.espresso.Espresso.pressBack()
+        ReadingPrefs(ctx).spellWord = true; assertTrue("в действиях чтеца", offered())
         PlayerPrefs(ctx).run { timerMinutes = 60; timerEveryStart = true; pauseBack = 0 }
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
         press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup())
@@ -237,6 +241,10 @@ class SkipAndSendTest : BookScreen() {
         assertEquals("место прежнее", at, now.offset)
         val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
         assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); assertTrue("таймер не заведен заново", now.timerLeftMs in 1..left); assertTrue(store.all().single().edits.isEmpty())
+        // имена букв полные до самой модели, и книга на x2 их не торопит
+        sent.clear(); PlayerPrefs(ctx).tempo = 2f; press(0, "стоит"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); waitFor("звучит") { loop() != null }
+        assertTrue(loop()!!.tempo <= 1f); waitFor("прозвучало", 60_000) { loop() == null }
+        sent.joinToString(" ").let { assertTrue(it, "ээс" in it && "тээ" in it) }; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
         // чтецом: слова абзаца списком, как в книге
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing }
         act(node("Прибор"), R.id.reader_signs); tapOn(withText("А0-01"), isDialog()); tapUntil("А0-01"); waitFor("звучит") { loop() != null }
@@ -247,6 +255,7 @@ class SkipAndSendTest : BookScreen() {
     @Test fun signsAfterHome() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор А0-01 стоит в углу. " + paras(1, 9)[0]))))) { sc ->
         fun loop() = main { a.trial?.loop }
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
+        ReadingPrefs(ctx).spellWord = true
         for (backFirst in listOf(false, true)) {
             val slow = java.util.concurrent.CountDownLatch(1); ReaderActivity.io.execute { slow.await(60, java.util.concurrent.TimeUnit.SECONDS) }
             fun read() { slow.countDown(); ReaderActivity.io.submit {}.get(); Thread.sleep(500) }

@@ -1816,6 +1816,7 @@
     <string name="ps_mark_fixes">标记已修正的词语</string>
     <string name="ps_mark_fixes_hint">被您的词典和修改改变读音的词语，在页面上以虚线标出</string>
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
+    <string name="ps_spell_hint">词语菜单中的一项。逐个读出字母、数字和符号，便于核对代码、货号或陌生的名字</string>
     <string name="ps_ahead">充电时提前生成语音</string>
     <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
     <string name="ps_ahead_term">提前生成多久</string>
@@ -1951,7 +1952,7 @@
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子、逐字符朗读词语</string>
+    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
     <string name="help_hold_read">从这里朗读</string>
     <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>
@@ -1990,7 +1991,7 @@
     <string name="help_thrice">按三次</string>
     <string name="help_reader">使用屏幕阅读器</string>
     <string name="help_para">页面上的段落</string>
-    <string name="help_para_text">双击从该段朗读。读音、查词、复制和逐字符朗读在屏幕阅读器操作中</string>
+    <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
     <string name="help_scroll">滚动手势</string>
     <string name="help_scroll_text">翻页</string>
     <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>

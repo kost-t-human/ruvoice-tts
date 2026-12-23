@@ -38,6 +38,14 @@ object SignBySign {
         return r   // одни знаки: их и назвать
     }
 
+    /** Имя [n] целиком: в перечне модель глотает его гласную ("энн": на "э" 25 мс у aidar, слышно одно "н"; замер 23.12.2026).
+     * Удвоенная звучит 100-200 мс. Перед "заглавная" ([more]) последняя и так полная. */
+    private fun full(n: String, more: Boolean): String {
+        if (' ' in n) return n
+        val a = if (n.length > 2 && n.startsWith("+э") && n[2] != 'э') "+э" + n.drop(1) else n
+        return if (!more && a.last() in "аеёиоуыэюя" && a[a.length - 2] != a.last()) a + a.last() else a
+    }
+
     /** Каждый знак слова [word] по имени: "А0-01" - "а заглавная, ноль, дефис, ноль, один". Русские и похожие на них латинские
      * буквы вместе - у каждой назван алфавит. Невидимое (мягкий перенос, ударение над буквой) молчит, о знаке без имени сказано. */
     fun say(word: String, layer: TextLayer): String {
@@ -49,7 +57,7 @@ object SignBySign {
         return signs.mapIndexed { i, c ->
             // последнее имя модель комкает, если его не растянуть; тире перед "ы" нужно только запросу из одной буквы
             val last = i == signs.lastIndex && !c.isUpperCase()
-            val letter = layer.letterName(c, lone = last, end = last)?.removePrefix("— ")
+            val letter = layer.letterName(c, lone = last, end = last)?.removePrefix("— ")?.let { if (layer.code == "ru") full(it, c.isUpperCase()) else it }
             if (c in '0'..'9') digit(c, layer)
             else if (letter != null) listOfNotNull(if (mixed) alphabet(c) else null, letter, if (c.isUpperCase()) w.upper else null).joinToString(" ")
             else layer.symbolName(SAME[c] ?: c, punct = true) ?: w.unknown

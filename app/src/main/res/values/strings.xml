@@ -1159,7 +1159,7 @@
     </plurals>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
-    <string name="reader_signs">Прочитать по знакам</string>
+    <string name="reader_signs">Прочитать по буквам</string>
     <string name="reader_copied">Фраза скопирована</string>
     <string name="reader_marks_send">Отправить текстом</string>
     <string name="reader_marks_cut">Закладки вошли не все: %1$d из %2$d</string>
@@ -1916,6 +1916,7 @@
     <string name="ps_mark_fixes">Отмечать исправленные слова</string>
     <string name="ps_mark_fixes_hint">Под словами, которые изменили ваши словари и правки, на странице пунктир</string>
     <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>
+    <string name="ps_spell_hint">Пункт в меню слова. Называет каждую букву, цифру и знак: сверить код, артикул или незнакомое имя</string>
     <string name="ps_ahead">Готовить звук на зарядке</string>
     <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперед. Готовое потом звучит с диска и не считается на ходу. Час звука при обычном темпе занимает около 200 МБ, прочитанное удаляется.</string>
     <string name="ps_ahead_term">Насколько вперед готовить</string>
@@ -2065,7 +2066,7 @@
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_hold">Удерживать слово</string>
-    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово, скопировать фразу, прочитать слово по знакам</string>
+    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово и скопировать фразу</string>
     <string name="help_hold_read">Читать вслух отсюда</string>
     <string name="help_hold_fix">Исправить его произношение или узнать, почему так читается</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
@@ -2108,7 +2109,7 @@
     <string name="help_thrice">Три нажатия</string>
     <string name="help_reader">С экранным чтецом</string>
     <string name="help_para">Абзац страницы</string>
-    <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова, копирование и чтение слова по знакам - в действиях чтеца</string>
+    <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова и копирование - в действиях чтеца</string>
     <string name="help_scroll">Жест прокрутки</string>
     <string name="help_scroll_text">Листает страницу</string>
     <string name="help_actions_text">Другие шаги по книге - в действиях чтеца</string>

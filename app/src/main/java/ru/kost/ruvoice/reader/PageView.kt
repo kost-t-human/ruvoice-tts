@@ -846,7 +846,7 @@ class PageView(ctx: Context) : View(ctx) {
                 act(R.id.reader_lookup, lookupName(), onLookup != null)
                 act(R.id.reader_term, R.string.reader_term, hasTerms())
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
-                act(R.id.reader_signs, R.string.reader_signs, onSigns != null)
+                act(R.id.reader_signs, R.string.reader_signs, onSigns != null && prefs.spellWord)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
                 val p = chapterLayout!!.paras[n.seg.para]
                 if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) said += R.string.reader_muted

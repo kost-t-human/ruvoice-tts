@@ -210,6 +210,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются
      * те, что отвечают на "объяснить" и "перевести". */
     var wordApps: Boolean get() = getB("wordApps"); set(v) = putB("wordApps", v)
+    /** "Прочитать по буквам" в меню слова и в действиях чтеца. */
+    var spellWord: Boolean get() = getB("spellWord"); set(v) = putB("spellWord", v)
     /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */
     var tidySpaces: Boolean get() = getB("tidySpaces"); set(v) = putB("tidySpaces", v)
     /** Кнопки внизу экрана книги спрятаны; [panelTold] - как их вернуть, уже сказано. */

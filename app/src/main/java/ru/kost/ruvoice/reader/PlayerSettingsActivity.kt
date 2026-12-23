@@ -842,6 +842,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
         toggle(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint, look::markFixes) { look.markFixes = it }
         toggle(R.string.reader_word_apps, R.string.ps_word_apps_hint, look::wordApps) { look.wordApps = it }
+        toggle(R.string.reader_signs, R.string.ps_spell_hint, look::spellWord) { look.spellWord = it }
         section(R.string.ps_group_ahead)
         val ahead = on(R.string.ps_ahead) { p.aheadMinutes > 0 }
         toggle(R.string.ps_ahead, R.string.ps_ahead_hint, ahead, back = keys("aheadMinutes")) { p.aheadMinutes = if (it) 60 else 0 }

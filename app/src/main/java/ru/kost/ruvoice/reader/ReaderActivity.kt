@@ -1663,7 +1663,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (!prefs.wordApps) lookup()
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
-                SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
+                if (prefs.spellWord) SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
                 if (prefs.wordApps) lookup()
             }
@@ -1730,7 +1730,8 @@ class ReaderActivity : AppCompatActivity() {
             val text = said ?: return
             t.silence()
             if (!t.take()) { trouble(R.string.reader_trouble_focus); return }
-            fun start() = t.play(t.reader(SoundTrial.one(text, doc.lang)) { trouble(R.string.reader_trouble_failed) })
+            // по буквам слушают, чтобы расслышать: темп книги сюда не идет, медленнее обычного - можно
+            fun start() = t.play(t.reader(SoundTrial.one(text, doc.lang)) { trouble(R.string.reader_trouble_failed) }.apply { tempo = tempo.coerceAtMost(1f) })
             if (ScreenReaders.anyActive(this)) t.quiet(300, 4000) { start() } else start()   // чтец называет открывшееся окно
         }
         w.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { play() }
