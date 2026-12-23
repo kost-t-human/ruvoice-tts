@@ -9,6 +9,8 @@ import android.widget.TextView
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.viewpager2.widget.ViewPager2
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -42,6 +44,7 @@ import ru.kost.ruvoice.Later
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.SettingsJson
 import ru.kost.ruvoice.dictLabel
 import java.io.File
 
@@ -134,6 +137,19 @@ class DictScreenTest : BookScreen() {
             stress.writeText(lines(10..80)); main { page()!!.onResume() }
             waitFor("перечитан") { main { v<RecyclerView>(R.id.list).adapter!!.itemCount } == 71 }; waitFor("на том же слове; сейчас ${spoken()}") { spoken() == word }
         } }
+    }
+
+    /** Файл настроек с большим списком: записан, прочитан, отменен; окно после импорта новое. */
+    @Test fun settingsFileWithBigList() {
+        val big = (0 until 60_000).joinToString("\n") { i -> "слово" + String(CharArray(4) { k -> 'а' + i / intArrayOf(1, 20, 400, 8000)[k] % 20 }).let { "$it слов+о$it" } }
+        val json = File(root, "settings.json"); val small = "кот к+от\n"; stress.writeText(big)
+        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
+        try { screen(0) {
+            main { a.exportTo(Uri.fromFile(json)) }; waitFor("записан", 60_000) { runCatching { SettingsJson.parse(json.readText()).stress!![Dicts.MAIN] }.getOrNull() == big }
+            stress.writeText(small); main { a.importFrom(Uri.fromFile(json)) }; tapOn(withText(R.string.import_confirm_yes), isDialog())
+            waitFor("окно новое", 60_000) { top().let { it != null && it !== a } }; assertEquals(big, stress.readText())
+            tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернули", 60_000) { stress.readText() == small }; waitFor("и окно") { top() != null }
+        } } finally { main { for (s in listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED)) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(s).toList().forEach { it.finish() } } }
     }
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
     private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }

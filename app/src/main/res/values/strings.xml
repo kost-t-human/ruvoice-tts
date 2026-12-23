@@ -242,6 +242,7 @@
     <string name="import_confirm">Заменить текущие настройки, профили, списки ударений и замен и список вкладки «Имена» содержимым файла? Сразу после импорта это можно отменить.</string>
     <string name="import_confirm_yes">Заменить</string>
     <string name="cancel">Отмена</string>
+    <string name="settings_file_wait">Файл настроек большой, подождите…</string>
     <string name="export_done">Настройки экспортированы</string>
     <string name="import_done">Настройки импортированы</string>
     <string name="setup_title">Как включить</string>
