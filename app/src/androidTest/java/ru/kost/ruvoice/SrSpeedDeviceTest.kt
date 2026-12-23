@@ -44,7 +44,9 @@ class SrSpeedDeviceTest {
             rateOverride = if (book) 1f else null), object : Sink {
             override fun start(sampleRate: Int) = true
             override fun audio(pcm: ShortArray): Boolean { n += pcm.size; return true }
-            override fun silence(samples: Int) = true
+            // тишина внутри фразы в готовом звуке лежит вместе со словами, тишина перед фразой - нет
+            override fun silence(samples: Int): Boolean { n += samples; return true }
+            override fun leadInDone() { n = 0 }
             override fun range(sample: Long, start: Int, end: Int) {}
             override fun done() { done = true }
             override fun error(code: Int) {}

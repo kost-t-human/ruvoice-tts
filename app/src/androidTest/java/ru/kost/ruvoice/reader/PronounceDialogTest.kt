@@ -594,7 +594,7 @@ class PronounceDialogTest : BookScreen() {
             assertEquals("замок з+амок\n", stress.readText()); tapOn(withText(R.string.close), isDialog()); assertTrue("окно правки на месте", main { a.pronouncing!!.dialog.isShowing })
             tapOn(withText(R.string.cancel), isDialog()); closed(); waitFor("читает") { now.playing }
         }
-        replace.writeText("реки = речки\n")
+        stress.writeText(""); replace.writeText("реки = речки\n")
         reader {
             openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 1, 1))
             tapOn(withText(containsString("реки")), isDialog()); tapOn(withText(R.string.changes_without), isDialog())
