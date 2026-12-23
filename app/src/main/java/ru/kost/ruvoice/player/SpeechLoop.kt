@@ -24,6 +24,7 @@ import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.audio.Pcm
 import ru.kost.ruvoice.audio.Tempo
 import ru.kost.ruvoice.book.BookDoc
@@ -124,6 +125,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     @Volatile var tempo = prefs.pace
     /** Громкость и тембр книги из настроек: с того, что еще не записано в трек, то есть через полсекунды. */
     @Volatile var sound = prefs.sound
+    /** Свой звук перед новой главой, готовый для трека; null - нет. */
+    @VisibleForTesting @Volatile var chime: ShortArray? = null; private set
+    private val chapterStarts by lazy { Chapters.starts(doc) }
+    /** Взять его из настроек. Читает с диска, не на главном потоке; пропал или испорчен - книга идет без него. */
+    fun loadChime() { chime = ChapterSound.file(ChapterSound.dir(app), prefs.chapterSound)?.let { ChapterSound.load(it, sr, engine.volume) } }
     /** Громкость вывода (приглушение, затухание по таймеру), сразу. */
     @Volatile var volume = 1f
         set(v) { field = v; synchronized(lock) { session?.track?.setVolume(v) } }
@@ -670,6 +676,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                     val sent = history.last().sent
                     synchronized(lock) { phrase.also { phrase = null } }?.forEach { play(t, Played(it, sent)) }
                 }
+                // история пуста после паузы, перехода и на старте: там к главе пришли не чтением подряд
+                chime?.let { s -> if (history.lastOrNull { it.c.para >= 0 }?.let { q.para >= 0 && Chapters.crossed(chapterStarts, it.c.para, q.para) } == true)
+                    play(t, Played(Chunk(s, false, emptyList(), -1), history.last().sent)) }
                 play(t, c)
                 if (q.paraEnd && stopHead < 0) doc.images[q.para]?.let { if (it.key.isNotEmpty() && !it.decorative) look(t, c) }
             }

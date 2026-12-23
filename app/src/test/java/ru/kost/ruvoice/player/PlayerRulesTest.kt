@@ -602,6 +602,7 @@ class PlayerRulesTest {
         assertEquals("из любого куска - к следующей главе", listOf<Int?>(9, 9, 9, null), listOf(0, 3, 7, 12).map { Chapters.near(d, it, 1) })
         assertEquals(listOf<Int?>(null, 0), listOf(7, 12).map { Chapters.near(d, it, -1) })
         assertEquals(setOf(0, 9), Chapters.starts(d))
+        assertEquals("звук перед главой: ее начало пройдено, а не кусок и не она сама", listOf(true, true, false, false, false), listOf(0 to 9, 7 to 12, 0 to 4, 9 to 12, 12 to 9).map { (a, b) -> Chapters.crossed(Chapters.starts(d), a, b) })
         assertEquals("глава целиком, со всеми кусками", listOf(0 to 9, 0 to 9, 9 to d.length), listOf(0, 7, 12).map { Chapters.span(d, it) })
         assertEquals("куски не в счет", listOf(0, 1, -1), listOf(0 to 0, 0 to 3, 3 to 0).map { (a, b) -> Chapters.between(d, a, b) })
         val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)

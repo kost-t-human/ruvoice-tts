@@ -21,6 +21,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.audio.BookSound
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.ImageRef
@@ -968,6 +969,43 @@ class SpeechLoopDeviceTest {
             assertTrue("onError", r.error.await(30, TimeUnit.SECONDS))
             assertEquals(1, r.errors); assertFalse(l.active)
         }
+    }
+
+    /** Свой звук между главами: тем же треком и только когда до главы дочитали подряд. На старте с главы, после перехода и без файла его нет,
+     * а слова и места всегда те же, что без него. */
+    @Test fun chapterSoundBetweenChapters() {
+        val d = doc(listOf("Поздним вечером старый смотритель запер ворота."), listOf("Дальше было утро.", "Птицы пели."), listOf("И снова настал день."))
+        val plain = Rec().also { loop(d, it).play(0); it.await() }.starts(); val (second, third) = d.chapters.drop(1).map { it.start }
+        val last = plain.last { it < second }
+        val dir = File(ctx.cacheDir, "test-sounds"); ChapterSound.testDir = dir
+        try {
+            val name = ChapterSound.publish(dir, "гонг.wav", ChapterSound.fit(FloatArray(sr * 2) { kotlin.math.sin(it * 0.06f) }, sr), "")
+            PlayerPrefs(ctx).chapterSound = name
+            val size = ChapterSound.load(File(dir, name), sr)!!.size
+            fun read(what: String, from: Int, times: Int, whole: Boolean = false, run: (SpeechLoop, Rec, () -> Int) -> Unit = { _, _, _ -> }) {
+                val r = Rec(); val l = loop(d, r); val made = tap(l, 200); l.loadChime()
+                fun heard() = made.get()?.speech?.count { it.first.size == size } ?: 0
+                l.play(from); run(l, r, ::heard); r.await()
+                assertEquals("$what: сколько раз", times, heard()); assertEquals(what, 0, r.errors); assertEquals("$what: один трек", 1, l.stats.tracks); assertEquals("$what: до конца", plain.last(), r.starts().last())
+                if (whole) assertEquals("$what: слова все и по порядку", plain, r.starts())
+            }
+            read("подряд", 0, 2, whole = true) { l, _, heard ->
+                waitFor("звук") { heard() == 1 }; Thread.sleep(700)
+                assertEquals("место прежнее", last, l.heardOffset)
+            }
+            read("с начала главы", second, 1)
+            read("переход", 0, 0) { l, r, _ -> waitFor("слово") { r.starts().isNotEmpty() }; l.seekTo(third) }
+            read("переход прямо со звука", 0, 1) { l, _, heard -> waitFor("звук") { heard() == 1 }; Thread.sleep(700); l.seekTo(third) }
+
+            val r = Rec(); val l = loop(d, r); val made = tap(l, 200); l.loadChime(); l.play(0)
+            fun heard() = made.get()?.speech?.count { it.first.size == size } ?: 0
+            waitFor("звук") { heard() == 1 }; Thread.sleep(700)
+            assertEquals("пауза на звуке - место в прошлой главе", 0, l.pause()); assertTrue(l.resume()); r.await()
+            assertEquals("предложение и звук повторились", 3, heard()); assertEquals(plain.last(), r.starts().last())
+
+            File(dir, name).writeText("не звук"); read("файл испорчен", 0, 0, whole = true)
+            File(dir, name).delete(); read("файл пропал", 0, 0, whole = true)
+        } finally { ChapterSound.testDir = null; dir.deleteRecursively() }
     }
 
     /** Таймер продлили на главу, когда доигрывался конец первой, а начало второй уже взято: встать перед третьей. */

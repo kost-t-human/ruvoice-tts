@@ -8,6 +8,7 @@ import org.json.JSONObject
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.audio.AacFile
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.EdgeLight
@@ -36,7 +37,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 
     /** Настройки из файла поверх здешних. [tempo] false - открыта книга, и темп сейчас ее. */
     fun applyPrefs(ctx: Context, tempo: Boolean) {
-        put(ctx.getSharedPreferences("player", Context.MODE_PRIVATE), if (tempo) player else player - "tempo")
+        put(ctx.getSharedPreferences("player", Context.MODE_PRIVATE), sound(ChapterSound.dir(ctx)).let { if (tempo) it else it - "tempo" })
         // срок и список могли прийти порознь: в старом файле списка нет
         if ("timerMinutes" in player || "timerTerms" in player) PlayerPrefs(ctx).run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), look(Fonts.dir(ctx)))
@@ -44,6 +45,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 
     /** Вид страницы; своего шрифта в [fonts] на этом телефоне может не быть, а путь мимо нее не берется никогда. */
     internal fun look(fonts: File) = reading.filter { (k, v) -> k != "typeface" || Fonts.known(fonts, v as String) && ('/' !in v || File(v).exists()) }
+
+    /** Настройки плеера; самого звука между главами в файле нет, и чужое имя без него ничего не значит. */
+    internal fun sound(dir: File) = player.filter { (k, v) -> k != "chapterSound" || v == "" || ChapterSound.file(dir, v as String) != null }
 
     companion object {
         private const val APP = "ruvoice-books"
@@ -136,7 +140,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "openList" to bool, "readShared" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") },
             "tempos" to { v -> (v as? String)?.let(PlayerRules::tempos)?.joinToString(";") }, "tempoStep" to one(PlayerRules.TEMPO_STEPS), "tempoShared" to bool,
-            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "breakPauses" to one(listOf(0, 1, 2)), "leadIn" to one(PlayerRules.LEAD_INS),
+            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "breakPauses" to one(listOf(0, 1, 2)), "chapterSound" to str, "leadIn" to one(PlayerRules.LEAD_INS),
             "timerWarnSec" to one(PlayerRules.WARN_SECS), "timerMoreMin" to one(PlayerRules.MORE_MINS), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to one(PlayerRules.SHAKE_SECS), "timerAgain" to bool)
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
@@ -160,7 +164,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "openList" to false, "readShared" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
             "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to false, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
             "tempos" to PlayerRules.TEMPOS.joinToString(";"), "tempoStep" to 0.05f, "tempoShared" to false,
-            "noteWords" to 0, "imageWords" to 0, "skipBrackets" to 0, "breakPauses" to 1, "leadIn" to -1,
+            "noteWords" to 0, "imageWords" to 0, "skipBrackets" to 0, "breakPauses" to 1, "chapterSound" to "", "leadIn" to -1,
             "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,

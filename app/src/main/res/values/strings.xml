@@ -1629,6 +1629,14 @@
     <string name="ps_breaks_plain">Как между абзацами</string>
     <string name="ps_breaks_usual">Обычные</string>
     <string name="ps_breaks_long">Длинные, вдвое дольше</string>
+    <string name="ps_chapter">Звук между главами</string>
+    <string name="ps_chapter_hint">Звучит перед новой главой, когда книга сама до неё дочитала. Не длиннее 10 секунд, в запись не идёт.</string>
+    <string name="ps_chapter_add">Выбрать файл</string>
+    <string name="ps_chapter_play">Прослушать звук</string>
+    <string name="ps_chapter_added">Выбран звук %s</string>
+    <string name="ps_chapter_cut">Выбран звук %s, взяты первые 10 секунд</string>
+    <string name="ps_chapter_bad">Звук не взят: файл повреждён или это не звук</string>
+    <string name="ps_chapter_silent">Звук не взят: в файле тишина</string>
     <string name="ps_lead">Тишина перед первой фразой</string>
     <string name="ps_lead_hint">После паузы наушники и колонки просыпаются не сразу и съедают начало слова. Похожее правило в настройках RuVoice на книги не действует.</string>
     <string name="ps_lead_auto">Сама: 300 мс, в Bluetooth 600 мс</string>
@@ -1877,6 +1885,7 @@
     <string name="ps_words_image">иллюстрации, рисунки, подпись</string>
     <string name="ps_words_brackets">пропускать, примечания, ссылки</string>
     <string name="ps_words_breaks">тишина, сцена, между главами</string>
+    <string name="ps_words_chapter">гонг, мелодия, сигнал, звонок, заставка, глава</string>
     <string name="ps_words_lead">съедает, глотает, начало слова, блютуз, наушники</string>
     <string name="ps_words_timer">засыпать, засыпаю, уснуть, сон, спать, выключить</string>
     <string name="ps_words_night">автоматически, сам, вечером, спать</string>

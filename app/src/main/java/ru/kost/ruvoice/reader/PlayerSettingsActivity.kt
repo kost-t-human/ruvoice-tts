@@ -9,6 +9,8 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -58,6 +60,7 @@ import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.audio.AacFile
+import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -196,6 +199,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     @VisibleForTesting internal var probe: MotionListener? = null
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
+    private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addChapterSound(it) }
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
     private var themed = 0
@@ -250,6 +254,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
         trial?.run { if (isChangingConfigurations) { close(); goOn() } else leave() }   // поворот закроет окно, и книга продолжит
+        sounding?.run { if (isChangingConfigurations) stop() else leave() }
         if (untold) { main.removeCallbacks(tell); tell.run() }
         link.release()
         super.onStop()
@@ -555,6 +560,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
             section(R.string.ps_group_pauses)
             words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
+            pick(R.string.ps_chapter, { chapterSound()?.let { ChapterSound.name(it.name) } ?: getString(R.string.ps_warn_none) }, keys("chapterSound"), note = { getString(R.string.ps_chapter_hint) }) { pickChapterSound() }
+            into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.ps_chapter_play); setOnClickListener { hearChapterSound() }
+                syncs += { visibility = if (chapterSound() != null) View.VISIBLE else View.GONE }
+            })
             oneOf(R.string.ps_lead, R.string.ps_lead_hint, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn) { p.leadIn = it }
             pick(R.string.ps_lead_try, { getString(R.string.ps_lead_try_what) }, null) {
                 LeadTrial(this, ::sampleBook, { change { p.leadIn = it } }) { trial = null }.let { leading = it; dialog = it.dialog; trial = it.trial }
@@ -1060,6 +1070,50 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
+
+    // --- звук между главами ---
+
+    private val sounds by lazy { ChapterSound.dir(this) }
+    private fun chapterSound() = ChapterSound.file(sounds, player.chapterSound)
+
+    private fun pickChapterSound() {
+        val all = ChapterSound.list(sounds)
+        fun find() = try { soundPicker.launch(arrayOf("audio/*", "application/ogg")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
+        if (all.isEmpty()) find() else choose(R.string.ps_chapter, listOf(getString(R.string.ps_warn_none)) + all.map(ChapterSound::name), all.indexOf(player.chapterSound) + 1,
+            { player.chapterSound = if (it == 0) "" else all[it - 1] }) { setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() } }
+    }
+
+    @VisibleForTesting internal fun addChapterSound(uri: Uri) {
+        val app = applicationContext
+        Thread {
+            val r = runCatching { ChapterSound.add(app, sounds, uri, BookFiles.name(app, uri), player.chapterSound) }
+            main.post {
+                r.onSuccess { (file) -> player.chapterSound = file; PlayerService.prefsChanged() }   // и если экран за это время ушел
+                if (isDestroyed) return@post
+                r.onSuccess { (file, cut) -> change {}; snack(getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file))) }.onFailure { snack(errorText(it)) }
+            }
+        }.start()
+    }
+
+    /** Звучит по кнопке "Прослушать". */
+    @VisibleForTesting internal var sounding: SoundTrial? = null
+    private fun hearChapterSound() {
+        sounding?.let { it.stop(); return }   // второе нажатие обрывает
+        val f = chapterSound() ?: return
+        val m = MediaPlayer(); lateinit var t: SoundTrial
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { m.release(); sounding = null; t.close(); t.goOn() }
+        if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
+        sounding = t
+        fun broken() { t.stop(); snack(getString(R.string.ps_chapter_bad)) }
+        m.setOnCompletionListener { t.stop() }; m.setOnErrorListener { _, _, _ -> broken(); true }
+        try {
+            m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            if (PlayerService.testMute) m.setVolume(0f, 0f)
+            m.setDataSource(f.path); m.prepare(); m.start()   // свой короткий файл, ждать нечего
+        } catch (e: Exception) { broken() }
+    }
+    /** Открыли окно, а в нем может быть свой звук. */
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) sounding?.stop() }
 
     // --- образец ---
 

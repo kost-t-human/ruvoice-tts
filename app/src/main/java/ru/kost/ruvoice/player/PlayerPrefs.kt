@@ -72,6 +72,10 @@ class PlayerPrefs(ctx: Context) {
     var breakPauses: Int
         get() = int("breakPauses")
         set(v) { p.edit().putInt("breakPauses", v).apply() }
+    /** Файл своего звука перед новой главой ([ru.kost.ruvoice.audio.ChapterSound]), "" - нет. */
+    var chapterSound: String
+        get() = string("chapterSound")
+        set(v) { p.edit().putString("chapterSound", v).apply() }
     /** Тишина перед первым звуком после паузы, мс; -1 - сама ([PlayerRules.leadIn]). */
     var leadIn: Int
         get() = int("leadIn")

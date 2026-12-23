@@ -1536,6 +1536,14 @@
     <string name="ps_breaks_plain">与段落之间相同</string>
     <string name="ps_breaks_usual">通常</string>
     <string name="ps_breaks_long">较长，为通常的两倍</string>
+    <string name="ps_chapter">章节之间的提示音</string>
+    <string name="ps_chapter_hint">连续朗读到新的一章时，在章节标题前播放。最长 10 秒，不会录入文件。</string>
+    <string name="ps_chapter_add">选择文件</string>
+    <string name="ps_chapter_play">试听提示音</string>
+    <string name="ps_chapter_added">已选择提示音 %s</string>
+    <string name="ps_chapter_cut">已选择提示音 %s，只使用前 10 秒</string>
+    <string name="ps_chapter_bad">未添加提示音：文件已损坏或不是声音文件</string>
+    <string name="ps_chapter_silent">未添加提示音：文件中没有声音</string>
     <string name="ps_lead">第一句前的静音</string>
     <string name="ps_lead_hint">停顿之后，耳机和音箱需要片刻才能唤醒，会吞掉词的开头。RuVoice 设置中的同类规则对图书不起作用。</string>
     <string name="ps_lead_auto">自动：300 毫秒，蓝牙 600 毫秒</string>
@@ -1777,6 +1785,7 @@
     <string name="ps_words_image">插图, 说明</string>
     <string name="ps_words_brackets">跳过, 注释, 引用</string>
     <string name="ps_words_breaks">静音, 场景, 章节之间</string>
+    <string name="ps_words_chapter">铃声, 旋律, 音乐, 新章节</string>
     <string name="ps_words_lead">吞字, 开头, 蓝牙, 耳机</string>
     <string name="ps_words_timer">睡着, 入睡, 睡觉, 关闭</string>
     <string name="ps_words_night">自动, 晚上, 睡觉</string>

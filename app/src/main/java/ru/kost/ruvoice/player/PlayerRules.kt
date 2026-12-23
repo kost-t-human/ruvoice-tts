@@ -602,6 +602,8 @@ object Chapters {
     /** На сколько глав [to] дальше [from]; оба - номера из [at]. */
     fun between(doc: BookDoc, from: Int, to: Int): Int = real(doc).run { indexOf(to) - indexOf(from) }
     fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()
+    /** Между абзацами [from] и [to] началась глава. */
+    fun crossed(starts: Set<Int>, from: Int, to: Int): Boolean = starts.any { it in from + 1..to }
 }
 
 /** Сколько знаков книги звучит за минуту, для оценки оставшегося времени: по словам, которые прошли подряд, вместе с

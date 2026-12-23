@@ -509,6 +509,15 @@ class BooksFileTest {
         p.charsPerMin = 60; assertEquals(60, p.charsPerMin); p.charsPerMin = 1; assertEquals(20, p.charsPerMin)
     }
 
+    /** Звук между главами: по умолчанию нет; имя из файла берется, только если сам звук на этом телефоне есть. */
+    @Test fun chapterSoundOnlyIfHere() {
+        val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = FakePrefs() }); assertEquals("", p.chapterSound)
+        val dir = tmp.newFolder("sounds"); File(dir, "гонг.wav").writeText("x")
+        fun taken(v: String) = BooksFile.parse(BooksFile.build(emptyList(), mapOf("chapterSound" to v, "skipLong" to 5), emptyMap<String, Any>())).sound(dir)
+        assertEquals("гонг.wav", taken("гонг.wav")["chapterSound"]); assertEquals("", taken("")["chapterSound"])
+        for (v in listOf("нет.wav", "../books.json", "/etc/hosts")) { assertFalse(v, "chapterSound" in taken(v)); assertEquals(5, taken(v)["skipLong"]) }
+    }
+
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */
     @Test fun backupRules() {
         fun excluded(xml: String, tag: String, domain: String = "file", path: String = "books"): Boolean {
