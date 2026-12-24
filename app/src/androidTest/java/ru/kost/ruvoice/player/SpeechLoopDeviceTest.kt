@@ -1660,7 +1660,7 @@ class SpeechLoopDeviceTest {
     /** Вперед к предложению, которое еще считается: части его начала ложатся в трек встык, без тишины между ними. */
     @Test fun edgePartsWithoutHole() {
         val one = "Старый смотритель медленно запер тяжелые ворота, потом поднял фонарь и долго смотрел на реку, над которой поднимался густой белый туман, а за сараем тоскливо лаяла соседская собака."
-        val d = doc(List(6) { one })
+        val d = doc(List(9) { one })   // с запасом: готовые целиком абзацы - по куску, у конца книги трех кусков не набралось бы
         loop(d, Rec()).run { play(0); waitFor("разогрев") { stats.firstAudioMs >= 0 }; Thread.sleep(3000); stop() }
         val r = Rec(); val l = loop(d, r); val made = tap(l, 500)
         l.play(0); waitFor("звучит") { r.starts().isNotEmpty() }
