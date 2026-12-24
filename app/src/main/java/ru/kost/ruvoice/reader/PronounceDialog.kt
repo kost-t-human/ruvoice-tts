@@ -383,7 +383,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         for (i in rows()) stresses.children.firstOrNull { it.tag == p.starts[i] }?.let { row -> (row as ChipGroup).children.firstOrNull { it.tag == vowel(i) }?.let { (it as Chip).isChecked = true } }
     }
 
-    private fun <T> hint(f: () -> T): T? = try { f() } catch (e: IOException) { Log.w("RuVoice", "подсказка произношения", e); null }
+    private fun <T> hint(f: () -> T): T? = try { f() } catch (e: Throwable) { Log.w("RuVoice", "подсказка произношения: ${e.javaClass.simpleName}"); null }   // без нее окно работает, а вместе с процессом замолчала бы книга
 
     private fun lang() = bookLang(ctx)
 
@@ -517,7 +517,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         val (kind, line) = q.line(say)
         if (kind in intoOff) { then(ctx.getString(R.string.pron_main_off, ctx.dictLabel(into.getValue(kind)))); return }
         work.execute {
-            val by = r(q).blocker(kind, line, say)
+            val by = hint { r(q).blocker(kind, line, say) }
             main.post { if (dialog.isShowing) then(by?.let { if (it.isEmpty()) ctx.getString(R.string.pron_book_stress) else ctx.getString(R.string.pron_blocked, it) }) }
         }
     }
@@ -561,6 +561,8 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     /** Книга ждала закрытия окна: читать дальше. */
     fun goOn() = trial.goOn()
+    /** Окно открыто вместо [old]: книга ждет теперь его. */
+    fun after(old: PronounceDialog) = trial.after(old.trial)
 }
 
 /** В какой свой список вида [kind] писать исправления из книги; выбор запоминается. */

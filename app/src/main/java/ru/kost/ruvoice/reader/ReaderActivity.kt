@@ -1585,9 +1585,11 @@ class ReaderActivity : AppCompatActivity() {
                 // места нет - не остается ничего: ни половины падежей, ни снятых ради них правок
                 try { for ((k, l) in lines) { Dicts.appendLines(filesDir, k, to.getValue(k), l); written += k } } catch (e: IOException) { back(); throw e }
                 failed = false; back
-            }, done = w::goOn, last = {
+            }, done = { if (!failed) w.goOn() }, last = {
                 // экран скрыт - окно откроет onState, когда вернутся
                 if (failed && kept.doc === doc && kept.wording == null) { kept.wording = was; if (was != null && unwatch != null) pronounce(doc, uri, word, edits, was, refocus) }
+                // открыто это или другое слово: книга ждет, пока закроют его; за это время просили другого - не ждет ничего
+                if (failed) pronouncing?.takeIf { it !== w && it.dialog.isShowing }?.let { if (kept.turn == turn) it.after(w) } ?: w.goOn()
             }) { undo ->
                 val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay)).let { if (forms.isEmpty()) it else getString(R.string.pron_saved_forms, it, forms.size) }
                 bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }

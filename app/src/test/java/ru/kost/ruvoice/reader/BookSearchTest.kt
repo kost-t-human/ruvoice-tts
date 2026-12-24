@@ -26,6 +26,7 @@ class BookSearchTest {
         val here = starts[1] + 10
         assertEquals(listOf(starts[1] + 4, starts[0]), s.before(here, 20).map { it.offset })
         assertEquals("дальше по книге только по просьбе", listOf(starts[1] + 40, starts[2] + 15), s.after(here, 20).map { it.offset })
+        assertEquals("само слово, с которого ищут дальше, не в счет", listOf(starts[1] + 40, starts[2] + 15), s.after(starts[1] + 4 + 1, 20).map { it.offset })
         val first = s.before(here, 1)
         assertEquals("следующая порция", listOf(starts[0]), s.before(first.last().offset, 20).map { it.offset })
     }

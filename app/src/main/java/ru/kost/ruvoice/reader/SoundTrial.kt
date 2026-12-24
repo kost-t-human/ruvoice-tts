@@ -30,11 +30,15 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     var loop: SpeechLoop? = null; private set
     /** Книга стоит из-за нас. */
     private var held = false
-    /** Продолжать ее нельзя: звук забрали (звонок) или ушли с экрана. */
+    /** Ушли с экрана. */
     private var gone = false
+    /** [taken] в ту минуту, когда книга встала. */
+    private var since = 0
+    /** Продолжать ее нельзя: ушли с экрана или звук забрали (звонок), хотя бы и у пробы в окне поверх этого. */
+    private val lost get() = gone || since != taken
 
     private val audio = ctx.getSystemService(AudioManager::class.java)
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) { if (it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) gone = true; stop() } }
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) { if (it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) taken++; stop() } }
     /** Фокус у нас: от касания к касанию, а если книга ждет - пока окно открыто, иначе ее место займет чужая музыка. */
     private var focused = false
     private val focusRequest by lazy {
@@ -54,7 +58,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
 
     /** Остановить книгу и взять звук; false - он занят. */
     fun take(): Boolean {
-        if (pause()) { held = true; gone = false }   // после звонка или ухода ее запустили снова
+        if (pause()) { held = true; gone = false; since = taken }   // после звонка или ухода ее запустили снова
         if (!focused) focused = requestFocus()
         return focused
     }
@@ -98,7 +102,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
 
     /** Звук оборвать, фокус оставить: следующий начнется сразу. */
     fun silence() { main.removeCallbacksAndMessages(waiting); loop?.stop(); loop = null; if (loud === this) loud = null }
-    fun free() { if (focused && (!held || gone)) abandonFocus() }
+    fun free() { if (focused && (!held || lost)) abandonFocus() }
     fun stop() { silence(); free(); stopped() }
 
     /** С экрана ушли: ни окно, ни книга сами больше не зазвучат. */
@@ -108,11 +112,19 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     /** Окно закрыли. Книгу продолжит [goOn]. */
     fun close() { silence(); if (focused) abandonFocus() }
     /** Книга ждала закрытия окна: читать дальше. */
-    fun goOn() { if (held && !gone) { held = false; resume() } }
+    fun goOn() { if (held && !lost) { held = false; resume() } }
+    /** Окно с пробой [old] закрыли, а книга продолжит, только когда закроют это. */
+    fun after(old: SoundTrial) {
+        if (!old.held) return
+        old.held = false; held = true; gone = gone || old.gone; since = old.since
+        if (!focused && !lost) focused = requestFocus()
+    }
 
     companion object {
         /** Чья проба звучит: плеер не должен принять ее за чужую музыку. */
         @Volatile internal var loud: SoundTrial? = null; private set
+        /** Сколько раз звук забирали у проб; главный поток. Окно под тем, где звучало, узнает об этом только отсюда. */
+        private var taken = 0
 
         /** Книга из одного абзаца [text]. */
         fun one(text: String, lang: String) = BookDoc("", "", lang, listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)

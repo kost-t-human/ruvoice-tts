@@ -53,7 +53,7 @@ class RepeatsDialog(private val ctx: Context, private val kind: Dicts.Kind, priv
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).visibility = View.GONE
         found.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE   // проценты чтецу не диктовать, только итог
         found.setText(R.string.repeats_wait)
-        io.execute { try { count() } catch (e: Exception) { Log.w("RuVoice", "повторы списка: ${e.javaClass.simpleName}"); post { done(R.string.homos_failed) } } }
+        io.execute { try { count() } catch (e: Throwable) { Log.w("RuVoice", "повторы списка: ${e.javaClass.simpleName}"); post { done(R.string.homos_failed) } } }
     }
 
     private fun post(f: () -> Unit) { main.post { if (dialog.isShowing) f() } }

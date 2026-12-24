@@ -60,7 +60,8 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         dialog.show(); if (word == null) field.requestFocus() else search()
     }
 
-    private fun clear() { id++; rows = emptyList(); behind.clear(); front.clear(); backAt = null; aheadAt = from; first = null; list.adapter!!.notifyDataSetChanged(); found.text = "" }
+    /** Слово, с которого открыли, дальше по книге не ищется: на него и нажали. */
+    private fun clear() { id++; rows = emptyList(); behind.clear(); front.clear(); backAt = null; aheadAt = if (word == null) from else from + 1; first = null; list.adapter!!.notifyDataSetChanged(); found.text = "" }
 
     private fun search() { clear(); if (field.text.isNotBlank()) more(ahead = false, at = from) }
 
