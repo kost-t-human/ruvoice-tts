@@ -162,7 +162,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     var onZone: ((Zone) -> Unit)? = null
     /** Коснулись середины пальцем: true - хозяин сделал свое. Enter и двойной тап чтеца сюда не приходят, это всегда [performClick]. */
-    var onTapCenter: () -> Boolean = { false }
+    var onTapCenter: (x: Float, y: Float) -> Boolean = { _, _ -> false }
     /** Коснулись самого верха страницы: true - хозяин сделал свое. */
     var onTop: () -> Boolean = { false }
     /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
@@ -345,6 +345,13 @@ class PageView(ctx: Context) : View(ctx) {
         if (range == sleptRange) return
         sleptRange = range
         sleptBar(); invalidate()
+    }
+
+    /** Место в книге, если касание легло на строку, а не на поле и не за ее конец. */
+    fun textAt(x: Float, y: Float): Int? {
+        val s = segs.firstOrNull { y + drift >= it.top && y + drift < it.bottom } ?: return null; val l = s.c.layouts[s.para]
+        val line = l.getLineForVertical((y + drift - s.origin).toInt()).coerceIn(s.l0, s.l1 - 1); val near = 8 * density
+        return if (x - textLeft in l.getLineLeft(line) - near..l.getLineRight(line) + near) offsetAt(x, y) else null
     }
 
     fun offsetAt(x: Float, y: Float): Int? {
@@ -841,7 +848,7 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
-    override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); removeCallbacks(holding); super.onDetachedFromWindow() }
 
     /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней и на соседнюю метку: из меток ближняя. */
     private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
@@ -854,6 +861,16 @@ class PageView(ctx: Context) : View(ctx) {
     /** Ждать ли второго касания: сноска, закладка и картинка открываются сразу. */
     private fun waits(x: Float, y: Float) = doubleTaps() && (y + drift).let { noteAt(x, it) == null && ribbonAt(x, it) == null && imageAt(x, it) == null } && offsetAt(x, y) != null
 
+    /** Свое время удержания ([ReadingPrefs.holdMs]). Сработало - остаток касания уже ничей: ни листания, ни паузы. */
+    private var holds = false; private var downX = 0f; private var downY = 0f
+    private val holding: Runnable = Runnable {
+        holds = true
+        val t = SystemClock.uptimeMillis()
+        MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, downX, downY, 0).run { gestures.onTouchEvent(this); recycle() }
+        hold(downX, downY)
+    }
+    private fun hold(x: Float, y: Float) { if (!caught) offsetAt(x, y)?.let { onLongPress?.invoke(it, x, y) } }
+
     private fun tap(x: Float, at: Float) {
         val y = at + drift
         val n = noteAt(x, y)
@@ -861,15 +878,15 @@ class PageView(ctx: Context) : View(ctx) {
         n?.let { onNote?.invoke(it.note!!.id); return }
         if (at < max(48 * density, height * 0.1f) && onTop()) return
         val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
-        if (left || x > width - edge) return when (prefs.tapSides) {
+        if ((left || x > width - edge) && prefs.tapSides != TapSides.CENTER) return when (prefs.tapSides) {
             TapSides.TURN -> onZone?.invoke(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV) ?: Unit
             TapSides.FORWARD -> onZone?.invoke(Zone.NEXT) ?: Unit
-            TapSides.NOTHING -> {}
+            TapSides.NOTHING, TapSides.CENTER -> {}
         }
         // середина по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
         // иначе отняла бы зоны листания у целой страницы)
         val image = imageAt(x, y)
-        if (image != null && onImage != null) onImage!!(image) else if (!onTapCenter()) performClick()
+        if (image != null && onImage != null) onImage!!(image) else if (!onTapCenter(x, at)) performClick()
     }
 
     /** Есть ли куда листать: на краю книги чтецу листание не предлагается. */
@@ -906,8 +923,9 @@ class PageView(ctx: Context) : View(ctx) {
             else tap(e.x, e.y)
             return true
         }
-        override fun onLongPress(e: MotionEvent) { if (!caught) offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
+        override fun onLongPress(e: MotionEvent) = hold(e.x, e.y)
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            removeCallbacks(holding)
             if (scroll) {
                 if (e1 == null) return true
                 // первый сдвиг - то, что палец прошел до того, как это стало движением: свиток от него не прыгает
@@ -938,6 +956,14 @@ class PageView(ctx: Context) : View(ctx) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         held = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
         if (e.actionMasked == MotionEvent.ACTION_DOWN) flip?.anim?.end()   // листают подряд: прежнее движение кончается сразу
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                holds = false; downX = e.x; downY = e.y; removeCallbacks(holding)
+                prefs.holdMs.let { gestures.setIsLongpressEnabled(it == 0); if (it > 0) postDelayed(holding, it.toLong()) }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> removeCallbacks(holding)
+        }
+        if (holds) { if (!held) release(cancelled = true); return true }
         val pinched = pinch(e)
         if (!pinched) gestures.onTouchEvent(e)
         if (pinched || !held) release(cancelled = pinched || e.actionMasked == MotionEvent.ACTION_CANCEL)

@@ -240,7 +240,7 @@ class PlayerSettingsTest : BookScreen() {
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
-            tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; panelHidden = true
+            holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder)
@@ -397,6 +397,8 @@ class PlayerSettingsTest : BookScreen() {
         for (t in TwoFingers.entries.reversed()) { pick(R.string.ps_two, t.ordinal); assertEquals(t, r.twoFingers) }
         for (c in TapCenter.entries.reversed()) { pick(R.string.ps_tap_center, c.ordinal); assertEquals(c, r.tapCenter) }
         for (h in HoldText.entries.reversed()) { pick(R.string.ps_hold_text, h.ordinal); assertEquals(h, r.holdText) }
+        pick(R.string.ps_tap_center, TapCenter.WORD.ordinal); assertFalse("одно касание уже открывает меню", shown(R.string.ps_double)); pick(R.string.ps_tap_center, 0)
+        assertEquals(0, r.holdMs); pick(R.string.ps_hold_ms, 2); assertEquals(300, r.holdMs)
         assertFalse(r.doubleTap); flip(R.string.ps_double); assertTrue(r.doubleTap)
         for (e in EdgeLight.entries.reversed()) { pick(R.string.ps_edge_light, e.ordinal); assertEquals(e, r.edgeLight) }
         assertEquals(1, r.edgeThirds); pick(R.string.ps_edge_high, 2); assertEquals(3, r.edgeThirds)
@@ -408,6 +410,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_paging, 0); assertFalse(r.scroll); assertTrue(main { row(R.string.ps_swipe_panel).isEnabled })
         pick(R.string.ps_tap_edge, 1); assertEquals(4, r.tapEdge)
         pick(R.string.ps_tap_sides, 2); assertEquals(TapSides.NOTHING, r.tapSides); assertFalse(shown(R.string.ps_tap_edge)); assertFalse(shown(R.string.ps_mirror))
+        pick(R.string.ps_tap_sides, 3); assertEquals(TapSides.CENTER, r.tapSides); assertEquals(str(R.string.ps_tap_sides_center_still), value(R.string.ps_tap_sides)); assertFalse(shown(R.string.ps_tap_edge))
         pick(R.string.ps_tap_sides, 1); assertEquals(TapSides.FORWARD, r.tapSides); assertTrue(shown(R.string.ps_tap_edge)); assertFalse("обе вперед", shown(R.string.ps_mirror))
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))

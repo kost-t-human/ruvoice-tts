@@ -535,17 +535,19 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
-        pv.onTapCenter = {
+        pv.onTapCenter = { x, y ->
             val does = if (ScreenReaders.anyActive(this)) TapCenter.PLAY else prefs.tapCenter
             if (does == TapCenter.PANEL) hidePanel(panel.visibility == View.VISIBLE)
-            does != TapCenter.PLAY
+            val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
+            word?.let { wordMenu(it, x, y) }
+            word != null || does != TapCenter.PLAY && does != TapCenter.WORD
         }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
         pv.onDoubleTap = ::pressed
-        pv.doubleTaps = { prefs.doubleTap && !ScreenReaders.anyActive(this) }
+        pv.doubleTaps = { prefs.doubleTap && prefs.tapCenter != TapCenter.WORD && !ScreenReaders.anyActive(this) }
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onLookup = { at, words -> pickWord(at, words, lookupName()) { lookup(it.word) } }
         pv.lookupName = ::lookupName
@@ -1857,9 +1859,16 @@ class ReaderActivity : AppCompatActivity() {
         when (prefs.holdText) {
             HoldText.MENU -> {}
             HoldText.READ -> { jump(offset, play = true); return }
-            HoldText.FIX -> kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }
-                ?.let { p -> Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) } }?.let { pronounce(it); return }
+            HoldText.PLAY -> { play.performClick(); return }
+            HoldText.FIX -> wordAt(offset)?.let { pronounce(it); return }
         }
+        wordMenu(offset, x, y)
+    }
+
+    private fun wordAt(offset: Int): Pronounce? = kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }
+        ?.let { p -> Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) } }
+
+    private fun wordMenu(offset: Int, x: Float, y: Float) {
         val host = findViewById<ViewGroup>(R.id.page)
         val at = View(this).apply { translationX = x; translationY = y }
         host.addView(at, 1, 1)
@@ -1867,7 +1876,7 @@ class ReaderActivity : AppCompatActivity() {
             popup = this
             menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { jump(offset, play = true); true }
             kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }?.let { p ->
-                val word = Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) }
+                val word = wordAt(offset)
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
                 word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
                 if (!prefs.wordApps) lookup()

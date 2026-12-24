@@ -78,10 +78,10 @@ enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 
 /** Что делает касание страницы посередине и по бокам. */
-enum class TapCenter { PLAY, PANEL, NOTHING }
-enum class TapSides { TURN, FORWARD, NOTHING }
+enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD }
+enum class TapSides { TURN, FORWARD, NOTHING, /** То же, что середина. */ CENTER }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
-enum class HoldText { MENU, READ, FIX }
+enum class HoldText { MENU, READ, FIX, PLAY }
 /** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое. */
 enum class TwoFingers { NOTHING, FULL, CONTROLS, BOTH }
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
@@ -241,6 +241,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
     /** Коснуться слова дважды - то же, что удержать его; касание текста тогда ждет второго. */
     var doubleTap: Boolean get() = getB("doubleTap"); set(v) = putB("doubleTap", v)
+    /** Сколько удерживать, мс; 0 - как в телефоне. */
+    var holdMs: Int get() = sp.getInt("holdMs", BooksFile.READING_DEFAULTS.getValue("holdMs") as Int).let { if (it <= 0) 0 else it.coerceIn(150, 1500) }; set(v) = putI("holdMs", v)
     var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
     var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
     /** Сколько третей края сверху слушаются яркости: ниже большой палец прокручивает текст. */

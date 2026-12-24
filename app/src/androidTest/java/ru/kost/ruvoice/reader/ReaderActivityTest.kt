@@ -233,6 +233,23 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Одно касание слова открывает его меню, мимо строки - читает; удержание тогда может пускать и ставить на паузу. */
+    @Test fun tapOpensWordMenu() {
+        org.junit.Assume.assumeFalse("чтецу касание остается прежним", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val p = ReadingPrefs(ctx); p.tapCenter = TapCenter.WORD; p.tapSides = TapSides.CENTER; p.holdText = HoldText.PLAY
+        val menu = androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            for (x in listOf(0.5f, 0.12f)) {
+                tap(x); seen(withText(R.string.reader_read_from_here), menu); assertFalse(now.playing)
+                main { a.closeWindows() }; waitFor("меню закрыто") { main { a.hasWindowFocus() } }
+            }
+            assertNull("на поле слова нет", main { pv.textAt(1f, pv.height / 2f) })
+            main { pv.onLongPress!!(pv.page!!.startOffset + 1, pv.width / 2f, pv.height / 2f) }; playing()
+            tap(0.001f); waitFor("мимо слова - пауза") { !now.playing }
+        }
+    }
+
     /** Первая книга: о жестах говорит плашка, один раз; ее кнопка и пункт меню открывают справку. Стороны и шаги в ней нынешние. */
     @Test fun helpTellsGestures() {
         ReadingPrefs(ctx).helpTold = false; PlayerPrefs(ctx).skipLong = 7
@@ -372,6 +389,7 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(want(R.string.help_nothing, R.string.help_nothing, R.string.help_nothing), said()); assertEquals(str(R.string.help_play), said(spoken = true)[1])
         r.tapSides = TapSides.FORWARD; r.tapZonesMirrored = true; r.tapCenter = TapCenter.PANEL
         assertEquals(want(R.string.help_next, R.string.help_panel, R.string.help_next), said())
+        r.tapSides = TapSides.CENTER; r.tapCenter = TapCenter.WORD; assertEquals(List(3) { str(R.string.help_tap_word) }, said()); r.tapCenter = TapCenter.PANEL
         r.scroll = true; r.tapSides = TapSides.TURN; r.hideHeader = true
         assertEquals(want(R.string.help_next_scroll, R.string.help_panel, R.string.help_prev_scroll), said())
         val rows = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }

@@ -1856,10 +1856,15 @@
     <string name="ps_tap_center">点按页面中间</string>
     <string name="ps_tap_center_play">朗读和暂停</string>
     <string name="ps_tap_center_panel">隐藏和显示底部按钮</string>
+    <string name="ps_tap_center_word">打开词语菜单，点在词语外则朗读和暂停</string>
     <string name="ps_tap_center_hint">使用屏幕阅读器时，始终为朗读和暂停。</string>
     <string name="ps_tap_sides">点按页面两侧</string>
     <string name="ps_tap_sides_turn">向前和向后翻页</string>
     <string name="ps_tap_sides_forward">两侧都翻到下一页</string>
+    <string name="ps_tap_sides_center">与中间相同</string>
+    <string name="ps_tap_sides_center_still">与中间相同，点按不翻页</string>
+    <string name="ps_tap_sides_warn">点按不会翻页，只能滑动翻页</string>
+    <string name="ps_tap_sides_volume">点按不会翻页，只能滑动或用音量键翻页</string>
     <string name="ps_tap_sides_hint">滑动始终可以翻页。</string>
     <string name="ps_tap_edge">两侧区域宽度</string>
     <string name="ps_tap_edge_third">页面的三分之一</string>
@@ -1867,6 +1872,9 @@
     <string name="ps_hold_text">长按词语</string>
     <string name="ps_hold_menu">打开菜单</string>
     <string name="ps_hold_text_hint">不用此菜单时，可在图书菜单的“当前语句”中复制句子或查词。</string>
+    <string name="ps_hold_ms">长按词语的时长</string>
+    <string name="ps_hold_phone">与手机一致</string>
+    <string name="ps_hold_ms_hint">时间越短，触发越快。设得太短时，普通点按也会触发</string>
     <string name="ps_double">双击词语</string>
     <string name="ps_double_hint">与长按词语相同。轻点页面来播放、暂停和翻页会慢 0.3 秒，因为要等待第二次点按。使用屏幕阅读器时无效</string>
     <string name="ps_edge_light">沿边缘滑动调节亮度</string>
@@ -2062,6 +2070,7 @@
     <string name="help_zone_play">朗读，\n暂停</string>
     <string name="help_zone_next">下一页</string>
     <string name="help_zone_panel">底部\n按钮</string>
+    <string name="help_zone_word">词语\n菜单</string>
     <string name="help_zone_none">无</string>
     <string name="help_page">页面</string>
     <string name="help_left">点按左侧</string>
@@ -2073,6 +2082,7 @@
     <string name="help_middle">点按中间</string>
     <string name="help_play">朗读或暂停</string>
     <string name="help_panel">隐藏或显示底部按钮</string>
+    <string name="help_tap_word">词语菜单，点在词语外则朗读或暂停</string>
     <string name="help_nothing">无操作</string>
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>

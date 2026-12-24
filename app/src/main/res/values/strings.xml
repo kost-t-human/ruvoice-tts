@@ -1960,10 +1960,15 @@
     <string name="ps_tap_center">Коснуться середины страницы</string>
     <string name="ps_tap_center_play">Читать и ставить на паузу</string>
     <string name="ps_tap_center_panel">Прятать и возвращать кнопки внизу</string>
+    <string name="ps_tap_center_word">Открыть меню слова, мимо слова - читать и пауза</string>
     <string name="ps_tap_center_hint">С экранным чтецом - всегда читать и ставить на паузу.</string>
     <string name="ps_tap_sides">Коснуться страницы сбоку</string>
     <string name="ps_tap_sides_turn">Листать назад и вперёд</string>
     <string name="ps_tap_sides_forward">С обеих сторон вперёд</string>
+    <string name="ps_tap_sides_center">То же, что посередине</string>
+    <string name="ps_tap_sides_center_still">То же, что посередине, без листания касанием</string>
+    <string name="ps_tap_sides_warn">Листать касанием не получится, только движением пальца</string>
+    <string name="ps_tap_sides_volume">Листать касанием не получится, только движением пальца и кнопками громкости</string>
     <string name="ps_tap_sides_hint">Движением пальца страницы листаются всегда.</string>
     <string name="ps_tap_edge">Ширина боковых полос</string>
     <string name="ps_tap_edge_third">Треть страницы</string>
@@ -1971,6 +1976,9 @@
     <string name="ps_hold_text">Удерживать слово</string>
     <string name="ps_hold_menu">Открыть меню</string>
     <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
+    <string name="ps_hold_ms">Сколько удерживать слово</string>
+    <string name="ps_hold_phone">Как в телефоне</string>
+    <string name="ps_hold_ms_hint">Чем меньше, тем быстрее оно сработает. Если поставить слишком мало, сработает и от обычного касания</string>
     <string name="ps_double">Коснуться слова дважды</string>
     <string name="ps_double_hint">То же, что удержать его. Пуск, пауза и листание касанием страницы станут медленнее на 0,3 секунды: книга ждёт, не будет ли второго касания. С экранным чтецом не действует</string>
     <string name="ps_edge_light">Яркость пальцем по краю</string>
@@ -2183,6 +2191,7 @@
     <string name="help_zone_play">Читать,\nпауза</string>
     <string name="help_zone_next">Вперёд</string>
     <string name="help_zone_panel">Кнопки\nвнизу</string>
+    <string name="help_zone_word">Меню\nслова</string>
     <string name="help_zone_none">Ничего</string>
     <string name="help_page">Страница</string>
     <string name="help_left">Коснуться слева</string>
@@ -2194,6 +2203,7 @@
     <string name="help_middle">Коснуться посередине</string>
     <string name="help_play">Читать вслух или пауза</string>
     <string name="help_panel">Скрыть или вернуть кнопки внизу</string>
+    <string name="help_tap_word">Меню слова, мимо слова - читать вслух или пауза</string>
     <string name="help_nothing">Ничего не делает</string>
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>

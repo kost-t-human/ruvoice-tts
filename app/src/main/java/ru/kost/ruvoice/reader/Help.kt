@@ -61,20 +61,21 @@ object Help {
             else -> ctx.getString(if (a == HeadsetAct.PARA_FORWARD) R.string.ps_side_para else R.string.ps_shade_chapter).lowercase(ctx.uiLocale)
         }
         val next = if (r.scroll) R.string.help_next_scroll else R.string.help_next
+        val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing; TapCenter.WORD -> R.string.help_tap_word }
         fun side(left: Boolean) = when (r.tapSides) {
             TapSides.TURN -> if (left == r.tapZonesMirrored) next else if (r.scroll) R.string.help_prev_scroll else R.string.help_prev
             TapSides.FORWARD -> next
             TapSides.NOTHING -> R.string.help_nothing
+            TapSides.CENTER -> middle
         }
-        val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing }
         // чтецу его громкость остается, пока не попросили иного
         val volume = if (spoken && !r.volumeKeysWithReader) "" else listOfNotNull(if (r.volumeKeysTurnPages) ctx.getString(R.string.help_volume_text) else null,
             r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
-        val hold = when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix }
+        val hold = when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix; HoldText.PLAY -> R.string.help_play }
         val page = part(R.string.help_page,
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
             row(R.string.help_middle, middle), if (r.scroll) row(R.string.help_roll, R.string.help_roll_text) else row(R.string.help_swipe, R.string.help_swipe_text),
-            row(R.string.help_hold, hold), if (r.doubleTap && !spoken) row(R.string.ps_double, hold) else null,
+            row(R.string.help_hold, hold), if (r.doubleTap && r.tapCenter != TapCenter.WORD && !spoken) row(R.string.ps_double, hold) else null,
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, when (r.edgeThirds) { 1 -> R.string.help_edge_third; 2 -> R.string.help_edge_two; else -> R.string.help_edge_text }) },
             if (r.scroll) row(R.string.ps_panel, if (r.hideHeader && !spoken) R.string.help_panel_away else R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
@@ -136,12 +137,13 @@ object Help {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         val r = ReadingPrefs(c)
+        val middle = when (r.tapCenter) { TapCenter.PLAY -> R.string.help_zone_play; TapCenter.PANEL -> R.string.help_zone_panel; TapCenter.NOTHING -> R.string.help_zone_none; TapCenter.WORD -> R.string.help_zone_word }
         val (left, right) = when (r.tapSides) {
             TapSides.TURN -> (R.string.help_zone_back to R.string.help_zone_next).let { if (r.tapZonesMirrored) it.second to it.first else it }
             TapSides.FORWARD -> R.string.help_zone_next to R.string.help_zone_next
             TapSides.NOTHING -> R.string.help_zone_none to R.string.help_zone_none
+            TapSides.CENTER -> middle to middle
         }
-        val middle = when (r.tapCenter) { TapCenter.PLAY -> R.string.help_zone_play; TapCenter.PANEL -> R.string.help_zone_panel; TapCenter.NOTHING -> R.string.help_zone_none }
         for ((n, wide) in listOf(left to 1, middle to r.tapEdge - 2, right to 1)) addView(TextView(c).apply {
             setText(n); gravity = Gravity.CENTER; minHeight = dp(120); setPadding(dp(4), dp(8), dp(4), dp(8))
             background = GradientDrawable().apply { setStroke(dp(1), MaterialColors.getColor(c, colorOutline, 0)) }

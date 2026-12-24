@@ -509,10 +509,26 @@ class PageViewDeviceTest {
         fun taps(vararg x: Float): List<Zone> { zones.clear(); for (k in x) tap(pv, pv.width * k, y); return zones.toList() }
         prefs.tapSides = TapSides.FORWARD; prefs.tapZonesMirrored = true; assertEquals(listOf(Zone.NEXT, Zone.NEXT), taps(0.1f, 0.9f))
         prefs.tapSides = TapSides.NOTHING; assertEquals(listOf(Zone.CENTER), taps(0.1f, 0.5f, 0.9f))
+        prefs.tapSides = TapSides.CENTER; assertEquals(listOf(Zone.CENTER, Zone.CENTER, Zone.CENTER), taps(0.1f, 0.5f, 0.9f))
         prefs.tapSides = TapSides.TURN; prefs.tapZonesMirrored = false; assertEquals(listOf(Zone.PREV, Zone.NEXT), taps(0.3f, 0.7f))
         prefs.tapEdge = 4; assertEquals(listOf(Zone.PREV, Zone.CENTER, Zone.CENTER, Zone.NEXT), taps(0.2f, 0.3f, 0.7f, 0.8f))
-        main { pv.onTapCenter = { own++; true } }; assertEquals(emptyList<Zone>(), taps(0.5f)); assertEquals(1, own)
+        main { pv.onTapCenter = { _, _ -> own++; true } }; assertEquals(emptyList<Zone>(), taps(0.5f)); assertEquals(1, own)
         main { pv.performClick() }; assertEquals(listOf(Zone.CENTER), zones.toList()); assertEquals(1, own)
+    }
+
+    /** Свое время удержания: срабатывает к сроку и один раз, остаток касания ничей; сдвиг и быстрый тап его отменяют. */
+    @Test fun ownHoldTime() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        val zones = ArrayList<Zone>(); val held = ArrayList<Long>(); var down = 0L
+        main { pv.onZone = { zones += it }; pv.onLongPress = { _, _, _ -> held += SystemClock.uptimeMillis() - down } }
+        val x = pv.width / 2f; val y = main { (0 until pv.height step 10).first { pv.textAt(x, it.toFloat()) != null } + 5f }
+        fun send(act: Int, dy: Float = 0f) = main { val t = SystemClock.uptimeMillis(); if (act == MotionEvent.ACTION_DOWN) down = t; MotionEvent.obtain(down, t, act, x, y + dy, 0).run { pv.dispatchTouchEvent(this); recycle() } }
+        prefs.holdMs = 200
+        send(MotionEvent.ACTION_DOWN); Thread.sleep(320); assertEquals(1, held.size); assertTrue("${held[0]}", held[0] in 200..320)
+        send(MotionEvent.ACTION_MOVE, 90 * ctx.resources.displayMetrics.density); send(MotionEvent.ACTION_UP); Thread.sleep(600); assertEquals(1, held.size); assertTrue(zones.isEmpty())
+        send(MotionEvent.ACTION_DOWN); Thread.sleep(50); send(MotionEvent.ACTION_UP); Thread.sleep(400); assertEquals(1, held.size); assertEquals(listOf(Zone.CENTER), zones.toList())
+        send(MotionEvent.ACTION_DOWN); send(MotionEvent.ACTION_MOVE, 60 * ctx.resources.displayMetrics.density); Thread.sleep(400); send(MotionEvent.ACTION_UP); assertEquals("вели палец", 1, held.size)
+        prefs.holdMs = 1500; send(MotionEvent.ACTION_DOWN); Thread.sleep(900); assertEquals("дольше системного", 1, held.size); send(MotionEvent.ACTION_CANCEL)
+        prefs.holdMs = 0; send(MotionEvent.ACTION_DOWN); Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 300L); assertEquals("как в телефоне", 2, held.size); send(MotionEvent.ACTION_UP)
     }
 
     @Test fun contrastThemeOutlineHighlight() {

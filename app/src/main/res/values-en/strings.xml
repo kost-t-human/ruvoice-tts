@@ -1886,10 +1886,15 @@
     <string name="ps_tap_center">Tap the middle of the page</string>
     <string name="ps_tap_center_play">Play and pause</string>
     <string name="ps_tap_center_panel">Hide and show the buttons below</string>
+    <string name="ps_tap_center_word">Open the word menu, beside words play and pause</string>
     <string name="ps_tap_center_hint">With a screen reader it always plays and pauses.</string>
     <string name="ps_tap_sides">Tap a side of the page</string>
     <string name="ps_tap_sides_turn">Turn back and forward</string>
     <string name="ps_tap_sides_forward">Forward from both sides</string>
+    <string name="ps_tap_sides_center">Same as the middle</string>
+    <string name="ps_tap_sides_center_still">Same as the middle, taps do not turn pages</string>
+    <string name="ps_tap_sides_warn">Tapping will not turn pages, only swiping will</string>
+    <string name="ps_tap_sides_volume">Tapping will not turn pages, only swiping and the volume keys will</string>
     <string name="ps_tap_sides_hint">Swiping always turns pages.</string>
     <string name="ps_tap_edge">Width of the sides</string>
     <string name="ps_tap_edge_third">A third of the page</string>
@@ -1897,6 +1902,9 @@
     <string name="ps_hold_text">Hold a word</string>
     <string name="ps_hold_menu">Open the menu</string>
     <string name="ps_hold_text_hint">Without the menu, copy a phrase or look up a word from the book menu, \"Current phrase\".</string>
+    <string name="ps_hold_ms">How long to hold a word</string>
+    <string name="ps_hold_phone">Same as the phone</string>
+    <string name="ps_hold_ms_hint">The shorter, the sooner it works. If it is too short, an ordinary tap will trigger it too</string>
     <string name="ps_double">Double tap a word</string>
     <string name="ps_double_hint">Same as holding it. Starting, pausing and turning pages by tapping the page become 0.3 seconds slower, since the book waits for a second tap. Does not work with a screen reader</string>
     <string name="ps_edge_light">Brightness by sliding along the edge</string>
@@ -2097,6 +2105,7 @@
     <string name="help_zone_play">Read,\npause</string>
     <string name="help_zone_next">Forward</string>
     <string name="help_zone_panel">Buttons\nbelow</string>
+    <string name="help_zone_word">Word\nmenu</string>
     <string name="help_zone_none">Nothing</string>
     <string name="help_page">Page</string>
     <string name="help_left">Tap the left side</string>
@@ -2108,6 +2117,7 @@
     <string name="help_middle">Tap the middle</string>
     <string name="help_play">Read aloud or pause</string>
     <string name="help_panel">Hide or show the buttons below</string>
+    <string name="help_tap_word">Word menu, beside words read aloud or pause</string>
     <string name="help_nothing">Does nothing</string>
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
