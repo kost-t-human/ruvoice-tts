@@ -761,15 +761,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 choose(R.string.ps_volume_aloud, aloud(), r.volumeKeysAloud.ordinal, { r.volumeKeysAloud = VolumeAloud.entries[it] })
             }
             toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume) { r.volumeKeysTurnPages || r.volumeKeysAloud.act != null } + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
-            choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing, R.string.ps_tap_center_word), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
+            choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing, R.string.ps_tap_center_word, R.string.ps_tap_center_pause), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
             // без листания касанием остаются палец и кнопки громкости: сказано и в выборе, и под строкой
             fun sides() = listOf(R.string.ps_tap_sides_turn, R.string.ps_tap_sides_forward, R.string.ps_headset_nothing, if (r.scroll) R.string.ps_tap_sides_center else R.string.ps_tap_sides_center_still).map { getString(it) }
             pick(R.string.ps_tap_sides, { sides()[r.tapSides.ordinal] }, keys("tapSides"), note = { getString(
-                if (r.scroll || r.tapSides != TapSides.NOTHING && r.tapSides != TapSides.CENTER) R.string.ps_tap_sides_hint else if (r.volumeKeysTurnPages) R.string.ps_tap_sides_volume else R.string.ps_tap_sides_warn) }) {
+                if (r.scroll || r.tapTop.turns || r.tapBottom.turns || r.tapSides != TapSides.NOTHING && r.tapSides != TapSides.CENTER) R.string.ps_tap_sides_hint else if (r.volumeKeysTurnPages) R.string.ps_tap_sides_volume else R.string.ps_tap_sides_warn) }) {
                 choose(R.string.ps_tap_sides, sides(), r.tapSides.ordinal, { r.tapSides = TapSides.entries[it] })
             }
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN || r.tapSides == TapSides.FORWARD }, keys("tapEdge")) { r.tapEdge = it + 3 }
+            val bands = listOf(R.string.ps_tap_band_same, R.string.ps_tap_band_next, R.string.ps_tap_band_prev, R.string.ps_tap_sides_center)
+            choice(R.string.ps_tap_bottom, bands, r::tapBottom, R.string.ps_tap_bottom_hint) { r.tapBottom = it }
+            choice(R.string.ps_tap_top, bands, r::tapTop) { r.tapTop = it }
+            choice(R.string.ps_tap_band, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter, R.string.ps_tap_band_fifth).map { getString(it) }, { r.tapBand - 3 }, other(R.string.ps_tap_bottom) { r.tapBottom != TapBand.SAME || r.tapTop != TapBand.SAME }, keys("tapBand")) { r.tapBand = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu, R.string.ps_tap_center_play), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
             amount(R.string.ps_hold_ms, "holdMs", R.string.ps_num_ms, listOf(0, 200, 300, 400), { if (it > 0) getString(R.string.ps_ms, it) else getString(R.string.ps_hold_phone) }, r::holdMs, note = { getString(R.string.ps_hold_ms_hint) }) { r.holdMs = it }
             toggle(R.string.ps_double, R.string.ps_double_hint, r::doubleTap, other(R.string.ps_tap_center) { r.tapCenter != TapCenter.WORD }) { r.doubleTap = it }
@@ -777,6 +781,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_edge_high, listOf(R.string.ps_edge_high_third, R.string.ps_edge_high_two, R.string.ps_edge_high_all).map { getString(it) }, { r.edgeThirds - 1 }, other(R.string.ps_edge_light) { r.edgeLight != EdgeLight.NONE }, keys("edgeThirds"), R.string.ps_edge_high_hint) { r.edgeThirds = it + 1 }
             choice(R.string.ps_two, listOf(R.string.ps_headset_nothing, R.string.ps_full, R.string.ps_two_controls, R.string.ps_two_both), r::twoFingers, R.string.ps_two_hint) { r.twoFingers = it }
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel, idle = { if (r.scroll) R.string.ps_swipe_panel_idle else 0 }) { r.swipePanel = it }
+            toggle(R.string.ps_swipe_up, R.string.ps_swipe_up_hint, r::swipeUp, idle = { if (r.scroll) R.string.ps_swipe_up_idle else 0 }) { r.swipeUp = it }
             choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
             toggle(R.string.ps_smooth, R.string.ps_smooth_hint, r::scrollSmooth, rolls) { r.scrollSmooth = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }

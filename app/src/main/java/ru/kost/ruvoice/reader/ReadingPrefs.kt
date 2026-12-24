@@ -78,8 +78,10 @@ enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 
 /** Что делает касание страницы посередине и по бокам. */
-enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD }
+enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD, /** Читающую книгу остановить, а пускают ее только кнопкой. */ PAUSE }
 enum class TapSides { TURN, FORWARD, NOTHING, /** То же, что середина. */ CENTER }
+/** Что делает касание полосы у верха и у низа страницы, во всю ее ширину: ничего своего, листать, то же, что середина. */
+enum class TapBand { SAME, NEXT, PREV, CENTER; val turns get() = this == NEXT || this == PREV }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX, PLAY }
 /** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое. */
@@ -241,6 +243,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Касание середины страницы; с экранным чтецом это всегда чтение и пауза. */
     var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
+    /** Полосы у верха и у низа; [tapBand] - каждая такая доля высоты страницы: 3 - треть, 5 - пятая часть. */
+    var tapTop: TapBand get() = enumOf("tapTop"); set(v) { sp.edit().putString("tapTop", v.name).apply() }
+    var tapBottom: TapBand get() = enumOf("tapBottom"); set(v) { sp.edit().putString("tapBottom", v.name).apply() }
+    var tapBand: Int get() = getI("tapBand", 3, 5); set(v) = putI("tapBand", v)
     /** Коснуться слова дважды - то же, что удержать его; касание текста тогда ждет второго. */
     var doubleTap: Boolean get() = getB("doubleTap"); set(v) = putB("doubleTap", v)
     /** Сколько удерживать, мс; 0 - как в телефоне. */
@@ -267,8 +273,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var hideHeader: Boolean get() = getB("hideHeader"); set(v) = putB("hideHeader", v)
     var headerPlace: HeaderPlace get() = enumOf("headerPlace"); set(v) { sp.edit().putString("headerPlace", v.name).apply() }
     var headerTold: Boolean get() = getB("headerTold"); set(v) = putB("headerTold", v)
-    /** Движение вниз посередине прячет кнопки внизу; вверх возвращает их всегда. */
+    /** Движение вниз посередине прячет кнопки внизу, вверх возвращает. */
     var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)
+    var swipeUp: Boolean get() = getB("swipeUp"); set(v) = putB("swipeUp", v)
     /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */
     var tapEdge: Int get() = getI("tapEdge", 3, 4); set(v) = putI("tapEdge", v)
     /** Левая полоса листает вперед, правая назад (для левши); только с [TapSides.TURN]. */

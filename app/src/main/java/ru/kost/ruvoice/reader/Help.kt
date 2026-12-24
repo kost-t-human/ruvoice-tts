@@ -60,24 +60,25 @@ object Help {
             HeadsetAct.LONG_FORWARD -> sentences(p.skipLong)
             else -> ctx.getString(if (a == HeadsetAct.PARA_FORWARD) R.string.ps_side_para else R.string.ps_shade_chapter).lowercase(ctx.uiLocale)
         }
-        val next = if (r.scroll) R.string.help_next_scroll else R.string.help_next
-        val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing; TapCenter.WORD -> R.string.help_tap_word }
+        val next = if (r.scroll) R.string.help_next_scroll else R.string.help_next; val prev = if (r.scroll) R.string.help_prev_scroll else R.string.help_prev
+        val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing; TapCenter.WORD -> R.string.help_tap_word; TapCenter.PAUSE -> R.string.help_pause }
         fun side(left: Boolean) = when (r.tapSides) {
-            TapSides.TURN -> if (left == r.tapZonesMirrored) next else if (r.scroll) R.string.help_prev_scroll else R.string.help_prev
+            TapSides.TURN -> if (left == r.tapZonesMirrored) next else prev
             TapSides.FORWARD -> next
             TapSides.NOTHING -> R.string.help_nothing
             TapSides.CENTER -> middle
         }
+        fun band(name: Int, b: TapBand) = if (b == TapBand.SAME) null else row(name, when (b) { TapBand.NEXT -> next; TapBand.PREV -> prev; else -> middle })
         // чтецу его громкость остается, пока не попросили иного
         val volume = if (spoken && !r.volumeKeysWithReader) "" else listOfNotNull(if (r.volumeKeysTurnPages) ctx.getString(R.string.help_volume_text) else null,
             r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
         val hold = when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix; HoldText.PLAY -> R.string.help_play }
         val page = part(R.string.help_page,
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
-            row(R.string.help_middle, middle), if (r.scroll) row(R.string.help_roll, R.string.help_roll_text) else row(R.string.help_swipe, R.string.help_swipe_text),
+            row(R.string.help_middle, middle), band(R.string.help_band_bottom, r.tapBottom), band(R.string.help_band_top, r.tapTop), if (r.scroll) row(R.string.help_roll, R.string.help_roll_text) else row(R.string.help_swipe, R.string.help_swipe_text),
             row(R.string.help_hold, hold), if (r.doubleTap && r.tapCenter != TapCenter.WORD && !spoken) row(R.string.ps_double, hold) else null,
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, when (r.edgeThirds) { 1 -> R.string.help_edge_third; 2 -> R.string.help_edge_two; else -> R.string.help_edge_text }) },
-            if (r.scroll) row(R.string.ps_panel, if (r.hideHeader && !spoken) R.string.help_panel_away else R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
+            if (r.scroll || !r.swipePanel && !r.swipeUp) row(R.string.ps_panel, if (r.hideHeader && !spoken) R.string.help_panel_away else R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, if (r.swipeUp) R.string.help_down_text else R.string.help_down_only) else row(R.string.help_up, R.string.help_up_text),
             if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
             if (spoken) null else R.string.help_fingers to when (r.twoFingers) {
                 TwoFingers.NOTHING -> ctx.getString(R.string.help_fingers_off, ctx.getString(R.string.ps_tab_control), ctx.getString(R.string.ps_more), ctx.getString(R.string.ps_two))
@@ -132,22 +133,26 @@ object Help {
         return b.setTitle(R.string.help_title).setView(ScrollView(c).apply { id = R.id.help; addView(list) }).setPositiveButton(R.string.close, null).show()
     }
 
-    /** Три полосы страницы картинкой; те же слова есть в списке, поэтому чтец ее не видит. */
+    /** Полосы страницы картинкой; те же слова есть в списке, поэтому чтец ее не видит. */
     private fun zones(c: Context, dp: (Int) -> Int) = LinearLayout(c).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
         val r = ReadingPrefs(c)
-        val middle = when (r.tapCenter) { TapCenter.PLAY -> R.string.help_zone_play; TapCenter.PANEL -> R.string.help_zone_panel; TapCenter.NOTHING -> R.string.help_zone_none; TapCenter.WORD -> R.string.help_zone_word }
+        val middle = when (r.tapCenter) { TapCenter.PLAY -> R.string.help_zone_play; TapCenter.PANEL -> R.string.help_zone_panel; TapCenter.NOTHING -> R.string.help_zone_none; TapCenter.WORD -> R.string.help_zone_word; TapCenter.PAUSE -> R.string.player_pause }
         val (left, right) = when (r.tapSides) {
             TapSides.TURN -> (R.string.help_zone_back to R.string.help_zone_next).let { if (r.tapZonesMirrored) it.second to it.first else it }
             TapSides.FORWARD -> R.string.help_zone_next to R.string.help_zone_next
             TapSides.NOTHING -> R.string.help_zone_none to R.string.help_zone_none
             TapSides.CENTER -> middle to middle
         }
-        for ((n, wide) in listOf(left to 1, middle to r.tapEdge - 2, right to 1)) addView(TextView(c).apply {
-            setText(n); gravity = Gravity.CENTER; minHeight = dp(120); setPadding(dp(4), dp(8), dp(4), dp(8))
+        fun box(name: Int, high: Int) = TextView(c).apply {
+            setText(name); gravity = Gravity.CENTER; minHeight = dp(high); setPadding(dp(4), dp(8), dp(4), dp(8))
             background = GradientDrawable().apply { setStroke(dp(1), MaterialColors.getColor(c, colorOutline, 0)) }
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, wide.toFloat()))
+        }
+        fun band(b: TapBand) { if (b != TapBand.SAME) addView(box(when (b) { TapBand.NEXT -> R.string.help_zone_next; TapBand.PREV -> R.string.help_zone_back; else -> middle }, 48), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        band(r.tapTop)
+        addView(LinearLayout(c).apply { for ((n, wide) in listOf(left to 1, middle to r.tapEdge - 2, right to 1)) addView(box(n, 120), LinearLayout.LayoutParams(0, MATCH_PARENT, wide.toFloat())) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        band(r.tapBottom)
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     }
 }

@@ -549,11 +549,12 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
         pv.onTapCenter = { x, y ->
-            val does = if (ScreenReaders.anyActive(this)) TapCenter.PLAY else prefs.tapCenter
-            if (does == TapCenter.PANEL) hidePanel(panel.visibility == View.VISIBLE)
+            val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
+            if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
             val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
             word?.let { wordMenu(it, x, y) }
-            word != null || does != TapCenter.PLAY && does != TapCenter.WORD
+            // остановить можно любым касанием, включить - только намеренным
+            word != null || does == TapCenter.PANEL || does == TapCenter.NOTHING || !now.playing && !spoken && (does == TapCenter.PAUSE || pv.stray)
         }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
@@ -572,7 +573,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
-        pv.onMiddleSwipe = { down -> if (!down || prefs.swipePanel) hidePanel(down) }
+        pv.onMiddleSwipe = { down -> if (if (down) prefs.swipePanel else prefs.swipeUp) hidePanel(down) }
         pv.onTop = { controlsBack.isEnabled.also { if (it) hidePanel(false) } }
         pv.onRoll = ::byHand
         pv.onScroll = ::scrolled
@@ -926,7 +927,7 @@ class ReaderActivity : AppCompatActivity() {
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
-        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN
+        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN || prefs.tapTop != TapBand.SAME || prefs.tapBottom != TapBand.SAME
         snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.scroll) R.string.help_hint_scroll else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
@@ -1165,11 +1166,18 @@ class ReaderActivity : AppCompatActivity() {
         timerPlace(show && player.panelTimer); headerPlace()
         // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
         val top = show || hidden || !prefs.hideHeader && !alone() || ScreenReaders.anyActive(this)
+        if (top && !header.isVisible || show && panel.visibility != View.VISIBLE) shownAt = SystemClock.uptimeMillis()
         header.isVisible = top; controlsBack.isEnabled = !top
         if (Build.VERSION.SDK_INT >= 26) pv.defaultFocusHighlightEnabled = top   // с клавиатурой фокус тут больше негде показывать, а бумага от него серая
         if (show == (panel.visibility == View.VISIBLE)) return
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()
+    }
+    /** Когда под пальцем появились кнопки или шапка: касание, которое тогда уже шло к странице, их не нажимает. */
+    private var shownAt = 0L; private var swallow = false
+    private fun tooSoon(e: MotionEvent): Boolean {
+        if (e.eventTime - shownAt > 400 || byTouch()) return false
+        val r = Rect(); return listOf(panel, header).any { it.isShown && it.getGlobalVisibleRect(r) && r.contains(e.x.toInt(), e.y.toInt()) }
     }
     private val header: View by lazy { findViewById(R.id.header) }
     /** Шапка на своем месте среди страницы и кнопок ([HeaderPlace]). */
@@ -1236,7 +1244,7 @@ class ReaderActivity : AppCompatActivity() {
         val all = controlsBack.isEnabled
         if (!hide || if (all) prefs.headerTold else prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
         if (all) prefs.headerTold = true else prefs.panelTold = true
-        panelBar = snack(findViewById(R.id.root), getString(if (all) R.string.reader_header_told else if (pv.scroll) R.string.reader_panel_told_menu else R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
+        panelBar = snack(findViewById(R.id.root), getString(if (all) R.string.reader_header_told else if (pv.scroll || !prefs.swipeUp) R.string.reader_panel_told_menu else R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
     }
     private var panelBar: Snackbar? = null
 
@@ -2039,7 +2047,8 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) { level = null; touched(e) }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { level = null; swallow = tooSoon(e); touched(e) }
+        if (swallow) return true
         val r = super.dispatchTouchEvent(e)
         // в настройки - один раз: до Android 8 каждая запись - целый файл, и уход с экрана ждал бы их все
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) level?.let { prefs.brightness = it }

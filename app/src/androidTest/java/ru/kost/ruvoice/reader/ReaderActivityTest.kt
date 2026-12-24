@@ -353,6 +353,37 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Случайное касание чтения не включает и кнопок не показывает: вслед за листанием, у края стекла, на ходу свитка, по только что появившимся кнопкам. */
+    @Test fun strayTouchesStartNothing() {
+        org.junit.Assume.assumeFalse("чтецу все его касания намеренные", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx).apply { panelTold = true; headerTold = true }
+        /** Касание через окно, как его получает и панель. */
+        fun touch(id: Int) = main {
+            val b = Rect(); v<View>(id).getGlobalVisibleRect(b); val t = SystemClock.uptimeMillis()
+            for ((act, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) MotionEvent.obtain(t, t + dt, act, b.exactCenterX(), b.exactCenterY(), 0).let { a.dispatchTouchEvent(it); it.recycle() }
+        }
+        fun calm(why: String) { Thread.sleep(500); assertFalse(why, now.playing) }
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            tap(0.95f); tap(0.5f); calm("вслед за листанием касанием")
+            drag(0.8f, 0.5f, 0.2f, 0.52f); tap(0.5f); calm("вслед за листанием пальцем")
+            tap(0.5f, 0.999f); calm("у нижнего края")
+            Thread.sleep(400); r.tapCenter = TapCenter.PAUSE; tap(0.5f); calm("читать только кнопкой"); assertEquals(str(R.string.help_pause), Help.parts(ctx, false).first().rows.toMap()[str(R.string.help_middle)])
+            press(R.id.play); waitFor("кнопкой") { now.playing }; tap(0.5f); waitFor("касанием - пауза") { !now.playing }
+            // остановить можно и касанием вслед за листанием
+            r.tapCenter = TapCenter.PLAY; tap(0.5f); waitFor("читает") { now.playing }; tap(0.95f); tap(0.5f); waitFor("пауза") { !now.playing }; Thread.sleep(1000)
+            // появились под пальцем
+            swipeDown(); assertFalse(shown(R.id.panel)); Thread.sleep(400); swipeUp(); assertTrue(shown(R.id.panel)); waitFor("на месте") { main { v<View>(R.id.play).height } > 0 }
+            main { a.window.decorView.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) } }
+            touch(R.id.play); calm("кнопка только что появилась"); touch(R.id.play); waitFor("теперь нажимается") { now.playing }; touch(R.id.play); waitFor("пауза") { !now.playing }
+            // кнопки по касанию середины: вслед за листанием не выскакивают
+            r.tapCenter = TapCenter.PANEL; tap(0.5f); assertFalse(shown(R.id.panel)); Thread.sleep(500); tap(0.95f); tap(0.5f); assertFalse("выскочили", shown(R.id.panel))
+            Thread.sleep(1000); tap(0.5f); assertTrue(shown(R.id.panel))
+        }
+        r.scroll = true; r.tapCenter = TapCenter.PLAY
+        reader { Thread.sleep(500); drag(0.5f, 0.6f, 0.5f, 0.4f); tap(0.5f); calm("на ходу свитка"); Thread.sleep(1500); tap(0.5f); waitFor("свиток стоит") { now.playing } }
+    }
+
     /** Яркость только у выбранного края, выключенный край - та же середина: прячет кнопки и листает; движение вниз выключено, вверх - всегда. */
     @Test fun edgeAndDownAsChosen() {
         val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT; edgeThirds = 3 }
@@ -365,7 +396,11 @@ class ReaderActivityTest : BookScreen() {
             r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness); swipeUp(); assertTrue(shown(R.id.panel)); Thread.sleep(600)   // под вернувшиеся кнопки страница верстается заново
             val first = page; drag(0.96f, 0.5f, 0.5f, 0.52f); waitFor("листает и от края") { page != first }
             r.swipePanel = false; swipeDown(); assertTrue(shown(R.id.panel))
-            r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
+            r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - отдельно", shown(R.id.panel))
+            // вверх тоже выключается: кнопки тогда в меню книги
+            r.swipePanel = true; r.swipeUp = false; swipeDown(); swipeUp(); assertFalse("вверх выключено", shown(R.id.panel))
+            assertTrue(str(R.string.help_down) in rows()); r.swipePanel = false; assertTrue(str(R.string.ps_panel) in rows())
+            press(R.id.menu); tapOn(withText(R.string.reader_panel_show), isPlatformPopup()); waitFor("показано из меню") { shown(R.id.panel) }; r.swipeUp = true
         }
         assertTrue(listOf(R.string.help_edge, R.string.help_edge_left, R.string.help_edge_right, R.string.help_down).none { str(it) in rows() }); assertTrue(str(R.string.help_up) in rows())
         // в свитке со спрятанной шапкой до меню не дотянуться: справка говорит, чем вернуть кнопки
@@ -414,6 +449,8 @@ class ReaderActivityTest : BookScreen() {
         r.tapSides = TapSides.FORWARD; r.tapZonesMirrored = true; r.tapCenter = TapCenter.PANEL
         assertEquals(want(R.string.help_next, R.string.help_panel, R.string.help_next), said())
         r.tapSides = TapSides.CENTER; r.tapCenter = TapCenter.WORD; assertEquals(List(3) { str(R.string.help_tap_word) }, said()); r.tapCenter = TapCenter.PANEL
+        r.tapBottom = TapBand.NEXT; r.tapTop = TapBand.CENTER
+        Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.toMap().let { assertEquals(str(R.string.help_next), it[str(R.string.help_band_bottom)]); assertEquals(str(R.string.help_panel), it[str(R.string.help_band_top)]) }
         r.scroll = true; r.tapSides = TapSides.TURN; r.hideHeader = true
         assertEquals(want(R.string.help_next_scroll, R.string.help_panel, R.string.help_prev_scroll), said())
         val rows = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }

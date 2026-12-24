@@ -804,6 +804,7 @@ class PageView(ctx: Context) : View(ctx) {
     /** Палец сняли: дальше трети или броском в ту же сторону - перелистнуть. */
     private fun release(cancelled: Boolean) {
         val f = flip?.takeIf { it.finger } ?: return
+        movedAt = SystemClock.uptimeMillis()
         val v = if (f.ahead) -thrown else thrown
         run(f, if (!cancelled && v > -300 * density && (v > 300 * density || f.at * reach(f) > width * 0.3f)) 1f else 0f)
     }
@@ -871,16 +872,26 @@ class PageView(ctx: Context) : View(ctx) {
     }
     private fun hold(x: Float, y: Float) { if (!caught) offsetAt(x, y)?.let { onLongPress?.invoke(it, x, y) } }
 
+    /** Когда пальцем листали или вели свиток: листают подряд, и касание, попавшее вслед за этим в середину, случайное. */
+    private var movedAt = 0L; private var quick = false
+    /** Последнее касание похоже на случайное: вслед за листанием или у самого края стекла, где телефон держат. Кнопки и чтение от такого не включают. */
+    var stray = false; private set
+    private fun byFinger(z: Zone) { movedAt = SystemClock.uptimeMillis(); onZone?.invoke(z) }
+
     private fun tap(x: Float, at: Float) {
         val y = at + drift
+        stray = quick || min(min(x, width - x), min(at, height - at)) < 16 * density
         val n = noteAt(x, y)
         ribbonAt(x, y)?.takeIf { (_, r) -> n == null || abs(r.centerY() - y) + abs(r.centerX() - x) < abs(n.bounds.centerY() - y) + abs(n.bounds.centerX() - x) }?.let { onMark?.invoke(listOf(it.first)); return }
         n?.let { onNote?.invoke(it.note!!.id); return }
-        if (at < max(48 * density, height * 0.1f) && onTop()) return
+        if (at < max(48 * density, height * 0.1f) && !quick && onTop()) return
+        val high = height / prefs.tapBand.toFloat()
+        val band = if (at < high) prefs.tapTop else if (at > height - high) prefs.tapBottom else TapBand.SAME
+        if (band.turns) return byFinger(if (band == TapBand.NEXT) Zone.NEXT else Zone.PREV)
         val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
-        if ((left || x > width - edge) && prefs.tapSides != TapSides.CENTER) return when (prefs.tapSides) {
-            TapSides.TURN -> onZone?.invoke(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV) ?: Unit
-            TapSides.FORWARD -> onZone?.invoke(Zone.NEXT) ?: Unit
+        if ((left || x > width - edge) && band == TapBand.SAME && prefs.tapSides != TapSides.CENTER) return when (prefs.tapSides) {
+            TapSides.TURN -> byFinger(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV)
+            TapSides.FORWARD -> byFinger(Zone.NEXT)
             TapSides.NOTHING, TapSides.CENTER -> {}
         }
         // середина по картинке открывает ее; по бокам картинки листание как везде (картинка во всю ширину
@@ -901,6 +912,9 @@ class PageView(ctx: Context) : View(ctx) {
         return true
     }
 
+    /** Палец провел вверх посередине: снимут его сейчас - вернутся кнопки. */
+    private var lift = false
+
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         var lit = false     // у края, где яркость слушается ([ReadingPrefs.edgeLight], [ReadingPrefs.edgeThirds]): иначе край - та же середина
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
@@ -912,7 +926,8 @@ class PageView(ctx: Context) : View(ctx) {
             // ponytail: второе касание стало листанием или удержанием - первое пропало
             second = tapped?.let { hypot(it.x - e.x, it.y - e.y) < ViewConfiguration.get(context).scaledDoubleTapSlop } == true
             removeCallbacks(alone); if (second) tapped = null else alone.run()
-            swiped = false; pulled = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
+            quick = movedAt > 0 && e.eventTime - movedAt < 400 + if (scroll || prefs.turnLook == TurnLook.NONE) 0 else prefs.turnMs
+            swiped = false; pulled = false; lift = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
             lit = (left || e.x > width - strip) && e.y < height * prefs.edgeThirds / 3f && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
@@ -940,14 +955,16 @@ class PageView(ctx: Context) : View(ctx) {
             // начатое ведут до конца: большой палец идет дугой, и вбок уходит больше, чем вниз
             if (lit && e1 != null && (swiped || abs(e2.y - e1.y) > abs(e2.x - e1.x))) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
-            else if (!lit && !swiped && e1 != null && (e2.y - e1.y).let { abs(it) >= 64 * density && abs(it) > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(e2.y > e1.y) }
+            else if (!lit && !swiped && e1 != null && (e2.y - e1.y).let { it >= 64 * density && it > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(true) }
+            // вверх - длиннее, не от самого края и только когда палец сняли там же: кнопки выскакивали от случайного движения и от жеста "Домой"
+            lift = !lit && !swiped && e1 != null && min(e1.y, height - e1.y) > 32 * density && (e1.y - e2.y).let { it >= 96 * density && it > 2 * abs(e2.x - e1.x) }
             return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (scroll) { if (rolls == true) fling(-vy); return rolls == true }
             thrown = vx
             if (swiped || abs(vx) <= abs(vy)) return false
-            onZone?.invoke(if (vx < 0) Zone.NEXT else Zone.PREV)
+            lift = false; byFinger(if (vx < 0) Zone.NEXT else Zone.PREV)
             return true
         }
     }).apply { setOnDoubleTapListener(null) }  // иначе второй быстрый тап (листают подряд) уходит в onDoubleTap и теряется
@@ -967,6 +984,7 @@ class PageView(ctx: Context) : View(ctx) {
         val pinched = pinch(e)
         if (!pinched) gestures.onTouchEvent(e)
         if (pinched || !held) release(cancelled = pinched || e.actionMasked == MotionEvent.ACTION_CANCEL)
+        if (lift && (pinched || !held)) { lift = false; if (!pinched && e.actionMasked == MotionEvent.ACTION_UP) onMiddleSwipe?.invoke(false) }
         if ((pinched || !held) && (rolls == true || caught) && !moving) { rolls = null; caught = false; rest(byHand = true) }
         return true
     }
@@ -1142,6 +1160,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Свиток остановился: узлы чтеца, подпись, фокус. */
     private fun rest(byHand: Boolean, moveFocus: Boolean = byHand) {
+        if (byHand) movedAt = SystemClock.uptimeMillis()
         val asked = scrolling; scrolling = null; val focused = focusedNode ?: passing
         describe(); refocus(moveFocus = moveFocus || asked != null, last = asked == Zone.PREV)
         // на экране одни украшения - как в [turn]
