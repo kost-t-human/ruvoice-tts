@@ -275,6 +275,7 @@ class ReaderActivity : AppCompatActivity() {
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         val shared = ReaderRules.readsShared(i.action, player.readShared)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
+        else if (uri != null && i.action == PINNED) takePinned(uri)
         else if (uri != null) { takeFile(uri, play = shared || aloud == uri); aloud = null }
         else when (i.action) {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = shared)   // без просьбы в настройках чужой текст не звучит
@@ -284,6 +285,16 @@ class ReaderActivity : AppCompatActivity() {
             MISSED -> missed()
             PICKED -> picked?.let { picked = null; takeAll(it) }
             Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>(), play = shared)   // прислать могут что угодно
+        }
+    }
+
+    /** Ярлык книги. Из списка ее могли убрать: файл из библиотеки откроется и так, а без права на файл или без самого файла
+     * обещать сохраненное место нельзя. */
+    private fun takePinned(uri: Uri) {
+        again = false; val k = kept; val turn = ++k.turn
+        disk({ PlayerService.store(this).get("$uri") != null || try { contentResolver.openFileDescriptor(uri, "r")?.close() != null } catch (e: Exception) { false } }) { there ->
+            if (k.turn != turn) return@disk
+            if (there) takeFile(uri, play = false) else { Toast.makeText(this, R.string.reader_pin_gone, Toast.LENGTH_LONG).show(); toBooks() }
         }
     }
 
@@ -2076,6 +2087,9 @@ class ReaderActivity : AppCompatActivity() {
         /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает (кроме "Поделиться" с [PlayerPrefs.readShared]). */
         fun aloud(ctx: Context, uri: Uri) { aloud = uri; open(ctx, uri) }
         private var aloud: Uri? = null
+        /** Ярлык книги на главном экране. */
+        private const val PINNED = "ru.kost.ruvoice.PINNED"
+        fun pinned(ctx: Context, uri: Uri): Intent = Intent(PINNED, uri, ctx, ReaderActivity::class.java)
 
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"

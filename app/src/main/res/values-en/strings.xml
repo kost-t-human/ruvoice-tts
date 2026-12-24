@@ -831,6 +831,9 @@
     <string name="books_mark">Mark as finished</string>
     <string name="books_unmark">Remove the \"finished\" mark</string>
     <string name="books_restart">Start over</string>
+    <string name="books_pin">Shortcut on the home screen</string>
+    <string name="books_pin_failed">The shortcut could not be added</string>
+    <string name="reader_pin_gone">This book is no longer in the list, and its file cannot be opened. Open the book again and add a new shortcut</string>
     <string name="books_marked">Marked as finished</string>
     <string name="books_unmarked">Mark removed</string>
     <string name="books_restarted">The book will start from the beginning. The old place is in the recent ones</string>

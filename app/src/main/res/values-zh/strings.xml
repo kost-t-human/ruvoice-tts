@@ -828,6 +828,9 @@
     <string name="books_mark">标记为已读完</string>
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
+    <string name="books_pin">添加到主屏幕</string>
+    <string name="books_pin_failed">无法添加快捷方式</string>
+    <string name="reader_pin_gone">此书已不在列表中，文件也无法打开。请重新打开该书并添加新的快捷方式</string>
     <string name="books_marked">已标记为读完</string>
     <string name="books_unmarked">已取消标记</string>
     <string name="books_restarted">本书将从头开始。原来的位置保留在最近位置中</string>

@@ -848,6 +848,9 @@
     <string name="books_mark">Отметить дочитанной</string>
     <string name="books_unmark">Снять отметку \"дочитана\"</string>
     <string name="books_restart">Начать сначала</string>
+    <string name="books_pin">Ярлык на главный экран</string>
+    <string name="books_pin_failed">Ярлык поставить не удалось</string>
+    <string name="reader_pin_gone">Этой книги больше нет в списке, а её файл не открыть. Откройте книгу заново и поставьте новый ярлык</string>
     <string name="books_marked">Отмечена дочитанной</string>
     <string name="books_unmarked">Отметка снята</string>
     <string name="books_restarted">Книга начнётся с начала. Прежнее место осталось в недавних</string>
