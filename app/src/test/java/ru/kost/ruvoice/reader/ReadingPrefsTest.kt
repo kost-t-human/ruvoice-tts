@@ -146,6 +146,13 @@ class ReadingPrefsTest {
     }
 
     /** Расстояние между буквами меняет разбивку, а без него она прежняя ([lookHashSameInEveryProcess]). */
+    /** Вид, взятый для верстки, живет сам по себе. */
+    @Test fun stillKeepsLook() {
+        val p = prefs(mapOf("fontSizeSp" to 20f, "typeface" to "sans", "widows" to false)); val was = p.layoutKey; val still = p.still(); assertEquals(was, still.layoutKey)
+        p.fontSizeSp = 30f; p.typeface = "mono"; p.widows = true; p.marginDp = 40; p.hyphenation = Hyphenation.NONE; p.pageNotes = !p.pageNotes; p.headings = Headings.TEXT
+        assertNotEquals(was, p.layoutKey); assertEquals(was, still.layoutKey); assertEquals(p.layoutKey, p.still().layoutKey)
+    }
+
     @Test fun letterSpacingInLayoutKey() {
         val p = prefs(); val before = p.layoutKey
         p.letterSpacingEm = 0.02f; assertNotEquals(before, p.layoutKey)

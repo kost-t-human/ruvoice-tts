@@ -52,9 +52,9 @@ class BookPages(
     @Volatile private var width = width
     @Volatile private var height = height
     @Volatile private var generation = 0
-    /** Вид, которым верстается это поколение. Настройки меняют и за спиной: экран вернулся, а [relayout] еще впереди. Глава с новым видом среди
-     *  страниц прежнего - это номера строк, которых в ней нет. */
-    @Volatile private var key = prefs.layoutKey
+    /** Вид, которым верстается это поколение. Настройки меняют и за спиной, хоть посреди главы, а [relayout] еще впереди. Глава с новым видом среди
+     *  страниц прежнего - это номера строк, которых в ней нет; а встать и ждать нельзя: листать станет нечего. */
+    @Volatile private var look = prefs.still()
     @Volatile private var focus = 0
     /** Якорь позиции чтения (сквозное смещение): его меняет хозяин листанием и голосом, не перевесткой. После relayout
      *  (поворот, шрифт) страница берется через pageAt(anchor), а не от startOffset старой страницы: иначе при повороте
@@ -119,25 +119,25 @@ class BookPages(
 
     private val task: Runnable = Runnable {
         if (!screenOn) return@Runnable
-        val gen = generation; val look = key
+        val gen = generation; val look = this.look
         val (c, layoutOnly) = nextWork() ?: return@Runnable
         // главу, которую ждет экран, - обычным потоком: фоновому рядом с загрузкой голоса достаются крохи процессора
         val nice = if (c == focus) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_BACKGROUND
         if (nice != Process.getThreadPriority(Process.myTid())) Process.setThreadPriority(nice)
         // this.: в инициализаторе свойства голое width - параметр конструктора (первоначальный размер), relayout его не меняет
         val w = this.width; val h = this.height
-        val cl = ChapterLayout(c, doc, w, paint, prefs, images, h)
+        val cl = ChapterLayout(c, doc, w, paint, look, images, h)
         val pg = if (layoutOnly) null else cl.pages(h)
         var ok = false
         synchronized(layoutsBy) {
-            if (gen == generation && prefs.layoutKey == look) {
+            if (gen == generation) {
                 ok = true; heights[c] = cl.height + cl.chapterGap
                 if (pg != null) { pagesBy[c] = pg; guess.add(pg) }
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
         if (ok && (pg != null || c == focus || flow)) main.post { if (!closed) onReady() }   // верстки одной главы ждет экран, перешедший в нее
-        if (ok || gen != generation) handler.post(task)   // вид сменили - дальше после relayout
+        handler.post(task)
     }
 
     private fun pump() { handler.removeCallbacks(task); handler.post(task) }
@@ -254,7 +254,7 @@ class BookPages(
         setFocus(p.chapter)
         synchronized(layoutsBy) { layoutsBy[p.chapter] }?.let { return it }
         val t0 = System.nanoTime()
-        val cl = ChapterLayout(p.chapter, doc, width, paint, prefs, images, height)
+        val cl = ChapterLayout(p.chapter, doc, width, paint, look, images, height)
         syncBuilds.incrementAndGet()
         android.util.Log.w("BookPages", "layoutFor: глава ${p.chapter} собрана синхронно за ${(System.nanoTime() - t0) / 1_000_000} мс")
         synchronized(layoutsBy) { layoutsBy[p.chapter] = cl }
@@ -319,7 +319,7 @@ class BookPages(
 
     /** [known] - как в конструкторе, для нового вида. */
     fun relayout(width: Int, height: Int, known: Int = 0) {
-        this.width = width; this.height = height; key = prefs.layoutKey
+        this.width = width; this.height = height; look = prefs.still()
         bitmaps.resize(cacheBytes(width, height))
         images?.forgetOoms()  // до generation++: верстка нового поколения видит один ответ size() до следующего relayout
         // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы

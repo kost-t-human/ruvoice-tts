@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -63,6 +64,7 @@ import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.PlaybackException
@@ -240,9 +242,21 @@ class ReaderActivity : AppCompatActivity() {
         super.attachBaseContext(base)
     }
 
+    /** Все настройки, с которыми построен экран: часть их читается один раз при создании. Сказанные подсказки не в счет, их пишет и он сам. */
+    private fun view() = listOf(saved.all - TOLD, prefs.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
+    private val saved by lazy { getSharedPreferences("reading", MODE_PRIVATE) }
+    private var away: List<Any>? = null
+    /** Пока экран открыт, эти меняют только мимо него: картинка или шрифт докопировались, когда из настроек уже вышли. Подписка слабая, держит ее поле. */
+    private val late = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k in LATE && lifecycle.currentState == Lifecycle.State.RESUMED) recreate() }
+
+    override fun onPause() { super.onPause(); away = view() }
+    /** Пока его не было, вид сменили: в настройках, импортом, файлом мест. Остальное и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
+    override fun onResume() { super.onResume(); if (away != null && away != view()) recreate() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
+        saved.registerOnSharedPreferenceChangeListener(late)
         bars()
         setContentView(R.layout.activity_reader)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
@@ -483,8 +497,8 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Своя картинка под страницей - фон всего окна; пока она читается с диска, на его месте ее средний цвет. */
     private fun sheet() {
-        val d = window.decorView; val want = theme().paper; val w = d.width
-        Paper.sheet(this, want, w, d.height) { b -> if (b != null && !isDestroyed && d.width == w && theme().paper == want) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
+        val d = window.decorView
+        Paper.sheet(this, theme().paper, d.width, d.height) { b -> if (b != null && !isDestroyed) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
     }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */
@@ -2112,7 +2126,7 @@ class ReaderActivity : AppCompatActivity() {
     private val volumeKeys = VolumeKeys()
     /** При экранном чтеце, если не просили иного, это всегда громкость. */
     private fun ours() = prefs.volumeKeysWithReader || !byTouch()
-    private fun turns() = prefs.volumeKeysTurnPages && ours() && pv.page != null   // листать нечего - клавиша меняет громкость
+    private fun turns() = prefs.volumeKeysTurnPages && ours() && pv.page != null && !hidden   // листать нечего или страница прежней книги спрятана - клавиша меняет громкость
     private fun steps() = prefs.volumeKeysAloud.act != null && ours()
     /** Включен экранный чтец с исследованием касанием. */
     private fun byTouch() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
@@ -2135,6 +2149,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         @VisibleForTesting internal val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
+        private val LATE = setOf("paperDay", "paperNight", "typeface")
+        private val TOLD = setOf("helpTold", "panelTold", "headerTold")
         private val NOTHING = LiveState(null, 0, 0, null, 0, false, 1f)
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */
