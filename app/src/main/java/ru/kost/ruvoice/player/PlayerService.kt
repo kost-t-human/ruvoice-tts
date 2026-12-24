@@ -89,6 +89,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Calendar
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -180,6 +181,8 @@ class PlayerService : MediaLibraryService() {
     private var pausedAt = 0L
     /** Когда место сменили чтением или переходом ([BookEntry.readAt]). */
     private var readAt = 0L
+    /** Не раньше прежнего: место могло прийти с телефона, чьи часы спешат, и здешнее чтение ему бы проиграло. */
+    private fun readNow() { readAt = maxOf(wall(), readAt + 1) }
     /** Запись книги, какой ее открыли. */
     private lateinit var entry: BookEntry
     private var back: BackPoint? = null
@@ -378,21 +381,22 @@ class PlayerService : MediaLibraryService() {
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
         // отдельно от разбора: отмена прервала бы ожидание, а не чтение папки. Держим книгу только после него: ради места оттуда и ждали
-        io.execute { PlacesFolder.pullFirst(app); heldUri = "${r.uri}"; if (id != loadId) heldUri = null }
-        loading = io.submit {
+        val turn = io.submit { PlacesFolder.pullFirst(app); heldUri = "${r.uri}"; if (id != loadId) heldUri = null }
+        loading = loads.submit {
             val loaded = runCatching {
+                turn.get()
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 try {
                     lateinit var o: PlayerRules.Opening
                     // читать можно и без записи: место кончилось
-                    try {
+                    try { io.submit {
                         store.edit { l -> o = PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()); o.all }
                         written()
                         o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
-                    } catch (x: IOException) { Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
+                    }.get() } catch (e: ExecutionException) { val x = e.cause as? IOException ?: throw e.cause ?: e; Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
                     val e = o.entry
                     b.updated = o.updated
-                    Triple(b, e, if (e.playing) exit(app).let { Killed(e.pausedAt, it?.reason ?: 0, it?.description.orEmpty()) } else null)
+                    Triple(b, e, if (e.playing) exit(app, e.pausedAt).let { Killed(e.pausedAt, it?.reason ?: 0, it?.description.orEmpty()) } else null)
                 } catch (x: Throwable) { b.close(); throw x }
             }
             main.post {
@@ -402,16 +406,17 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
-    /** Почему умер прошлый процесс (этот еще жив, его в списке нет). Процессы PDF (book/PdfService) не в счет: они кончаются после каждой книги. */
-    private fun exit(ctx: Context): ApplicationExitInfo? = if (Build.VERSION.SDK_INT < 30) null else
-        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).firstOrNull { it.processName == ctx.packageName } } catch (e: RuntimeException) { null }
+    /** Почему оборвалось чтение, которое в [at] еще шло: первая смерть после него, а не последняя - потом процесс могли поднимать и
+     * закрывать не раз. Процессы PDF (book/PdfService) не в счет: они кончаются после каждой книги. */
+    private fun exit(ctx: Context, at: Long): ApplicationExitInfo? = if (Build.VERSION.SDK_INT < 30) null else
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).filter { it.processName == ctx.packageName }.let { l -> l.lastOrNull { it.timestamp >= at } ?: l.firstOrNull() } } catch (e: RuntimeException) { null }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
     private fun recheck(b: LoadedBook, r: Request) {
         reopening = r; keepLoading()
         val app = applicationContext
-        io.execute {
+        loads.execute {
             val same = try { BookFiles.content(app, r.uri) == b.content } catch (e: Exception) { true }
             main.post {
                 if (self !== this || book !== b) return@post
@@ -443,7 +448,7 @@ class PlayerService : MediaLibraryService() {
             val to = from.coerceIn(0, b.doc.length - 1)
             if (pausedAt > 0) jumping(to)   // книгу уже читали: место, где остановились, не теряется
             moveTo(to)
-            chosen = true; stoppedByTimer = false; readAt = wall()
+            chosen = true; stoppedByTimer = false; readNow(); write { it.copy(view = -1) }
         }
         leftTimer?.let { (uri, set, ms) -> leftTimer = null; if (uri == bookUri && timerSet == 0 && SystemClock.elapsedRealtime() - leftAt < LEFT_TIMER_MS) setTimer(set, ms) }
         val auto = queued != null; queued = null
@@ -600,7 +605,7 @@ class PlayerService : MediaLibraryService() {
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
         updateMotion()
-        pausedAt = wall(); readAt = pausedAt
+        pausedAt = wall(); readNow()
         speed.jump(); speed.base?.let { prefs.charsPerMin = it }
         moveTo(at)
         hold(true)
@@ -647,7 +652,7 @@ class PlayerService : MediaLibraryService() {
         ended = false; stoppedByTimer = false; passEnd = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         speed.jump()
-        moveTo(to); readAt = wall()
+        moveTo(to); readNow()
         write { it.copy(view = -1) }   // страница, которую читали глазами, осталась у прежнего места
         save()
     }
@@ -758,7 +763,7 @@ class PlayerService : MediaLibraryService() {
      * по play - как настроено ([PlayerRules.atEnd]). Пока список читается, плеер по-прежнему хочет играть. */
     private fun finished() {
         halt()
-        pausedAt.let { now -> write { if (it.finishedAt > 0) it else it.copy(finishedAt = now) } }
+        pausedAt.let { now -> write { if (it.finishedAt > 0) it else it.copy(finishedAt = PlayerRules.finished(it, now)) } }
         playWhenLoaded = true; keepLoading()
         val b = book!!; val at = position; val store = store(this)
         io.execute {
@@ -774,7 +779,7 @@ class PlayerService : MediaLibraryService() {
                 if (position != at) changed()   // ушли назад кнопкой
                 else when (PlayerRules.atEnd(next != null, then != null, sleep, stopped, go, prefs.nextFile, prefs.nextSeries)) {
                     PlayerRules.AtEnd.STOP -> { ended = !stopped; if (sleep && ended) setTimer(0); following = null; hold(false); changed() }   // таймер сработал: следующей открытой книге он не достается
-                    PlayerRules.AtEnd.OFFER -> { ended = true; following = then; hold(false); changed() }
+                    PlayerRules.AtEnd.OFFER -> { ended = true; following = then; hold(true); changed() }   // предложение живет, сколько пауза: без переднего плана система убрала бы сервис через минуту
                     // дальше есть файл, и книга не кончилась: "играть" продолжит с последней фразы, а после таймера, если так настроено,
                     // с последней отметки бодрствования, и дойдет до него. Уже поставили паузу или сняли наушники - встряхивания не ждать
                     PlayerRules.AtEnd.SLEEP -> timerStopped(shake = go)
@@ -1060,7 +1065,11 @@ class PlayerService : MediaLibraryService() {
     private fun userMove(offset: Int, afterNote: Boolean = false) { if (book != null) { endShake(); keepReading(); moveByUser(offset, afterNote); if (atImage) play(); awakeMark(); changed() } }
     private fun userPara(back: Boolean) {
         val b = book ?: return
-        PlayerRules.para(b.doc, if (ended) b.doc.length else loop!!.sentenceStart(here()), back)?.let { userMove(it) }
+        val l = loop!!; val from = if (ended) b.doc.length else l.sentenceStart(here())
+        var to = PlayerRules.para(b.doc, from, back) ?: return
+        // начало абзаца молчит: чтение встанет дальше него, и шаг назад вернул бы туда же, откуда ушли
+        while (back && l.muted(to) && l.skipFrom(to, 1) >= from) to = PlayerRules.para(b.doc, to, true) ?: return
+        userMove(to)
     }
     private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
     /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. */
@@ -1523,7 +1532,7 @@ class PlayerService : MediaLibraryService() {
      * остается, и сессии тоже, дальше кнопку берет PlayerButtonReceiver. Уходить надо до ее первого звука: позже кнопка уже
      * у нас, и читалке система ее сама не вернет. Звонок бывает длиннее: без сервиса возврат фокуса слушать некому.
      * Открытый экран сервис держит, и дочитанная книга на нем по-прежнему начнется сначала. */
-    private val release = Runnable { if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
+    private val release = Runnable { if (shakeFrom != null) hold(holdForeground) /* сначала дождаться встряхивания */ else if (!wantsPlay && !focusPaused && !stopped) { val e = ended; stop(); ended = e; left = true } }
     /** Ушли сами, а не по команде: таймер сна вернется с этой книгой ([leftTimer]). */
     private var left = false
 
@@ -1574,7 +1583,8 @@ class PlayerService : MediaLibraryService() {
         val now = wall()
         val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val again = timerBack; val on = playing; val anchor = anchorAt(at)
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
-        val paused = if (on) now else pausedAt; val read = if (on) now else readAt
+        if (on) readNow()
+        val paused = if (on) now else pausedAt; val read = readAt
         // более позднее время в записи - от страницы, которую листали глазами
         val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
@@ -1642,6 +1652,8 @@ class PlayerService : MediaLibraryService() {
         private const val OPEN = "ru.kost.ruvoice.OPEN"
 
         private val io = Executors.newSingleThreadExecutor { Thread(it, "player-io") }
+        /** Чтение книг: файл из облака отдает чужая программа, и она может молчать минутами. Место и закладки ([io]) ее не ждут, другая книга тоже. */
+        private val loads = Executors.newCachedThreadPool { Thread(it, "player-load") }
         private var self: PlayerService? = null
         /** Таймер ушедшего сервиса ([left]): книга, на сколько заведен, остаток. До открытия книги, на диск не идет. */
         private var leftTimer: Triple<Uri?, Int, Long>? = null

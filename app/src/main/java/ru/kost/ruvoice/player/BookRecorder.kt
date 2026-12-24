@@ -3,6 +3,7 @@ package ru.kost.ruvoice.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
@@ -158,6 +159,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         if (m.frames == 0L && !m.whole) return next()
         if (!m.whole) {
             if (free() < stream.length()) throw NoSpace()
+            part.delete()
             AdtsFile.toM4a(stream, log.head.rate, part, ::check)
             tag(log, part)
             RandomAccessFile(part, "rw").use { it.fd.sync() }   // потока за ним больше не будет
@@ -349,11 +351,12 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             val to = if (tree) DocumentsContract.createDocument(cr, folder!!, "audio/mp4", name) ?: throw FileNotFoundException() else r.target
             if (tree) { file = to; save() }
             else if (file != null && !blank(app, to)) { file = null; save(); throw Busy() }   // выбрали пустым, а теперь там чужое
-            from.inputStream().use { i -> (cr.openOutputStream(to, "wt") ?: throw FileNotFoundException()).use { o ->
+            from.inputStream().use { i -> (cr.openFileDescriptor(to, "wt") ?: throw FileNotFoundException()).let(ParcelFileDescriptor::AutoCloseOutputStream).use { o ->
                 file = to; save()   // прежний файл человека удалять можно, только когда он уже затерт
                 testCopy?.invoke()
                 val buf = ByteArray(1 shl 16)
                 while (true) { if (tree) check(); val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }
+                runCatching { o.fd.sync() }   // исходник сейчас удалят; не каждая папка это умеет
             } }
             copied(); done()
         }
@@ -386,7 +389,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             file?.let { if (copied(app, it) == false) delete(app, it) else SileroTtsService.note("запись: в начатом файле чужое или его не прочитать, не удален") }
             folder?.let { if (empty(app, it)) delete(app, it) }
             read?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }
-            write?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+            write?.takeIf { !AccentBatch.keeps(app, "$it") && PlacesFolder.tree(app) != "$it" }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             if (keep) File(dir(app), JOB).delete() else dir(app).deleteRecursively()
         }
         private fun uris(f: File): List<Uri?> = ((try { f.readLines() } catch (e: FileNotFoundException) { emptyList() }) + List(4) { "" })
@@ -451,6 +454,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
         /** Что осталось от прошлой записи; null - ничего. */
         fun left(app: Context): RecordLog? = RecordLog.read(dir(app))
+        /** В папку [target] пишется книга или запись в нее не закончена: права на нее не отдавать. */
+        fun keeps(app: Context, target: String) = left(app)?.head?.target == target || (BookRecording.state.value as? RecordState.Running)?.request?.target?.toString() == target
         /** [RecordLog.ask] о ней. */
         fun ask(app: Context): Boolean = RecordLog.ask(dir(app))
         internal fun stopped(log: RecordLog, why: RecordError?, target: Uri = Uri.parse(log.head.target)) =

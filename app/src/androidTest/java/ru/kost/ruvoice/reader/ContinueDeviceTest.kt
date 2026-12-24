@@ -102,6 +102,7 @@ class ContinueDeviceTest : BookScreen() {
         fun press() = ctx.startActivity(ReaderActivity.pinned(ctx, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         press(); waitFor("открыта", 60_000) { states.lastOrNull()?.uri == "$a" && top<ReaderActivity>()?.pv?.page != null }
         assertTrue("место ${now.offset}", now.offset in at - 200..at + 200); assertFalse(now.playing)
+        val shown = top<ReaderActivity>()!!; main { shown.finish() }   // открытый экран держит сервис
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         store.remove("$a"); File(a.path!!).delete()
         press(); waitFor("список") { top<BooksActivity>() != null }

@@ -196,6 +196,14 @@ class SharedFixesTest {
         assertEquals(listOf("замок зам+ок"), a.lines())
     }
 
+    /** Чистка повторов оставила выключенную копию со всеми строками: убранное из живого списка убирается и на другом телефоне. */
+    @Test fun removalWithCopyOff() {
+        val a = phone(); val b = phone(); a.write("замок з+амок\nдом д+ом\n", now - 9000); swap(a, b); a.write("замок з+амок\nдом д+ом\n", now - 8000, "Копия"); a.off = "Копия"; swap(a, b)
+        a.write("дом д+ом\n", now - 5000); swap(a, b); assertEquals(listOf("дом д+ом"), b.lines())
+        // выключили сам список: у другого телефона его слова остаются
+        a.off = Dicts.MAIN; a.into = "Мои"; a.write("кит к+ит\n", now - 3000, "Мои"); swap(a, b); assertEquals(setOf("дом д+ом", "кит к+ит"), b.lines().toSet())
+    }
+
     @Test fun removalsForgotten() {
         val f = Fixes(mapOf("а" to 1, "б" to 2)).changed(mapOf("б" to 3), now - PlayerRules.GONE_MS - 1000).also { assertEquals(setOf("а", "б"), it.at.keys) }.changed(mapOf("б" to 4), now)
         assertEquals("снятое полгода назад", setOf("б"), f.at.keys); assertEquals(setOf("б"), f.merge(Fixes(emptyMap(), mapOf("в" to 5L)), now).at.keys)

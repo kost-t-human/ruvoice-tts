@@ -45,6 +45,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.dictLabel
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
@@ -264,7 +265,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         work.execute {
             if (me != whys) return@execute
             val r = try { (chain ?: BookWhy(ctx, doc, known, skips).also { chain = it }).word(q) }
-                catch (e: Exception) { Log.w("RuVoice", "почему так читается: ${e.javaClass.simpleName}"); Reason(null, emptyList()) }   // в сообщении бывает текст книги
+                catch (e: Throwable) { Log.w("RuVoice", "почему так читается: ${e.javaClass.simpleName}"); Reason(null, emptyList()) }   // в сообщении бывает текст книги
             main.post { if (dialog.isShowing && me == whys) because(r) }
         }
     }
@@ -485,7 +486,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         b.isEnabled = false   // прежний счет не годится, но прятать кнопку на каждую букву замены - дергать окно
         counting.execute {
             val stop = { othersOf !== key }
-            val r = if (stop()) null else try { count(q, key.second, key.third, stop) } catch (e: Exception) { Log.w("RuVoice", "падежи: ${e.javaClass.simpleName}"); null }   // в сообщении бывает текст книги
+            val r = if (stop()) null else try { count(q, key.second, key.third, stop) } catch (e: Throwable) { Log.w("RuVoice", "падежи: ${e.javaClass.simpleName}"); null }   // в сообщении бывает текст книги
             main.post { if (dialog.isShowing && !stop()) show(r.orEmpty()) }
         }
     }
@@ -541,9 +542,10 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     private fun start(book: BookDoc, para: Para, at: Int, all: List<ParaEdit>, whole: Boolean) {
         if (!trial.take()) { buttons(); tell(ctx.getString(R.string.reader_trouble_focus)); return }
-        val l = trial.reader(book, all) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) }
+        val mute = if (book === doc) skips + PlayerPrefs(ctx).brackets else emptyList()   // книга это пропустит, и проба тоже
+        val l = trial.reader(book, all, skips = mute) { turn++; tell(ctx.getString(R.string.reader_trouble_failed)) }
         // читать нечего - чтение ушло бы в следующий абзац
-        if (TtsTexts.build(para, l.sentenceStart(at) - para.start, book, false, all, "", "", "").text.none { it.isLetterOrDigit() }) {
+        if (TtsTexts.build(para, l.sentenceStart(at) - para.start, book, false, all, "", "", "", skips = mute).text.none { it.isLetterOrDigit() }) {
             l.stop(); trial.free(); buttons(); if (whole) tell(ctx.getString(R.string.pron_silent)); return
         }
         l.stopAt = book.chapters.flatMap { it.paras }.firstOrNull { it.start > para.start }?.start ?: -1

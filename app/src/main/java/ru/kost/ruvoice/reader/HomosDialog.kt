@@ -24,6 +24,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.SkipRule
@@ -124,7 +125,7 @@ class HomosDialog(private val ctx: Context, private val doc: BookDoc, private va
         trial.silence(); quiet()
         fun trouble(text: Int) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
         if (!trial.take()) { trouble(R.string.reader_trouble_focus); return }
-        val l = trial.reader(doc, edits) { trouble(R.string.reader_trouble_failed) }
+        val l = trial.reader(doc, edits, skips = skips + PlayerPrefs(ctx).brackets) { trouble(R.string.reader_trouble_failed) }
         l.stopAt = h.sentence.last + 1
         trial.play(l, h.sentence.first)
         sounds = h; button(h)
@@ -141,7 +142,8 @@ class HomosDialog(private val ctx: Context, private val doc: BookDoc, private va
             search(word) { r ->
                 val w = HomoWord.of(r.orEmpty()).firstOrNull()
                 all = all.mapNotNull { if (it.word == word) w else it }
-                if (w == null) words() else { places(w); val i = rows.indexOfFirst { it.homo?.at == h.at }.coerceAtLeast(0); list.scrollToPosition(i); focus(i) }
+                if (open != word) { if (open == null) words() }   // пока искали, вернулись к списку или открыли другое слово
+                else if (w == null) words() else { places(w); val i = rows.indexOfFirst { it.homo?.at == h.at }.coerceAtLeast(0); list.scrollToPosition(i); focus(i) }
             }
         }
     }

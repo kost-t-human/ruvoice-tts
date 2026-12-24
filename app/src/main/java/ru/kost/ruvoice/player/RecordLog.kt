@@ -38,7 +38,7 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
 
     val last: Mark get() = marks.last()
     /** Есть что продолжать или сохранять. */
-    val worth: Boolean get() = last.run { frames > 0 || whole || part > 0 }
+    val worth: Boolean get() = last.run { frames > 0 || whole || files > 0 }
 
     /** Последнее место, до которого звук цел, когда в потоке [frames] кадров; null - нет такого. */
     fun at(frames: Long): Mark? = marks.lastOrNull { it.whole || it.frames <= frames }

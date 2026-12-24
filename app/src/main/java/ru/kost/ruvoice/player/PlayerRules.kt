@@ -268,7 +268,8 @@ object PlayerRules {
     /** Запись с закладкой [p], на том же месте прежняя заменяется, а ее заметка остается; null - закладок уже [MAX_MARKS]. */
     fun marked(e: BookEntry, p: Place): BookEntry? {
         val (old, other) = e.bookmarks.partition { it.offset == p.offset }
-        return if (other.size < MAX_MARKS) e.copy(bookmarks = other + p.noted(old.maxByOrNull { it.noteAt })) else null
+        val q = p.copy(at = maxOf(p.at, e.removed.filter { same(it, p) }.maxOfOrNull { it.at + 1 } ?: 0))   // ставят заново: позже, чем сняли, чьи бы часы ни спешили
+        return if (other.size < MAX_MARKS) e.copy(bookmarks = other + q.noted(old.maxByOrNull { it.noteAt })) else null
     }
     private fun Place.noted(by: Place?) = if (by == null) this else copy(note = by.note, noteAt = by.noteAt)
     /** Заметка [text] к закладке [p], пустая ее убирает; менять нечего - та же запись. Пока писали, закладку мог снять другой телефон:
@@ -278,7 +279,7 @@ object PlayerRules {
         return when {
             mine.isEmpty() -> if (note.isEmpty()) e else e.copy(bookmarks = e.bookmarks + p.copy(note = note, noteAt = now))
             mine.all { it.note == note } -> e
-            else -> e.copy(bookmarks = e.bookmarks.map { if (it in mine) it.copy(note = note, noteAt = now) else it })
+            else -> e.copy(bookmarks = e.bookmarks.map { if (it in mine) it.copy(note = note, noteAt = maxOf(now, it.noteAt + 1)) else it })
         }
     }
     /** Закладок в книге: при постановке, слиянии и в файле для другого телефона. */
@@ -287,7 +288,7 @@ object PlayerRules {
     /** Книгу читали глазами, на экране страница с места [offset], рядом приметное место [anchor]. Страница та же, что и была, -
      * книгу только открыли, но у записи старой версии приметы еще нет. */
     fun viewed(e: BookEntry, offset: Int, now: Long, anchor: Place? = null): BookEntry =
-        if (e.view != offset) e.copy(view = offset, readAt = now, anchor = anchor ?: e.anchor) else if (e.anchor == null && anchor != null) e.copy(anchor = anchor) else e
+        if (e.view != offset) e.copy(view = offset, readAt = maxOf(now, e.readAt + 1), anchor = anchor ?: e.anchor) else if (e.anchor == null && anchor != null) e.copy(anchor = anchor) else e
 
     /** Список после отметки "дочитана" у файла [uri]. Записи нет - книга с тем же содержимым, загруженная с другого телефона или
      * открытая другим путем, переезжает сюда со всем, что в ней есть, а если нет и такой - добавляется [fresh] (null - нечего).
@@ -295,8 +296,11 @@ object PlayerRules {
     fun marked(all: List<BookEntry>, uri: String, fresh: BookEntry?, now: Long, open: String?): List<BookEntry> {
         val old = all.firstOrNull { it.uri == uri } ?: all.firstOrNull { it.content.isNotEmpty() && it.content == fresh?.content && it.uri != open }
         val e = old ?: fresh ?: return all
-        return all.filter { it !== old } + e.copy(uri = uri, finishedAt = now)
+        return all.filter { it !== old } + e.copy(uri = uri, finishedAt = finished(e, now))
     }
+
+    /** Время отметки "дочитана": позже чтения и снятия прежней, даже если те - с телефона, чьи часы спешат. */
+    fun finished(e: BookEntry, now: Long) = maxOf(now, e.unfinishedAt + 1, e.readAt)
 
     /** Кто читает книгу: [own] - ее свой голос, за ним [books] - голос книг из настроек плеера; null - общий голос приложения.
      * Голос, которого больше нет (удалили пак), уступает следующему. */
@@ -312,7 +316,7 @@ object PlayerRules {
 
     /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
      * книги). [now] в readAt: иначе слияние с другим телефоном вернуло бы старое место. */
-    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = now, finishedAt = 0, marks = emptyList(), slept = null,
+    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = maxOf(now, e.readAt + 1), finishedAt = 0, marks = emptyList(), slept = null,
         stoppedByTimer = false, timer = 0, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
 
     // --- несколько файлов подряд ---
@@ -441,11 +445,11 @@ object PlayerRules {
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место у нее держит он. */
     class Auto(val gone: Map<String, Long>, val open: String?)
-    private fun touchedAt(e: BookEntry) = maxOf(e.openedAt, readAt(e), e.finishedAt, e.bookmarks.maxOfOrNull { it.at } ?: 0)
+    fun touchedAt(e: BookEntry) = maxOf(maxOf(e.openedAt, readAt(e)), maxOf(e.finishedAt, e.unfinishedAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
     const val GONE_MS = 180 * 24 * 60 * MIN
-    fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks.filterNot { same(it, p) }, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + Place(p.offset, now, p.words))
+    fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks.filterNot { same(it, p) }, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + Place(p.offset, maxOf(now, p.at, p.noteAt), p.words))
     /** Запись [e], в которой человек сменил правки или "не читать" записи [was]: когда. */
     fun timed(was: BookEntry, e: BookEntry, now: Long): BookEntry = if (e.edits == was.edits && e.skips == was.skips) e
         else e.copy(editsAt = was.edits().changed(e.edits().set, now).at, skipsAt = was.skips().changed(e.skips().set, now).at)

@@ -152,7 +152,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             val seen = done.mapValues { BookRules.seen(BookRules.paced(it.value, shared), speed, tempo) }; val unseen = LibSeen()
             val read = { b: LibBook -> seen[b.file] ?: unseen }
             // где стоят, решает вся библиотека: фильтр ничего не нашел - из папки не выносит
-            val p = i.settle(at); val to = Shown(p, q, only, by)
+            val p = i.settle(at); val to = Shown(p, q, only, by); val name = i.name(p)
             val some = i.only(only, read)
             val want = if (q.isEmpty()) some.rows(p, read, by) else some.search(q, read, by)
             val same = shown == to
@@ -165,7 +165,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
                 if (diff != null) diff.dispatchUpdatesTo(adapter) else adapter.notifyDataSetChanged()
                 val key = left; val line = rows.indexOfFirst { it.key == key }.coerceAtLeast(0)
                 if (!same && shown != null) shelf.scroll(line)
-                around(p, q, enter || shelf.chosen != null)
+                around(p, q, name, enter || shelf.chosen != null)
                 if (enter && !(gently && shelf.typing)) rows.getOrNull(line)?.key.let { k -> shelf.focus(gently) { rows.indexOfFirst { it.key == k } } }
                 if (shelf.acted != null) shelf.moved(old.map { it.key }, rows.map { it.key })
                 enter = false; left = null
@@ -176,14 +176,14 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         }
     }
 
-    /** Все вокруг списка: где стоим, что происходит, почему пусто. */
-    private fun around(p: LibPlace, q: String, enter: Boolean) {
+    /** Все вокруг списка: где стоим ([name] - имя места: ищется по всем книгам, не на главном потоке), что происходит, почему пусто. */
+    private fun around(p: LibPlace, q: String, name: String, enter: Boolean) {
         val i = Library.index; val only = shelf.filter.on; val none = i.folders.isEmpty(); val inside = q.isEmpty() && i.up(p) != null
         shelf.bar(search = !none, tools = i.books.isNotEmpty())
         root.findViewById<View>(R.id.libraryPath).visibility = if (inside) View.VISIBLE else View.GONE
-        where.text = i.name(p)
-        root.findViewById<View>(R.id.libraryUp).contentDescription = a.getString(if (p.by == LibBy.FOLDERS) R.string.library_up else R.string.library_up_stack, i.name(p))
-        if (enter) ViewCompat.setAccessibilityPaneTitle(list, i.name(p).ifEmpty { a.getString(R.string.library_tab) })   // чтец назовет, куда вошли
+        where.text = name
+        root.findViewById<View>(R.id.libraryUp).contentDescription = a.getString(if (p.by == LibBy.FOLDERS) R.string.library_up else R.string.library_up_stack, name)
+        if (enter) ViewCompat.setAccessibilityPaneTitle(list, name.ifEmpty { a.getString(R.string.library_tab) })   // чтец назовет, куда вошли
         back.isEnabled = visible && (q.isNotEmpty() || inside)
         val say = when {
             q.isNotEmpty() -> shelf.result(rows.size)
@@ -277,7 +277,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.row.setOnClickListener { if (dir != null) go(dir) else if (b != null) ReaderActivity.open(a, Library.uri(b)) }
             h.row.clickLabel(a.getString(if (dir == null) R.string.books_open_this else if (dir.by == LibBy.FOLDERS) R.string.library_open_folder else R.string.library_open_stack))
             h.row.clearActions(); for ((name, run) in acts(r)) h.row.action(a.getString(name), run)
-            h.row.setOnLongClickListener(if (b == null) null else View.OnLongClickListener { menu(h.more, r); true })
+            h.row.setOnLongClickListener(if (b == null) null else View.OnLongClickListener { menu(h.more, r); true }); h.row.isLongClickable = b != null
             h.more.visibility = if (b == null) View.GONE else View.VISIBLE
             h.remeasure()
             h.more.contentDescription = a.getString(R.string.books_more, r.title)

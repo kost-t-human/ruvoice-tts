@@ -103,7 +103,7 @@ class RecordLogTest {
 
     /** Продолжать есть что, когда хоть кадр записан или хоть глава готова. */
     @Test fun worth() {
-        for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))
+        for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1).copy(files = 0) to false, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))
             assertEquals("$m", want, RecordLog.start(dir.root, head, listOf(m)).worth)
     }
 

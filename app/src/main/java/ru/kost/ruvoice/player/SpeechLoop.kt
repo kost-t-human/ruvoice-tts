@@ -169,10 +169,10 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private fun prevSentence(s: Int) = walk(s, ::before)
     /** Следующее предложение по [step] мимо тех, что молчат: шаг назад на такое вернул бы к тому же. Дальше ничего - [s]. */
     private fun walk(s: Int, step: (Int) -> Int): Int { var t = s; while (true) { val n = step(t); if (n == t) return s; t = n; if (!muted(t)) return t } }
-    /** Предложение [s] молчит целиком по правилам [skips]. */
+    /** Предложение [s] молчит целиком: по правилам [skips] или букв в нем нет ("..."). Картинка без подписи не молчит: на ней стоят. */
     fun muted(s: Int): Boolean {
         val p = paras[paraIndex(s)]; val off = SkipRules.spans(p, skips())
-        return off.isNotEmpty() && (s - p.start until sentenceEnd(s) - p.start).none { k -> p.text[k].isLetterOrDigit() && off.none { k in it } }
+        return (off.isNotEmpty() || p.kind != ParaKind.IMAGE) && (s - p.start until sentenceEnd(s) - p.start).none { k -> p.text[k].isLetterOrDigit() && off.none { k in it } }
     }
     private fun after(s: Int): Int { val i = paraIndex(s); return startsOf(i).firstOrNull { it > s } ?: (i + 1 until paras.size).firstOrNull(::voiced)?.let { paras[it].start } ?: s }
     /** Смена сцены и молчащая картинка беззвучны: шаг назад на них вернул бы к тому же предложению. */
@@ -691,7 +691,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 }
                 listener.onImage(sec < 0)
             }
-            if (sec > 0) play(t, Played(Chunk(ShortArray(sr * sec), false, emptyList(), -1), c.sent))
+            if (sec <= 0) return
+            // по секунде: таймер сна и смена настроек ждать остаток не заставят
+            val swapping = swap; val second = ShortArray(sr)
+            play(t, Played(Chunk(second, false, emptyList(), -1, para = c.c.para), c.sent))
+            repeat(sec - 1) { if (stopHead >= 0 || swap && !swapping || !frames(t, second)) return }
         }
 
         /** Сколько звука накопить на старте: синтез успевает с запасом и отдает его частями - меньше. */
@@ -819,6 +823,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             // пока доигрывалось записанное, таймер могли продлить: граница теперь дальше этого куска
             if (!alive || interrupted() || stopHead < 0 && stopAt !in 0..(at?.let(::place) ?: -1)) return false
             stopHead = -1; stopAt = -1
+            heardOffset = next; heardEnd = -1   // пауза сразу после продолжения не вернет к прошлому предложению
             if (at != null) queue.seek { items, _, _ -> items.indexOf(at).takeIf { it >= 0 }?.let(::Spot) } else rewind(next)
             paused = true; cuts++; pausedAt = SystemClock.elapsedRealtime(); pauseSentence = next
             runCatching { track?.pause() }

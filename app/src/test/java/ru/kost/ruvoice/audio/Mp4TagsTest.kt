@@ -2,7 +2,6 @@ package ru.kost.ruvoice.audio
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,13 +93,14 @@ class Mp4TagsTest {
         assertTrue(Mp4Tags.write(f, "Мост", "", "", null, "", null, emptyList())); assertEquals("Мост", text(f.readBytes(), "\u00A9nam"))
     }
 
-    /** Чужое устройство: из фрагментов, обрезан, не mp4 - ни байта не тронуто. */
+    /** Чужое устройство: из фрагментов, обрезан, не mp4 - ни байта не тронуто. Недописанный готовым не считается. */
     @Test fun strangeFileStays() {
         val top = boxes(source); val moov = top.last(); val head = source.copyOf(moov.second - 8); val tail = source.copyOfRange(moov.second - 8, source.size)
         val mvex = ByteBuffer.allocate(8).putInt(8).put("mvex".toByteArray()).array()
         val parts = tail.copyOf().also { ByteBuffer.wrap(it).putInt(tail.size + 8) } + mvex
         for ((what, b) in listOf("фрагменты" to head + parts, "обрезан" to source.copyOf(source.size - 5), "без moov" to head, "не mp4" to "не mp4 совсем".toByteArray(), "пусто" to ByteArray(0))) {
-            val f = file(b); assertFalse(what, Mp4Tags.write(f, "Туман", "", "", null, "", null, listOf(0L to "а", 5L to "б"))); assertArrayEquals(what, b, f.readBytes())
+            val f = file(b); val done = try { Mp4Tags.write(f, "Туман", "", "", null, "", null, listOf(0L to "а", 5L to "б")) } catch (e: java.io.IOException) { null }
+            assertEquals(what, if (what == "фрагменты") false else null, done); assertArrayEquals(what, b, f.readBytes())
         }
     }
 }

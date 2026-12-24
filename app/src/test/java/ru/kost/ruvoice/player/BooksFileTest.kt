@@ -254,7 +254,7 @@ class BooksFileTest {
         val now = System.currentTimeMillis(); val a = book("a", now - 9000).copy(pausedAt = now - 8000)
         val f = File(tmp.newFolder(), "books.json"); val s = BookStore(f); s.put(a); s.put(book("c", 5)); s.remove(a.uri)
         assertEquals(0, s.auto(a)); assertEquals(listOf("c"), BookStore(f).all().map { it.content })
-        s.put(a.copy(openedAt = now)); assertEquals(0, s.auto(a)); assertEquals("открыли снова", 2, s.all().size)
+        s.put(a.copy(openedAt = now - 3000)); assertEquals(0, s.auto(a)); assertEquals("открыли снова", 2, s.all().size)
         s.remove(a.uri, now - 2000); assertEquals("там читали позже", 1, s.auto(a.copy(pausedAt = now - 1000)))
         // метка живет, и когда книг не осталось, и файл с ней одной - не битый
         s.all().forEach { s.remove(it.uri) }; s.put(book("d", 5)); assertFalse(File(f.path + ".bak").exists()); assertEquals(0, s.auto(book("c", 5)))
@@ -266,7 +266,23 @@ class BooksFileTest {
         val e = PlayerRules.unmark(book("a", 1000).copy(bookmarks = listOf(m, Place(1, 1, "Да"))), m, long); assertEquals(1, e.removed.size)
         assertEquals("новая вытесняет старую", listOf(1), PlayerRules.unmark(e, Place(1, 1, "Да"), now).removed.map { it.offset })
         val s = store(); s.put(book("x", 1)); s.remove("content://old/x", long); s.put(book("y", 1)); s.remove("content://old/y", now)
-        assertEquals("старая забыта, новая нет", 1, s.auto(book("x", 1), book("y", 1))); assertEquals("x", s.all().single().content)
+        assertEquals("в файле другого телефона книга лежит и через год", 0, s.auto(book("x", 1), book("y", 1))); assertEquals(emptyList<BookEntry>(), s.all())
+        assertEquals("там ее читают", 1, s.auto(book("x", now + 1)))
+    }
+
+    /** Часы другого телефона спешат на час: прочитанное здесь потом все равно позже, и повторное чтение его файла ничего не возвращает. */
+    @Test fun clocksDiffer() {
+        val now = System.currentTimeMillis(); val hour = 3_600_000L; val m = Place(333, now + hour, "Дождь")
+        val there = book("a", now, 700).copy(readAt = now + hour, bookmarks = listOf(m), finishedAt = now + hour + 5); val s = store(); s.put(book("a", 1000, 100, "content://here")); assertEquals(1, s.auto(there))
+        assertEquals(700, s.all().single().position)
+        fun change(f: (BookEntry) -> BookEntry) = s.update("content://here") { f(it) }
+        change { PlayerRules.viewed(it, 900, now).copy(position = 900) }; change { PlayerRules.unmark(it, m, now) }; change { it.copy(finishedAt = 0, unfinishedAt = maxOf(now, it.finishedAt)) }
+        s.auto(there)   // их место ушло в недавние
+        repeat(3) { Thread.sleep(3); assertEquals(0, s.auto(there)) }; s.all().single().run { assertEquals(900, position); assertTrue(bookmarks.none { it.offset == 333 }); assertEquals(0, finishedAt) }
+        // закладку поставили заново, а файл с ее удалением пришел снова
+        val gone = books(s.all().single()).single(); change { PlayerRules.marked(it, m.copy(at = now))!! }; s.auto(gone); assertEquals(1, s.all().single().bookmarks.count { it.offset == 333 })
+        assertEquals("и там место отсюда", 900, store().run { put(there.copy(uri = "content://b")); auto(books(s.all().single()).single()); all().single().position })
+        s.remove("content://here", now); assertEquals("убранная не возвращается", 0, s.auto(there))
     }
 
     /** Книга открыта в плеере: место и темп держит он, из папки ей достаются закладки и правки. Закрыли - место прежнее, пока

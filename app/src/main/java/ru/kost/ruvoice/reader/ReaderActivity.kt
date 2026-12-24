@@ -137,6 +137,8 @@ class ReaderActivity : AppCompatActivity() {
         /** Книга на экране; в плеере ее уже может не быть. */
         var uri: String? = null
         var doc: BookDoc? = null
+        /** Книгу открывают на выбранном месте: страница, которую в ней листали глазами, не нужна. */
+        var to: String? = null
         var pages: BookPages? = null
         /** Под что сверстаны [pages]: размер, шрифт, поля. */
         var look: String? = null
@@ -376,10 +378,14 @@ class ReaderActivity : AppCompatActivity() {
 
     /** [pick] - какую книгу взять из архива [uri]. */
     private fun open(uri: Uri, from: Int? = null, play: Boolean = false, pick: String? = null) {
-        if (uri.toString() != kept.uri) { forget(); kept.killed = null }
+        if (uri.toString() != kept.uri) { forget(); kept.killed = null; saveDraft() }
+        kept.to = if (from == null) null else uri.toString()
         kept.asked = uri; kept.before = PlayerService.doc; kept.toPause = play
         PlayerService.open(this, uri, from, play, pick)
     }
+
+    /** Заметку писали, а книга сменяется: написанное - в прежнюю. */
+    private fun saveDraft() { val (p, text) = kept.draft ?: return; kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }
 
     /** Книга на экране сменяется: окна и недоделанные переходы прежней к новой не относятся. */
     private fun forget() { closeWindows(); keepFocus(); landing = false; dropBack() }
@@ -438,7 +444,8 @@ class ReaderActivity : AppCompatActivity() {
             val uri = now.uri
             if (uri != null && kept.doc != null) {
                 if (!kept.inPicture) kept.left = ReaderRules.place(now)
-                if (!now.playing) PlayerService.viewed(uri, if (kept.follow) -1 else pv.page?.startOffset ?: -1)
+                // записанная страница еще не прочитана с диска - писать нечего; прочитана, а главу еще верстают - место знают страницы
+                val view = kept.view; if (!now.playing && view != null) PlayerService.viewed(uri, if (kept.follow) -1 else pv.page?.startOffset ?: kept.pages?.anchor ?: view)
             }
             if (!kept.inPicture) link.release()   // связь держит плеер, а он картинки
         }
@@ -730,7 +737,7 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             // та же книга, прочитанная заново: окна откроются с тем, что в них было
             kept.wording = kept.wording?.takeIf { kept.uri == s.uri && ReaderRules.para(doc, it.place.para.start) == it.place.para }
-            kept.draft?.takeIf { kept.uri != s.uri }?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
+            if (kept.uri != s.uri) saveDraft()   // пачка перешла к следующему файлу, пока писали
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null; kept.takes = null; kept.takesTold = false
             controls()
             val said = if (PlayerService.tellDamaged()) getString(R.string.book_damaged) else PlayerService.tellGap()?.let { getString(R.string.book_gap, it.first, it.second) }
@@ -745,7 +752,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
             disk({ PlayerService.store(this).all().let { all -> all.firstOrNull { it.uri == s.uri } to PlayerRules.part(all, s.uri) } }) { (e, part) ->
-                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit(); if (e != null) offerLastStart(doc, e) }
+                if (kept.doc === doc) { kept.part = part; val view = if (kept.to == s.uri) -1 else e?.view ?: -1; kept.to = null; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit(); if (e != null) offerLastStart(doc, e) }
             }
         }
         if (kept.takes == null && taking !== doc) findTakes() else offerTakes()
@@ -944,7 +951,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Первая книга: жесты страницы сами себя не показывают. Один раз и тем, кто видит экран, и тем, кто его слушает. */
     private fun helpHint() {
-        if (prefs.helpTold) return
+        if (prefs.helpTold || (findViewById<View>(R.id.root).rootView.getTag(R.id.snack) as? Snackbar)?.isShownOrQueued == true) return
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
@@ -1043,7 +1050,8 @@ class ReaderActivity : AppCompatActivity() {
         if (pv.width == 0 || pv.height == 0 || kept.view == null) return
         val look = prefs.look(resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
         val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
-        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images, known).also {
+        val k = kept   // страницы переживают поворот, экран за собой им держать нельзя
+        val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { k.ready() }, PlayerService.images, known).also {
             it.flow = prefs.scroll; it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look
         }
         b.flow = prefs.scroll
@@ -1821,7 +1829,7 @@ class ReaderActivity : AppCompatActivity() {
         super.onWindowFocusChanged(on)
         if (!on) return
         if (full()) fullScreen()   // закрывшееся окно строку состояния за собой не прячет
-        tellDone(); batteryHint()
+        tellDone(); if (!now.playing) batteryHint()
     }
 
     /** Чья запись: на экране может быть уже другая книга. */

@@ -132,7 +132,7 @@ class PlacesFolderTest : BookScreen() {
         store.update(e.uri) { it.copy(edits = listOf(own), skips = emptyList()) }; PlacesFolder.push(ctx); waitFor("снятое в папке", 5000) { "зам+ок" !in mine() && "editsAt" in mine() }
         docs.write("Sync/$other", docs.read("Sync/$other") + " "); pull(); assertEquals("файл с ними еще лежит", listOf(own) to emptyList<SkipRule>(), store.get(e.uri)!!.run { edits to skips })
 
-        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); mine().let { f -> for (w in listOf("ост\"", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); mine().let { f -> for (w in listOf("м+ост", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
         PlacesFolder.resetForTest(setup, every = 50); assertFalse("выбор помнится", PlacesFolder.edits(ctx)); assertEquals(listOf(own), store.get(e.uri)!!.edits)
         wait<Result<Unit>> { PlacesFolder.setEdits(ctx, true, it) }.getOrThrow(); assertTrue("м+ост" in mine())
     }

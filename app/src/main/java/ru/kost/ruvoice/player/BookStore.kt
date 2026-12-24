@@ -128,8 +128,8 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** То же с несколькими, одной записью: пропадут все или, если место на диске кончилось, ни одна. */
     fun remove(uris: Set<String>, now: Long = System.currentTimeMillis()) = rewrite(whole = true) { k ->
         val (out, stay) = k.books.partition { it.uri in uris }
-        val hashes = out.map { it.content }.filter { it.isNotEmpty() }
-        if (out.isEmpty()) k else Kept(stay, if (hashes.isEmpty()) k.gone else k.gone.filterValues { now - it < PlayerRules.GONE_MS } + hashes.associateWith { now })
+        if (out.isEmpty()) k else Kept(stay, (k.gone + out.filter { it.content.isNotEmpty() }.associate { it.content to maxOf(now, PlayerRules.touchedAt(it)) }).let { g ->
+            if (g.size <= MAX_GONE) g else g.entries.sortedBy { it.value }.takeLast(MAX_GONE).associate { it.key to it.value } })
     }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
     fun edit(change: (List<BookEntry>) -> List<BookEntry>) = rewrite { k -> change(k.books).let { if (it === k.books) k else Kept(it, k.gone) } }
@@ -202,6 +202,8 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     internal companion object {
         private val locks = java.util.concurrent.ConcurrentHashMap<String, Memory>()
         private const val GONE = "gone"
+        /** Срока у убранных нет: в файле другого телефона книга лежит, пока ее не уберут и там. */
+        private const val MAX_GONE = 5000
 
         fun toJson(e: BookEntry): JSONObject = JSONObject()
             .put("uri", e.uri).put("title", e.title).put("author", e.author).put("position", e.position)
@@ -219,8 +221,8 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2), (a.opt(3) as? String).orEmpty().take(Place.MAX_NOTE), a.optLong(4).coerceIn(0, now)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
 
-        /** Мест раньше начала книги не бывает, их экран не переживет; время из будущего (часы другого телефона) - [now]: иначе
-         * такая запись навсегда осталась бы последней. */
+        /** Мест раньше начала книги не бывает, их экран не переживет; время открытия из будущего (часы другого телефона) - [now]: иначе
+         * такая запись навсегда осталась бы последней. То, по чему решают, чье позже, - как в файле ([Fixes.time]). */
         fun fromJson(o: JSONObject, now: Long = System.currentTimeMillis()) = BookEntry(
             o.getString("uri"), o.getString("title"), o.getString("author"), o.getInt("position").coerceAtLeast(0), o.getLong("openedAt").coerceAtMost(now),
             o.getJSONArray("marks").let { a -> List(a.length()) { a.getJSONArray(it).let { m -> AwakeMark(m.getInt(0), m.getLong(1).coerceAtMost(now), m.optBoolean(2)) } } }.filter { it.offset >= 0 },
@@ -230,16 +232,16 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
                 List(a.length()) { a.getJSONArray(it).let { r -> ParaEdit(r.getInt(0), r.getInt(1), r.getInt(2), r.getString(3), r.optString(4)) } }
             }.filter { (it.paraStart >= 0 || it.whole && it.word.isNotEmpty()) && it.from in 0..it.to },
             o.optLong("pausedAt", 0).coerceAtMost(now), o.optString("content"),
-            places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), now),
+            places = places(o.optJSONArray("places"), now), bookmarks = places(o.optJSONArray("bookmarks"), Fixes.MAX),
             length = o.optInt("length", 0).coerceAtLeast(0),
             sessionStart = o.optJSONArray("sessionStart")?.let { place(it, now) }, playing = o.optBoolean("playing"), view = o.optInt("view", -1).coerceAtLeast(-1),
             tempo = o.optDouble("tempo", 0.0).toFloat().takeIf { it in 0.5f..PlayerRules.MAX_TEMPO } ?: 0f,
             queue = o.optString("queue"), order = o.optInt("order", 0), parser = o.optInt("parser", 0), voice = o.optString("voice"),
-            finishedAt = o.optLong("finishedAt", 0).coerceIn(0, now),
-            pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"), readAt = o.optLong("readAt").coerceIn(0, now),
+            finishedAt = Fixes.time(o.optLong("finishedAt")),
+            pages = o.optInt("pages").coerceAtLeast(0), pagesFor = o.optInt("pagesFor"), readAt = Fixes.time(o.optLong("readAt")),
             timer = o.optInt("timer").takeIf { it in -PlayerRules.MAX_CHAPTERS..24 * 60 || it == PlayerRules.TO_MARK } ?: 0,
             skips = o.optJSONArray("skips")?.let { a -> List(a.length()) { a.optString(it) }.mapNotNull(::skip) }.orEmpty(),
-            removed = places(o.optJSONArray("removed"), now), unfinishedAt = o.optLong("unfinishedAt", 0).coerceIn(0, now),
+            removed = places(o.optJSONArray("removed"), Fixes.MAX), unfinishedAt = Fixes.time(o.optLong("unfinishedAt")),
             anchor = o.optJSONArray("anchor")?.let { place(it, now) },
             // раньше знали одно: ходы шахматной книги не читать; прежние версии видят это и сейчас
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
