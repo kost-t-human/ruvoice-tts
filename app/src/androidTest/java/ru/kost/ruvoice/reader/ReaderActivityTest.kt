@@ -211,6 +211,30 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Строка состояния и кнопки телефона того же цвета, что страница, а их значки на ней видны: у всех тем, свитком, во весь экран, на боку и
+     * там, где прошивка не пускает страницу под панели. */
+    @Test fun barsMatchPage() {
+        val r = ReadingPrefs(ctx); r.ownBg = 0xFF14213A.toInt(); r.ownText = 0xFFFFFF00.toInt()
+        fun look(what: String) {
+            Thread.sleep(700); val b = ins.uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            val (bars, bg, dark) = main { Triple(androidx.core.view.ViewCompat.getRootWindowInsets(pv)!!.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()), r.colors(ctx.systemNight()).bg, r.colors(ctx.systemNight()).dark) }
+            fun off(x: Int, y: Int) = b.getPixel(x.coerceIn(0, b.width - 1), y.coerceIn(0, b.height - 1)).let { c -> listOf(16, 8, 0).maxOf { kotlin.math.abs((c shr it and 255) - (bg shr it and 255)) } }
+            // у углов и у края значков нет
+            val at = listOf("сверху" to (b.width / 3 to 2), "слева" to (1 to b.height / 2), "справа" to (b.width - 2 to b.height / 2), "снизу" to (b.width / 3 to b.height - 3))
+            for ((side, p) in at) assertTrue("$what, $side: ${Integer.toHexString(b.getPixel(p.first, p.second))} вместо ${Integer.toHexString(bg)}, панели $bars", off(p.first, p.second) <= 3)
+            val c = main { androidx.core.view.WindowCompat.getInsetsController(a.window, pv) }; assertEquals("$what, значки", !dark, main { c.isAppearanceLightStatusBars })
+            if (android.os.Build.VERSION.SDK_INT >= 26) assertEquals("$what, значки кнопок", !dark, main { c.isAppearanceLightNavigationBars })
+        }
+        for (t in ReaderTheme.entries) { r.theme = t; r.scroll = t.ordinal % 2 == 1; reader {
+            look("$t")
+            if (t != ReaderTheme.SEPIA && t != ReaderTheme.BLACK) return@reader
+            main { (a.findViewById<ViewGroup>(android.R.id.content).parent as View).setPadding(0, 90, 0, 90) }; look("$t, страницу под панели не пустили")
+        } }
+        r.theme = ReaderTheme.SEPIA; r.fullScreen = true; reader { look("во весь экран") }; r.fullScreen = false
+        r.orientation = ScreenOrientation.LANDSCAPE
+        try { reader { waitFor("на боку") { main { pv.width > pv.height } }; look("на боку") } } finally { r.orientation = ScreenOrientation.PORTRAIT }
+    }
+
     /** Двойное касание слова: выключено - каждое касание срабатывает сразу; включено - одно ждет второго, два открывают меню слова,
      *  а быстрые касания в разных местах не теряются. */
     @Test fun doubleTapOnWord() {

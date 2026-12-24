@@ -12,6 +12,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -30,7 +31,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
@@ -41,6 +41,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
@@ -238,7 +239,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        bars()
         setContentView(R.layout.activity_reader)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
             // во весь экран строка состояния и кнопки ложатся поверх: с каждым окном они возвращаются, и страница переверстывалась бы
@@ -446,10 +447,22 @@ class ReaderActivity : AppCompatActivity() {
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; window?.decorView?.dim(prefs); return this }
     @VisibleForTesting internal fun closeWindows() { bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
-    /** Шапка и панель цветом страницы: экран выглядит одним листом. */
+    /** Строка состояния и кнопки телефона цветом страницы. Цвет назван и окну, и самим панелям: Android сам кладет под кнопки белую пелену,
+     * а часть прошивок (MIUI) не пускает под панели страницу, и там виден фон окна. */
+    private fun bars() {
+        val t = theme()
+        // до Android 8 кнопки телефона всегда белые: на светлой странице под ними темная пелена
+        val style = if (t.dark) SystemBarStyle.dark(t.bg) else SystemBarStyle.light(t.bg, if (Build.VERSION.SDK_INT >= 26) t.bg else 0x801B1B1B.toInt())
+        enableEdgeToEdge(style, style)
+        window.setBackgroundDrawable(ColorDrawable(t.bg))
+        // иначе во весь экран и на боку под вырезом камеры осталась бы черная полоса, а не бумага
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
+    /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */
     private fun paint() {
         val t = theme()
-        for (id in listOf(R.id.root, R.id.header, R.id.panel, R.id.state)) findViewById<View>(id).setBackgroundColor(t.bg)
+        findViewById<View>(R.id.state).setBackgroundColor(t.bg)
         val ink = ColorStateList.valueOf(t.text)
         for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.mark, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
@@ -1182,8 +1195,6 @@ class ReaderActivity : AppCompatActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (full()) hide(bars) else show(bars)
         }
-        // иначе под вырезом камеры осталась бы черная полоса, а не бумага
-        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (full()) LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
         ViewCompat.requestApplyInsets(findViewById(R.id.root))
     }
     private var declined: IntRange? = null
