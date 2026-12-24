@@ -216,13 +216,15 @@ object PlayerRules {
      * Книга узнается по содержимому, под каким бы uri ни лежала. Незнакомое содержимое по знакомому uri - новая версия той же
      * книги, если название и автор прежние, а у файла без своего названия - если в тексте нашлись слова хоть одного места
      * (главу дописали в "1.txt"); иначе другая книга, а прежняя ждет своего файла ([shelve]). Новую версию мог раньше открыть
-     * другой телефон: тогда запись о ней уже есть, и прежняя с ней сливается. */
-    fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long): Opening {
+     * другой телефон: тогда запись о ней уже есть, и прежняя с ней сливается.
+     * [damaged] - прочлась не вся. Место прежней за концом такого обрезка (копирование оборвали) - не новая версия: прежняя ждет
+     * целого файла со своим местом. */
+    fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long, damaged: Boolean = false): Opening {
         val known = known(all, uri, content, now)
         val here = all.firstOrNull { it.uri == uri && it.content != content }
         // название из имени файла о книге не говорит: "1.txt" бывает у любой
         val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        val same = here != null && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
+        val same = here != null && !(damaged && maxOf(here.position, here.view) >= doc.length) && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
             else anchors(here, doc).keys.any { telling(it.words) }
         val title = doc.title.ifBlank { untitled }
         val moved = if (same) rebase(here!!, doc, other = true) else null

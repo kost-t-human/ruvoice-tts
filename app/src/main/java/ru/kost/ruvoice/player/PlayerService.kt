@@ -393,10 +393,14 @@ class PlayerService : MediaLibraryService() {
                     // читать можно и без записи: место кончилось. Список есть, а не прочелся - нельзя: место в книге неизвестно
                     try { io.submit {
                         // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
-                        if (id != loadId) throw InterruptedException()
+                        if (id != loadId) {
+                            // копия присланной книги, которой нет в списке, так и осталась бы на диске; ту же могли открыть снова
+                            if (b.uri != r.uri && bookUri != r.uri && bookUri != b.uri && store.get(b.uri.toString()) == null) BookFiles.delete(app, b.uri)
+                            throw InterruptedException()
+                        }
                         store.opened { l ->
                             if (PlayerRules.torn(l, b.content, b.doc.length, b.damaged, b.cut)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
-                            PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
+                            PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis(), b.damaged || b.cut).also { o = it }
                         }
                         written()
                         o!!.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
