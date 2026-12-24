@@ -111,18 +111,20 @@ object Library {
             // Право папки, добавленной отдельно, остается у нее, а той, куда пишется книга, - у записи, пока та не закончена
             for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
                 if ("$t" != PlacesFolder.tree(app) && !AccentBatch.keeps(app, "$t") && t != BookRecorder.borrowed(app) && !BookRecorder.keeps(app, "$t") && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
-                try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+                letGo(app, t)
             }
             tell(); main.post { refresh(app) }
         }
     }
 
     /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. [own] нет -
-     * взял не тот, кто отдает: остается и у папки внутри добавленной, см. [remove]. */
+     * взял не тот, кто отдает: остается и у папки внутри добавленной, см. [remove], и когда индекс не прочесть. */
     fun giveBack(app: Context, tree: Uri, own: Boolean = true) = synchronized(rights) {
         val i = known(app)
-        if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" } && (own || i?.holder("$tree", DocumentsContract.getTreeDocumentId(tree)) == null)) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
+        if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" } && (own || i != null && i.holder("$tree", DocumentsContract.getTreeDocumentId(tree)) == null)) letGo(app, tree)
     }
+    /** Право читать [u] больше не нужно никому, кроме, может быть, последней записи книги: тогда оно ее. */
+    private fun letGo(app: Context, u: Uri) { if (!BookRecorder.takesOver(app, u)) try { app.contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { } }
 
     private fun known(app: Context) = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
 

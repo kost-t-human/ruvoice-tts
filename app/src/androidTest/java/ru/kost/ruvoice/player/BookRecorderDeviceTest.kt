@@ -910,6 +910,15 @@ class BookRecorderDeviceTest {
         docs.finish(); docs.start()   // без обхода: в собранном из прав индексе и настоящие папки телефона
     } }
 
+    /** Папку убрали из библиотеки, когда запись в ней уже готова: записанное открывается, пока не запишут другое. Записи там нет - право уходит сразу. */
+    @Test fun removedFromLibraryAfterDone() { for (last in listOf(true, false)) {
+        docs.delete("out"); val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); var done = false
+        onMain { Library.add(ctx, tree) { done = true } }; waitFor("добавлена") { onMain { done } }
+        assertEquals(RecordState.Done(r, 2), recorder(r).run()); assertNull(BookRecorder.borrowed(ctx)); if (!last) BookRecorder.forget(ctx)
+        assertEquals("папка библиотеки", true to false, rights(tree)); onMain { Library.remove(ctx, "$tree") }; docs.restart()
+        assertEquals(if (last) true to false else null, rights(tree)); assertEquals(if (last) 2 else 0, BookRecorder.recorded(ctx).size); clean()
+    } }
+
     /** Общую папку с местами выключили, а последняя запись лежит в ней же: право читать остается, по нему записанное открывают. */
     @Test fun placesFolderLeavesRightToReady() {
         val setup = File(ctx.cacheDir, "test-places-setup.json").also { it.delete() }; PlacesFolder.resetForTest(setup)
@@ -918,6 +927,10 @@ class BookRecorderDeviceTest {
             val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); assertEquals(RecordState.Done(r, 2), recorder(r).run())
             docs.pickToWrite("mem:out", tree = true); wait { PlacesFolder.choose(ctx, tree, it) }; assertEquals(true to true, rights(tree))
             wait { PlacesFolder.off(ctx, it) }; assertEquals(true to false, rights(tree)); assertEquals(2, BookRecorder.recorded(ctx).size); clean()
+            // право было у общей папки и до записи: теперь оно записи, и уходит со следующей
+            docs.pickToWrite("mem:out", tree = true); wait { PlacesFolder.choose(ctx, tree, it) }; assertEquals(RecordState.Done(r, 2), recorder(r).run()); assertNull(BookRecorder.borrowed(ctx))
+            wait { PlacesFolder.off(ctx, it) }; assertEquals(true to false, rights(tree)); assertEquals(tree, BookRecorder.borrowed(ctx)); assertEquals(2, BookRecorder.recorded(ctx).size)
+            val next = newFile(); assertTrue(recorder(request(next, RecordSplit.ONE)).run() is RecordState.Done); assertNull(rights(tree)); clean()
         } finally { PlacesFolder.resetForTest(null); setup.delete() }
     }
 
