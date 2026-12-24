@@ -285,6 +285,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     /** Убрать строки [drop] списка [name], каким он был при проверке ([was]). Прежний остается рядом, выключенный. */
     private fun clean(name: String, was: String, drop: Set<Int>) {
         val ctx = requireContext(); val root = ctx.filesDir
+        // копия включена хоть в одном профиле - и там она перебьет сам список
+        fun off(change: (Set<String>) -> Set<String>) = Profiles(ctx).everywhere { ProfileData.off(it, kind, change) }
         fun reload() { if (view != null) { loadLines(); warm() } }
         fun attempt(f: () -> Boolean): Boolean {
             val done = try { f() } catch (e: java.io.IOException) { reload(); snack(getString(R.string.err_write_file)); return false }
@@ -293,12 +295,12 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         sheet.persist()   // правку, которая еще пишется, чистка увидит и не затрет
         var copy = ""
-        if (!attempt { Dicts.clean(root, kind, name, was, drop, getString(R.string.repeats_copy, ctx.dictLabel(name).take(40))) { prefs.setOff(kind, prefs.off(kind) + it) }?.also { copy = it } != null }) return
+        if (!attempt { Dicts.clean(root, kind, name, was, drop, getString(R.string.repeats_copy, ctx.dictLabel(name).take(40))) { off { l -> l + it } }?.also { copy = it } != null }) return
         snack(recycler, getString(R.string.repeats_removed, drop.size, copy), 10_000) {
             setTextMaxLines(5)
             setAnchorView(requireView().findViewById<View>(R.id.add))
             setAction(R.string.undo) {
-                if (attempt { Dicts.unclean(root, kind, name, was, DictClean.without(was, drop), copy) }) prefs.setOff(kind, prefs.off(kind) - copy)
+                if (attempt { Dicts.unclean(root, kind, name, was, DictClean.without(was, drop), copy) }) off { it - copy }
             }
             patient()
         }
@@ -604,10 +606,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                 }
                 R.id.dict_rename -> nameDialog(R.string.dict_rename, requireContext().dictLabel(name)) { newName ->
                     val to = Dicts.file(requireContext().filesDir, kind, newName)
-                    val fixes = prefs.fixDict(kind) == name; val names = kind == Dicts.Kind.REPLACE && prefs.auditReplaceDict == name
+                    val fixes = prefs.fixDict(kind) == name   // и когда записан другой, но его уже нет
                     if (persist() && synchronized(Dicts.writing) { !to.exists() && Dicts.file(requireContext().filesDir, kind, name).renameTo(to) }) {
-                        prefs.off(kind).let { if (name in it) prefs.setOff(kind, it - name + newName) }
-                        if (fixes) prefs.setFixDict(kind, newName); if (names) prefs.auditReplaceDict = newName
+                        Profiles(requireContext()).everywhere { ProfileData.renamed(it, kind, name, newName) }
+                        if (fixes) prefs.setFixDict(kind, newName)
                         Dicts.renamed(requireContext().filesDir, kind, name, newName)
                         prefs.setCurrent(kind, newName); loadLines(); warm()
                     }
@@ -620,7 +622,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                         .setPositiveButton(R.string.delete) { _, _ ->
                             if (Dicts.name(file) == name) prefs.setCurrent(kind, Dicts.MAIN)
                             Dicts.file(requireContext().filesDir, kind, name).delete()
-                            prefs.setOff(kind, prefs.off(kind) - name)
+                            Profiles(requireContext()).everywhere { ProfileData.off(it, kind) { l -> l - name } }
                             loadLines(); warm()
                         }
                         .setNegativeButton(R.string.cancel, null).show()

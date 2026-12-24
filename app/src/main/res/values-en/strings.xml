@@ -863,6 +863,7 @@
     <string name="places_folder_set">The folder for places is now \"%1$s\"</string>
     <string name="places_folder_stopped">Places are no longer saved to the folder. The file is still there</string>
     <string name="places_folder_lost">The shared folder for places is not available: it was deleted, disconnected or cannot be written to. Places on this phone are safe</string>
+    <string name="places_folder_full">The phone or card storage is full, places and bookmarks are not shared through the folder</string>
     <plurals name="library_books">
         <item quantity="one">%1$d book</item>
         <item quantity="other">%1$d books</item>

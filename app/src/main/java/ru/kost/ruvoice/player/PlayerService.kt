@@ -395,7 +395,7 @@ class PlayerService : MediaLibraryService() {
                     try { io.submit {
                         // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
                         if (id != loadId) throw InterruptedException()
-                        store.edit { l -> o = PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()); o.all }
+                        store.opened { l -> PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it } }
                         written()
                         o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
                     }.get() } catch (e: ExecutionException) { val x = e.cause as? IOException ?: throw e.cause ?: e; Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
@@ -555,7 +555,7 @@ class PlayerService : MediaLibraryService() {
         effects.set(true)
         unshare()
         val tempo = own(prefs.tempo)
-        write { it.copy(tempo = tempo, view = -1, finishedAt = if (from == 0) 0 else it.finishedAt) }   // с начала - книгу читают заново
+        write { it.copy(tempo = tempo, view = -1).run { if (from == 0) copy(finishedAt = 0, readAt = PlayerRules.again(it, now)) else this } }   // с начала - книгу читают заново
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
@@ -1591,8 +1591,8 @@ class PlayerService : MediaLibraryService() {
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
         if (on) readNow()
         val paused = if (on) now else pausedAt; val read = readAt
-        // более позднее время в записи - от страницы, которую листали глазами
-        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor) }
+        // более позднее время в записи - от страницы, которую листали глазами, или с телефона, чьи часы спешат: место все равно новее
+        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(if (on) it.readAt + 1 else it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 
@@ -1716,7 +1716,7 @@ class PlayerService : MediaLibraryService() {
             onMain { self?.push() }
         }
         @VisibleForTesting internal var fullForTest = false
-        private fun full(ctx: Context, e: Throwable) = fullForTest || ctx.filesDir.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true
+        internal fun full(ctx: Context, e: Throwable) = fullForTest || ctx.filesDir.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true
         /** Место и закладки не сохраняются, и об этом еще не сказано: почему. До первой удачной записи - один раз. Главный поток. */
         fun tellUnsaved(): Int? = unsaved?.takeIf { !it.told }?.run { told = true; text }
 
@@ -1799,7 +1799,7 @@ class PlayerService : MediaLibraryService() {
                     val uri = BookFiles.addText(app, text); val now = System.currentTimeMillis()
                     val old = store.get(uri.toString()); val again = old != null && BookRules.finished(old)
                     if (old == null) store.put(BookEntry(uri.toString(), title, "", 0, now, emptyList(), null, false, emptyList(), content = BookFiles.content(app, uri)))
-                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1, finishedAt = 0) else it.copy(openedAt = now) }
+                    else store.update(uri.toString()) { if (again) it.copy(openedAt = now, position = 0, pausedAt = 0, view = -1, finishedAt = 0, readAt = PlayerRules.again(it, now)) else it.copy(openedAt = now) }
                     uri to if (again) 0 else null
                 }
                 onMain { done(r) }

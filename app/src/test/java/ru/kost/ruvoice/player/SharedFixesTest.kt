@@ -96,6 +96,14 @@ class SharedFixesTest {
         assertTrue("из за одного времени открытая не закроется", a.store.touched(BooksFile.parse(b.file()).books).isEmpty())
     }
 
+    /** То же, когда сняли на телефоне, чьи часы спешат: возвращенное рукой он не снимет. */
+    @Test fun loadedByHandClocksDiffer() {
+        val there = Fixes(emptyMap<String, String>(), mapOf("замок" to now + 9000)); val file = Fixes(mapOf("замок" to "з+амок"), mapOf("замок" to now - 9000))
+        val back = Fixes(emptyMap<String, String>(), there.at).merge(file, now, byHand = true)
+        assertEquals(file.set, back.set); assertEquals(back, back.merge(there, now))
+        val kept = file.merge(there, now, byHand = true); assertEquals(file.set, kept.set); assertEquals(kept, kept.merge(there, now))
+    }
+
     @Test fun switchedOff() {
         val a = phone(castle, on = false); a.skips(now - 5000) { listOf(SkipRule.Line("Сайт")) }; a.edits(now - 5000) { it + river - castle }; a.write("замок з+амок\n", now - 5000)
         val f = a.file(); for (w in listOf("амок", "ек", "Сайт", "lines", "editsAt", "skipsAt")) assertFalse(w, w in f)

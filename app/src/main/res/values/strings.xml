@@ -880,6 +880,7 @@
     <string name="places_folder_set">Папка с местами теперь «%1$s»</string>
     <string name="places_folder_stopped">Места в папку больше не сохраняются. Файл в ней остался</string>
     <string name="places_folder_lost">Общая папка мест недоступна: её удалили, отключили или в неё нельзя писать. Места на этом телефоне целы</string>
+    <string name="places_folder_full">Память телефона или карты заполнена, места и закладки через общую папку не ходят</string>
     <plurals name="library_books">
         <item quantity="one">%1$d книга</item>
         <item quantity="few">%1$d книги</item>

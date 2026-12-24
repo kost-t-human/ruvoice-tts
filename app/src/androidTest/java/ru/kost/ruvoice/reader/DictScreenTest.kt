@@ -42,6 +42,8 @@ import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Later
 import ru.kost.ruvoice.Prefs
+import ru.kost.ruvoice.ProfileData
+import ru.kost.ruvoice.Profiles
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SettingsJson
@@ -294,6 +296,8 @@ class DictScreenTest : BookScreen() {
     /** Убираются одни точные повторы, рядом - прежний список, выключенный; "Отменить" возвращает файл, каким он был. */
     @Test fun repeatsRemoveAndUndo() {
         val was = "# свои\nзамок зам+ок\nберег б+ерег\nзамок з+амок\nберег б+ерег\nкот к+от\n"; stress.writeText(was)
+        Profiles(ctx).run { val a = active().id; add("Другой"); switchTo(a) }
+        fun off() = Profiles(ctx).snapshot().map { ProfileData.names(it.data["stress_off"]) }
         fun find() { main { page()!!.requireView().findViewById<View>(R.id.dictMenu).performClick() }; tapOn(withText(R.string.repeats_title), isPlatformPopup()) }
         fun box() = main { page()!!.repeats!!.dialog }
         fun text(id: Int) = main { box().findViewById<TextView>(id)!!.text.toString() }
@@ -308,9 +312,9 @@ class DictScreenTest : BookScreen() {
             find(); tapOn(withText(ctx.getString(R.string.repeats_remove, 1)), isDialog())
             waitFor("убрано") { stress.readText() == "# свои\nзамок зам+ок\nзамок з+амок\nберег б+ерег\nкот к+от\n" }
             val copy = ctx.getString(R.string.repeats_copy, ctx.dictLabel(Dicts.MAIN))
-            assertEquals(was, Dicts.file(root, Dicts.Kind.STRESS, copy).readText()); assertTrue(copy in Prefs(ctx).off(Dicts.Kind.STRESS))
+            assertEquals(was, Dicts.file(root, Dicts.Kind.STRESS, copy).readText()); assertTrue("выключена в каждом профиле", off().all { copy in it })
             tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернули") { stress.readText() == was }
-            assertEquals(listOf("${Dicts.MAIN}.txt"), lists(Dicts.Kind.STRESS)); assertFalse(copy in Prefs(ctx).off(Dicts.Kind.STRESS))
+            assertEquals(listOf("${Dicts.MAIN}.txt"), lists(Dicts.Kind.STRESS)); assertTrue(off().none { copy in it })
         }
     }
 

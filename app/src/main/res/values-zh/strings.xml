@@ -860,6 +860,7 @@
     <string name="places_folder_set">阅读位置文件夹现在是 \"%1$s\"</string>
     <string name="places_folder_stopped">阅读位置不再保存到文件夹。其中的文件仍然保留</string>
     <string name="places_folder_lost">阅读位置的共享文件夹不可用：它已被删除、断开或无法写入。本手机上的阅读位置完好</string>
+    <string name="places_folder_full">手机或存储卡空间已满，阅读位置和书签无法通过共享文件夹同步</string>
     <plurals name="library_books">
         <item quantity="other">%1$d 本书</item>
     </plurals>

@@ -20,8 +20,8 @@ data class Fixes<K, V>(val set: Map<K, V>, val at: Map<K, Long> = emptyMap()) {
         val set = LinkedHashMap(set); val at = LinkedHashMap(at)
         for (k in there.set.keys + there.at.keys) {
             val v = there.set[k]; val t = there.time(k); val known = k in set || k in at
-            if (known && t <= time(k)) { if (byHand && v != null && k !in set) { set[k] = v; at[k] = now } }
-            else if (byHand && v == null && k in set) at[k] = now
+            if (known && t <= time(k)) { if (byHand && v != null && k !in set) { set[k] = v; at[k] = maxOf(now, time(k) + 1) } }   // позже, чем сняли, чьи бы часы ни спешили
+            else if (byHand && v == null && k in set) at[k] = maxOf(now, t + 1)
             else { if (v == null) set.remove(k) else set[k] = v; if (t > 0) at[k] = t }
         }
         return Fixes(set, at).fresh(now)

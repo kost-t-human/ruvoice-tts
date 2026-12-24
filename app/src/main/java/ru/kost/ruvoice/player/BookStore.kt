@@ -128,9 +128,12 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** То же с несколькими, одной записью: пропадут все или, если место на диске кончилось, ни одна. */
     fun remove(uris: Set<String>, now: Long = System.currentTimeMillis()) = rewrite(whole = true) { k ->
         val (out, stay) = k.books.partition { it.uri in uris }
-        if (out.isEmpty()) k else Kept(stay, (k.gone + out.filter { it.content.isNotEmpty() }.associate { it.content to maxOf(now, PlayerRules.touchedAt(it)) }).let { g ->
-            if (g.size <= MAX_GONE) g else g.entries.sortedBy { it.value }.takeLast(MAX_GONE).associate { it.key to it.value } })
+        if (out.isEmpty()) k else Kept(stay, gone(k, out, now))
     }
+    private fun gone(k: Kept, out: List<BookEntry>, now: Long) = (k.gone + out.filter { it.content.isNotEmpty() }.associate { it.content to maxOf(now, PlayerRules.touchedAt(it)) }).let { g ->
+        if (g.size <= MAX_GONE) g else g.entries.sortedBy { it.value }.takeLast(MAX_GONE).associate { it.key to it.value } }
+    /** Открыли файл ([PlayerRules.open]). Запись перешла на новую версию книги - прежняя версия из файла другого телефона второй книгой не вернется. */
+    fun opened(now: Long = System.currentTimeMillis(), change: (List<BookEntry>) -> PlayerRules.Opening) = rewrite { k -> change(k.books).let { Kept(it.all, gone(k, listOfNotNull(it.moved), now)) } }
     /** Сменить весь список: один разбор файла и одна запись; тот же самый список не пишется. */
     fun edit(change: (List<BookEntry>) -> List<BookEntry>) = rewrite { k -> change(k.books).let { if (it === k.books) k else Kept(it, k.gone) } }
     /** [whole] - непрочитанный список не меняется, а бросает: за его записью следом удаляют и сам файл книги. */

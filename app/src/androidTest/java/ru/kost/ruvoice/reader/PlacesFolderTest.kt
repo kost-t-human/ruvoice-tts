@@ -95,6 +95,16 @@ class PlacesFolderTest : BookScreen() {
         assertEquals("файл остался", 500, written()!!["a"])
     }
 
+    /** Кончилось место: так и сказано, а не что папки нет. */
+    @Test fun fullStorageIsSaid() {
+        store.put(entry("a", 1000, 100)); share()
+        try {
+            PlayerService.fullForTest = true; docs.stuck(true)
+            store.update("content://x/a") { it.copy(position = 300) }; PlacesFolder.push(ctx); waitFor("сказано", 5000) { PlacesFolder.trouble == R.string.places_folder_full }
+        } finally { PlayerService.fullForTest = false; docs.stuck(false) }
+        PlacesFolder.push(ctx); waitFor("место нашлось", 5000) { PlacesFolder.trouble == null && written()?.get("a") == 300 }
+    }
+
     /** Файл телефона, которым полгода не пользуются: при выборе папки берется, а дальше убранную книгу не возвращает. */
     @Test fun oldPhoneOnlyOnChoose() {
         theirs(entry("b", 1000, 700)); docs.age("Sync/$other", System.currentTimeMillis() - PlayerRules.GONE_MS - 86_400_000)

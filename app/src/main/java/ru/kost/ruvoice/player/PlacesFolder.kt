@@ -130,7 +130,7 @@ object PlacesFolder {
             try {
                 if (store.merge(if (s.edits) f.books else f.books.map(BooksFile::bare), auto = true, open = open) > 0) { news = true; fixes = true }
                 if (s.edits) for ((kind, there) in f.lines) if (lines(app, kind, there)?.second == true) fixes = true
-            } catch (e: IOException) { lost("слияние", e); continue }
+            } catch (e: IOException) { lost("слияние", e); if (PlayerService.full(app, e)) unread = R.string.places_folder_full; continue }
             // место открытой книги не бралось: после закрытия файл нужен еще раз
             val held = open?.let(store::get)?.content
             if (held == null || f.books.none { it.content == held }) seen[d.id] = stamp
@@ -159,7 +159,7 @@ object PlacesFolder {
             else { if (own != null) put(cr, uri(tree, own.id), bytes) else fresh(cr, tree, file(s), bytes); for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
             save(app, Setup(s.id, s.tree, s.name, sum, s.edits))
             sentAt = SystemClock.elapsedRealtime(); unwritten = null
-        } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }
+        } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e).let { if (PlayerService.full(app, e)) R.string.places_folder_full else it } }
     }
 
     /** Через временный файл: программа синхронизации половину не увезет. Не умеет провайдер переименовывать - запись целиком. */

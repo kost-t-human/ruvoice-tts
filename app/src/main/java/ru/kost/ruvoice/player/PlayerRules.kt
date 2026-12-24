@@ -208,28 +208,33 @@ object PlayerRules {
     }
 
     /** Чем кончилось открытие книги: список, ее запись (playing в ней - как было до открытия, в списке уже false), чьи прежние
-     * uri теперь ни при чем, и новая ли это версия файла с перенесенным местом. */
-    class Opening(val all: List<BookEntry>, val entry: BookEntry, val gone: List<String>, val updated: Boolean)
+     * uri теперь ни при чем, и новая ли это версия файла с перенесенным местом. [moved] - запись прежней версии: под прежним content ее
+     * в списке больше нет. */
+    class Opening(val all: List<BookEntry>, val entry: BookEntry, val gone: List<String>, val updated: Boolean, val moved: BookEntry?)
 
     /** Открыли файл [uri] с содержимым [content] (хеш) и разобрали в [doc]; [file] - имя файла, [untitled] - название безымянной.
      * Книга узнается по содержимому, под каким бы uri ни лежала. Незнакомое содержимое по знакомому uri - новая версия той же
      * книги, если название и автор прежние, а у файла без своего названия - если в тексте нашлись слова хоть одного места
-     * (главу дописали в "1.txt"); иначе другая книга, а прежняя ждет своего файла ([shelve]). */
+     * (главу дописали в "1.txt"); иначе другая книга, а прежняя ждет своего файла ([shelve]). Новую версию мог раньше открыть
+     * другой телефон: тогда запись о ней уже есть, и прежняя с ней сливается. */
     fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long): Opening {
         val known = known(all, uri, content, now)
         val here = all.firstOrNull { it.uri == uri && it.content != content }
         // название из имени файла о книге не говорит: "1.txt" бывает у любой
         val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        val same = known == null && here != null && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
+        val same = here != null && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
             else anchors(here, doc).keys.any { telling(it.words) }
         val title = doc.title.ifBlank { untitled }
-        val old = if (same) here else known
+        val moved = if (same) rebase(here!!, doc, other = true) else null
+        val old = if (moved == null) known else if (known == null) moved
+            // как с общей папкой: снятая там закладка не возвращается
+            else merge(moved, rebase(known, doc), now, Auto(emptyMap(), null)).copy(signs = moved.signs.or(known.signs), queue = known.queue, order = known.order)
         val e = (if (old == null) rebase(BookEntry(uri, title, doc.author, 0, now, emptyList(), null, false, emptyList(), content = content), doc)
-            else rebase(old, doc, other = same).copy(uri = uri, title = title, author = doc.author, openedAt = now, content = content, readAt = readAt(old)))
+            else rebase(old, doc).copy(uri = uri, title = title, author = doc.author, openedAt = now, content = content, readAt = readAt(old)))
             .let { if (here == null || here.queue.isEmpty()) it else it.copy(queue = here.queue, order = here.order, voice = it.voice.ifEmpty { here.voice }) }.copy(length = doc.length)   // файл пачки заменили - он в ней остался
         val rest = all.filter { it.uri != uri && it.content != content } + e.copy(playing = false)
         return Opening(if (here == null || same) rest else shelve(rest, here, now), e,
-            all.filter { it.content == content && it.uri != uri }.map { it.uri }, same && !blank(here!!))
+            all.filter { it.content == content && it.uri != uri }.map { it.uri }, same && !blank(here!!), here.takeIf { same })
     }
     /** Столько букв подряд в чужой книге не совпадут: "Глава первая" есть у многих. */
     private const val OWN_WORDS = 20
@@ -268,16 +273,18 @@ object PlayerRules {
     /** Запись с закладкой [p], на том же месте прежняя заменяется, а ее заметка остается; null - закладок уже [MAX_MARKS]. */
     fun marked(e: BookEntry, p: Place): BookEntry? {
         val (old, other) = e.bookmarks.partition { it.offset == p.offset }
-        val q = p.copy(at = maxOf(p.at, e.removed.filter { same(it, p) }.maxOfOrNull { it.at + 1 } ?: 0))   // ставят заново: позже, чем сняли, чьи бы часы ни спешили
+        val q = p.copy(at = maxOf(p.at, back(e, p)))
         return if (other.size < MAX_MARKS) e.copy(bookmarks = other + q.noted(old.maxByOrNull { it.noteAt })) else null
     }
+    /** Не раньше этого закладку [p] ставят заново: позже, чем сняли, чьи бы часы ни спешили. */
+    private fun back(e: BookEntry, p: Place) = e.removed.filter { same(it, p) }.maxOfOrNull { it.at + 1 } ?: 0
     private fun Place.noted(by: Place?) = if (by == null) this else copy(note = by.note, noteAt = by.noteAt)
     /** Заметка [text] к закладке [p], пустая ее убирает; менять нечего - та же запись. Пока писали, закладку мог снять другой телефон:
      * с заметкой она возвращается. */
     fun noted(e: BookEntry, p: Place, text: String, now: Long): BookEntry {
         val note = text.trim().take(Place.MAX_NOTE); val mine = e.bookmarks.filter { same(it, p) }
         return when {
-            mine.isEmpty() -> if (note.isEmpty()) e else e.copy(bookmarks = e.bookmarks + p.copy(note = note, noteAt = now))
+            mine.isEmpty() -> if (note.isEmpty()) e else e.copy(bookmarks = e.bookmarks + p.copy(note = note, noteAt = maxOf(now, back(e, p))))
             mine.all { it.note == note } -> e
             else -> e.copy(bookmarks = e.bookmarks.map { if (it in mine) it.copy(note = note, noteAt = maxOf(now, it.noteAt + 1)) else it })
         }
@@ -314,9 +321,11 @@ object PlayerRules {
         return if (all.none(::mine)) all else all.map { if (mine(it)) it.copy(voice = voice) else it }
     }
 
+    /** Когда книгу начали сначала: позже прежнего места и не раньше отметки "дочитана", чьи бы часы ни спешили, иначе их вернул бы другой телефон. */
+    fun again(e: BookEntry, now: Long) = maxOf(now, e.readAt + 1, e.finishedAt)
     /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
-     * книги). [now] в readAt: иначе слияние с другим телефоном вернуло бы старое место. */
-    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = maxOf(now, e.readAt + 1), finishedAt = 0, marks = emptyList(), slept = null,
+     * книги). */
+    fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = again(e, now), finishedAt = 0, marks = emptyList(), slept = null,
         stoppedByTimer = false, timer = 0, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
 
     // --- несколько файлов подряд ---
@@ -449,7 +458,9 @@ object PlayerRules {
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место у нее держит он. */
     class Auto(val gone: Map<String, Long>, val open: String?)
-    fun touchedAt(e: BookEntry) = maxOf(maxOf(e.openedAt, readAt(e)), maxOf(e.finishedAt, e.unfinishedAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
+    /** Когда с книгой [e] последний раз что то делали. Открыли и не читали - не в счет: это время чужих спешащих часов обрезано по
+     * здешним ([BookStore.fromJson]) и при каждом чтении файла было бы новым. */
+    fun touchedAt(e: BookEntry) = maxOf(readAt(e), maxOf(e.finishedAt, e.unfinishedAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
     const val GONE_MS = 180 * 24 * 60 * MIN
@@ -487,7 +498,9 @@ object PlayerRules {
         val removed = here.removed.filter { a -> there.removed.none { twin(it, a) && it.at > a.at } }
             .let { mine -> mine + there.removed.filter { b -> mine.none { twin(it, b) } } }.filter { now - it.at < GONE_MS }
         // заметку написали после того, как закладку сняли на другом телефоне: слова человека важнее
-        fun kept(l: List<Place>) = l.mapNotNull { p -> if (removed.none { twin(it, p) && it.at >= maxOf(p.at, p.noteAt) }) p else if (auto != null) null else p.copy(at = now) }
+        fun kept(l: List<Place>) = l.mapNotNull { p ->
+            val off = removed.filter { twin(it, p) }.maxOfOrNull { it.at } ?: -1
+            if (off < maxOf(p.at, p.noteAt)) p else if (auto != null) null else p.copy(at = maxOf(now, off + 1)) }
         // закладка одна и та же - здешняя, а заметка у нее та, что правили позже
         val theirs = kept(there.bookmarks)
         val mine = kept(here.bookmarks).map { p -> p.noted(theirs.filter { twin(p, it) && it.noteAt > p.noteAt }.maxByOrNull { it.noteAt }) }

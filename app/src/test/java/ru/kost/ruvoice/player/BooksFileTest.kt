@@ -285,6 +285,19 @@ class BooksFileTest {
         s.remove("content://here", now); assertEquals("убранная не возвращается", 0, s.auto(there))
     }
 
+    /** То же с закладкой, снятой там: заметка к ней здесь и файл, загруженный рукой, ставят ее заново. А убранную книгу там только открыли. */
+    @Test fun clocksDifferAfterRemoval() {
+        val now = System.currentTimeMillis(); val hour = 3_600_000L; val m = Place(333, now - 5000, "Дождь")
+        val had = book("a", 1000).copy(bookmarks = listOf(m)); val off = PlayerRules.unmark(had, m, now + hour)
+        val s = store(); s.put(off); s.update(off.uri) { PlayerRules.noted(it, m, "Важно", now) }
+        s.auto(off); assertEquals("Важно", s.all().single().bookmarks.single().note)
+        val t = store(); t.put(off); assertEquals(1, t.merge(books(had))); t.auto(off); assertEquals(listOf(333), t.all().single().bookmarks.map { it.offset })
+        assertEquals("повторная загрузка", 0, t.merge(books(had)))
+
+        val u = store(); val read = book("b", 1000).copy(readAt = 2000); u.put(read); u.remove(read.uri, now - 1000)
+        for (e in listOf(read, book("b", 1000, 0).copy(pausedAt = 0, view = -1))) assertEquals(0, u.auto(e.copy(openedAt = now + hour)))
+    }
+
     /** Книга открыта в плеере: место и темп держит он, из папки ей достаются закладки и правки. Закрыли - место прежнее, пока
      * там не прочли дальше. */
     @Test fun openBookKeepsPlace() {

@@ -324,6 +324,32 @@ class PlayerRulesTest {
         assertEquals("обе записи одной книги слились", listOf("h1", "h2"), twice.all.map { it.content }.sorted()); assertEquals(a.position, twice.entry.position); assertEquals(2, twice.entry.bookmarks.size)
     }
 
+    /** Книгу дописали. Новую версию раньше открыл другой телефон, и папка принесла его запись, а здесь прежнюю дочитали дальше: место здешнее,
+     * закладки обоих, снятая там не возвращается. */
+    @Test fun newVersionKnownFromOtherPhone() {
+        val more = List(12) { "Глава новая, строка $it про дорогу и дождь." }; val d = doc(story); val n = doc(more, story)
+        val mark = d.place("Утром туман", 30); val here = read("u", d, "h1").run { copy(position = d.at("Утром"), readAt = 500, bookmarks = bookmarks + mark) }
+        val there = read("x", n, "h2").copy(uri = PlayerRules.LOST + "h2", position = n.at("Поздним"), readAt = 400, bookmarks = listOf(n.place("Сосед прошел", 40)), removed = listOf(n.place("Над рекой", 60)))
+        val o = open(listOf(there, here), "u", n, "h2")
+        assertTrue("сказано", o.updated); assertSame(here, o.moved); assertEquals("u" to "h2", o.all.single().run { uri to content })
+        assertEquals(n.at("Утром"), o.entry.position); assertEquals(setOf(n.at("Утром"), n.at("Сосед")), o.entry.bookmarks.map { it.offset }.toSet())
+        assertEquals("там читали позже", n.at("Поздним"), open(listOf(there.copy(readAt = 600), here), "u", n, "h2").entry.position)
+        assertNull("файл тот же", open(listOf(here), "u", d, "h1").moved)
+    }
+
+    /** Другой телефон еще на прежней версии: его запись второй книгой не становится, пока он не читал дальше. */
+    @Test fun previousVersionDoesNotComeBack() {
+        val dir = java.nio.file.Files.createTempDirectory("books").toFile()
+        try {
+            val d = doc(story); val now = System.currentTimeMillis(); val s = BookStore(java.io.File(dir, "books.json")); val hour = 3_600_000L
+            fun auto(e: BookEntry) = s.merge(BooksFile.parse(BooksFile.build(listOf(e), emptyMap<String, Any>(), emptyMap<String, Any>())).books, auto = true)
+            val a = read("u", d, "h1").copy(readAt = now + hour); s.put(a)   // место с телефона, чьи часы спешат
+            s.opened(now) { open(it, "u", doc(story, story.map { p -> "И еще: $p" }), "h2", now) }
+            assertEquals(0, auto(a)); assertEquals("h2", s.all().single().content)
+            assertEquals("читали там и потом", 1, auto(a.copy(readAt = now + hour + 1)))
+        } finally { dir.deleteRecursively() }
+    }
+
     /** Место открытой книги пишется в ее запись, даже если по ее uri легла другая книга, а записи нет - заводится. Чужую не трогает никогда. */
     @Test fun changeFindsOwnRecord() {
         val a = book("u", 5, content = "h1"); val b = book("u", 7, content = "h2")
@@ -452,6 +478,9 @@ class PlayerRulesTest {
         assertEquals(book("a", 0).copy(bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark, Place(700, 1000, "")), pausedAt = 1000, readAt = 1000), r)
         assertEquals("нового места в недавних не появилось", listOf(mark), PlayerRules.restart(e.copy(position = 0), 1000).places)
         assertEquals("позже чужого места", 1000L, PlayerRules.readAt(r))
+        val ahead = e.copy(finishedAt = 5000); val again = PlayerRules.restart(ahead, 1000)
+        for ((a, b) in listOf(again to ahead, ahead to again)) assertEquals("отметку с телефона, чьи часы спешат, обмен не возвращает", 0L to 0,
+            PlayerRules.merge(listOf(a), listOf(b), 1000, PlayerRules.Auto(emptyMap(), null)).single().run { finishedAt to position })
     }
 
     /** Знакомая книга входит в пачку со своим местом, под каким бы uri ни лежала; один и тот же файл - один раз. */

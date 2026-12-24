@@ -100,6 +100,15 @@ class Profiles(private val context: Context) {
         notifyTile()
     }
 
+    /** Сменить одно и то же во всех профилях, в текущих настройках тоже: списки слов у профилей общие, и выключенный или
+     * переименованный список касается каждого. [change] меняет только строки ([ProfileData.off], [ProfileData.renamed]). */
+    fun everywhere(change: (Map<String, Any>) -> Map<String, Any>) = synchronized(LOCK) {
+        write(read().map { Profile(it.id, it.name, change(it.data)) }, activeId())
+        val was = capture(); val e = live.edit()
+        for ((k, v) in change(was)) if (v != was[k]) e.putString(k, v as String)
+        e.commit()
+    }
+
     /** Следующий по списку — для плитки при двух профилях. */
     fun next(): Profile = list().let { l -> l[(l.indexOfFirst { it.id == activeId() } + 1) % l.size] }
 
@@ -112,8 +121,9 @@ class Profiles(private val context: Context) {
      * Импорт профилей из файла: «Основной» файла — в «Основной», прочие — в одноимённые или новые;
      * [exact] (отмена импорта) — ещё и удалить те, которых в файле нет. Потом включается [activeName]
      * файла, prefs заполняются его снимком (без сохранения текущих поверх — их только что заменили).
+     * [lists] - какие списки слов есть в файле ([ProfileData.kept]).
      */
-    fun import(entries: List<SettingsJson.ProfileEntry>, activeName: String?, exact: Boolean) = synchronized(LOCK) {
+    fun import(entries: List<SettingsJson.ProfileEntry>, activeName: String?, exact: Boolean, lists: Map<Dicts.Kind, Set<String>>) = synchronized(LOCK) {
         val cur = activeId()
         var list = read().map { if (it.id == cur) Profile(it.id, it.name, capture()) else it }
         if (exact) list = list.filter { p -> p.main || entries.any { !it.main && it.name.equals(p.name, ignoreCase = true) } }
@@ -125,8 +135,9 @@ class Profiles(private val context: Context) {
             if (name.isEmpty()) continue
             val i = list.indexOfFirst { if (e.main) it.main else !it.main && it.name.equals(name, ignoreCase = true) }
             val id = if (i >= 0) list[i].id else "p" + System.currentTimeMillis().toString(36) + (n++)
-            list = if (i >= 0) list.toMutableList().also { it[i] = Profile(id, name, e.prefs) }
-                else list + Profile(id, name, e.prefs)
+            val data = if (exact) e.prefs else ProfileData.kept(e.prefs, if (i >= 0) list[i].data else capture(), lists)
+            list = if (i >= 0) list.toMutableList().also { it[i] = Profile(id, name, data) }
+                else list + Profile(id, name, data)
             binds = binds.filterValues { it != id }
             e.voice?.takeIf { it.isNotEmpty() }?.let { v -> binds = binds - v + (v to id) }
         }
@@ -228,6 +239,28 @@ object ProfileData {
     private val NOT_PROFILE_PREFIX = listOf("dict_cur_", "dict_scope_", "accent_book_")
 
     fun isProfileKey(key: String) = key !in NOT_PROFILE && NOT_PROFILE_PREFIX.none { key.startsWith(it) }
+
+    /** Имена выключенных списков, как их хранит ключ «<вид>_off». */
+    fun names(off: Any?): Set<String> = (off as? String).orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()
+
+    /** Снимок [data], где выключенные списки вида [kind] сменены через [change]. */
+    fun off(data: Map<String, Any>, kind: Dicts.Kind, change: (Set<String>) -> Set<String>): Map<String, Any> {
+        val key = "${kind.dir}_off"; val was = names(data[key]); val new = change(was)
+        return if (new == was) data else data + (key to new.joinToString("\n"))
+    }
+
+    /** Список [from] теперь [to]: выключенный так и выключен, а правки, которые шли в него, идут туда же. */
+    fun renamed(data: Map<String, Any>, kind: Dicts.Kind, from: String, to: String): Map<String, Any> {
+        val into = if (kind == Dicts.Kind.STRESS) mapOf("fix_dict_stress" to Dicts.MAIN, "audit_dict_${Audit.Kind.NAMES.name}" to Dicts.NAMES)
+            else mapOf("fix_dict_replace" to Dicts.MAIN, "audit_dict_replace" to Dicts.MAIN)
+        return off(data, kind) { if (from in it) it - from + to else it } + into.filter { (k, usual) -> (data[k] ?: usual) == from }.mapValues { to }
+    }
+
+    /** Снимок [data] из файла настроек на место здешнего [here]: свой список, которого в файле нет ([lists] - какие есть), остается, и
+     * выключенным тоже. */
+    fun kept(data: Map<String, Any>, here: Map<String, Any>, lists: Map<Dicts.Kind, Set<String>>): Map<String, Any> = Dicts.Kind.values().fold(data) { d, k ->
+        off(d, k) { it + names(here["${k.dir}_off"]).filter { n -> Dicts.portable(n) && n !in lists[k].orEmpty() } }
+    }
 
     /** Строка, логическое и набор строк — как есть; числа — {"i":…}, {"l":…}, {"f":…}. */
     fun encode(data: Map<String, Any>): JSONObject = JSONObject().also { o ->
