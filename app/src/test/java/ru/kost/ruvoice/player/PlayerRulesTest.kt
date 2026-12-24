@@ -267,7 +267,7 @@ class PlayerRulesTest {
         assertFalse("цел", short(read, damaged = false)); assertFalse("тот же файл", short(read, content = "h1")); assertFalse("под другим адресом", short(read.copy(uri = "u2")))
         assertFalse("другая книга", short(read.copy(title = "Гроза")))
         val most = doc((1..39).map { "Абзац номер $it про старую мельницу и реку." })
-        assertFalse("короче немного - новая версия", short(read.copy(position = whole.length - 1), most))
+        assertTrue("и конец оборван самый последний", short(read.copy(position = whole.length - 1), most)); assertFalse("битая, но не короче", short(read.copy(position = whole.length), whole))
         assertFalse(short(read.copy(position = 100))); assertEquals("место уцелело - читают дальше", 100, opened(listOf(read.copy(position = 100)), cut, "h2", true).entry.position)
         val back = opened(listOf(read), whole, "h3", false)
         assertEquals("целый файл, хоть и новый", read.position to 1, back.entry.run { position to bookmarks.size })

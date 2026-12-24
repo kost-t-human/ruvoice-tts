@@ -57,7 +57,9 @@ object BookFiles {
             if (doc != null && doc.images.isEmpty()) return LoadedBook(source, content, doc, null, null, name = name)
             read = doc?.let { content to it }
         }
-        val snap = own ?: try { BookZip.temp("book", TMP, dir(ctx).apply { mkdirs() }) } catch (e: BookError) { if (stays && !had) release(ctx, source); throw e }
+        // отменили - ее же могут открыть снова, а отданное право второй раз не берется
+        fun giveBack(e: Throwable) { if (own == null && stays && !had && e !is InterruptedException && !Thread.currentThread().isInterrupted) release(ctx, source) }
+        val snap = own ?: try { BookZip.temp("book", TMP, dir(ctx).apply { mkdirs() }) } catch (e: BookError) { giveBack(e); throw e }
         try {
             val torn = pick != null && extract(ctx, source, pick, snap)
             val content = if (own != null || pick != null) hash(snap.inputStream(), null) else hash(input(ctx, source), snap.outputStream())
@@ -81,8 +83,7 @@ object BookFiles {
         } catch (e: Throwable) {
             val full = e is IOException && e !is FileNotFoundException && PlayerService.full(ctx, e)   // пока снимок занимает место
             if (own == null) snap.delete()
-            // отменили - ее же могут открыть снова, а отданное право второй раз не берется
-            if (own == null && stays && !had && e !is InterruptedException && !Thread.currentThread().isInterrupted) release(ctx, source)
+            giveBack(e)
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
                 else if (full) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }
