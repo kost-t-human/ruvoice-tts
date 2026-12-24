@@ -29,5 +29,5 @@ internal fun checkStop() { if (Thread.interrupted()) throw InterruptedException(
 /** Почему книгу не открыть; текст для человека выбирает экран. */
 class BookError(val reason: Reason, val detail: String = "", cause: Throwable? = null) : Exception("$reason $detail".trim(), cause) {
     /** NO_SPACE - на телефоне нет места распаковать книгу. PICTURES и FONTS - про PDF: одни картинки, буквы без кодировки. */
-    enum class Reason { DRM, PASSWORD, UNSUPPORTED, DAMAGED, EMPTY, NO_BOOK_IN_ARCHIVE, TOO_BIG, NO_SPACE, PICTURES, FONTS }
+    enum class Reason { DRM, PASSWORD, UNSUPPORTED, DAMAGED, EMPTY, NO_CHAPTERS, NO_BOOK_IN_ARCHIVE, TOO_BIG, NO_SPACE, PICTURES, FONTS }
 }

@@ -99,6 +99,6 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_own_bg to R.string.ps_words_own, R.string.ps_own_text to R.string.ps_words_own, R.string.ps_own_mark to R.string.ps_words_mark,
             R.string.ps_theme to R.string.ps_words_theme, R.string.reader_night to R.string.ps_words_theme, R.string.ps_panel to R.string.ps_words_edges, R.string.ps_bright_system to R.string.ps_words_bright, R.string.ps_bright to R.string.ps_words_bright,
             R.string.ps_highlight to R.string.ps_words_mark, R.string.ps_color to R.string.ps_words_mark, R.string.ps_marking to R.string.ps_words_mark, R.string.ps_turn to R.string.ps_words_turn, R.string.ps_screen_min to R.string.ps_words_screen, R.string.ps_screen to R.string.ps_words_screen,
-            R.string.ps_covers to R.string.ps_words_covers, R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_keep_filter to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead)
+            R.string.ps_covers to R.string.ps_words_covers, R.string.ps_keep_books to R.string.ps_words_books, R.string.ps_keep_filter to R.string.ps_words_books, R.string.ps_ahead to R.string.ps_words_ahead, R.string.places_folder to R.string.ps_words_places)
     }
 }

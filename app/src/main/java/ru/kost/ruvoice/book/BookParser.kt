@@ -280,7 +280,8 @@ object BookParser {
         return (if (path.isEmpty()) file else Book.normalize(dirOf(file) + urlDecode(path))) + "#" + href.substringAfter('#')
     }
 
-    internal fun epub(zip: BookZip, isWord: (String) -> Boolean): BookDoc {
+    /** [gap] - скольких глав из скольких в архиве нет: книгу нарезали, а список глав в ней остался полный. */
+    internal fun epub(zip: BookZip, gap: (Int, Int) -> Unit = { _, _ -> }, isWord: (String) -> Boolean): BookDoc {
         val files = Book.zipEntries(zip)
         val opfName = files.keys.firstOrNull { it.lowercase().endsWith(".opf") } ?: ""   // оборванный архив бывает и без него
         val opf = files[opfName]?.let(Book::decode) ?: ""
@@ -290,9 +291,9 @@ object BookParser {
             .mapNotNull { Book.attr(it, "href") }.map { Book.normalize(dirOf(opfName) + urlDecode(it.substringBefore('#'))) }.toSet()
         // имя главы в opf бывает в другом регистре, чем в архиве, а расширение - xml: без opf такие файлы служебные
         val spine = Book.spine(files); val pageExt = if (spine != null) htmlExt + "xml" else htmlExt
-        val htmls = (spine ?: files.keys.toList()).distinct()
-            .filter { it.lowercase().substringAfterLast('.') in pageExt && Book.normalize(it) !in navs }
-            .mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { n to noJunk(Book.decode(it)) } }
+        val names = (spine ?: files.keys.toList()).distinct().filter { it.lowercase().substringAfterLast('.') in pageExt && Book.normalize(it) !in navs }
+        names.count { it !in files && zip.find(it) == null }.let { if (it > 0) gap(it, names.size) }
+        val htmls = names.mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { n to noJunk(Book.decode(it)) } }
         val beside = pictures(zip)
         val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
             { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))

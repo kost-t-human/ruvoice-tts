@@ -843,7 +843,9 @@
     <string name="books_load_bad">这不是 RuVoice 的阅读位置和书签文件，或文件已损坏</string>
     <string name="books_load_newer">此文件由更新版本的 RuVoice 保存。请更新应用</string>
     <string name="places_folder">阅读位置和书签的共享文件夹</string>
-    <string name="places_folder_ask">RuVoice 会自动将阅读位置和书签保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件夹的共享不由 RuVoice 完成，而是由 Syncthing、Nextcloud 或类似程序完成。\n\n文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身和粘贴的文本。\n\n系统不允许选择“下载”文件夹或整个存储空间：请在其中新建一个文件夹。</string>
+    <string name="ps_places_off">已关闭</string>
+    <string name="ps_places_hint">您的所有手机共用阅读位置、书签和笔记。文件由 Syncthing 或类似程序在手机之间传输，设置方法见帮助</string>
+    <string name="places_folder_ask">RuVoice 会自动将阅读位置和书签保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件夹的共享不由 RuVoice 完成，而是由 Syncthing、Nextcloud 或类似程序完成。\n\n文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身和粘贴的文本。\n\n系统不允许选择“下载”文件夹或整个存储空间：请在其中新建一个文件夹。帮助中有分步设置说明。</string>
     <string name="places_folder_pick">选择文件夹</string>
     <string name="places_folder_on">阅读位置和书签会保存到文件夹 \"%1$s\"，并从中读取。</string>
     <string name="places_folder_other">其他文件夹</string>
@@ -1967,6 +1969,7 @@
     <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
+    <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <string name="tts_timer_warning_in">朗读将在%1$s后停止。</string>
@@ -2007,12 +2010,14 @@
     <string name="book_err_unknown">不是图书，或格式不受支持</string>
     <string name="book_err_damaged">文件已损坏</string>
     <string name="book_err_empty">书中没有文字</string>
+    <string name="book_err_no_chapters">图书文件中没有章节正文，只有章节列表</string>
     <string name="book_err_no_books">压缩包中没有图书</string>
     <string name="book_err_too_big">文件过大，此手机无法打开</string>
     <string name="book_err_no_space">存储空间不足，无法解压图书</string>
     <string name="book_err_many">压缩包中有多本书</string>
     <string name="book_skipped">无法读取：%1$d</string>
     <string name="book_damaged">文件已损坏，书中部分内容可能未能读取</string>
+    <string name="book_gap">图书文件缺少章节：共 %2$d 章，缺 %1$d 章。只能朗读现有的章节</string>
     <string name="book_updated">图书文件已更新，阅读位置和书签均已保留</string>
     <string name="record_channel">图书录制</string>
     <!-- 图书播放器帮助：手势及其作用 -->
@@ -2082,6 +2087,8 @@
     <string name="help_face">手机屏幕朝下放置</string>
     <string name="help_book">列表中的图书</string>
     <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除</string>
+    <string name="help_long">录制图书和为多本书标注重音</string>
+    <string name="help_long_text">在 Android 15 及更高版本上，RuVoice 未在屏幕上打开时，这类工作每天最多运行六小时，之后会停止。已完成的部分会保留：打开 RuVoice 即可继续。朗读不受影响</string>
     <string name="help_once">按一次</string>
     <string name="help_twice">按两次</string>
     <string name="help_thrice">按三次</string>
@@ -2094,4 +2101,21 @@
     <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>
     <string name="help_letters">按词和字母阅读</string>
     <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>
+    <string name="help_two">在两部手机上读同一批书</string>
+    <string name="help_two_what">共用的内容</string>
+    <string name="help_two_what_text">阅读位置、书签、笔记和已读完标记。文件夹中不包含图书本身：请在每部手机上放置同一个文件，文件名可以不同。另一部手机上的书会出现在列表中，只需选择一次它的文件</string>
+    <string name="help_two_app">需要什么</string>
+    <string name="help_two_app_text">能让两部手机上的文件夹保持一致的程序：Syncthing、Nextcloud 或类似程序。RuVoice 没有联网权限，自己不会传输任何内容</string>
+    <string name="help_two_make">第 1 步：新建文件夹</string>
+    <string name="help_two_make_text">在每部手机的存储空间中新建文件夹，例如 RuVoice。系统不允许选择“下载”文件夹本身或整个存储空间</string>
+    <string name="help_two_link">第 2 步：关联文件夹</string>
+    <string name="help_two_link_text">在 Syncthing 中：在第一部手机上添加此文件夹并共享给第二部，在第二部手机上接受并指定它自己的文件夹。两边都必须设为既发送又接收</string>
+    <string name="help_two_pick">第 3 步：在 RuVoice 中选择文件夹</string>
+    <string name="help_two_pick_text">在每部手机上：图书设置的“%1$s”标签页，“%2$s”一行</string>
+    <string name="help_two_when">阅读位置何时更新</string>
+    <string name="help_two_when_text">手机最多每三分钟保存一次自己的位置，并在您打开图书列表或图书时读取另一部手机的位置。已打开的书不会移动：请关闭后重新打开</string>
+    <string name="help_two_clock">采用哪个位置</string>
+    <string name="help_two_clock_text">按手机时钟，采用较晚阅读的位置。如果一部手机的时钟偏快，即使您在另一部手机上读得更远，也会采用它的位置。请在两部手机上开启自动设置时间。未采用的位置会保留在最近位置中</string>
+    <string name="help_two_file">发音修正和设置</string>
+    <string name="help_two_file_text">文件夹不会合并这些内容。可以用文件转移：图书列表菜单中的“%1$s”和“%2$s”</string>
 </resources>

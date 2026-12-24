@@ -846,7 +846,9 @@
     <string name="books_load_bad">This is not a RuVoice file with places and bookmarks, or it is damaged</string>
     <string name="books_load_newer">This file was saved by a newer version of RuVoice. Update the app</string>
     <string name="places_folder">Shared folder for places and bookmarks</string>
-    <string name="places_folder_ask">RuVoice will save your places and bookmarks to the folder you choose and take places from other phones from it. The folder is shared not by RuVoice but by Syncthing, Nextcloud or a similar app.\n\nThe file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves and pasted texts are not in it.\n\nThe system does not let you choose Downloads or the whole storage: create your own folder inside them.</string>
+    <string name="ps_places_off">Off</string>
+    <string name="ps_places_hint">One place, bookmarks and notes for all your phones. The files are carried between them by Syncthing or a similar app, see Help for the setup</string>
+    <string name="places_folder_ask">RuVoice will save your places and bookmarks to the folder you choose and take places from other phones from it. The folder is shared not by RuVoice but by Syncthing, Nextcloud or a similar app.\n\nThe file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves and pasted texts are not in it.\n\nThe system does not let you choose Downloads or the whole storage: create your own folder inside them. Help explains the setup step by step.</string>
     <string name="places_folder_pick">Choose folder</string>
     <string name="places_folder_on">Places and bookmarks are saved to the folder \"%1$s\" and taken from it.</string>
     <string name="places_folder_other">Another folder</string>
@@ -1998,6 +2000,7 @@
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
+    <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <string name="tts_timer_warning_in">Reading will stop in %1$s.</string>
@@ -2041,12 +2044,14 @@
     <string name="book_err_unknown">Not a book, or the format is not supported</string>
     <string name="book_err_damaged">The file is damaged</string>
     <string name="book_err_empty">There is no text in the book</string>
+    <string name="book_err_no_chapters">The book file has no chapters, only their list</string>
     <string name="book_err_no_books">No books in the archive</string>
     <string name="book_err_too_big">The file is too big for this phone</string>
     <string name="book_err_no_space">Not enough storage to unpack the book</string>
     <string name="book_err_many">Several books in the archive</string>
     <string name="book_skipped">Cannot be read: %1$d</string>
     <string name="book_damaged">The file is damaged, part of the book may not have been read</string>
+    <string name="book_gap">The book file lacks chapters: %1$d of %2$d. Only the ones it has will be read</string>
     <string name="book_updated">The book file was updated. Your place and bookmarks are kept</string>
     <string name="record_channel">Book recording</string>
     <!-- Book player help: a gesture and what it does -->
@@ -2117,6 +2122,8 @@
     <string name="help_face">Put the phone face down</string>
     <string name="help_book">A book in the list</string>
     <string name="help_book_text">Hold to read aloud at once, mark as finished, start over or remove from the list</string>
+    <string name="help_long">Recording a book and marking stress in several books</string>
+    <string name="help_long_text">Android 15 and newer allows them six hours a day while RuVoice is not open on the screen. Then the work stops, and what is ready is kept: open RuVoice and continue. Reading aloud is not affected</string>
     <string name="help_once">One press</string>
     <string name="help_twice">Two presses</string>
     <string name="help_thrice">Three presses</string>
@@ -2129,4 +2136,21 @@
     <string name="help_actions_text">Other steps through the book are in the screen reader actions</string>
     <string name="help_letters">Read by words and letters</string>
     <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>
+    <string name="help_two">The same books on two phones</string>
+    <string name="help_two_what">What is shared</string>
+    <string name="help_two_what_text">Your place, bookmarks, notes and the finished mark. The books themselves are not in the folder: put the same file on each phone, under any name. A book from the other phone appears in the list, and you choose its file once</string>
+    <string name="help_two_app">What you need</string>
+    <string name="help_two_app_text">An app that keeps a folder the same on both phones: Syncthing, Nextcloud or a similar one. RuVoice has no internet access and sends nothing itself</string>
+    <string name="help_two_make">Step 1. Create a folder</string>
+    <string name="help_two_make_text">On each phone, RuVoice for example, inside the phone storage. The system does not let you choose Downloads itself or the whole storage</string>
+    <string name="help_two_link">Step 2. Link the folders</string>
+    <string name="help_two_link_text">In Syncthing: on the first phone add this folder and share it with the second one, on the second phone accept it and point to its own folder. Both must send and receive</string>
+    <string name="help_two_pick">Step 3. Choose the folder in RuVoice</string>
+    <string name="help_two_pick_text">On each phone: book settings, the \"%1$s\" tab, the \"%2$s\" row</string>
+    <string name="help_two_when">When the place is updated</string>
+    <string name="help_two_when_text">A phone saves its own place at most once every three minutes and takes the other one when you open the book list or a book. A book that is already open is not moved: close it and open it again</string>
+    <string name="help_two_clock">Whose place is taken</string>
+    <string name="help_two_clock_text">The one read later by the clocks of the phones. If one clock is ahead, its place wins, even if you have got further on the other phone. Turn on automatic time on both. The place that gave way stays among the recent ones</string>
+    <string name="help_two_file">Word fixes and settings</string>
+    <string name="help_two_file_text">The folder does not merge them. A file can carry them over: \"%1$s\" and \"%2$s\" in the menu of the book list</string>
 </resources>

@@ -863,7 +863,9 @@
     <string name="books_load_bad">Это не файл мест и закладок RuVoice, или он поврежден</string>
     <string name="books_load_newer">Этот файл сохранен в более новой версии RuVoice. Обновите приложение</string>
     <string name="places_folder">Общая папка мест и закладок</string>
-    <string name="places_folder_ask">RuVoice будет сам сохранять места и закладки в папку, которую вы выберете, и брать из неё места с других телефонов. Общей папку делает не RuVoice, а Syncthing, Nextcloud или другая такая программа.\n\nВ файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг и вставленных текстов в нём нет.\n\nПапку «Загрузки» и всю память телефона система выбрать не даст: создайте внутри них свою.</string>
+    <string name="ps_places_off">Выключена</string>
+    <string name="ps_places_hint">Место, закладки и заметки одни на всех ваших телефонах. Файлы между ними переносит Syncthing или похожая программа, как настроить - в справке</string>
+    <string name="places_folder_ask">RuVoice будет сам сохранять места и закладки в папку, которую вы выберете, и брать из неё места с других телефонов. Общей папку делает не RuVoice, а Syncthing, Nextcloud или другая такая программа.\n\nВ файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг и вставленных текстов в нём нет.\n\nПапку «Загрузки» и всю память телефона система выбрать не даст: создайте внутри них свою. Как настроить всё по шагам, рассказано в справке.</string>
     <string name="places_folder_pick">Выбрать папку</string>
     <string name="places_folder_on">Места и закладки сохраняются в папку «%1$s» и берутся из неё.</string>
     <string name="places_folder_other">Другая папка</string>
@@ -2074,6 +2076,7 @@
     <string name="ps_words_next">автоматически, само, дальше, продолжение, цикл, глава, пачка</string>
     <string name="ps_words_record">битрейт, размер, аудиокнига, m4a, сохранить</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
+    <string name="ps_words_places">синхронизация, другой телефон, планшет, облако, перенести, Syncthing</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>
@@ -2124,12 +2127,14 @@
     <string name="book_err_unknown">Это не книга или формат не поддерживается</string>
     <string name="book_err_damaged">Файл повреждён</string>
     <string name="book_err_empty">В книге нет текста</string>
+    <string name="book_err_no_chapters">В файле книги нет её глав, остался только их список</string>
     <string name="book_err_no_books">В архиве нет книг</string>
     <string name="book_err_too_big">Файл слишком большой для этого телефона</string>
     <string name="book_err_no_space">На телефоне не хватает места, чтобы распаковать книгу</string>
     <string name="book_err_many">В архиве несколько книг</string>
     <string name="book_skipped">Не читаются: %1$d</string>
     <string name="book_damaged">Файл повреждён, часть книги могла не прочитаться</string>
+    <string name="book_gap">В файле книги не хватает глав: %1$d из %2$d. Прочитаются только те, что есть</string>
     <string name="book_updated">Файл книги обновился, место и закладки сохранены</string>
     <!-- Запись книги в аудиофайл: канал уведомлений, уведомление и причины сбоя -->
     <string name="record_channel">Запись книг</string>
@@ -2204,6 +2209,8 @@
     <string name="help_face">Положить телефон экраном вниз</string>
     <string name="help_book">Книга в списке</string>
     <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка</string>
+    <string name="help_long">Запись книги и ударения в нескольких книгах</string>
+    <string name="help_long_text">Android 15 и новее даёт на них шесть часов в сутки, пока RuVoice не открыт на экране. Потом работа останавливается, готовое не пропадает: откройте RuVoice и продолжите. Чтения вслух это не касается</string>
     <string name="help_once">Одно нажатие</string>
     <string name="help_twice">Два нажатия</string>
     <string name="help_thrice">Три нажатия</string>
@@ -2216,4 +2223,21 @@
     <string name="help_actions_text">Другие шаги по книге - в действиях чтеца</string>
     <string name="help_letters">Прочесть по словам и буквам</string>
     <string name="help_letters_text">В меню книги \"%1$s\" и \"%2$s\" открываются обычным текстом</string>
+    <string name="help_two">Одни и те же книги на двух телефонах</string>
+    <string name="help_two_what">Что будет общим</string>
+    <string name="help_two_what_text">Место, закладки, заметки и отметка о прочтении. Самих книг в папке нет: положите одинаковый файл на каждый телефон, имя у него может быть любое. Книга с другого телефона появится в списке, её файл выбирают один раз</string>
+    <string name="help_two_app">Что понадобится</string>
+    <string name="help_two_app_text">Программа, которая держит папку одинаковой на обоих телефонах: Syncthing, Nextcloud или похожая. Интернета у RuVoice нет, сам он ничего не передаёт</string>
+    <string name="help_two_make">Шаг 1. Создать папку</string>
+    <string name="help_two_make_text">На каждом телефоне, например RuVoice, внутри памяти телефона. Сами Загрузки и всю память система выбрать не даёт</string>
+    <string name="help_two_link">Шаг 2. Связать папки</string>
+    <string name="help_two_link_text">В Syncthing: на первом телефоне добавьте эту папку и поделитесь ею со вторым, на втором примите её и укажите его папку. Обе должны и отправлять, и принимать</string>
+    <string name="help_two_pick">Шаг 3. Выбрать папку в RuVoice</string>
+    <string name="help_two_pick_text">На каждом телефоне: настройки книг, вкладка \"%1$s\", строка \"%2$s\"</string>
+    <string name="help_two_when">Когда место обновится</string>
+    <string name="help_two_when_text">Своё место телефон записывает не чаще раза в три минуты, а чужое берёт, когда вы открываете список книг или книгу. Уже открытую книгу оно не сдвинет: закройте её и откройте снова</string>
+    <string name="help_two_clock">Чьё место возьмётся</string>
+    <string name="help_two_clock_text">То, где читали позже по часам телефонов. Если одни часы спешат, их место победит, даже если на другом телефоне вы ушли дальше. Включите на обоих автоматическое время. Уступившее место останется в недавних</string>
+    <string name="help_two_file">Правки слов и настройки</string>
+    <string name="help_two_file_text">Папка их не объединяет. Перенести их можно файлом: \"%1$s\" и \"%2$s\" в меню списка книг</string>
 </resources>

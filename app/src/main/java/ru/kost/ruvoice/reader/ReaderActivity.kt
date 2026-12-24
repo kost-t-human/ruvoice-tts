@@ -701,8 +701,9 @@ class ReaderActivity : AppCompatActivity() {
             kept.draft?.takeIf { kept.uri != s.uri }?.let { (p, text) -> kept.draft = null; val was = kept.uri; if (was != null) disk({ writeNote(was, p, text) }) {} }   // пачка перешла к следующему файлу, пока писали
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null; kept.takes = null; kept.takesTold = false
             controls()
-            val said = if (PlayerService.tellDamaged()) R.string.book_damaged else if (PlayerService.tellUpdated()) R.string.book_updated else 0
-            if (said != 0) bar = snack(findViewById(R.id.root), getString(said)) { low().setTextMaxLines(8).patient() }
+            val said = if (PlayerService.tellDamaged()) getString(R.string.book_damaged) else PlayerService.tellGap()?.let { getString(R.string.book_gap, it.first, it.second) }
+                ?: if (PlayerService.tellUpdated()) getString(R.string.book_updated) else null
+            if (said != null) bar = snack(findViewById(R.id.root), said) { low().setTextMaxLines(8).patient() }
         }
         val note = if (player.footnotes) ReaderRules.spokenNote(doc, s) else null
         // закрыли на паузе: предложение начнется снова, а карточка в нем - нет

@@ -28,9 +28,9 @@ import java.security.MessageDigest
 
 /** Открытая книга: [uri] - постоянный (его и хранить), [content] - хеш файла (по нему видно, что по тому же uri уже
  * другая книга), [images] - картинки, null у книги без них. [damaged] - файл испорчен, прочлось не все; про книгу из кэша
- * уже говорили. [name] - имя файла. [updated] - файл сменился на новую версию той же книги, и об этом еще не сказано. */
+ * уже говорили, как и про [gap] - скольких глав из скольких в файле нет. [name] - имя файла. [updated] - файл сменился на новую версию той же книги, и об этом еще не сказано. */
 class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images: BookImageSource?, private val tmp: File?,
-                 var damaged: Boolean = false, val name: String = "", var updated: Boolean = false) : Closeable {
+                 var damaged: Boolean = false, val name: String = "", var updated: Boolean = false, var gap: Pair<Int, Int>? = null) : Closeable {
     override fun close() { images?.close(); tmp?.delete() }
 }
 
@@ -74,7 +74,7 @@ object BookFiles {
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name)
+            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name, gap = opened?.gap)
         } catch (e: Throwable) {
             if (own == null) snap.delete()
             // отменили - ее же могут открыть снова, а отданное право второй раз не берется

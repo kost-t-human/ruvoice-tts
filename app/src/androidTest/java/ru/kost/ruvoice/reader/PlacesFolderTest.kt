@@ -14,6 +14,7 @@ import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.tabs.TabLayout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -103,6 +104,29 @@ class PlacesFolderTest : BookScreen() {
         assertEquals("слушали там", 300, now.offset)
         theirs(e.copy(position = 600, pausedAt = System.currentTimeMillis(), bookmarks = listOf(Place(20, 5, "Их"))))
         assertTrue(pull()); assertEquals(300, now.offset); store.all().single().run { assertEquals(300, position); assertEquals(listOf(20), bookmarks.map { it.offset }) }
+    }
+
+    /** То же из настроек книг: шаги справки, папка, выключение. */
+    @Test fun shareFromSettings() {
+        theirs(entry("b", 2000, 700)); val tree = docs.pickToWrite("mem:Sync", tree = true)
+        val picker = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(i: Intent) = if (i.action == Intent.ACTION_OPEN_DOCUMENT_TREE) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(tree)) else null
+        }
+        ins.addMonitor(picker)
+        try {
+            ActivityScenario.launch(PlayerSettingsActivity::class.java).use { sc ->
+                sc.onActivity { a -> a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.single { it.text == a.getString(R.string.ps_tab_books) }) } }; ins.waitForIdleSync()
+                fun row(): View { var v: View? = null; sc.onActivity { v = it.findViewById<View>(R.id.rows).findViewWithTag(R.string.places_folder) }; return v!! }
+                fun value() = main { row().findViewById<TextView>(R.id.hint).text.toString() }
+                assertEquals(ctx.getString(R.string.ps_places_off), value())
+                main { row().performClick() }; tapOn(withText(R.string.help_title), isDialog())
+                seen(withText(R.string.help_two), isDialog()); tapOn(withText(R.string.close), isDialog())
+                main { row().performClick() }; tapOn(withText(R.string.places_folder_pick), isDialog())
+                waitFor("папка выбрана") { value() == "Sync" }; assertEquals(mapOf("b" to 700), written())
+                main { row().performClick() }; tapOn(withText(R.string.places_folder_off), isDialog())
+                waitFor("выключена") { value() == ctx.getString(R.string.ps_places_off) }
+            }
+        } finally { ins.removeMonitor(picker) }
     }
 
     /** Меню, предупреждение, книги с другого телефона в списке; папка пропала - строка над списком, вернулась - строки нет. */

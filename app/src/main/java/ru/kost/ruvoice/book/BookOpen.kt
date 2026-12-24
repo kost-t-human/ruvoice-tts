@@ -12,8 +12,9 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 
 /** Разобранная книга. [damaged] - файл обрезан или испорчен, здесь то, что прочлось; пропасть могла и одна картинка.
+ *  [gap] - скольких глав из скольких в файле нет, null - все на месте.
  *  [draft] - словари аппки не загрузились, переносы не склеены: читать можно, в кеш класть нельзя. */
-class OpenedBook(val doc: BookDoc, val damaged: Boolean, val draft: Boolean = false)
+class OpenedBook(val doc: BookDoc, val damaged: Boolean, val draft: Boolean = false, val gap: Pair<Int, Int>? = null)
 
 /** Словаря форм нет. Не RuntimeException: разборщики принимают их за порчу файла. */
 internal class NoWords(cause: Throwable?) : Exception("словари не загрузились", cause)
@@ -47,23 +48,23 @@ object BookOpen {
      *  Thread.interrupt ([InterruptedException]). [charset] - кодировку txt и html выбрал человек, имя из [BookCharset.NAMES].
      *  [pdf] - кто достает страницы PDF ([BookOpen.pdf]). */
     fun open(file: File, name: String, isWord: (String) -> Boolean, tmp: File? = null, charset: String? = null, pdf: (File) -> List<String?> = noPdf): OpenedBook {
-        val b = try { read(file, name, tmp, charset, pdf, isWord) } catch (e: NoWords) { read(file, name, tmp, charset, pdf) { false }.let { OpenedBook(it.doc, it.damaged, draft = true) } }
-        if (b.doc.chapters.none { c -> c.paras.any { p -> p.text.any(Char::isLetterOrDigit) } } && b.doc.images.values.all { it.spokenAlt().isEmpty() }) throw BookError(if (b.damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
+        val b = try { read(file, name, tmp, charset, pdf, isWord) } catch (e: NoWords) { read(file, name, tmp, charset, pdf) { false }.let { OpenedBook(it.doc, it.damaged, draft = true, gap = it.gap) } }
+        if (b.doc.chapters.none { c -> c.paras.any { p -> p.text.any(Char::isLetterOrDigit) } } && b.doc.images.values.all { it.spokenAlt().isEmpty() }) throw BookError(if (b.damaged) BookError.Reason.DAMAGED else if (b.gap != null) BookError.Reason.NO_CHAPTERS else BookError.Reason.EMPTY)
         return b
     }
 
     /** Как [open], но книга без слов не ошибка. */
     internal fun read(file: File, name: String, tmp: File?, charset: String?, pdf: (File) -> List<String?> = noPdf, isWord: (String) -> Boolean): OpenedBook = safe {
         place(file, name, tmp).use { p ->
-            var bad = false
+            var bad = false; var gap: Pair<Int, Int>? = null
             val doc = when (p.format) {
-                BookFormat.EPUB -> BookZip(p.file, tmp = tmp).use { z -> if (BookFormats.epubDrm(z)) throw BookError(BookError.Reason.DRM, "epub"); BookParser.epub(z, isWord).also { bad = z.damaged } }
+                BookFormat.EPUB -> BookZip(p.file, tmp = tmp).use { z -> if (BookFormats.epubDrm(z)) throw BookError(BookError.Reason.DRM, "epub"); BookParser.epub(z, { lost, of -> gap = lost to of }, isWord).also { bad = z.damaged } }
                 BookFormat.FB2 -> BookParser.fb2(p.file, p.zip, isWord).also { bad = !closed(p.file) }
                 BookFormat.TXT, BookFormat.MD -> BookParser.txt(TxtBook.parse(BookCharset.open(p.file.readBytes(), forced = charset), p.format == BookFormat.MD, isWord), p.title)
                 BookFormat.PDF -> { val pages = pdf(p.file); bad = null in pages; BookParser.txt(TxtBook.parse(PdfText.text(pages, isWord), isWord = isWord), p.title) }
                 else -> converter(p, charset)!!.use { c -> val h = c.convert(); bad = h.damaged; BookParser.html(h, { k, n -> c.image(k, n) }, isWord) }
             }
-            OpenedBook(if (doc.title.isBlank()) doc.copy(title = p.title) else doc, bad || p.damaged)
+            OpenedBook(if (doc.title.isBlank()) doc.copy(title = p.title) else doc, bad || p.damaged, gap = gap)
         }
     }
 

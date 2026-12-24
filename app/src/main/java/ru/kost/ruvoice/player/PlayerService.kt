@@ -1668,6 +1668,8 @@ class PlayerService : MediaLibraryService() {
         val stuck: Boolean get() = self?.run { queued != null && error != null } ?: false
         /** Файл открытой книги испорчен, и об этом еще не сказано: true один раз. Главный поток. */
         fun tellDamaged(): Boolean = self?.book?.run { damaged.also { damaged = false } } ?: false
+        /** Скольких глав из скольких нет в файле открытой книги, если об этом еще не сказано: один раз. Главный поток. */
+        fun tellGap(): Pair<Int, Int>? = self?.book?.run { gap.also { gap = null } }
         /** Файл открытой книги обновился, место перенесено, и об этом еще не сказано: true один раз. Главный поток. */
         fun tellUpdated(): Boolean = self?.book?.run { updated.also { updated = false } } ?: false
 

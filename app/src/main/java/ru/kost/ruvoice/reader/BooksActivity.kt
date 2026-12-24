@@ -117,7 +117,7 @@ class BooksActivity : AppCompatActivity() {
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
     private val loader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) readPlaces(it) }
-    private val shared: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder()) { if (it != null) share(it) }
+    private val places: PlacesDialog = PlacesDialog(this, ::snack) { load(); shareTrouble() }
 
     private val look by lazy { ReadingPrefs(this) }
     override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
@@ -146,7 +146,7 @@ class BooksActivity : AppCompatActivity() {
             add(R.string.library_folders).setOnMenuItemClickListener { tabs.selectTab(tabs.getTabAt(1)); library.folders(); true }
             add(R.string.books_save).setOnMenuItemClickListener { askSave(); true }
             add(R.string.books_load).setOnMenuItemClickListener { choose { loader.launch(arrayOf("application/json", "text/*", "*/*")) }; true }
-            add(R.string.places_folder).setOnMenuItemClickListener { askShare(); true }
+            add(R.string.places_folder).setOnMenuItemClickListener { places.show(); true }
         }
         findViewById<View>(R.id.paste).setOnClickListener { paste() }
         findViewById<View>(R.id.pickAll).setOnClickListener { select(BookRules.pickAll(kept.picked.orEmpty(), rows.map { it.book.uri })) }
@@ -308,22 +308,8 @@ class BooksActivity : AppCompatActivity() {
 
     // --- общая папка мест ([PlacesFolder]) ---
 
-    private fun askShare() {
-        val name = PlacesFolder.name(this)
-        MaterialAlertDialogBuilder(this).setTitle(R.string.places_folder).setMessage(if (name == null) getString(R.string.places_folder_ask) else getString(R.string.places_folder_on, name))
-            .setPositiveButton(if (name == null) R.string.places_folder_pick else R.string.places_folder_other) { _, _ -> choose { shared.launch(null) } }
-            .apply { if (name != null) setNeutralButton(R.string.places_folder_off) { _, _ -> PlacesFolder.off(this@BooksActivity) { shareDone(it, getString(R.string.places_folder_stopped)) } } }
-            .setNegativeButton(R.string.cancel, null).show()
-    }
-
-    private fun share(tree: Uri) = PlacesFolder.choose(this, tree) { shareDone(it, getString(R.string.places_folder_set, PlacesFolder.name(this))) }
-    private fun shareDone(r: Result<Unit>, said: String) {
-        if (isDestroyed) return
-        load(); shareTrouble()
-        if (r.isFailure || PlacesFolder.trouble == null) snack(r.fold({ said }, { errorText(it) }))
-    }
     /** Места в папку не попадают: строка над списком, уведомлений нет. */
-    private fun shareTrouble() = trouble.show(PlacesFolder.trouble?.let(::getString), R.string.places_folder_pick) { askShare() }
+    private fun shareTrouble() = trouble.show(PlacesFolder.trouble?.let(::getString), R.string.places_folder_pick) { places.show() }
 
     /** Буфер читается только по нажатию: система показывает человеку, кто в него заглянул. */
     private fun paste() {

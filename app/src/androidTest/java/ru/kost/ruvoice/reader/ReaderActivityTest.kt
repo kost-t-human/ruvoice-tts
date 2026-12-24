@@ -190,6 +190,8 @@ class ReaderActivityTest : BookScreen() {
         }
         assertEquals(str(R.string.help_prev), part(R.string.help_page)[str(R.string.help_left)]); ReadingPrefs(ctx).run { tapZonesMirrored = true; volumeKeysTurnPages = false }
         assertEquals(str(R.string.help_next), part(R.string.help_page)[str(R.string.help_left)]); assertNull(part(R.string.help_page)[str(R.string.help_volume)])
+        assertEquals("предел Android 15", android.os.Build.VERSION.SDK_INT >= 35, str(R.string.help_long) in part(R.string.help_buttons))
+        assertEquals("папка для двух телефонов", 8, part(R.string.help_two).size)
         assertEquals("чтецу его раздел первым", str(R.string.help_reader), Help.parts(ctx, true).first().title)
         reader {
             Thread.sleep(700); onView(withText(R.string.help_hint_mirrored)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
@@ -1618,6 +1620,19 @@ class ReaderActivityTest : BookScreen() {
     @Test fun damagedToldOnce() {
         val uri = file("cut.fb2", fb2("Обрыв", listOf(paras(3))).substringBefore("</body>"))
         fun told() = runCatching { onView(withText(R.string.book_damaged)).check(matches(isDisplayed())) }.isSuccess
+        reader(uri) { waitFor("сказано", 5000) { told() } }
+        reader(uri) { Thread.sleep(1000); assertFalse("второй раз", told()) }
+    }
+
+    /** Большой epub нарезали: скольких глав нет, сказано один раз. */
+    @Test fun slicedToldOnce() {
+        val b = java.io.ByteArrayOutputStream(); java.util.zip.ZipOutputStream(b).use { z ->
+            fun put(n: String, s: String) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(s.toByteArray()); z.closeEntry() }
+            put("META-INF/container.xml", "<container/>"); put("2.html", "<html><body><p>" + "Дождь шел весь день. ".repeat(20) + "</p></body></html>")
+            put("a.opf", "<package><metadata><dc:title>Мост</dc:title></metadata><manifest>" + (1..4).joinToString("") { "<item id=\"c$it\" href=\"$it.html\"/>" } + "</manifest><spine>" + (1..4).joinToString("") { "<itemref idref=\"c$it\"/>" } + "</spine></package>")
+        }
+        val uri = file("cut.epub", b.toByteArray())
+        fun told() = runCatching { onView(withText(ctx.getString(R.string.book_gap, 3, 4))).check(matches(isDisplayed())) }.isSuccess
         reader(uri) { waitFor("сказано", 5000) { told() } }
         reader(uri) { Thread.sleep(1000); assertFalse("второй раз", told()) }
     }

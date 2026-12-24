@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -85,22 +86,36 @@ object Help {
             R.string.reader_timer to ctx.getString(R.string.help_timer_text, p.timerMoreMin.let { ctx.resources.getQuantityString(R.plurals.ps_minutes_back, it, it) }),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
             if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,
-            row(R.string.help_book, R.string.help_book_text))
+            row(R.string.help_book, R.string.help_book_text),
+            // раньше такого предела нет
+            if (Build.VERSION.SDK_INT >= 35) row(R.string.help_long, R.string.help_long_text) else null)
         val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),
             R.string.help_twice to act(ctx, p.headset.getValue(HeadsetKey.NEXT), p), R.string.help_thrice to act(ctx, p.headset.getValue(HeadsetKey.PREVIOUS), p))
         val reader = part(R.string.help_reader, row(R.string.help_para, R.string.help_para_text), row(R.string.help_scroll, if (r.scroll) R.string.help_scroll_screen else R.string.help_scroll_text),
             row(R.string.help_steps, R.string.help_actions_text), R.string.help_letters to ctx.getString(R.string.help_letters_text, ctx.getString(R.string.reader_phrase), ctx.getString(R.string.reader_paragraph)))
-        return if (spoken) listOf(reader, buttons, headset, page) else listOf(page, buttons, headset, reader)
+        return if (spoken) listOf(reader, buttons, headset, page, twoPhones(ctx)) else listOf(page, buttons, headset, reader, twoPhones(ctx))
     }
 
-    fun show(ctx: Context): AlertDialog {
+    /** Как завести общую папку мест: шаги для двух телефонов. */
+    fun twoPhones(ctx: Context): Part {
+        fun s(id: Int, vararg a: Any) = ctx.getString(id, *a)
+        return Part(s(R.string.help_two), listOf(
+            R.string.help_two_what to s(R.string.help_two_what_text), R.string.help_two_app to s(R.string.help_two_app_text),
+            R.string.help_two_make to s(R.string.help_two_make_text), R.string.help_two_link to s(R.string.help_two_link_text),
+            R.string.help_two_pick to s(R.string.help_two_pick_text, s(R.string.ps_tab_books), s(R.string.places_folder)),
+            R.string.help_two_when to s(R.string.help_two_when_text), R.string.help_two_clock to s(R.string.help_two_clock_text),
+            R.string.help_two_file to s(R.string.help_two_file_text, s(R.string.books_save), s(R.string.books_load))).map { s(it.first) to it.second })
+    }
+
+    /** [only] - один этот раздел. */
+    fun show(ctx: Context, only: Part? = null): AlertDialog {
         val b = MaterialAlertDialogBuilder(ctx); val c = b.context
         val spoken = c.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         fun dp(n: Int) = (n * c.resources.displayMetrics.density).toInt()
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
         fun text(s: String, look: Int, top: Int) = TextView(c).apply { text = s; TextViewCompat.setTextAppearance(this, look); setPadding(0, dp(top), 0, 0) }
-        if (!spoken && c.resources.configuration.fontScale <= 1.5f) list.addView(zones(c, ::dp))   // крупнее слова в полосы не входят, а в списке они есть
-        for (part in parts(ctx, spoken)) {
+        if (only == null && !spoken && c.resources.configuration.fontScale <= 1.5f) list.addView(zones(c, ::dp))   // крупнее слова в полосы не входят, а в списке они есть
+        for (part in only?.let(::listOf) ?: parts(ctx, spoken)) {
             list.addView(TextView(c, null, 0, R.style.Section).apply { text = part.title; setPadding(0, dp(20), 0, 0); ViewCompat.setAccessibilityHeading(this, true) })
             // жест и что он делает - одна остановка чтеца
             for ((name, what) in part.rows) list.addView(LinearLayout(c).apply {

@@ -31,6 +31,7 @@ internal val BookError.text: Int get() = when (reason) {
     BookError.Reason.FONTS -> R.string.book_err_fonts
     BookError.Reason.DAMAGED -> R.string.book_err_damaged
     BookError.Reason.EMPTY -> R.string.book_err_empty
+    BookError.Reason.NO_CHAPTERS -> R.string.book_err_no_chapters
     BookError.Reason.NO_BOOK_IN_ARCHIVE -> R.string.book_err_no_books
     BookError.Reason.TOO_BIG -> R.string.book_err_too_big
     BookError.Reason.NO_SPACE -> R.string.book_err_no_space

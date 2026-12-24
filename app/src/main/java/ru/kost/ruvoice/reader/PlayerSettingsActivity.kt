@@ -91,6 +91,7 @@ import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.MotionListener
 import ru.kost.ruvoice.player.NoVoiceException
+import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.STIR_GAP_MS
@@ -204,6 +205,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     @VisibleForTesting internal var probe: MotionListener? = null
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
+    private val places = PlacesDialog(this, ::snack) { sync() }
     private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addChapterSound(it) }
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
@@ -894,6 +896,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
+        pick(R.string.places_folder, { PlacesFolder.name(this) ?: getString(R.string.ps_places_off) }, null, note = { PlacesFolder.trouble?.let(::getString) ?: getString(R.string.ps_places_hint) }) { places.show() }
         section(R.string.ps_group_words)
         toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
         toggle(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint, look::markFixes) { look.markFixes = it }
