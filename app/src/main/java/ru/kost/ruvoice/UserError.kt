@@ -26,7 +26,7 @@ internal val BookError.format: String get() = detail.takeIf { reason == BookErro
 internal val BookError.text: Int get() = when (reason) {
     BookError.Reason.DRM -> R.string.book_err_drm
     BookError.Reason.PASSWORD -> R.string.book_err_password
-    BookError.Reason.UNSUPPORTED -> if (format.isBlank()) R.string.book_err_unknown else if (format == "PDF") R.string.book_err_pdf else R.string.book_err_format
+    BookError.Reason.UNSUPPORTED -> when (format) { "" -> R.string.book_err_unknown; "PDF" -> R.string.book_err_pdf; "DjVu" -> R.string.book_err_djvu; else -> R.string.book_err_format }
     BookError.Reason.PICTURES -> R.string.book_err_pictures
     BookError.Reason.FONTS -> R.string.book_err_fonts
     BookError.Reason.DAMAGED -> R.string.book_err_damaged

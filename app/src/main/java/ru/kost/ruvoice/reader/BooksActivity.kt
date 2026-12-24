@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,6 +25,9 @@ import androidx.annotation.VisibleForTesting
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -440,7 +444,20 @@ class BooksActivity : AppCompatActivity() {
             } else null,
             if (e != null && e.position > 0) R.string.books_restart to {
                 PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }
-            } else null)
+            } else null,
+            if (pins && !lost) R.string.books_pin to { pin(uri, if (e != null) title(e) else b!!.label, if (b != null) Covers.of(b) else Covers.of(uri)) } else null)
+    }
+
+    /** Лаунчер ставит ярлыки по просьбе программы (Android 8+). */
+    private val pins by lazy { ShortcutManagerCompat.isRequestPinShortcutSupported(this) }
+
+    /** Ярлык книги [uri] на главный экран: согласие спрашивает сам лаунчер. */
+    private fun pin(uri: String, title: String, cover: Covers.Book?) = covers.icon(cover, (108 * resources.displayMetrics.density).toInt()) { pic ->
+        val s = ShortcutInfoCompat.Builder(this, uri).setShortLabel(title).setActivity(ComponentName(this, ICON)).setIntent(ReaderActivity.pinned(this, Uri.parse(uri)))
+            .setIcon(if (pic != null) IconCompat.createWithAdaptiveBitmap(pic) else IconCompat.createWithResource(this, R.mipmap.ic_books)).build()
+        // пока обложка читалась, с экрана могли уйти: лаунчер просит только у видимого
+        val asked = try { ShortcutManagerCompat.requestPinShortcut(this, s, null) } catch (e: IllegalStateException) { false }
+        if (!asked && !isDestroyed) snack(getString(R.string.books_pin_failed))
     }
 
     private fun acts(r: Row) = acts(r.book, lost = r.lost).map { (name, run) -> name to { shelf.acted = r.book.uri; run() } }

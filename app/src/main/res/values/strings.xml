@@ -850,6 +850,9 @@
     <string name="books_mark">Отметить дочитанной</string>
     <string name="books_unmark">Снять отметку \"дочитана\"</string>
     <string name="books_restart">Начать сначала</string>
+    <string name="books_pin">Ярлык на главный экран</string>
+    <string name="books_pin_failed">Ярлык поставить не удалось</string>
+    <string name="reader_pin_gone">Этой книги больше нет в списке, а её файл не открыть. Откройте книгу заново и поставьте новый ярлык</string>
     <string name="books_marked">Отмечена дочитанной</string>
     <string name="books_unmarked">Отметка снята</string>
     <string name="books_restarted">Книга начнётся с начала. Прежнее место осталось в недавних</string>
@@ -1015,6 +1018,9 @@
     <string name="reader_asleep_touch">После последнего касания: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Прошлый раз слушали отсюда: %s</string>
+    <string name="reader_last_start_go">С начала прошлого раза</string>
     <string name="reader_to_voice">К месту голоса</string>
     <string name="reader_from_page">Читать с этой страницы</string>
     <string name="reader_to_reading">К чтению</string>
@@ -1059,6 +1065,12 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Где было раньше</string>
+    <string name="reader_was_first">Впервые:</string>
+    <string name="reader_was_found">Раньше в книге найдено: %1$d</string>
+    <string name="reader_was_near">Раньше в книге показано: %1$d, есть ещё</string>
+    <string name="reader_was_none">Раньше в книге не найдено</string>
     <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
@@ -1520,6 +1532,8 @@
     <string name="ps_find">Найти настройку</string>
     <string name="ps_find_hint">Например: звонок, засыпать, крупно</string>
     <string name="ps_find_go">перейти к настройке</string>
+    <string name="ps_find_changed">Только изменённые</string>
+    <string name="ps_find_unchanged">Вы пока ничего не меняли</string>
     <plurals name="ps_found">
         <item quantity="one">Найдена %d настройка</item>
         <item quantity="few">Найдено %d настройки</item>
@@ -2166,6 +2180,7 @@
     <string name="book_err_password">Файл закрыт паролем</string>
     <string name="book_err_format">Формат %s не поддерживается</string>
     <string name="book_err_pdf">%s на этом телефоне не открыть: нужен Android 15 или обновление системы</string>
+    <string name="book_err_djvu">В %s лежат картинки страниц, читать вслух в нём нечего. Программа распознавания текста переведёт его в TXT, DOCX или PDF с текстом</string>
     <string name="book_err_pictures">В этом PDF только картинки, текста нет</string>
     <string name="book_err_fonts">Текст в этом PDF не читается: в нём нет таблицы букв</string>
     <string name="book_err_unknown">Это не книга или формат не поддерживается</string>

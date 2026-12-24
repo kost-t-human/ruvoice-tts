@@ -833,6 +833,9 @@
     <string name="books_mark">Mark as finished</string>
     <string name="books_unmark">Remove the \"finished\" mark</string>
     <string name="books_restart">Start over</string>
+    <string name="books_pin">Shortcut on the home screen</string>
+    <string name="books_pin_failed">The shortcut could not be added</string>
+    <string name="reader_pin_gone">This book is no longer in the list, and its file cannot be opened. Open the book again and add a new shortcut</string>
     <string name="books_marked">Marked as finished</string>
     <string name="books_unmarked">Mark removed</string>
     <string name="books_restarted">The book will start from the beginning. The old place is in the recent ones</string>
@@ -992,6 +995,9 @@
     <string name="reader_asleep_touch">After the last touch: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Last time you listened from here: %s</string>
+    <string name="reader_last_start_go">From last time\'s start</string>
     <string name="reader_to_voice">To the voice</string>
     <string name="reader_from_page">Read from this page</string>
     <string name="reader_to_reading">Back to reading</string>
@@ -1034,6 +1040,12 @@
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Where it appeared before</string>
+    <string name="reader_was_first">First time:</string>
+    <string name="reader_was_found">Found earlier in the book: %1$d</string>
+    <string name="reader_was_near">Shown earlier in the book: %1$d, there are more</string>
+    <string name="reader_was_none">Nothing found earlier in the book</string>
     <string name="reader_past">Back to “%s”</string>
     <string name="reader_lost">The book file was not found. Your place is kept, pick the file again.</string>
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>
@@ -1462,6 +1474,8 @@
     <string name="ps_find">Find a setting</string>
     <string name="ps_find_hint">For example: call, asleep, bigger</string>
     <string name="ps_find_go">go to the setting</string>
+    <string name="ps_find_changed">Changed only</string>
+    <string name="ps_find_unchanged">You have not changed anything yet</string>
     <plurals name="ps_found">
         <item quantity="one">%d setting found</item>
         <item quantity="other">%d settings found</item>
@@ -2081,6 +2095,7 @@
     <string name="book_err_password">The file is password-protected</string>
     <string name="book_err_format">%s format is not supported</string>
     <string name="book_err_pdf">This phone cannot open %s: it needs Android 15 or a system update</string>
+    <string name="book_err_djvu">A %s file holds page images, so there is nothing to read aloud. A text recognition (OCR) program can turn it into TXT, DOCX or a PDF with text</string>
     <string name="book_err_pictures">This PDF has only images, no text</string>
     <string name="book_err_fonts">The text in this PDF cannot be read: it has no letter table</string>
     <string name="book_err_unknown">Not a book, or the format is not supported</string>

@@ -19,6 +19,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </com.google.android.material.textfield.TextInputLayout>
+    <!-- Только в поиске по настройкам. -->
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/onlyChanged"
+        android:text="@string/ps_find_changed"
+        android:visibility="gone"
+        android:minHeight="48dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
     <TextView
         android:id="@+id/found"
         android:accessibilityLiveRegion="polite"

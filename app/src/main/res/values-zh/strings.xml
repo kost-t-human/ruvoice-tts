@@ -830,6 +830,9 @@
     <string name="books_mark">标记为已读完</string>
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
+    <string name="books_pin">添加到主屏幕</string>
+    <string name="books_pin_failed">无法添加快捷方式</string>
+    <string name="reader_pin_gone">此书已不在列表中，文件也无法打开。请重新打开该书并添加新的快捷方式</string>
     <string name="books_marked">已标记为读完</string>
     <string name="books_unmarked">已取消标记</string>
     <string name="books_restarted">本书将从头开始。原来的位置保留在最近位置中</string>
@@ -986,6 +989,9 @@
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">上次从这里开始听：%s</string>
+    <string name="reader_last_start_go">从上次开始处朗读</string>
     <string name="reader_to_voice">回到朗读处</string>
     <string name="reader_from_page">从本页开始朗读</string>
     <string name="reader_to_reading">回到朗读处</string>
@@ -1027,6 +1033,12 @@
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">前文出现处</string>
+    <string name="reader_was_first">首次出现：</string>
+    <string name="reader_was_found">前文找到：%1$d</string>
+    <string name="reader_was_near">前文已显示：%1$d，还有更多</string>
+    <string name="reader_was_none">前文没有找到</string>
     <string name="reader_past">返回《%s》</string>
     <string name="reader_lost">找不到图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>
@@ -1439,6 +1451,8 @@
     <string name="ps_find">查找设置</string>
     <string name="ps_find_hint">例如：来电、睡着、大字</string>
     <string name="ps_find_go">转到该设置</string>
+    <string name="ps_find_changed">仅显示已更改的</string>
+    <string name="ps_find_unchanged">您还没有更改任何设置</string>
     <plurals name="ps_found">
         <item quantity="other">找到 %d 项设置</item>
     </plurals>
@@ -2046,6 +2060,7 @@
     <string name="book_err_password">文件有密码保护</string>
     <string name="book_err_format">不支持 %s 格式</string>
     <string name="book_err_pdf">此手机无法打开 %s：需要 Android 15 或系统更新</string>
+    <string name="book_err_djvu">%s 文件里是页面图片，没有可朗读的文字。可用文字识别（OCR）程序将其转换为 TXT、DOCX 或带文字的 PDF</string>
     <string name="book_err_pictures">此 PDF 只有图片，没有文字</string>
     <string name="book_err_fonts">无法读取此 PDF 中的文字：缺少字符对照表</string>
     <string name="book_err_unknown">不是图书，或格式不受支持</string>

@@ -604,6 +604,7 @@ class PlayerRulesTest {
         assertEquals(setOf(0, 9), Chapters.starts(d))
         assertEquals("звук перед главой: ее начало пройдено, а не кусок и не она сама", listOf(true, true, false, false, false), listOf(0 to 9, 7 to 12, 0 to 4, 9 to 12, 12 to 9).map { (a, b) -> Chapters.crossed(Chapters.starts(d), a, b) })
         assertEquals("глава целиком, со всеми кусками", listOf(0 to 9, 0 to 9, 9 to d.length), listOf(0, 7, 12).map { Chapters.span(d, it) })
+        assertEquals("конец второй главы - конец книги, третьей нет", listOf(9, d.length, null, d.length, null), listOf(0 to 1, 7 to 2, 0 to 3, 12 to 1, 12 to 2).map { (at, n) -> Chapters.end(d, at, n) })
         assertEquals("куски не в счет", listOf(0, 1, -1), listOf(0 to 0, 0 to 3, 3 to 0).map { (a, b) -> Chapters.between(d, a, b) })
         val toc = ru.kost.ruvoice.reader.ReaderRules.toc(d)
         assertEquals("оглавление с теми же главами", Chapters.starts(d), toc.map { it.start }.toSet())

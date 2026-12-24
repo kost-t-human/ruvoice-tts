@@ -115,6 +115,11 @@ object BookOpen {
             val f = BookZip.toTemp(tmp) { o -> cut = file.inputStream().use { BookZip.gunzip(it, o) } }
             return try { place(f, name.removeSuffix(".gz"), tmp, depth - 1).also { it.temps += f; it.torn = it.torn || cut } } catch (e: Throwable) { f.delete(); throw e }
         }
+        if (d.format == BookFormat.MHT) {
+            var cut = false
+            val f = BookZip.toTemp(tmp) { o -> cut = file.inputStream().use { Mht.html(it, o) } }
+            return BookPlace(BookFormat.HTML, f, name).also { it.temps += f; it.torn = cut }
+        }
         if (d.format != BookFormat.ZIP) return BookPlace(d.format, file, name)
         val zip = BookZip(file, tmp = tmp); var zips = listOf(zip); var temp: File? = null
         try {
@@ -123,7 +128,7 @@ object BookOpen {
             val f = all.last().temp(e); temp = f; val torn = all.any { it.damaged }
             // список верит расширению, а в "Книга.epub" бывает еще один архив с fb2
             val fmt = BookFormats.detect(f, book.path).format
-            if (fmt == BookFormat.ZIP && depth > 0) {
+            if (fmt == BookFormat.ZIP && depth > 0 || fmt == BookFormat.MHT) {
                 val p = try { place(f, book.path, tmp, depth - 1) } catch (x: BookChoice) { throw BookChoice(BookFormats.inside(book.path, x.books)) }
                 all.forEach { it.close() }; p.temps += f; p.torn = p.torn || torn
                 return p

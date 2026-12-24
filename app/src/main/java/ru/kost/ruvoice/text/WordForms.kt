@@ -82,6 +82,12 @@ object WordForms {
         }
     }
 
+    /** Чем может стоять в книге слово [word] в других падежах, строчными. Разобрано всеми способами сразу, несуществующие формы поиску не мешают. */
+    fun all(word: String): Set<String> = parses(word).flatMapTo(hashSetOf(word)) { p -> p.type.ends.filter { p.type.fits(p.base(it), it, null) }.map { p.base(it) + it } }
+
+    /** Слово [word] без окончания, буквы те же. */
+    fun stem(word: String): String = word.dropLast(parses(word.lowercase()).maxOfOrNull { it.end.length } ?: 0)
+
     /** Начало, общее у всех форм слова [word]: другие слова книги можно не смотреть. */
     fun prefix(word: String): String = parses(word).flatMap { listOf(it.stem, it.zero) }.fold(word) { a, b -> a.commonPrefixWith(b) }
 

@@ -323,6 +323,20 @@ class PlayerSettingsTest : BookScreen() {
         assertEquals(0, search("ъъъ").size); tapOn(withText(R.string.close), isDialog())
     }
 
+    /** Галочка "Только изменённые": без слова - все, что меняли, со словом - только среди них. */
+    @Test fun searchOnlyChanged() = settings(BOOKS) {
+        fun answer(open: AlertDialog) = main { open.findViewById<TextView>(R.id.found)!!.text.toString() }
+        main { a.findViewById<View>(R.id.settings_search).performClick() }
+        val empty = a.dialog as AlertDialog
+        main { empty.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(str(R.string.ps_find_unchanged), answer(empty)); main { empty.dismiss() }
+        flip(R.string.ps_keep_books)
+        main { a.findViewById<View>(R.id.settings_search).performClick() }
+        val d = a.dialog as AlertDialog
+        main { d.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(ctx.resources.getQuantityString(R.plurals.ps_found, 1, 1), answer(d))
+        type(str(R.string.ps_timer)); waitFor("среди изменённых таймера нет") { answer(d) == str(R.string.ps_found_none) }
+        main { d.dismiss() }
+    }
+
     /** "Настроить" в листах темпа и таймера открывает настройки сразу на своей строке. */
     @Test fun sheetsLeadToTheirRows() {
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("a.fb2", fb2("Старый мост", listOf(paras(12)))))).use {

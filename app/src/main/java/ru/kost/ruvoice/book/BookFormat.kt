@@ -4,8 +4,8 @@ import ru.kost.ruvoice.Book
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Что мы читаем. ZIP - архив с книгами ([BookFormats.list]), GZ - одна сжатая книга ([BookZip.gunzip]), OTHER - не читаем. */
-enum class BookFormat { FB2, EPUB, TXT, MD, HTML, DOCX, ODT, RTF, DOC, MOBI, PDB, FB3, PDF, ZIP, GZ, OTHER }
+/** Что мы читаем. ZIP - архив с книгами ([BookFormats.list]), GZ - одна сжатая книга ([BookZip.gunzip]), MHT - html внутри письма ([Mht]), OTHER - не читаем. */
+enum class BookFormat { FB2, EPUB, TXT, MD, HTML, MHT, DOCX, ODT, RTF, DOC, MOBI, PDB, FB3, PDF, ZIP, GZ, OTHER }
 
 /**
  * Формат файла по содержимому. Имя - только подсказка там, где байты молчат: Telegram отдает fb2 как .txt, под .doc лежит
@@ -191,7 +191,7 @@ object BookFormats {
         }
         // больше 5 % управляющих знаков - не текст
         if (d.controls * 20 > s.length) return if (x == "pdb" || x == "prc") Detected(BookFormat.PDB) else Detected(BookFormat.OTHER, if (x.length in 1..5 && x.all { it in 'a'..'z' || it in '0'..'9' } && x != "txt") x else "", false)
-        if ("MIME-Version:" in start && "multipart/related" in start) return other("mht")
+        if ("MIME-Version:" in start && "multipart/related" in start) return Detected(BookFormat.MHT)
         val blocks = block.findAll(s).take(5).count()
         if (tag && (blocks > 0 || page.containsMatchIn(s) || start.startsWith("<?xml")) || blocks >= 5 || blocks > 0 && x in htmlExt) return Detected(BookFormat.HTML)
         return Detected(if (x == "md" || x == "markdown") BookFormat.MD else BookFormat.TXT)
