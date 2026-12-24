@@ -97,7 +97,7 @@ class PlacesFolderTest : BookScreen() {
 
     /** Кончилось место: так и сказано, а не что папки нет. */
     @Test fun fullStorageIsSaid() {
-        store.put(entry("a", 1000, 100)); share()
+        theirs(); store.put(entry("a", 1000, 100)); share(); assertNull(PlacesFolder.trouble)
         try {
             PlayerService.fullForTest = true; docs.stuck(true)
             store.update("content://x/a") { it.copy(position = 300) }; PlacesFolder.push(ctx); waitFor("сказано", 5000) { PlacesFolder.trouble == R.string.places_folder_full }

@@ -247,7 +247,8 @@ class DictScreenTest : BookScreen() {
             main { p.rate = 1.5f; a.saveAllVisiblePages() }; assertEquals("нетронутое не записано", 1.5f, p.rate, 0.001f)
             main { shown().findViewById<Slider>(R.id.pitch).value = 1.2f; a.saveAllVisiblePages() }; assertEquals(1.2f, p.pitch, 0.001f); assertEquals(1.5f, p.rate, 0.001f)
             sc.moveToState(Lifecycle.State.STARTED); p.rate = 0.75f; sc.moveToState(Lifecycle.State.RESUMED)
-            waitFor("окно с новым темпом") { top()?.let { w -> a = w; main { w.findViewById<Slider>(R.id.rate)?.value } } == 0.75f }
+            val old = a
+            waitFor("окно с новым темпом") { top()?.takeIf { it !== old }?.let { w -> a = w; main { w.findViewById<Slider>(R.id.rate)?.value } } == 0.75f }
             main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { open()?.findViewById<View>(R.id.pauseSentence) } != null }
             p.commaPauseMs = 555
             // шторку опустили: паузы у окна нет, а плитка профиля сейчас унесет настройки
