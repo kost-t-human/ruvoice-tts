@@ -1753,6 +1753,7 @@
     <string name="ps_headings_larger">更大</string>
     <string name="ps_headings_text">与正文相同</string>
     <string name="ps_justify">两端对齐</string>
+    <string name="ps_justify_idle">目前不起作用：此版本的 Android 在两端对齐时会丢失字间距。请将字间距改回 0。</string>
     <string name="ps_hyphens">断词</string>
     <string name="ps_color">高亮颜色</string>
     <string name="ps_marking">高亮强度</string>

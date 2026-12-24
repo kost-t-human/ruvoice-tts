@@ -232,8 +232,11 @@ class PlayerSettingsTest : BookScreen() {
         try {
             settings { for (t in VOICE..BOOKS) {
                 tab(t)
-                fun rows() = main { all(a.findViewById(R.id.rows), View::class.java).filter { it.tag is Int && it.findViewById<View>(R.id.title) != null }.map { it.tag as Int } }
-                assertEquals("вкладка $t", emptyList<String>(), rows().filter { marked(it) == it in plain }.map { str(it) })
+                fun views() = all(a.findViewById(R.id.rows), View::class.java).filter { it.tag is Int && it.findViewById<View>(R.id.title) != null }
+                fun rows() = main { views().map { it.tag as Int } }
+                // одним заходом: по строке за раз медленный телефон не успевал до конца плашки "Отменить"
+                fun own() = main { views().filter { it.findViewById<View>(R.id.title).contentDescription == str(R.string.ps_changed, str(it.tag as Int)) }.map { it.tag as Int } }
+                own().let { mine -> assertEquals("вкладка $t", emptyList<String>(), rows().filter { (it in mine) == it in plain }.map { str(it) }) }
                 val was = raw(); val old = a
                 // тема книги темная, исходная светлая: экран строится заново и на возврате, и на отмене
                 val rebuilt = t == SCREEN && main { ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES }
@@ -242,7 +245,7 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals(rows().count { it !in plain }, main { (a.dialog as AlertDialog).listView.count })
                 tapOn(withText(R.string.ps_reset_do), isDialog())
                 again(old)
-                assertEquals("вкладка $t", emptyList<String>(), rows().filter(::marked).map { str(it) })
+                assertEquals("вкладка $t", emptyList<String>(), own().map { str(it) })
                 assertEquals(names[0], p.voice)
                 val light = a; undo(); waitFor("вкладка $t: все как было") { raw() == was }; again(light)
             } }
@@ -916,7 +919,7 @@ class PlayerSettingsTest : BookScreen() {
         for (k in listOf("sr_symbols", "sr_pauses_off", "en_proxy_sr")) q.setRule(k, !q.rules().on(k))
         q.commaPauseMs = q.commaPauseMs; q.pitch = q.pitch; q.quoteRate = q.quoteRate   // умолчания впервые записаны в файл
         assertEquals(was, q.bookStamp())
-        for (change in listOf<() -> Unit>({ q.voice = if (q.voice == "baya") "xenia" else "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS) + Dicts.MAIN + "нет такого") })) {
+        for (change in listOf<() -> Unit>({ q.voice = if (q.voice == "baya") "xenia" else "baya" }, { q.sampleRate = 72000 - q.sampleRate }, { q.commaPauseMs += 10 }, { q.quoteOn = !q.quoteOn }, { q.setOff(Dicts.Kind.STRESS, q.off(Dicts.Kind.STRESS).let { if (Dicts.SYSTEM in it) it - Dicts.SYSTEM else it + Dicts.SYSTEM }) })) {
             val old = q.bookStamp(); change(); assertNotEquals(old, q.bookStamp())
         }
         val dir = File(ctx.filesDir, "packs/zz_test"); val without = q.bookStamp()
@@ -1059,12 +1062,14 @@ class PlayerSettingsTest : BookScreen() {
         } finally { main { sheet.dismiss() }; p.timerTerms = was }
     }
 
+    /** Касания ловит и вокруг себя. */
+    private fun widened(v: View, min: Float) = android.os.Build.VERSION.SDK_INT >= 29 && (v.parent as View).touchDelegate?.touchDelegateInfo?.let { d -> (0 until d.regionCount).any { i -> d.getRegionAt(i).bounds.let { it.height() >= min && it.width() >= min } } } == true
     private fun check(where: String) {
         val min = 48 * a.resources.displayMetrics.density - 1
         val rows = a.findViewById<View>(R.id.rows)
         val bad = ArrayList<String>()
         for (v in all(rows, View::class.java)) if (v.isShown && (v.isClickable || v is Slider)) {
-            if (v.height < min || v.width < min) bad += "мала цель: $v"
+            if ((v.height < min || v.width < min) && !widened(v, min)) bad += "мала цель: $v"
             if (!v.isFocusable) bad += "без фокуса: $v"
             if (v.right > (v.parent as View).width) bad += "за краем: $v"
         }

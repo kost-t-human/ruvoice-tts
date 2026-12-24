@@ -186,7 +186,7 @@ class PageViewDeviceTest {
                     r
                 }.toList()
                 // строка из одного длинного слова не растягивается
-                if (boxes.size > 1) assertEquals("конец строки $line", (pv.textLeft + pv.textWidth).toFloat(), boxes.last().right, 2f)
+                if (boxes.size > 1 && !(prefs.letterSpacingEm > 0 && ChapterLayout.losesSpacing)) assertEquals("конец строки $line", (pv.textLeft + pv.textWidth).toFloat(), boxes.last().right, 2f)
                 for (x in pv.textLeft until pv.textLeft + pv.textWidth) if (ink(x))
                     assertTrue("строка $line: буква в $x мимо подсветки $boxes; ${(from until l.getLineEnd(line)).joinToString { "${l.text[it]}${l.getPrimaryHorizontal(it)}" }} ширина ${l.width} ${l.getLineRight(line)}", boxes.any { x >= it.left - 3 && x <= it.right + 3 })
             }

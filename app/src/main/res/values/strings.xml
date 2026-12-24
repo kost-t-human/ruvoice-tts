@@ -1852,6 +1852,7 @@
     <string name="ps_headings_larger">Крупнее</string>
     <string name="ps_headings_text">Как текст</string>
     <string name="ps_justify">Выравнивать по ширине</string>
+    <string name="ps_justify_idle">Сейчас не действует: эта версия Android, выравнивая строки, теряет расстояние между буквами. Верните его на 0.</string>
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_color">Цвет подсветки</string>
     <string name="ps_marking">Сила подсветки</string>

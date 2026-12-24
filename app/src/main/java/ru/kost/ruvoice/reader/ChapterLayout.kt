@@ -1,6 +1,8 @@
 package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.book.Spaces
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Path
 import android.os.Build
 import android.text.Layout
@@ -68,7 +70,7 @@ class ChapterLayout(
         }
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         // в короткой строке (крупный шрифт, узкое окно) два-три пробела: растянутые, они стали бы дырами
-        justify = prefs.justify && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
+        justify = prefs.justify && !(prefs.letterSpacingEm > 0 && losesSpacing) && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
         layouts = ch.paras.map { para ->
             val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty(), justify, headings)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
@@ -174,10 +176,20 @@ class ChapterLayout(
     fun inkBottom(para: Int, line: Int): Int =
         layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind, headings)).toInt()
 
-    private companion object {
+    companion object {
+        /** Android 15: выравнивая строку, система рисует ее без расстояния между буквами, а место под него уже отвела. Строка не
+         * достает до края, и подсветка мимо слов. Проверяется рисунком: в какой версии исправят, неизвестно. */
+        val losesSpacing: Boolean by lazy {
+            if (Build.VERSION.SDK_INT < 35) return@lazy false
+            val p = TextPaint().apply { textSize = 40f; letterSpacing = 0.5f; color = -1 }; val w = 700
+            val l = StaticLayout.Builder.obtain("нннн нннн ".repeat(6), 0, 60, p, w).setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD).build()
+            val b = Bitmap.createBitmap(w, l.getLineBottom(0), Bitmap.Config.ARGB_8888).also { l.draw(Canvas(it)) }
+            // 20 px - буква: ее место в конце строки может занять половина расстояния
+            (w - 40 until w).none { x -> (0 until b.height).any { b.getPixel(x, it) != 0 } }
+        }
         /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
-        const val MIN_JUSTIFIED = 28
-        const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
+        private const val MIN_JUSTIFIED = 28
+        private const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
     }
 
     private fun flowing(p: Para) = p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE

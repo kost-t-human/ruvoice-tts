@@ -115,12 +115,14 @@ abstract class BookScreen {
      * попадает мимо едущего листа, поэтому сначала дождаться, пока вид встанет. */
     protected fun tapOn(what: org.hamcrest.Matcher<android.view.View>, root: org.hamcrest.Matcher<androidx.test.espresso.Root>) {
         var last: Throwable? = null
-        for (i in 0..20) { last = runCatching {
+        for (i in 0..20) { val e = runCatching {
             fun at() = IntArray(2).also { p -> onView(what).inRoot(root).check { v, e -> if (e != null) throw e; v.getLocationOnScreen(p) } }.toList()
             var was = at()
             while (true) { Thread.sleep(150); val now = at(); if (now == was) break; was = now }
             onView(what).inRoot(root).perform(click())
-        }.exceptionOrNull() ?: return; Thread.sleep(150) }
+        }.exceptionOrNull() ?: return
+            // вид успевает исчезнуть, пока пробуют нажать: причина в первом отказе
+            if (last == null || e !is androidx.test.espresso.NoMatchingViewException) last = e; Thread.sleep(150) }
         throw last!!
     }
 

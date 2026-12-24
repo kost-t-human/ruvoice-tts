@@ -24,6 +24,7 @@ import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
 import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -466,7 +467,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val whole = step % 1 == 0f; val lo = from(); val usual = ((get as? KProperty0<*>)?.name ?: "").let { k -> stores.firstNotNullOfOrNull { it.second[k] } as? Number }?.toFloat()
             dialog = ReaderSheets.number(this, title, R.string.ps_num_value, lo, to, whole, get().coerceIn(lo, to), (usual ?: get()).coerceIn(lo, to)) { change { set(it) } }
         }
-        v.findViewById<View>(R.id.head).setOnClickListener { enter() }
+        // строка с числом ниже пальца: ловить касания и вокруг нее; ползунок и кнопки свои забирают раньше
+        v.findViewById<View>(R.id.head).let { h -> h.setOnClickListener { enter() }; v.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> v.touchDelegate = TouchDelegate(Rect(0, 0, r - l, maxOf(h.bottom, dp(48))), h) } }
         // действия у кнопок по бокам снимает и ставит отметка "изменено", наше - после нее
         var had: Boolean? = null
         syncs += {
@@ -721,11 +723,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
         headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
         headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
-        toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, If(Need(R.string.ps_need_mark, R.string.ps_headset_next) { HeadsetAct.MARK in p.headset.values })) { p.headsetMarkSound = it }
         rare {
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
             headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
             headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
+            toggle(R.string.ps_headset_sound, R.string.ps_headset_sound_hint, p::headsetMarkSound, If(Need(R.string.ps_need_mark, R.string.ps_headset_next) { HeadsetAct.MARK in p.headset.values })) { p.headsetMarkSound = it }
             toggle(R.string.ps_where, R.string.ps_where_hint, p::whereAloud) { p.whereAloud = it }
             toggle(R.string.ps_second, R.string.ps_second_hint, p::secondPress) { p.secondPress = it }
             amount(R.string.ps_second_sec, "secondPressSec", R.string.ps_num_sec, listOf(5, 10, 20, 30), ::seconds, p::secondPressSec, on(R.string.ps_second, p::secondPress)) { p.secondPressSec = it }
@@ -806,7 +808,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
             choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
-            toggle(R.string.ps_justify, 0, r::justify, android8()) { r.justify = it }
+            toggle(R.string.ps_justify, 0, r::justify, android8(), idle = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }) { r.justify = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
         }
@@ -827,7 +829,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         color(ColorDialog.Part.BG, "ownBg", r::ownBg, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownBg = it }
         color(ColorDialog.Part.TEXT, "ownText", r::ownText, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownText = it }
         color(ColorDialog.Part.MARK, "ownMark", r::ownMark, { ColorDialog.markNote(this, r.ownMark, r.ownBg) }) { r.ownMark = it }
-        toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
         section(R.string.ps_group_light)
         // исходное - "как в системе": отметка здесь, а не у ползунка
         toggle(R.string.ps_bright_system, 0, { r.brightness <= -1f }, back = keys("brightness")) {
@@ -840,7 +841,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
         choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
-        toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
         rare {
@@ -851,6 +851,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
                     .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
                     .setPositiveButton(R.string.ps_done, null).show()
             }
+            toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
+            toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
             choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
                 { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
         }
