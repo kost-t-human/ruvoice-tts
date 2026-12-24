@@ -65,8 +65,8 @@ object BookRecording {
     }
     /** Процесс умер посреди записи: убрать недописанное, а если записанное цело - сказать о нем. Не на главном потоке. */
     internal fun recall(app: Context) {
-        val log = BookRecorder.cleanStale(app) ?: return
-        Handler(Looper.getMainLooper()).post { if (live.value === RecordState.Idle) live.value = BookRecorder.stopped(log, null) }
+        val s = BookRecorder.recalled(app) ?: return
+        Handler(Looper.getMainLooper()).post { if (live.value === RecordState.Idle) live.value = s }
     }
 
     /** Главный поток. */

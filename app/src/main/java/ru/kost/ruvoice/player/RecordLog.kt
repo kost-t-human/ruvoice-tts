@@ -78,6 +78,8 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             return true
         }
 
+        fun delete(dir: File) { File(dir, NAME).delete() }
+
         /** Новый дневник вместо прежнего, с местами [marks]. */
         fun start(dir: File, head: Head, marks: List<Mark>): RecordLog {
             File(dir, ASKED).delete()
