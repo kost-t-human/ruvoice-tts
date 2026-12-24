@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import org.junit.Assert.*
 import org.junit.Test
 import ru.kost.ruvoice.book.*
+import ru.kost.ruvoice.text.WordForms
 
 class BookSearchTest {
     private val texts = listOf("Ёлка стояла у окна.", "Под елкой лежал подарок, а рядом другая ЕЛКА.", "Кот смотрел на\u00A0ёлку и молчал весь этот длинный зимний вечер, пока не погасли свечи.", "Утро.")
@@ -34,6 +35,20 @@ class BookSearchTest {
         assertEquals("зимний", at(h))
         assertTrue(h.snippet, h.snippet.startsWith("…") && !h.snippet.startsWith("… "))
         assertTrue(h.snippet, h.snippet.trimEnd('…', '.').split(' ').all { it.trimStart('…') in texts[2].trimEnd('.').split(' ', '\u00A0') || '\u00A0' in it })
+    }
+
+    /** "Где было раньше": слово в любом падеже, но целиком, и без чужих слов с тем же началом. */
+    @Test fun wordInAnyCase() {
+        fun book(vararg t: String): BookDoc { var off = 0; return BookDoc("t", "a", "ru", listOf(Chapter("c", t.map { s -> Para(ParaKind.TEXT, s, emptyList(), emptyList(), off).also { off += s.length + 1 } })), emptyMap(), null) }
+        fun found(word: String, vararg t: String) = BookSearch(book(*t), "", WordForms.all(word.lowercase())).after(0, 20).map(::at)
+        assertEquals(listOf("Анна", "АННЫ", "Анну"), found("Анной", "Желанный гость, Жанна и Анна.", "АННЫ нет, аннотация есть, Анну ждут."))
+        assertEquals(listOf("Иванов", "Ива\u00ADнова"), found("Иванову", "Иван и Иванов.", "Иванович, Ива\u00ADнова."))
+        assertEquals(listOf("Ровнин", "Ровниной"), found("Ровнину", "Ровно в пять Ровнин пришел к Ровниной."))
+        assertEquals(listOf("Болконский", "Болконской"), found("Болконским", "Князь Болконский о Болконской."))
+        assertEquals("беглая гласная", listOf("Павел"), found("Павла", "Павлины и Павел."))
+        assertEquals(listOf("Дуня"), found("Дуне", "Дунай, Дуня"))
+        assertEquals("слово без падежей", listOf("говорил"), found("говорил", "Он говорил, она говорит"))
+        assertEquals(listOf("Анн", "Иванов", "Ровнин", "Болконск", "Павл", "говорил", "Anna"), listOf("Анной", "Иванову", "Ровнину", "Болконского", "Павла", "говорил", "Anna").map(WordForms::stem))
     }
 
     @Test fun nothingAndStop() {

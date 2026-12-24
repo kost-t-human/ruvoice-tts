@@ -1025,6 +1025,12 @@
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">前文出现处</string>
+    <string name="reader_was_first">首次出现：</string>
+    <string name="reader_was_found">前文找到：%1$d</string>
+    <string name="reader_was_near">前文已显示：%1$d，还有更多</string>
+    <string name="reader_was_none">前文没有找到</string>
     <string name="reader_past">返回《%s》</string>
     <string name="reader_lost">找不到图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>

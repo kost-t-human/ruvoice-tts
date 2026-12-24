@@ -1871,6 +1871,7 @@ class ReaderActivity : AppCompatActivity() {
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
                 word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
                 if (!prefs.wordApps) lookup()
+                word?.let { w -> menu.add(R.string.reader_was).setOnMenuItemClickListener { kept.doc?.let { doc -> SearchDialog(this@ReaderActivity, doc, p.start + w.range.first, w.word) { jump(it) }.dialog.own() }; true } }
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
                 if (prefs.spellWord) SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }

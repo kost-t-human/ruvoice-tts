@@ -1032,6 +1032,12 @@
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Where it appeared before</string>
+    <string name="reader_was_first">First time:</string>
+    <string name="reader_was_found">Found earlier in the book: %1$d</string>
+    <string name="reader_was_near">Shown earlier in the book: %1$d, there are more</string>
+    <string name="reader_was_none">Nothing found earlier in the book</string>
     <string name="reader_past">Back to “%s”</string>
     <string name="reader_lost">The book file was not found. Your place is kept, pick the file again.</string>
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>

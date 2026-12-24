@@ -1057,6 +1057,12 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Где было раньше</string>
+    <string name="reader_was_first">Впервые:</string>
+    <string name="reader_was_found">Раньше в книге найдено: %1$d</string>
+    <string name="reader_was_near">Раньше в книге показано: %1$d, есть ещё</string>
+    <string name="reader_was_none">Раньше в книге не найдено</string>
     <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
