@@ -319,6 +319,15 @@ class PlayerPrefs(ctx: Context) {
     var aheadMinutes: Int
         get() = int("aheadMinutes")
         set(v) { p.edit().putInt("aheadMinutes", v).apply() }
+    /** Сколько мегабайт занимать готовому звуку, 0 - без предела. */
+    var aheadMb: Int
+        get() = int("aheadMb")
+        set(v) { p.edit().putInt("aheadMb", v).apply() }
+    val aheadLimit: Long get() = if (aheadMb == 0) Long.MAX_VALUE else aheadMb * 1_000_000L
+    /** Через сколько дней без чтения готовый звук удалить, 0 - не удалять. */
+    var aheadDays: Int
+        get() = int("aheadDays")
+        set(v) { p.edit().putInt("aheadDays", v).apply() }
     /** Первые [secondPressSec] секунд после подключения наушников или машины книгу запускает только второе нажатие. Выключено - никакое, 10 с. */
     var secondPress: Boolean
         get() = bool("secondPress")

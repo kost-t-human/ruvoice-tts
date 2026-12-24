@@ -435,7 +435,7 @@ class BooksFileTest {
         assertEquals(0, take("breakPauses", 0)); assertNull(take("breakPauses", 7)); assertEquals(-1, take("leadIn", -1)); assertNull(take("leadIn", 60_000))
         assertEquals(15, take("timerWarnSec", 15.0)); assertNull(take("timerWarnSec", 0)); assertEquals(5, take("timerMoreMin", 5)); assertNull(take("timerMoreMin", -5)); assertNull(take("timerMoreMin", "5"))
         assertEquals(2, take("timerTouch", 2)); assertNull(take("timerTouch", true)); assertNull(take("timerTouch", 9)); assertNull(take("timerVolume", 0))
-        assertEquals(300, take("shakeSec", 300)); assertNull(take("shakeSec", 86_400)); assertNull(take("timerAgain", "true"))
+        assertEquals(300, take("shakeSec", 300)); assertEquals("свое число", 45, take("shakeSec", 45)); assertEquals(150, take("leadIn", 150)); assertEquals(0, take("leadIn", 0)); assertNull(take("leadIn", -2)); assertNull(take("shakeSec", 86_400)); assertNull(take("timerAgain", "true"))
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
@@ -475,7 +475,7 @@ class BooksFileTest {
         assertFalse(p.timerNight); assertEquals(22, p.timerNightFrom); assertEquals(6, p.timerNightTo); assertTrue(p.timerSeconds); assertEquals(2, p.timerWarning); assertFalse(p.timerPause)
         assertTrue(p.motion); assertEquals(2.5f, p.motionThreshold); assertEquals(0.4f, p.stirThreshold); assertEquals(0, p.motionMode); assertTrue(p.motionVibrate)
         assertTrue(p.resumeFromAsleep); assertEquals(2, p.asleepBack); assertEquals(0, p.asleepBackMin); assertTrue(p.illustrationArtwork)
-        assertTrue(p.keepBooks); assertEquals(0, p.aheadMinutes); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
+        assertTrue(p.keepBooks); assertEquals(0, p.aheadMinutes); assertEquals(500_000_000L, p.aheadLimit); assertEquals(7, p.aheadDays); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
         assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn); assertEquals(ru.kost.ruvoice.text.Signs(), p.signs)
@@ -494,8 +494,8 @@ class BooksFileTest {
         fun take(vararg v: Pair<String, Any>) = BooksFile.put(sp, v.associate { (k, x) -> k to BooksFile.PLAYER.getValue(k)(x) })
         take("pauseBack" to "три", "callResume" to 1, "duckPercent" to "тихо", "markBack" to true, "markVibrate" to "нет", "backSeconds" to "всегда", "shadeFirst" to "PAUSE", "shadeSecond" to 5, "shadeLine" to "ЧТО,ТО", "sideShort" to "BACK", "sideLong" to "", "panelTimer" to 1); usual()
         take("pauseBack" to -9, "duckPercent" to 0); assertEquals(PlayerRules.BACK_MORE, p.pauseBack); assertEquals(5, p.duckPercent)
-        take("holdMinutes" to -5); assertEquals("без срока чтение закрылось бы сразу", 1, p.holdMinutes); take("holdMinutes" to 1e12); assertEquals(180, p.holdMinutes)
-        take("pauseBack" to 99, "duckPercent" to 900, "markBack" to 7, "backSeconds" to -7); assertEquals(-1, p.backSeconds); assertEquals(10, p.pauseBack); assertEquals(100, p.duckPercent); assertEquals(2, p.markBack)
+        take("holdMinutes" to -5); assertEquals("без срока чтение закрылось бы сразу", 1, p.holdMinutes); take("holdMinutes" to 1e12); assertEquals(720, p.holdMinutes)
+        take("pauseBack" to 99, "duckPercent" to 900, "markBack" to 77, "backSeconds" to -7); assertEquals(-1, p.backSeconds); assertEquals(50, p.pauseBack); assertEquals(100, p.duckPercent); assertEquals(20, p.markBack)
     }
 
     /** Паузы: прежние значения читаются как были, предложение и абзац до 20 с, запятая и тире до 3; медленное чтение с ними запоминается. */

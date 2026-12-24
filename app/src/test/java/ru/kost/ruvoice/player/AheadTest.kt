@@ -20,7 +20,7 @@ class AheadTest {
         return BookDoc("t", "a", "ru", listOf(Chapter("", text.map { t -> Para(ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } })), emptyMap(), null)
     }
     private val book = doc("Он встал.", "Стемнело.")
-    private fun ahead(d: BookDoc = book) = Ahead(root, d) { free }
+    private fun ahead(d: BookDoc = book, limit: Long = Long.MAX_VALUE) = Ahead(root, d, limit, aac = false) { free }
     private fun files() = root.walk().filter { it.isFile && it.name != Ahead.OWNER }.toList()
 
     private val rnd = Random(1)
@@ -73,6 +73,24 @@ class AheadTest {
         assertEquals("file:///a", Ahead.owner(root))
         Ahead.forget(root, "file:///a"); assertFalse(root.exists()); assertNull(Ahead.owner(root))
         assertEquals(Ahead.Total(0, 0), Ahead.total(root)); Ahead.clear(root)
+    }
+
+    /** Предел: пишем, пока он не перейден; стал меньше - уходит самое дальнее, а не ближнее. */
+    @Test fun limitDropsTheFarthest() {
+        ahead().write(0, "k", chunks, 48_000); val one = files().single().length(); assertTrue(root.deleteRecursively())
+        val a = ahead(limit = one * 5 / 2); val need = listOf(0, 100, 200, 1000).map { it to "k" }; a.keep(need, "u")
+        for ((p, k) in need) if (a.room) assertTrue(a.write(p, k, chunks, 48_000))
+        fun ready() = files().map { it.name.substringBefore('.').toInt() }.sorted()
+        assertEquals("третий его перешел, четвертому некуда", listOf(0, 100, 200), ready())
+        val b = ahead(limit = one * 5 / 2); b.keep(need, "u"); assertEquals("то же и в следующий запуск", listOf(0, 100, 200), ready()); assertFalse(b.room)
+        Ahead.trim(root, one / 2); assertEquals(listOf(0), ready())
+        Ahead.trim(root, Long.MAX_VALUE); assertEquals(listOf(0), ready()); assertEquals("u", Ahead.owner(root))
+    }
+
+    /** С середины: звук ненужных кусков не достается. */
+    @Test fun passSkipsBeginning() {
+        ahead().write(100, "k", chunks, 48_000)
+        same(chunks.drop(3), ahead().read(100, { at, words -> at < 111 && words.none { it.second >= 111 } }) { "k" }!!.toList())
     }
 
     @Test fun roomIsLeftToPhone() {

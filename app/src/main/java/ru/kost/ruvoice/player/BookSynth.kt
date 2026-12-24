@@ -127,17 +127,18 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         fun run() {
             var i = paraIndex(from); var off = from - paras[i].start; var first = fast
             var failed = -1   // предложение, которое не вышло: второй раз - пропуск
+            var bad = -1      // абзац, готовый звук которого не достался
             var row = 0       // пропусков подряд, между которыми ничего не прозвучало
             try {
                 while (alive && i < paras.size && paras[i].start < until) {
                     val p = paras[i]
                     val tts = text(p, off, afterNote && p.start + off == from)
                     // с середины - только с начала предложения; после пропуска и сноски считаем сами
-                    val saved = if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) }
-                        else if (failed < 0 && !afterNote && sentenceStart(p.start + off) == p.start + off) ahead?.read(p.start) { Ahead.key(text(p, 0), sound()) }?.let { middle(it, p.start + off) } else null
+                    val saved = if (bad == i) null else if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) }
+                        else if (failed < 0 && !afterNote && sentenceStart(p.start + off) == p.start + off) (p.start + off).let { s -> ahead?.read(p.start, { at, words -> at < s && words.none { it.second >= s } }) { Ahead.key(text(p, 0), sound()) }?.let { middle(it, s) } } else null
                     if (saved != null) {
-                        for (c in saved) if (!alive || !queue.put(c, this)) return
-                        first = false; row = 0
+                        try { for (c in saved) { if (!alive || !queue.put(c, this)) return; first = false; row = 0 } }
+                        catch (e: Ahead.Spoiled) { Log.e(SileroModels.TAG, "готовый звук", e); bad = i; off = e.at - p.start; continue }
                     } else if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
@@ -183,9 +184,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         /** Готовый абзац с предложения [s]; null - где оно в звуке, не видно. */
         private fun middle(all: Sequence<Chunk>, s: Int): Sequence<Chunk>? {
             val left = all.iterator()
-            while (left.hasNext()) {
+            if (try { left.hasNext() } catch (e: Ahead.Spoiled) { false }) {
                 val c = left.next()
-                if (c.sourceStart < s && c.ranges.none { it.second >= s }) continue
                 val at = Tape.sentence(listOf(c), s, ::bare)?.at ?: return null
                 return sequenceOf(if (at == 0) c else Tape.split(c, at, sr).second) + left.asSequence()
             }

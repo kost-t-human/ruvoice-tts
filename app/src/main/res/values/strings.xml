@@ -731,7 +731,7 @@
     <string name="tts_note_end">Конец сноски.</string>
     <string name="tts_illustration">Иллюстрация.</string>
     <string name="book_illustration">Иллюстрация</string>
-    <string name="reader_page_of">Страница %1$d из %2$d</string>
+    <string name="reader_page_of">Страница %1$d из\u00A0%2$d</string>
     <string name="reader_page_about">Страница около %1$d из %2$d</string>
     <string name="reader_page">Страница</string>
     <string name="reader_read_from_here">Читать отсюда</string>
@@ -1090,8 +1090,8 @@
         <item quantity="other">впереди %1$d файла</item>
     </plurals>
     <string name="reader_last_note">Последняя сноска</string>
-    <string name="reader_min">%1$d мин</string>
-    <string name="reader_hours">%1$d ч</string>
+    <string name="reader_min">%1$d\u00A0мин</string>
+    <string name="reader_hours">%1$d\u00A0ч</string>
     <string name="reader_trouble_focus">Чтение не началось: звук занят звонком или другой программой</string>
     <string name="reader_trouble_service">Телефон не дал начать чтение. Откройте RuVoice и нажмите «Читать»</string>
     <string name="reader_trouble_voice">Голос книги не загрузился</string>
@@ -1928,9 +1928,33 @@
     <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>
     <string name="ps_spell_hint">Пункт в меню слова. Называет каждую букву, цифру и знак: сверить код, артикул или незнакомое имя</string>
     <string name="ps_ahead">Готовить звук на зарядке</string>
-    <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперёд. Готовое потом звучит с диска и не считается на ходу. Час звука при обычном темпе занимает около 200 МБ, прочитанное удаляется.</string>
+    <string name="ps_ahead_hint">Пока телефон заряжается, плеер заранее озвучивает последнюю книгу, от места чтения вперёд. Готовое потом звучит с диска и не считается на ходу. Час звука занимает около 45 МБ, прочитанное удаляется.</string>
     <string name="ps_ahead_term">Насколько вперёд готовить</string>
     <string name="ps_ahead_ready">Сейчас готово: %1$d мин, %2$d МБ</string>
+    <string name="ps_ahead_book">Книга: %1$s</string>
+    <string name="ps_ahead_limit">Занимать не больше</string>
+    <string name="ps_ahead_any">Без предела</string>
+    <string name="ps_ahead_days">Удалять, если не слушали</string>
+    <string name="ps_ahead_never">Не удалять</string>
+    <string name="ps_ahead_drop">Удалить готовый звук</string>
+    <string name="ps_ahead_dropped">Готовый звук удалён. Новый появится, когда послушаете книгу и поставите телефон на зарядку</string>
+    <string name="ps_mb">%1$d\u00A0МБ</string>
+    <string name="ps_num_range">От %1$s до %2$s</string>
+    <string name="ps_num_value">Число</string>
+    <string name="ps_num_sec">Секунды</string>
+    <string name="ps_num_min">Минуты</string>
+    <string name="ps_num_mb">Мегабайты</string>
+    <string name="ps_num_days">Дни</string>
+    <string name="ps_num_sentences">Предложения</string>
+    <string name="ps_num_percent">Проценты</string>
+    <string name="ps_num_ms">Миллисекунды</string>
+    <string name="ps_navigator_own">Громкость книги %1$d %%</string>
+    <plurals name="ps_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
     <plurals name="ps_hours">
         <item quantity="one">%1$d час</item>
         <item quantity="few">%1$d часа</item>
@@ -2016,7 +2040,7 @@
         <item quantity="many">Назад на %1$d предложений</item>
         <item quantity="other">Назад на %1$d предложения</item>
     </plurals>
-    <string name="player_timer_more">Таймер: ещё %1$d минут</string>
+    <string name="player_timer_more">Таймер: ещё %1$d мин</string>
     <string name="player_timer_chapter">Таймер: ещё глава</string>
     <string name="player_timer_on">Таймер сна: %1$s</string>
     <string name="player_sleep">сон через %1$d мин</string>

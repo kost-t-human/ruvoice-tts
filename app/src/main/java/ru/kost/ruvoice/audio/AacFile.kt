@@ -9,6 +9,7 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,8 +53,12 @@ class AdtsFile(private val file: File, val sampleRate: Int) : Closeable {
                 (size shr 3).toByte(), (size and 7 shl 5 or 0x1F).toByte(), 0xFC.toByte())
         }
 
+        /** AudioSpecificConfig: AAC-LC, частота, моно. */
+        internal fun config(sampleRate: Int): ByteArray = (2 shl 11 or (rate(sampleRate) shl 7) or (1 shl 3)).let { byteArrayOf((it shr 8).toByte(), it.toByte()) }
+
         /** Целые кадры [file] подряд: буфер, в нем кадр с заголовком, и длина. До недописанного или чужого кадра или пока [each] не вернет false. */
-        fun read(file: File, sampleRate: Int, each: (ByteArray, Int) -> Boolean) = DataInputStream(file.inputStream().buffered(1 shl 16)).use { i ->
+        fun read(file: File, sampleRate: Int, each: (ByteArray, Int) -> Boolean) = read(file.inputStream().buffered(1 shl 16), sampleRate, each)
+        fun read(from: InputStream, sampleRate: Int, each: (ByteArray, Int) -> Boolean) = DataInputStream(from).use { i ->
             val b = ByteArray(1 shl 13)
             try {
                 while (true) {
@@ -71,9 +76,7 @@ class AdtsFile(private val file: File, val sampleRate: Int) : Closeable {
             val muxer = MediaMuxer(to.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
                 val track = muxer.addTrack(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
-                    // AudioSpecificConfig: AAC-LC, частота, моно
-                    val c = 2 shl 11 or (rate(sampleRate) shl 7) or (1 shl 3)
-                    setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf((c shr 8).toByte(), c.toByte())))
+                    setByteBuffer("csd-0", ByteBuffer.wrap(config(sampleRate)))
                 })
                 muxer.start()
                 val info = MediaCodec.BufferInfo(); var n = 0L

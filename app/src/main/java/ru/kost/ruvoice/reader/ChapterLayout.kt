@@ -221,10 +221,11 @@ class ChapterLayout(
         return l.getOffsetForHorizontal(line, x - back)
     }
 
-    /** Выделение [a, b) абзаца: как Layout.getSelectionPath, но на раздвинутых строках - по нарисованным местам. */
+    /** Выделение [a, b) абзаца: как Layout.getSelectionPath, но на раздвинутых строках - по нарисованным местам, и без просвета на
+     *  дефисе переноса. */
     fun selection(para: Int, a: Int, b: Int, out: Path) {
         val l = layouts[para]
-        if (!justified(para)) { l.getSelectionPath(a, b, out); return }
+        if (!justified(para) && (a until b).any(l::isRtlCharAt)) { l.getSelectionPath(a, b, out); return }
         out.reset()
         val l0 = l.getLineForOffset(a); val l1 = l.getLineForOffset(b - 1)
         fun add(x0: Float, x1: Float, from: Int, to: Int) = out.addRect(x0, l.getLineTop(from).toFloat(), x1, l.getLineBottom(to).toFloat(), Path.Direction.CW)

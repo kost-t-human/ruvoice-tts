@@ -720,7 +720,7 @@
     <string name="tts_note_end">End of footnote.</string>
     <string name="tts_illustration">Illustration.</string>
     <string name="book_illustration">Illustration</string>
-    <string name="reader_page_of">Page %1$d of %2$d</string>
+    <string name="reader_page_of">Page %1$d of\u00A0%2$d</string>
     <string name="reader_page_about">Page about %1$d of %2$d</string>
     <string name="reader_page">Page</string>
     <string name="reader_read_from_here">Read from here</string>
@@ -1061,8 +1061,8 @@
         <item quantity="other">%1$d files ahead</item>
     </plurals>
     <string name="reader_last_note">Last footnote</string>
-    <string name="reader_min">%1$d min</string>
-    <string name="reader_hours">%1$d h</string>
+    <string name="reader_min">%1$d\u00A0min</string>
+    <string name="reader_hours">%1$d\u00A0h</string>
     <string name="reader_trouble_focus">Reading did not start: a call or another app is using the sound</string>
     <string name="reader_trouble_service">The phone did not let reading start. Open RuVoice and tap Play</string>
     <string name="reader_trouble_voice">The book voice did not load</string>
@@ -1857,9 +1857,31 @@
     <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>
     <string name="ps_spell_hint">An item in the word menu. Names every letter, digit and sign: to check a code, a part number or an unfamiliar name</string>
     <string name="ps_ahead">Prepare audio while charging</string>
-    <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio at normal speed takes about 200 MB, and what you have listened to is deleted.</string>
+    <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio takes about 45 MB, and what you have listened to is deleted.</string>
     <string name="ps_ahead_term">How far ahead to prepare</string>
     <string name="ps_ahead_ready">Ready now: %1$d min, %2$d MB</string>
+    <string name="ps_ahead_book">Book: %1$s</string>
+    <string name="ps_ahead_limit">Use no more than</string>
+    <string name="ps_ahead_any">No limit</string>
+    <string name="ps_ahead_days">Delete if not listened to for</string>
+    <string name="ps_ahead_never">Never delete</string>
+    <string name="ps_ahead_drop">Delete prepared audio</string>
+    <string name="ps_ahead_dropped">Prepared audio deleted. More will appear after you listen to a book and put the phone on charge</string>
+    <string name="ps_mb">%1$d\u00A0MB</string>
+    <string name="ps_num_range">From %1$s to %2$s</string>
+    <string name="ps_num_value">Number</string>
+    <string name="ps_num_sec">Seconds</string>
+    <string name="ps_num_min">Minutes</string>
+    <string name="ps_num_mb">Megabytes</string>
+    <string name="ps_num_days">Days</string>
+    <string name="ps_num_sentences">Sentences</string>
+    <string name="ps_num_percent">Percent</string>
+    <string name="ps_num_ms">Milliseconds</string>
+    <string name="ps_navigator_own">Book at %1$d%% volume</string>
+    <plurals name="ps_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <plurals name="ps_hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
@@ -1938,7 +1960,7 @@
         <item quantity="one">Back %1$d sentence</item>
         <item quantity="other">Back %1$d sentences</item>
     </plurals>
-    <string name="player_timer_more">Sleep timer: %1$d more minutes</string>
+    <string name="player_timer_more">Sleep timer: %1$d more min</string>
     <string name="player_timer_chapter">Sleep timer: one more chapter</string>
     <string name="player_timer_on">Sleep timer: %1$s</string>
     <string name="player_sleep">sleep in %1$d min</string>

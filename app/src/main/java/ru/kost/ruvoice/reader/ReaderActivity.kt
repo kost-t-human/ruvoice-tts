@@ -1325,6 +1325,7 @@ class ReaderActivity : AppCompatActivity() {
         lateinit var window: Dialog
         val fix = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             setText(R.string.pron_menu); minHeight = (48 * resources.displayMetrics.density).roundToInt()
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL; (24 * resources.displayMetrics.density).roundToInt().let { setPaddingRelative(it, paddingTop, it, paddingBottom) }   // под фразой, а не среди кнопок окна
             setOnClickListener { keepFocus(); window.dismiss(); pickWord(para.start, words) }   // фокус уходит в следующее окно
         }
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(ReaderRules.text(doc, range).ifEmpty { getString(R.string.book_illustration) })

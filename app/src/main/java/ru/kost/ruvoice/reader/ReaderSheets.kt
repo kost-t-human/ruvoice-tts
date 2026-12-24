@@ -159,13 +159,22 @@ object ReaderSheets {
     /** Порог датчика движения [title] числом не больше [max]. */
     fun force(ctx: Context, title: Int, now: Float, usual: Float, max: Float, save: (Float) -> Unit): Dialog {
         fun words(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
-        return list(ctx, title, ctx.getString(R.string.ps_power_number, words(PlayerRules.NOISE), words(max)), ctx.getString(R.string.ps_power_bad, words(PlayerRules.NOISE), words(max)),
-            listOf(now), listOf(usual), { words(it[0]) }, { t -> PlayerRules.threshold(t, max)?.let { listOf(it) } }, ctx.getString(R.string.ps_power_less)) { save(it[0]) }
+        return number(ctx, title, ctx.getString(R.string.ps_power_number, words(PlayerRules.NOISE), words(max)), ctx.getString(R.string.ps_power_less), PlayerRules.NOISE, max, false, now, usual, save)
+    }
+
+    /** Одно число от [lo] до [hi], целое, если [whole]; [unit] - в чем оно. */
+    fun number(ctx: Context, title: Int, unit: Int, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float, save: (Float) -> Unit): Dialog =
+        number(ctx, title, ctx.getString(unit), ctx.getString(R.string.ps_num_range, ReaderRules.tempo(lo, ctx.uiLocale), ReaderRules.tempo(hi, ctx.uiLocale)), lo, hi, whole, now, usual, save)
+
+    private fun number(ctx: Context, title: Int, about: String, help: String, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float, save: (Float) -> Unit): Dialog {
+        fun words(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
+        return list(ctx, title, about, ctx.getString(R.string.ps_power_bad, words(lo), words(hi)), listOf(now), listOf(usual), { words(it[0]) },
+            { t -> PlayerRules.typed(t, lo, hi, whole)?.let { listOf(it) } }, help, if (lo < 0) "-" else "") { save(it[0]) }
     }
 
     /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual]. Ошибка у поля, окно с набранным остается. [help] - под полем, где
      * число одно. */
-    private fun <T> list(ctx: Context, title: Int, about: String, bad: String, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, help: String? = null, save: (List<T>) -> Unit): Dialog {
+    private fun <T> list(ctx: Context, title: Int, about: String, bad: String, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, help: String? = null, signs: String = "", save: (List<T>) -> Unit): Dialog {
         val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = about; helperText = help
             val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 3, pad, 0)
@@ -174,7 +183,7 @@ object ReaderSheets {
             // в несколько строк: длинный список крупным шрифтом виден целиком
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             // точка и запятая: какую из них рисует клавиатура, зависит от нее
-            if (help != null) { keyListener = DigitsKeyListener.getInstance("0123456789.,"); setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) }
+            if (help != null) { keyListener = DigitsKeyListener.getInstance("0123456789.,$signs"); setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or if (signs.isEmpty()) 0 else InputType.TYPE_NUMBER_FLAG_SIGNED) }
             doAfterTextChanged { box.error = null }
         }
         fun show(all: List<T>) { field.setText(words(all)); field.setSelection(field.length()) }

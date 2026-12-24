@@ -69,9 +69,10 @@ class MotionDetectorTest {
     }
 
     @Test fun typedThreshold() {
-        assertEquals(1.35f, PlayerRules.threshold(" 1,35 ", 20f)); assertEquals("тот же, что в списке", 0.4f, PlayerRules.threshold("0.4", 20f)); assertEquals(20f, PlayerRules.threshold("20", 20f))
-        for (t in listOf("", ".", "0", "0,1", "20,1", "1,2,3", "NaN")) assertNull(t, PlayerRules.threshold(t, 20f))
-        assertNull("сильнее встряхивания", PlayerRules.threshold("3", 2.5f))
+        assertEquals(1.35f, PlayerRules.typed(" 1,35 ", PlayerRules.NOISE, 20f)); assertEquals("тот же, что в списке", 0.4f, PlayerRules.typed("0.4", PlayerRules.NOISE, 20f)); assertEquals(20f, PlayerRules.typed("20", PlayerRules.NOISE, 20f))
+        for (t in listOf("", ".", "0", "0,1", "20,1", "1,2,3", "NaN")) assertNull(t, PlayerRules.typed(t, PlayerRules.NOISE, 20f))
+        assertEquals(-60f, PlayerRules.typed("-60", -60f, 100f, true)); assertEquals(7f, PlayerRules.typed("7", 1f, 60f, true)); assertNull("целое", PlayerRules.typed("7,5", 1f, 60f, true))
+        assertNull("сильнее встряхивания", PlayerRules.typed("3", PlayerRules.NOISE, 2.5f))
     }
 
     @Test fun tuned() {

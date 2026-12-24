@@ -17,6 +17,7 @@ import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SynthJob
+import ru.kost.ruvoice.audio.AacClip
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.NoteRef
@@ -60,7 +61,7 @@ class AheadDeviceTest {
     private val book = doc("Поздним вечером старый смотритель[1] запер ворота. Над рекой поднимался туман.", "— Кто там? — спросил он.", "Письмо пришло 15 мая.", "Собака лаяла у сарая.")
 
     private fun entry(position: Int = 0, change: (BookEntry) -> BookEntry = { it }) =
-        PlayerService.store(ctx).put(change(BookEntry(URI, "Туман", "Петров", position, 1, emptyList(), null, false, emptyList())))
+        PlayerService.store(ctx).put(change(BookEntry(URI, "Туман", "Петров", position, System.currentTimeMillis(), emptyList(), null, false, emptyList())))
     private fun make(d: BookDoc = book) = AheadMaker(ctx, URI to d).run()
     private fun ready() = root.walk().filter { it.isFile && it.name != Ahead.OWNER }.map { it.name.substringBefore('.').toInt() }.sorted().toList()
     private fun starts(d: BookDoc = book) = d.chapters[0].paras.map { it.start }
@@ -87,6 +88,38 @@ class AheadDeviceTest {
         assertEquals("готовое второй раз не считается", 0L, mels { make() }.second)
     }
 
+    /** На диске сжатый звук, и он тот же и на том же месте: и целиком, и с середины. */
+    @Test fun aacSoundsTheSame() {
+        entry(); val want = read(saved = false); make(); val got = read()
+        for ((a, b) in want.zip(got)) if (a.speech && a.pcm.size > 2000) assertTrue("${AacClip.alike(a.pcm, 0, b.pcm, 0, a.pcm.size)}", AacClip.alike(a.pcm, 0, b.pcm, 0, a.pcm.size) > 0.95)
+        val t = Ahead.total(root); val perHour = t.bytes * 3600 / t.ms / 1000
+        Log.i("AHEAD", "на час $perHour МБ"); assertTrue("на час $perHour МБ", perHour < 60)
+        assertFalse("времянки", File(root.parentFile, "ahead.aac").exists())
+    }
+
+    /** Предел мал - готово только ближнее; книгу забросили - ничего; удалили кнопкой - ничего, пока ее не слушают. */
+    @Test fun limitAndAge() {
+        entry(); p.aheadMb = 10; make(); assertEquals(starts(), ready())
+        Ahead.trim(root, 1); assertEquals(starts().take(1), ready()); make()
+        entry { it.copy(openedAt = System.currentTimeMillis() - 8 * 86_400_000L) }; p.aheadDays = 0; make(); assertEquals(starts(), ready())
+        p.aheadDays = 7; assertFalse(make()); assertFalse(root.exists())
+        entry(); make(); assertEquals(starts(), ready())
+        var gone = false; AheadJob.drop(ctx) { gone = true }; val t = SystemClock.elapsedRealtime(); while (!gone && SystemClock.elapsedRealtime() - t < 5000) Thread.sleep(20)
+        assertFalse(root.exists()); assertTrue(ctx.getSystemService(android.app.job.JobScheduler::class.java).allPendingJobs.none { it.id == AheadJob.ID || it.id == AheadJob.OLD })
+    }
+
+    /** Телефон не отдал сжатый кусок: дальше озвучивает само чтение, без повтора и без дыры. */
+    @Test fun spoiledClipIsRead() {
+        entry(); make(); val want = read()
+        val f = root.walk().single { it.isFile && it.name.startsWith("${starts()[0]}.") }; val b = f.readBytes()
+        // кадры потока испорчены, а сумма верна
+        val from = 4 + 4 + 4 + 4 + 4; val size = java.nio.ByteBuffer.wrap(b, 16, 4).int; for (i in from + size / 2 until from + size) b[i] = 0
+        val crc = java.util.zip.CRC32().apply { update(b, 4, b.size - 4) }.value.toInt(); java.nio.ByteBuffer.wrap(b).putInt(crc); f.writeBytes(b)
+        val (got, n) = mels { read() }
+        assertTrue("считали: $n", n > 0); assertFalse("испорченный удален", f.exists())
+        assertEquals(want.flatMap { it.ranges.map { r -> r.second } }, got.flatMap { it.ranges.map { r -> r.second } })
+    }
+
     /** Что слышно, сменилось - готовое не подходит, а остальное цело. */
     @Test fun staleIsNotRead() {
         entry(); make()
@@ -105,7 +138,7 @@ class AheadDeviceTest {
         entry(starts()[2] + 3); make(); assertEquals(starts().drop(2), ready())
         entry(starts()[2]) { it.copy(slept = starts()[1]..starts()[2], stoppedByTimer = true) }; p.resumeFromAsleep = true
         make(); assertEquals(starts().drop(1), ready())
-        PlayerService.store(ctx).put(BookEntry(URI, "Мост", "", 0, 2, emptyList(), null, false, emptyList()))
+        PlayerService.store(ctx).put(BookEntry(URI, "Мост", "", 0, System.currentTimeMillis() + 1, emptyList(), null, false, emptyList()))
         make(doc("Другая книга.")); assertEquals("прежней книги нет", listOf(0), ready())
         p.aheadMinutes = 0; assertFalse(make()); assertFalse("выключено - на диске пусто", root.exists())
     }

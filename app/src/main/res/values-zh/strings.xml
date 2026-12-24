@@ -1828,9 +1828,30 @@
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_spell_hint">词语菜单中的一项。逐个读出字母、数字和符号，便于核对代码、货号或陌生的名字</string>
     <string name="ps_ahead">充电时提前生成语音</string>
-    <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。正常语速下每小时语音约占 200 MB，听过的部分会被删除。</string>
+    <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。每小时语音约占 45 MB，听过的部分会被删除。</string>
     <string name="ps_ahead_term">提前生成多久</string>
     <string name="ps_ahead_ready">现已生成：%1$d 分钟，%2$d MB</string>
+    <string name="ps_ahead_book">图书：%1$s</string>
+    <string name="ps_ahead_limit">最多占用</string>
+    <string name="ps_ahead_any">不限</string>
+    <string name="ps_ahead_days">多久没听就删除</string>
+    <string name="ps_ahead_never">不删除</string>
+    <string name="ps_ahead_drop">删除已生成的语音</string>
+    <string name="ps_ahead_dropped">已删除生成的语音。听过图书并给手机充电后会重新生成</string>
+    <string name="ps_mb">%1$d\u00A0MB</string>
+    <string name="ps_num_range">%1$s 到 %2$s</string>
+    <string name="ps_num_value">数值</string>
+    <string name="ps_num_sec">秒</string>
+    <string name="ps_num_min">分钟</string>
+    <string name="ps_num_mb">MB</string>
+    <string name="ps_num_days">天</string>
+    <string name="ps_num_sentences">句数</string>
+    <string name="ps_num_percent">百分比</string>
+    <string name="ps_num_ms">毫秒</string>
+    <string name="ps_navigator_own">图书音量 %1$d%%</string>
+    <plurals name="ps_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
     <plurals name="ps_hours">
         <item quantity="other">%1$d 小时</item>
     </plurals>

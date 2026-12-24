@@ -128,21 +128,27 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun one(all: List<Number>) = { v: Any -> (v as? Number)?.let { n -> all.firstOrNull { it.toFloat() == n.toFloat() } } }
         private val color = { v: Any -> (v as? Number)?.toInt() }   // непрозрачный цвет - большое отрицательное число
         private val SORT = int(-LibSort.entries.size, LibSort.entries.size - 1)   // LibOrder.code
+        /** Границы числа, которое человек вводит сам вместо готовых вариантов. */
+        internal val OWN: Map<String, IntRange> = mapOf("pauseBack" to 1..50, "duckPercent" to 5..100, "markBack" to 1..20, "holdMinutes" to 1..720, "backSeconds" to 1..600, "imageStop" to 1..600,
+            "timerChapterMin" to 1..60, "timerWarnSec" to 5..600, "timerMoreMin" to 1..240, "shakeSec" to 5..3600, "secondPressSec" to 1..120, "asleepBackMin" to 1..120, "leadIn" to 1..5000,
+            "aheadMinutes" to 10..1440, "aheadMb" to 10..100_000, "aheadDays" to 1..365)
+        /** Число из [OWN] или одно из особых [other]. */
+        private fun own(k: String, vararg other: Int) = { v: Any -> (v as? Number)?.toInt()?.takeIf { it in OWN.getValue(k) || it in other } }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
             "voice" to str, "tempo" to num(0.5f, PlayerRules.MAX_TEMPO), "engineTone" to bool, "pauseSentence" to int(0, PlayerPrefs.LONG_PAUSE), "pauseParagraph" to int(0, PlayerPrefs.LONG_PAUSE), "pauseComma" to int(0, PlayerPrefs.MAX_PAUSE), "pauseDash" to int(0, PlayerPrefs.MAX_PAUSE), "pitch" to num(0.5f, 2f),
             "loudness" to num(1f, 3f), "clearVoice" to bool, "withMusic" to bool, "navigatorPause" to bool, "headset" to str, "headsetMarkSound" to bool, "whereAloud" to bool, "skipShort" to int(1, 20), "skipLong" to int(1, 50), "footnotes" to bool, "highlightWord" to bool,
-            "pauseBack" to int(PlayerRules.BACK_MORE, 10), "callResume" to bool, "duckPercent" to int(5, 100), "markBack" to int(0, 2), "markVibrate" to bool, "holdMinutes" to int(1, 180), "backSeconds" to int(-1, 30), "shadeFirst" to str, "shadeSecond" to str, "shadeLine" to str, "sideShort" to str, "sideLong" to str, "panelTimer" to bool,
+            "pauseBack" to int(PlayerRules.BACK_MORE, 50), "callResume" to bool, "duckPercent" to int(5, 100), "markBack" to int(0, 20), "markVibrate" to bool, "holdMinutes" to int(1, 720), "backSeconds" to int(-1, 600), "shadeFirst" to str, "shadeSecond" to str, "shadeLine" to str, "sideShort" to str, "sideLong" to str, "panelTimer" to bool,
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,
-            "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerChapterMin" to int(0, 15), "pressExtends" to bool, "timerPause" to bool,
+            "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerChapterMin" to int(0, 60), "pressExtends" to bool, "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(PlayerRules.NOISE, PlayerRules.MAX_FORCE), "stirThreshold" to num(0f, PlayerRules.MAX_FORCE), "motionMode" to int(0, 1), "motionVibrate" to bool, "faceDownPause" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 10), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 480), "secondPress" to bool, "secondPressSec" to int(5, 30), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 10), "charsPerMin" to int(ReadSpeed.MIN, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 600), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 1440), "aheadMb" to int(0, 100_000), "aheadDays" to int(0, 365), "secondPress" to bool, "secondPressSec" to int(1, 120), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 120), "charsPerMin" to int(ReadSpeed.MIN, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
             "recentSort" to SORT, "keepFilter" to bool, "libraryFilter" to str, "recentFilter" to str,
             "recordKbps" to { v -> (v as? Number)?.toInt()?.takeIf { it in AacFile.KBPS } }, "recordByChapter" to bool, "recordTempo" to bool,
             "openList" to bool, "readShared" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") },
             "tempos" to { v -> (v as? String)?.let(PlayerRules::tempos)?.joinToString(";") }, "tempoStep" to one(PlayerRules.TEMPO_STEPS), "tempoShared" to bool,
-            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "signPairs" to one((0..Signs.RATIO).toList()), "signMath" to one((0..Signs.MATH_OFF).toList()), "signChess" to one((0..Signs.CHESS_OFF).toList()), "breakPauses" to one(listOf(0, 1, 2)), "chapterSound" to str, "leadIn" to one(PlayerRules.LEAD_INS),
-            "timerWarnSec" to one(PlayerRules.WARN_SECS), "timerMoreMin" to one(PlayerRules.MORE_MINS), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to one(PlayerRules.SHAKE_SECS), "timerAgain" to bool)
+            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "signPairs" to one((0..Signs.RATIO).toList()), "signMath" to one((0..Signs.MATH_OFF).toList()), "signChess" to one((0..Signs.CHESS_OFF).toList()), "breakPauses" to one(listOf(0, 1, 2)), "chapterSound" to str, "leadIn" to own("leadIn", -1, 0),
+            "timerWarnSec" to own("timerWarnSec"), "timerMoreMin" to own("timerMoreMin"), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to own("shakeSec"), "timerAgain" to bool)
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
@@ -163,7 +169,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true, "faceDownPause" to false,
             "recordKbps" to AacFile.USUAL, "recordByChapter" to false, "recordTempo" to true,
             "openList" to false, "readShared" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
-            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to true, "covers" to true, "aheadMinutes" to 0, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to true, "covers" to true, "aheadMinutes" to 0, "aheadMb" to 500, "aheadDays" to 7, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
             "tempos" to PlayerRules.TEMPOS.joinToString(";"), "tempoStep" to 0.05f, "tempoShared" to false,
             "noteWords" to 0, "imageWords" to 0, "skipBrackets" to 0, "signPairs" to 0, "signMath" to 0, "signChess" to 0, "breakPauses" to 1, "chapterSound" to "", "leadIn" to -1,
             "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)

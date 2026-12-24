@@ -432,8 +432,8 @@ object PlayerRules {
         val low = maxOf(stir / 3, NOISE); val high = (toss + shake) / 2
         return if (shake > toss && high > low) low to high else null
     }
-    /** Порог, который ввели числом: от шума датчика до [max], два знака, как его и показывают; null - не годится. */
-    fun threshold(text: String, max: Float): Float? = text.trim().replace(',', '.').toFloatOrNull()?.let { Math.round(it * 100) / 100f }?.takeIf { it in NOISE..max }
+    /** Число, которое ввели, от [lo] до [hi]: два знака, как его и показывают, а у [whole] - целое; null - не годится. */
+    fun typed(text: String, lo: Float, hi: Float, whole: Boolean = false): Float? = text.trim().replace(',', '.').toFloatOrNull()?.let { Math.round(it * 100) / 100f }?.takeIf { it in lo..hi && (!whole || it % 1 == 0f) }
     const val MAX_FORCE = 20f
     /** Слабее - шум датчика: он есть и у лежащего телефона. */
     const val NOISE = 0.2f

@@ -188,8 +188,23 @@ class PageViewDeviceTest {
                 // строка из одного длинного слова не растягивается
                 if (boxes.size > 1) assertEquals("конец строки $line", (pv.textLeft + pv.textWidth).toFloat(), boxes.last().right, 2f)
                 for (x in pv.textLeft until pv.textLeft + pv.textWidth) if (ink(x))
-                    assertTrue("строка $line: буква в $x мимо подсветки $boxes", boxes.any { x >= it.left - 3 && x <= it.right + 3 })
+                    assertTrue("строка $line: буква в $x мимо подсветки $boxes; ${(from until l.getLineEnd(line)).joinToString { "${l.text[it]}${l.getPrimaryHorizontal(it)}" }} ширина ${l.width} ${l.getLineRight(line)}", boxes.any { x >= it.left - 3 && x <= it.right + 3 })
             }
+        }
+    }
+
+    /** Подсветка строки с переносом сплошная: система оставляла просвет на нарисованном дефисе. */
+    @Test fun hyphenIsHighlighted() {
+        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        prefs.hyphenation = Hyphenation.FULL; prefs.justify = false; prefs.marginDp = 60
+        val text = "Достопримечательности приморского городка запоминаются путешественникам. ".repeat(5).trim()
+        withView(book(ParaKind.TEXT to text)) { pv, _ ->
+            val l = main { pv.chapterLayout }!!.layouts[0]
+            val line = (0 until l.lineCount - 1).first { l.getLineEnd(it).let { e -> text[e - 1].isLetter() && text[e].isLetter() } }
+            main { pv.highlight(0..text.length, null) }
+            val r = android.graphics.Region().apply { setPath(pv.sentencePath, android.graphics.Region(0, 0, pv.width, pv.height)) }
+            val y = pv.textTop + (l.getLineTop(line) + l.getLineBottom(line)) / 2
+            for (x in pv.textLeft + 1 until pv.textLeft + pv.textWidth - 1) assertTrue("просвет в $x", r.contains(x, y))
         }
     }
 

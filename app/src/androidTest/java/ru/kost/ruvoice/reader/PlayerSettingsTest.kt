@@ -137,6 +137,40 @@ class PlayerSettingsTest : BookScreen() {
         } finally { main { sheet?.dismiss() } }
     }
 
+    /** Свое число вместо готовых: в списке оно на своем месте и отмечено, за границей - ошибка у поля. У ползунка то же по нажатию на
+     * название или значение, и между делениями. */
+    @Test fun ownNumber() {
+        fun sec(n: Int) = ctx.resources.getQuantityString(R.plurals.ps_seconds, n, n)
+        fun bad(lo: Float, hi: Float) = str(R.string.ps_power_bad, ReaderRules.tempo(lo, ctx.uiLocale), ReaderRules.tempo(hi, ctx.uiLocale))
+        p.motion = true
+        settings(TIMER, more = true) {
+            main { row(R.string.ps_shake_wait).performClick() }; tapOn(withText(R.string.ps_power_enter), isDialog())
+            type("4"); tapOn(withText(R.string.save), isDialog()); onView(withText(bad(5f, 3600f))).inRoot(isDialog()).check(matches(isDisplayed()))
+            type("45"); tapOn(withText(R.string.save), isDialog()); assertEquals(45, p.shakeSec); assertEquals(sec(45), value(R.string.ps_shake_wait))
+            main { row(R.string.ps_shake_wait).performClick() }; onView(withText(sec(45))).inRoot(isDialog()).check(matches(isChecked()))
+            choice(0); assertEquals("после своего - готовое", 30, p.shakeSec)
+        }
+        settings(TEXT) {
+            main { row(R.string.ps_lines).findViewById<View>(R.id.head).performClick() }
+            type("1,27"); tapOn(withText(R.string.save), isDialog()); assertEquals(1.27f, r.lineSpacing)
+            assertEquals(ReaderRules.tempo(1.27f, ctx.uiLocale), main { row(R.string.ps_lines).findViewById<TextView>(R.id.value).text.toString() })
+        }
+    }
+
+    /** Готовый звук удаляют кнопкой: файлов нет, кнопки тоже, настройка остается. */
+    @Test fun readyAudioIsDeleted() {
+        val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root; p.aheadMinutes = 60
+        fun drop() = a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.ps_ahead_drop)
+        try {
+            File(root, "x").apply { mkdirs() }.resolve("0.k").writeBytes(ByteArray(3_000_000))
+            settings(BOOKS) {
+                waitFor("кнопка") { main { drop().visibility == View.VISIBLE } }
+                main { drop().performClick() }; waitFor("удалено") { !root.exists() && main { drop().visibility == View.GONE } }
+                assertEquals(60, p.aheadMinutes)
+            }
+        } finally { Ahead.testRoot = null; root.deleteRecursively() }
+    }
+
     /** Звук впрок: выключен, со сроком и строкой о готовом, пока включен; выключили - файлов нет. */
     @Test fun aheadSettingPersists() {
         val root = File(ctx.cacheDir, "test-ahead"); Ahead.testRoot = root
@@ -183,7 +217,7 @@ class PlayerSettingsTest : BookScreen() {
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
-            aheadMinutes = 30; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
+            aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000

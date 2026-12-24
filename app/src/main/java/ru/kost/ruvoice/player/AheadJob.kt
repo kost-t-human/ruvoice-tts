@@ -22,35 +22,53 @@ import kotlin.concurrent.thread
 
 /** Зовет [AheadMaker], когда телефон на зарядке. Система дает службе минуты, остальное - в следующие запуски. */
 class AheadJob : JobService() {
-    private var maker: AheadMaker? = null
+    private val makers = HashMap<Int, AheadMaker>()
 
     override fun onStartJob(p: JobParameters): Boolean {
-        val m = AheadMaker(applicationContext, PlayerService.openUri?.let { u -> PlayerService.doc(u)?.let { u to it } }); maker = m
-        thread(name = "ahead") { val more = m.run(); if (!m.stopped) jobFinished(p, more) }
+        val m = AheadMaker(applicationContext, PlayerService.openUri?.let { u -> PlayerService.doc(u)?.let { u to it } }); makers[p.jobId] = m
+        thread(name = "ahead") { val more = m.run(); if (!m.stopped) { jobFinished(p, more); if (!more) planOld(applicationContext) } }
         return true
     }
 
     /** Зарядку вынули, вышло время или задачу сняли; снятую система заново не позовет. */
-    override fun onStopJob(p: JobParameters): Boolean { maker?.cancel(); return true }
+    override fun onStopJob(p: JobParameters): Boolean { makers[p.jobId]?.cancel(); return true }
 
     companion object {
         internal const val ID = 1
+        /** Проверка, не забыта ли книга ([PlayerPrefs.aheadDays]). */
+        internal const val OLD = 2
         /** Короткая пауза - не повод занимать процессор: чтение вот-вот продолжат. */
         private const val PAUSE_MS = 60_000L
 
         /** Поставить или, если настройка выключена, снять. */
         fun plan(ctx: Context) {
             val js = ctx.getSystemService(JobScheduler::class.java)
-            if (PlayerPrefs(ctx).aheadMinutes == 0) { js.cancel(ID); return }
+            if (PlayerPrefs(ctx).aheadMinutes == 0) { js.cancel(ID); js.cancel(OLD); return }
             js.schedule(JobInfo.Builder(ID, ComponentName(ctx, AheadJob::class.java)).setRequiresCharging(true).setMinimumLatency(PAUSE_MS)
                 .setBackoffCriteria(10_000L, JobInfo.BACKOFF_POLICY_LINEAR)
                 .apply { if (Build.VERSION.SDK_INT >= 26) setRequiresStorageNotLow(true) }.build())
         }
 
-        /** Сменили [PlayerPrefs.aheadMinutes]; выключили - готовое не нужно. */
+        /** Готовое лежит, а книгу могут больше не открыть: зайти через выбранный срок. */
+        // ponytail: перезагрузку такая задача не переживает (нужно разрешение на запуск с телефоном), тогда уберет следующее чтение или система
+        private fun planOld(ctx: Context) {
+            val left = AheadMaker.left(PlayerService.store(ctx).last() ?: return, PlayerPrefs(ctx)) ?: return
+            if (Ahead.root(ctx).exists()) ctx.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(OLD, ComponentName(ctx, AheadJob::class.java))
+                .setRequiresCharging(true).setMinimumLatency(maxOf(left, 0) + PAUSE_MS).build())
+        }
+
+        /** Сменили настройки готового звука; выключили - он не нужен, уменьшили предел - лишнее удалить. */
         fun changed(ctx: Context) {
             plan(ctx); val app = ctx.applicationContext
-            if (PlayerPrefs(app).aheadMinutes == 0) thread(name = "ahead-clear") { synchronized(Ahead) { Ahead.clear(Ahead.root(app)) } }
+            thread(name = "ahead-clear") { synchronized(Ahead) { PlayerPrefs(app).run { if (aheadMinutes == 0) Ahead.clear(Ahead.root(app)) else Ahead.trim(Ahead.root(app), aheadLimit) } } }
+        }
+
+        /** Удалить готовое сейчас; снова начнет готовить следующая пауза чтения. [done] - на своем потоке. */
+        fun drop(ctx: Context, done: () -> Unit) {
+            val app = ctx.applicationContext
+            app.getSystemService(JobScheduler::class.java).run { cancel(ID); cancel(OLD) }
+            AheadMaker.stop()
+            thread(name = "ahead-clear") { synchronized(Ahead) { Ahead.clear(Ahead.root(app)) }; done() }
         }
     }
 }
@@ -75,15 +93,17 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         if (prefs.aheadMinutes == 0) { synchronized(Ahead) { Ahead.clear(root) }; return false }
         if (off) return !PlayerService.reading
         val e = PlayerService.store(app).last() ?: return false
+        if ((left(e, prefs) ?: 1) <= 0) { synchronized(Ahead) { Ahead.clear(root) }; return false }   // забыта
         val models = SileroModels.player(app); val engine = Prefs(app); val pool = Executors.newSingleThreadExecutor { Thread(it, "ahead-pool").apply { isDaemon = true } }
         val stats = LoopStats(); var made = 0
         models.hold(); now = this
         try {
             val doc = open?.takeIf { it.first == e.uri }?.second ?: BookFiles.load(app, Uri.parse(e.uri), e.title).also { it.close() }.doc
-            val ahead = Ahead(root, doc)
+            val ahead = Ahead(root, doc, prefs.aheadLimit)
             val book = BookSynth(app, doc, engine, engine.sampleRate, { prefs.footnotes }, { e.edits }, { PlayerRules.voice(e.voice, prefs.voice) { Voices.known(app, it) } }, stats, pool, signs = { e.signs }) { e.skips + prefs.brackets }
             val plan = plan(book, ahead, e, prefs)
             synchronized(Ahead) {
+                if (stopped) return true
                 if (PlayerService.store(app).get(e.uri) == null) return true   // убрали, пока готовились: очередь следующей
                 ahead.keep(plan.map { (i, key) -> book.paras[i].start to key }, e.uri)
             }
@@ -95,11 +115,13 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
                 val missed = stats.enMissed
                 val chunks = synth(book, i, engine.sampleRate)?.takeIf { stats.enMissed == missed }
                 if (chunks == null) { if (off) return !PlayerService.reading; failed += key; continue }
+                val file = ahead.pack(chunks, engine.sampleRate)
                 synchronized(Ahead) {
+                    if (stopped) return true
                     if (prefs.aheadMinutes == 0) return false
                     if (Ahead.owner(root) != e.uri) return true   // книгу убрали из списка
                     if (book.key(i) != key) return true   // настройки сменили на ходу: план уже не тот
-                    if (!ahead.write(p.start, key, chunks, engine.sampleRate)) return false
+                    if (!ahead.write(p.start, key, file)) return false
                 }
                 made++
             }
@@ -145,6 +167,11 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         @Volatile private var now: AheadMaker? = null
         /** Началось чтение, [PlayerService.reading] это уже говорит: недосчитанное предложение держало бы модели до конца. */
         fun giveWay() { now?.run?.cancel() }
+        /** Готовое удаляют: нынешнее не дописывать. */
+        fun stop() { now?.cancel() }
+        /** Сколько мс осталось готовому звуку книги [e], если ее не откроют; null - не удалять. */
+        internal fun left(e: BookEntry, prefs: PlayerPrefs, now: Long = System.currentTimeMillis()): Long? =
+            if (prefs.aheadDays == 0) null else maxOf(PlayerRules.readAt(e), e.openedAt) + prefs.aheadDays * 86_400_000L - now
 
         /** Ключи абзацев, которые не вышли: сбой или английский, прочитанный по-русски вместо другого движка. Озвучит их само чтение, а
          * здесь до конца плана не повторяются: иначе каждый запуск службы ушел бы на них же. Под замком [run]. */
