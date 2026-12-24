@@ -1005,6 +1005,31 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Шапка внизу: над кнопками чтения или под ними, вся на экране, меню открывается, без кнопок она остается, а вверху - как было. */
+    @Test fun headerLow() {
+        val r = ReadingPrefs(ctx); r.panelTold = true; val finger = 48 * ctx.resources.displayMetrics.density - 1
+        fun box(id: Int) = main { IntArray(2).also(v<View>(id)::getLocationOnScreen)[1].let { it to it + v<View>(id).height } }
+        try {
+            r.headerPlace = HeaderPlace.ABOVE
+            reader { sc ->
+                fun low(place: HeaderPlace) {
+                    waitFor("$place") { val h = box(R.id.header); val p = box(R.id.panel); val t = box(R.id.page); when (place) { HeaderPlace.TOP -> h.second <= t.first && t.second <= p.first; HeaderPlace.ABOVE -> t.second <= h.first && h.second <= p.first; HeaderPlace.BELOW -> t.second <= p.first && p.second <= h.first } }
+                    val floor = main { v<View>(R.id.root).run { IntArray(2).also(::getLocationOnScreen)[1] + height - paddingBottom } }
+                    assertTrue("$place: за краем", box(R.id.header).second <= floor && box(R.id.panel).second <= floor)
+                    assertTrue(main { v<View>(R.id.menu).height >= finger })
+                }
+                low(HeaderPlace.ABOVE)
+                fun focused() = main { a.window.decorView.hasWindowFocus() }
+                press(R.id.menu); waitFor("меню открыто") { !focused() }; Thread.sleep(500)
+                onView(withText(R.string.reader_search)).inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).check(matches(isDisplayed()))
+                InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                waitFor("меню закрыто") { focused() }
+                swipeDown(); waitFor("кнопок нет, шапка внизу") { !shown(R.id.panel) && shown(R.id.header) && box(R.id.header).first >= box(R.id.page).second }; swipeUp()
+                for (p in listOf(HeaderPlace.BELOW, HeaderPlace.TOP, HeaderPlace.ABOVE, HeaderPlace.TOP)) { r.headerPlace = p; sc.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); swipeDown(); swipeUp(); low(p); assertTrue("$p: меню открылось само", focused()) }
+            }
+        } finally { r.headerPlace = HeaderPlace.TOP }
+    }
+
     /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
     @Test fun backStaysUntilClosed() = reader { sc ->
         PlayerPrefs(ctx).backSeconds = -1

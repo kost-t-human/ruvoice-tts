@@ -1954,6 +1954,10 @@
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
+    <string name="ps_header_place">Место шапки с кнопками</string>
+    <string name="ps_header_top">Вверху</string>
+    <string name="ps_header_above">Внизу, над кнопками чтения</string>
+    <string name="ps_header_below">Внизу, под кнопками чтения</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
     <string name="ps_page_notes_idle">В свитке сноска открывается касанием её номера</string>

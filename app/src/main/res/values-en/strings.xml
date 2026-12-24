@@ -1882,6 +1882,10 @@
     <string name="ps_back_stays">Until I close it</string>
     <string name="ps_pinch">Font size with two fingers</string>
     <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
+    <string name="ps_header_place">Position of the header with buttons</string>
+    <string name="ps_header_top">At the top</string>
+    <string name="ps_header_above">At the bottom, above the reading buttons</string>
+    <string name="ps_header_below">At the bottom, below the reading buttons</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
     <string name="ps_page_notes">Footnotes at the page bottom</string>
     <string name="ps_page_notes_hint">The text of a footnote is shown under the page that has its number</string>

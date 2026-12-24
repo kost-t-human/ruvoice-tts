@@ -237,7 +237,7 @@ class PlayerSettingsTest : BookScreen() {
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
             tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false; panelHidden = true
-            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; fullScreen = true; hideHeader = true }
+            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")

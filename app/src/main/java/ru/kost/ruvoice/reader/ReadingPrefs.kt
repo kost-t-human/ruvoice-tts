@@ -84,6 +84,8 @@ enum class TapSides { TURN, FORWARD, NOTHING }
 enum class HoldText { MENU, READ, FIX }
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
 enum class ScrollFollow { EDGE, CENTER }
+/** Где номер страницы и кнопки книги: вверху или внизу, над кнопками чтения или под ними. */
+enum class HeaderPlace { TOP, ABOVE, BELOW }
 /** У какого края страницы палец меняет яркость. */
 enum class EdgeLight { BOTH, LEFT, RIGHT, NONE }
 
@@ -242,6 +244,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var fullScreen: Boolean get() = getB("fullScreen"); set(v) = putB("fullScreen", v)
     /** Вместе с кнопками внизу прячется и шапка; [headerTold] - как ее вернуть, уже сказано. */
     var hideHeader: Boolean get() = getB("hideHeader"); set(v) = putB("hideHeader", v)
+    var headerPlace: HeaderPlace get() = enumOf("headerPlace"); set(v) { sp.edit().putString("headerPlace", v.name).apply() }
     var headerTold: Boolean get() = getB("headerTold"); set(v) = putB("headerTold", v)
     /** Движение вниз посередине прячет кнопки внизу; вверх возвращает их всегда. */
     var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)

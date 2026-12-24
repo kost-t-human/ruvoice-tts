@@ -874,6 +874,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun booksRows() {
+            choice(R.string.ps_header_place, listOf(R.string.ps_header_top, R.string.ps_header_above, R.string.ps_header_below).map { getString(it) }, { r.headerPlace.ordinal }, back = keys("headerPlace")) { r.headerPlace = HeaderPlace.entries[it] }
         val p = player
         section(R.string.ps_group_list)
         choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }

@@ -1853,6 +1853,10 @@
     <string name="ps_back_stays">直到我关闭</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
+    <string name="ps_header_place">顶栏及其按钮的位置</string>
+    <string name="ps_header_top">顶部</string>
+    <string name="ps_header_above">底部，朗读按钮上方</string>
+    <string name="ps_header_below">底部，朗读按钮下方</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>

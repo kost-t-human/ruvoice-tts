@@ -248,7 +248,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.link == null) kept.link = PlayerLink(applicationContext)
         pv = PageView(this); pv.scroll = prefs.scroll
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
-        paint(); wire(); fullScreen()
+        paint(); wire(); fullScreen(); headerPlace()
         onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
@@ -1127,7 +1127,7 @@ class ReaderActivity : AppCompatActivity() {
         if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
         val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
         val focused = listOf(play, back, toVoice, asleep, forward, fromPage, timer).any { it.isAccessibilityFocused }
-        timerPlace(show && player.panelTimer)
+        timerPlace(show && player.panelTimer); headerPlace()
         // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
         val top = show || hidden || !prefs.hideHeader || ScreenReaders.anyActive(this)
         header.isVisible = top; controlsBack.isEnabled = !top
@@ -1137,6 +1137,15 @@ class ReaderActivity : AppCompatActivity() {
         if (!show && focused) focusPlay()
     }
     private val header: View by lazy { findViewById(R.id.header) }
+    /** Шапка на своем месте среди страницы и кнопок ([HeaderPlace]). */
+    private fun headerPlace() {
+        val root = header.parent as ViewGroup; val low = root.indexOfChild(header) - root.indexOfChild(panel)
+        val now = if (low > 0) HeaderPlace.BELOW else if (low == -1) HeaderPlace.ABOVE else HeaderPlace.TOP
+        val want = prefs.headerPlace
+        if (now == want) return
+        root.removeView(header)
+        root.addView(header, when (want) { HeaderPlace.TOP -> 0; HeaderPlace.ABOVE -> root.indexOfChild(panel); HeaderPlace.BELOW -> root.childCount })
+    }
     private val leaving = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() { PlayerService.leave(); isEnabled = false; onBackPressedDispatcher.onBackPressed() }
     }
@@ -1184,8 +1193,8 @@ class ReaderActivity : AppCompatActivity() {
     }
     private var panelBar: Snackbar? = null
 
-    /** Плашка над кнопками, а без них - у низа страницы, над тем, что лежит поверх нее. */
-    private fun Snackbar.low() = setAnchorView(if (panel.visibility == View.VISIBLE) panel else findViewById(R.id.over))
+    /** Плашка над всем, что стоит внизу, а без кнопок - у низа страницы, над тем, что лежит поверх нее. */
+    private fun Snackbar.low() = setAnchorView(if (header.isVisible && prefs.headerPlace == HeaderPlace.ABOVE) header else if (panel.visibility == View.VISIBLE) panel else findViewById(R.id.over))
     /** Фокус чтеца - на "Читать"; кнопок нет - на меню, откуда их возвращают. */
     private fun focusPlay() { (if (panel.visibility == View.VISIBLE) play else findViewById(R.id.menu)).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
     /** Сказать чтецу. Не от кнопки внизу: спрятанную он может не услышать. Объявление обрывает его "читать далее": пока листает он сам, молчим. */
@@ -1866,7 +1875,7 @@ class ReaderActivity : AppCompatActivity() {
         val names = all.map { o -> resources.getQuantityString(when (o.rule) { is SkipRule.Line -> R.plurals.reader_skip_line; is SkipRule.Brackets -> if (o.rule.square) R.plurals.reader_skip_square else R.plurals.reader_skip_round }, o.count, o.count) }
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_skip).setItems(names.toTypedArray()) { _, i ->
             val rule = all[i].rule
-            skips({ it - rule + rule }) { bar = snack(findViewById(R.id.root), getString(R.string.reader_skip_done)) { setAnchorView(R.id.panel).setTextMaxLines(8).patient().setAction(R.string.undo) { skips({ it - rule }) } } }
+            skips({ it - rule + rule }) { bar = snack(findViewById(R.id.root), getString(R.string.reader_skip_done)) { low().setTextMaxLines(8).patient().setAction(R.string.undo) { skips({ it - rule }) } } }
             refocus()
         }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
@@ -1908,7 +1917,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */
     private fun touched(e: MotionEvent) {
         val r = Rect(); header.getGlobalVisibleRect(r)
-        if (header.isVisible && e.y <= r.bottom) return
+        if (header.isVisible && e.y <= r.bottom && (prefs.headerPlace == HeaderPlace.TOP || e.y >= r.top)) return
         timer.getGlobalVisibleRect(r)   // и внизу он как в шапке: посмотреть на срок не значит продлить его
         if (!timer.isShown || !r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
     }
