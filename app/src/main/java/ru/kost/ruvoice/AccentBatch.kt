@@ -229,7 +229,7 @@ object AccentBatch {
         if (q.folder.isEmpty()) return
         val u = Uri.parse(q.folder)
         if (BookRecorder.keeps(app, q.folder)) return
-        if (BookRecorder.borrowed(app) != u) Library.giveBack(app, u, own = q.ownRead && !handed(app, q.folder))
+        Library.giveBack(app, u, own = q.ownRead && !handed(app, q.folder))
         if (PlacesFolder.tree(app) != q.folder) release(app, u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 

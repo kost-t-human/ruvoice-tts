@@ -414,7 +414,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             if (!keep) RecordLog.delete(dir(app))   // первым: умрем посреди уборки - ее закончит [cleanStale], а не предложат продолжить запись без звука
             file?.takeIf { it != next }?.let { if (copied(app, it) == false) delete(app, it) else SileroTtsService.note("запись: в начатом файле чужое или его не прочитать, не удален") }
             folder?.let { if (empty(app, it)) delete(app, it) }
-            read?.takeIf { !AccentBatch.keeps(app, "$it") && ready(app)[0] != it }?.let { Library.giveBack(app, it) }   // записанному в [DONE] оно еще нужно
+            read?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }
             write?.takeIf { !AccentBatch.keeps(app, "$it") && PlacesFolder.tree(app) != "$it" }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             if (keep) File(dir(app), JOB).delete() else dir(app).deleteRecursively()
         }
@@ -435,9 +435,19 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
         /** Последняя законченная запись: право читать, если его взяли мы, и сам файл или папка с главами. */
         private const val DONE = "recorded"
+        /** Прочесть [DONE] и поменять. Не [BookRecording]: зовут и из-под замка библиотеки, а его берут под тем. */
+        private val doneLock = Any()
         private fun ready(app: Context) = uris(File(app.noBackupFilesDir, DONE))
         /** Записанное больше не открывать: начата новая запись. */
-        internal fun forget(app: Context) { ready(app)[0]?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }; File(app.noBackupFilesDir, DONE).delete() }
+        internal fun forget(app: Context) {
+            // сначала забыть, потом отдать: иначе [takesOver] оставил бы право ей же
+            val read = synchronized(doneLock) { ready(app)[0].also { File(app.noBackupFilesDir, DONE).delete() } }
+            read?.takeIf { !AccentBatch.keeps(app, "$it") }?.let { Library.giveBack(app, it) }
+        }
+        /** Право читать [u] отпускает последний хозяин. Последняя законченная запись лежит там - оно теперь ее, уйдет вместе с ней ([forget]). */
+        fun takesOver(app: Context, u: Uri): Boolean = synchronized(doneLock) { ready(app).let { (read, to) ->
+            read == u || "$to".startsWith("$u/document/") && runCatching { File(app.noBackupFilesDir, DONE).writeText("$u\n$to") }.isSuccess
+        } }
         /** Дневник последней законченной записи, если не все прочитано: его последнее место говорит, что, вместе с оставшимся от прежних
          * записей этой книги ([RecordLog.unread]). */
         private const val MISSED = "missed"
@@ -446,7 +456,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         /** Папку [tree] взяла себе библиотека: право теперь ее, и у незаконченной записи тоже. Иначе [borrowed] не дал бы ей собрать папку из прав. */
         fun handOver(app: Context, tree: Uri): Unit = synchronized(BookRecording) {
             if (dir(app).isDirectory) runCatching { File(dir(app), HANDED).appendText("$tree\n") }
-            ready(app).let { if (it[0] == tree) runCatching { File(app.noBackupFilesDir, DONE).writeText("\n${it[1]}") } }
+            synchronized(doneLock) { ready(app).let { if (it[0] == tree) runCatching { File(app.noBackupFilesDir, DONE).writeText("\n${it[1]}") } } }
         }
         /** Файлы последней законченной записи по порядку глав; пусто - их уже нет или читать не дают. Не на главном потоке. */
         fun recorded(app: Context): List<Uri> = runCatching {

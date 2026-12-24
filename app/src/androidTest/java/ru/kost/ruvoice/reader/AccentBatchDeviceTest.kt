@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
@@ -26,6 +27,7 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.BookEntry
+import ru.kost.ruvoice.player.BookRecorder
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -115,6 +117,30 @@ class AccentBatchDeviceTest : BookScreen() {
         var added = false; main { Library.add(ctx, out) { added = true } }; waitFor("папка в библиотеке") { main { added } }; assertNull(AccentBatch.borrowed(ctx))
         docs.loseIndex(); assertTrue(Library.now(ctx).folders.any { it.tree == "$out" })
         start(folder = null); end(); assertEquals(1, state!!.queue.done); assertEquals(setOf(out), rights)
+    }
+
+    /** То же, но очередь убрали раньше, чем библиотека прочла права: папка в ней все равно соберется. */
+    @Test fun folderAddedToLibraryOutlivesQueue() {
+        pick(book("a.fb2", Docs.fb2("А"))); val out = docs.pickToWrite("mem:out", tree = true)
+        docs.card(false); start(out); end(); docs.card(true)
+        var added = false; main { Library.add(ctx, out) { added = true } }; waitFor("папка в библиотеке") { main { added } }
+        docs.loseIndex(); main { AccentBatch.restart() }; assertFalse(Library.loaded)
+        AccentBatch.discard(ctx); waitFor("убрана") { !dir.exists() }
+        assertFalse(Library.loaded); assertEquals(setOf(out), rights); assertTrue(Library.now(ctx).folders.any { it.tree == "$out" })
+    }
+
+    /** В папке очереди лежит последняя запись книги: очередь убрали, а право читать остается записи и уходит с ней. */
+    @Test fun rightGoesToRecording() {
+        val recorded = File(ctx.noBackupFilesDir, "recorded"); val was = recorded.takeIf { it.exists() }?.readBytes()   // запись человека
+        try {
+            pick(book("a.fb2", Docs.fb2("А"))); val out = docs.pickToWrite("mem:out", tree = true); docs.write("out/Туман/01.m4a", "звук")
+            docs.card(false); start(out); end(); docs.card(true)
+            recorded.writeText("\n${DocumentsContract.buildDocumentUriUsingTree(out, "mem:out/Туман")}")
+            AccentBatch.discard(ctx); waitFor("убрана") { !dir.exists() }
+            assertEquals(setOf(out), rights); assertTrue(ctx.contentResolver.persistedUriPermissions.none { it.uri == out && it.isWritePermission })
+            assertEquals(out, BookRecorder.borrowed(ctx)); assertEquals(1, BookRecorder.recorded(ctx).size)
+            BookRecorder.forget(ctx); assertEquals(emptySet<Uri>(), rights)
+        } finally { if (was == null) recorded.delete() else recorded.writeBytes(was) }
     }
 
     /** Очередь, какой ее застала смерть процесса на ходу. */
