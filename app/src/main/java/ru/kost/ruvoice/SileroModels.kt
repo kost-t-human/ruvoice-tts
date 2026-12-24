@@ -82,7 +82,6 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
     /** [f] на своем потоке с тем же nice; ответ - дождаться и взять исход. Прерывание ожидающего не бросает загрузку на полпути. */
     private fun <T> aside(f: () -> T): () -> Result<T> {
-        if (oneByOne) { val r = runCatching(f); return { r } }
         val nice = android.os.Process.getThreadPriority(android.os.Process.myTid()); var r: Result<T>? = null
         // нет памяти на поток - грузим здесь: брошенный помощник дописал бы модуль уже после release()
         val t = try { Thread({ android.os.Process.setThreadPriority(nice); r = runCatching(f) }, "load").apply { start() } } catch (e: OutOfMemoryError) { runCatching(f).let { return { it } } }
@@ -369,7 +368,6 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         // класс не загрузится до конца процесса. Модули грузятся разом ([ensureLoaded]), поэтому ставим заранее.
         init { if (!NativeLoader.isInitialized()) NativeLoader.init(SystemDelegate()) }
 
-        @Volatile var oneByOne = false //TMP
         @androidx.annotation.VisibleForTesting @Volatile var beforeMel: (() -> Unit)? = null
 
         /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.

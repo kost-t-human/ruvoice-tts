@@ -150,6 +150,16 @@ class PlayerSettingsTest : BookScreen() {
             main { row(R.string.ps_shake_wait).performClick() }; onView(withText(sec(45))).inRoot(isDialog()).check(matches(isChecked()))
             choice(0); assertEquals("после своего - готовое", 30, p.shakeSec)
         }
+        // деления у длинной паузы неровные, а вводят миллисекунды; "исходное" и у строки без имени ключа
+        p.engineTone = false
+        fun num(title: Int) = main { row(title).findViewById<TextView>(R.id.value).text.toString() }
+        settings(VOICE) {
+            main { row(R.string.ps_pause_paragraph).findViewById<View>(R.id.head).performClick() }
+            type("720"); tapOn(withText(R.string.save), isDialog()); assertEquals(720, p.pauseParagraph); assertTrue(num(R.string.ps_pause_paragraph), "720" in num(R.string.ps_pause_paragraph))
+            main { row(R.string.ps_pause_paragraph).findViewById<View>(R.id.head).performClick() }
+            tapOn(withText(R.string.ps_terms_default), isDialog()); tapOn(withText(R.string.save), isDialog()); assertEquals(ru.kost.ruvoice.player.BooksFile.PLAYER_DEFAULTS.getValue("pauseParagraph"), p.pauseParagraph)
+            main { row(R.string.reader_tempo).findViewById<View>(R.id.head).performClick() }; type("1,23"); tapOn(withText(R.string.save), isDialog()); assertEquals(1.23f, p.tempo)
+        }
         settings(TEXT) {
             main { row(R.string.ps_lines).findViewById<View>(R.id.head).performClick() }
             type("1,27"); tapOn(withText(R.string.save), isDialog()); assertEquals(1.27f, r.lineSpacing)

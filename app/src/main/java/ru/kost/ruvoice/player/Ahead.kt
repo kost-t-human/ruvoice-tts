@@ -41,7 +41,7 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
     val room: Boolean get() { root.mkdirs(); return used < limit && free() >= MIN_FREE }
     private var used = 0L
     /** Предел занят дальним, а впереди от [para] не готово: удалить самое дальнее после него. false - нечего. */
-    fun yield(para: Int): Boolean {
+    fun makeRoom(para: Int): Boolean {
         if (used < limit) return false   // мало места у телефона, а не у нас
         val far = dir.listFiles().orEmpty().maxByOrNull { place(it) }?.takeIf { place(it) in para + 1 until Int.MAX_VALUE } ?: return false
         val n = far.length(); return far.delete().also { if (it) used -= n }

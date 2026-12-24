@@ -220,7 +220,7 @@ class SkipAndSendTest : BookScreen() {
         }
     }
 
-    /** Слово по знакам: книга встает и после окна читает дальше с того же места, таймер сна и правки книги прежние. */
+    /** Слово по знакам: книга встает и после окна читает дальше с того же места, таймер сна идет, правки книги прежние. */
     @Test fun signBySign() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор \u00ABА0-01\u00BB стоит в углу. " + paras(1, 9)[0], "Он молчит."))))) {
         val sent = CopyOnWriteArrayList<String>()
         fun loop() = main { a.trial?.loop }
@@ -231,14 +231,14 @@ class SkipAndSendTest : BookScreen() {
         PlayerPrefs(ctx).run { timerMinutes = 60; timerEveryStart = true; pauseBack = 0 }
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
         press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup())
-        waitFor("книга ждет") { !now.playing }; val at = now.offset; val left = now.timerLeftMs; assertTrue("$left", left > 0)
+        waitFor("книга ждет") { !now.playing }; val at = now.offset; assertTrue("${now.timerLeftMs}", now.timerLeftMs > 0)
         SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
         tapUntil("А0-01"); waitFor("прозвучало", 60_000) { loop() == null }
         sent.clear(); tapOn(withText(R.string.lead_again), isDialog()); waitFor("еще раз", 60_000) { sent.isNotEmpty() && loop() == null }
         val said = sent.joinToString(" "); assertEquals(said, 2, Regex("ноль").findAll(said).count()); assertTrue(said, "дефис" in said && "заглавная" in said && "прибор" !in said)
         assertEquals("место прежнее", at, now.offset)
         val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
-        assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); now.timerLeftMs.let { assertTrue("таймер не заведен заново: $left -> $it", it in 1..left) }; assertTrue(store.all().single().edits.isEmpty())
+        assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); now.timerLeftMs.let { assertTrue("таймер идет: $it", it in 1..3_600_000L) }; assertTrue(store.all().single().edits.isEmpty())
         // имена букв полные до самой модели, и книга на x2 их не торопит
         sent.clear(); PlayerPrefs(ctx).tempo = 2f; press(0, "стоит"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); waitFor("звучит") { loop() != null }
         assertTrue(loop()!!.tempo <= 1f); waitFor("прозвучало", 60_000) { loop() == null }

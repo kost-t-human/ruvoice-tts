@@ -87,6 +87,15 @@ class AheadTest {
         Ahead.trim(root, Long.MAX_VALUE); assertEquals(listOf(0), ready()); assertEquals("u", Ahead.owner(root))
     }
 
+    /** Вернулись назад, а предел занят дальним: оно уступает ближнему, но не дальше нужного места и не из-за полного телефона. */
+    @Test fun farMakesRoomForNear() {
+        ahead().write(0, "k", chunks, 48_000); val one = files().single().length(); assertTrue(root.deleteRecursively())
+        val a = ahead(limit = one * 3 / 2); a.keep(listOf(0, 100, 200, 1000).map { it to "k" }, "u"); for (p in listOf(200, 1000)) assertTrue(a.write(p, "k", chunks, 48_000))
+        assertFalse(a.room); assertTrue(a.makeRoom(0)); assertTrue(a.room); assertFalse("место есть - не трогать", a.makeRoom(0))
+        assertTrue(a.write(0, "k", chunks, 48_000)); assertFalse(a.room); assertFalse("дальше нечего", a.makeRoom(200))
+        assertEquals(listOf(0, 200), files().map { it.name.substringBefore('.').toInt() }.sorted())
+    }
+
     /** С середины: звук ненужных кусков не достается. */
     @Test fun passSkipsBeginning() {
         ahead().write(100, "k", chunks, 48_000)

@@ -158,6 +158,12 @@ class SrSpeedDeviceTest {
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(R.string.save)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click())
             assertEquals(1.23f, slider().value, 0.001f); assertEquals("×1.23", at { it.findViewById<android.widget.TextView>(R.id.srRateValue).text.toString() })
             sc.recreate(); assertEquals("поворот", 1.23f, slider().value, 0.001f); assertEquals(1.23f, prefs.srRate, 0.001f)
+            // проба вернулась сама: введенное не округлилось
+            at { a -> a.findViewById<Slider>(R.id.srRate).value = 1.5f; a.findViewById<Button>(R.id.srTry).performClick() }; assertNotNull(SrSpeed.trial())
+            ins.runOnMainSync { SrSpeed.stop(); SrSpeed.onChange!!() }; ins.waitForIdleSync(); assertEquals("после пробы", 1.23f, slider().value, 0.001f)
+            // сотня шагов с клавиатуры: значение не сползает с сетки, иначе Slider падал на следующей отрисовке
+            at { a -> a.findViewById<Slider>(R.id.srRate).let { s -> repeat(70) { s.value += s.stepSize }; assertEquals(1.93f, s.value, 0f); s.value = 1.23f } }
+            assertEquals("чтецу - кнопка", android.widget.Button::class.java.name, at { (it.findViewById<android.view.View>(R.id.srRateValue).parent as android.view.View).createAccessibilityNodeInfo().className })
             // нажать и отпустить правее середины
             fun touch(what: Int) = at { a -> a.findViewById<Slider>(R.id.srRate).let { it.dispatchTouchEvent(android.view.MotionEvent.obtain(android.os.SystemClock.uptimeMillis(), android.os.SystemClock.uptimeMillis(), what, it.width * 0.6f, it.height / 2f, 0)) } }
             touch(android.view.MotionEvent.ACTION_DOWN); touch(android.view.MotionEvent.ACTION_UP)

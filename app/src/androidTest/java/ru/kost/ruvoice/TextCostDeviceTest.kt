@@ -27,8 +27,7 @@ class TextCostDeviceTest {
         val m = SileroModels.shared(ctx)
         // холодный старт после выгрузки по простою: файлы уже в памяти системы
         m.ensureLoaded(null)
-        for (w in listOf(true, false, true, false)) { SileroModels.oneByOne = w //TMP
-        out("BENCH загрузка моделей " + (if (w) "подряд" else "разом") + ": " + List(6) { m.release(); val t0 = System.nanoTime(); m.ensureLoaded(null); ms(t0).toInt() }.sorted()) }
+        out("BENCH загрузка моделей, мс: " + List(6) { m.release(); val t0 = System.nanoTime(); m.ensureLoaded(null); ms(t0).toInt() }.sorted())
         fun each(n: Int, f: (Int) -> Unit): Double { repeat(5) { f(it) }; return List(n) { k -> System.nanoTime().let { f(k); ms(it) } }.sorted()[n / 2] }
         out("BENCH Stress %.1f мс".format(each(50) { Stress(d, m, emptyMap(), rules) }))
         out("BENCH поле ввода %.1f мс".format(each(100) { Rules.isEditField("Кнопка", Rules.EDIT_FIELD_MARKERS) }))
