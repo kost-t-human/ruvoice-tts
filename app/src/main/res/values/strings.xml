@@ -1918,6 +1918,9 @@
     <string name="ps_headings_text">Как текст</string>
     <string name="ps_justify">Выравнивать по ширине</string>
     <string name="ps_justify_idle">Сейчас не действует: эта версия Android, выравнивая строки, теряет расстояние между буквами. Верните его на 0.</string>
+    <string name="ps_justify_large">Сейчас не видно: буквы крупные, и в строку их входит меньше 28. Чтобы выравнивать и такие строки, включите настройку под этой</string>
+    <string name="ps_justify_short">Выравнивать и короткие строки</string>
+    <string name="ps_justify_short_hint">При крупном шрифте пробелы между словами будут широкими</string>
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_color">Цвет подсветки</string>
     <string name="ps_marking">Сила подсветки</string>
@@ -2103,6 +2106,7 @@
     <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>
     <string name="ps_words_font">буквы, гарнитура шрифта, ttf, otf</string>
     <string name="ps_words_lines">расстояние между строками, плотность</string>
+    <string name="ps_words_justify">выравнивание, по краям, правый край, ровный, растянуть</string>
     <string name="ps_words_sides">отступ, края, ширина</string>
     <string name="ps_words_theme">ночь, тёмная, чёрный, белый, сепия, фон, цвет</string>
     <string name="ps_words_own">своя тема, буквы, контраст, палитра</string>

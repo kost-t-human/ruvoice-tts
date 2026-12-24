@@ -139,6 +139,13 @@ class ReadingPrefsTest {
         p.noteSize = 500; assertEquals(100, p.noteSize); assertEquals(80, prefs(mapOf("noteSize" to "крупно")).noteSize)
     }
 
+    /** Выключка коротких строк пересчитывает страницы, только когда она есть. */
+    @Test fun justifyShortInLayoutKey() {
+        val p = prefs(); assertFalse(p.justifyShort); val before = p.look()
+        p.justifyShort = true; assertEquals("$before|short", p.look())
+        p.justify = false; val plain = p.look(); p.justifyShort = false; assertEquals(plain, p.look())
+    }
+
     @Test fun headingsInLayoutKey() {
         val p = prefs(); assertEquals(Headings.NORMAL, p.headings); val before = p.look()
         p.headings = Headings.LARGER; assertEquals("$before|LARGER", p.look())

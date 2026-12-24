@@ -387,15 +387,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         })
     }
 
-    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
-    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: If = If(), idle: () -> Int = { 0 }, back: Back? = named(get), set: (Boolean) -> Unit) {
+    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. [note] - тоже вместо
+     * подсказки, но строка остается живой. */
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: If = If(), idle: () -> Int = { 0 }, back: Back? = named(get), note: () -> Int = { 0 }, set: (Boolean) -> Unit) {
         val v = row(R.layout.item_rule, title, visible, back, { words(hint) }) { getString(if (get()) R.string.state_on else R.string.state_off) } ?: return
         val about = v.findViewById<TextView>(R.id.hint)
         val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
         v.asSwitchRow(sw); v.setOnClickListener { if (v.isEnabled) sw.toggle() }   // как в pick
         syncs += {
-            val why = idle(); val text = if (why != 0) why else hint
-            if (text == 0) about.visibility = View.GONE else about.setText(text)
+            val why = idle(); val text = listOf(why, note(), hint).firstOrNull { it != 0 } ?: 0
+            about.visibility = if (text == 0) View.GONE else View.VISIBLE
+            if (text != 0) about.setText(text)
             for (x in listOf(v, v.findViewById(R.id.title), sw)) x.isEnabled = why == 0
             sw.isChecked = get()
         }
@@ -840,13 +842,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
         slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }, back = keys("marginDp")) { r.marginDp = it.toInt() }
+        val lost = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }
+        // ширина страницы книги, а не образца: он бывает уже
+        fun short() = ChapterLayout.shortLines(r, resources.displayMetrics.widthPixels - 2 * dp(r.marginDp))
+        toggle(R.string.ps_justify, 0, r::justify, android8(), lost, note = { if (r.justify && !r.justifyShort && short()) R.string.ps_justify_large else 0 }) { r.justify = it }
+        toggle(R.string.ps_justify_short, R.string.ps_justify_short_hint, r::justifyShort, android8() + on(R.string.ps_justify, r::justify), lost) { r.justifyShort = it }
         rare {
             slider(R.string.ps_top, { 0f }, 64f, 2f, ::number, { r.marginTopDp.toFloat() }, back = keys("marginTopDp")) { r.marginTopDp = it.toInt() }
             slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }, back = keys("marginBottomDp")) { r.marginBottomDp = it.toInt() }
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
             choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
-            toggle(R.string.ps_justify, 0, r::justify, android8(), idle = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }) { r.justify = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
         }

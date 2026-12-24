@@ -127,6 +127,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var marginBottomDp: Int get() = getI("marginBottomDp", 0, 64); set(v) = putI("marginBottomDp", v.coerceIn(0, 64))
     var redLineEm: Float get() = getF("redLineEm", 0f, 3f); set(v) = putF("redLineEm", v.coerceIn(0f, 3f))
     var justify: Boolean get() = getB("justify"); set(v) = putB("justify", v)
+    /** И там, где в строке мало букв ([ChapterLayout.shortLines]). */
+    var justifyShort: Boolean get() = getB("justifyShort"); set(v) = putB("justifyShort", v)
     var bold: Boolean get() = getB("bold"); set(v) = putB("bold", v)
     /** Крупный шрифт: не мельче 28 sp, межстрочный от 1.4, жирнее (см. eff*). */
     var large: Boolean get() = theme == ReaderTheme.LARGE || getB("largeText")
@@ -171,7 +173,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { notesBelow } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } +
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { notesBelow } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } + listOf("short").filter { justify && justifyShort } +
         listOf("notes$noteSize").filter { notesBelow && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки

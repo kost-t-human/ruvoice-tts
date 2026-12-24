@@ -68,13 +68,9 @@ class ChapterLayout(
 
     init {
         val ctx = prefs.ctx
-        val p = TextPaint(paint).apply {
-            textSize = ParaStyles.emPx(ctx, prefs); typeface = prefs.resolveTypeface()
-            textLocale = Locale(doc.lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
-        }
+        val p = TextPaint(paint).dress(prefs, doc.lang)
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
-        // в короткой строке (крупный шрифт, узкое окно) два-три пробела: растянутые, они стали бы дырами
-        justify = prefs.justify && !(prefs.letterSpacingEm > 0 && losesSpacing) && Build.VERSION.SDK_INT >= 26 && avail >= MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
+        justify = prefs.justify && !(prefs.letterSpacingEm > 0 && losesSpacing) && Build.VERSION.SDK_INT >= 26 && (prefs.justifyShort || !short(avail, p))
         layouts = ch.paras.map { para ->
             val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty(), justify, headings)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
@@ -205,6 +201,14 @@ class ChapterLayout(
         /** Сколько букв должно входить в строку, чтобы выравнивать ее по ширине. */
         private const val MIN_JUSTIFIED = 28
         private const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
+        private fun TextPaint.dress(prefs: ReadingPrefs, lang: String) = apply {
+            textSize = ParaStyles.emPx(prefs.ctx, prefs); typeface = prefs.resolveTypeface()
+            textLocale = Locale(lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
+        }
+        private fun short(width: Int, p: TextPaint) = width < MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
+        /** На странице с текстом шириной [width] px строки короткие (крупный шрифт, узкое окно), в них два-три пробела: растянутые, они стали
+         *  бы дырами. Выравниваются, только если попросили ([ReadingPrefs.justifyShort]). */
+        fun shortLines(prefs: ReadingPrefs, width: Int): Boolean = short(width, TextPaint().dress(prefs, "ru"))
     }
 
     private fun flowing(p: Para) = p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE

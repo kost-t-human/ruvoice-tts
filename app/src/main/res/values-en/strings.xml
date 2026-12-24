@@ -1845,6 +1845,9 @@
     <string name="ps_headings_text">Same as text</string>
     <string name="ps_justify">Justify text</string>
     <string name="ps_justify_idle">Has no effect now: this Android version drops letter spacing when it justifies text. Set letter spacing back to 0.</string>
+    <string name="ps_justify_large">Not visible now: the letters are large, and fewer than 28 of them fit on a line. To justify such lines too, turn on the setting below this one</string>
+    <string name="ps_justify_short">Justify short lines too</string>
+    <string name="ps_justify_short_hint">With large text the gaps between words will be wide</string>
     <string name="ps_hyphens">Hyphenation</string>
     <string name="ps_color">Highlight color</string>
     <string name="ps_marking">Highlight strength</string>
@@ -2025,6 +2028,7 @@
     <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>
     <string name="ps_words_font">letters, typeface, ttf, otf</string>
     <string name="ps_words_lines">line spacing, density</string>
+    <string name="ps_words_justify">alignment, full width, right edge, even, stretch</string>
     <string name="ps_words_sides">margins, edges, width</string>
     <string name="ps_words_theme">night, dark, black, white, sepia, background, color</string>
     <string name="ps_words_own">custom theme, letters, contrast, palette</string>

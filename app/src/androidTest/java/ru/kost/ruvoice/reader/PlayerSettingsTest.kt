@@ -237,7 +237,7 @@ class PlayerSettingsTest : BookScreen() {
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
-        r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
+        r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; justifyShort = true; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; panelHidden = true
@@ -724,7 +724,11 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_sides, 30f); assertEquals(30, r.marginDp)
         slide(R.string.ps_top, 2f); assertEquals(2, r.marginTopDp); slide(R.string.ps_bottom, 4f); assertEquals(4, r.marginBottomDp)
         slide(R.string.ps_para, 0.7f); assertEquals(0.7f, r.paraSpacingEm, 1e-4f); slide(R.string.ps_red, 0f); assertEquals(0f, r.redLineEm)
-        flip(R.string.ps_justify); assertFalse(r.justify)
+        r.fontSizeSp = 16f; r.typeface = "serif"; r.marginDp = 8; r.bold = false; flip(R.string.ps_widows); flip(R.string.ps_widows)   // строка узнает о смене по любой правке
+        assertFalse(main { row(R.string.ps_justify).findViewById<View>(R.id.hint).isShown })
+        slide(R.string.ps_size, 48f); assertEquals("не действует и почему", str(R.string.ps_justify_large), value(R.string.ps_justify)); assertTrue(main { row(R.string.ps_justify).isEnabled })
+        flip(R.string.ps_justify_short); assertTrue(r.justifyShort); assertFalse("действует", main { row(R.string.ps_justify).findViewById<View>(R.id.hint).isShown })
+        flip(R.string.ps_justify); assertFalse(r.justify); assertFalse("нечего и коротким", shown(R.string.ps_justify_short))
         pick(R.string.ps_hyphens, 2); assertEquals(Hyphenation.FULL, r.hyphenation)
         flip(R.string.ps_widows); assertFalse(r.widows)
         assertEquals(str(R.string.ps_headings_normal), value(R.string.ps_headings)); pick(R.string.ps_headings, 2); assertEquals(Headings.TEXT, r.headings); assertTrue(marked(R.string.ps_headings))

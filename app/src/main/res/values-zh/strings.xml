@@ -1815,6 +1815,9 @@
     <string name="ps_headings_text">与正文相同</string>
     <string name="ps_justify">两端对齐</string>
     <string name="ps_justify_idle">目前不起作用：此版本的 Android 在两端对齐时会丢失字间距。请将字间距改回 0。</string>
+    <string name="ps_justify_large">目前看不到效果：字号较大，每行放不下 28 个字母。如果这样的行也要对齐，请打开下面的设置</string>
+    <string name="ps_justify_short">短行也两端对齐</string>
+    <string name="ps_justify_short_hint">字号较大时，词与词之间的空隙会很宽</string>
     <string name="ps_hyphens">断词</string>
     <string name="ps_color">高亮颜色</string>
     <string name="ps_marking">高亮强度</string>
@@ -1993,6 +1996,7 @@
     <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>
     <string name="ps_words_font">字体, 字形, ttf, otf</string>
     <string name="ps_words_lines">行距, 疏密</string>
+    <string name="ps_words_justify">对齐, 左右对齐, 右边, 拉伸</string>
     <string name="ps_words_sides">边距, 页边, 宽度</string>
     <string name="ps_words_theme">夜间, 深色, 黑, 白, 背景, 颜色</string>
     <string name="ps_words_own">自定义主题, 对比度, 调色板</string>

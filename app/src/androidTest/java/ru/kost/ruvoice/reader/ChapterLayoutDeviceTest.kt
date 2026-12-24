@@ -281,7 +281,7 @@ class ChapterLayoutDeviceTest {
         assertTrue(msg, ratios.isNotEmpty())
     }
 
-    /** В строку входит меньше 28 букв: по левому краю, что бы ни стояло в настройке. */
+    /** В строку входит меньше 28 букв: по левому краю, пока не попросили и таких. */
     @Test fun shortLinesNotJustified() {
         prefs.justify = true
         val t = List(12) { "в аптеку, не в свою обычную, а в чужую" }.joinToString(" ")
@@ -291,6 +291,9 @@ class ChapterLayoutDeviceTest {
         val (short, left) = mode((em * 10).toInt()); val (long, wide) = mode((em * 20).toInt())
         assertTrue("букв в строке $short и $long", short < 28 && long > 28)
         assertTrue("короткие строки по ширине", left); assertFalse("длинные не по ширине", wide)
+        assertTrue(ChapterLayout.shortLines(prefs, (em * 10).toInt())); assertFalse(ChapterLayout.shortLines(prefs, (em * 20).toInt()))
+        prefs.justifyShort = true
+        try { assertFalse("попросили и короткие", mode((em * 10).toInt()).second) } finally { prefs.justifyShort = false }
     }
 
     @Test fun nbspInLayoutText() {
