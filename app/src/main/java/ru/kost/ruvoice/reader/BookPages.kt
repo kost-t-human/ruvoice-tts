@@ -63,6 +63,7 @@ class BookPages(
         set(v) { field = v; pump() }
 
     private val pagesBy = ConcurrentHashMap<Int, List<Page>>()
+    private val heights = ConcurrentHashMap<Int, Int>()   // глава с просветом после нее, px
     private val layoutsBy = HashMap<Int, ChapterLayout>()  // под synchronized(layoutsBy)
     @Volatile private var guess = PageGuess(doc.length, known)  // add под synchronized(layoutsBy)
     private val thread = HandlerThread("book-layout", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
@@ -89,10 +90,11 @@ class BookPages(
         return if (flow) at + near(nonEmpty.filter { it > f }) + near(nonEmpty.filter { it < f }.asReversed())
             else at + listOfNotNull(nonEmpty.lastOrNull { it < f }, nonEmpty.firstOrNull { it > f })
     }
-    /** Первые из [chapters], пока в них не наберется три страницы: столько свиток показывает и держит готовым за краем главы. */
+    /** Первые из [chapters], пока в них не наберется три экрана: столько свиток показывает и держит готовым за краем главы. Считать
+     * страницами нельзя: главы из одного заголовка - это страница каждая, а на экране их несколько, и свиток вставал перед ними. */
     private fun near(chapters: List<Int>): List<Int> {
-        val out = ArrayList<Int>(); var pages = 0
-        for (c in chapters) { out += c; pages += pagesBy[c]?.size ?: break; if (pages >= 3 || out.size == 24) break }
+        val out = ArrayList<Int>(); var tall = 0
+        for (c in chapters) { out += c; tall += heights[c] ?: break; if (tall >= 3 * height || out.size == 24) break }
         return out
     }
 
@@ -126,7 +128,7 @@ class BookPages(
         var ok = false
         synchronized(layoutsBy) {
             if (gen == generation) {
-                ok = true
+                ok = true; heights[c] = cl.height + cl.chapterGap
                 if (pg != null) { pagesBy[c] = pg; guess.add(pg) }
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
@@ -321,7 +323,7 @@ class BookPages(
         // focus до всего, generation++ последним под замком: задача, увидевшая новый generation, видит и новый focus,
         // и пустые pagesBy; старая задача под тем же замком либо успела положить результат (его сотрут), либо отвергнута
         focus = chapterOf(anchor)
-        synchronized(layoutsBy) { pagesBy.clear(); layoutsBy.clear(); guess = PageGuess(doc.length, known); generation++ }
+        synchronized(layoutsBy) { pagesBy.clear(); heights.clear(); layoutsBy.clear(); guess = PageGuess(doc.length, known); generation++ }
         pump()
     }
 }

@@ -237,7 +237,8 @@
     <string name="export_settings">Export settings…</string>
     <string name="import_settings">Import settings…</string>
     <string name="import_title">Import settings</string>
-    <string name="import_confirm">Replace the current settings, profiles, stress and replacement lists and the list on the Names tab with the contents of the file? You can undo this right after the import.</string>
+    <string name="import_confirm">Replace the current speech and book player settings, profiles, stress and replacement lists and the list on the Names tab with the contents of the file? You can undo this right after the import.</string>
+    <string name="import_no_books">This file was saved by an earlier version and has no book player settings. They will stay as they are now.</string>
     <string name="import_confirm_yes">Replace</string>
     <string name="cancel">Cancel</string>
     <string name="settings_file_wait">The settings file is large, please wait…</string>
@@ -1849,7 +1850,7 @@
     <string name="ps_hold_menu">Open the menu</string>
     <string name="ps_hold_text_hint">Without the menu, copy a phrase or look up a word from the book menu, \"Current phrase\".</string>
     <string name="ps_edge_light">Brightness by sliding along the edge</string>
-    <string name="ps_edge_light_hint">An edge without brightness acts as the middle of the page</string>
+    <string name="ps_edge_light_hint">Sliding along an edge without brightness works as in the middle of the page</string>
     <string name="ps_edge_both">Both edges</string>
     <string name="ps_edge_left">Left edge</string>
     <string name="ps_edge_right">Right edge</string>
@@ -1861,7 +1862,6 @@
     <string name="ps_header">Hide the header too</string>
     <string name="ps_header_hint">Goes away with the buttons below. Tap the page near the top edge or go back to return it</string>
     <string name="ps_full">Full screen</string>
-    <string name="ps_full_hint">Without the status bar and the phone buttons</string>
     <string name="ps_back_shown">How long the return button stays</string>
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
@@ -2094,6 +2094,7 @@
     <string name="help_para_text">Double tap reads from it. Pronunciation, word lookup and copying are in the screen reader actions</string>
     <string name="help_scroll">Scroll gesture</string>
     <string name="help_scroll_text">Turns the page</string>
+    <string name="help_scroll_screen">Moves the text by a screen</string>
     <string name="help_actions_text">Other steps through the book are in the screen reader actions</string>
     <string name="help_letters">Read by words and letters</string>
     <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>

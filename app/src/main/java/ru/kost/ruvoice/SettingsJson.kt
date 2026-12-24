@@ -13,6 +13,7 @@ import org.json.JSONObject
  * "voice_bind" — только у привязанного к голосу;
  * "prefs" — по-прежнему настройки активного профиля: старая версия приложения прочтёт их и пропустит профили,
  * а файл старой версии без "profiles" ложится в активный профиль.
+ * "books":{"player":{…},"reading":{…}} — настройки плеера книг и вида страницы (BooksFile.settings), без самих книг и мест.
  * В v1 stress/replace были строками одного файла — при разборе они становятся списком «Основной».
  * Prefs.exportJson/importJson — тонкие обёртки поверх этого объекта, здесь же вся логика,
  * которую удобно тестировать без Android Context.
@@ -24,14 +25,14 @@ object SettingsJson {
     /** Разобранный файл: prefs как есть (типы JSON); словари и выключенные — null, если ключа не было. */
     data class Parsed(val prefs: Map<String, Any>, val stress: Map<String, String>?, val replace: Map<String, String>?,
                       val stressOff: Set<String>?, val replaceOff: Set<String>?, val audit: Map<String, String>? = null,
-                      val profiles: List<ProfileEntry>? = null, val activeProfile: String? = null)
+                      val profiles: List<ProfileEntry>? = null, val activeProfile: String? = null, val books: JSONObject? = null)
 
     /** [voice] — голос, к которому привязан профиль (Profiles.bind), null — не привязан. */
     class ProfileEntry(val name: String, val main: Boolean, val prefs: Map<String, Any>, val voice: String? = null)
 
     fun build(prefsMap: Map<String, Any>, stress: Map<String, String>, replace: Map<String, String>,
               stressOff: Set<String>, replaceOff: Set<String>, audit: Map<String, String> = emptyMap(),
-              profiles: List<ProfileEntry> = emptyList(), activeProfile: String? = null): String {
+              profiles: List<ProfileEntry> = emptyList(), activeProfile: String? = null, books: JSONObject? = null): String {
         val prefsJson = JSONObject()
         for ((key, value) in prefsMap) prefsJson.put(key, value)
         val root = JSONObject()
@@ -47,6 +48,7 @@ object SettingsJson {
             profiles.forEach { arr.put(JSONObject().put("name", it.name).put("main", it.main).put("prefs", ProfileData.encode(it.prefs))
                 .apply { it.voice?.let { v -> put("voice_bind", v) } }) }
         }))
+        books?.let { root.put("books", it) }
         return root.toString(2)
     }
 
@@ -72,7 +74,7 @@ object SettingsJson {
             }
         }?.takeIf { it.isNotEmpty() }
         return Parsed(prefs, dicts(root, "stress"), dicts(root, "replace"), names(root, "stress_off"), names(root, "replace_off"), dicts(root, "audit"),
-            list, prof?.optString("active")?.takeIf { list != null && it.isNotEmpty() })
+            list, prof?.optString("active")?.takeIf { list != null && it.isNotEmpty() }, root.optJSONObject("books"))
     }
 
     /** v2 — объект имя→текст; v1 — строка, она же список «Основной». */

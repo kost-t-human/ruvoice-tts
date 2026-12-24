@@ -239,7 +239,8 @@
     <string name="export_settings">Экспорт настроек…</string>
     <string name="import_settings">Импорт настроек…</string>
     <string name="import_title">Импорт настроек</string>
-    <string name="import_confirm">Заменить текущие настройки, профили, списки ударений и замен и список вкладки «Имена» содержимым файла? Сразу после импорта это можно отменить.</string>
+    <string name="import_confirm">Заменить текущие настройки озвучки и плеера книг, профили, списки ударений и замен и список вкладки «Имена» содержимым файла? Сразу после импорта это можно отменить.</string>
+    <string name="import_no_books">Настроек плеера книг в этом файле нет: он сохранён прошлой версией. Они останутся как сейчас.</string>
     <string name="import_confirm_yes">Заменить</string>
     <string name="cancel">Отмена</string>
     <string name="settings_file_wait">Файл настроек большой, подождите…</string>
@@ -1920,7 +1921,7 @@
     <string name="ps_hold_menu">Открыть меню</string>
     <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
     <string name="ps_edge_light">Яркость пальцем по краю</string>
-    <string name="ps_edge_light_hint">Край без яркости работает как середина страницы</string>
+    <string name="ps_edge_light_hint">Движение по краю без яркости - как посередине страницы</string>
     <string name="ps_edge_both">По обоим краям</string>
     <string name="ps_edge_left">По левому</string>
     <string name="ps_edge_right">По правому</string>
@@ -1932,7 +1933,6 @@
     <string name="ps_header">Прятать и шапку</string>
     <string name="ps_header_hint">Уходит вместе с кнопками внизу. Возвращает касание страницы у верхнего края или шаг назад</string>
     <string name="ps_full">Во весь экран</string>
-    <string name="ps_full_hint">Без строки состояния и кнопок телефона</string>
     <string name="ps_back_shown">Сколько видна кнопка возврата</string>
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
@@ -2180,6 +2180,7 @@
     <string name="help_para_text">Двойное касание читает с него. Произношение, поиск слова и копирование - в действиях чтеца</string>
     <string name="help_scroll">Жест прокрутки</string>
     <string name="help_scroll_text">Листает страницу</string>
+    <string name="help_scroll_screen">Сдвигает текст на экран</string>
     <string name="help_actions_text">Другие шаги по книге - в действиях чтеца</string>
     <string name="help_letters">Прочесть по словам и буквам</string>
     <string name="help_letters_text">В меню книги \"%1$s\" и \"%2$s\" открываются обычным текстом</string>

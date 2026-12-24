@@ -715,11 +715,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_skip_long, { 2f }, 50f, 1f, ::sentences, { p.skipLong.toFloat() }, back = keys("skipLong")) { p.skipLong = it.toInt() }
         section(R.string.ps_group_others)
         toggle(R.string.ps_music, R.string.ps_music_hint, p::withMusic) { p.withMusic = it }
-        // без фокуса о подсказках книга не знает
-        val still = 0   // вместо громкости - пауза
-        fun duck(n: Int) = when (n) { 50 -> getString(R.string.ps_navigator_half); 20 -> getString(R.string.ps_navigator_quiet); 10 -> getString(R.string.ps_navigator_faint); still -> getString(R.string.ps_navigator_pause); else -> getString(R.string.ps_navigator_own, n) }
-        amount(R.string.ps_navigator, "duckPercent", R.string.ps_num_percent, listOf(50, 20, 10, still), ::duck, { if (p.navigatorPause) still else p.duckPercent }, off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) },
-            keys("navigatorPause", "duckPercent")) { p.navigatorPause = it == still; if (it != still) p.duckPercent = it }
         section(R.string.ps_group_pause)
         amount(R.string.ps_pause_back, "pauseBack", R.string.ps_num_sentences, listOf(PlayerRules.BACK_AUTO, PlayerRules.BACK_MORE, 0, 1, 2, 3, 5, 10),
             { if (it > 0) sentences(it.toFloat()) else if (it == 0) getString(R.string.ps_pause_back_none) else getString(R.string.ps_pause_back_auto, PlayerRules.rewind(Long.MAX_VALUE, it)) }, p::pauseBack, note = { getString(R.string.ps_pause_back_hint) }) { p.pauseBack = it }
@@ -766,6 +761,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_panel_timer, R.string.ps_panel_timer_hint, p::panelTimer) { p.panelTimer = it }
             amount(R.string.ps_back_shown, "backSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_back_stays) }, p::backSeconds, note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { p.backSeconds = it }
             section(R.string.ps_group_stops)
+            // без фокуса о подсказках книга не знает
+            val still = 0   // вместо громкости - пауза
+            fun duck(n: Int) = when (n) { 50 -> getString(R.string.ps_navigator_half); 20 -> getString(R.string.ps_navigator_quiet); 10 -> getString(R.string.ps_navigator_faint); still -> getString(R.string.ps_navigator_pause); else -> getString(R.string.ps_navigator_own, n) }
+            amount(R.string.ps_navigator, "duckPercent", R.string.ps_num_percent, listOf(50, 20, 10, still), ::duck, { if (p.navigatorPause) still else p.duckPercent }, off(R.string.ps_music, p::withMusic), { getString(R.string.ps_navigator_hint) },
+                keys("navigatorPause", "duckPercent")) { p.navigatorPause = it == still; if (it != still) p.duckPercent = it }
             amount(R.string.ps_image, "imageStop", R.string.ps_num_sec, listOf(0, 5, 10, -1), { if (it > 0) seconds(it) else getString(if (it == 0) R.string.ps_warn_none else R.string.ps_image_wait) }, p::imageStop, note = { getString(R.string.ps_image_hint) }) { p.imageStop = it }
             toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
             toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
@@ -856,7 +856,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
-        toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
+        toggle(R.string.ps_full, 0, r::fullScreen) { r.fullScreen = it }
         rare {
             section(R.string.ps_group_look)
             pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {

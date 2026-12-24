@@ -74,7 +74,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Книга, из которой берутся layout страниц, номер и картинки. Ставится до [page]. */
     var book: BookPages? = null
-        set(v) { if (v !== field) lastFocused = null; field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
+        set(v) { if (v !== field) { lastFocused = null; blocks.clear() }; field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
 
     /**
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
@@ -126,7 +126,7 @@ class PageView(ctx: Context) : View(ctx) {
         scrolledAt = at
         if (!context.getSystemService(AccessibilityManager::class.java).isEnabled) return
         @Suppress("DEPRECATION") val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_SCROLLED)
-        book?.takeIf { !it.estimated() }?.number(page!!)?.let { (n, all) -> e.fromIndex = n - 1; e.toIndex = n - 1; e.itemCount = all }
+        book?.takeIf { !it.estimated() }?.let { b -> page?.let(b::number) }?.let { (n, all) -> e.fromIndex = n - 1; e.toIndex = n - 1; e.itemCount = all }
         sendAccessibilityEventUnchecked(e)
     }
 
@@ -766,13 +766,13 @@ class PageView(ctx: Context) : View(ctx) {
             return true
         }
         override fun onSingleTapUp(e: MotionEvent): Boolean { if (!caught) tap(e.x, e.y); return true }
-        override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
+        override fun onLongPress(e: MotionEvent) { if (!caught) offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scroll) {
                 if (e1 == null) return true
                 // первый сдвиг - то, что палец прошел до того, как это стало движением: свиток от него не прыгает
                 when (rolls) {
-                    null -> rolls = !(lit && onEdgeSwipe != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)).also { if (!it) { stop(); onRoll?.invoke() } }
+                    null -> if (lit && onEdgeSwipe != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)) rolls = false else if (live()) { rolls = true; stop(); onRoll?.invoke() }
                     true -> drag(dy)
                     false -> onEdgeSwipe?.invoke(-dy)
                 }
@@ -857,8 +857,6 @@ class PageView(ctx: Context) : View(ctx) {
     /** Свиток сдвинулся: [byHand] - рукой, а не за голосом; [done] - и остановился. */
     var onScroll: ((byHand: Boolean, done: Boolean) -> Unit)? = null
     private var byHand = false
-    /** Не трогают и не едет: можно ехать за голосом. */
-    fun idle() = !held && !moving && SystemClock.uptimeMillis() - touchedAt > 3000
     val touching get() = held
 
     private val tape = object : ScrollRules.Tape {
@@ -871,12 +869,17 @@ class PageView(ctx: Context) : View(ctx) {
     val spread: IntRange? get() = if (!scroll) page?.run { startOffset until endOffset } else if (segs.isEmpty()) null
         else segs.first().run { c.paras[para].start }..segs.last().run { c.paras[para].let { it.start + it.text.length } }
 
-    /** Строки на экран вверх и вниз от видимого. Глава верхней строки не сверстана (сменили вид) - остается что было. */
+    /** Запас окна за краями экрана. До Android 9 фигуру (точки под исправленным, пелена) выше 4096 px система молча не рисует. */
+    private val spare get() = if (Build.VERSION.SDK_INT >= 28) height else height / 3
+    /** На экране нынешняя верстка: пока место еще верстается, прокручивать нечего, и ждущий показ не отменять. */
+    private fun live() = shown != null && book?.ready(at.chapter).let { l -> l != null && segs.any { it.c === l } }
+
+    /** Строки за край экрана вверх и вниз от видимого. Глава верхней строки не сверстана (сменили вид) - остается что было. */
     private fun build() {
         val b = book; val top = b?.ready(at.chapter)
         if (b == null || shown == null) { segs = emptyList(); nodes = emptyList(); drift = 0; cut = false; paths(); sleptBar(); ribbons(); return }
         if (top == null || width == 0) return
-        val lo = -height; val hi = 2 * height; val space = top.chapterGap
+        val lo = -spare; val hi = height + spare; val space = top.chapterGap
         var c = at.chapter; var y = textTop - at.y; cut = false
         while (y > lo) { val prev = b.before(c) ?: break; y -= (b.ready(prev) ?: run { cut = true; null } ?: break).height + space; c = prev }
         val out = ArrayList<Seg>()
@@ -891,7 +894,7 @@ class PageView(ctx: Context) : View(ctx) {
             }
             y += l.height + space; c = b.after(c) ?: break
         }
-        segs = out; drift = 0; feet = emptyList(); nodes = segs.flatMap(::nodesOf)
+        segs = out; val mine = out.mapTo(HashSet()) { it.c }; blocks.keys.removeAll { it.c !in mine }; drift = 0; feet = emptyList(); nodes = segs.flatMap(::nodesOf)
         look(); paths(); sleptBar(); ribbons()
     }
 
@@ -929,7 +932,7 @@ class PageView(ctx: Context) : View(ctx) {
         if (to.chapter != at.chapter) b.focusOn(to.chapter)
         at = to; if (went == 0) return 0
         drift += went
-        if (abs(drift) > height * 3 / 4) build() else look()
+        if (abs(drift) > spare * 3 / 4) build() else look()
         invalidate(); onScroll?.invoke(byHand, false)
         return went
     }
@@ -943,6 +946,8 @@ class PageView(ctx: Context) : View(ctx) {
     }
     private fun smooth() = prefs.scrollSmooth && isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0
+    /** Человек перешел в другое место: бросок и доезд дальше не нужны. */
+    fun halt() { if (moving) { stop(); rest(byHand) } }
     /** Встать, где есть. */
     private fun stop() { if (moving) scroller.abortAnimation(); moving = false; flung = false; bit = 0f }
 
@@ -1001,11 +1006,12 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     /** Сверстана еще глава: продолжить ею оборванное окно. */
-    fun grown() { if (scroll && cut && book?.ready(at.chapter) != null) { build(); a11y.invalidateRoot(); invalidate() } }
+    fun grown() { if (scroll && cut && live()) { at = ScrollRules.move(at, 0, tape, gap, textHeight).first; build(); a11y.invalidateRoot(); invalidate() } }
 
     /** Колесо мыши. */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
         if (!scroll || e.actionMasked != MotionEvent.ACTION_SCROLL || e.source and InputDevice.SOURCE_CLASS_POINTER == 0) return super.onGenericMotionEvent(e)
+        if (!live()) return true
         stop(); onRoll?.invoke(); drag(-e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 64 * density); rest(byHand = true)
         return true
     }

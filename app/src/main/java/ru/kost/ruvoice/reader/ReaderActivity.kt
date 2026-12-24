@@ -592,7 +592,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun command(name: String, value: Int) = sameBook { it.send(name, value) }
 
     /** Явный переход: страница снова идет за чтением; с [land] на паузе и фокус чтеца встанет на новое место. */
-    private fun follow(land: Boolean = false) { keepFocus(); kept.follow = true; landing = land && !now.playing }
+    private fun follow(land: Boolean = false) { keepFocus(); pv.halt(); rolledAt = 0; kept.follow = true; landing = land && !now.playing }
 
     /** Перейти к месту [offset]; звук только с [play]. */
     private fun jump(offset: Int, play: Boolean = false) {
@@ -684,7 +684,7 @@ class ReaderActivity : AppCompatActivity() {
         if (doc != null && s.uri != null && doc === kept.doc) {   // вернулись: за голосом, только если без нас он ушел
             kept.left?.let { if (s.playing || ReaderRules.place(s) != it) kept.follow = true }
             kept.left = null
-            if (s.playing && !old.playing && old.uri != null) kept.follow = true   // включили голос: страница к нему
+            if (s.playing && !old.playing && old.uri != null) { kept.follow = true; rolledAt = 0 }   // включили голос: страница к нему
         }
         if (old.uri == s.uri && s.back != null && s.back !== old.back) offerBack()
         controls()
@@ -737,10 +737,11 @@ class ReaderActivity : AppCompatActivity() {
     /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */
     private fun followVoice(at: Int) {
         if (pv.scroll && want == null && (pv.moving || pv.touching)) return
+        val calm = !pv.scroll || !now.playing || SystemClock.uptimeMillis() - rolledAt > 3000   // только что вели пальцем: из-под глаз не увозить
         if (want == null && pv.page?.let { ReaderRules.onPage(it, now) } == true) {
             kept.follow = true
-            if (pv.scroll && now.playing && prefs.scrollFollow == ScrollFollow.CENTER && pv.idle()) pv.center(at)
-        } else if (kept.follow) show(at, byVoice = !landing, smooth = true)
+            if (pv.scroll && now.playing && prefs.scrollFollow == ScrollFollow.CENTER && calm) pv.center(at)
+        } else if (kept.follow && calm) show(at, byVoice = !landing, smooth = true)
     }
 
     /** По чему нарисованы шапка и панель: состояние приходит на каждое слово, а меняется в них что то редко. */
@@ -1002,7 +1003,7 @@ class ReaderActivity : AppCompatActivity() {
         val p = b.pageAt(offset)
         if (p == null || b.layoutIfReady(p) == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
         want = null
-        if (pv.scroll) { pv.reveal(offset, byVoice, smooth); helpHint(); return }   // остальное - [scrolled]
+        if (pv.scroll) { aim = offset; pv.reveal(offset, byVoice, smooth); helpHint(); return }   // остальное - [scrolled]
         pv.turn(p, byVoice)
         number(); underline()
         helpHint()
@@ -1042,8 +1043,11 @@ class ReaderActivity : AppCompatActivity() {
     /** Свиток сдвинулся; [done] - остановился. Пока едет, шапка меняется не на каждой строке. */
     private fun scrolled(byHand: Boolean, done: Boolean) {
         val b = kept.pages ?: return; val p = pv.page ?: return
-        if (byHand || done) b.anchor = p.startOffset
+        if (want != null) return   // ждут другого места
+        // место, которое просили, не менять на начало его строки: от поворота к повороту оно ползло бы к началу книги
+        if (byHand || done && b.anchor !in p.startOffset until p.endOffset) b.anchor = p.startOffset
         if (byHand) {
+            rolledAt = SystemClock.uptimeMillis()
             val at = ReaderRules.onPage(p, now)
             if (at != kept.follow || done) { kept.follow = at; pill() }
         }
@@ -1051,9 +1055,15 @@ class ReaderActivity : AppCompatActivity() {
         if (done || t - numbered >= 100) { numbered = t; number(); underline() }
         if (!done) return
         Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) pv.prepare(p); false }
-        if (!byHand) { land(); pill() }
+        if (byHand) return
+        land(); pill()
+        // пока ехал, место сменилось еще раз; то же самое не показывать заново
+        ReaderRules.place(now).let { if (kept.follow && it != aim && !ReaderRules.onPage(p, now)) followVoice(it) }
     }
     private var numbered = 0L
+    /** Место, к которому свиток ехал последним, и когда его вели рукой. */
+    private var aim = -1
+    private var rolledAt = 0L
 
     private fun number() {
         val page = pv.page ?: return; val b = kept.pages ?: return
@@ -1899,7 +1909,7 @@ class ReaderActivity : AppCompatActivity() {
         val r = Rect(); header.getGlobalVisibleRect(r)
         if (header.isVisible && e.y <= r.bottom) return
         timer.getGlobalVisibleRect(r)   // и внизу он как в шапке: посмотреть на срок не значит продлить его
-        if (!r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
+        if (!timer.isShown || !r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

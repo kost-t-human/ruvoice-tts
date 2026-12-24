@@ -237,7 +237,8 @@
     <string name="export_settings">导出设置…</string>
     <string name="import_settings">导入设置…</string>
     <string name="import_title">导入设置</string>
-    <string name="import_confirm">用文件内容替换当前的设置、方案、重音和替换列表以及“人名”标签页的列表吗？导入后可以立即撤销。</string>
+    <string name="import_confirm">用文件内容替换当前的朗读和图书播放器设置、方案、重音和替换列表以及“人名”标签页的列表吗？导入后可以立即撤销。</string>
+    <string name="import_no_books">此文件由旧版本保存，不包含图书播放器设置，这些设置将保持不变。</string>
     <string name="import_confirm_yes">替换</string>
     <string name="cancel">取消</string>
     <string name="settings_file_wait">设置文件较大，请稍候…</string>
@@ -1820,7 +1821,7 @@
     <string name="ps_hold_menu">打开菜单</string>
     <string name="ps_hold_text_hint">不用此菜单时，可在图书菜单的“当前语句”中复制句子或查词。</string>
     <string name="ps_edge_light">沿边缘滑动调节亮度</string>
-    <string name="ps_edge_light_hint">未用于调节亮度的边缘与页面中间的作用相同</string>
+    <string name="ps_edge_light_hint">在未用于调节亮度的边缘滑动，与在页面中间滑动相同</string>
     <string name="ps_edge_both">两侧边缘</string>
     <string name="ps_edge_left">左侧边缘</string>
     <string name="ps_edge_right">右侧边缘</string>
@@ -1832,7 +1833,6 @@
     <string name="ps_header">同时隐藏顶栏</string>
     <string name="ps_header_hint">与底部按钮一起隐藏。点按页面顶部边缘或执行返回操作即可恢复</string>
     <string name="ps_full">全屏</string>
-    <string name="ps_full_hint">不显示状态栏和手机导航键</string>
     <string name="ps_back_shown">返回按钮显示多久</string>
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
@@ -2001,8 +2001,8 @@
     <string name="help_right">点按右侧</string>
     <string name="help_prev">上一页</string>
     <string name="help_next">下一页</string>
-    <string name="help_prev_scroll">向后一屏</string>
-    <string name="help_next_scroll">向前一屏</string>
+    <string name="help_prev_scroll">上一屏</string>
+    <string name="help_next_scroll">下一屏</string>
     <string name="help_middle">点按中间</string>
     <string name="help_play">朗读或暂停</string>
     <string name="help_panel">隐藏或显示底部按钮</string>
@@ -2059,6 +2059,7 @@
     <string name="help_para_text">双击从该段朗读。读音、查词和复制在屏幕阅读器操作中</string>
     <string name="help_scroll">滚动手势</string>
     <string name="help_scroll_text">翻页</string>
+    <string name="help_scroll_screen">滚动一屏</string>
     <string name="help_actions_text">其他跳转方式在屏幕阅读器操作中</string>
     <string name="help_letters">按词和字母阅读</string>
     <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>

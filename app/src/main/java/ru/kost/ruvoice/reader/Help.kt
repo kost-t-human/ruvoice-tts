@@ -88,7 +88,7 @@ object Help {
             row(R.string.help_book, R.string.help_book_text))
         val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),
             R.string.help_twice to act(ctx, p.headset.getValue(HeadsetKey.NEXT), p), R.string.help_thrice to act(ctx, p.headset.getValue(HeadsetKey.PREVIOUS), p))
-        val reader = part(R.string.help_reader, row(R.string.help_para, R.string.help_para_text), row(R.string.help_scroll, R.string.help_scroll_text),
+        val reader = part(R.string.help_reader, row(R.string.help_para, R.string.help_para_text), row(R.string.help_scroll, if (r.scroll) R.string.help_scroll_screen else R.string.help_scroll_text),
             row(R.string.help_steps, R.string.help_actions_text), R.string.help_letters to ctx.getString(R.string.help_letters_text, ctx.getString(R.string.reader_phrase), ctx.getString(R.string.reader_paragraph)))
         return if (spoken) listOf(reader, buttons, headset, page) else listOf(page, buttons, headset, reader)
     }

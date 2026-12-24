@@ -1,5 +1,7 @@
 package ru.kost.ruvoice
 
+import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.PlayerService
 import android.content.Context
 import android.util.Log
 import java.io.File
@@ -253,7 +255,7 @@ class Prefs(private val context: Context) {
         val binds = profiles.binds().entries.associate { (v, id) -> id to v }
         val entries = profiles.snapshot().map { SettingsJson.ProfileEntry(it.name, it.main, it.data, binds[it.id]) }
         return SettingsJson.build(prefsMap, all(Dicts.Kind.STRESS), all(Dicts.Kind.REPLACE), off(Dicts.Kind.STRESS), off(Dicts.Kind.REPLACE), auditLists,
-            entries, profiles.active().name)
+            entries, profiles.active().name, BooksFile.settings(context))
     }
 
     /**
@@ -315,6 +317,7 @@ class Prefs(private val context: Context) {
         for (kind in Dicts.Kind.values()) Dicts.rebuildSystem(context.filesDir, kind)
         parsed.stressOff?.let { setOff(Dicts.Kind.STRESS, it) }
         parsed.replaceOff?.let { setOff(Dicts.Kind.REPLACE, it) }
+        parsed.books?.let { PlayerService.restore(context, it) }
     }
 
     companion object {

@@ -43,7 +43,7 @@ class ScrollScreenTest : BookScreen() {
 
     @Before fun on() { prefs.run { scroll = true; panelTold = true; headerTold = true } }
 
-    private fun reader(test: (ActivityScenario<ReaderActivity>) -> Unit) =
+    private fun reader(book: Uri = this.book, test: (ActivityScenario<ReaderActivity>) -> Unit) =
         ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(book)).use { sc ->
             sc.onActivity { a = it }
             waitFor("страница") { page != null }; laidOut()
@@ -192,6 +192,31 @@ class ScrollScreenTest : BookScreen() {
             val all = doc.chapters.flatMap { it.paras }.map { it.text }
             assertEquals("абзацы не целиком или не все", emptyList<String>(), all.filter { t -> heard.none { t in it } })
         }
+    }
+
+    /** Главы из одного заголовка подряд не останавливают: пальцем - до самого конца. */
+    @Test fun tinyChaptersInRow() = reader(file("t.fb2", fb2("Мелочь", listOf(paras(9)) + List(30) { listOf("Да.") } + listOf(paras(9, seed = 2))))) {
+        var n = 0
+        while (page!!.endOffset < doc.length) { val was = page!!; drag(-pv.height / 2); settled(); assertTrue("встал на ${was.startOffset}", page!!.endOffset > was.endOffset); assertTrue("круг", ++n < 80) }
+    }
+
+    /** Прокрутка, пока место еще верстается, показа не отменяет. */
+    @Test fun dragBeforeLayout() {
+        val long = file("l.fb2", fb2("Длинная", List(6) { paras(150, 8, it) }))
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(long)).use { sc ->
+            sc.onActivity { a = it }
+            waitFor("вьюха книги") { main { pv.book != null } }; drag(-300); waitFor("первая страница") { page != null }; settled()
+            val far = PlayerService.doc!!.chapters[5].paras[20].start; seek(far); drag(-300); drag(-300)
+            waitFor("дошел до ${far}, а не ${page!!.startOffset}") { settled(); page!!.startOffset > far / 2 }
+        }
+    }
+
+    /** Другая ширина и обратно: место не ползет. Два быстрых шага на паузе: показан последний. */
+    @Test fun placeHoldsAndQuickSteps() = reader {
+        val far = doc.chapters[3].paras[5].start + 60; seek(far); waitFor("место") { settled(); seen(far) }; val at = page!!.startOffset
+        repeat(3) { for (size in listOf(6f, -6f)) { prefs.fontSizeSp += size; main { ReaderActivity::class.java.getDeclaredMethod("fit").run { isAccessible = true; invoke(a) } }; Thread.sleep(200); waitFor("сверстано") { main { pv.book!!.pageAt(pv.book!!.anchor) } != null }; laidOut(); settled() } }
+        assertEquals("уползло", at, page!!.startOffset)
+        repeat(8) { press(R.id.back) }; Thread.sleep(300); waitFor("место ${now.offset}, а видно ${page!!.startOffset}") { settled(); seen(now.offset) }; assertTrue(now.offset < far)
     }
 
     /** Кадры длинного пути: сколько рисует сама страница и сколько кадров опоздало. */

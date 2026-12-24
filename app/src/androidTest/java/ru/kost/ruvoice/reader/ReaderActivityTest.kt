@@ -253,16 +253,16 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
-    /** Яркость только у выбранного края, выключенный край кнопок не прячет, а листает по-прежнему; движение вниз выключено, вверх - всегда. */
+    /** Яркость только у выбранного края, выключенный край - та же середина: прячет кнопки и листает; движение вниз выключено, вверх - всегда. */
     @Test fun edgeAndDownAsChosen() {
         val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT }
         fun rows() = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }
         assertTrue(str(R.string.help_edge_left) in rows())
         reader {
-            drag(0.96f, 0.3f, 0.96f, 0.6f); assertEquals("правый выключен", 0.5f, r.brightness); assertTrue("скрыл край", shown(R.id.panel))
+            drag(0.96f, 0.3f, 0.96f, 0.6f); assertEquals("правый выключен", 0.5f, r.brightness); assertFalse("край не как середина", shown(R.id.panel)); swipeUp()
             drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(0.7f, r.brightness, 0.06f)
             r.edgeLight = EdgeLight.RIGHT; val was = r.brightness; drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(was, r.brightness)
-            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness)
+            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness); swipeUp(); assertTrue(shown(R.id.panel))
             val first = page; drag(0.96f, 0.5f, 0.5f, 0.52f); waitFor("листает и от края") { page != first }
             r.swipePanel = false; swipeDown(); assertTrue(shown(R.id.panel))
             r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
@@ -292,7 +292,7 @@ class ReaderActivityTest : BookScreen() {
         reader { heard(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); Thread.sleep(1500); assertTrue("по умолчанию ждет", PlayerService.runningForTest); assertEquals(1, shade()) }
         p.backCloses = true
         reader { heard(); back(); Thread.sleep(1500); assertTrue("читает дальше", now.playing) }
-        reader { tap(0.5f); waitFor("пауза") { !now.playing }; back(); waitFor("закрыт") { !PlayerService.runningForTest }; waitFor("из шторки ушел") { shade() == 0 } }
+        reader { Thread.sleep(500); if (!now.playing) tap(0.5f); playing(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); waitFor("закрыт") { !PlayerService.runningForTest }; waitFor("из шторки ушел") { shade() == 0 } }
         assertTrue("место цело", store.all().single().position > 0)
     }
 

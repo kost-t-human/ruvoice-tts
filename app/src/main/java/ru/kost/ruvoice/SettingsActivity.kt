@@ -281,7 +281,8 @@ class SettingsActivity : AppCompatActivity() {
     }) { text ->
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.import_title)
-            .setMessage(R.string.import_confirm)
+            // плеер в файле - с версии 1.2: о старом сказать сразу, а не когда настройки не нашлись
+            .setMessage(getString(R.string.import_confirm) + if (runCatching { SettingsJson.parse(text).books }.getOrNull() == null) "\n\n" + getString(R.string.import_no_books) else "")
             .setPositiveButton(R.string.import_confirm_yes) { _, _ ->
                 saveAllVisiblePages()
                 replacing(Intent().putExtra(EXTRA_IMPORT_DONE, true)) {

@@ -33,7 +33,7 @@ import java.io.InputStream
 import kotlin.math.abs
 
 /** Файл мест и закладок для другого телефона: записи о книгах без самих книг, настройки плеера и вида страницы. Отдельно
- * от экспорта настроек: тот выкладывают на форумы, а здесь названия книг и слова из них. */
+ * от экспорта настроек: тот выкладывают на форумы, а здесь названия книг и слова из них. Сами настройки есть в обоих. */
 class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>, private val reading: Map<String, Any>) {
     val hasPrefs get() = player.isNotEmpty() || reading.isNotEmpty()
 
@@ -79,6 +79,20 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 
         fun build(ctx: Context): ByteArray = bytes(build(PlayerService.store(ctx).all(),
             ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all))
+
+        /** Отбор в списках книг: в нем бывают авторы, а файл настроек выкладывают на форумы. */
+        private val PRIVATE = setOf("libraryFilter", "recentFilter")
+        private fun stores(ctx: Context) = listOf(Triple("player", PLAYER - PRIVATE, ctx.getSharedPreferences("player", Context.MODE_PRIVATE)), Triple("reading", READING, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE)))
+
+        /** Настройки плеера и страницы для общего экспорта настроек: без книг и мест. */
+        fun settings(ctx: Context) = JSONObject().apply { for ((name, keys, p) in stores(ctx)) put(name, JSONObject(known(keys, p.all::get))) }
+
+        /** Настройки из [settings] вместо здешних: чего в файле нет, то исходное. Своего шрифта и звука, которых на телефоне нет, не брать; [tempo] - как в [applyPrefs]. */
+        fun restore(ctx: Context, o: JSONObject, tempo: Boolean = true) {
+            val got = stores(ctx).associate { (name, keys, _) -> name to o.optJSONObject(name)?.let { known(keys, it::opt) } }
+            val file = BooksFile(emptyList(), got["player"].orEmpty(), got["reading"].orEmpty())
+            for ((name, keys, p) in stores(ctx)) if (got[name] != null) (if (name == "player") file.sound(ChapterSound.dir(ctx)) else file.look(Fonts.dir(ctx))).let { v -> put(p, (if (tempo) keys else keys - "tempo").mapValues { v[it.key] }) }
+        }
 
         /** Файл, который [read] потом не возьмет, не записывать. */
         internal fun bytes(text: String): ByteArray = text.toByteArray().also { if (it.size > MAX_BYTES) throw UserError("файл мест ${it.size} байт", R.string.books_save_big) }

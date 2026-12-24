@@ -12,6 +12,7 @@ import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.library.LibBy
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.FakePrefs
+import ru.kost.ruvoice.reader.ReadingPrefs
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -436,6 +437,24 @@ class BooksFileTest {
         assertEquals(15, take("timerWarnSec", 15.0)); assertNull(take("timerWarnSec", 0)); assertEquals(5, take("timerMoreMin", 5)); assertNull(take("timerMoreMin", -5)); assertNull(take("timerMoreMin", "5"))
         assertEquals(2, take("timerTouch", 2)); assertNull(take("timerTouch", true)); assertNull(take("timerTouch", 9)); assertNull(take("timerVolume", 0))
         assertEquals(300, take("shakeSec", 300)); assertEquals("свое число", 45, take("shakeSec", 45)); assertEquals(150, take("leadIn", 150)); assertEquals(0, take("leadIn", 0)); assertNull(take("leadIn", -2)); assertNull(take("shakeSec", 86_400)); assertNull(take("timerAgain", "true"))
+    }
+
+    /** Общий экспорт настроек несет и плеер: новое - из файла, измененное здесь и не названное там - исходное; отбор списков (авторы) в
+     * файл не идет и не сбрасывается, а чужого шрифта не берет. */
+    @Test fun settingsTravelWithCommonExport() {
+        class Phone { val player = FakePrefs(); val reading = FakePrefs(); val dir = java.nio.file.Files.createTempDirectory("phone").toFile()
+            val ctx = object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = if (name == "player") player else reading; override fun getFilesDir() = dir; override fun getApplicationContext() = this } }
+        val a = Phone(); val b = Phone()
+        PlayerPrefs(a.ctx).run { skipLong = 20; tempo = 1.5f; libraryFilter = ru.kost.ruvoice.library.LibFilter.parse("x") }; a.player.edit().putString("libraryFilter", "автор").apply()
+        ReadingPrefs(a.ctx).run { scroll = true; fontSizeSp = 30f; typeface = "/чужой/font.ttf" }
+        val text = ru.kost.ruvoice.SettingsJson.build(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptySet(), books = BooksFile.settings(a.ctx))
+        assertFalse(text, "автор" in text)
+        PlayerPrefs(b.ctx).skipShort = 7; b.player.edit().putString("libraryFilter", "свой").apply(); ReadingPrefs(b.ctx).bold = true
+        BooksFile.restore(b.ctx, ru.kost.ruvoice.SettingsJson.parse(text).books!!)
+        PlayerPrefs(b.ctx).run { assertEquals(20, skipLong); assertEquals(1.5f, tempo); assertEquals(1, skipShort) }; assertEquals("свой", b.player.getString("libraryFilter", ""))
+        ReadingPrefs(b.ctx).run { assertTrue(scroll); assertEquals(30f, fontSizeSp); assertFalse(bold); assertEquals("serif", typeface) }
+        assertNull("файл прошлой версии плеера не трогает", ru.kost.ruvoice.SettingsJson.parse("{\"app\":\"ruvoice\",\"prefs\":{}}").books)
+        a.dir.deleteRecursively(); b.dir.deleteRecursively()
     }
 
     /** Новая настройка плеера или вида страницы должна попасть и в файл. */
