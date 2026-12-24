@@ -78,11 +78,11 @@ class ReaderActivityTest : BookScreen() {
             MotionEvent.obtain(t, t + dt, act, pv.width * x, pv.height * y, 0).let { pv.dispatchTouchEvent(it); it.recycle() }
     }
     /** Провести пальцем по странице: доли ее ширины и высоты. */
-    /** [arc]: сначала вдоль, потом все сильнее вбок, как идет большой палец. */
-    private fun drag(x0: Float, y0: Float, x1: Float, y1: Float, arc: Boolean = false) = main {
+    /** [arc]: сначала вдоль, потом все сильнее вбок, как идет большой палец. [back]: перед тем как снять, ведут немного назад. */
+    private fun drag(x0: Float, y0: Float, x1: Float, y1: Float, arc: Boolean = false, back: Boolean = false) = main {
         val t = SystemClock.uptimeMillis(); val w = pv.width; val h = pv.height; val at = IntArray(2).also(pv::getLocationInWindow)
         for (i in 0..11) {
-            val k = minOf(i, 10) / 10f
+            val k = if (back && i > 7) 0.7f - (i - 7) * 0.05f else minOf(i, 10) / 10f
             val act = when (i) { 0 -> MotionEvent.ACTION_DOWN; 11 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
             MotionEvent.obtain(t, t + i * 15, act, at[0] + w * (x0 + (x1 - x0) * if (arc) k * k else k), at[1] + h * (y0 + (y1 - y0) * k), 0).let { a.dispatchTouchEvent(it); it.recycle() }   // через окно: яркость пишет оно
         }
@@ -294,8 +294,9 @@ class ReaderActivityTest : BookScreen() {
         reader { heard(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); Thread.sleep(1500); assertTrue("по умолчанию ждет", PlayerService.runningForTest); assertEquals(1, shade()) }
         p.backCloses = true
         reader { heard(); back(); Thread.sleep(1500); assertTrue("читает дальше", now.playing) }
-        reader { Thread.sleep(500); if (!now.playing) tap(0.5f); playing(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); waitFor("закрыт") { !PlayerService.runningForTest }; waitFor("из шторки ушел") { shade() == 0 } }
-        assertTrue("место цело", store.all().single().position > 0)
+        var at = 0
+        reader { Thread.sleep(500); if (!now.playing) tap(0.5f); waitFor("не первое слово", 90_000) { now.playing && now.offset > 0 }; tap(0.5f); waitFor("пауза") { !now.playing }; at = now.offset; back(); waitFor("закрыт") { !PlayerService.runningForTest }; waitFor("из шторки ушел") { shade() == 0 } }
+        assertTrue(at > 0); assertEquals("место цело", at, store.all().single().position)
     }
 
     /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
@@ -1622,6 +1623,25 @@ class ReaderActivityTest : BookScreen() {
         fun told() = runCatching { onView(withText(R.string.book_damaged)).check(matches(isDisplayed())) }.isSuccess
         reader(uri) { waitFor("сказано", 5000) { told() } }
         reader(uri) { Thread.sleep(1000); assertFalse("второй раз", told()) }
+    }
+
+    /** Анимация листания: касанием, пальцем до конца и не до конца, голосом; выключена - страница меняется сразу. */
+    @Test fun turnMotion() {
+        val r = ReadingPrefs(ctx); assertEquals(TurnLook.NONE, r.turnLook)
+        reader {
+            val first = page!!; tap(0.9f); assertFalse("выключена", main { pv.flipping }); waitFor("вторая") { page != first }; val second = page!!; tap(0.1f); assertEquals(first, page)
+            r.turnMs = 400
+            for (look in TurnLook.entries - TurnLook.NONE) {
+                r.turnLook = look; fun still() = waitFor("$look доехала") { !main { pv.flipping } }
+                tap(0.9f); assertTrue("$look касание", main { pv.flipping }); assertEquals("номер сразу новый", second, page); Thread.sleep(150); snap("turn-$look"); still(); assertEquals(second, page)
+                drag(0.3f, 0.5f, 0.9f, 0.5f); still(); assertEquals("$look назад пальцем", first, page)
+                drag(0.6f, 0.5f, 0.45f, 0.5f, back = true); still(); assertEquals("$look не дотянули", first, page)
+                tap(0.9f); tap(0.9f); still(); assertTrue("$look подряд", page!!.startOffset >= second.endOffset); tap(0.1f); tap(0.1f); still(); assertEquals(first, page)
+                drag(0.3f, 0.5f, 0.8f, 0.5f); still(); assertEquals("$look начало книги", first, page)
+            }
+            r.turnVoice = false; main { pv.turn(pv.book!!.pageAt(first.endOffset), byVoice = true) }; assertFalse("голос без анимации", main { pv.flipping })
+            r.turnVoice = true; main { pv.turn(first, byVoice = true) }; assertTrue("голос", main { pv.flipping }); waitFor("доехала") { !main { pv.flipping } }
+        }
     }
 
     /** Большой epub нарезали: скольких глав нет, сказано один раз. */

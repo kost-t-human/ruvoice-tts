@@ -732,7 +732,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_page)
         val rolls = other(R.string.ps_paging, r::scroll)
         choice(R.string.ps_paging, listOf(R.string.ps_paging_pages, R.string.ps_paging_scroll).map { getString(it) }, { if (r.scroll) 1 else 0 }, back = keys("scroll"), hint = R.string.ps_paging_hint) { r.scroll = it == 1 }
-        choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }
+        val pages = other(R.string.ps_paging) { !r.scroll }; val turns = pages + other(R.string.ps_flip) { r.turnLook != TurnLook.NONE }
+        choice(R.string.ps_flip, listOf(R.string.ps_flip_none, R.string.ps_flip_slide, R.string.ps_flip_cover, R.string.ps_flip_curl, R.string.ps_flip_fade).map { getString(it) }, { r.turnLook.ordinal }, pages, keys("turnLook"), R.string.ps_flip_hint) { r.turnLook = TurnLook.entries[it] }
+        amount(R.string.ps_flip_ms, "turnMs", R.string.ps_num_ms, listOf(150, 300, 500, 800), { getString(R.string.ps_ms, it) }, r::turnMs, turns) { r.turnMs = it }
+        toggle(R.string.ps_flip_voice, R.string.ps_flip_voice_hint, r::turnVoice, turns) { r.turnVoice = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -761,6 +764,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
+            choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel, idle = { if (r.scroll) R.string.ps_swipe_panel_idle else 0 }) { r.swipePanel = it }
             choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
             toggle(R.string.ps_smooth, R.string.ps_smooth_hint, r::scrollSmooth, rolls) { r.scrollSmooth = it }

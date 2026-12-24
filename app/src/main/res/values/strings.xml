@@ -1452,6 +1452,16 @@
     <string name="ps_follow_center">Держать голос посередине</string>
     <string name="ps_smooth">Плавная прокрутка</string>
     <string name="ps_smooth_hint">Свиток доезжает до места. Если выключить, встаёт сразу</string>
+    <string name="ps_flip">Анимация листания</string>
+    <string name="ps_flip_none">Нет</string>
+    <string name="ps_flip_slide">Сдвиг</string>
+    <string name="ps_flip_cover">Верхний лист</string>
+    <string name="ps_flip_curl">Загиб страницы</string>
+    <string name="ps_flip_fade">Растворение</string>
+    <string name="ps_flip_hint">Страницу ведёт палец. С экранным чтецом и без анимаций в самом телефоне она меняется сразу</string>
+    <string name="ps_flip_ms">Длительность анимации</string>
+    <string name="ps_flip_voice">Анимация при чтении вслух</string>
+    <string name="ps_flip_voice_hint">Когда страницу листает голос</string>
     <string name="ps_group_gestures">Касания и движения</string>
     <string name="ps_group_bottom">Кнопки на экране книги</string>
     <string name="ps_side_short">Кнопки назад и вперёд: касание</string>
@@ -2077,6 +2087,7 @@
     <string name="ps_words_record">битрейт, размер, аудиокнига, m4a, сохранить</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
     <string name="ps_words_places">синхронизация, другой телефон, планшет, облако, перенести, Syncthing</string>
+    <string name="ps_words_flip">перелистывание, эффект, переворот, плавно, сдвиг, загиб</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Чтение будет остановлено через минуту.</string>

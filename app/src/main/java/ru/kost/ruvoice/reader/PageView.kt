@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.book.Spaces
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -8,11 +9,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LightingColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -26,8 +29,10 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import androidx.annotation.VisibleForTesting
+import androidx.core.animation.doOnEnd
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -92,6 +97,7 @@ class PageView(ctx: Context) : View(ctx) {
     fun turn(p: Page?, byVoice: Boolean) {
         if (scroll) { if (p != null) reveal(p.startOffset, byVoice) else { stop(); shown = null; chapterLayout = null; refresh(moveFocus = false); describe() }; return }
         val old = shown; val oldLayout = chapterLayout
+        val motion = if (p == old) null else flipping(p, byVoice).also { dropFlip() }   // прежняя страница - пока она еще здесь
         shown = p
         val b = book
         chapterLayout = if (p != null && b != null) b.layoutFor(p) else null
@@ -103,6 +109,7 @@ class PageView(ctx: Context) : View(ctx) {
         // на странице одно украшение: чтецу не на что встать, и "читать далее" кончилось бы на ней
         if (scrolled) { if (nodes.isEmpty() && canTurn(asked!!)) { passing = focused; post { a11y.scroll(asked) } } else tellScrolled() }
         if (byVoice) magnify()
+        if (motion != null) { flip = motion; if (!motion.finger) run(motion, 1f) }
     }
 
     /** Подпись: номер страницы мог появиться или стать точным. */
@@ -566,10 +573,10 @@ class PageView(ctx: Context) : View(ctx) {
     /** Смена системной темы (SYSTEM) и других параметров: картинки страниц записаны со старыми цветами. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        pictures.clear(); blocks.clear(); accents.fill(0); invalidate()
+        dropFlip(); pictures.clear(); blocks.clear(); accents.fill(0); invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { pictures.clear(); if (w != oldw) blocks.clear(); refresh() }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { dropFlip(); pictures.clear(); if (w != oldw) blocks.clear(); refresh() }
 
     /** Текст страницы, записанный один раз: смена подсвеченного слова и перелистывание на заготовленную страницу не
      *  формируют глифы заново. Ключ: layout главы (новый после relayout), страница, цвета текста и меток сносок (смена темы или цвета подсветки), размер. */
@@ -679,6 +686,13 @@ class PageView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
+        flip?.let { flipped(canvas, it) } ?: paint(canvas)
+        drawNs = System.nanoTime() - t0
+        onDrawn?.invoke()
+    }
+
+    /** Страница или окно свитка как есть. */
+    private fun paint(canvas: Canvas) {
         val t = theme()
         canvas.drawColor(t.bg)
         val c = chapterLayout
@@ -716,9 +730,110 @@ class PageView(ctx: Context) : View(ctx) {
             drawRibbons(canvas, t)
             canvas.restore()
         }
-        drawNs = System.nanoTime() - t0
-        onDrawn?.invoke()
     }
+
+    // --- движение при листании ([ReadingPrefs.turnLook]) ---
+
+    /** Новая страница уже текущая, прежняя осталась картинкой [old]. [ahead] - листают вперед, [at] - 0 видна прежняя, 1 новая.
+     * [finger] - страницу ведет палец. */
+    private class Flip(val old: Picture, val ahead: Boolean, val look: TurnLook, var finger: Boolean) { var at = 0f; var anim: ValueAnimator? = null }
+    private var flip: Flip? = null
+    /** Страницу попросил палец, который ее поведет. */
+    private var pulling = false
+    /** Не дотянули, страница возвращается: движение уже было. */
+    private var undoing = false
+    /** С какой скоростью палец сняли, px/с. */
+    private var thrown = 0f
+    /** Страница сейчас едет (для теста). */
+    @VisibleForTesting internal val flipping get() = flip != null
+
+    /** Страница [p] соседняя, и движение включено: прежняя картинкой. После новой верстки и при переходе далеко страница меняется сразу. */
+    private fun flipping(p: Page?, byVoice: Boolean): Flip? {
+        val old = shown; val look = prefs.turnLook
+        if (old == null || p == null || look == TurnLook.NONE || undoing || byVoice && !prefs.turnVoice || width == 0 || !animates() || book?.layoutIfReady(old) !== chapterLayout) return null
+        val ahead = old.endOffset in p.startOffset until p.endOffset
+        if (!ahead && old.startOffset - 1 !in p.startOffset until p.endOffset) return null
+        val pic = Picture(); paint(pic.beginRecording(width, height)); pic.endRecording()
+        return Flip(pic, ahead, look, pulling)
+    }
+
+    private fun dropFlip() { val f = flip ?: return; flip = null; f.anim?.cancel(); invalidate() }
+
+    /** Довести до [to]: 1 - перелистнуть, 0 - вернуть прежнюю. */
+    private fun run(f: Flip, to: Float) {
+        f.finger = false
+        f.anim = ValueAnimator.ofFloat(f.at, to).apply {
+            duration = (prefs.turnMs * max(0.35f, abs(to - f.at))).toLong(); interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { f.at = it.animatedValue as Float; invalidate() }
+            doOnEnd {
+                if (flip !== f) return@doOnEnd
+                flip = null; invalidate()
+                if (to == 0f) { undoing = true; onZone?.invoke(if (f.ahead) Zone.PREV else Zone.NEXT); undoing = false }
+            }
+            start()
+        }
+    }
+
+    /** Палец ведут вбок: страница за ним. true - движение взято. */
+    private fun pull(e1: MotionEvent, e2: MotionEvent, taken: Boolean): Boolean {
+        val dx = e2.x - e1.x
+        if (!taken) {
+            if (prefs.turnLook == TurnLook.NONE || !animates() || abs(dx) <= abs(e2.y - e1.y)) return false
+            pulling = true; onZone?.invoke(if (dx < 0) Zone.NEXT else Zone.PREV); pulling = false
+        }
+        flip?.takeIf { it.finger }?.let { it.at = ((if (it.ahead) -dx else dx) / reach(it)).coerceIn(0f, 1f); invalidate() }
+        return true
+    }
+    /** Путь пальца на всю страницу: у загиба край листа уходит вдвое дальше самого загиба. */
+    private fun reach(f: Flip) = width * if (f.look == TurnLook.CURL) 1.6f else 1f
+    /** Палец сняли: дальше трети или броском в ту же сторону - перелистнуть. */
+    private fun release(cancelled: Boolean) {
+        val f = flip?.takeIf { it.finger } ?: return
+        val v = if (f.ahead) -thrown else thrown
+        run(f, if (!cancelled && v > -300 * density && (v > 300 * density || f.at * reach(f) > width * 0.3f)) 1f else 0f)
+    }
+
+    private val shadePaint = Paint()
+    /** Полоса от [x] шириной [w] с переходом [g] (от 0 до 1); отрицательная ширина - справа налево. */
+    private fun shade(canvas: Canvas, x: Float, w: Float, g: LinearGradient) {
+        if (w == 0f) return
+        shadePaint.shader = g; canvas.save(); canvas.translate(x, 0f); canvas.scale(w, 1f); canvas.drawRect(0f, 0f, 1f, height.toFloat(), shadePaint); canvas.restore()
+    }
+    private val shadow = LinearGradient(0f, 0f, 1f, 0f, 0x55000000, 0, Shader.TileMode.CLAMP)
+    private val foldLight = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0x1C000000, 0x45FFFFFF, 0x38000000), floatArrayOf(0.55f, 0.78f, 0.9f, 1f), Shader.TileMode.CLAMP)
+    private val foldDark = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0x12FFFFFF, 0x2BFFFFFF, 0x80000000.toInt()), floatArrayOf(0.55f, 0.82f, 0.92f, 1f), Shader.TileMode.CLAMP)
+    private val backPaint = Paint()
+
+    private fun flipped(canvas: Canvas, f: Flip) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val p = if (f.ahead) f.at else 1 - f.at   // 0 - видна та, что в книге раньше, 1 - следующая
+        /** Страница, сдвинутая на [x], видна между [l] и [r] своей ширины. */
+        fun leaf(early: Boolean, x: Float = 0f, l: Float = 0f, r: Float = w) {
+            canvas.save(); canvas.translate(x, 0f); canvas.clipRect(l, 0f, r, h)
+            if (early == f.ahead) canvas.drawPicture(f.old) else paint(canvas)
+            canvas.restore()
+        }
+        when (f.look) {
+            TurnLook.NONE -> paint(canvas)
+            TurnLook.SLIDE -> { leaf(true, -p * w); leaf(false, (1 - p) * w) }
+            TurnLook.COVER -> { leaf(false); leaf(true, -p * w); if (p > 0) shade(canvas, (1 - p) * w, 22 * density, shadow) }
+            TurnLook.FADE -> { leaf(false); canvas.saveLayerAlpha(0f, 0f, w, h, ((1 - p) * 255).roundToInt()); leaf(true); canvas.restore() }
+            TurnLook.CURL -> {
+                val fold = w * (1 - p); val back = 2 * fold - w; val t = theme()   // загиб и край завернутого листа
+                leaf(false, l = fold); leaf(true, r = fold)
+                if (p == 0f) return
+                shade(canvas, fold, 26 * density, shadow); shade(canvas, back, -12 * density, shadow)
+                canvas.save(); canvas.clipRect(back, 0f, fold, h)
+                canvas.save(); canvas.translate(2 * fold, 0f); canvas.scale(-1f, 1f); leaf(true, l = fold); canvas.restore()
+                // изнанка: текст едва просвечивает
+                backPaint.color = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(t.bg, if (t.dark) Color.WHITE else Color.BLACK, 0.09f), 222); canvas.drawRect(back, 0f, fold, h, backPaint)
+                canvas.restore()
+                shade(canvas, back, fold - back, if (t.dark) foldDark else foldLight)
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() { dropFlip(); super.onDetachedFromWindow() }
 
     /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней и на соседнюю метку: из меток ближняя. */
     private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
@@ -757,11 +872,12 @@ class PageView(ctx: Context) : View(ctx) {
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         var lit = false     // у края, и яркость там не выключена ([ReadingPrefs.edgeLight]): иначе край - та же середина
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
+        var pulled = false  // страницу ведет палец
         override fun onDown(e: MotionEvent): Boolean {
             // полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз
             val strip = max(width * 0.1f, min(64 * density, width * 0.2f))
             val left = e.x < strip
-            swiped = false; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
+            swiped = false; pulled = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
             lit = (left || e.x > width - strip) && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
@@ -778,6 +894,7 @@ class PageView(ctx: Context) : View(ctx) {
                 }
                 return true
             }
+            if (e1 != null && (pulled || !swiped) && pull(e1, e2, pulled)) { pulled = true; swiped = true; return true }
             // начатое ведут до конца: большой палец идет дугой, и вбок уходит больше, чем вниз
             if (lit && e1 != null && (swiped || abs(e2.y - e1.y) > abs(e2.x - e1.x))) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
@@ -786,6 +903,7 @@ class PageView(ctx: Context) : View(ctx) {
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (scroll) { if (rolls == true) fling(-vy); return rolls == true }
+            thrown = vx
             if (swiped || abs(vx) <= abs(vy)) return false
             onZone?.invoke(if (vx < 0) Zone.NEXT else Zone.PREV)
             return true
@@ -795,8 +913,10 @@ class PageView(ctx: Context) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
     override fun onTouchEvent(e: MotionEvent): Boolean {
         held = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) flip?.anim?.end()   // листают подряд: прежнее движение кончается сразу
         val pinched = pinch(e)
         if (!pinched) gestures.onTouchEvent(e)
+        if (pinched || !held) release(cancelled = pinched || e.actionMasked == MotionEvent.ACTION_CANCEL)
         if ((pinched || !held) && (rolls == true || caught) && !moving) { rolls = null; caught = false; rest(byHand = true) }
         return true
     }
@@ -944,7 +1064,9 @@ class PageView(ctx: Context) : View(ctx) {
         if (!smooth()) { roll(dy); rest(hand); return }
         moving = true; rolled = 0; scroller.startScroll(0, 0, 0, dy, 350); postInvalidateOnAnimation()
     }
-    private fun smooth() = prefs.scrollSmooth && isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
+    private fun smooth() = prefs.scrollSmooth && animates()
+    /** Экрану чтеца и тем, кто выключил движение во всем телефоне, все меняется сразу. */
+    private fun animates() = isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0
     /** Человек перешел в другое место: бросок и доезд дальше не нужны. */
     fun halt() { if (moving) { stop(); rest(byHand) } }

@@ -1396,6 +1396,16 @@
     <string name="ps_follow_center">Keep the voice in the middle</string>
     <string name="ps_smooth">Smooth scrolling</string>
     <string name="ps_smooth_hint">The text glides to its place. When off, it jumps there at once</string>
+    <string name="ps_flip">Page turn animation</string>
+    <string name="ps_flip_none">None</string>
+    <string name="ps_flip_slide">Slide</string>
+    <string name="ps_flip_cover">Top sheet</string>
+    <string name="ps_flip_curl">Page curl</string>
+    <string name="ps_flip_fade">Fade</string>
+    <string name="ps_flip_hint">The page follows your finger. With a screen reader, or with animations off in the phone itself, it changes at once</string>
+    <string name="ps_flip_ms">Animation length</string>
+    <string name="ps_flip_voice">Animation while reading aloud</string>
+    <string name="ps_flip_voice_hint">When the voice turns the page</string>
     <string name="ps_group_gestures">Taps and swipes</string>
     <string name="ps_group_bottom">Buttons on the book screen</string>
     <string name="ps_side_short">Back and forward buttons: tap</string>
@@ -2001,6 +2011,7 @@
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
     <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing</string>
+    <string name="ps_words_flip">page flip, effect, turning, smooth, slide, curl</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
     <string name="tts_timer_warning_in">Reading will stop in %1$s.</string>

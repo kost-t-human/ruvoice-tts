@@ -207,7 +207,8 @@ class ScrollScreenTest : BookScreen() {
             sc.onActivity { a = it }
             waitFor("вьюха книги") { main { pv.book != null } }; drag(-300); waitFor("первая страница") { page != null }; settled()
             drag(2000); settled()   // страница могла успеть до пальца: ушедший от голоса экран за ним не едет
-            val far = PlayerService.doc!!.chapters[5].paras[20].start; seek(far); drag(-300); drag(-300)
+            val far = PlayerService.doc!!.chapters[5].paras[20].start; seek(far)
+            waitFor("место $far", 10_000) { now.offset == far }; drag(-300); drag(-300)   // раньше места - это уход от голоса, за ним экран не едет
             waitFor("дошел до ${far}, а не ${page!!.startOffset}") { settled(); page!!.startOffset > far / 2 }
         }
     }

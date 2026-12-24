@@ -1374,6 +1374,16 @@
     <string name="ps_follow_center">让朗读位置保持在中间</string>
     <string name="ps_smooth">平滑滚动</string>
     <string name="ps_smooth_hint">文本平滑移动到位。关闭后直接跳到位置</string>
+    <string name="ps_flip">翻页动画</string>
+    <string name="ps_flip_none">无</string>
+    <string name="ps_flip_slide">平移</string>
+    <string name="ps_flip_cover">覆盖</string>
+    <string name="ps_flip_curl">卷页</string>
+    <string name="ps_flip_fade">淡入淡出</string>
+    <string name="ps_flip_hint">页面跟随手指移动。使用屏幕阅读器或手机已关闭动画时，页面会直接切换</string>
+    <string name="ps_flip_ms">动画时长</string>
+    <string name="ps_flip_voice">朗读时的动画</string>
+    <string name="ps_flip_voice_hint">由语音自动翻页时</string>
     <string name="ps_group_gestures">点按与滑动</string>
     <string name="ps_group_bottom">图书页面上的按钮</string>
     <string name="ps_side_short">后退和前进按钮：点按</string>
@@ -1970,6 +1980,7 @@
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
     <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing</string>
+    <string name="ps_words_flip">翻页, 效果, 平滑, 平移, 卷页</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
     <string name="tts_timer_warning_in">朗读将在%1$s后停止。</string>

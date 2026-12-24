@@ -84,6 +84,8 @@ enum class TapSides { TURN, FORWARD, NOTHING }
 enum class HoldText { MENU, READ, FIX }
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
 enum class ScrollFollow { EDGE, CENTER }
+/** Как сменяются страницы: сразу, обе едут вбок, прежняя съезжает с новой, лист загибается, новая проступает. */
+enum class TurnLook { NONE, SLIDE, COVER, CURL, FADE }
 /** Где номер страницы и кнопки книги: вверху или внизу, над кнопками чтения или под ними. */
 enum class HeaderPlace { TOP, ABOVE, BELOW }
 /** У какого края страницы палец меняет яркость. */
@@ -242,6 +244,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var scrollFollow: ScrollFollow get() = enumOf("scrollFollow"); set(v) { sp.edit().putString("scrollFollow", v.name).apply() }
     /** Свиток доезжает до места на глазах, а не сразу. */
     var scrollSmooth: Boolean get() = getB("scrollSmooth"); set(v) = putB("scrollSmooth", v)
+    /** Движение при листании страницами, [turnMs] - сколько длится, [turnVoice] - и когда листает голос. */
+    var turnLook: TurnLook get() = enumOf("turnLook"); set(v) { sp.edit().putString("turnLook", v.name).apply() }
+    var turnMs: Int get() = getI("turnMs", 50, 1500); set(v) = putI("turnMs", v)
+    var turnVoice: Boolean get() = getB("turnVoice"); set(v) = putB("turnVoice", v)
     /** Книга во весь экран: без строки состояния и кнопок телефона. */
     var fullScreen: Boolean get() = getB("fullScreen"); set(v) = putB("fullScreen", v)
     /** Вместе с кнопками внизу прячется и шапка; [headerTold] - как ее вернуть, уже сказано. */
