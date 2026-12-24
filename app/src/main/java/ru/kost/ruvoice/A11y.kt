@@ -225,9 +225,9 @@ fun Toolbar.wholeTitle() {
 }
 
 /** Кнопки в ряд. Не влезает в свою долю даже одно слово (рвалось посередине) или подпись выше двух строк - кнопки
- * встают одна под другой во всю ширину. */
+ * встают одна под другой во всю ширину. У скрытой кнопки (удаление основного профиля) layout нет. */
 fun LinearLayout.stackIfTight(indent: Int? = null) = doOnLayout {
-    if (children.any { b -> b is Button && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
+    if (children.any { b -> b is Button && b.layout != null && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
         orientation = LinearLayout.VERTICAL
         for ((i, b) in children.withIndex()) b.layoutParams = LinearLayout.LayoutParams(if (indent == null) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { if (indent != null && i > 0) marginStart = indent }
