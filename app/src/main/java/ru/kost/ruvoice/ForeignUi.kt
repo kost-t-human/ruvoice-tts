@@ -127,7 +127,7 @@ class ForeignFragment : Fragment() {
         section(R.string.fe_section_stress)
         pick(R.string.fe_stress, { stressText(prefs) }) { signDialog() }
         toggle(R.string.fe_homo, R.string.fe_homo_hint, { prefs.fgHomo }, signs) { prefs.fgHomo = it }
-        val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }.also(list::addView)
+        val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also(list::addView)
         fun button(text: Int, run: (MaterialButton) -> Unit) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { setText(text); setOnClickListener { run(this) } }
             .also { buttons.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() }) }
         button(R.string.fe_check) { check(it) }

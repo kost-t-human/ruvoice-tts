@@ -21,6 +21,7 @@ object ForeignText {
     /** Правила подготовки для чужого движка: [rules] голоса RuVoice с поправками из его настроек. */
     fun rules(prefs: Prefs, rules: Rules) = rules.with("hard_e", prefs.fgHardE).let { if (prefs.fgAbbr) it.with("spell_cyr", false).with("spell_lat", false) else it }
 
+    private const val INSIDE = "-'’+"
     private val wordRe = Regex("\\S+")
     private const val KNOWN = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіўїєґ"
     private val acuteRe = Regex("([${BookAccent.VOWELS}${BookAccent.VOWELS.uppercase()}])${BookAccent.ACUTE}")
@@ -29,7 +30,7 @@ object ForeignText {
 
     /** [src] - текст куска, [accent] - он же через подготовку и ударения (запись с "+", пусто - читать нечего). */
     fun make(src: String, look: Look, accent: (String) -> String): String {
-        val text = acuteRe.replace(src) { "+" + it.groupValues[1] }
+        val text = acuteRe.replace(src.replace("\u00AD", "").replace('\u2011', '-')) { "+" + it.groupValues[1] }
         // раскрытое число или сокращение в начале - с заглавной, как любая фраза
         val upper = text.firstOrNull { it.isLetterOrDigit() }?.let { it.isDigit() || it.isUpperCase() } == true
         fun String.start() = indexOfFirst { it.isLetter() }.let { i -> if (upper && i >= 0) substring(0, i) + this[i].uppercaseChar() + substring(i + 1) else this }
@@ -60,7 +61,9 @@ object ForeignText {
         fun put(ws: List<MatchResult>, ts: List<Int>) {
             val own = if (ws.isEmpty()) null else spelled(src, ws, ts.map { toks[it] }, look)
             if (own != null) { out[ts[0]] = own; for (i in ts.drop(1)) out[i] = "" }
-            else for (i in ts) out[i] = render(toks[i], look, false)
+            else for ((n, i) in ts.withIndex()) out[i] = render(toks[i], look, false).let { w ->
+                val at = w.indexOfFirst { it.isLetter() }
+                if (n == 0 && at >= 0 && ws.size == 1 && ws[0].value.firstOrNull { it.isLetterOrDigit() }?.isUpperCase() == true) w.substring(0, at) + w[at].uppercaseChar() + w.substring(at + 1) else w }
         }
         var pt = -1; var pw = -1
         for ((ti, wj) in BookAccent.anchors(at.map { Marks.key(toks[it]) }, words.map { Marks.key(it.value) }) + (at.size to words.size)) {
@@ -79,6 +82,8 @@ object ForeignText {
     private fun spelled(src: String, ws: List<MatchResult>, toks: List<String>, look: Look): String? {
         // старая орфография ("вѣра", "домъ") и чужие буквы: таких слов движок не знает, а прочтение их уже перевело
         if (ws.any { w -> w.value.any { it.isLetter() && it.lowercaseChar() !in KNOWN } || w.value.trimEnd { !it.isLetter() }.endsWith('ъ', ignoreCase = true) }) return null
+        // цифра в слове ("Тонера-2", сноска "Мэн»![2]") и знаки внутри ("и/или") - как прочли мы: движок назвал бы их вслух
+        if (ws.any { w -> w.value.trim { !it.isLetterOrDigit() }.any { !it.isLetter() && it !in INSIDE } }) return null
         val edits = ArrayList<BookAccent.Edit>()
         if (!BookAccent.transfer(src, ws, toks, edits, look.hardE, null)) return null
         val a = ws.first().let { w -> w.range.first + w.value.indexOfFirst { it.isLetterOrDigit() || it == '+' } }
@@ -99,13 +104,14 @@ object ForeignText {
             val whole = w.count { it.lowercaseChar() in BookAccent.VOWELS } > 1
             parts.joinToString("-") { p ->
                 val on = look.sign.sign.isNotEmpty() && (whole || keep) && (look.homo == null || look.homo.invoke(p.filter { it.isLetter() }.lowercase()))
-                val s = StringBuilder(); var i = 0
+                // "+эс+эсэс+эр": движку хватит последнего
+                val s = StringBuilder(); var i = 0; val lastSign = p.lastIndexOf('+')
                 while (i < p.length) {
                     val c = p[i]
                     if (c != '+') { s.append(c); i++; continue }
                     val v = p.getOrNull(i + 1)
                     if (v == null || v.lowercaseChar() !in BookAccent.VOWELS) { i++; continue }
-                    if (!on || v.lowercaseChar() == 'ё') s.append(v) else if (look.sign.after) s.append(v).append(look.sign.sign) else s.append(look.sign.sign).append(v)
+                    if (!on || v.lowercaseChar() == 'ё' || i < lastSign) s.append(v) else if (look.sign.after) s.append(v).append(look.sign.sign) else s.append(look.sign.sign).append(v)
                     i += 2
                 }
                 s

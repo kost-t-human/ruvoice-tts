@@ -42,6 +42,15 @@ class ForeignTextTest {
         assertEquals("Всё +это – ложь ск+азал Пётр п+ервый.", one("«Всё это — ложь», — сказал Пётр I."))
     }
 
+    /** Найдено на 15 тысячах абзацев библиотеки (ForeignBooksTest). */
+    @Test fun nothingUnreadableLeft() {
+        assertEquals("Кор+абль Т+онера-два.", one("Корабль Тонера-2."))
+        assertEquals("Бр+оненосец Мэн! П+отом тих+о.", one("Броненосец «Мэн»![2] Потом тихо."))
+        assertEquals("В шк+оле с+адике, и +или.", one("В школе/садике, и/или."))
+        assertEquals("В Эсэсэс+эр.", one("В СССР."))
+        assertEquals("По по­воду".replace("\u00AD", "").replace("По по", "П+о п+о"), one("По по\u00ADводу"))
+    }
+
     @Test fun signs() {
         fun s(sign: ForeignText.Sign, homo: ((String) -> Boolean)? = null) = one("Замо́к закрыт, а я з+амок видел, ёлка.", ForeignText.Look(sign, homo))
         assertEquals("Зам+ок з+акрыт, а я з+амок в+идел, ёлка.", s(ForeignText.Sign.PLUS))

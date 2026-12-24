@@ -94,6 +94,54 @@ class ForeignEngineTest {
         } finally { c.fail(null) }
     }
 
+    /** Читалка поставила два куска: второй готовит другой движок, пока звучит первый. Сменили голос движка - готовое не берется. */
+    @Test fun nextChunkAhead() {
+        val rules = prefs.rulesOff; val clock = AudioClock()
+        fun second(change: () -> Unit): Pair<Int, Long> {
+            val q = ReaderQueue(); val id = SystemClock.elapsedRealtime(); val uid = Process.myUid() + 1   // не движок и не мы
+            val a = "Первый кусок книги под номером $id, довольно длинный, чтобы кэш коротких фраз его не взял вместо счёта."
+            val b = "Второй кусок книги под номером $id, он тоже длиннее восьмидесяти знаков и в кэш коротких фраз не попадёт."
+            for (t in listOf(a, b)) q.settled(q.enqueue(uid, t, false), true)
+            fun run(t: String, sink: Heard): SynthStats { q.take(uid, t); return SynthJob(ctx, q, pool, clock).run(SynthRequest(t, null, null, 100, 100, uid, null), sink)!!.also { assertEquals(pkg, it.other) } }
+            run(a, Heard()); change(); SystemClock.sleep(3000)
+            val s = Heard(); return run(b, s).fromPrefetch to s.first
+        }
+        try {
+            prefs.setRule("prefetch", true)
+            val (n, ms) = second {}; Log.i("FOREIGN", "заготовка: кусков $n, первый звук $ms мс")
+            assertTrue("заготовка не взята", n > 0); assertTrue("первый звук $ms мс", ms < 150)
+            assertEquals("готовое прежним голосом", -1, second { prefs.fgVoice = "x-other" }.first)
+        } finally { prefs.rulesOff = rules }
+    }
+
+    /** Движок убила система посреди чтения: текст дочитан до конца, без ошибки, а следующее чтение снова его. */
+    @Test fun engineKilled() {
+        val long = List(6) { text }.joinToString(" ")
+        val h = Heard()
+        val sink = object : Sink by h { override fun audio(pcm: ShortArray): Boolean { if (h.first == 0L) sh("am force-stop $pkg"); return h.audio(pcm) } }
+        val st = SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(long, null, null, 100, 100, Process.myUid(), null, player = true), sink)
+        Log.i("FOREIGN", "убит посреди чтения: звук ${h.ms()} мс, запасной голос ${st?.enMissed}, ошибок ${h.errors}")
+        assertEquals(0, h.errors); assertEquals(1, h.done); assertTrue("дочитано, ${h.ms()} мс", h.ms() > 30_000)
+        assertEquals("начала предложений", h.segments.sorted().distinct(), h.segments)
+        SystemClock.sleep(500); EnglishProxy.foreign(ctx, Locale("ru", "RU"), true).fail(null)
+        assertFalse("ожил", read(true, Heard()).enMissed)
+    }
+    private fun sh(c: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(c).let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { i -> i.readBytes() } }
+
+    /** Тишина на стыках предложений и абзацев (одинаковые фразы, чтобы сравнить с голосом RuVoice). */
+    @Test fun gaps() {
+        val t = "Сторож закрыл дверь. Собака залаяла. Сосед прошёл мимо.\n\nУтром туман ушёл. Дорога была пуста."
+        for (ours in listOf(false, true)) {
+            prefs.fgOn = !ours; val all = ArrayList<ShortArray>(); val h = Heard()
+            val sink = object : Sink by h { override fun audio(pcm: ShortArray) = h.audio(pcm).also { all += pcm }; override fun silence(samples: Int) = h.silence(samples).also { all += ShortArray(samples) } }
+            SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(t, null, null, 100, 100, Process.myUid(), null, player = true), sink)
+            val pcm = all.flatMap { it.asList() }; val step = h.hz / 100; val quiet = pcm.chunked(step).map { c -> c.maxOf { Math.abs(it.toInt()) } < 400 }
+            val runs = ArrayList<String>(); var from = -1
+            for ((i, q) in (quiet + false).withIndex()) if (q) { if (from < 0) from = i } else { if (from >= 0 && i - from >= 8) runs += "${from * 10}+${(i - from) * 10}"; from = -1 }
+            Log.i("FOREIGN", "тишина от 80 мс, ${if (ours) "RuVoice" else pkg}, всего ${h.ms()} мс: $runs")
+        }
+    }
+
     /** Память процесса: читает другой движок и читает Silero. */
     @Test fun memory() {
         SileroModels.player(ctx).release(); SileroModels.shared(ctx).release()

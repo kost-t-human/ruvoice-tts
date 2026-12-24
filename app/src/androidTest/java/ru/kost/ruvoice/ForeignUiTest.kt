@@ -60,7 +60,7 @@ class ForeignUiTest {
             row(R.string.fe_voice).perform(scrollTo(), click())
             waitFor("голоса", 15_000) { runCatching { onView(withText(R.string.en_voice_choose)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
             shot("fe-voices")
-            onView(withText(containsString("rud"))).inRoot(isDialog()).perform(click()); onView(withText(R.string.en_voice_choose)).inRoot(isDialog()).perform(click())
+            onView(allOf(withText(containsString("rud")), org.hamcrest.Matchers.not(withText(containsString(ctx.getString(R.string.en_voice_network)))))).inRoot(isDialog()).perform(click()); onView(withText(R.string.en_voice_choose)).inRoot(isDialog()).perform(click())
             assertTrue(prefs.fgVoice, "rud" in prefs.fgVoice)
             row(R.string.fe_title).perform(scrollTo(), click()); assertFalse("выключается без вопросов", prefs.fgOn)
         }

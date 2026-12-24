@@ -1434,6 +1434,27 @@ class PlayerServiceDeviceTest {
         assertEquals("не про звук книги", was + 1, onMain { PlayerService.revision })
     }
 
+    /** Книгу читает другой движок: до конца, слова видны, звук не рвется; сменили его голос, выключили посреди книги - читает дальше. */
+    @Test fun readByOtherEngine() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE })
+        Prefs(ctx).apply { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgOn = true }
+        open(); playTo()
+        val st = svc.loop!!.stats
+        assertNull(now.trouble); assertEquals(0, st.enMissed)
+        var was = onMain { PlayerService.revision }
+        Prefs(ctx).fgVoice = "ru-ru-x-rud-local"; waitFor("перешла на его голос", 3000) { onMain { PlayerService.revision } == was + 1 }
+        waitFor("читает") { now.playing && now.wordEnd > now.offset }
+        was = onMain { PlayerService.revision }
+        Prefs(ctx).fgOn = false; waitFor("перешла на RuVoice", 3000) { onMain { PlayerService.revision } == was + 1 }
+        val at = now.offset; waitFor("читает дальше") { now.playing && now.offset > at }
+        Prefs(ctx).fgOn = true
+        waitFor("дочитана") { onMain { controller.playbackState } == Player.STATE_ENDED }
+        assertEquals("обрывы", 0, svc.loop!!.stats.underruns); assertEquals("чужой ответил на все", 0, svc.loop!!.stats.enMissed)
+        Prefs(ctx).fgEngine = "no.such.engine"
+        open(from = 0); playTo()   // движок удалили
+        assertNull(now.trouble)
+    }
+
     private fun own(v: String) { onMain { PlayerService.setOwnVoice(v); PlayerService.refresh() }; waitFor("записан", 5000) { PlayerService.store(ctx).get(now.uri!!)!!.voice == v } }
 
     /** Два тома подряд двумя голосами: каждый звучит своим и после возврата, книга без своего - голосом книг. */
