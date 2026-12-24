@@ -718,7 +718,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
             disk({ PlayerService.store(this).all().let { all -> all.firstOrNull { it.uri == s.uri } to PlayerRules.part(all, s.uri) } }) { (e, part) ->
-                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
+                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit(); if (e != null) offerLastStart(doc, e) }
             }
         }
         if (kept.takes == null && taking !== doc) findTakes() else offerTakes()
@@ -738,6 +738,16 @@ class ReaderActivity : AppCompatActivity() {
         if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
         light()
     }
+    /** Книгу открыли через сутки и больше: один раз предложить начать оттуда же, откуда прошлый раз. Место [e] прочитано до запуска, "Играть" его
+     * уже не сотрет. С другой плашкой на экране - промолчать, то же место есть в "Недавних". */
+    private fun offerLastStart(doc: BookDoc, e: BookEntry) {
+        val p = ReaderRules.lastStart(doc, e, System.currentTimeMillis()) ?: return
+        if (unwatch == null || ReaderRules.asleep(now) || (findViewById<View>(R.id.root).rootView.getTag(R.id.snack) as? Snackbar)?.isShownOrQueued == true) return
+        bar = snack(findViewById(R.id.root), getString(R.string.reader_last_start, ReaderRules.firstWords(doc, p.offset)), noticeMs().toInt()) {
+            low().setTextMaxLines(8).patient().setAction(R.string.reader_last_start_go) { if (kept.doc === doc) jump(p.offset, play = true) }
+        }
+    }
+
     /** Держать ли экран: по [KeepScreenOn] или еще [ReadingPrefs.screenMinutes] после последнего касания или кнопки. */
     private fun light() {
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit

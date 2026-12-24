@@ -4,8 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.*
+import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.Trouble
 import java.util.Locale
 
@@ -202,6 +204,19 @@ class ReaderRulesTest {
         assertTrue(ReaderRules.sameSentence(d, 100, 100)); assertTrue(ReaderRules.sameSentence(d, 108, 100))
         assertFalse(ReaderRules.sameSentence(d, 100, 123)); assertFalse(ReaderRules.sameSentence(d, 123, 133))
         assertFalse("битое место из чужого файла", ReaderRules.sameSentence(d, -5, 101)); assertFalse(ReaderRules.sameSentence(d, 900, 901))
+    }
+
+    /** Предложение начать с начала прошлого раза: только через сутки и только если оно не там же, где встали. */
+    @Test fun lastStartAfterDay() {
+        val a = Para(ParaKind.TEXT, "Он вошел. Она села. Ночь прошла.", emptyList(), emptyList(), 0)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(a))), emptyMap(), null); val h = 3_600_000L; val now = 1000 * h
+        val e = BookEntry("u", "t", "a", 20, now, emptyList(), null, false, emptyList(), pausedAt = now - 24 * h, readAt = now - 24 * h, sessionStart = Place(0, now - 26 * h, "Он вошел."))
+        fun offered(e: BookEntry) = ReaderRules.lastStart(d, e, now)?.offset
+        assertEquals(0, offered(e))
+        assertNull("меньше суток", offered(e.copy(pausedAt = now - 23 * h, readAt = now - 23 * h)))
+        assertNull("потом листали глазами", offered(e.copy(readAt = now - h))); assertNull(offered(e.copy(view = 20)))
+        assertNull("то же предложение", offered(e.copy(position = 5))); assertNull("отмотали назад", offered(e.copy(sessionStart = Place(20, 1, ""))))
+        assertNull(offered(e.copy(finishedAt = 5))); assertNull(offered(e.copy(sessionStart = null)))
     }
 
     /** Главы разной плотности: число страниц берется на первой разумной выборке и до конца верстки не меняется. */

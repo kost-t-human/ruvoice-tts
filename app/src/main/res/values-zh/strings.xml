@@ -984,6 +984,9 @@
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">上次从这里开始听：%s</string>
+    <string name="reader_last_start_go">从上次开始处朗读</string>
     <string name="reader_to_voice">回到朗读处</string>
     <string name="reader_from_page">从本页开始朗读</string>
     <string name="reader_to_reading">回到朗读处</string>

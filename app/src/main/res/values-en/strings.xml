@@ -990,6 +990,9 @@
     <string name="reader_asleep_touch">After the last touch: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Last time you listened from here: %s</string>
+    <string name="reader_last_start_go">From last time\'s start</string>
     <string name="reader_to_voice">To the voice</string>
     <string name="reader_from_page">Read from this page</string>
     <string name="reader_to_reading">Back to reading</string>

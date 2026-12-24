@@ -1013,6 +1013,9 @@
     <string name="reader_asleep_touch">После последнего касания: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Прошлый раз слушали отсюда: %s</string>
+    <string name="reader_last_start_go">С начала прошлого раза</string>
     <string name="reader_to_voice">К месту голоса</string>
     <string name="reader_from_page">Читать с этой страницы</string>
     <string name="reader_to_reading">К чтению</string>
