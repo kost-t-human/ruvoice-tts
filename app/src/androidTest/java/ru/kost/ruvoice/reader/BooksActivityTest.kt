@@ -225,7 +225,7 @@ class BooksActivityTest : BookScreen() {
             main { list.scrollToPosition(0) }; Thread.sleep(700)
             val at = main { list.getChildAt(0).findViewById<TextView>(R.id.title).let { v -> IntArray(2).also(v::getLocationOnScreen).let { (l, top) -> l + v.width / 4f to top + v.height / 2f } } }
             t = android.os.SystemClock.uptimeMillis(); send(android.view.MotionEvent.ACTION_DOWN, at.first, at.second, t); Thread.sleep(60); send(android.view.MotionEvent.ACTION_UP, at.first, at.second, t)
-            waitFor("книга открыта") { resumed() is ReaderActivity }; main { resumed()?.finish() }
+            waitFor("книга открыта") { resumed() is ReaderActivity }; val book = resumed(); main { book?.finish() }
         }
     }
 
