@@ -109,6 +109,17 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
             sp.edit().putString("hyphenation", (if (sp.getBoolean("hyphenate", true)) Hyphenation.NORMAL else Hyphenation.NONE).name).remove("hyphenate").apply()
     }
 
+    /** Настройки, какие они сейчас: дальше их меняют, а эти прежние. Глава верстается долго и в другом потоке, и вид в ней должен быть один. */
+    fun still() = ReadingPrefs(appCtx, Still(sp), fontDir)
+    private class Still(sp: SharedPreferences) : SharedPreferences by sp {
+        private val m = sp.all
+        override fun getString(k: String, d: String?) = m[k] as String? ?: d
+        override fun getInt(k: String, d: Int) = m[k] as Int? ?: d
+        override fun getFloat(k: String, d: Float) = m[k] as Float? ?: d
+        override fun getBoolean(k: String, d: Boolean) = m[k] as Boolean? ?: d
+        override fun contains(k: String) = k in m
+    }
+
     // умолчания - в [BooksFile.READING_DEFAULTS]
     private fun getF(k: String, lo: Float, hi: Float): Float = (BooksFile.READING_DEFAULTS.getValue(k) as Float).let { d -> sp.getFloat(k, d).let { if (it.isNaN()) d else it.coerceIn(lo, hi) } }
     private fun getI(k: String, lo: Int, hi: Int): Int = sp.getInt(k, BooksFile.READING_DEFAULTS.getValue(k) as Int).coerceIn(lo, hi)

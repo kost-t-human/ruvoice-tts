@@ -236,6 +236,67 @@ class ReaderActivityTest : BookScreen() {
         } finally { Paper.testDir = null; dir.deleteRecursively() }
     }
 
+    private fun <T : android.app.Activity> top(c: Class<T>): T? = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }?.takeIf(c::isInstance)?.let(c::cast)
+    private fun png(color: Int) = ByteArrayOutputStream().also { o -> Bitmap.createBitmap(50, 80, Bitmap.Config.ARGB_8888).run { eraseColor(color); compress(Bitmap.CompressFormat.PNG, 100, o) } }.toByteArray()
+    /** Экран построен заново, один раз. */
+    private fun rebuilt(was: ReaderActivity) {
+        waitFor("экран заново") { top(ReaderActivity::class.java)?.takeIf { it !== was }?.also { a = it } != null }; waitFor("страница") { page != null }
+        Thread.sleep(1500); assertSame("строится без конца", a, top(ReaderActivity::class.java))
+    }
+
+    /** Картинку, а потом шрифт выбрали и вышли из настроек, пока они копируются: книга уже на экране и все равно узнает. */
+    @Test fun latePictureReachesBook() {
+        val dir = java.io.File(ctx.cacheDir, "papers-test").apply { deleteRecursively() }; Paper.testDir = dir; ReadingPrefs(ctx).theme = ReaderTheme.PAPER
+        val go = java.util.concurrent.CountDownLatch(1)
+        try {
+            reader {
+                val was = a; main { PlayerSettingsActivity.open(a) }; waitFor("настройки") { top(PlayerSettingsActivity::class.java) != null }
+                Paper.queue { go.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+                val s = top(PlayerSettingsActivity::class.java)!!; val pic = file("синяя.png", png(0xFF2040C0.toInt())); main { s.addPaper(pic, night = false); s.finish() }
+                waitFor("настройки закрыты") { top(ReaderActivity::class.java) === was && main { s.isDestroyed } }; assertNull(main { was.pv.sheet })
+                go.countDown(); rebuilt(was); waitFor("картинка под книгой") { main { pv.sheet } != null }
+                val old = a; ReadingPrefs(ctx).typeface = "mono"; rebuilt(old)
+            }
+        } finally { go.countDown(); Paper.testDir = null; dir.deleteRecursively() }
+    }
+
+    /** Вид сменили, пока книга не на экране, мимо ее настроек (импорт, файл мест): экран строится заново один раз, книга верстается вся и
+     * листается до конца, место и чтение вслух прежние. Не меняли - экран тот же. */
+    @Test fun lookChangedElsewhere() = reader { sc ->
+        val r = ReadingPrefs(ctx); val uri = now.uri; tap(0.95f); val at = page!!.startOffset
+        fun away(change: () -> Unit) { sc.moveToState(Lifecycle.State.CREATED); change(); sc.moveToState(Lifecycle.State.RESUMED) }
+        val same = a; away {}; Thread.sleep(700); assertSame("перестроен зря", same, top(ReaderActivity::class.java))
+        val set = ru.kost.ruvoice.player.BooksFile.settings(ctx); set.getJSONObject("reading").put("fontSizeSp", 32.0).put("theme", ReaderTheme.BLACK.name)
+        val bg = main { (a.window.decorView.background as? android.graphics.drawable.ColorDrawable)?.color }
+        away { ru.kost.ruvoice.player.BooksFile.restore(ctx, set) }; rebuilt(same)
+        assertEquals(32f, r.fontSizeSp); assertNotEquals("фон окна прежний", bg, main { (a.window.decorView.background as? android.graphics.drawable.ColorDrawable)?.color })
+        assertEquals(uri, now.uri); assertTrue("место ушло: $page, $at", at in page!!.run { startOffset until endOffset })
+        waitFor("сверстана вся") { !main { pv.book!!.estimated() } }
+        var n = 0; while (page!!.endOffset < doc.length) { val p = page; tap(0.95f); waitFor("листается дальше $p") { page != p }; assertTrue(n++ < 300) }
+        repeat(8) { tap(0.05f) }; press(R.id.play); playing(); val old = a; away { r.lineSpacing = 1.6f }; rebuilt(old); assertTrue("чтение встало", now.playing)
+    }
+
+    /** Свои записи экран не перестраивают: щипок, яркость, спрятанные кнопки, во весь экран. */
+    @Test fun ownChangesKeepScreen() = reader { sc ->
+        val was = a; val p = page; main { pv.onPinch!!(1.4f) }; waitFor("крупнее") { page != p }; swipeDown(); swipeUp()
+        ReadingPrefs(ctx).run { brightness = 0.3f; fullScreen = !fullScreen }
+        Thread.sleep(700); sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED); Thread.sleep(1000); assertSame(was, top(ReaderActivity::class.java))
+    }
+
+    /** Высота окна сменилась и вернулась: прежний лист отдают сразу, и лист чужой высоты, который готов позже, его уже не сменит. Картинку в это
+     * время везут из облака: листы ее не ждут. */
+    @Test fun lateSheetDoesNotReplace() {
+        val dir = java.io.File(ctx.cacheDir, "papers-test").apply { deleteRecursively() }; Paper.testDir = dir; val go = java.util.concurrent.CountDownLatch(1)
+        try {
+            val look = Paper.Look(Paper.add(ctx, dir, file("лист.png", png(0xFF2040C0.toInt())), emptySet()), false, 0)
+            val got = java.util.concurrent.CopyOnWriteArrayList<Int>(); val other = java.util.concurrent.CopyOnWriteArrayList<Int>(); var hold: Bitmap? = null
+            Paper.queue { go.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+            main { Paper.sheet(ctx, look, 60, 100) { hold = it; got += it!!.height } }; waitFor("лист ждет облака", 10_000) { got.size == 1 }
+            main { Paper.sheet(ctx, look, 60, 120) { got += it!!.height }; Paper.sheet(ctx, look, 60, 100) { got += it!!.height }; Paper.sheet(android.content.ContextWrapper(ctx), look, 60, 90) { other += it!!.height } }
+            waitFor("у другого экрана свой счет") { other.size == 1 }; assertEquals(listOf(100, 100), got); assertNotNull(hold)
+        } finally { go.countDown(); Paper.testDir = null; dir.deleteRecursively() }
+    }
+
     /** Строка состояния и кнопки телефона того же цвета, что страница, а их значки на ней видны: у всех тем, свитком, во весь экран, на боку и
      * там, где прошивка не пускает страницу под панели. */
     @Test fun barsMatchPage() {
@@ -1754,6 +1815,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("не открылась") { shown(R.id.pickAgain) }
         assertFalse("страница прежней книги жива", main { pv.isShown }); assertFalse(shown(R.id.pill))
         assertFalse("оглавление доступно", main { v<View>(R.id.contents).isEnabled })
+        assertFalse("листает спрятанную", main { a.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) })
         waitFor("окно прежней книги закрыто") { main { a.hasWindowFocus() } }
         main { a.intent = Intent(a.intent).setData(threeChapters) }
     }

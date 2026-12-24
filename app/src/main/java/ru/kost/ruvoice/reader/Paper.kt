@@ -19,6 +19,7 @@ import ru.kost.ruvoice.UserError
 import java.io.File
 import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
@@ -79,19 +80,24 @@ object Paper {
     }
 
     private val worker by lazy { Executors.newSingleThreadExecutor() }   // по одному: ползунок шлет подряд, последним остается последний
-    /** Очередь, в которой картинки добавляют: две подряд не сотрут друг друга, и остается выбранная последней. */
-    fun queue(job: () -> Unit) = worker.execute(job)
+    private val adder by lazy { Executors.newSingleThreadExecutor() }
+    /** Очередь, в которой картинки добавляют: две подряд не сотрут друг друга, и остается выбранная последней. У листов своя: из облака картинка
+     * едет долго, а то и не приедет. */
+    fun queue(job: () -> Unit) = adder.execute(job)
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var last: Pair<Any, WeakReference<Bitmap>>? = null
 
-    /** Лист [look] размером с окно [w] на [h] отдать в [done], оба на главном потоке; только что показанный - сразу, поэтому ответ на прежнюю
-     * просьбу может прийти после нынешнего: хозяин сверяет, та ли картинка ему еще нужна. null - картинки нет. */
+    /** Последняя просьба каждого экрана. */
+    private val asked = WeakHashMap<Context, Any>()
+
+    /** Лист [look] размером с окно [w] на [h] отдать в [done], оба на главном потоке. Только что показанный отдается сразу, а ответ на прежнюю
+     * просьбу того же экрана [ctx], который мог бы прийти после него, не приходит вовсе. null - картинки нет. */
     fun sheet(ctx: Context, look: Look?, w: Int, h: Int, done: (Bitmap?) -> Unit) {
-        val f = look?.let { file(dir(ctx), it.name) }
+        val turn = Any(); asked[ctx] = turn; val f = look?.let { file(dir(ctx), it.name) }
         if (f == null || w <= 0 || h <= 0) return done(null)
         val key = Triple(look, w, h)
         last?.takeIf { it.first == key }?.second?.get()?.let { return done(it) }
-        worker.execute { val b = bake(f, look, w, h); main.post { if (b != null) last = key to WeakReference(b); done(b) } }
+        worker.execute { val b = bake(f, look, w, h); main.post { if (b != null) last = key to WeakReference(b); if (asked[ctx] === turn) done(b) } }
     }
 
     /** Картинка [f] и пелена уже слитыми: странице остается одно копирование. null - не хватило памяти. */

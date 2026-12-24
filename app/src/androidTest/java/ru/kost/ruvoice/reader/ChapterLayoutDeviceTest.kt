@@ -261,15 +261,25 @@ class ChapterLayoutDeviceTest {
         for (i in 0 until l.lineCount) { assertTrue("строка $i с ${l.getLineLeft(i)}", l.getPrimaryHorizontal(l.getLineStart(i)) <= 151); assertTrue("строка $i до ${l.getLineRight(i)}", l.getLineRight(i) <= 601) }
     }
 
-    /** Вид сменили, а перевестки еще не было: глава с новым видом к прежним страницам не попадает, после перевестки верстается все. */
+    /** Вид сменили, а перевестки еще не было: верстка идет дальше, и страницы все прежнего вида, новый - после нее. И то же, когда настройку сменили
+     * и вернули, пока глава собиралась: до сборки и после нее она прежняя. */
     @Test fun newLookWaitsForRelayout() {
-        val doc = book(6, 12); val bp = pages(doc)
+        val doc = book(6, 12); prefs.lineSpacing = 1f
+        fun all(bp: BookPages): List<Page> {
+            awaitPage(bp, 0); val end = System.currentTimeMillis() + 15000
+            while (bp.estimated()) { assertTrue("не сверстано", System.currentTimeMillis() < end); Thread.sleep(20) }
+            return generateSequence(bp.pageAt(0)) { bp.next(it) }.toList()
+        }
+        val bp = pages(doc)
+        val passing = object : SharedPreferences by sp {
+            override fun getFloat(k: String, d: Float) = if (k == "lineSpacing" && Throwable().stackTrace.any { ".ChapterLayout" in it.className }) 2f else sp.getFloat(k, d)
+        }
+        val torn = BookPages(doc, 600, 900, ReadingPrefs(ctx, passing), TextPaint(), {})
         try {
-            awaitPage(bp, 0); bp.screenOn = false; Thread.sleep(500)
-            prefs.fontSizeSp = 40f; val far = doc.chapters[5].start; bp.anchor = far; val had = bp.laidOutChapters
-            bp.screenOn = true; if (5 !in had) assertNull(bp.pageAt(far)); Thread.sleep(1500); assertEquals(had, bp.laidOutChapters)
-            bp.relayout(600, 900); awaitPage(bp, far)
-        } finally { bp.close() }
+            val was = all(bp); assertEquals("сменили и вернули", was, all(torn))
+            bp.screenOn = false; bp.relayout(600, 900); prefs.fontSizeSp = 40f; bp.screenOn = true; assertEquals("сменили", was, all(bp))
+            bp.relayout(600, 900); assertTrue(all(bp).size > was.size)
+        } finally { bp.close(); torn.close() }
     }
 
     /** Замер: растягивает ли выравнивание по ширине неразрывный пробел. getPrimaryHorizontal выравнивания не видит,

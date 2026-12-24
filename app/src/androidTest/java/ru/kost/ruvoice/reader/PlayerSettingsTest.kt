@@ -996,11 +996,20 @@ class PlayerSettingsTest : BookScreen() {
                 // вид страницы сменили, пока экрана не было видно
                 waitFor("лист") { sheet() != null }; sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); r.paperDay = ""; sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); waitFor("образец прежний") { sheet() == null }
             }
-            // в темной теме поиск ведет не на спрятанную строку светлой, а на ту, что видна
-            r.theme = ReaderTheme.BLACK
-            settings(SCREEN) { tapOn(sameInstance(search(str(R.string.ps_paper_day)).of(R.string.ps_paper_day)), isDialog()); inView(R.string.ps_paper_night) }
+            // спрятанную строку поиск объясняет тем, что ее прячет: картинку другой половины - темой, вуаль и плитку - картинкой этой, а с контуром и ее темой
+            r.paperNight = ""
+            fun leads(theme: ReaderTheme, row: Int, to: Int) { r.theme = theme; settings(SCREEN) {
+                val hit = search(str(row)).of(row); assertTrue("$theme: ${main { hit.text }}", str(R.string.ps_need_other, str(to)) in main { hit.text.toString() }); tapOn(sameInstance(hit), isDialog()); inView(to)
+            } }
+            leads(ReaderTheme.BLACK, R.string.ps_paper_day, R.string.ps_theme); leads(ReaderTheme.BLACK, R.string.ps_paper_veil, R.string.ps_paper_night); leads(ReaderTheme.CONTRAST, R.string.ps_paper_tile, R.string.ps_theme)
         } finally { Paper.testDir = null; dir.deleteRecursively() }
     }
+
+    /** Ночь включили чтецом: экран строится заново, а фокус остается на выключателе, не на теме. */
+    @Test fun nightKeepsFocus() = asReader { r.theme = ReaderTheme.PAPER; settings(SCREEN) {
+        val was = a; flip(R.string.reader_night); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== was }?.also { a = it } != null }
+        waitFor("фокус на выключателе", 5000) { main { row(R.string.reader_night).isAccessibilityFocused } }
+    } }
 
     /** Книга начинает фразу заново только из-за того, что слышно в ней. */
     @Test fun bookStampFollowsOnlySound() {

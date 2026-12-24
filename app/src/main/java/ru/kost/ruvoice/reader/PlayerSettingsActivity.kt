@@ -33,9 +33,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
@@ -212,6 +210,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
     private var themed = 0
+    /** Какой строкой сменили тему: их две. */
+    private var pressed = 0
     override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -298,7 +298,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
      * возврат к исходному и "Отменить" делают то же, что обычная смена. */
     private fun change(set: () -> Unit) {
         if (syncing) return
-        val was = raw(); set(); val new = raw()
+        pressed = R.string.ps_theme; val was = raw(); set(); val new = raw()
         fun moved(vararg k: String) = k.any { was[it] != new[it] }
         if (moved("timerMinutes", "timerTerms")) player.run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
         if (moved("tempo")) unsent = true
@@ -307,7 +307,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sync()
         if (seen) relayout()
         // "Отменить" нажимают и на другой вкладке
-        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else R.string.ps_theme }
+        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else pressed }
         if (!seen || moved(*BooksFile.PLAYER_DEFAULTS.keys.toTypedArray())) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
@@ -878,7 +878,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
         // исходное - у темы, здесь только быстро туда и обратно
-        toggle(R.string.reader_night, R.string.ps_night_theme_hint, { r.night(systemNight()) }, back = null) { theme { r.toggleNight(systemNight()) } }
+        toggle(R.string.reader_night, R.string.ps_night_theme_hint, { r.night(systemNight()) }, back = null) { theme { r.toggleNight(systemNight()) }; pressed = R.string.reader_night }
         val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
         fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
             pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
@@ -888,14 +888,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
         // у тем с контуром фон ровный всегда; строка одна, той половины, что сейчас на странице
         fun picture(title: Int, key: String, night: Boolean, get: () -> String, set: (String) -> Unit) =
             pick(title, { getString(if (Paper.file(Paper.dir(this), get()) == null) R.string.ps_warn_none else R.string.ps_paper_own) }, keys(key),
-                other(if (r.theme.outline) R.string.ps_theme else if (r.night(systemNight())) R.string.ps_paper_night else R.string.ps_paper_day) { !r.theme.outline && r.night(systemNight()) == night }, { getString(R.string.ps_paper_hint) }) {
+                other(R.string.ps_theme) { !r.theme.outline && r.night(systemNight()) == night }, { getString(R.string.ps_paper_hint) }) {
                 fun find() = try { (if (night) nightPicker else dayPicker).launch(arrayOf("image/*")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
                 if (Paper.file(Paper.dir(this), get()) == null) find()
                 else choose(title, listOf(R.string.ps_warn_none, R.string.ps_paper_own).map { getString(it) }, 1, { if (it == 0) set("") }) { setNeutralButton(R.string.ps_paper_pick) { _, _ -> find() } }
             }
         picture(R.string.ps_paper_day, "paperDay", false, r::paperDay) { r.paperDay = it }
         picture(R.string.ps_paper_night, "paperNight", true, r::paperNight) { r.paperNight = it }
-        val pictured = other(R.string.ps_paper_day) { r.colors(systemNight()).paper != null }
+        val pictured = other(if (r.theme.outline) R.string.ps_theme else if (r.night(systemNight())) R.string.ps_paper_night else R.string.ps_paper_day) { r.colors(systemNight()).paper != null }
         amount(R.string.ps_paper_veil, "paperVeil", R.string.ps_num_percent, listOf(50, 70, 85), { getString(R.string.books_percent, it) }, r::paperVeil, pictured, { getString(if (r.faint(systemNight())) R.string.ps_paper_faint else R.string.ps_paper_veil_hint) }) { r.paperVeil = it }
         toggle(R.string.ps_paper_tile, R.string.ps_paper_tile_hint, r::paperTile, pictured) { r.paperTile = it }
         section(R.string.ps_group_light)
@@ -1317,8 +1317,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (b != null) b.relayout(pv.textWidth, pv.textHeight)
         else pages = BookPages(sample, pv.textWidth, pv.textHeight, look, TextPaint(), ::shown).also { it.pageAt(0) }
         pv.invalidate()
-        val d = window.decorView; val want = look.colors(systemNight()).paper; val w = d.width
-        Paper.sheet(this, want, w, d.height) { if (!isDestroyed && d.width == w && look.colors(systemNight()).paper == want) pv.sheet = it }
+        window.decorView.let { d -> Paper.sheet(this, look.colors(systemNight()).paper, d.width, d.height) { if (!isDestroyed) pv.sheet = it } }
     }
 
     private fun shown() {
@@ -1354,19 +1353,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private const val BUZZ_MS = 300L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)
 
-        /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он строится заново; остальное
-         * он и чтение берут на ходу, а от лишней перестройки чтец теряет фокус. */
-        fun open(from: ComponentActivity, row: Int = 0) {
-            val look = ReadingPrefs(from); val player = PlayerPrefs(from)
-            fun seen() = listOf(HashMap(from.getSharedPreferences("reading", Context.MODE_PRIVATE).all), look.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
-            val before = seen()
-            var l: ActivityResultLauncher<Intent>? = null
-            // имя каждый раз новое: под прежним мог остаться ответ, которого не дождался пересозданный экран
-            l = from.activityResultRegistry.register("player-settings-${SystemClock.elapsedRealtimeNanos()}", ActivityResultContracts.StartActivityForResult()) {
-                l?.unregister()
-                if (seen() != before) from.recreate()
-            }
-            l.launch(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
-        }
+        /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он увидит это сам,
+         * когда вернется (ReaderActivity.onResume). */
+        fun open(from: Context, row: Int = 0) = from.startActivity(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
     }
 }
