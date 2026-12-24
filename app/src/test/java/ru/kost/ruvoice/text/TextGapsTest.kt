@@ -2,6 +2,7 @@ package ru.kost.ruvoice.text
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import ru.kost.ruvoice.Pipeline
@@ -119,4 +120,11 @@ class TextGapsTest {
         "Билет 60 - разовый." to "билет шестьдесят – разовый.", "Вариант 2 - частный дом." to "вариант два – частный дом.",
         "с 13 до 14 - часовой перерыв" to "с тринадцати до четырнадцати – часовой перерыв",
         "20 - этажный дом" to "двадцатиэтажный дом", "5- летний мальчик" to "пятилетний мальчик")
+
+    /** Правила не начинают поиск заново с каждой цифры: 4000 подряд - доли секунды, а квадратичному перебору не хватило бы и десяти. */
+    @Test fun longDigitRun() {
+        val from = System.nanoTime()
+        for (layer in listOf(Layers.RU, UkLayer, BeLayer)) assertEquals(4000, say("1".repeat(4000) + "!", layer = layer).split(Regex("[ ,!|]+")).count { it.isNotEmpty() })
+        assertTrue((System.nanoTime() - from) / 1_000_000 < 10_000)
+    }
 }

@@ -1255,7 +1255,7 @@ object Normalizer {
     private val genitiveTens = mapOf(20 to "двадцати", 30 to "тридцати", 40 to "сорока", 50 to "пятидесяти",
         60 to "шестидесяти", 70 to "семидесяти", 80 to "восьмидесяти", 90 to "девяноста")
     // и без дефиса у чисел до 99: «5ти человек», «до 7ми лет», «2ух версиях»; «1080ти», «980ти» — видеокарты
-    private val cardinalGenSuffixRe = Regex("""((?<![\p{L}\d.,])\d{1,2}(?=(?:ти|ух|ех|ёх|ми|мя|тью)(?![а-яё\d]))|\d+(?=-))-?(ти|и|ух|ех|ёх|хъ|ми|мя|тью|ум|ём|ть)(?![а-яё])""", RegexOption.IGNORE_CASE)
+    private val cardinalGenSuffixRe = Regex("""((?<![\p{L}\d.,])\d{1,2}(?=(?:ти|ух|ех|ёх|ми|мя|тью)(?![а-яё\d]))|(?<!\d)\d+(?=-))-?(ти|и|ух|ех|ёх|хъ|ми|мя|тью|ум|ём|ть)(?![а-яё])""", RegexOption.IGNORE_CASE)
     private val genPrepBehindRe = Regex("""(?<![\p{L}])(?:около|до|от|из|без|для|у|после|кроме|вместо|среди)\s+$""", RegexOption.IGNORE_CASE)
     private val insNounAheadRe = Regex("""^\s+(?:\p{L}+\s+)?\p{L}+(?:ами|ями|ьми)(?![а-яё])""", RegexOption.IGNORE_CASE)
 
@@ -1881,7 +1881,7 @@ object Normalizer {
     // задаёт («пяти» — Р./Д./П.), его берём по предлогу: «в/на/при/о» — предложный («в пяти
     // километрах»), «к» — дательный, без предлога — родительный («пяти километров»).
     private val cardinalGenSuffixUnitRe = Regex(
-        """(?:(?<![\p{L}])(в|во|на|при|о|об|к|ко)\s+)?((?<![\p{L}\d.,])(?:\d{1,2}(?=(?:ти|ух|ех|ёх|ми)\s)|[234](?=х\s))|\d+(?=-))-?(ти|и|ух|ех|ёх|х|ми)\s*($unitAltPattern)(?![\p{L}\d/.])""",
+        """(?:(?<![\p{L}])(в|во|на|при|о|об|к|ко)\s+)?((?<![\p{L}\d.,])(?:\d{1,2}(?=(?:ти|ух|ех|ёх|ми)\s)|[234](?=х\s))|(?<!\d)\d+(?=-))-?(ти|и|ух|ех|ёх|х|ми)\s*($unitAltPattern)(?![\p{L}\d/.])""",
         RegexOption.IGNORE_CASE
     )
     private fun cardinalGenitiveSuffixUnit(text: String) = cardinalGenSuffixUnitRe.replace(text) { m ->
