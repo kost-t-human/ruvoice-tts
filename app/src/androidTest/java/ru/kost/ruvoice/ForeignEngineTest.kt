@@ -103,7 +103,7 @@ class ForeignEngineTest {
             val b = "Второй кусок книги под номером $id, он тоже длиннее восьмидесяти знаков и в кэш коротких фраз не попадёт."
             for (t in listOf(a, b)) q.settled(q.enqueue(uid, t, false), true)
             fun run(t: String, sink: Heard): SynthStats { q.take(uid, t); return SynthJob(ctx, q, pool, clock).run(SynthRequest(t, null, null, 100, 100, uid, null), sink)!!.also { assertEquals(pkg, it.other) } }
-            run(a, Heard()); change(); SystemClock.sleep(3000)
+            run(a, Heard()); change(); SystemClock.sleep(if (pkg == EnglishProxy.GOOGLE) 3000 else 10_000)   // первый кусок в книге звучит дольше, чем считается второй
             val s = Heard(); return run(b, s).fromPrefetch to s.first
         }
         try {
