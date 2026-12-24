@@ -78,10 +78,12 @@ class BookHeadTest {
 
     private fun series(b: ByteArray, name: String) = BookHead.read({ b.inputStream() }, name)!!.let { it.series to it.number }
 
-    /** Серия fb2 - первая в описании самой книги; издательская и вторая не в счет. */
+    /** Серия fb2 - первая с номером в описании самой книги; издательская не в счет. */
     @Test fun fb2Series() {
         fun seq(name: String, number: String) = "<sequence name=\"$name\" number=\"$number\"/>"
         assertEquals("Дронго" to 12.0, series(fb2(info = seq("Дронго", "12") + seq("Другая", "1")), "a.fb2"))
+        assertEquals("цикл без номера", "Ровнин" to 1.0, series(fb2(info = "<sequence name=\"Вселенная мира Ночи\"/>" + seq("Ровнин", "1")), "a.fb2"))
+        assertEquals("номеров нет", "Первая" to null, series(fb2(info = seq("Первая", "") + seq("Вторая", "-")), "a.fb2"))
         assertEquals("Лес & поле" to null, series(fb2(info = "<sequence name='Лес &amp;  поле '/>"), "a.fb2"))
         assertEquals("вложенная", "Мир" to 2.0, series(fb2(info = "<sequence number=\"2\" name=\"Мир\"><sequence name=\"Цикл\" number=\"3\"/></sequence>"), "a.fb2"))
         assertEquals("пустое имя пропущено", "Другая" to 1.0, series(fb2(info = seq(" ", "5") + seq("Другая", "1")), "a.fb2"))
@@ -98,6 +100,7 @@ class BookHeadTest {
         assertEquals("номера нет", "Дронго" to null, series(book("<meta name=\"calibre:series\" content=\"Дронго\"/>"), "a.epub"))
         fun three(id: String, name: String, type: String, at: String) = "<meta property=\"belongs-to-collection\" id=\"$id\">$name</meta><meta refines=\"#$id\" property=\"collection-type\">$type</meta><meta refines=\"#$id\" property=\"group-position\">$at</meta>"
         assertEquals("серия важнее набора", "Дронго" to 12.0, series(book(three("a", "Все романы", "set", "1") + three("b", "Дронго", "series", "12")), "a.epub"))
+        assertEquals("цикл без номера", "Дронго" to 2.0, series(book(three("a", "Мир", "series", "") + three("b", "Дронго", "series", "2")), "a.epub"))
         assertEquals("вид не указан", "Мир" to null, series(book("<opf:meta property=\"belongs-to-collection\">Мир</opf:meta>"), "a.epub"))
         assertEquals("" to null, series(book("<meta name=\"cover\" content=\"c\"/>"), "a.epub"))
     }

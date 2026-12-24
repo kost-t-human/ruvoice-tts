@@ -310,7 +310,8 @@ object BookParser {
         // epub 3: набор ("Все романы") книга называет так же, как серию, их различает collection-type
         fun about(m: Pair<String, String>, p: String) = Book.attr(m.first, "id")?.let { id -> metas.firstOrNull { Book.attr(it.first, "refines") == "#$id" && Book.attr(it.first, "property") == p }?.second?.trim() }
         val all = metas.filter { Book.attr(it.first, "property") == "belongs-to-collection" && it.second.isNotBlank() }
-        val c = all.firstOrNull { about(it, "collection-type") == "series" } ?: all.firstOrNull() ?: return head("", null)
+        val series = all.filter { about(it, "collection-type") == "series" }
+        val c = series.firstOrNull { seriesNumber(about(it, "group-position")) != null } ?: series.firstOrNull() ?: all.firstOrNull() ?: return head("", null)
         return head(seriesName(c.second), about(c, "group-position"))
     }
     private val opfMetaRe = Regex("<(?:\\w+:)?meta\\b([^<>]*)>([^<]*)")
@@ -747,8 +748,10 @@ object BookParser {
     /** Название, автор и серия fb2, хватает его начала до конца description. */
     internal fun fb2Names(xml: String): BookHead.Head {
         val info = tag(noPrefix(xml), "title-info") ?: ""; val (title, author) = infoNames(info)
-        // серий бывает несколько: берется первая. Издательская лежит в publish-info
-        val seq = seqRe.findAll(info).map { it.value }.firstOrNull { seriesName(Book.attr(it, "name")).isNotEmpty() }
+        // серий бывает несколько, и цикл без номера («Вселенная…») стоит раньше серии, где книга пронумерована: берется первая
+        // с номером, а нет такой - просто первая. Издательская лежит в publish-info
+        val all = seqRe.findAll(info).map { it.value }.filter { seriesName(Book.attr(it, "name")).isNotEmpty() }.toList()
+        val seq = all.firstOrNull { seriesNumber(Book.attr(it, "number")) != null } ?: all.firstOrNull()
         return BookHead.Head(title, author, seriesName(seq?.let { Book.attr(it, "name") }), seriesNumber(seq?.let { Book.attr(it, "number") }))
     }
     private val seqRe = Regex("<sequence\\b[^<>]*>")

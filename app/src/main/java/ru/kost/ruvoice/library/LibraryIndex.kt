@@ -202,7 +202,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         private const val HEAD = "ruvoice-library"
         private const val VERSION = 1
         /** Какие форматы и поля умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
-        const val HEADS = 3
+        const val HEADS = 4
 
         /** Не наш или более новый файл - null, битые строки пропускаются. */
         fun parse(lines: Sequence<String>): LibIndex? {
