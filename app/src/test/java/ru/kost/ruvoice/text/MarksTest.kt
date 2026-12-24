@@ -24,8 +24,9 @@ class MarksTest {
     }
 
     @Test fun timesSignIsNotFocus() {
-        for (t in listOf("100*200*300 мм", "60*60*40 см", "2*3*4=24", "5*3 и 2*4", "наберите *100*1#")) assertEquals(t, Marks.parse(t).text)
+        for (t in listOf("100*200*300 мм", "100 *200* 300 мм", "60*60*40 см", "2*3*4=24", "5*3 и 2*4", "наберите *100*1#")) assertEquals(t, Marks.parse(t).text)
         assertEquals("это важно знать, (он) и важно!", Marks.parse("это *важно* знать, (*он*) и *важно*!").text)
+        assertEquals("взял 5 яблок, а не 7 груш, в 5 14 раз", Marks.parse("взял 5 *яблок*, а не *7* груш, в 5 *14* раз").text)
         // звёздочка вплотную к цифре осталась бы в тексте
         for (t in listOf("5км!", "Ура2!")) assertEquals(t, Marks.parse(Marks.exclaim(t)).text)
         assertEquals(3, Marks.parse(Marks.exclaim("Эй, вы!")).words[1].second.focus)

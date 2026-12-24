@@ -172,7 +172,7 @@ object UkNormalizer {
         RegexOption.IGNORE_CASE)
     private val CARD_RE = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
     // одна «х» — «на» («1920 x 1080»), точка с пробелом — пункт списка («• 1941 рік»), как у русского
-    private val CARD_MASK_RE = Regex("""(?-i:(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|[*•·])(\d{4})(?!\d))""", RegexOption.IGNORE_CASE)
+    private val CARD_MASK_RE = Regex("""(?-i:(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|•|(?<!\d\s{1,2})[*·])(\d{4})(?!\d))""", RegexOption.IGNORE_CASE)
     private val REQUISITE_RE = Regex("""(?-i:(?<![\p{L}])(ЄДРПОУ|ЕДРПОУ|РНОКПП|ІПН|ІНН|ИНН|МФО|КПП)(\s*:?\s*)(\d[\d -]{2,20}\d)(?![\d.,]\d))""",
         RegexOption.IGNORE_CASE)
 
