@@ -388,15 +388,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         })
     }
 
-    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. */
-    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: If = If(), idle: () -> Int = { 0 }, back: Back? = named(get), set: (Boolean) -> Unit) {
+    /** [idle] - почему строка сейчас ничего не меняет: текст вместо подсказки, сама она неактивна; 0 - действует. [note] - тоже вместо
+     * подсказки, но строка остается живой. */
+    private fun toggle(title: Int, hint: Int, get: () -> Boolean, visible: If = If(), idle: () -> Int = { 0 }, back: Back? = named(get), note: () -> Int = { 0 }, set: (Boolean) -> Unit) {
         val v = row(R.layout.item_rule, title, visible, back, { words(hint) }) { getString(if (get()) R.string.state_on else R.string.state_off) } ?: return
         val about = v.findViewById<TextView>(R.id.hint)
         val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
         v.asSwitchRow(sw); v.setOnClickListener { if (v.isEnabled) sw.toggle() }   // как в pick
         syncs += {
-            val why = idle(); val text = if (why != 0) why else hint
-            if (text == 0) about.visibility = View.GONE else about.setText(text)
+            val why = idle(); val text = listOf(why, note(), hint).firstOrNull { it != 0 } ?: 0
+            about.visibility = if (text == 0) View.GONE else View.VISIBLE
+            if (text != 0) about.setText(text)
             for (x in listOf(v, v.findViewById(R.id.title), sw)) x.isEnabled = why == 0
             sw.isChecked = get()
         }
@@ -765,15 +767,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 choose(R.string.ps_volume_aloud, aloud(), r.volumeKeysAloud.ordinal, { r.volumeKeysAloud = VolumeAloud.entries[it] })
             }
             toggle(R.string.ps_volume_reader, R.string.ps_volume_reader_hint, r::volumeKeysWithReader, on(R.string.ps_volume) { r.volumeKeysTurnPages || r.volumeKeysAloud.act != null } + If(Need(R.string.ps_need_reader, 0) { ScreenReaders.anyActive(this) })) { r.volumeKeysWithReader = it }
-            choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing, R.string.ps_tap_center_word), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
+            choice(R.string.ps_tap_center, listOf(R.string.ps_tap_center_play, R.string.ps_tap_center_panel, R.string.ps_headset_nothing, R.string.ps_tap_center_word, R.string.ps_tap_center_pause), r::tapCenter, R.string.ps_tap_center_hint) { r.tapCenter = it }
             // без листания касанием остаются палец и кнопки громкости: сказано и в выборе, и под строкой
             fun sides() = listOf(R.string.ps_tap_sides_turn, R.string.ps_tap_sides_forward, R.string.ps_headset_nothing, if (r.scroll) R.string.ps_tap_sides_center else R.string.ps_tap_sides_center_still).map { getString(it) }
             pick(R.string.ps_tap_sides, { sides()[r.tapSides.ordinal] }, keys("tapSides"), note = { getString(
-                if (r.scroll || r.tapSides != TapSides.NOTHING && r.tapSides != TapSides.CENTER) R.string.ps_tap_sides_hint else if (r.volumeKeysTurnPages) R.string.ps_tap_sides_volume else R.string.ps_tap_sides_warn) }) {
+                if (r.scroll || r.tapTop.turns || r.tapBottom.turns || r.tapSides != TapSides.NOTHING && r.tapSides != TapSides.CENTER) R.string.ps_tap_sides_hint else if (r.volumeKeysTurnPages) R.string.ps_tap_sides_volume else R.string.ps_tap_sides_warn) }) {
                 choose(R.string.ps_tap_sides, sides(), r.tapSides.ordinal, { r.tapSides = TapSides.entries[it] })
             }
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN || r.tapSides == TapSides.FORWARD }, keys("tapEdge")) { r.tapEdge = it + 3 }
+            val bands = listOf(R.string.ps_tap_band_same, R.string.ps_tap_band_next, R.string.ps_tap_band_prev, R.string.ps_tap_sides_center)
+            choice(R.string.ps_tap_bottom, bands, r::tapBottom, R.string.ps_tap_bottom_hint) { r.tapBottom = it }
+            choice(R.string.ps_tap_top, bands, r::tapTop) { r.tapTop = it }
+            choice(R.string.ps_tap_band, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter, R.string.ps_tap_band_fifth).map { getString(it) }, { r.tapBand - 3 }, other(R.string.ps_tap_bottom) { r.tapBottom != TapBand.SAME || r.tapTop != TapBand.SAME }, keys("tapBand")) { r.tapBand = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu, R.string.ps_tap_center_play), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
             amount(R.string.ps_hold_ms, "holdMs", R.string.ps_num_ms, listOf(0, 200, 300, 400), { if (it > 0) getString(R.string.ps_ms, it) else getString(R.string.ps_hold_phone) }, r::holdMs, note = { getString(R.string.ps_hold_ms_hint) }) { r.holdMs = it }
             toggle(R.string.ps_double, R.string.ps_double_hint, r::doubleTap, other(R.string.ps_tap_center) { r.tapCenter != TapCenter.WORD }) { r.doubleTap = it }
@@ -781,6 +787,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_edge_high, listOf(R.string.ps_edge_high_third, R.string.ps_edge_high_two, R.string.ps_edge_high_all).map { getString(it) }, { r.edgeThirds - 1 }, other(R.string.ps_edge_light) { r.edgeLight != EdgeLight.NONE }, keys("edgeThirds"), R.string.ps_edge_high_hint) { r.edgeThirds = it + 1 }
             choice(R.string.ps_two, listOf(R.string.ps_headset_nothing, R.string.ps_full, R.string.ps_two_controls, R.string.ps_two_both), r::twoFingers, R.string.ps_two_hint) { r.twoFingers = it }
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel, idle = { if (r.scroll) R.string.ps_swipe_panel_idle else 0 }) { r.swipePanel = it }
+            toggle(R.string.ps_swipe_up, R.string.ps_swipe_up_hint, r::swipeUp, idle = { if (r.scroll) R.string.ps_swipe_up_idle else 0 }) { r.swipeUp = it }
             choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
             toggle(R.string.ps_smooth, R.string.ps_smooth_hint, r::scrollSmooth, rolls) { r.scrollSmooth = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
@@ -846,13 +853,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
         slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }, back = keys("marginDp")) { r.marginDp = it.toInt() }
+        val lost = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }
+        // ширина страницы книги, а не образца: он бывает уже
+        fun short() = ChapterLayout.shortLines(r, resources.displayMetrics.widthPixels - 2 * dp(r.marginDp))
+        toggle(R.string.ps_justify, 0, r::justify, android8(), lost, note = { if (r.justify && !r.justifyShort && short()) R.string.ps_justify_large else 0 }) { r.justify = it }
+        toggle(R.string.ps_justify_short, R.string.ps_justify_short_hint, r::justifyShort, android8() + on(R.string.ps_justify, r::justify), lost) { r.justifyShort = it }
         rare {
             slider(R.string.ps_top, { 0f }, 64f, 2f, ::number, { r.marginTopDp.toFloat() }, back = keys("marginTopDp")) { r.marginTopDp = it.toInt() }
             slider(R.string.ps_bottom, { 0f }, 64f, 2f, ::number, { r.marginBottomDp.toFloat() }, back = keys("marginBottomDp")) { r.marginBottomDp = it.toInt() }
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
             choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
-            toggle(R.string.ps_justify, 0, r::justify, android8(), idle = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }) { r.justify = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
         }

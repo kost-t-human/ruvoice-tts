@@ -502,6 +502,34 @@ class PageViewDeviceTest {
     }
 
     /** Бока на выбор: оба вперед, ничего, уже; середину забирает хозяин, а Enter и двойной тап чтеца по-прежнему читают. */
+    /** Касание вслед за листанием и у края стекла - случайное; кнопки возвращает только законченное движение вверх, длинное и не от края. */
+    @Test fun strayTouches() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        val stray = ArrayList<Boolean>(); val swipes = ArrayList<Boolean>(); val dp = pv.resources.displayMetrics.density
+        main { pv.onTapCenter = { _, _ -> stray += pv.stray; true }; pv.onZone = {}; pv.onMiddleSwipe = { swipes += it } }
+        val x = pv.width / 2f; val y = pv.height / 2f
+        fun said(why: String, want: Boolean) { assertEquals(why, listOf(want), stray.toList()); stray.clear() }
+        tap(pv, x, y); said("просто касание", false)
+        tap(pv, pv.width * 0.9f, y); tap(pv, x, y); said("листают подряд", true)
+        Thread.sleep(500L + prefs.turnMs); tap(pv, x, y); said("листать кончили", false)
+        prefs.tapSides = TapSides.CENTER; tap(pv, 10 * dp, y); said("ладонь у края", true); tap(pv, 40 * dp, y); said("бок", false)
+        tap(pv, x, pv.height - 10 * dp); said("нижний край", true)
+        /** Палец от [from] до [to], потом [last]. */
+        fun stroke(from: Float, to: Float, last: Int = MotionEvent.ACTION_UP, side: Float = 0f) = main {
+            val t = SystemClock.uptimeMillis()
+            fun send(i: Int, act: Int, k: Float) = MotionEvent.obtain(t, t + i * 15, act, x + side * k, from + (to - from) * k, 0).let { pv.dispatchTouchEvent(it); it.recycle() }
+            send(0, MotionEvent.ACTION_DOWN, 0f); for (i in 1..10) send(i, MotionEvent.ACTION_MOVE, i / 10f)
+            if (last == MotionEvent.ACTION_UP) assertTrue("палец еще на стекле", swipes.isEmpty())
+            send(11, last, 1f)
+        }
+        stroke(y, y - 80 * dp); assertTrue("коротко", swipes.isEmpty())
+        stroke(y, y - 150 * dp, MotionEvent.ACTION_CANCEL); assertTrue("жест забрала система", swipes.isEmpty())
+        stroke(y, y - 150 * dp, side = 100 * dp); assertTrue("наискось", swipes.isEmpty())
+        stroke(pv.height - 20 * dp, y); assertTrue("от нижнего края", swipes.isEmpty())
+        stroke(y, y - 150 * dp); assertEquals(listOf(false), swipes.toList()); swipes.clear()
+        main { val t = SystemClock.uptimeMillis(); for ((i, k) in listOf(0f, 0.5f, 1f, 0.3f, 0.3f).withIndex()) MotionEvent.obtain(t, t + i * 15, when (i) { 0 -> MotionEvent.ACTION_DOWN; 4 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }, x, y - 150 * dp * k, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+        assertTrue("палец вернулся", swipes.isEmpty())
+    }
+
     @Test fun tapsAsChosen() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
         val zones = ArrayList<Zone>(); var own = 0
         main { pv.onZone = { zones += it } }
@@ -512,6 +540,15 @@ class PageViewDeviceTest {
         prefs.tapSides = TapSides.CENTER; assertEquals(listOf(Zone.CENTER, Zone.CENTER, Zone.CENTER), taps(0.1f, 0.5f, 0.9f))
         prefs.tapSides = TapSides.TURN; prefs.tapZonesMirrored = false; assertEquals(listOf(Zone.PREV, Zone.NEXT), taps(0.3f, 0.7f))
         prefs.tapEdge = 4; assertEquals(listOf(Zone.PREV, Zone.CENTER, Zone.CENTER, Zone.NEXT), taps(0.2f, 0.3f, 0.7f, 0.8f))
+        fun high(vararg k: Float): List<Zone> { zones.clear(); for (v in k) for (x in listOf(0.1f, 0.5f, 0.9f)) tap(pv, pv.width * x, pv.height * v); return zones.toList() }
+        val plain = listOf(Zone.PREV, Zone.CENTER, Zone.NEXT)
+        assertEquals("полос нет, как раньше", plain + plain, high(0.05f, 0.95f))
+        prefs.tapBottom = TapBand.NEXT; assertEquals(List(3) { Zone.NEXT }, high(0.8f)); assertEquals("выше полосы и вверху - как было", plain + plain, high(0.7f, 0.05f))
+        prefs.tapTop = TapBand.PREV; assertEquals(List(3) { Zone.PREV } + plain, high(0.2f, 0.3f))
+        prefs.tapBand = 5; assertEquals("полосы ниже", plain + plain, high(0.22f, 0.78f)); prefs.tapBand = 3; assertEquals(List(3) { Zone.PREV } + List(3) { Zone.NEXT }, high(0.3f, 0.7f))
+        prefs.tapBottom = TapBand.CENTER; assertEquals("бока низа - середина", List(3) { Zone.CENTER }, high(0.9f))
+        main { pv.onTop = { true } }; assertEquals("верх возвращает шапку", emptyList<Zone>(), high(0.05f)); main { pv.onTop = { false } }
+        prefs.tapBottom = TapBand.SAME; prefs.tapTop = TapBand.SAME; prefs.tapBand = 4
         main { pv.onTapCenter = { _, _ -> own++; true } }; assertEquals(emptyList<Zone>(), taps(0.5f)); assertEquals(1, own)
         main { pv.performClick() }; assertEquals(listOf(Zone.CENTER), zones.toList()); assertEquals(1, own)
     }

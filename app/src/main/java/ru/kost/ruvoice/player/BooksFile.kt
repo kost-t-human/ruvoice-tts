@@ -24,6 +24,7 @@ import ru.kost.ruvoice.reader.Marking
 import ru.kost.ruvoice.reader.ReaderTheme
 import ru.kost.ruvoice.reader.ScreenOrientation
 import ru.kost.ruvoice.reader.ScrollFollow
+import ru.kost.ruvoice.reader.TapBand
 import ru.kost.ruvoice.reader.TapCenter
 import ru.kost.ruvoice.reader.TapSides
 import ru.kost.ruvoice.reader.TurnLook
@@ -169,9 +170,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerWarnSec" to own("timerWarnSec"), "timerMoreMin" to own("timerMoreMin"), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to own("shakeSec"), "timerAgain" to bool)
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
-            "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
+            "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "justifyShort" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
-            "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "holdText" to str, "doubleTap" to bool, "holdMs" to own("holdMs", 0), "edgeLight" to str, "edgeThirds" to int(1, 3), "twoFingers" to str, "swipePanel" to bool, "scroll" to bool, "scrollFollow" to str, "scrollSmooth" to bool, "turnLook" to str, "turnMs" to own("turnMs"), "turnVoice" to bool, "fullScreen" to bool, "hideHeader" to bool, "headerPlace" to str,
+            "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "tapTop" to str, "tapBottom" to str, "tapBand" to int(3, 5), "holdText" to str, "doubleTap" to bool, "holdMs" to own("holdMs", 0), "edgeLight" to str, "edgeThirds" to int(1, 3), "twoFingers" to str, "swipePanel" to bool, "swipeUp" to bool, "scroll" to bool, "scrollFollow" to str, "scrollSmooth" to bool, "turnLook" to str, "turnMs" to own("turnMs"), "turnVoice" to bool, "fullScreen" to bool, "hideHeader" to bool, "headerPlace" to str,
             "marking" to str,
             "ownBg" to color, "ownText" to color, "ownMark" to color,
             "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
@@ -193,9 +194,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
-            "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
+            "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "justifyShort" to false, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
-            "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "holdText" to HoldText.MENU.name, "doubleTap" to false, "holdMs" to 0, "edgeLight" to EdgeLight.BOTH.name, "edgeThirds" to 1, "twoFingers" to TwoFingers.NOTHING.name, "textOnly" to false, "swipePanel" to true, "scroll" to false, "scrollFollow" to ScrollFollow.EDGE.name, "scrollSmooth" to true, "turnLook" to TurnLook.NONE.name, "turnMs" to 300, "turnVoice" to true, "fullScreen" to false, "hideHeader" to false, "headerPlace" to HeaderPlace.TOP.name, "headerTold" to false,
+            "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "tapTop" to TapBand.SAME.name, "tapBottom" to TapBand.SAME.name, "tapBand" to 4, "holdText" to HoldText.MENU.name, "doubleTap" to false, "holdMs" to 0, "edgeLight" to EdgeLight.BOTH.name, "edgeThirds" to 1, "twoFingers" to TwoFingers.NOTHING.name, "textOnly" to false, "swipePanel" to true, "swipeUp" to true, "scroll" to false, "scrollFollow" to ScrollFollow.EDGE.name, "scrollSmooth" to true, "turnLook" to TurnLook.NONE.name, "turnMs" to 300, "turnVoice" to true, "fullScreen" to false, "hideHeader" to false, "headerPlace" to HeaderPlace.TOP.name, "headerTold" to false,
             "marking" to Marking.NORMAL.name,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),

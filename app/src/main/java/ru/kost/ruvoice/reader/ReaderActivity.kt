@@ -12,6 +12,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -30,7 +31,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
@@ -41,6 +41,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
@@ -238,7 +239,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        bars()
         setContentView(R.layout.activity_reader)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
             // во весь экран строка состояния и кнопки ложатся поверх: с каждым окном они возвращаются, и страница переверстывалась бы
@@ -457,10 +458,22 @@ class ReaderActivity : AppCompatActivity() {
     private fun <D : Dialog> D.own(): D { windows.removeAll { !it.isShowing }; windows += this; window?.decorView?.dim(prefs); return this }
     @VisibleForTesting internal fun closeWindows() { bar?.dismiss(); bar = null; windows.toList().forEach { it.dismiss() }; windows.clear(); popup?.dismiss(); popup = null }
 
-    /** Шапка и панель цветом страницы: экран выглядит одним листом. */
+    /** Строка состояния и кнопки телефона цветом страницы. Цвет назван и окну, и самим панелям: Android сам кладет под кнопки белую пелену,
+     * а часть прошивок (MIUI) не пускает под панели страницу, и там виден фон окна. */
+    private fun bars() {
+        val t = theme()
+        // до Android 8 кнопки телефона всегда белые: на светлой странице под ними темная пелена
+        val style = if (t.dark) SystemBarStyle.dark(t.bg) else SystemBarStyle.light(t.bg, if (Build.VERSION.SDK_INT >= 26) t.bg else 0x801B1B1B.toInt())
+        enableEdgeToEdge(style, style)
+        window.setBackgroundDrawable(ColorDrawable(t.bg))
+        // иначе во весь экран и на боку под вырезом камеры осталась бы черная полоса, а не бумага
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
+    /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */
     private fun paint() {
         val t = theme()
-        for (id in listOf(R.id.root, R.id.header, R.id.panel, R.id.state)) findViewById<View>(id).setBackgroundColor(t.bg)
+        findViewById<View>(R.id.state).setBackgroundColor(t.bg)
         val ink = ColorStateList.valueOf(t.text)
         for (id in listOf(R.id.picture, R.id.tempo, R.id.timer, R.id.mark, R.id.contents, R.id.menu)) findViewById<MaterialButton>(id).let { it.iconTint = ink; it.setTextColor(ink) }
         for (v in listOf(pageNumber, back, forward, findViewById(R.id.stateText), toVoice, asleep, fromPage)) v.setTextColor(ink)
@@ -547,11 +560,12 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
         pv.onTapCenter = { x, y ->
-            val does = if (ScreenReaders.anyActive(this)) TapCenter.PLAY else prefs.tapCenter
-            if (does == TapCenter.PANEL) hidePanel(panel.visibility == View.VISIBLE)
+            val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
+            if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
             val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
             word?.let { wordMenu(it, x, y) }
-            word != null || does != TapCenter.PLAY && does != TapCenter.WORD
+            // остановить можно любым касанием, включить - только намеренным
+            word != null || does == TapCenter.PANEL || does == TapCenter.NOTHING || !now.playing && !spoken && (does == TapCenter.PAUSE || pv.stray)
         }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
@@ -570,7 +584,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
-        pv.onMiddleSwipe = { down -> if (!down || prefs.swipePanel) hidePanel(down) }
+        pv.onMiddleSwipe = { down -> if (if (down) prefs.swipePanel else prefs.swipeUp) hidePanel(down) }
         pv.onTop = { controlsBack.isEnabled.also { if (it) hidePanel(false) } }
         pv.onRoll = ::byHand
         pv.onScroll = ::scrolled
@@ -934,7 +948,7 @@ class ReaderActivity : AppCompatActivity() {
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
-        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN
+        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN || prefs.tapTop != TapBand.SAME || prefs.tapBottom != TapBand.SAME
         snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.scroll) R.string.help_hint_scroll else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
@@ -1173,11 +1187,18 @@ class ReaderActivity : AppCompatActivity() {
         timerPlace(show && player.panelTimer); headerPlace()
         // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
         val top = show || hidden || !prefs.hideHeader && !alone() || ScreenReaders.anyActive(this)
+        if (top && !header.isVisible || show && panel.visibility != View.VISIBLE) shownAt = SystemClock.uptimeMillis()
         header.isVisible = top; controlsBack.isEnabled = !top
         if (Build.VERSION.SDK_INT >= 26) pv.defaultFocusHighlightEnabled = top   // с клавиатурой фокус тут больше негде показывать, а бумага от него серая
         if (show == (panel.visibility == View.VISIBLE)) return
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()
+    }
+    /** Когда под пальцем появились кнопки или шапка: касание, которое тогда уже шло к странице, их не нажимает. */
+    private var shownAt = 0L; private var swallow = false
+    private fun tooSoon(e: MotionEvent): Boolean {
+        if (e.eventTime - shownAt > 400 || byTouch()) return false
+        val r = Rect(); return listOf(panel, header).any { it.isShown && it.getGlobalVisibleRect(r) && r.contains(e.x.toInt(), e.y.toInt()) }
     }
     private val header: View by lazy { findViewById(R.id.header) }
     /** Шапка на своем месте среди страницы и кнопок ([HeaderPlace]). */
@@ -1203,8 +1224,6 @@ class ReaderActivity : AppCompatActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (full()) hide(bars) else show(bars)
         }
-        // иначе под вырезом камеры осталась бы черная полоса, а не бумага
-        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (full()) LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
         ViewCompat.requestApplyInsets(findViewById(R.id.root))
     }
     private var declined: IntRange? = null
@@ -1246,7 +1265,7 @@ class ReaderActivity : AppCompatActivity() {
         val all = controlsBack.isEnabled
         if (!hide || if (all) prefs.headerTold else prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
         if (all) prefs.headerTold = true else prefs.panelTold = true
-        panelBar = snack(findViewById(R.id.root), getString(if (all) R.string.reader_header_told else if (pv.scroll) R.string.reader_panel_told_menu else R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
+        panelBar = snack(findViewById(R.id.root), getString(if (all) R.string.reader_header_told else if (pv.scroll || !prefs.swipeUp) R.string.reader_panel_told_menu else R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
     }
     private var panelBar: Snackbar? = null
 
@@ -2050,7 +2069,8 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) { level = null; touched(e) }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { level = null; swallow = tooSoon(e); touched(e) }
+        if (swallow) return true
         val r = super.dispatchTouchEvent(e)
         // в настройки - один раз: до Android 8 каждая запись - целый файл, и уход с экрана ждал бы их все
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) level?.let { prefs.brightness = it }

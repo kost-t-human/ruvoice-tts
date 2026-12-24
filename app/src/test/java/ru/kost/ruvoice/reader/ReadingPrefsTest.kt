@@ -48,7 +48,7 @@ class ReadingPrefsTest {
         assertEquals(TurnLook.NONE, p.turnLook); assertEquals(300, p.turnMs); assertTrue(p.turnVoice)
         assertEquals(0, p.screenMinutes); assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages); assertEquals(VolumeAloud.VOLUME, p.volumeKeysAloud); assertFalse(p.volumeKeysWithReader)
         assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
-        assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals(3, p.tapEdge)
+        assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals(3, p.tapEdge); assertEquals(TapBand.SAME, p.tapTop); assertEquals(TapBand.SAME, p.tapBottom); assertEquals(4, p.tapBand); assertTrue(p.swipeUp)
         assertEquals(HoldText.MENU, p.holdText); assertFalse(p.doubleTap); assertEquals(0, p.holdMs); assertEquals(EdgeLight.BOTH, p.edgeLight); assertEquals(1, p.edgeThirds); assertEquals(TwoFingers.NOTHING, p.twoFingers); assertFalse(p.textOnly); assertTrue(p.swipePanel)
         assertTrue(p.justify); assertTrue(p.widows)
         assertEquals("serif", p.typeface); assertEquals(0f, p.letterSpacingEm); assertFalse(p.large); assertTrue(p.highlight); assertTrue(p.dimImagesAtNight)
@@ -137,6 +137,13 @@ class ReadingPrefsTest {
         p.noteSize = 95; assertEquals("$before|notes|notes95", p.look()); p.noteSize = 80; assertEquals("обычный размер ключа не меняет", "$before|notes", p.look())
         p.noteSize = 95; p.pageNotes = false; assertEquals("сносок внизу нет", before, p.look())
         p.noteSize = 500; assertEquals(100, p.noteSize); assertEquals(80, prefs(mapOf("noteSize" to "крупно")).noteSize)
+    }
+
+    /** Выключка коротких строк пересчитывает страницы, только когда она есть. */
+    @Test fun justifyShortInLayoutKey() {
+        val p = prefs(); assertFalse(p.justifyShort); val before = p.look()
+        p.justifyShort = true; assertEquals("$before|short", p.look())
+        p.justify = false; val plain = p.look(); p.justifyShort = false; assertEquals(plain, p.look())
     }
 
     @Test fun headingsInLayoutKey() {
