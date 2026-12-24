@@ -19,6 +19,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import org.xmlpull.v1.XmlPullParser
 import ru.kost.ruvoice.reader.ReaderSheets
+import ru.kost.ruvoice.reader.SoundTrial
 import ru.kost.ruvoice.text.Layers
 import java.util.Locale
 
@@ -227,7 +228,7 @@ class ForeignFragment : Fragment() {
     private fun listen() {
         val app = requireContext().applicationContext; val text = getString(R.string.fe_sample)
         sample?.shutdown(); var t: TextToSpeech? = null
-        t = TextToSpeech(app, { if (it == TextToSpeech.SUCCESS) view?.post { if (sample === t) t?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fe") } }, app.packageName)
+        t = TextToSpeech(app, { if (it == TextToSpeech.SUCCESS) view?.post { if (sample === t) t?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fe") } }, app.packageName).apply { setAudioAttributes(SoundTrial.SAMPLE) }
         sample = t
     }
 

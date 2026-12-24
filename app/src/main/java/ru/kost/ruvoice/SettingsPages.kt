@@ -859,7 +859,7 @@ internal class EnglishSample(private val ctx: android.content.Context, pkg: Stri
     private val tts: android.speech.tts.TextToSpeech = android.speech.tts.TextToSpeech(ctx, { status ->
         ready = status == android.speech.tts.TextToSpeech.SUCCESS
         pending?.let { pending = null; if (ready) play(it) }
-    }, pkg)
+    }, pkg).apply { setAudioAttributes(ru.kost.ruvoice.reader.SoundTrial.SAMPLE) }
 
     fun play(item: Int) {
         if (!ready) { pending = item; return }

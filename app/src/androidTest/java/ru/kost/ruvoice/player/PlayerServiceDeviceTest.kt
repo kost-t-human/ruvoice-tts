@@ -1330,6 +1330,14 @@ class PlayerServiceDeviceTest {
         PlayerPrefs(ctx).otherCloses = true
         open(); playTo(); unwatch!!()
         onMain { controller.pause() }; Thread.sleep(3500); assertEquals("своя дорожка не в счет", Player.STATE_READY, onMain { controller.playbackState })
+        val ready = java.util.concurrent.CountDownLatch(1); val done = java.util.concurrent.CountDownLatch(1); val from = SystemClock.elapsedRealtime()
+        val sample = android.speech.tts.TextToSpeech(ctx, { ready.countDown() }, ctx.packageName).apply { setAudioAttributes(ru.kost.ruvoice.reader.SoundTrial.SAMPLE) }
+        try {
+            assertTrue(ready.await(30, java.util.concurrent.TimeUnit.SECONDS)); @Suppress("DEPRECATION") sample.setOnUtteranceCompletedListener { done.countDown() }
+            sample.speak("Образец голоса из настроек звучит дольше двух секунд, а книга на паузе ждет, как и ждала.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, Bundle().apply { putFloat("volume", 0f) }, "x")
+            assertTrue(done.await(60, java.util.concurrent.TimeUnit.SECONDS)); assertTrue("звучал", SystemClock.elapsedRealtime() - from > 3000)
+        } finally { sample.shutdown() }
+        assertEquals("свой образец не в счет", Player.STATE_READY, onMain { controller.playbackState })
         val rate = 8000
         val t = android.media.AudioTrack.Builder().setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())

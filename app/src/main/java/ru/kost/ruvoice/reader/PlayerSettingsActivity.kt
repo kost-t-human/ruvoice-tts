@@ -9,7 +9,6 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -1256,7 +1255,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun broken() { t.stop(); snack(getString(R.string.ps_chapter_bad)) }
         m.setOnCompletionListener { t.stop() }; m.setOnErrorListener { _, _, _ -> broken(); true }
         try {
-            m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            m.setAudioAttributes(SoundTrial.SAMPLE)
             if (PlayerService.testMute) m.setVolume(0f, 0f)
             m.setDataSource(f.path); m.prepare(); m.start()   // свой короткий файл, ждать нечего
         } catch (e: Exception) { broken() }
