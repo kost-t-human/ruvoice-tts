@@ -84,13 +84,13 @@ class ForeignEngineTest {
         val s = Heard(); assertFalse(read(true, s, "Он закрыл старый замок на ключ.").enMissed)
     }
 
-    /** Запись в файл голос посреди фразы не меняет: это ошибка. */
-    @Test fun recordingFails() {
+    /** Запись в файл минуту после сбоя не пережидает и голоса не меняет: движок пробуют снова. */
+    @Test fun recordingTriesAgain() {
         val c = EnglishProxy.foreign(ctx, Locale("ru", "RU"), true); c.fail(pkg)
         try {
             val s = Heard()
-            SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest("Он закрыл дверь.", null, null, 100, 100, Process.myUid(), null, player = true, strictVoice = true), s)
-            assertEquals(1, s.errors); assertEquals(0, s.done)
+            val st = SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest("Он закрыл дверь.", null, null, 100, 100, Process.myUid(), null, player = true, strictVoice = true), s)
+            assertEquals(0, s.errors); assertEquals(1, s.done); assertFalse(st!!.enMissed)
         } finally { c.fail(null) }
     }
 

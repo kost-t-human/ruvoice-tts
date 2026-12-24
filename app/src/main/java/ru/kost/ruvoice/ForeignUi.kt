@@ -95,7 +95,8 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         val app = ctx.applicationContext; val locale = foreignLocale(app, prefs)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
-            box.post { if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; if (f.isAdded) refresh() } }
+            // пишем отсюда: экран могли уже закрыть
+            if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; box.post { if (f.isAdded) refresh() } }
         }, "stress-probe").start()
     }
 }
@@ -167,6 +168,9 @@ class ForeignFragment : Fragment() {
         return NestedScrollView(ctx).apply { addView(list); layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT) }
     }
 
+    private var away = false
+    /** Вернулись из настроек движка: голос могли сменить там. */
+    override fun onStart() { super.onStart(); if (away) { away = false; prefs.fgEpoch++; EnglishProxy.releaseLater() } }
     override fun onStop() { sample?.shutdown(); sample = null; super.onStop() }
     private fun refresh() = values.forEach { it() }
 
@@ -223,7 +227,7 @@ class ForeignFragment : Fragment() {
     private fun ownSettings(anchor: View) {
         val ctx = requireContext(); val pkg = prefs.fgEngine
         val own = runCatching { settingsOf(ctx, pkg) }.getOrNull()?.let { Intent().setClassName(pkg, it) }
-        for (i in listOfNotNull(own, ctx.packageManager.getLaunchIntentForPackage(pkg))) if (runCatching { startActivity(i) }.isSuccess) return
+        for (i in listOfNotNull(own, ctx.packageManager.getLaunchIntentForPackage(pkg))) if (runCatching { startActivity(i) }.isSuccess) { away = true; return }
         ctx.openSysTtsSettings(anchor)
     }
 

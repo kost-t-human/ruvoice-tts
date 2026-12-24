@@ -367,7 +367,7 @@ class SileroTtsService : TextToSpeechService() {
     private fun load(pack: Pack?) = if (voiceIdle()) models.ensureStress(pack) else models.ensureLoaded(pack)
     private fun warmForeign(pkg: String) {
         val lang = Layers.of(Speaker.lang(Voices.currentName(this) ?: return, Voices.packs(this))).locale
-        EnglishProxy.foreign(this, lang, false).warm(pkg, prefs.fgVoice)
+        EnglishProxy.foreign(this, lang, false).warm(pkg, prefs.fgVoice, prefs.fgWarm)
     }
 
     private fun warmUp() {
@@ -413,7 +413,8 @@ class SileroTtsService : TextToSpeechService() {
         if (prefs.idleOn) handler.postDelayed(unload, prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
     }
 
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool); if (models.releaseIfIdle()) { english.release(); EnglishProxy.releaseForeign(false) }; super.onDestroy() }
+    /** Клиенты других движков закрываются в фоне: прогрев держит их замок до ответа на главном потоке. */
+    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool); if (models.releaseIfIdle()) Thread { english.release(); EnglishProxy.releaseForeign(false) }.start(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage
     // в очереди, его результат выбрасывается), поэтому «голосов нет» (lite без пака) — здесь.

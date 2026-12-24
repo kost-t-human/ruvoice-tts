@@ -1835,6 +1835,8 @@
     <string name="ps_justify_short">短行也两端对齐</string>
     <string name="ps_justify_short_hint">字号较大时，词与词之间的空隙会很宽</string>
     <string name="ps_hyphens">断词</string>
+    <string name="ps_hyphens_near">此 Android 版本没有俄语断词规则，因此使用相近语言的规则，偶尔断词位置会不太常见。</string>
+    <string name="ps_hyphens_none">此 Android 版本无法对俄语断词（需要 Android 7），书中的单词不会拆开。</string>
     <string name="ps_color">高亮颜色</string>
     <string name="ps_marking">高亮强度</string>
     <string name="ps_marking_weak">弱</string>

@@ -78,6 +78,10 @@ class Prefs(private val context: Context) {
     var fgVolume: Float get() = p.getFloat("fg_volume", 1f); set(v) = p.edit().putFloat("fg_volume", v).apply()
     /** Сколько ждать звука от движка, секунд, и еще по 0,1 с на знак. */
     var fgWaitS: Int get() = p.getInt("fg_wait", FG_WAIT_DEFAULT); set(v) = p.edit().putInt("fg_wait", v).apply()
+    /** Растет, когда заглянули в настройки самого движка: голос могли сменить там, и готовый звук уже не тот. */
+    var fgEpoch: Int get() = p.getInt("fg_epoch", 0); set(v) = p.edit().putInt("fg_epoch", v).apply()
+    /** Сколько будить другой движок заранее. Чтец ждать не может, а его фраза встала бы за нами. */
+    val fgWarm get() = if (fgSr) EnglishProxy.WARM else EnglishProxy.Timeouts(init = fgWaitS * 1000L, base = fgWaitS * 1000L, perChar = 0)
     val fgSign: ForeignText.Sign get() = when (fgStress) {
         FG_ACUTE -> ForeignText.Sign.ACUTE; FG_OWN -> ForeignText.Sign(fgOwnSign, fgOwnAfter); FG_OFF -> ForeignText.Sign.NONE; else -> ForeignText.Sign.PLUS
     }
@@ -123,7 +127,7 @@ class Prefs(private val context: Context) {
     fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
         rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + (if (r.on("caps_note")) listOf(r.caps) else emptyList()) + (if (r.on("caps_part")) listOf(r.capsPart) else emptyList()) + if (r.on("quote_note")) listOf(r.quoteOpen, r.quoteClose) else emptyList() }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
-        if (!fgOn) "" else listOf(fgEngine, fgVoice, fgQuoteVoice, fgSign, fgHomo, fgLatin, fgAbbr, fgHardE, fgRate, fgPitch, fgVolume),
+        if (!fgOn) "" else listOf(fgEngine, fgVoice, fgQuoteVoice, fgSign, fgHomo, fgLatin, fgAbbr, fgHardE, fgRate, fgPitch, fgVolume, fgEpoch),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
     /** Справка «Как включить» показана при первом запуске. */

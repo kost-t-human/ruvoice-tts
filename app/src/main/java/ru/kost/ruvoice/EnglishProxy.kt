@@ -2,6 +2,7 @@ package ru.kost.ruvoice
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -90,6 +91,10 @@ class EnglishProxy private constructor(private val context: Context, private val
         shutdown()
         val init = CountDownLatch(1)
         var status = TextToSpeech.ERROR
+        // нет движка [pkg] (обновляется, удалили) - система молча подключила бы к движку по умолчанию, а это обычно мы сами
+        if (context.packageManager.resolveService(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(pkg), 0) == null) {
+            SileroTtsService.note("$tag: движка $pkg нет, $instead"); forget(); if (penalize) fail(pkg); return null
+        }
         // onInit приходит на главном потоке; мы на потоке синтеза, его не держим
         val t = TextToSpeech(context, { status = it; init.countDown() }, pkg)
         val deadline = SystemClock.elapsedRealtime() + initMs
@@ -105,7 +110,7 @@ class EnglishProxy private constructor(private val context: Context, private val
         val lang = locales.firstOrNull { runCatching { t.setLanguage(it) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE }
         if (lang == null) {
             SileroTtsService.note(if (locales === ENGLISH) "английский: у движка $pkg нет английского голоса" else "другой движок: у $pkg нет языка ${locales[0]}")
-            fail(pkg); runCatching { t.shutdown() }; return null
+            if (penalize) fail(pkg); runCatching { t.shutdown() }; return null
         }
         t.setOnUtteranceProgressListener(listener)
         tts = t; ttsPkg = pkg; ttsLang = lang; appliedVoice = null
@@ -155,10 +160,21 @@ class EnglishProxy private constructor(private val context: Context, private val
      * уложился в [limits]) или [stopped] оборвал ожидание. С [live] звук уходит туда по мере счета, если система его отдает (Android 7),
      * иначе одним куском в конце; ответ тогда - весь ли он. */
     @Synchronized fun synth(text: String, pkg: String, voice: String, rate: Float, pitch: Float, limits: Timeouts, live: Live? = null, stopped: () -> Boolean): Wav.Audio? {
-        val start = SystemClock.elapsedRealtime()
+        lost = false
+        return once(text, pkg, voice, rate, pitch, limits, live, true, stopped)
+            ?: if (lost && !limits.total && !stopped()) once(text, pkg, voice, rate, pitch, limits, live, true, stopped) else null
+    }
+
+    /** Связь с движком оборвалась (его убила система, он обновился), а звука еще не было: с новым подключением он прочтет. */
+    private var lost = false
+    /** Клиент хоть раз ответил, что движок говорит: значит, и обратному ответу верим. */
+    private var honest = false
+
+    private fun once(text: String, pkg: String, voice: String, rate: Float, pitch: Float, limits: Timeouts, live: Live?, penalize: Boolean, stopped: () -> Boolean): Wav.Audio? {
+        val start = SystemClock.elapsedRealtime(); lost = false
         if (pkg == failedPkg && start < failedUntil) return null
         val limit = limits.base + text.length * limits.perChar
-        val t = client(pkg, if (limits.total) minOf(limits.init, limit) else limits.init, stopped) ?: return null
+        val t = client(pkg, if (limits.total) minOf(limits.init, limit) else limits.init, stopped, penalize) ?: return null
         runCatching { applyVoice(t, voice) }
         val f = File(dir(context), "u$id-${counter++ % 4}.wav")
         try {
@@ -175,24 +191,35 @@ class EnglishProxy private constructor(private val context: Context, private val
                 var some = false
                 while (true) when (val x = q?.poll() ?: return some) {
                     is Format -> format = x
-                    is Range -> if (x.a < x.b && x.b <= text.length) live!!.word(x.a, x.c) else live!!.word(x.b, x.a)
+                    is Range -> if (x.b < x.c && x.c <= text.length) live!!.word(x.b, x.a) else live!!.word(x.a, x.c)
                     is ByteArray -> format?.let { f -> Wav.pcm(x, f.format, f.channels)?.let { pcm -> live!!.part(pcm, f.rate); some = true; given = true } }
                 }
             }
-            if (t.synthesizeToFile(text, null, f, utt) != TextToSpeech.SUCCESS) { shutdown(); return null }
+            if (t.synthesizeToFile(text, Bundle().apply { putString(MARK, "1") }, f, utt) != TextToSpeech.SUCCESS) { shutdown(); lost = true; return null }
+            var ask = 0L; var idle = 0
             var deadline = (if (limits.total) start else SystemClock.elapsedRealtime()) + limit
             while (!done.await(20, TimeUnit.MILLISECONDS)) {
                 if (take()) deadline = SystemClock.elapsedRealtime() + limit   // считает долго, но считает
                 if (stopped()) { runCatching { t.stop() }; return null }
-                if (SystemClock.elapsedRealtime() > deadline) {
-                    SileroTtsService.note("$tag: движок $pkg не ответил за $limit мс, $instead ${FAIL_PAUSE_MS / 1000} с")
-                    fail(pkg); shutdown(); return null
+                val now = SystemClock.elapsedRealtime()
+                // о том, что движок умер, система слушателю не говорит: молчит, а сам движок уже ничего не читает
+                if (now > ask) {
+                    ask = now + 1000
+                    if (t.isSpeaking) { honest = true; idle = 0 }
+                    else if (honest && ++idle > 1 && done.count > 0) { take(); SileroTtsService.note("$tag: связь с движком $pkg оборвалась"); shutdown(); lost = !given; return null }
+                }
+                if (now > deadline) {
+                    if (penalize) { SileroTtsService.note("$tag: движок $pkg не ответил за $limit мс, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(pkg) }
+                    shutdown(); return null
                 }
             }
             take()
-            if (!ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); fail(pkg); return null }
+            if (!ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg); return null }
             if (given) return Wav.Audio(ShortArray(0), format!!.rate)
-            return Wav.parse(f.readBytes()).also { if (it == null) SileroTtsService.note("$tag: не разобрал звук движка $pkg") else live?.part?.invoke(it.pcm, it.sampleRate) }
+            val a = Wav.parse(f.readBytes())
+            if (a == null || a.pcm.isEmpty() && text.any { it.isLetterOrDigit() }) { SileroTtsService.note("$tag: движок $pkg ${if (a == null) "дал звук, который не разобрать" else "не дал звука"}"); return null }
+            live?.part?.invoke(a.pcm, a.sampleRate)
+            return a
         } catch (e: Exception) {
             Log.e(SileroModels.TAG, "$tag: сбой", e); shutdown(); return null
         } finally {
@@ -201,14 +228,12 @@ class EnglishProxy private constructor(private val context: Context, private val
         }
     }
 
-    /** Подключиться заранее, чтобы первая английская фраза чтеца не ждала подключения. */
     /** Прогрев при запуске сервиса, в фоне: холодный движок (Google TTS после перезапуска) подключается и грузит голос
      * секунды — срок чтеца на первой английской фразе он не проходил, и минуту английский читался по-русски.
-     * Английская фраза чтеца на это время ждёт монитор — срок [WARM] короче книжного; не подключился — паузы после
+     * Английская фраза чтеца на это время ждёт монитор — срок [WARM] короче книжного; не ответил — паузы после
      * сбоя не ставим, фраза попробует сама. */
-    @Synchronized fun warm(pkg: String, voice: String) {
-        client(pkg, WARM.init, penalize = false) ?: return
-        synth("a", pkg, voice, 1f, 1f, WARM) { false }
+    @Synchronized fun warm(pkg: String, voice: String, limits: Timeouts = WARM) {
+        once(if (locales === ENGLISH) "a" else "а", pkg, voice, 1f, 1f, limits, null, false) { false }
     }
 
     /** Движок недавно не ответил, и его пока не ждем. Без монитора: спрашивают, пока он читает. */
@@ -221,7 +246,7 @@ class EnglishProxy private constructor(private val context: Context, private val
 
     private fun shutdown() {
         runCatching { tts?.shutdown() }
-        tts = null; ttsPkg = null; ttsLang = null; appliedVoice = null
+        tts = null; ttsPkg = null; ttsLang = null; appliedVoice = null; honest = false
     }
 
     companion object {
@@ -234,6 +259,8 @@ class EnglishProxy private constructor(private val context: Context, private val
         fun screenReader(ms: Int) = Timeouts(init = ms.toLong(), base = ms.toLong(), perChar = 20, total = true)
         /** После сбоя движка (не подключился, не ответил, ошибка) столько не ждём его вовсе. */
         const val FAIL_PAUSE_MS = 60_000L
+        /** Пометка запроса к другому движку. Пришла к нам самим - круг, читать не надо. */
+        const val MARK = "ruvoice.other"
         const val SR_TIMEOUT_DEFAULT = 2_500
         const val SR_TIMEOUT_MIN = 500
         const val SR_TIMEOUT_MAX = 10_000
@@ -292,6 +319,9 @@ class EnglishProxy private constructor(private val context: Context, private val
         fun reader(context: Context, prefs: Prefs): Engine? = if (prefs.fgOn) chosen(context, prefs.fgEngine) else null
         /** Закрыть клиентов чужого движка: книги плеера или сервиса. */
         fun releaseForeign(player: Boolean) = synchronized(whole) { whole.filterKeys { it.endsWith(" $player") }.values.toList() }.forEach { it.release() }
+
+        /** То же обоим, в фоне: замок держит тот, кто сейчас читает. */
+        fun releaseLater() = Thread { releaseForeign(true); releaseForeign(false) }.start()
 
         private var enginesAt = 0L
         private var enginesCache: List<Engine> = emptyList()

@@ -379,7 +379,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 .onFailure { Log.w(SileroModels.TAG, "плеер: прогрев списков", it) } }, "player-dicts").start()
             val pack = Voices.packOf(app, name)
             // читает другой движок: от нас только ударения, а его самого будим заранее
-            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).warm(other.pkg, engine.fgVoice) } }, "player-other").start()
+            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).warm(other.pkg, engine.fgVoice, engine.fgWarm) } }, "player-other").start()
             // ударениям могло не хватить памяти, а тройка книги уже загружена: выгрузка по простою нужна и ей
             try { SileroModels.shared(app).ensureStress(pack) } finally { scheduleUnload() }
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть тройка читалки, ее речь не должна пропасть с процессом

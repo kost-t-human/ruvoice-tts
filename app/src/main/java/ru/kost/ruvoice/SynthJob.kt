@@ -204,6 +204,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val volume = (prefs.volume * (if (screenReader) prefs.srVolume else 1f)).coerceIn(0.25f, Pcm.MAX_GAIN)
             // настройки слушают слово «как модель», без пользовательского словаря
             val noDict = req.params?.getString("ruvoice.nodict") == "1"
+            // наш же запрос к другому движку вернулся к нам
+            if (!req.player && req.params?.getString(EnglishProxy.MARK) == "1") { noteOnce("другой движок отдал текст обратно RuVoice"); sink.error(TextToSpeech.ERROR_SERVICE); return null }
             val baseRules = prefs.rules()
             val noPauses = screenReader && baseRules.on("sr_pauses_off")
             // поле ввода чтец помечает своим словом роли — там текст как написан (Rules.editField)
@@ -250,7 +252,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // Короткая фраза уже звучала с теми же голосом, темпом и настройками — отдаём готовый звук.
             // Сбор имён («Проверка»), прослушивание без словаря и плеер книги идут мимо кэша.
             val cacheKey = if (!req.player && reqText.length <= PhraseCache.MAX_TEXT && !noDict && !auditNames)
-                listOf(BuildConfig.VERSION_CODE, stamps, sr, rate, pitch, screenReader, reqText).joinToString("\u0001") else null
+                listOf(BuildConfig.VERSION_CODE, stamps, fg?.pkg, sr, rate, pitch, screenReader, reqText).joinToString("\u0001") else null
             // фразы чтеца — ещё и с диска (правило sr_phrase_disk): переживают перезапуск процесса
             val diskCache = screenReader && baseRules.on("sr_phrase_disk")
             if (screenReader && !diskCache) phrases.clearDisk()
@@ -337,9 +339,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 return null
             }
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
-            fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, sr, pitch, askedEnglish, screenReader, t)
+            fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, fg?.pkg, sr, pitch, askedEnglish, screenReader, t)
             // запрос экранного чтеца заготовку книги не трогает
-            val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))
+            val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))?.also { it.owner = { gone() } }
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);
             // ноль — как решит модель. Дефис/минус в пробелах Normalizer.punctuation уже свёл к «–».
             val pauseFrames = HashMap<Int, Long>()
@@ -406,11 +408,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val spoken = Spoken(text, sr, segRate, volume * fgVolume, sink.apart) { part ->
                     if (req.player) playerLevel = level(playerLevel, part) else sileroLevel = level(sileroLevel, part)
                 }
-                val got = ArrayList<SegOut.Proxied>()
-                fun give(p: SegOut.Proxied?) { if (p == null) return; if (live == null) got += p else { computed.addAndGet(p.pcm.size.toLong()); live.put(p) } }
+                val got = ArrayList<SegOut.Proxied>(); var some = false
+                fun give(p: SegOut.Proxied?) { if (p == null) return; some = true; if (live == null) got += p else { computed.addAndGet(p.pcm.size.toLong()); live.put(p) } }
                 foreign.synth(text, engine.pkg, if (seg.speech && fgQuoteVoice.isNotEmpty()) fgQuoteVoice else fgVoice, segRate,
                     (req.pitch / 100f * fgPitch).coerceIn(0.5f, 2f) * pitchOf(seg), fgLimits, EnglishProxy.Live({ pcm, hz -> give(spoken.add(pcm, hz)) }, spoken::word), dead)
-                    ?: return if (dead()) null else SegOut.Missed
+                    ?: return if (dead()) null else if (some && live != null) SegOut.Cut else SegOut.Missed
                 give(spoken.end()); fgCount++
                 return if (live != null) SegOut.Streamed else SegOut.Proxied(got.flatMap { it.pcm.asList() }.toShortArray(), got.flatMap { it.words })
             }
@@ -513,21 +515,24 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (fell.get()) return null
                 onSegment()
                 if (gone()) return null
-                if (fg != null && !(seg.en && enEngine != null)) {
-                    val t = System.currentTimeMillis()
-                    val p = try { foreignSegment(seg, fg, { gone() }, live) } finally { synthMs.addAndGet(System.currentTimeMillis() - t) }
-                    if (p !== SegOut.Missed) return p
-                    if (gone()) return null
-                    enFallback = true
-                    // в файл книги чужой голос посреди фразы не пишем
-                    if (req.strictVoice) { fell.set(true); return SegOut.Failed(TextToSpeech.ERROR_SERVICE) }
-                    return synthSegment(seg.copy(text = hinted(seg.text)), live = live).also { if (req.player && it is SegOut.Failed) fell.set(true) }
-                }
                 if (seg.en && enEngine != null) {
                     val t = System.currentTimeMillis()
                     val p = try { proxySegment(seg, enEngine) } finally { synthMs.addAndGet(System.currentTimeMillis() - t) }
                     if (p != null || gone()) return p
                     enFallback = true
+                }
+                if (fg != null) {
+                    val t = System.currentTimeMillis()
+                    val p = try {
+                        // запись никто не слушает: паузу после сбоя не ждем, пробуем еще раз
+                        foreignSegment(seg, fg, { gone() }, live).let { if (it === SegOut.Missed && req.strictVoice && !gone()) { foreign!!.fail(null); foreignSegment(seg, fg, { gone() }, live) } else it }
+                    } finally { synthMs.addAndGet(System.currentTimeMillis() - t) }
+                    if (p !== SegOut.Missed && p !== SegOut.Cut) return p
+                    if (gone()) return null
+                    enFallback = true
+                    // в файл книги чужой голос посреди фразы не пишем
+                    if (req.strictVoice) { fell.set(true); return SegOut.Failed(TextToSpeech.ERROR_NETWORK_TIMEOUT) }
+                    return synthSegment(seg.copy(text = hinted(seg.text)), live = live).also { if (req.player && it is SegOut.Failed) fell.set(true) }
                 }
                 return synthSegment(seg, live = live).also { if (req.player && it is SegOut.Failed) fell.set(true) }
             }
@@ -551,10 +556,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     for (s in segs.take(PREFETCH_SEGS)) {
                         if (s.en && enEngine != null) break
                         p.futures += pool.submit(Callable<SegOut?> {
-                            if (fg == null) synthSegment(s, { p.dead }, p.ms) else {
+                            if (fg == null) synthSegment(s, { p.stopped }, p.ms) else {
                                 val t = System.currentTimeMillis()
-                                val r = try { foreignSegment(s, fg, { p.dead }, null) } finally { p.ms.addAndGet(System.currentTimeMillis() - t) }
-                                if (r === SegOut.Missed) { p.missed = true; synthSegment(s.copy(text = hinted(s.text)), { p.dead }, p.ms) } else r
+                                val r = try { foreignSegment(s, fg, { p.stopped }, null) } finally { p.ms.addAndGet(System.currentTimeMillis() - t) }
+                                if (r === SegOut.Missed) { p.missed = true; synthSegment(s.copy(text = hinted(s.text)), { p.stopped }, p.ms) } else r
                             }
                         })
                     }
@@ -639,7 +644,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // пока звучат наши. Позже (на последнем сегменте) — уже после emit предпоследнего, то есть почти в конце
             // звука, и длинный первый сегмент следующего куска не успевал (A32, zhora: пауза 3,4 с, 10.10.2026).
             val startPrefetch = { if (canPrefetch) { queue!!.prefetcher = req.callerUid to prefetchNext; prefetchNext() } }
-            if (cached != null) { pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return null }
+            if (cached != null) { pre?.dead = true; pre?.futures?.forEach { it.cancel(false) }; startPrefetch(); playHit(cached); return null }
             var next: Future<SegOut?>? = null; var nextLive: LinkedBlockingQueue<Any>? = null
             /** Сегмент [i] в счет, если есть. */
             fun prepare(i: Int) {
@@ -659,6 +664,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (!late) prepare(si + 1)
                 val voiced = Voiced(seg)
                 var given = 0   // сэмплов от другого движка
+                val word = matcher.pos; val place = if (fg != null && req.player) places.pos else 0
+                // другой движок оборвался на середине, и предложение с начала читает голос RuVoice: слова ищем снова
+                fun again() { if (given > 0) { matcher.pos = word; if (req.player) places.pos = place; given = 0 } }
                 while (live != null) {
                     val x = live.take()
                     if (x === END) break
@@ -668,10 +676,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         if (!give(x, given)) return null
                         given += x.pcm.size
                     }
-                    else if (x is SegOut.Begun) { if (req.player) sink.segment(segmentStart(seg)); voiced.begin(x.durs, x.frames, x.tokens) }
+                    else if (x is SegOut.Begun) { again(); if (req.player) sink.segment(segmentStart(seg)); voiced.begin(x.durs, x.frames, x.tokens) }
                     else { computed.addAndGet(-((x as FloatArray).size / voiced.segRate).toLong()); if (!voiced.add(x)) return null }
                 }
                 val res = work.get()
+                if (res is SegOut.Model && !voiced.begun) again()
                 if (req.player && !voiced.begun && given == 0) segmentStart(seg).let { if (res != null) sink.segment(it) }
                 if (res is SegOut.Failed) { if (req.player) { if (!gone()) sink.error(res.code); return null } else broken = true }
                 if (si == segments.lastIndex) endUrgent()
@@ -687,7 +696,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (pauseMin) { owed += (n - trail).coerceAtLeast(0); trail = 0; cutNext = !dash(segments.getOrNull(si + 1)?.text.orEmpty()) }
                     else { val sil = ShortArray(n); recorder?.audio(sil); giving(n); if (!sink.silence(sil.size)) return null; written += sil.size }
                 }
-            } } finally { next?.cancel(false); pre?.futures?.forEach { it.cancel(false) } }
+            } } finally { next?.cancel(false); pre?.dead = true; pre?.futures?.forEach { it.cancel(false) } }
             if (req.player && gone()) return null   // done() у плеера — только дочитанное (контракт Sink)
             // остаток паузы после последнего куска: тишину в начале следующего запроса срежет он сам
             if (owed > 0) { val sil = ShortArray(owed); recorder?.audio(sil); if (!sink.silence(sil.size)) return null; written += sil.size }
@@ -723,6 +732,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
         object Streamed : SegOut()
         /** Другой движок сегмент не прочел. */
         object Missed : SegOut()
+        /** То же, но начало уже прозвучало. */
+        object Cut : SegOut()
         /** Подготовка текста или forward упали (исключение, нехватка памяти в forward). Плееру это ошибка, служба читает дальше. */
         class Failed(val code: Int) : SegOut()
     }

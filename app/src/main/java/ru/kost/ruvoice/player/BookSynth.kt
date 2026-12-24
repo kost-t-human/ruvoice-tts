@@ -213,7 +213,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     else -> IllegalStateException("ошибка ${sink.errorCode}")
                 }
             } catch (e: Throwable) { ((e as? ExecutionException)?.cause ?: e).also { Log.e(SileroModels.TAG, failure("задача синтеза", it)) } }
-            return if (e is Exception && !models.loaded) NoVoiceException(e) else e
+            // читает другой движок - модели голоса в памяти и нет
+            return if (e is Exception && !models.loaded && (ours || EnglishProxy.reader(app, engine) == null)) NoVoiceException(e) else e
         }
 
         /** Дальше абзаца [para] не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом ошибка. */

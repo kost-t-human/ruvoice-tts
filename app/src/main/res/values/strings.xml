@@ -1938,6 +1938,8 @@
     <string name="ps_justify_short">Выравнивать и короткие строки</string>
     <string name="ps_justify_short_hint">При крупном шрифте пробелы между словами будут широкими</string>
     <string name="ps_hyphens">Переносы</string>
+    <string name="ps_hyphens_near">В этой версии Android нет правил переноса русских слов, взяты правила похожего языка. Изредка перенос будет непривычным.</string>
+    <string name="ps_hyphens_none">В этой версии Android нет правил переноса русских слов: они появились в Android 7. Слова в книге не переносятся.</string>
     <string name="ps_color">Цвет подсветки</string>
     <string name="ps_marking">Сила подсветки</string>
     <string name="ps_marking_weak">Слабая</string>

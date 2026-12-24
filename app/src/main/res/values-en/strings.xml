@@ -1865,6 +1865,8 @@
     <string name="ps_justify_short">Justify short lines too</string>
     <string name="ps_justify_short_hint">With large text the gaps between words will be wide</string>
     <string name="ps_hyphens">Hyphenation</string>
+    <string name="ps_hyphens_near">This Android version has no hyphenation rules for Russian, so rules of a similar language are used. Now and then a word may break in an unusual place.</string>
+    <string name="ps_hyphens_none">This Android version cannot hyphenate Russian words, that takes Android 7. Words in books are not split.</string>
     <string name="ps_color">Highlight color</string>
     <string name="ps_marking">Highlight strength</string>
     <string name="ps_marking_weak">Light</string>

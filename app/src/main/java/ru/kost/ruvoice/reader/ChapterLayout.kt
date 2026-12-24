@@ -17,7 +17,6 @@ import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -203,7 +202,7 @@ class ChapterLayout(
         private const val SAMPLE = "средняя ширина буквы в обычном тексте книги"
         private fun TextPaint.dress(prefs: ReadingPrefs, lang: String) = apply {
             textSize = ParaStyles.emPx(prefs.ctx, prefs); typeface = prefs.resolveTypeface()
-            textLocale = Locale(lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
+            textLocale = Hyphens.locale(lang); isFakeBoldText = prefs.effBold; letterSpacing = prefs.letterSpacingEm
         }
         private fun short(width: Int, p: TextPaint) = width < MIN_JUSTIFIED * p.measureText(SAMPLE) / SAMPLE.length
         /** На странице с текстом шириной [width] px строки короткие (крупный шрифт, узкое окно), в них два-три пробела: растянутые, они стали
