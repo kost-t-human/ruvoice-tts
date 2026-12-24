@@ -89,9 +89,10 @@ object DictLines {
         return Triple(key, value, isRegex)
     }
 
-    /** Строка для сохранения: «~ключ = замена» при regex, иначе «ключ = замена»; «#» в начале ключа удваивается, иначе это комментарий. */
+    /** Строка для сохранения: «~ключ = замена» при regex, иначе «ключ = замена»; «#» в начале ключа удваивается, иначе это комментарий,
+     * а « = » внутри regex экранируется, иначе по нему строку и разрезали бы. */
     fun formatReplace(key: String, value: String, isRegex: Boolean): String {
-        val k = if (isRegex) "~$key" else if (key.startsWith("#") && !key.startsWith("##")) "#$key" else key
+        val k = if (isRegex) "~" + key.replace(" = ", " \\= ") else if (key.startsWith("#") && !key.startsWith("##")) "#$key" else key
         return "$k = $value"
     }
 }

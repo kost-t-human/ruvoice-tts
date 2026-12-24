@@ -654,6 +654,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 accepted = true
                 // согласие — на этот движок: его и запоминаем, на другой сервис молча не перейдёт
                 if (prefs.enEngine != engine.pkg) { prefs.enEngine = engine.pkg; prefs.enVoice = "" }
+                asking = null; saveNow()   // строка голоса смотрит уже на записанное правило
                 refreshEnglish()
             }
             .setNegativeButton(R.string.cancel, null)

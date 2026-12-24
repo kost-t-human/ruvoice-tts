@@ -15,7 +15,7 @@ class ProfileDataTest {
 
     @Test fun serviceAndScreenStateAreNotProfile() {
         assertTrue(ProfileData.isProfileKey("voice")); assertTrue(ProfileData.isProfileKey("stress_off")); assertTrue(ProfileData.isProfileKey("en_engine"))
-        for (k in listOf("recent_callers", "setup_shown", "system_dicts_at", "sr_force", "dict_cur_stress", "dict_scope_replace", "preview_text"))
+        for (k in listOf("recent_callers", "setup_shown", "system_dicts_at", "fg_epoch", "sr_force", "dict_cur_stress", "dict_scope_replace", "preview_text"))
             assertFalse(k, ProfileData.isProfileKey(k))
     }
 

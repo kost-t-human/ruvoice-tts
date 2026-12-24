@@ -233,8 +233,8 @@ class Profiles(private val context: Context) {
 
 /** Снимок prefs в JSON с типами (Int/Long/Float иначе не различить после разбора) — без Context, для тестов. */
 object ProfileData {
-    /** Не настройки: служебное, журнал отправителей, пакеты-чтецы этого телефона, состояние экрана. */
-    private val NOT_PROFILE = setOf("recent_callers", "setup_shown", "system_dicts_at", "names_dict_made", "sr_force", "sr_never",
+    /** Не настройки: служебное (fg_epoch - сколько раз меняли голос внутри чужого движка, а он у профилей один), журнал отправителей, пакеты-чтецы этого телефона, состояние экрана. */
+    private val NOT_PROFILE = setOf("recent_callers", "setup_shown", "system_dicts_at", "names_dict_made", "fg_epoch", "sr_force", "sr_never",
         "preview_text", "dict_preview_text", "audit_sort_alpha", "audit_replace", "replace_stress_open", "replace_sample_open")
     private val NOT_PROFILE_PREFIX = listOf("dict_cur_", "dict_scope_", "accent_book_")
 

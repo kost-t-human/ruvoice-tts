@@ -92,6 +92,9 @@ class DictLinesTest {
             """~(\d+)\s*км = $1 километров""",
             DictLines.formatReplace("""(\d+)\s*км""", "$1 километров", true)
         )
+        // « = » внутри ключа строку не разрезает
+        val (key, value, regex) = DictLines.parseReplace(DictLines.formatReplace("a = b", "c = d", true))!!
+        assertTrue(regex); assertEquals("c = d", value); assertEquals("x", Regex(key).replace("a = b", "x")); assertTrue("в классе", Regex(DictLines.formatReplace("[ = ]", "", true).drop(1).removeSuffix(" = ")).matches("="))
     }
 
     @Test fun wordRangeAtFindsWordUnderCursorAndSticksLeftOnBoundary() {
