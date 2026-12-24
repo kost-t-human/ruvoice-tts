@@ -117,11 +117,14 @@ class ScrollScreenTest : BookScreen() {
 
     /** Край с яркостью меняет ее, без яркости - прокручивает, как середина. */
     @Test fun edges() {
-        prefs.run { brightness = 0.5f; edgeLight = EdgeLight.LEFT }
+        prefs.run { brightness = 0.5f; edgeLight = EdgeLight.LEFT; edgeThirds = 3 }
         reader {
             val first = page!!; val d = main { pv.height } / 4
             drag(-d, 0.03f); settled(); assertEquals(first, page); assertTrue("${prefs.brightness}", prefs.brightness > 0.6f)
             val was = prefs.brightness; drag(-d, 0.97f); settled(); assertTrue(page!!.startOffset > first.startOffset); assertEquals(was, prefs.brightness)
+            // палец начал ниже верхней трети: край прокручивает; выше - яркость
+            prefs.edgeThirds = 1; val low = page!!.startOffset; drag(-d, 0.03f); settled(); assertEquals("ниже трети", was, prefs.brightness); assertTrue("не прокрутил", page!!.startOffset > low)
+            val stay = page!!; drag(d * 2, 0.03f); settled(); assertTrue("сверху ${prefs.brightness}", prefs.brightness < was - 0.1f); assertEquals(stay, page)
         }
     }
 

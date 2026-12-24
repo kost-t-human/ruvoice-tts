@@ -44,7 +44,7 @@ class TakeFixesTest : BookScreen() {
     }
     private fun bar() = main { a.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.takeIf { it.isShown }?.text?.toString() }
     private fun act() = main { a.findViewById<Button>(com.google.android.material.R.id.snackbar_action).performClick() }
-    private fun menu(text: String) { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(text), isPlatformPopup()) }
+    private fun menu(text: String) { main { a.findViewById<View>(R.id.menu).performClick() }; extras(); tapOn(withText(text), isPlatformPopup()) }
     private fun row(word: String) = tapOn(withText(containsString(word)), isDialog())
 
     /** Второй том: предложили один раз, выбрали одну правку, плеер ее взял; отмена вернула список, но не тронула сделанное после. */

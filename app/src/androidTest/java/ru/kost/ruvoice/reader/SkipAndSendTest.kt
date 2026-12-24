@@ -77,7 +77,7 @@ class SkipAndSendTest : BookScreen() {
         assertTrue(said, "старик" in said && "ушла" in said && "темно" in said); assertFalse(said, "сайт" in said || "тихо" in said)
 
         main { a.findViewById<View>(R.id.menu).performClick() }
-        tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skips, 2, 2)), isPlatformPopup())
+        extras(); tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skips, 2, 2)), isPlatformPopup())
         tapOn(withText(ctx.getString(R.string.reader_skipped_line, site)), isDialog())
         tapOn(withText(R.string.reader_skips_ok), isDialog())
         waitFor("строка вернулась") { skips() == listOf(SkipRule.Brackets(false)) && PlayerService.mute.size == 1 }

@@ -845,7 +845,7 @@
     <string name="places_folder">阅读位置和书签的共享文件夹</string>
     <string name="ps_places_off">已关闭</string>
     <string name="ps_places_hint">您的所有手机共用阅读位置、书签和笔记。文件由 Syncthing 或类似程序在手机之间传输，设置方法见帮助</string>
-    <string name="places_folder_ask">RuVoice 会自动将阅读位置和书签保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件夹的共享不由 RuVoice 完成，而是由 Syncthing、Nextcloud 或类似程序完成。\n\n文件中会包含您的图书名称、书签和您对发音的修正，但不包含图书本身和粘贴的文本。\n\n系统不允许选择“下载”文件夹或整个存储空间：请在其中新建一个文件夹。帮助中有分步设置说明。</string>
+    <string name="places_folder_ask">阅读位置和书签会保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件中包含图书名称、书签和发音修正。\n\n文件夹由 Syncthing 或类似程序共享，步骤见帮助。</string>
     <string name="places_folder_pick">选择文件夹</string>
     <string name="places_folder_on">阅读位置和书签会保存到文件夹 \"%1$s\"，并从中读取。</string>
     <string name="places_folder_other">其他文件夹</string>
@@ -1098,7 +1098,7 @@
     <plurals name="reader_skip_square">
         <item quantity="other">不读方括号里的内容，共 %1$d 处</item>
     </plurals>
-    <string name="reader_skip_done">此内容不再朗读。可在书籍菜单中恢复</string>
+    <string name="reader_skip_done">此内容不再朗读。可在图书菜单的“更多”中恢复</string>
     <plurals name="reader_skips">
         <item quantity="other">不朗读：%1$d 条规则</item>
     </plurals>
@@ -1599,7 +1599,7 @@
     <string name="ps_image_word">仅提示词\"插图\"</string>
     <string name="ps_image_silent">不朗读</string>
     <string name="ps_brackets">不朗读括号内容</string>
-    <string name="ps_brackets_hint">适用于所有图书。这些内容在页面上颜色较浅，数量显示在图书菜单中。超过 300 个字符的仍会朗读。</string>
+    <string name="ps_brackets_hint">适用于所有图书。这些内容在页面上颜色较浅，数量显示在图书菜单的“更多”中。超过 300 个字符的仍会朗读。</string>
     <string name="ps_brackets_none">全部朗读</string>
     <string name="ps_brackets_round">圆括号</string>
     <string name="ps_brackets_square">方括号</string>
@@ -1863,6 +1863,11 @@
     <string name="ps_edge_both">两侧边缘</string>
     <string name="ps_edge_left">左侧边缘</string>
     <string name="ps_edge_right">右侧边缘</string>
+    <string name="ps_edge_high">边缘起始位置</string>
+    <string name="ps_edge_high_third">上部三分之一</string>
+    <string name="ps_edge_high_two">上部三分之二</string>
+    <string name="ps_edge_high_all">任意高度</string>
+    <string name="ps_edge_high_hint">在此以下沿边缘滑动不调节亮度，不影响滚动文字</string>
     <string name="ps_swipe_panel">向下滑动隐藏底部按钮</string>
     <string name="ps_swipe_panel_hint">关闭后，向上滑动仍可恢复按钮。</string>
     <string name="ps_swipe_panel_idle">滚动方式下，向下滑动用于滚动文本</string>
@@ -2059,6 +2064,7 @@
     <string name="help_roll">上下滑动</string>
     <string name="help_roll_text">滚动文本</string>
     <string name="help_panel_text">在图书菜单中隐藏或显示</string>
+    <string name="help_panel_away">可在图书菜单中连同顶栏一起隐藏。点按页面顶部边缘或执行返回操作即可恢复</string>
     <string name="help_top">点按页面顶部边缘</string>
     <string name="help_top_text">恢复已隐藏的顶栏和按钮</string>
     <string name="help_hold">长按词语</string>
@@ -2069,6 +2075,8 @@
     <string name="help_edge_left">在左边缘上下滑动</string>
     <string name="help_edge_right">在右边缘上下滑动</string>
     <string name="help_edge_text">页面亮度</string>
+    <string name="help_edge_third">页面亮度。从上部三分之一处开始滑动</string>
+    <string name="help_edge_two">页面亮度。从上部三分之二处开始滑动</string>
     <string name="help_down">在中间向下滑动</string>
     <string name="help_down_text">隐藏底部按钮，向上滑动恢复</string>
     <string name="help_up">在中间向上滑动</string>

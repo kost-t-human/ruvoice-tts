@@ -865,7 +865,7 @@
     <string name="places_folder">Общая папка мест и закладок</string>
     <string name="ps_places_off">Выключена</string>
     <string name="ps_places_hint">Место, закладки и заметки одни на всех ваших телефонах. Файлы между ними переносит Syncthing или похожая программа, как настроить - в справке</string>
-    <string name="places_folder_ask">RuVoice будет сам сохранять места и закладки в папку, которую вы выберете, и брать из неё места с других телефонов. Общей папку делает не RuVoice, а Syncthing, Nextcloud или другая такая программа.\n\nВ файле будут названия ваших книг, закладки и ваши правки произношения. Самих книг и вставленных текстов в нём нет.\n\nПапку «Загрузки» и всю память телефона система выбрать не даст: создайте внутри них свою. Как настроить всё по шагам, рассказано в справке.</string>
+    <string name="places_folder_ask">Места и закладки сохраняются в выбранную папку, места с других телефонов берутся из неё же. В файле есть названия книг, закладки и правки произношения.\n\nОбщей папку делает Syncthing или похожая программа. Шаги - в справке.</string>
     <string name="places_folder_pick">Выбрать папку</string>
     <string name="places_folder_on">Места и закладки сохраняются в папку «%1$s» и берутся из неё.</string>
     <string name="places_folder_other">Другая папка</string>
@@ -1145,7 +1145,7 @@
         <item quantity="many">Всё в квадратных скобках, %1$d мест</item>
         <item quantity="other">Всё в квадратных скобках, %1$d места</item>
     </plurals>
-    <string name="reader_skip_done">Это больше не читается. Вернуть можно в меню книги</string>
+    <string name="reader_skip_done">Это больше не читается. Вернуть можно в меню книги, \"Дополнительно\"</string>
     <plurals name="reader_skips">
         <item quantity="one">Не читается: %1$d правило</item>
         <item quantity="few">Не читается: %1$d правила</item>
@@ -1696,7 +1696,7 @@
     <string name="ps_image_word">Только слово \"Иллюстрация\"</string>
     <string name="ps_image_silent">Молчать</string>
     <string name="ps_brackets">Не читать в скобках</string>
-    <string name="ps_brackets_hint">Во всех книгах. Эти места на странице бледнее, их число - в меню книги. Длиннее 300 знаков читаются всё равно.</string>
+    <string name="ps_brackets_hint">Во всех книгах. Эти места на странице бледнее, их число - в меню книги, \"Дополнительно\". Длиннее 300 знаков читаются всё равно.</string>
     <string name="ps_brackets_none">Читать всё</string>
     <string name="ps_brackets_round">Круглые</string>
     <string name="ps_brackets_square">Квадратные</string>
@@ -1964,6 +1964,11 @@
     <string name="ps_edge_both">По обоим краям</string>
     <string name="ps_edge_left">По левому</string>
     <string name="ps_edge_right">По правому</string>
+    <string name="ps_edge_high">Где начинать у края</string>
+    <string name="ps_edge_high_third">В верхней трети</string>
+    <string name="ps_edge_high_two">В верхних двух третях</string>
+    <string name="ps_edge_high_all">На любой высоте</string>
+    <string name="ps_edge_high_hint">Ниже край не меняет яркость и не мешает прокручивать текст</string>
     <string name="ps_swipe_panel">Прятать кнопки внизу движением вниз</string>
     <string name="ps_swipe_panel_hint">Движение вверх возвращает их и с выключенной.</string>
     <string name="ps_swipe_panel_idle">В свитке движение вниз прокручивает текст</string>
@@ -2177,6 +2182,7 @@
     <string name="help_roll">Вести пальцем вверх или вниз</string>
     <string name="help_roll_text">Прокручивать текст</string>
     <string name="help_panel_text">Спрятать и вернуть можно в меню книги</string>
+    <string name="help_panel_away">Спрятать вместе с шапкой можно в меню книги. Вернуть - коснуться страницы у верхнего края или сделать шаг назад</string>
     <string name="help_top">Коснуться страницы у верхнего края</string>
     <string name="help_top_text">Вернуть спрятанные шапку и кнопки</string>
     <string name="help_hold">Удерживать слово</string>
@@ -2187,6 +2193,8 @@
     <string name="help_edge_left">Вести вверх или вниз у левого края</string>
     <string name="help_edge_right">Вести вверх или вниз у правого края</string>
     <string name="help_edge_text">Яркость страницы</string>
+    <string name="help_edge_third">Яркость страницы. Начинать в верхней трети</string>
+    <string name="help_edge_two">Яркость страницы. Начинать в верхних двух третях</string>
     <string name="help_down">Провести вниз посередине</string>
     <string name="help_down_text">Скрыть кнопки внизу. Провести вверх - вернуть</string>
     <string name="help_up">Провести вверх посередине</string>

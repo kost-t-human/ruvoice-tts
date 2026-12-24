@@ -870,7 +870,7 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        var lit = false     // у края, и яркость там не выключена ([ReadingPrefs.edgeLight]): иначе край - та же середина
+        var lit = false     // у края, где яркость слушается ([ReadingPrefs.edgeLight], [ReadingPrefs.edgeThirds]): иначе край - та же середина
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
         var pulled = false  // страницу ведет палец
         override fun onDown(e: MotionEvent): Boolean {
@@ -878,7 +878,7 @@ class PageView(ctx: Context) : View(ctx) {
             val strip = max(width * 0.1f, min(64 * density, width * 0.2f))
             val left = e.x < strip
             swiped = false; pulled = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
-            lit = (left || e.x > width - strip) && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
+            lit = (left || e.x > width - strip) && e.y < height * prefs.edgeThirds / 3f && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
         override fun onSingleTapUp(e: MotionEvent): Boolean { if (!caught) tap(e.x, e.y); return true }

@@ -240,7 +240,7 @@ class PlayerSettingsTest : BookScreen() {
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
-            tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false; panelHidden = true
+            tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; edgeThirds = 3; swipePanel = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder)
@@ -397,6 +397,7 @@ class PlayerSettingsTest : BookScreen() {
         for (c in TapCenter.entries.reversed()) { pick(R.string.ps_tap_center, c.ordinal); assertEquals(c, r.tapCenter) }
         for (h in HoldText.entries.reversed()) { pick(R.string.ps_hold_text, h.ordinal); assertEquals(h, r.holdText) }
         for (e in EdgeLight.entries.reversed()) { pick(R.string.ps_edge_light, e.ordinal); assertEquals(e, r.edgeLight) }
+        assertEquals(1, r.edgeThirds); pick(R.string.ps_edge_high, 2); assertEquals(3, r.edgeThirds)
         assertFalse(shown(R.string.ps_follow)); assertFalse(shown(R.string.ps_smooth)); flip(R.string.ps_swipe_panel); assertFalse(r.swipePanel)
         assertFalse("без анимации, а срок виден", shown(R.string.ps_flip_ms)); for (l in TurnLook.entries) { pick(R.string.ps_flip, l.ordinal); assertEquals(l, r.turnLook) }
         assertEquals(300, r.turnMs); pick(R.string.ps_flip_ms, 2); assertEquals(500, r.turnMs); assertTrue(r.turnVoice); flip(R.string.ps_flip_voice); assertFalse(r.turnVoice)

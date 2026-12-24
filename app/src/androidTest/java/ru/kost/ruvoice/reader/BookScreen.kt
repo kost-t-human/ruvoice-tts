@@ -115,6 +115,9 @@ abstract class BookScreen {
 
     /** Касание того, что только что появилось: на телефоне включены анимации, до их конца Espresso видит вид не целиком или
      * попадает мимо едущего листа, поэтому сначала дождаться, пока вид встанет. */
+    /** Второе окошко меню книги; само меню уже открыто. */
+    protected fun extras() = tapOn(androidx.test.espresso.matcher.ViewMatchers.withText(ru.kost.ruvoice.R.string.ps_more), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup())
+
     protected fun tapOn(what: org.hamcrest.Matcher<android.view.View>, root: org.hamcrest.Matcher<androidx.test.espresso.Root>) {
         var last: Throwable? = null
         for (i in 0..20) { val e = runCatching {

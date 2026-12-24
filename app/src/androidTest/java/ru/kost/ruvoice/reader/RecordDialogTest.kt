@@ -95,9 +95,9 @@ class RecordDialogTest : BookScreen() {
             waitFor("страница") { main { a.pv.page } != null }
             test(sc)
         }
-    private fun menu(text: String) { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(text), isPlatformPopup()) }
+    private fun menu(text: String, more: Boolean = false) { main { a.findViewById<View>(R.id.menu).performClick() }; if (more) extras(); tapOn(withText(text), isPlatformPopup()) }
     private val d get() = a.recordChoice!!.dialog
-    private fun open(): AlertDialog { menu(str(R.string.rec_menu)); waitFor("окно") { main { a.recordChoice?.dialog?.isShowing == true } }; return d }
+    private fun open(): AlertDialog { menu(str(R.string.rec_menu), more = true); waitFor("окно") { main { a.recordChoice?.dialog?.isShowing == true } }; return d }
     private fun <V : View> v(id: Int): V = d.findViewById(id)!!
     private fun text(id: Int) = main { v<TextView>(id).text.toString() }
     private fun shown(id: Int) = main { v<View>(id).isShown }
@@ -259,7 +259,7 @@ class RecordDialogTest : BookScreen() {
             tapOn(withText(R.string.rec_cancel), isDialog())
             waitFor("отмена") { cancels == 1 && main { a.recording } == null }; assertNull(bar())
             set(RecordState.Idle); waitFor("сказано") { bar() == "Смотритель\n" + str(R.string.rec_cancelled) }
-            main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
+            main { a.findViewById<View>(R.id.menu).performClick() }; extras(); seen(withText(R.string.rec_menu), isPlatformPopup()); onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(isDisplayed())); main { a.closeWindows() }
         } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
     }
 
@@ -283,7 +283,7 @@ class RecordDialogTest : BookScreen() {
         tapOn(withText(R.string.delete), isDialog()); onView(withText(R.string.rec_cancel_file)).inRoot(isDialog()).check(matches(isDisplayed()))
         tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(400); assertEquals(0, discards); assertNotNull(main { a.unfinished })
         tapOn(withText(R.string.delete), isDialog()); Thread.sleep(400); tapOn(withText(R.string.delete), isDialog()); waitFor("удалена") { discards == 1 }; gone()
-        main { a.findViewById<View>(R.id.menu).performClick() }; onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(withEffectiveVisibility(Visibility.VISIBLE))); main { a.closeWindows() }
+        main { a.findViewById<View>(R.id.menu).performClick() }; extras(); seen(withText(R.string.rec_menu), isPlatformPopup()); onView(withText(R.string.rec_menu)).inRoot(isPlatformPopup()).check(matches(withEffectiveVisibility(Visibility.VISIBLE))); main { a.closeWindows() }
     }
 
     /** Незаконченная с прошлого раза: окно само два запуска, поворот не в счет, дальше только из меню. Встала на глазах - всегда. */
@@ -376,7 +376,7 @@ class RecordDialogTest : BookScreen() {
         tapOn(withText(want[2]), isDialog()); waitFor("у места") { now.offset == evening }; assertFalse(now.playing); waitFor("закрыт") { main { a.missing } == null }
         sc.recreate(); sc.onActivity { a = it }; Thread.sleep(1000); assertNull("закрытый не вернулся", main { a.missing })
         waitFor("страница") { main { a.pv.page } != null }
-        menu(str(R.string.rec_menu_missed, 5)); waitFor("из меню") { lines() == want }
+        menu(str(R.string.rec_menu_missed, 5), more = true); waitFor("из меню") { lines() == want }
         tapOn(withText(want[1]), isDialog()); waitFor("окно записи") { main { a.recordChoice?.dialog?.isShowing == true } }
         assertEquals("глава места, а не голоса", "Утро", text(R.id.hint)); assertTrue(main { v<CompoundButton>(R.id.oneChapter).isChecked })
         write(); waitFor("запись") { started.size == 2 }; assertEquals(0..0 to RecordMode.NEW, started[1].chapters to modes[1])

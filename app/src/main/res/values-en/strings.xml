@@ -848,7 +848,7 @@
     <string name="places_folder">Shared folder for places and bookmarks</string>
     <string name="ps_places_off">Off</string>
     <string name="ps_places_hint">One place, bookmarks and notes for all your phones. The files are carried between them by Syncthing or a similar app, see Help for the setup</string>
-    <string name="places_folder_ask">RuVoice will save your places and bookmarks to the folder you choose and take places from other phones from it. The folder is shared not by RuVoice but by Syncthing, Nextcloud or a similar app.\n\nThe file will contain the titles of your books, your bookmarks and your pronunciation edits. The books themselves and pasted texts are not in it.\n\nThe system does not let you choose Downloads or the whole storage: create your own folder inside them. Help explains the setup step by step.</string>
+    <string name="places_folder_ask">Places and bookmarks are saved to the folder you choose, and places from other phones are taken from it. The file has your book titles, bookmarks and pronunciation edits.\n\nSyncthing or a similar app shares the folder. The steps are in Help.</string>
     <string name="places_folder_pick">Choose folder</string>
     <string name="places_folder_on">Places and bookmarks are saved to the folder \"%1$s\" and taken from it.</string>
     <string name="places_folder_other">Another folder</string>
@@ -1110,7 +1110,7 @@
         <item quantity="one">Everything in square brackets, %1$d place</item>
         <item quantity="other">Everything in square brackets, %1$d places</item>
     </plurals>
-    <string name="reader_skip_done">This is no longer read. You can bring it back in the book menu</string>
+    <string name="reader_skip_done">This is no longer read. You can bring it back in the book menu, \"More\"</string>
     <plurals name="reader_skips">
         <item quantity="one">Not read: %1$d rule</item>
         <item quantity="other">Not read: %1$d rules</item>
@@ -1627,7 +1627,7 @@
     <string name="ps_image_word">Only the word \"Illustration\"</string>
     <string name="ps_image_silent">Say nothing</string>
     <string name="ps_brackets">Do not read in brackets</string>
-    <string name="ps_brackets_hint">In all books. These places look paler on the page, and the book menu shows how many there are. Those longer than 300 characters are still read.</string>
+    <string name="ps_brackets_hint">In all books. These places look paler on the page, and the book menu shows how many there are under \"More\". Those longer than 300 characters are still read.</string>
     <string name="ps_brackets_none">Read everything</string>
     <string name="ps_brackets_round">Round</string>
     <string name="ps_brackets_square">Square</string>
@@ -1892,6 +1892,11 @@
     <string name="ps_edge_both">Both edges</string>
     <string name="ps_edge_left">Left edge</string>
     <string name="ps_edge_right">Right edge</string>
+    <string name="ps_edge_high">Where to start on the edge</string>
+    <string name="ps_edge_high_third">Top third</string>
+    <string name="ps_edge_high_two">Top two thirds</string>
+    <string name="ps_edge_high_all">Any height</string>
+    <string name="ps_edge_high_hint">Below that the edge leaves brightness alone and the text scrolls</string>
     <string name="ps_swipe_panel">Hide the buttons below by swiping down</string>
     <string name="ps_swipe_panel_hint">Swiping up brings them back even when this is off.</string>
     <string name="ps_swipe_panel_idle">When scrolling, a swipe down moves the text</string>
@@ -2093,6 +2098,7 @@
     <string name="help_roll">Slide up or down</string>
     <string name="help_roll_text">Scroll the text</string>
     <string name="help_panel_text">Hide and show them in the book menu</string>
+    <string name="help_panel_away">Hide them together with the header in the book menu. To bring them back, tap the page near the top edge or go back</string>
     <string name="help_top">Tap the page near the top edge</string>
     <string name="help_top_text">Bring back the hidden header and buttons</string>
     <string name="help_hold">Hold a word</string>
@@ -2103,6 +2109,8 @@
     <string name="help_edge_left">Slide up or down at the left edge</string>
     <string name="help_edge_right">Slide up or down at the right edge</string>
     <string name="help_edge_text">Page brightness</string>
+    <string name="help_edge_third">Page brightness. Start in the top third</string>
+    <string name="help_edge_two">Page brightness. Start in the top two thirds</string>
     <string name="help_down">Swipe down in the middle</string>
     <string name="help_down_text">Hide the buttons below. Swipe up to bring them back</string>
     <string name="help_up">Swipe up in the middle</string>

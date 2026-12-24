@@ -112,7 +112,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** Яркость - пальцем вверх и вниз по любому из краев, не по середине. */
     @Test fun bothEdgesChangeBrightness() {
-        val r = ReadingPrefs(ctx).apply { brightness = 0.5f }
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; edgeThirds = 3 }
         reader {
             val first = page
             for (x in listOf(0.04f, 0.96f)) {
@@ -257,7 +257,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** Яркость только у выбранного края, выключенный край - та же середина: прячет кнопки и листает; движение вниз выключено, вверх - всегда. */
     @Test fun edgeAndDownAsChosen() {
-        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT }
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.LEFT; edgeThirds = 3 }
         fun rows() = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }
         assertTrue(str(R.string.help_edge_left) in rows())
         reader {
@@ -270,11 +270,16 @@ class ReaderActivityTest : BookScreen() {
             r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))
         }
         assertTrue(listOf(R.string.help_edge, R.string.help_edge_left, R.string.help_edge_right, R.string.help_down).none { str(it) in rows() }); assertTrue(str(R.string.help_up) in rows())
+        // в свитке со спрятанной шапкой до меню не дотянуться: справка говорит, чем вернуть кнопки
+        r.scroll = true; r.edgeLight = EdgeLight.BOTH; r.edgeThirds = 1
+        fun said(row: Int) = Help.parts(ctx, false).flatMap { it.rows }.first { it.first == str(row) }.second
+        assertEquals(str(R.string.help_panel_text), said(R.string.ps_panel)); assertEquals(str(R.string.help_edge_third), said(R.string.help_edge))
+        r.hideHeader = true; assertEquals(str(R.string.help_panel_away), said(R.string.ps_panel)); assertTrue(str(R.string.help_top) in rows())
     }
 
     /** Яркость слушается и чуть дальше от края, и когда палец уходит дугой; с обоих боков одинаково. */
     @Test fun edgeForgivesFinger() {
-        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.BOTH }
+        val r = ReadingPrefs(ctx).apply { brightness = 0.5f; panelTold = true; edgeLight = EdgeLight.BOTH; edgeThirds = 3 }
         reader {
             for ((x, far) in listOf(0.13f to 0.7f, 0.87f to 0.3f, 0.04f to 0.7f, 0.96f to 0.3f)) for (arc in listOf(false, true)) {
                 // прямо - вверх до 0,7, дугой - вниз обратно
@@ -1307,6 +1312,16 @@ class ReaderActivityTest : BookScreen() {
                 assertTrue(t, str(R.string.reader_left_file, "") in t && str(R.string.reader_left_book, "") !in t)
             }
         }
+    }
+
+    /** Редкое - во втором окошке меню: переключатели, окно чисел, справка, ночная тема. */
+    @Test fun moreInMenu() = reader { sc ->
+        val p = PlayerPrefs(ctx); val notes = p.footnotes; fun pick(row: Int) { press(R.id.menu); extras(); tapOn(withText(row), isPlatformPopup()) }
+        pick(R.string.reader_read_notes); waitFor("сноски") { p.footnotes != notes }
+        pick(R.string.signs_title); inWindow(withText(R.string.signs_title)).check(matches(isDisplayed())); main { a.closeWindows() }
+        pick(R.string.help_title); inWindow(withText(R.string.help_page)).check(matches(isDisplayed())); main { a.closeWindows() }
+        val old = a; val dark = ReadingPrefs(ctx).theme.dark; pick(R.string.reader_night)
+        waitFor("тема") { sc.onActivity { a = it }; a !== old && page != null }; assertEquals(!dark, ReadingPrefs(ctx).theme.dark)
     }
 
     /** Сноски вслух не читаются: последняя пройденная голосом открывается из меню; до первой и с чтением сносок пункта нет. */

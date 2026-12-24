@@ -1389,34 +1389,52 @@ class ReaderActivity : AppCompatActivity() {
             if (hasTerms()) item(R.string.reader_glossary) { glossary() }
             // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую
             if (!player.footnotes) ReaderRules.lastNote(doc, ReaderRules.place(now))?.let { id -> item(R.string.reader_last_note) { showNote(ReaderRules.lastNote(doc, ReaderRules.place(now)) ?: id) } }
-            // там имена слушают: книга говорила бы поверх
-            item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
-            item(R.string.fixes_title, ::fixes)
-            item(R.string.homos_title, ::homos)
-            kept.takes?.run {
-                series?.let { t -> menu.add(getString(R.string.take_menu, t.book.title)).setOnMenuItemClickListener { takes(t.book.uri); true } }
-                if (from.any { it !== series }) item(R.string.take_other) { takes(null) }
-            }
         }
         val rec = recorder.state.value as? RecordState.Running
         if (rec != null) menu.add(getString(R.string.rec_menu_percent, rec.percent)).setOnMenuItemClickListener { showRecording(returning()); true }
         // новая запись стерла бы незаконченную: сначала решить с ней
         else (recorder.state.value as? RecordState.Stopped)?.let { s -> menu.add(getString(R.string.rec_menu_left, s.percent)).setOnMenuItemClickListener { unfinished(s); true } }
-            ?: if (kept.doc != null && now.uri != null) {
-                item(R.string.rec_menu, ::record)
-                // плашку и уведомление об итоге могли смахнуть, а мест бывает несколько
-                recorder.missed(applicationContext)?.takeIf { it.head.uri == now.uri }?.let { menu.add(getString(R.string.rec_menu_missed, it.last.skipped)).setOnMenuItemClickListener { missed(); true } }
-            } else {}
-        PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
-        // правило на все книги включали давно и, может быть, ради другой
-        kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
+        item(R.string.ps_more) { extras(anchor) }
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
-        // остальное о виде и чтении - в настройках; спрятанные кнопки возвращают и отсюда: движения по странице у чтеца нет
+        // спрятанные кнопки возвращают и отсюда: движения по странице у чтеца нет
         if (gone) item(R.string.reader_panel_show) { hidePanel(false) }
         else if (pv.scroll || !prefs.swipePanel) item(if (prefs.hideHeader && !ScreenReaders.anyActive(this@ReaderActivity)) R.string.reader_header_hide else R.string.reader_panel_hide) { hidePanel(true) }   // движением не спрятать
         item(if (prefs.fullScreen) R.string.reader_full_off else R.string.ps_full) { prefs.fullScreen = !prefs.fullScreen; fullScreen() }
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
+        show(); dimPopup(prefs)
+    }
+
+    /** Что нужно реже, вторым окошком на том же месте: с крупным шрифтом длинное меню долго листать. */
+    @VisibleForTesting internal fun extras(anchor: View) = PopupMenu(this, anchor).run {
+        popup = this
+        fun item(title: Int, run: () -> Unit) = menu.add(title).also { it.setOnMenuItemClickListener { run(); true } }
+        fun check(title: Int, on: Boolean, run: () -> Unit) { item(title, run).setCheckable(true).isChecked = on }
+        val doc = kept.doc?.takeIf { now.uri != null }
+        check(R.string.reader_night, theme().dark) { prefs.toggleNight(systemNight()); recreate() }
+        check(R.string.reader_read_notes, player.footnotes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }
+        if (doc != null) {
+            if (Layers.of(doc.lang) === Layers.RU) item(R.string.signs_title) {
+                SignsDialog(this@ReaderActivity, PlayerService.signs, doc.chess, PlayerService::setSigns, { PlayerSettingsActivity.open(this@ReaderActivity, R.string.signs_pairs) }) { it.own() }
+            }
+            item(R.string.fixes_title, ::fixes)
+            // там имена слушают: книга говорила бы поверх
+            item(R.string.audit_scan) { if (now.playing) link.run { it.pause() }; startActivity(SettingsActivity.names(this@ReaderActivity)) }
+            item(R.string.homos_title, ::homos)
+            kept.takes?.run {
+                series?.let { t -> menu.add(getString(R.string.take_menu, t.book.title)).setOnMenuItemClickListener { takes(t.book.uri); true } }
+                if (from.any { it !== series }) item(R.string.take_other) { takes(null) }
+            }
+            if (recorder.state.value.let { it !is RecordState.Running && it !is RecordState.Stopped }) {   // эти две - в самом меню
+                item(R.string.rec_menu, ::record)
+                // плашку и уведомление об итоге могли смахнуть, а мест бывает несколько
+                recorder.missed(applicationContext)?.takeIf { it.head.uri == now.uri }?.let { menu.add(getString(R.string.rec_menu_missed, it.last.skipped)).setOnMenuItemClickListener { missed(); true } }
+            }
+        }
+        PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
+        // правило на все книги включали давно и, может быть, ради другой
+        kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
+        item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         show(); dimPopup(prefs)
     }
 

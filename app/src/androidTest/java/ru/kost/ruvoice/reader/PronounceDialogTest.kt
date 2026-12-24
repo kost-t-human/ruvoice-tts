@@ -148,7 +148,7 @@ class PronounceDialogTest : BookScreen() {
         audit.load(names, "чужанин\tчуж+анин\t7\tдругая книга\n")
         try { reader("Кивнул старый Хагрид, тут его замок.", "Вышел старый Хагрид, запер замок.", "Кто-то нарядил ёлка, вот так.") {
             main { a.findViewById<View>(R.id.menu).performClick() }
-            tapOn(withText(R.string.audit_scan), isPlatformPopup())
+            extras(); tapOn(withText(R.string.audit_scan), isPlatformPopup())
             waitFor("имена собраны", 90_000) { audit.entries(names).any { it.word == "хагрид" && it.count == 2 } }
             val settings = top() as SettingsActivity
             waitFor("список") { main { settings.namesShown } == setOf("хагрид") }
@@ -622,7 +622,7 @@ class PronounceDialogTest : BookScreen() {
 
     // --- исправления в этой книге ---
 
-    private fun openFixes() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.fixes_title), isPlatformPopup()) }
+    private fun openFixes() { main { a.findViewById<View>(R.id.menu).performClick() }; extras(); tapOn(withText(R.string.fixes_title), isPlatformPopup()) }
     private fun found(text: String) {
         val t = android.os.SystemClock.elapsedRealtime(); var was: String? = null
         while (true) {
@@ -699,7 +699,7 @@ class PronounceDialogTest : BookScreen() {
 
     // --- омографы главы ---
 
-    private fun openHomos() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.homos_title), isPlatformPopup()) }
+    private fun openHomos() { main { a.findViewById<View>(R.id.menu).performClick() }; extras(); tapOn(withText(R.string.homos_title), isPlatformPopup()) }
     private fun homosFound() = main { a.homos?.dialog?.findViewById<TextView>(R.id.found)?.text?.toString() }.orEmpty()
     private fun homoRows() = main { a.homos!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.children.map { ((it as? TextView) ?: it.findViewById(R.id.homoText)).text.toString() }.toList() }
 

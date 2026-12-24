@@ -239,6 +239,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
     var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
     var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
+    /** Сколько третей края сверху слушаются яркости: ниже большой палец прокручивает текст. */
+    var edgeThirds: Int get() = getI("edgeThirds", 1, 3); set(v) = putI("edgeThirds", v)
     /** Книга свитком: движение вверх и вниз прокручивает ее сплошь, через главы. */
     var scroll: Boolean get() = getB("scroll"); set(v) = putB("scroll", v)
     var scrollFollow: ScrollFollow get() = enumOf("scrollFollow"); set(v) { sp.edit().putString("scrollFollow", v.name).apply() }
