@@ -296,6 +296,13 @@ object BelNormalizer {
     private val DOT_THOUSANDS_RE = Regex("""(?<![\d.])(?<!\d,)\d{1,3}\.\d{3}\.\d{3}(?![\d.]|,\d)""")
     private val OLD_THOUSANDS_RE = Regex("""(?<![\d.,])([1-9]\d{0,2})[.,](000)(?![\d.,]\d|\d)""")
 
+    /** Миллиарды разрядами («3 500 000 000 руб.»): первая группа — словом «мільярд», остальное числом; слитные 10+ цифр — номер. */
+    private fun billions(t: String) = BILLIONS_RE.replace(t) { m ->
+        val n = m.groupValues[1].toLong(); val rest = m.groupValues.drop(2).joinToString("").toLong()
+        "$n " + BelNumbers.plural(n, "мільярд", "мільярды", "мільярдаў") + if (rest > 0) " $rest" else ""
+    }
+    private val BILLIONS_RE = Regex("""(?<![\d.,+-]|\d[ \u00A0\u202F])([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""")
+
     /** Лыжкі (правило spoons, как у русского): «1 ч. л.» → «адна чайная лыжка», «2 ст. л.» → «дзве сталовыя лыжкі»; дробь —
      * родны адз.: «1/2 ч. л.» → «1/2 чайнай лыжкі». Точка после «л» — точка предложения перед заглавной. */
     private fun spoons(t: String) = SPOON_RE.replace(t) { m ->
@@ -347,7 +354,17 @@ object BelNormalizer {
         "mm" to "мм", "ml" to "мл", "mg" to "мг", "kg" to "кг", "KB" to "кб", "kB" to "кб", "MB" to "мб", "GB" to "гб", "TB" to "тб",
         "Kb" to "кбіт", "Mb" to "мбіт", "Gb" to "гбіт", "kW" to "квт", "MW" to "мвт", "GW" to "гвт", "mV" to "мв", "W" to "вт", "V" to "в",
         "rpm" to "аб/мін", "dB" to "дб")
-    private val AMPERE_RE = Regex("""(?<=\d\s?)А(?![\p{L}\d-])""")
+    private val AMPERE_RE = Regex("""(?:(?<=\d\s?)(?!А\s[А-ЯЁІЎ]{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-]|\s+клас)""")
+    /** «вучань 5А класа» → «пятага-а класа»: порядковое в падеже слова «клас», буква — именем, как у украинского. Не проверено
+     * носителем. */
+    private fun classes(t: String) = CLASS_RE.replace(t) { m ->
+        val (c, pl) = CLASS_FORMS.getValue(m.groupValues[4])
+        BelNumbers.ordinal(m.groupValues[1].toLong(), c, Gender.M, pl) + "-" + letter((m.groupValues[2] + m.groupValues[3])[0]) + (if (m.value.last().isWhitespace()) " " else "")
+    }
+    private val CLASS_FORMS = mapOf("клас" to (Case.NOM to false), "класа" to (Case.GEN to false), "класу" to (Case.DAT to false),
+        "класам" to (Case.INS to false), "класе" to (Case.PRE to false), "класы" to (Case.NOM to true), "класаў" to (Case.GEN to true),
+        "класамі" to (Case.INS to true), "класах" to (Case.PRE to true))
+    private val CLASS_RE = Regex("""(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]аздзел|[Чч]астка)\s)(\d{1,2})(?:-?([А-ЯЁІЎ])| ([АБВГД]))(?:\s+|(?=(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ]))(?=(?:(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ])*\s*(клас(?:амі|ам|ах|аў|а|у|е|ы)?)(?!\p{L}))""")
     /** «10k» — тысячи, как у русского kThousandRe; до латиницы, иначе «ка». Заглавная — код или разрешение («4К», «8K»). */
     private val K_THOUSAND_RE = Regex("(?<=\\d)[kк](?![\\p{L}\\d])")
     /** «~5 км» — «прыблізна»; «≈», «±», «&» — словами (у русского symbols), иначе фильтр молча их выкидывал. */
@@ -479,7 +496,7 @@ object BelNormalizer {
      * «пас.», «р.», «воз.», «мкр.», «зав.», «бул.», «ст.» (станцыя), «акад.», «праф.», «дац.», «г. п.» — «гарадскі пасёлак».
      * «з» перед месцам — родны («з в. Ракаў» → «з вёскі»), иначе творны, как у [BelNumbers.signs]. До опускания регистра:
      * назву узнаём по заглавной. Формы GrammarDB; не проверено носителем. */
-    private fun nounAbbrs(source: String): String = GP_RE.replace(source, "гарадскі пасёлак ").let { text -> NOUN_ABBR_RE.replace(text) { m ->
+    private fun nounAbbrs(source: String): String = GP_RE.replace(IN_THAT_NUMBER_RE.replace(source, "$1 тым ліку"), "гарадскі пасёлак ").let { text -> NOUN_ABBR_RE.replace(text) { m ->
         val prep = m.groupValues[1]
         val key = m.groupValues[2]
         val a = NOUN_ABBRS[key.lowercase()] ?: return@replace m.value
@@ -538,6 +555,8 @@ object BelNormalizer {
         """(?-i:(?:((?:[IVX]|І(?=[IVXІХ]|\s*$))[IVXІХ]*)(?![\p{L}\d])|(?=([\d+(:]))|(?=[А-ЯЁІЎ])))""", RegexOption.IGNORE_CASE)
     // и «мм рт. ст. Далей» — ртутны слуп, не станцыя
     private val ROMAN_OR_DIGIT_BEHIND = Regex("""(?:[IVXІХ]+|\d+|рт\.)\s*$""")
+    /** «у т. ч. 5 дзяцей», «у т. л.» — «у тым ліку», не «частка пятая». */
+    private val IN_THAT_NUMBER_RE = Regex("""(?<![\p{L}\d])([УуЎў])\s+т\.\s*[чл]\.(?!\p{L})""")
     private val GP_RE = Regex("""(?<![\p{L}\d.])[Гг]\.\s*п\.\s*(?=[А-ЯЁІЎ])""")
 
     private val WORD_ABBR = listOf(
@@ -658,6 +677,7 @@ object BelNormalizer {
         // «1,20 BYN», «5 USD» — валюта единицей, а не «бэ-уай-эн»; тоже до Latin
         step("currency") { CURRENCY_CODE_RE.replace(it) { m -> " " + CURRENCY_CODES.getValue(m.groupValues[1].uppercase()) } }
         s = K_THOUSAND_RE.replace(s, " тыс")   // без точки: в конце текста она стала бы точкой предложения
+        step("numbers", ::classes)                    // «5А класа» — до ампера
         step("units") { AMPERE_RE.replace(LATIN_UNIT_RE.replace(it) { m -> " " + LATIN_UNITS.getValue(m.groupValues[1]) }, "амп") }
         step("thousands", ::thousands)                // «1.000.000» — до номеров разделов «2.10.3»
         s = BelNumbers.roman(s, rules)                // «XX стагоддзе» — до Latin, иначе «экс-экс»
@@ -684,6 +704,7 @@ object BelNormalizer {
         step("abbrev") { WORD_ABBR.fold(it) { t, (re, rep) -> re.replace(t, rep) } }   // до «г.» — «горад» и до года
         s = TILDE_RE.replace(s, "прыблізна ").replace("‰", " праміле")   // слово — из CLDR
         // телефоны — разбор русского слоя ([Normalizer.phones]: +375, скобки, слитный номер), группы — нашими числами
+        step("numbers", ::billions)                   // «3 500 000 000» — «3 мільярды 500000000»
         step("phones") { Normalizer.phones(it, ::group) }
         // знаки между числами — до «+5», «-5»: «x = -5» иначе теряло «роўна»
         step("arith", BelNumbers::arith)

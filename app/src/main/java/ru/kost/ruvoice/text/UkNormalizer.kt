@@ -88,9 +88,10 @@ object UkNormalizer {
         "mm" to "мм", "ml" to "мл", "mg" to "мг", "kg" to "кг", "KB" to "кб", "kB" to "кб", "MB" to "мб", "GB" to "гб", "TB" to "тб",
         "Kb" to "кбіт", "Mb" to "мбіт", "Gb" to "гбіт", "kW" to "квт", "MW" to "мвт", "GW" to "гвт", "mV" to "мв", "W" to "вт", "V" to "вольт",
         "rpm" to "об/хв", "dB" to "дб")
-    /** Заглавная «А» и «В» за числом — ампер и вольт: строчные после опускания регистра — союз «а» и прийменник «в». */
-    private val AMPERE_RE = Regex("""(?-i:(?<=\d\s?)А(?![\p{L}\d-]))""", RegexOption.IGNORE_CASE)
-    private val VOLT_RE = Regex("""(?-i:(?<=\d\s?)В(?![\p{L}\d-]))""", RegexOption.IGNORE_CASE)
+    /** Заглавная «А» и «В» за числом — ампер и вольт: строчные после опускания регистра — союз «а» и прийменник «в». Не «ЗИМА 2024 В
+     * УКРАЇНІ» (год и слово капсом) и не «7 В класі» ([classes]). */
+    private val AMPERE_RE = Regex("""(?-i:(?:(?<=\d\s?)(?!А\s\p{Lu}{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-]|\s+клас))""", RegexOption.IGNORE_CASE)
+    private val VOLT_RE = Regex("""(?-i:(?:(?<=\d\s?)(?!В\s\p{Lu}{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))В(?![\p{L}\d-]|\s+клас))""", RegexOption.IGNORE_CASE)
     /** «10k» — тисячі, как у русского kThousandRe. Заглавная — код или разрешение («4К», «8K»). */
     private val K_THOUSAND_RE = Regex("(?-i:(?<=\\d)[kк](?![\\p{L}\\d]))", RegexOption.IGNORE_CASE)
     /** Буква класу за числом заглавной: «у 5-А класі» — не нарощення порядкового («5-а» прочлось бы «п'ята»); перед словом
@@ -98,13 +99,14 @@ object UkNormalizer {
     private val CLASS_LETTER_RE = Regex("""(?-i:(?<=\d)-([А-ЯЄІЇҐ])(?=\s+\p{Ll}|\s*[.,;:!?)»]|\s*$))""", RegexOption.IGNORE_CASE)
     /** «у 5-А класі» → «у п'ятому-а класі»: порядковое в падеже и числе слова «клас», буква — именем. Не проверено носителем. */
     private fun classes(t: String) = CLASS_RE.replace(t) { m ->
-        val (c, pl) = CLASS_FORMS.getValue(m.groupValues[3])
-        UkNumbers.ordinal(m.groupValues[1].toLong(), c, Gender.M, pl) + "-" + letter(m.groupValues[2][0]) + " "
+        val (c, pl) = CLASS_FORMS.getValue(m.groupValues[4])
+        UkNumbers.ordinal(m.groupValues[1].toLong(), c, Gender.M, pl) + "-" + letter((m.groupValues[2] + m.groupValues[3])[0]) + (if (m.value.last().isWhitespace()) " " else "")
     }
     private val CLASS_FORMS = mapOf("клас" to (Case.NOM to false), "класу" to (Case.GEN to false), "класі" to (Case.PRE to false),
         "класом" to (Case.INS to false), "класи" to (Case.NOM to true), "класів" to (Case.GEN to true), "класам" to (Case.DAT to true),
         "класами" to (Case.INS to true), "класах" to (Case.PRE to true))
-    private val CLASS_RE = Regex("""(?-i:(?<![\d.,-])(\d{1,2})-([А-ЯЄІЇҐ])\s+(?=(клас(?:у|і|ом|и|ів|ам|ами|ах)?)(?!\p{L})))""",
+    /** Буква вплотную, через дефис или пробел («5А», «5-А», «7 В»); «Розділ 5 В класі» — заголовок с прийменником. */
+    private val CLASS_RE = Regex("""(?-i:(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]озділ|[Чч]астина)\s)(\d{1,2})(?:-?([А-ЯЄІЇҐ])| ([АБВГД]))(?:\s+|(?=(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ]))(?=(?:(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ])*\s*(клас(?:у|і|ом|и|ів|ам|ами|ах)?)(?!\p{L})))""",
         RegexOption.IGNORE_CASE)
     /** Слитный украинский номер: «0441234567» → «044 123-45-67», «+380441234567» → «+380 44 123 45 67» — дальше его делит на
      * группы [Normalizer.phones]; иначе «нуль чотириста сорок один мільйон…». */
@@ -199,6 +201,13 @@ object UkNormalizer {
     private fun thousands(t: String) = OLD_THOUSANDS_RE.replace(DOT_THOUSANDS_RE.replace(t) { it.value.replace(".", "") }) { it.groupValues[1] + "000" }
     private val DOT_THOUSANDS_RE = Regex("""(?<![\d.])(?<!\d,)\d{1,3}\.\d{3}\.\d{3}(?![\d.]|,\d)""")
     private val OLD_THOUSANDS_RE = Regex("""(?<![\d.,])([1-9]\d{0,2})[.,](000)(?![\d.,]\d|\d)""")
+
+    /** Миллиарды разрядами («3 500 000 000 грн»): первая группа — словом «мільярд», остальное числом; слитные 10+ цифр — номер, по цифрам. */
+    private fun billions(t: String) = BILLIONS_RE.replace(t) { m ->
+        val n = m.groupValues[1].toLong(); val rest = m.groupValues.drop(2).joinToString("").toLong()
+        "$n " + UkNumbers.plural(n, "мільярд", "мільярди", "мільярдів") + if (rest > 0) " $rest" else ""
+    }
+    private val BILLIONS_RE = Regex("""(?<![\d.,+-]|\d[ \u00A0\u202F])([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""")
 
     // ---- сокращения ----
 
@@ -657,11 +666,11 @@ object UkNormalizer {
         // «1,20 UAH», «5 USD» — валюта единицей, а не буквами; тоже до латиницы
         step("currency") { CURRENCY_CODE_RE.replace(it) { m -> " " + CURRENCY_CODES.getValue(m.groupValues[1].uppercase()) } }
         s = K_THOUSAND_RE.replace(s, " тис")   // без точки: в конце текста она стала бы точкой предложения
+        step("numbers", ::classes)                    // «у 5-А класі» — «у п'ятому-а класі», до ампера и вольта
         step("units") { VOLT_RE.replace(AMPERE_RE.replace(LATIN_UNIT_RE.replace(it) { m -> " " + LATIN_UNITS.getValue(m.groupValues[1]) }, "амп"), "вольт") }
         step("thousands", ::thousands)                // «1.000.000» — до номеров разделов «2.10.3»
         s = UkNumbers.roman(s, rules)                 // «XX століття» — до латиницы и регистра: римские узнаём по заглавным
         step("spoons", ::spoons)                      // «2 ст. л.» — до регистра: точка перед заглавной — конец фразы
-        step("numbers", ::classes)                    // «у 5-А класі» — «у п'ятому-а класі»
         step("numbers") { CLASS_LETTER_RE.replace(it, " $1") }   // «5-А» без «клас» — буква класу, не нарощення
         step("arith", UkNumbers::dimensions)          // «3x4» — до латиницы, иначе «x» стала бы «екс»
         step("arith", UkNumbers::mathParens)          // «2 × (a + b)» — без запятой на скобке
@@ -695,6 +704,7 @@ object UkNormalizer {
         s = TILDE_RE.replace(s, "приблизно ").replace("‰", " проміле")   // слово — из CLDR
         // телефоны — разбор русского слоя ([Normalizer.phones]: +380, скобки), группы — нашими числами; слитный украинский —
         // сначала по группам
+        step("numbers", ::billions)                   // «3 500 000 000» — «3 мільярди 500000000»
         step("phones") { Normalizer.phones(UA_PHONE_PLUS_RE.replace(UA_PHONE_RE.replace(it, "0$1 $2-$3-$4"), "+380 $1 $2 $3 $4"), UkNumbers::group) }
         // знаки между числами — до «+5», «-5»: «x = -5» иначе теряло «дорівнює»
         step("arith", UkNumbers::arith)
