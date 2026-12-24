@@ -217,7 +217,8 @@ class ChapterLayoutDeviceTest {
         fun broken(e: List<Int>) = e.count { val t = book(1, 6).chapters[0].paras[it / 10000].text; val o = it % 10000; o in 1 until t.length && t[o - 1] != ' ' && t[o] != ' ' }
         val none = ends(Hyphenation.NONE); val normal = ends(Hyphenation.NORMAL); val full = ends(Hyphenation.FULL); val near = ends(Hyphenation.FULL, "mn")
         android.util.Log.i("PROBE", "переносов: нет ${broken(none)}, обычные ${broken(normal)}, чаще ${broken(full)}, по чужим правилам ${broken(near)}; строк ${none.size} ${normal.size} ${full.size} ${near.size}")
-        assertEquals(0, broken(none)); assertTrue(broken(normal) > 0); assertTrue(broken(full) >= broken(normal)); assertTrue(broken(near) > 0)
+        assertTrue(broken(none) < 3)   // слово длиннее строки рвется и без переносов
+        assertTrue(broken(normal) > broken(none) + 5); assertTrue(broken(full) >= broken(normal)); assertTrue(broken(near) > broken(none) + 5)
     }
 
     @Test fun hyphenationNoneNoHyphens() {

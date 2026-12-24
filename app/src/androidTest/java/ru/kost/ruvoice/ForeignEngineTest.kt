@@ -122,7 +122,7 @@ class ForeignEngineTest {
         val st = SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(long, null, null, 100, 100, Process.myUid(), null, player = true), sink)
         Log.i("FOREIGN", "убит посреди чтения: звук ${h.ms()} мс, запасной голос ${st?.enMissed}, ошибок ${h.errors}")
         assertEquals(0, h.errors); assertEquals(1, h.done); assertTrue("дочитано, ${h.ms()} мс", h.ms() > 30_000)
-        assertEquals("начала предложений", h.segments.sorted().distinct(), h.segments)
+        assertEquals("начала предложений", h.segments.sorted(), h.segments); assertTrue("заново - одно предложение", h.segments.size - h.segments.distinct().size <= 1)
         SystemClock.sleep(500); EnglishProxy.foreign(ctx, Locale("ru", "RU"), true).fail(null)
         assertFalse("ожил", read(true, Heard()).enMissed)
     }
