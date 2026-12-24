@@ -1,11 +1,13 @@
 package ru.kost.ruvoice.audio
 
+import android.os.SystemClock
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.Closeable
+import java.io.IOException
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
@@ -118,15 +120,22 @@ class AacFile(private val out: AdtsFile, kbps: Int = USUAL) : Closeable {
     fun write(pcm: ShortArray) {
         val (quiet, tail) = Pcm.silentEdges(pcm)
         if (quiet < pcm.size) loud = samples + pcm.size - tail   // тихий целиком - не в счет
-        var off = 0
-        while (off < pcm.size) { off += feed(pcm, off, 0); drain(0) }
+        var off = 0; movedAt = SystemClock.elapsedRealtime()
+        while (off < pcm.size) { off += feed(pcm, off, 0).also(::moved); drain(0) }
     }
 
     /** Тишина в конце - запас: кодировщик Android 15 не отдает того, что держит у себя, и терялись бы последние 50 мс звука. */
     fun finish() {
         write(ShortArray(DELAY + AdtsFile.FRAME))
-        while (feed(ShortArray(0), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM) < 0) drain(0)
-        while (!drain(WAIT_US)) { }
+        while (feed(ShortArray(0), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM).also { moved(it + 1) } < 0) drain(0)
+        while (!drain(WAIT_US)) moved(0)
+    }
+
+    private var movedAt = 0L
+    /** Кодировщик взял [n]; молчит дольше [STUCK_MS] - ошибка, а не вечное ожидание. */
+    private fun moved(n: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (n > 0) movedAt = now else if (now - movedAt > STUCK_MS) throw IOException("кодировщик молчит")
     }
 
     /** Сколько сэмплов [pcm] с [off] взял кодировщик; у конца потока -1 - буфера пока нет. */
@@ -150,7 +159,7 @@ class AacFile(private val out: AdtsFile, kbps: Int = USUAL) : Closeable {
             // настройки кодека уже в заголовках
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0)
                 out.write(codec.getOutputBuffer(i)!!.apply { limit(info.offset + info.size); position(info.offset) })
-            codec.releaseOutputBuffer(i, false)
+            codec.releaseOutputBuffer(i, false); movedAt = SystemClock.elapsedRealtime()
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true
         }
     }
@@ -161,6 +170,7 @@ class AacFile(private val out: AdtsFile, kbps: Int = USUAL) : Closeable {
         /** Из чего выбирают качество записи, кбит/с. [USUAL] и меньше берет кодировщик любого телефона. */
         val KBPS = listOf(48, 64, 96, 128)
         const val USUAL = 64
+        private const val STUCK_MS = 10_000L
 
         /** Байт файла за секунду звука: поток и обвязка mp4. */
         fun bytesPerS(kbps: Int): Int = kbps * 125 + 200

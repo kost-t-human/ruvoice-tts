@@ -84,12 +84,22 @@ class Mp4TagsTest {
         }
     }
 
-    /** Чужое устройство: moov впереди, из фрагментов, обрезан, не mp4 - ни байта не тронуто. */
+    /** Короткий файл на Android 15: moov перед звуком, за ним пусто. Звук с места не сходит. */
+    @Test fun indexInFront() {
+        val moov = boxes(source).last(); val head = source.copyOf(moov.second - 8); val tail = source.copyOfRange(moov.second - 8, source.size); val first = boxes(source)[0]
+        val b = source.copyOf(first.third) + tail + head.copyOfRange(first.third, head.size); val f = file(b); val chapters = listOf(0L to "а", 500L to "б")
+        assertTrue(Mp4Tags.write(f, "Туман", "Петров", "", 2 to 2, "", cover, chapters)); val got = f.readBytes()
+        assertEquals("Туман", text(got, "\u00A9nam")); assertEquals(chapters, nero(got)); assertEquals(chapters, track(got)); assertEquals("moov", boxes(got).last().first); assertEquals("free", boxes(got)[1].first)
+        val at = first.third + 4; assertArrayEquals(b.copyOf(at) + "free".toByteArray() + b.copyOfRange(at + 4, b.size), got.copyOf(b.size))
+        assertTrue(Mp4Tags.write(f, "Мост", "", "", null, "", null, emptyList())); assertEquals("Мост", text(f.readBytes(), "\u00A9nam"))
+    }
+
+    /** Чужое устройство: из фрагментов, обрезан, не mp4 - ни байта не тронуто. */
     @Test fun strangeFileStays() {
         val top = boxes(source); val moov = top.last(); val head = source.copyOf(moov.second - 8); val tail = source.copyOfRange(moov.second - 8, source.size)
         val mvex = ByteBuffer.allocate(8).putInt(8).put("mvex".toByteArray()).array()
         val parts = tail.copyOf().also { ByteBuffer.wrap(it).putInt(tail.size + 8) } + mvex
-        for ((what, b) in listOf("впереди" to tail + head, "фрагменты" to head + parts, "обрезан" to source.copyOf(source.size - 5), "без moov" to head, "не mp4" to "не mp4 совсем".toByteArray(), "пусто" to ByteArray(0))) {
+        for ((what, b) in listOf("фрагменты" to head + parts, "обрезан" to source.copyOf(source.size - 5), "без moov" to head, "не mp4" to "не mp4 совсем".toByteArray(), "пусто" to ByteArray(0))) {
             val f = file(b); assertFalse(what, Mp4Tags.write(f, "Туман", "", "", null, "", null, listOf(0L to "а", 5L to "б"))); assertArrayEquals(what, b, f.readBytes())
         }
     }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Process
 import android.util.Log
 import org.pytorch.IValue
+import com.facebook.soloader.nativeloader.NativeLoader
+import com.facebook.soloader.nativeloader.SystemDelegate
 import org.pytorch.LiteModuleLoader
 import org.pytorch.LitePyTorchAndroid
 import org.pytorch.Module
@@ -50,9 +52,13 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             if (mel != null && loadedPack != pack?.id) releaseTts()
             if (mel == null) {
                 packDir = pack?.dir
-                mel = loadLite(pack, "tts_mel.ptl")
-                head = loadLite(pack, "head.ptl")
-                backbone = loadBackbone()
+                // модули друг о друге не знают; бэкбон здесь - пул его потоков берет nice у того, кто грузит
+                val lite = aside { mel = loadLite(pack, "tts_mel.ptl"); head = loadLite(pack, "head.ptl") }
+                val stress = if (withStress) aside { loadStress(pack) } else null
+                val own = runCatching { backbone = loadBackbone() }
+                // дождаться всех, и упавших: иначе модуль дописался бы уже после release()
+                val rest = listOfNotNull(lite, stress).map { it() }
+                own.getOrThrow(); rest.forEach { it.getOrThrow() }
                 loadedPack = pack?.id
                 SileroTtsService.note("модель ${if (withStress) "" else "плеера "}${pack?.id ?: "v5_5_ru"} загружена за ${System.currentTimeMillis() - t} мс")
             }
@@ -65,15 +71,32 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
     /** Акцентор голоса [pack] (null — штатная модель: русский из assets) и у русских голосов BERT — без загрузки
      * тройки, чтобы не трогать её; «Книга с ударениями» зовёт заранее, пока в окне «загрузка». */
-    @Synchronized fun ensureStress(pack: Pack? = null) {
-        ensureAccentor(pack?.takeIf { it.accentor }?.dir)
+    @Synchronized fun ensureStress(pack: Pack? = null) = loadStress(pack)
+
+    /** Под монитором, но бывает и на помощнике того, кто его держит ([ensureLoaded] ждет его). */
+    private fun loadStress(pack: Pack?) {
+        loadAccentor(pack?.takeIf { it.accentor }?.dir)
         // омографы BERT — русские: белорусскому голосу не нужны, русскому греем заранее, а не на первой фразе
-        if ((pack?.lang ?: "ru") == "ru") ensureHomo()
+        if ((pack?.lang ?: "ru") == "ru") loadHomo()
+    }
+
+    /** [f] на своем потоке с тем же nice; ответ - дождаться и взять исход. Прерывание ожидающего не бросает загрузку на полпути. */
+    private fun <T> aside(f: () -> T): () -> Result<T> {
+        if (oneByOne) { val r = runCatching(f); return { r } }
+        val nice = android.os.Process.getThreadPriority(android.os.Process.myTid()); var r: Result<T>? = null
+        // нет памяти на поток - грузим здесь: брошенный помощник дописал бы модуль уже после release()
+        val t = try { Thread({ android.os.Process.setThreadPriority(nice); r = runCatching(f) }, "load").apply { start() } } catch (e: OutOfMemoryError) { runCatching(f).let { return { it } } }
+        return {
+            var stopped = false
+            while (true) try { t.join(); break } catch (e: InterruptedException) { stopped = true }
+            if (stopped) Thread.currentThread().interrupt()
+            r!!
+        }
     }
 
     /** Акцентор [dir]: null — штатный русский из assets. Модуль один: акцентор другого языка заменяет прежний,
      * иначе белорусская фраза считалась бы русским акцентором и наоборот. */
-    @Synchronized private fun ensureAccentor(dir: File?) {
+    private fun loadAccentor(dir: File?) {
         if (acc != null && accLoadedDir == dir?.path) return
         acc?.destroy(); acc = null
         acc = if (dir == null) LiteModuleLoader.loadModuleFromAsset(context.assets, "silero/accentor.ptl")
@@ -174,19 +197,19 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     }
 
     /** BERT-омографы — только русские (ассет штатной модели). */
-    @Synchronized private fun ensureHomo() {
+    private fun loadHomo() {
         if (homo == null) homo = LiteModuleLoader.loadModuleFromAsset(context.assets, "silero/homo.ptl")
     }
 
     // под монитором: release() из другого потока не снимет модуль посреди forward (монитор реентерабельный)
     @Synchronized override fun accentor(words: List<String>): Pair<Array<FloatArray>, Array<FloatArray>> {
         // загруженный не меняем: его поставил ensureLoaded/ensureStress голоса; после release() — штатный русский
-        if (acc == null) ensureAccentor(null)
+        if (acc == null) loadAccentor(null)
         return accentorOut(acc!!.forward(IValue.listFrom(*words.map { IValue.from(it) }.toTypedArray())))
     }
 
     @Synchronized override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray): FloatArray {
-        ensureHomo()
+        loadHomo()
         if (ids.isEmpty()) return FloatArray(0)
         val b = ids.size; val len = ids.maxOf { it.size }
         val flat = LongArray(b * len) { data.bertPad.toLong() }
@@ -342,6 +365,11 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         @androidx.annotation.VisibleForTesting val melCalls = java.util.concurrent.atomic.AtomicLong()
 
         /** Подмена сбоя forward в тестах: зовется перед каждым mel. */
+        // PyTorch и ExecuTorch проверяют и ставят загрузчик библиотек каждый сам, без общего замка; второй раз он бросает исключение, и
+        // класс не загрузится до конца процесса. Модули грузятся разом ([ensureLoaded]), поэтому ставим заранее.
+        init { if (!NativeLoader.isInitialized()) NativeLoader.init(SystemDelegate()) }
+
+        @Volatile var oneByOne = false //TMP
         @androidx.annotation.VisibleForTesting @Volatile var beforeMel: (() -> Unit)? = null
 
         /** Потоки forward. Правило fast_cores (вкл. по умолчанию) — по числу быстрых ядер, выключено — все.

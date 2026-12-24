@@ -12,11 +12,11 @@ object Mp4Tags {
     private const val CHAPTERS = 255
 
     /** Пустое не пишется. [track] - номер и сколько всего; [cover] - JPEG; [chapters] - с какой миллисекунды и название, по
-     * порядку. False - файл устроен не так, как у MediaMuxer (moov не последний или он из фрагментов), и не тронут. Исключение -
-     * файл испорчен. */
+     * порядку. False - файл устроен не так, как у MediaMuxer (он из фрагментов), и не тронут. Исключение - файл испорчен.
+     * У короткого файла Android 15 ставит moov перед звуком: новый ложится в конец, прежний становится пустым местом. */
     fun write(file: File, title: String, author: String, album: String, track: Pair<Int, Int>?, comment: String, cover: ByteArray?, chapters: List<Pair<Long, String>>): Boolean = RandomAccessFile(file, "rw").use { f ->
-        val at = moov(f) ?: return false
-        f.seek(at + 8); val moov = ByteArray((f.length() - at - 8).toInt()).also(f::readFully)
+        val (old, size) = moov(f) ?: return false; val at = if (old + size == f.length()) old else f.length()
+        f.seek(old + 8); val moov = ByteArray((size - 8).toInt()).also(f::readFully)
         val kids = boxes(moov) ?: return false
         val mvhd = kids.firstOrNull { it.type == "mvhd" } ?: return false; val sound = kids.firstOrNull { it.type == "trak" } ?: return false
         if (kids.any { it.type == "mvex" }) return false
@@ -51,21 +51,23 @@ object Mp4Tags {
                 if (n > 0) write(box("chpl") { writeByte(1); writeInt(0); writeInt(n); for ((t, name) in marks) { writeLong(t * 10_000); writeByte(name.size); write(name) } })
             })
         })
-        f.setLength(f.filePointer); f.fd.sync()
+        f.setLength(f.filePointer)
+        if (at != old) { f.seek(old + 4); f.writeBytes("free") }
+        f.fd.sync()
         true
     }
 
-    /** Где в файле moov, если он последний. */
-    private fun moov(f: RandomAccessFile): Long? {
-        var at = 0L
+    /** Где в файле moov и сколько в нем байт; null - нет его или файл обрезан. */
+    private fun moov(f: RandomAccessFile): Pair<Long, Long>? {
+        var at = 0L; var found: Pair<Long, Long>? = null
         while (at + 8 <= f.length()) {
             f.seek(at); val size = f.readInt().toLong() and 0xFFFFFFFFL; val type = f.readInt()
             val n = if (size == 1L) f.readLong() else size
             if (n < 8 || at + n > f.length()) return null
-            if (type == 0x6D6F6F76) return at.takeIf { at + size == f.length() && size < Int.MAX_VALUE }
+            if (type == 0x6D6F6F76) { if (found != null || size < 8 || size > Int.MAX_VALUE) return null; found = at to size }
             at += n
         }
-        return null
+        return found.takeIf { at == f.length() }
     }
 
     private class Box(val type: String, val from: Int, val to: Int)

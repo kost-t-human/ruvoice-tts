@@ -182,7 +182,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val cover = try { File(dir(app), COVER).readBytes() } catch (e: FileNotFoundException) { null }
         val name = if (all) chapters[0].second else if (h.first == h.last) log.last.chapter.ifEmpty { h.title } else h.title
         if (!Mp4Tags.write(part, name, h.author, h.title, if (all) log.last.part + 1 to h.parts else null, BookRecording.license(app, h.voice), cover, chapters.takeIf { it.size > 1 }.orEmpty()))
-            SileroTtsService.note("запись: moov не в конце, файл без названия и глав")
+            SileroTtsService.note("запись: файл устроен иначе, он без названия и глав")
     }
 
     private fun load(title: String?): LoadedBook {

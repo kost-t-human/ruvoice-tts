@@ -40,6 +40,12 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
     /** Есть ли куда писать: и у нас ([limit]), и у телефона. */
     val room: Boolean get() { root.mkdirs(); return used < limit && free() >= MIN_FREE }
     private var used = 0L
+    /** Предел занят дальним, а впереди от [para] не готово: удалить самое дальнее после него. false - нечего. */
+    fun yield(para: Int): Boolean {
+        if (used < limit) return false   // мало места у телефона, а не у нас
+        val far = dir.listFiles().orEmpty().maxByOrNull { place(it) }?.takeIf { place(it) in para + 1 until Int.MAX_VALUE } ?: return false
+        val n = far.length(); return far.delete().also { if (it) used -= n }
+    }
 
     /** Абзац в том виде, в каком он ляжет на диск; считается не под замком - на A32 это доли секунды. */
     fun pack(chunks: List<Chunk>, sampleRate: Int): ByteArray = encode(chunks, sampleRate, if (aac) AacClip.pack(chunks.map { it.pcm }, sampleRate, File(root.parentFile, "ahead.aac")) else null)
@@ -79,10 +85,11 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
         fun clear(root: File) { root.deleteRecursively() }
         /** Предел стал меньше: лишнее - самое дальнее. Абзац, который его переступил, остается, как и при записи. */
         fun trim(root: File, limit: Long) {
-            val far = root.listFiles().orEmpty().flatMap { it.listFiles().orEmpty().asList() }.sortedByDescending { it.name.substringBefore('.').toIntOrNull() ?: Int.MAX_VALUE }
+            val far = root.listFiles().orEmpty().flatMap { it.listFiles().orEmpty().asList() }.sortedByDescending(::place)
             var sum = far.sumOf { it.length() }
             for (f in far) { val n = f.length(); if (sum - n < limit) break; f.delete(); sum -= n }
         }
+        private fun place(f: File) = f.name.substringBefore('.').toIntOrNull() ?: Int.MAX_VALUE
         /** Чей звук здесь лежит, по [keep]; null - ничей. */
         fun owner(root: File): String? = try { File(root, OWNER).readText() } catch (e: IOException) { null }
         /** Книгу [uri] убрали из списка: и [AheadMaker], который ее сейчас считает, больше ничего не запишет. */

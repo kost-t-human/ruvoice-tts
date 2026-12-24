@@ -38,7 +38,7 @@ object ReaderSheets {
         slider.contentDescription = ctx.getString(R.string.reader_tempo)
         slider.setLabelFormatter { format(it) }
         slider.value = ReaderRules.snapTempo(from)
-        value.text = "×${format(slider.value)}"
+        value.text = "×${format(from)}"   // введенный числом бывает и между делениями
         val total = d.findViewById<TextView>(R.id.tempoTotal)!!
         fun sum() { total.text = total(ctx, slider.value); total.visibility = if (total.text.isEmpty()) View.GONE else View.VISIBLE }
         sum()
@@ -163,16 +163,16 @@ object ReaderSheets {
     }
 
     /** Одно число от [lo] до [hi], целое, если [whole]; [unit] - в чем оно. */
-    fun number(ctx: Context, title: Int, unit: Int, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float, save: (Float) -> Unit): Dialog =
+    fun number(ctx: Context, title: Int, unit: Int, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float?, save: (Float) -> Unit): Dialog =
         number(ctx, title, ctx.getString(unit), ctx.getString(R.string.ps_num_range, ReaderRules.tempo(lo, ctx.uiLocale), ReaderRules.tempo(hi, ctx.uiLocale)), lo, hi, whole, now, usual, save)
 
-    private fun number(ctx: Context, title: Int, about: String, help: String, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float, save: (Float) -> Unit): Dialog {
+    private fun number(ctx: Context, title: Int, about: String, help: String, lo: Float, hi: Float, whole: Boolean, now: Float, usual: Float?, save: (Float) -> Unit): Dialog {
         fun words(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
-        return list(ctx, title, about, ctx.getString(R.string.ps_power_bad, words(lo), words(hi)), listOf(now), listOf(usual), { words(it[0]) },
+        return list(ctx, title, about, ctx.getString(R.string.ps_power_bad, words(lo), words(hi)), listOf(now), listOfNotNull(usual), { words(it[0]) },
             { t -> PlayerRules.typed(t, lo, hi, whole)?.let { listOf(it) } }, help, if (lo < 0) "-" else "") { save(it[0]) }
     }
 
-    /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual]. Ошибка у поля, окно с набранным остается. [help] - под полем, где
+    /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual] (пусто - без нее). Ошибка у поля, окно с набранным остается. [help] - под полем, где
      * число одно. */
     private fun <T> list(ctx: Context, title: Int, about: String, bad: String, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, help: String? = null, signs: String = "", save: (List<T>) -> Unit): Dialog {
         val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
@@ -195,7 +195,7 @@ object ReaderSheets {
         }
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; addView(box)
-            addView(reset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
+            if (usual.isNotEmpty()) addView(reset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = box.paddingLeft / 2 })
         }
         val d = MaterialAlertDialogBuilder(ctx).setTitle(title).setView(ScrollView(ctx).apply { addView(body) })
             .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()

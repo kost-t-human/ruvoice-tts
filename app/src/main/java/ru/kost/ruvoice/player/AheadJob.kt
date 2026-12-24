@@ -111,7 +111,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
                 val p = book.paras[i]
                 if (ahead.ms(p.start, key) != null || p.text.length > LONG || book.startsOf(i).size * prefs.tone.sentenceMs > LONG_MS || key in failed) continue
                 if (off) return !PlayerService.reading
-                if (!ahead.room) return false
+                while (!ahead.room) if (synchronized(Ahead) { !ahead.yield(p.start) }) return false
                 val missed = stats.enMissed
                 val chunks = synth(book, i, engine.sampleRate)?.takeIf { stats.enMissed == missed }
                 if (chunks == null) { if (off) return !PlayerService.reading; failed += key; continue }

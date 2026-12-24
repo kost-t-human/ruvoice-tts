@@ -179,9 +179,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun other(row: Int, ok: () -> Boolean) = If(Need(R.string.ps_need_other, row, ok))
     private fun android8() = If(Need(R.string.ps_need_android, 0) { Build.VERSION.SDK_INT >= 26 })
     /** Менял ли человек строку и как вернуть ее к исходному. */
-    private class Back(val changed: () -> Boolean, val restore: () -> Unit)
+    private class Back(val key: String?, val changed: () -> Boolean, val restore: () -> Unit) { constructor(changed: () -> Boolean, restore: () -> Unit) : this(null, changed, restore) }
     /** Строка, которая пишет только ключи [k]: вернуть - убрать их. */
-    private fun keys(vararg k: String) = Back({ k.any { BooksFile.changed(it, now[it]) } }) { put(k.associateWith { null }) }
+    private fun keys(vararg k: String) = Back(k.singleOrNull(), { k.any { BooksFile.changed(it, now[it]) } }) { put(k.associateWith { null }) }
     /** То же для строки, которая читает свойство с именем ключа ([p::clearVoice]); у другого имени и у { } ключ называют сами. */
     private fun named(get: Function0<*>): Back? = (get as? KProperty0<*>)?.name?.takeIf { k -> stores.any { k in it.second } }?.let { keys(it) }
 
@@ -449,10 +449,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Ползунок: у TalkBack это один элемент "название, значение". Его жест на длинных ползунках прыгает через несколько
      * значений (так решает Material), поэтому по бокам кнопки на один шаг. [from] бывает разным: у крупного шрифта свои нижние границы.
-     * [wide] - у какого деления самая длинная подпись, если не у края. */
+     * [wide] - у какого деления самая длинная подпись, если не у края. [exact] - у ползунка с неровными делениями: значение как есть и
+     * окно ввода. */
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
-                       visible: If = If(), back: Back? = named(get), wide: Float = to, set: (Float) -> Unit) {
-        val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { format(get()) } ?: return
+                       visible: If = If(), back: Back? = named(get), wide: Float = to, exact: Pair<() -> String, () -> Unit>? = null, set: (Float) -> Unit) {
+        val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { exact?.first?.invoke() ?: format(get()) } ?: return
         if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
         v.findViewById<TitleValue>(R.id.head).widest = listOf(from(), to, wide).maxOf { value.paint.measureText(format(it)) }
@@ -461,11 +462,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
         syncs += {
             s.valueFrom = from(); s.value = snap(get(), from(), to, step)
-            value.text = format(get().coerceIn(from(), to))   // введенное числом бывает и между делениями
+            value.text = exact?.first?.invoke() ?: format(get().coerceIn(from(), to))   // введенное числом бывает и между делениями
         }
         fun enter() {
-            val whole = step % 1 == 0f; val lo = from(); val usual = ((get as? KProperty0<*>)?.name ?: "").let { k -> stores.firstNotNullOfOrNull { it.second[k] } as? Number }?.toFloat()
-            dialog = ReaderSheets.number(this, title, R.string.ps_num_value, lo, to, whole, get().coerceIn(lo, to), (usual ?: get()).coerceIn(lo, to)) { change { set(it) } }
+            if (exact != null) { exact.second(); return }
+            val whole = step % 1 == 0f; val lo = from(); val usual = usual(back)?.takeIf { it in lo..to }
+            dialog = ReaderSheets.number(this, title, R.string.ps_num_value, lo, to, whole, get().coerceIn(lo, to), usual) { change { set(it) } }
         }
         // строка с числом ниже пальца: ловить касания и вокруг нее; ползунок и кнопки свои забирают раньше
         v.findViewById<View>(R.id.head).let { h -> h.setOnClickListener { enter() }; v.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> v.touchDelegate = TouchDelegate(Rect(0, 0, r - l, maxOf(h.bottom, dp(48))), h) } }
@@ -482,6 +484,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             setOnClickListener { s.value = snap(s.value + by, s.valueFrom, to, step); announceForAccessibility(format(s.value)) }
         }
     }
+
+    /** Исходное число строки; у нескольких ключей и не у чисел - null. */
+    private fun usual(back: Back?): Float? = back?.key?.let { k -> stores.firstNotNullOfOrNull { it.second[k] } as? Number }?.toFloat()
 
     private fun words(id: Int) = if (id == 0) "" else getString(id)
     private fun number(v: Float) = ReaderRules.tempo(v, uiLocale)
@@ -553,7 +558,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
-        slider(R.string.reader_tempo, { 0.5f }, PlayerRules.MAX_TEMPO, 0.05f, ::number, p::tempo) { p.tempo = ReaderRules.snapTempo(it) }
+        slider(R.string.reader_tempo, { 0.5f }, PlayerRules.MAX_TEMPO, 0.05f, ::number, p::tempo) { p.tempo = Math.round(it * 100) / 100f }
         into.addView(ChipGroup(this).apply {
             var shown = emptyList<Float>()
             syncs += {
@@ -575,10 +580,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
             slider(title, { 0f }, PlayerPrefs.MAX_PAUSE.toFloat(), 50f, { getString(R.string.ps_ms, it.toInt()) }, { get().toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back) { set(it.toInt()) }
         fun seconds(sec: Int) = resources.getQuantityString(R.plurals.ps_seconds, sec, sec)
+        fun long(ms: Int) = if (ms > PlayerPrefs.MAX_PAUSE && ms % 1000 == 0) seconds(ms / 1000) else getString(R.string.ps_ms, ms)
         // ползунок ходит по делениям: короткие паузы точно, длинные по секунде
         fun longPause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
-            slider(title, { 0f }, PlayerRules.PAUSE_STEPS.toFloat(), 1f, { s -> PlayerRules.pauseAt(s.toInt()).let { if (it > PlayerPrefs.MAX_PAUSE) seconds(it / 1000) else getString(R.string.ps_ms, it) } },
-                { PlayerRules.pauseStep(get()).toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back, wide = PlayerRules.PAUSE_FINE.toFloat()) { set(PlayerRules.pauseAt(it.toInt())) }
+            slider(title, { 0f }, PlayerRules.PAUSE_STEPS.toFloat(), 1f, { long(PlayerRules.pauseAt(it.toInt())) },
+                { PlayerRules.pauseStep(get()).toFloat() }, visible = off(R.string.ps_tone, p::engineTone), back = back, wide = PlayerRules.PAUSE_FINE.toFloat(),
+                exact = { long(get()) } to { dialog = ReaderSheets.number(this, title, R.string.ps_num_ms, 0f, PlayerPrefs.LONG_PAUSE.toFloat(), true, get().toFloat(), usual(back)) { change { set(it.toInt()) } } }) { set(PlayerRules.pauseAt(it.toInt())) }
         longPause(R.string.ps_pause_sentence, p::pauseSentence, keys("pauseSentence")) { p.pauseSentence = it }
         longPause(R.string.ps_pause_paragraph, p::pauseParagraph, keys("pauseParagraph")) { p.pauseParagraph = it }
         pause(R.string.ps_pause_comma, p::pauseComma, keys("pauseComma")) { p.pauseComma = it }

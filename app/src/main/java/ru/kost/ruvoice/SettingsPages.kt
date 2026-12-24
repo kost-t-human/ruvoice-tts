@@ -76,20 +76,20 @@ private fun Slider.put(raw: Float) {
 
 /** Слайдер темпа/высоты: подпись «×1.25» над ним, поплавок «1,25» (по-английски «1.25») при перетаскивании. TalkBack
  * слышит один элемент — слайдер с названием [label] и значением из поплавка: строка подписи над
- * ним скрыта, а «×» из значения голос не произносит (или называет «знак умножения»). [top] - слова вместо числа у правого края.
- * Нажатие на строку подписи и действие чтеца у слайдера - ввести число. */
+ * ним для чтеца - кнопка «ввести число» (своих действий у слайдера не бывает, Material отдает чтецу только свой узел), а «×» из
+ * значения голос не произносит (или называет «знак умножения»). [top] - слова вместо числа у правого края. */
 internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: Int, from: Float = 0.5f, to: Float = 2f, top: String? = null): Slider {
     val valueView = findViewById<TextView>(valueId)
     fun words(v: Float) = top?.takeIf { v > to - 0.01f }
     fun format(v: Float) = words(v) ?: "×%.2f".format(Locale.ROOT, v)
     val head = valueView.parent as LinearLayout
-    head.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     return findViewById<Slider>(sliderId).apply {
         contentDescription = context.getString(label)
         setLabelFormatter { words(it) ?: "%.2f".format(context.uiLocale, it) }
         put(raw)
         valueView.text = format(value)
-        addOnChangeListener { _, v, _ -> valueView.text = format(v) }
+        // стрелки и жесты чтеца прибавляют шаг к float: через несколько раз значение сходило с сетки, и Slider падал
+        addOnChangeListener { s, v, _ -> (Math.round(v * 100) / 100f).let { if (it != v) s.value = it }; valueView.text = format(s.value) }
         addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
             override fun onStartTrackingTouch(s: Slider) {}
             override fun onStopTrackingTouch(s: Slider) { put(snap(value, from, to)) }
@@ -97,9 +97,9 @@ internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: Int
         fun enter() { ReaderSheets.number(context, label, R.string.ps_num_value, from, to, false, value, if (top == null) 1f else to) { put(it) } }
         head.minimumHeight = (48 * resources.displayMetrics.density).toInt(); head.gravity = Gravity.CENTER_VERTICAL
         head.setBackgroundResource(TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
-        head.setOnClickListener { enter() }
+        head.setOnClickListener { enter() }; head.asButton(); head.contentDescription = "${context.getString(label)}: ${context.getString(R.string.ps_power_enter)}"
+        for (i in 0 until head.childCount) head.getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         valueView.setTextColor(MaterialColors.getColor(valueView, androidx.appcompat.R.attr.colorPrimary))
-        clearActions(); action(context.getString(R.string.ps_power_enter)) { enter() }
     }
 }
 
@@ -467,7 +467,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         refreshSpeed = {
             if (tryingSpeed && SrSpeed.trial() == null) {
                 tryingSpeed = false
-                rate.value = snap(prefs.srRate, rate.valueFrom, rate.valueTo); max.value = snap(prefs.srMaxRate, max.valueFrom, max.valueTo)
+                rate.put(prefs.srRate); max.put(prefs.srMaxRate)
             }
             show()
         }

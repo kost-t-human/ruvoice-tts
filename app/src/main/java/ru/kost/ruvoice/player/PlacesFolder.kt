@@ -77,9 +77,10 @@ object PlacesFolder {
         val app = ctx.applicationContext
         return io.submit {
             val news = exchange(app)
-            // папка вернулась: очередь записи подошла бы через три минуты, и все это время висела бы строка "папки нет"
-            if (unread == null && unwritten != null) send(app)
             main.post { then(news) }; push(app)
+            // папка вернулась: очередь записи подошла бы через три минуты, и все это время висела бы строка "папки нет". Отдельной
+            // задачей: чтения ждет открытие книги
+            if (unread == null && unwritten != null) io.execute { send(app); if (unwritten == null) main.post { then(false) } }
         }
     }
     /** То же перед открытием книги: место с другого телефона нужно раньше, чем плеер возьмет здешнее. Облако может думать долго, книга

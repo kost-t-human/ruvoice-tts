@@ -238,7 +238,7 @@ class SkipAndSendTest : BookScreen() {
         val said = sent.joinToString(" "); assertEquals(said, 2, Regex("ноль").findAll(said).count()); assertTrue(said, "дефис" in said && "заглавная" in said && "прибор" !in said)
         assertEquals("место прежнее", at, now.offset)
         val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
-        assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); assertTrue("таймер не заведен заново", now.timerLeftMs in 1..left); assertTrue(store.all().single().edits.isEmpty())
+        assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); now.timerLeftMs.let { assertTrue("таймер не заведен заново: $left -> $it", it in 1..left) }; assertTrue(store.all().single().edits.isEmpty())
         // имена букв полные до самой модели, и книга на x2 их не торопит
         sent.clear(); PlayerPrefs(ctx).tempo = 2f; press(0, "стоит"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); waitFor("звучит") { loop() != null }
         assertTrue(loop()!!.tempo <= 1f); waitFor("прозвучало", 60_000) { loop() == null }
