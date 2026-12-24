@@ -151,19 +151,51 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     private lateinit var hintView: TextView
     private lateinit var addButton: FloatingActionButton
 
-    // Экспорт: байты готовятся до выбора файла, после записи — необязательное продолжение
-    // (для Демагога — предложить сохранить пропущенные regex-строки).
-    private var pendingExport: ByteArray? = null
-    private var afterExport: (() -> Unit)? = null
+    /** Каким выгрузить список; REGEX - строки, которых нет в выгрузке для Демагога. */
+    private enum class Export { PLAIN, DEMAGOG, REGEX }
+    /** Какой список и как выгружается: файл выбирают в чужом окне, а это за то время могут пересоздать. */
+    private var exporting: Pair<File, Export>? = null
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val bytes = pendingExport ?: return@registerForActivityResult
-        pendingExport = null
-        if (uri == null) return@registerForActivityResult
-        try {
-            requireContext().contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IllegalStateException(getString(R.string.err_write_file))
-            snack(getString(R.string.dict_exported))
-            afterExport?.invoke(); afterExport = null
-        } catch (e: Exception) { snack(e.message ?: e.toString()) }
+        val (from, how) = exporting ?: return@registerForActivityResult
+        exporting = null
+        if (uri != null) export(from, how, uri)
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.getStringArray("export")?.let { (path, how) -> exporting = File(path) to Export.valueOf(how) }
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        exporting?.let { (from, how) -> outState.putStringArray("export", arrayOf(from.path, how.name)) }
+    }
+
+    private fun launchExport(from: File, how: Export) {
+        exporting = from to how
+        exportLauncher.launch(Dicts.name(from) + if (how == Export.REGEX) "-regex.txt" else ".txt")
+    }
+
+    /** Записать список [from] в выбранный файл. В фоне: в списке бывает сто тысяч строк, а файл лежит и в облаке. */
+    private fun export(from: File, how: Export, uri: Uri) {
+        val cr = requireContext().applicationContext.contentResolver
+        Thread {
+            val got = runCatching {
+                var skipped = 0
+                val bytes = synchronized(Dicts.writing) { from.readBytes() }.let { b ->
+                    if (how == Export.PLAIN) return@let b
+                    val (text, regex) = Dicts.toDemagog(b.toString(Charsets.UTF_8).lines(), kind)
+                    if (how == Export.REGEX) regex.joinToString("\n", postfix = "\n").toByteArray() else Dicts.demagogBytes(text).also { skipped = regex.size }
+                }
+                (cr.openOutputStream(uri, "wt") ?: throw UserError("файл не открылся", R.string.err_write_file)).use { it.write(bytes) }
+                skipped
+            }
+            main.post {
+                if (view != null) got.fold({ skipped ->
+                    snack(getString(R.string.dict_exported))
+                    if (skipped > 0) MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.dict_regex_title).setMessage(getString(R.string.dict_regex_skipped, skipped))
+                        .setPositiveButton(R.string.dict_regex_save) { _, _ -> launchExport(from, Export.REGEX) }.setNegativeButton(R.string.cancel, null).show()
+                }) { snack(resources.errorText(it)) }
+            }
+        }.start()
     }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importFrom(uri)
@@ -566,29 +598,12 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                         .setNegativeButton(R.string.cancel, null).show()
                 }
                 R.id.dict_import -> importLauncher.launch(arrayOf("text/*", "*/*"))
-                R.id.dict_export -> { persist(); launchExport("$name.txt", file.readBytes()) }
-                R.id.dict_export_demagog -> {
-                    persist(); sheet.loaded()
-                    val (text, skipped) = Dicts.toDemagog(sheet.rows.lines, kind)
-                    launchExport("$name.txt", Dicts.demagogBytes(text)) {
-                        if (skipped.isNotEmpty()) MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(R.string.dict_regex_title)
-                            .setMessage(getString(R.string.dict_regex_skipped, skipped.size))
-                            .setPositiveButton(R.string.dict_regex_save) { _, _ ->
-                                launchExport("$name-regex.txt", skipped.joinToString("\n", postfix = "\n").toByteArray())
-                            }
-                            .setNegativeButton(R.string.cancel, null).show()
-                    }
-                }
+                R.id.dict_export -> { persist(); launchExport(file, Export.PLAIN) }
+                R.id.dict_export_demagog -> { persist(); launchExport(file, Export.DEMAGOG) }
             }
             true
         }
         popup.show()
-    }
-
-    private fun launchExport(fileName: String, bytes: ByteArray, after: (() -> Unit)? = null) {
-        pendingExport = bytes; afterExport = after
-        exportLauncher.launch(fileName)
     }
 
     /** Диалог имени списка для «новый»/«переименовать»: проверка допустимости и занятости на лету. */
