@@ -79,7 +79,7 @@ object ParaStyles {
             }
             ParaKind.EPIGRAPH -> { whole(StyleSpan(Typeface.ITALIC)); indent(0.3f * w) }
             ParaKind.AUTHOR -> { whole(StyleSpan(Typeface.ITALIC)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_OPPOSITE)) }
-            ParaKind.POEM -> indent(3 * em, 2 * em)  // висячий: продолжение длинной строки стиха на 1 em правее
+            ParaKind.POEM -> minOf(em, w / 12f).let { indent(3 * it, 2 * it) }  // висячий: продолжение длинной строки стиха на 1 em правее; самым крупным шрифтом отступ занял бы всю страницу
             ParaKind.CITE -> indent(1.5f * em)
             ParaKind.IMAGE -> { whole(StyleSpan(Typeface.ITALIC)); whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER)) }
             ParaKind.SCENE -> whole(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER))

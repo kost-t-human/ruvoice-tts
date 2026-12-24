@@ -52,6 +52,9 @@ class BookPages(
     @Volatile private var width = width
     @Volatile private var height = height
     @Volatile private var generation = 0
+    /** Вид, которым верстается это поколение. Настройки меняют и за спиной: экран вернулся, а [relayout] еще впереди. Глава с новым видом среди
+     *  страниц прежнего - это номера строк, которых в ней нет. */
+    @Volatile private var key = prefs.layoutKey
     @Volatile private var focus = 0
     /** Якорь позиции чтения (сквозное смещение): его меняет хозяин листанием и голосом, не перевесткой. После relayout
      *  (поворот, шрифт) страница берется через pageAt(anchor), а не от startOffset старой страницы: иначе при повороте
@@ -116,7 +119,7 @@ class BookPages(
 
     private val task: Runnable = Runnable {
         if (!screenOn) return@Runnable
-        val gen = generation
+        val gen = generation; val look = key
         val (c, layoutOnly) = nextWork() ?: return@Runnable
         // главу, которую ждет экран, - обычным потоком: фоновому рядом с загрузкой голоса достаются крохи процессора
         val nice = if (c == focus) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_BACKGROUND
@@ -127,14 +130,14 @@ class BookPages(
         val pg = if (layoutOnly) null else cl.pages(h)
         var ok = false
         synchronized(layoutsBy) {
-            if (gen == generation) {
+            if (gen == generation && prefs.layoutKey == look) {
                 ok = true; heights[c] = cl.height + cl.chapterGap
                 if (pg != null) { pagesBy[c] = pg; guess.add(pg) }
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
         if (ok && (pg != null || c == focus || flow)) main.post { if (!closed) onReady() }   // верстки одной главы ждет экран, перешедший в нее
-        handler.post(task)
+        if (ok || gen != generation) handler.post(task)   // вид сменили - дальше после relayout
     }
 
     private fun pump() { handler.removeCallbacks(task); handler.post(task) }
@@ -316,7 +319,7 @@ class BookPages(
 
     /** [known] - как в конструкторе, для нового вида. */
     fun relayout(width: Int, height: Int, known: Int = 0) {
-        this.width = width; this.height = height
+        this.width = width; this.height = height; key = prefs.layoutKey
         bitmaps.resize(cacheBytes(width, height))
         images?.forgetOoms()  // до generation++: верстка нового поколения видит один ответ size() до следующего relayout
         // первой верстается глава якоря, даже если фокус ушел к соседней заготовкой следующей страницы

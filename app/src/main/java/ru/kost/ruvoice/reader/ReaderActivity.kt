@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -254,6 +256,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
         paint(); wire(); fullScreen(); headerPlace()
         onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
+        window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
@@ -470,11 +473,18 @@ class ReaderActivity : AppCompatActivity() {
     private fun bars() {
         val t = theme()
         // до Android 8 кнопки телефона всегда белые: на светлой странице под ними темная пелена
-        val style = if (t.dark) SystemBarStyle.dark(t.bg) else SystemBarStyle.light(t.bg, if (Build.VERSION.SDK_INT >= 26) t.bg else 0x801B1B1B.toInt())
+        val bar = if (t.paper == null) t.bg else Color.TRANSPARENT
+        val style = if (t.dark) SystemBarStyle.dark(bar) else SystemBarStyle.light(bar, if (Build.VERSION.SDK_INT >= 26) bar else 0x801B1B1B.toInt())
         enableEdgeToEdge(style, style)
         window.setBackgroundDrawable(ColorDrawable(t.bg))
         // иначе во весь экран и на боку под вырезом камеры осталась бы черная полоса, а не бумага
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
+    /** Своя картинка под страницей - фон всего окна; пока она читается с диска, на его месте ее средний цвет. */
+    private fun sheet() {
+        val d = window.decorView; val want = theme().paper; val w = d.width
+        Paper.sheet(this, want, w, d.height) { b -> if (b != null && !isDestroyed && d.width == w && theme().paper == want) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
     }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */
@@ -566,6 +576,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
+        pv.caughtUp = { left && kept.follow }
         pv.onTapCenter = { x, y ->
             val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
             if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
@@ -1083,6 +1094,8 @@ class ReaderActivity : AppCompatActivity() {
         number(); controls()
     }
 
+    /** Листнули туда, где голоса нет. */
+    private var left = false
     private fun turnByHand(z: Zone) {
         val b = kept.pages ?: return; val p = pv.page ?: return
         PlayerService.awake()
@@ -1093,6 +1106,7 @@ class ReaderActivity : AppCompatActivity() {
         if (pv.scroll && pv.screen(z)) return   // нет - соседняя глава еще верстается, она и покажется
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
+        left = !kept.follow
         if (headTime) number()   // время - уже от этой страницы, а не от голоса
         pill()
     }
@@ -1262,6 +1276,8 @@ class ReaderActivity : AppCompatActivity() {
     /** Касание двумя пальцами: спрятать выбранное или вернуть, как было; если и так ничего не было, показать все. */
     private fun twoFingers() {
         if (prefs.twoFingers == TwoFingers.FULL) { prefs.fullScreen = !prefs.fullScreen; fullScreen(); return }
+        // один текст, а кнопки вернул сон: касание прячет их, как "Спрятать кнопки"
+        if (alone() && panel.isVisible) { declined = now.slept; bottom(); sayHidden(true); return }
         val on = !alone()
         if (on && controlsBack.isEnabled) return hidePanel(false)
         prefs.textOnly = on; declined = if (on) now.slept else null
@@ -1480,7 +1496,7 @@ class ReaderActivity : AppCompatActivity() {
         fun item(title: Int, run: () -> Unit) = menu.add(title).also { it.setOnMenuItemClickListener { run(); true } }
         fun check(title: Int, on: Boolean, run: () -> Unit) { item(title, run).setCheckable(true).isChecked = on }
         val doc = kept.doc?.takeIf { now.uri != null }
-        check(R.string.reader_night, theme().dark) { prefs.toggleNight(systemNight()); recreate() }
+        check(R.string.reader_night, prefs.night(systemNight())) { prefs.toggleNight(systemNight()); recreate() }
         check(R.string.reader_read_notes, player.footnotes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }
         if (doc != null) {
             if (Layers.of(doc.lang) === Layers.RU) item(R.string.signs_title) {
@@ -2096,7 +2112,7 @@ class ReaderActivity : AppCompatActivity() {
     private val volumeKeys = VolumeKeys()
     /** При экранном чтеце, если не просили иного, это всегда громкость. */
     private fun ours() = prefs.volumeKeysWithReader || !byTouch()
-    private fun turns() = prefs.volumeKeysTurnPages && ours()
+    private fun turns() = prefs.volumeKeysTurnPages && ours() && pv.page != null   // листать нечего - клавиша меняет громкость
     private fun steps() = prefs.volumeKeysAloud.act != null && ours()
     /** Включен экранный чтец с исследованием касанием. */
     private fun byTouch() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled

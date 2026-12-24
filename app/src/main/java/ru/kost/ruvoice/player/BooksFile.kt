@@ -12,6 +12,7 @@ import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
+import ru.kost.ruvoice.reader.Paper
 import ru.kost.ruvoice.reader.EdgeLight
 import ru.kost.ruvoice.reader.Fonts
 import ru.kost.ruvoice.reader.HeaderPlace
@@ -48,11 +49,15 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         put(ctx.getSharedPreferences("player", Context.MODE_PRIVATE), sound(ChapterSound.dir(ctx)).let { if (tempo) it else it - "tempo" })
         // срок и список могли прийти порознь: в старом файле списка нет
         if ("timerMinutes" in player || "timerTerms" in player) PlayerPrefs(ctx).run { timerMinutes = PlayerRules.nearestTerm(timerMinutes, timerTerms) }
-        put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), look(Fonts.dir(ctx)))
+        put(ctx.getSharedPreferences("reading", Context.MODE_PRIVATE), look(Fonts.dir(ctx), Paper.dir(ctx)))
     }
 
-    /** Вид страницы; своего шрифта в [fonts] на этом телефоне может не быть, а путь мимо нее не берется никогда. */
-    internal fun look(fonts: File) = reading.filter { (k, v) -> k != "typeface" || Fonts.known(fonts, v as String) && ('/' !in v || File(v).exists()) }
+    /** Вид страницы; своего шрифта в [fonts] и картинок в [papers] на этом телефоне может не быть, а путь мимо них не берется никогда. */
+    internal fun look(fonts: File, papers: File) = reading.filter { (k, v) -> when (k) {
+        "typeface" -> Fonts.known(fonts, v as String) && ('/' !in v || File(v).exists())
+        "paperDay", "paperNight" -> v == "" || Paper.file(papers, v as String) != null
+        else -> true
+    } }
 
     /** Настройки плеера; самого звука между главами в файле нет, и чужое имя без него ничего не значит. */
     internal fun sound(dir: File) = player.filter { (k, v) -> k != "chapterSound" || v == "" || ChapterSound.file(dir, v as String) != null }
@@ -103,7 +108,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         fun restore(ctx: Context, o: JSONObject, tempo: Boolean = true) {
             val got = stores(ctx).associate { (name, keys, _) -> name to o.optJSONObject(name)?.let { known(keys, it::opt) } }
             val file = BooksFile(emptyList(), got["player"].orEmpty(), got["reading"].orEmpty())
-            for ((name, keys, p) in stores(ctx)) if (got[name] != null) (if (name == "player") file.sound(ChapterSound.dir(ctx)) else file.look(Fonts.dir(ctx))).let { v -> put(p, (if (tempo) keys else keys - "tempo").mapValues { v[it.key] }) }
+            for ((name, keys, p) in stores(ctx)) if (got[name] != null) (if (name == "player") file.sound(ChapterSound.dir(ctx)) else file.look(Fonts.dir(ctx), Paper.dir(ctx))).let { v -> put(p, (if (tempo) keys else keys - "tempo").mapValues { v[it.key] }) }
         }
 
         /** Файл, который [read] потом не возьмет, не записывать. */
@@ -159,7 +164,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         /** Границы числа, которое человек вводит сам вместо готовых вариантов. */
         internal val OWN: Map<String, IntRange> = mapOf("pauseBack" to 1..50, "duckPercent" to 5..100, "markBack" to 1..20, "holdMinutes" to 1..720, "backSeconds" to 1..600, "imageStop" to 1..600,
             "timerChapterMin" to 1..60, "timerWarnSec" to 5..600, "timerMoreMin" to 1..240, "shakeSec" to 5..3600, "secondPressSec" to 1..120, "asleepBackMin" to 1..120, "leadIn" to 1..5000,
-            "aheadMinutes" to 10..1440, "aheadMb" to 10..100_000, "aheadDays" to 1..365, "screenMinutes" to 1..120, "turnMs" to 50..1500, "holdMs" to 150..1500)
+            "aheadMinutes" to 10..1440, "aheadMb" to 10..100_000, "aheadDays" to 1..365, "screenMinutes" to 1..120, "turnMs" to 50..1500, "holdMs" to 150..1500, "paperVeil" to 0..95)
         /** Число из [OWN] или одно из особых [other]. */
         private fun own(k: String, vararg other: Int) = { v: Any -> (v as? Number)?.toInt()?.takeIf { it in OWN.getValue(k) || it in other } }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
@@ -183,6 +188,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
             "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "tapTop" to str, "tapBottom" to str, "tapBand" to int(3, 5), "holdText" to str, "doubleTap" to bool, "holdMs" to own("holdMs", 0), "edgeLight" to str, "edgeThirds" to int(1, 3), "twoFingers" to str, "swipePanel" to bool, "swipeUp" to bool, "scroll" to bool, "scrollFollow" to str, "scrollSmooth" to bool, "turnLook" to str, "turnMs" to own("turnMs"), "turnVoice" to bool, "fullScreen" to bool, "hideHeader" to bool, "headerPlace" to str,
             "marking" to str,
+            "paperDay" to str, "paperNight" to str, "paperTile" to bool, "paperVeil" to own("paperVeil"),
             "ownBg" to color, "ownText" to color, "ownMark" to color,
             "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
             "orientation" to str, "keepScreenOn" to str, "screenMinutes" to own("screenMinutes", 0), "volumeKeysTurnPages" to bool, "volumeKeysAloud" to str, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "sleptBar" to bool, "markNotes" to bool, "markFixes" to bool, "wordApps" to bool, "spellWord" to bool, "panelHidden" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
@@ -207,6 +213,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
             "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "tapTop" to TapBand.SAME.name, "tapBottom" to TapBand.SAME.name, "tapBand" to 4, "holdText" to HoldText.MENU.name, "doubleTap" to false, "holdMs" to 0, "edgeLight" to EdgeLight.BOTH.name, "edgeThirds" to 1, "twoFingers" to TwoFingers.NOTHING.name, "textOnly" to false, "swipePanel" to true, "swipeUp" to true, "scroll" to false, "scrollFollow" to ScrollFollow.EDGE.name, "scrollSmooth" to true, "turnLook" to TurnLook.NONE.name, "turnMs" to 300, "turnVoice" to true, "fullScreen" to false, "hideHeader" to false, "headerPlace" to HeaderPlace.TOP.name, "headerTold" to false,
             "marking" to Marking.NORMAL.name,
+            "paperDay" to "", "paperNight" to "", "paperTile" to false, "paperVeil" to 70,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "screenMinutes" to 0, "volumeKeysTurnPages" to true, "volumeKeysAloud" to VolumeAloud.VOLUME.name, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "sleptBar" to true, "markNotes" to false, "markFixes" to false, "wordApps" to false, "spellWord" to false, "panelHidden" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)

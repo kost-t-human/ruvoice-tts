@@ -211,6 +211,31 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Своя картинка: одна под шапкой, страницей, панелью и под полосами телефона, без швов; поворот, перелистывание и свиток ее не теряют. */
+    @Test fun pictureBehindAll() {
+        val dir = java.io.File(ctx.cacheDir, "papers-test").apply { deleteRecursively() }; Paper.testDir = dir; val r = ReadingPrefs(ctx); r.theme = ReaderTheme.PAPER; r.paperVeil = 50; r.fontSizeSp = 20f
+        // сверху красная, снизу синяя: видно, что кусок у страницы свой, а не картинка сначала
+        val pic = android.graphics.Bitmap.createBitmap(60, 100, android.graphics.Bitmap.Config.ARGB_8888).apply { for (y in 0 until 100) for (x in 0 until 60) setPixel(x, y, if (y < 50) 0xFFFF0000.toInt() else 0xFF0000FF.toInt()) }
+        val png = ByteArrayOutputStream().also { pic.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        fun half(c: Int) = listOf(16, 8, 0).map { ((c shr it and 255) + (ReaderTheme.PAPER.bg shr it and 255)) / 2 }
+        fun look(what: String) {
+            waitFor("$what: лист") { main { pv.sheet?.let { it.width == a.window.decorView.width && it.height == a.window.decorView.height } == true } }; Thread.sleep(700)
+            val b = ins.uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false); snap("paper-$what")
+            val top = main { IntArray(2).also(pv::getLocationOnScreen)[1] }; val low = top + main { pv.height }
+            for ((y, want) in listOf(2 to 0xFFFF0000.toInt(), top + 3 to 0xFFFF0000.toInt(), b.height * 2 / 5 to 0xFFFF0000.toInt(), b.height * 3 / 5 to 0xFF0000FF.toInt(), low - 3 to 0xFF0000FF.toInt(), b.height - 3 to 0xFF0000FF.toInt()))
+                for (x in listOf(3, b.width / 3).filter { y < 5 || y > b.height - 5 || it == 3 }) b.getPixel(x, y).let { c -> assertTrue("$what $x,$y: ${Integer.toHexString(c)}", listOf(16, 8, 0).map { c shr it and 255 }.zip(half(want)).all { (g, w) -> kotlin.math.abs(g - w) <= 8 }) }
+        }
+        try {
+            r.paperDay = Paper.add(ctx, dir, file("две.png", png), emptySet()); assertEquals("80007f", r.paperDay.take(6).let { if (it == "7f0080" || it == "7f007f" || it == "800080") "80007f" else it })
+            r.turnLook = TurnLook.CURL
+            reader { look("страница"); val p = page; tap(0.95f); waitFor("листнули") { page != p && !main { pv.flipping } }; look("после листания"); swipeDown(); look("без кнопок"); swipeUp() }
+            r.scroll = true; r.fullScreen = true; reader { look("свиток во весь экран") }; r.scroll = false; r.fullScreen = false
+            r.orientation = ScreenOrientation.LANDSCAPE
+            try { reader { waitFor("на боку") { main { pv.width > pv.height } }; look("на боку") } } finally { r.orientation = ScreenOrientation.PORTRAIT }
+            dir.deleteRecursively(); reader { Thread.sleep(500); assertNull("файла нет", main { pv.sheet }) }
+        } finally { Paper.testDir = null; dir.deleteRecursively() }
+    }
+
     /** Строка состояния и кнопки телефона того же цвета, что страница, а их значки на ней видны: у всех тем, свитком, во весь экран, на боку и
      * там, где прошивка не пускает страницу под панели. */
     @Test fun barsMatchPage() {
@@ -1817,8 +1842,80 @@ class ReaderActivityTest : BookScreen() {
                 tap(0.9f); tap(0.9f); still(); assertTrue("$look подряд", page!!.startOffset >= second.endOffset); tap(0.1f); tap(0.1f); still(); assertEquals(first, page)
                 drag(0.3f, 0.5f, 0.8f, 0.5f); still(); assertEquals("$look начало книги", first, page)
             }
+            // листают подряд: нажатие движения не обрывает, недотянутая страница под ним сразу на месте
+            fun finger(act: Int) = main { val t = SystemClock.uptimeMillis(); MotionEvent.obtain(t, t, act, pv.width / 2f, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            tap(0.9f); finger(MotionEvent.ACTION_DOWN); assertTrue("встала под пальцем", main { pv.flipping }); finger(MotionEvent.ACTION_CANCEL); waitFor("доехала") { !main { pv.flipping } }; assertEquals(second, page)
+            drag(0.45f, 0.5f, 0.6f, 0.5f, back = true); finger(MotionEvent.ACTION_DOWN); assertFalse("возврат не кончился", main { pv.flipping }); finger(MotionEvent.ACTION_CANCEL); assertEquals(second, page); tap(0.1f); waitFor("доехала") { !main { pv.flipping } }; assertEquals(first, page)
             r.turnVoice = false; main { pv.turn(pv.book!!.pageAt(first.endOffset), byVoice = true) }; assertFalse("голос без анимации", main { pv.flipping })
             r.turnVoice = true; main { pv.turn(first, byVoice = true) }; assertTrue("голос", main { pv.flipping }); waitFor("доехала") { !main { pv.flipping } }
+        }
+    }
+
+    /** Листнули, и пока страница едет, сменился размер шрифта: заготовка соседней по прежней верстке не рисуется. */
+    @Test fun fontChangedWhileTurning() {
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.SLIDE; r.turnMs = 700; r.fontSizeSp = 16f; r.pinchFont = true
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }; main { pv.pinches = { r.pinchFont } }
+            for ((from, to) in listOf(0.4f to 0.2f, 0.2f to 0.4f, 0.4f to 0.2f)) { tap(0.9f); ins.waitForIdleSync(); pinch(from, to); Thread.sleep(1200); waitFor("доехала") { page != null && !main { pv.flipping } } }
+        }
+    }
+
+    /** Страницу тянут и держат, а голос тем временем перешел на нее: отпустили - она остается, и экран по-прежнему идет за голосом. */
+    @Test fun heldPageCatchesVoice() {
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.SLIDE
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val first = page!!; seek(first.endOffset - 60); waitFor("та же страница") { page == first }; press(R.id.play); playing(); assertEquals("голос уже дальше", first, page)
+            val t = SystemClock.uptimeMillis(); fun finger(act: Int, x: Float) = main { MotionEvent.obtain(t, SystemClock.uptimeMillis(), act, pv.width * x, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            finger(MotionEvent.ACTION_DOWN, 0.6f); for (x in listOf(0.55f, 0.5f, 0.46f)) { finger(MotionEvent.ACTION_MOVE, x); Thread.sleep(30) }
+            val next = page!!; assertEquals(first.endOffset, next.startOffset); waitFor("голос перешел", 30_000) { now.offset >= next.startOffset }
+            Thread.sleep(200); finger(MotionEvent.ACTION_MOVE, 0.46f); finger(MotionEvent.ACTION_UP, 0.46f); waitFor("доехала") { !main { pv.flipping } }; Thread.sleep(300)
+            assertTrue("ушла от голоса", now.offset in page!!.run { startOffset until endOffset }); assertNotEquals("отцеплена", R.string.reader_to_reading, main { v<View>(R.id.pill).tag }); press(R.id.play); waitFor("пауза") { !now.playing }
+        }
+    }
+
+    /** Страницы еще нет: клавиши громкости меняют громкость, а не пропадают. */
+    @Test fun volumeWithoutPage() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse("content://gone/x.fb2"))).use { sc ->
+            sc.onActivity { a = it }; Thread.sleep(1500); assertNull(page)
+            assertFalse(main { a.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) })
+        }
+    }
+
+    /** Один текст, а после таймера сна кнопки вернулись: первое же касание двумя пальцами их прячет. */
+    @Test fun twoFingersAfterSleep() {
+        org.junit.Assume.assumeFalse("чтецу кнопки остаются", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx); r.twoFingers = TwoFingers.BOTH; r.textOnly = true
+        PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); store.put(e.copy(position = e.length / 2, slept = e.length / 3..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
+        reader(Uri.parse(e.uri)) {
+            waitFor("кнопки после сна") { shown(R.id.panel) }; Thread.sleep(500)
+            pinch(0.3f, 0.3f); waitFor("один текст") { !shown(R.id.panel) && !shown(R.id.header) }; assertTrue(r.textOnly)
+            pinch(0.3f, 0.3f); waitFor("вернулись") { shown(R.id.panel) && shown(R.id.header) }
+        }
+    }
+
+    /** Снимки двух страниц живут только пока страницу ведет палец: отпустили, сменили настройки, повернули, ушли с экрана - память видеокарты свободна. */
+    @Test fun leavesDropped() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.CURL; r.theme = ReaderTheme.BLACK; r.fontSizeSp = 40f
+        fun mem() = android.os.Debug.MemoryInfo().also(android.os.Debug::getMemoryInfo).getMemoryStat("summary.graphics").toInt() / 1024
+        reader { sc ->
+            fun finger(act: Int, x: Float) = main { val t = SystemClock.uptimeMillis(); MotionEvent.obtain(t, t, act, pv.width * x, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            fun check(what: String, act: () -> Unit) {
+                Thread.sleep(500); val was = mem()
+                finger(MotionEvent.ACTION_DOWN, 0.8f); for (x in listOf(0.7f, 0.6f, 0.55f)) { finger(MotionEvent.ACTION_MOVE, x); Thread.sleep(50) }
+                val leaves = main { pv.leaves }!!.map { it as android.graphics.RenderNode }; assertTrue("$what: снимков нет", main { leaves.all { it.hasDisplayList() } }); val held = mem()
+                act(); waitFor("$what: снимки остались") { main { leaves.none { it.hasDisplayList() } && pv.leaves == null } }
+                Thread.sleep(500); android.util.Log.i("PROBE", "$what: память видеокарты $was, под пальцем $held, после ${mem()} МБ")
+            }
+            check("отпустили") { finger(MotionEvent.ACTION_UP, 0.55f) }
+            val p = page; check("ушли с экрана") { sc.moveToState(Lifecycle.State.CREATED) }
+            assertEquals("недотянутая не вернулась", p, page); sc.moveToState(Lifecycle.State.RESUMED); finger(MotionEvent.ACTION_CANCEL, 0.55f)
+            check("другие настройки") { r.theme = ReaderTheme.GRAY; r.fontSizeSp = 30f; recreate(sc) }
+            check("повернули") { r.orientation = ScreenOrientation.LANDSCAPE; recreate(sc); waitFor("на боку") { main { pv.width > pv.height } } }
+            r.orientation = ScreenOrientation.PORTRAIT
         }
     }
 
@@ -1916,7 +2013,7 @@ class ReaderActivityTest : BookScreen() {
             val p = page!!
             assertEquals(str(R.string.reader_from_page), said(R.id.play)); assertFalse(shown(R.id.asleep))
             press(R.id.toVoice); assertTrue(shown(R.id.asleep))
-            tap(0.95f); waitFor("та же страница") { page == p }; tap(0.5f); playing()
+            tap(0.95f); waitFor("та же страница") { page == p }; Thread.sleep(500); tap(0.5f); playing()   // сразу после листания касание чтение не запускает
             assertTrue("не с этой страницы: ${now.offset}, $p", now.offset in p.startOffset until p.endOffset)
         }
     }

@@ -74,16 +74,17 @@
                     android:id="@+id/books"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
+                <!-- Прячут саму прокрутку, а не текст в ней: она лежит поверх списка и забирала бы касания. -->
                 <androidx.core.widget.NestedScrollView
+                    android:id="@+id/empty"
+                    android:visibility="gone"
                     android:fillViewport="true"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent">
                 <TextView
-                    android:id="@+id/empty"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:padding="32dp"
-                    android:visibility="gone"
                     android:text="@string/books_empty"
                     android:textAppearance="?attr/textAppearanceBodyLarge"
                     android:textColor="?attr/colorOnSurfaceVariant"

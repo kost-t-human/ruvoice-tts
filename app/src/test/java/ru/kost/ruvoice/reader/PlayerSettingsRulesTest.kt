@@ -96,7 +96,7 @@ class PlayerSettingsRulesTest {
         val books = tmp.newFile("books.json"); val out = tmp.newFile("b.ttf"); val deep = File(tmp.newFolder("fonts", "x"), "c.ttf").apply { writeBytes(good) }
         val link = File(fonts, "link.ttf"); java.nio.file.Files.createSymbolicLink(link.toPath(), books.toPath())
         fun shown(v: String) = ReadingPrefs(null, FakePrefs(hashMapOf("typeface" to v)), fonts).typeface
-        fun loaded(v: String) = BooksFile.parse(BooksFile.build(emptyList(), emptyMap<String, Any>(), mapOf("typeface" to v))).look(fonts)["typeface"]
+        fun loaded(v: String) = BooksFile.parse(BooksFile.build(emptyList(), emptyMap<String, Any>(), mapOf("typeface" to v))).look(fonts, fonts)["typeface"]
         for (v in listOf("sans", mine.path)) { assertEquals(v, shown(v)); assertEquals(v, loaded(v)) }
         for (v in listOf(books.path, out.path, deep.path, "${fonts.path}/../books.json", "${fonts.path}/../b.ttf", link.path, fonts.path, "a.ttf", "", "x\u0000.ttf")) {
             assertEquals(v, "serif", shown(v)); assertNull(v, loaded(v)); assertFalse(v, Fonts.own(fonts, v))

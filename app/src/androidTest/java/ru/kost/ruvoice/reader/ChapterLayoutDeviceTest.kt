@@ -253,6 +253,25 @@ class ChapterLayoutDeviceTest {
         assertEquals(x1, poem.getPrimaryHorizontal(poem.getLineStart(2)))
     }
 
+    /** Самым крупным шрифтом стихи остаются на странице: отступ не больше четверти ее ширины, строки не за краем. */
+    @Test fun hugePoemStaysOnPage() {
+        prefs.fontSizeSp = 64f
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.POEM, "Мой дядя самых честных правил, когда не в шутку занемог", emptyList(), emptyList(), 0)))), emptyMap(), null)
+        val l = ChapterLayout(0, doc, 600, TextPaint(), prefs).layouts[0]
+        for (i in 0 until l.lineCount) { assertTrue("строка $i с ${l.getLineLeft(i)}", l.getPrimaryHorizontal(l.getLineStart(i)) <= 151); assertTrue("строка $i до ${l.getLineRight(i)}", l.getLineRight(i) <= 601) }
+    }
+
+    /** Вид сменили, а перевестки еще не было: глава с новым видом к прежним страницам не попадает, после перевестки верстается все. */
+    @Test fun newLookWaitsForRelayout() {
+        val doc = book(6, 12); val bp = pages(doc)
+        try {
+            awaitPage(bp, 0); bp.screenOn = false; Thread.sleep(500)
+            prefs.fontSizeSp = 40f; val far = doc.chapters[5].start; bp.anchor = far; val had = bp.laidOutChapters
+            bp.screenOn = true; if (5 !in had) assertNull(bp.pageAt(far)); Thread.sleep(1500); assertEquals(had, bp.laidOutChapters)
+            bp.relayout(600, 900); awaitPage(bp, far)
+        } finally { bp.close() }
+    }
+
     /** Замер: растягивает ли выравнивание по ширине неразрывный пробел. getPrimaryHorizontal выравнивания не видит,
      *  поэтому строки рисуются в картинку и меряются пустые столбцы между словами (px). */
     @Test fun nbspJustifyMeasure() {
