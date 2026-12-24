@@ -12,8 +12,8 @@ class BookSearch(private val doc: BookDoc, query: String, forms: Set<String>? = 
 
     private val q = fold(query).trim().replace(Regex(" +"), " ")
     private val words = forms?.mapTo(HashSet()) { fold(it) }
-    /** Есть в каждом из [words]: абзацы без него по словам не разбирать. */
-    private val common = words?.reduceOrNull { a, b -> a.commonPrefixWith(b) }.orEmpty()
+    /** Есть в каждом из [words]: абзацы без него по словам не разбирать. Апостроф в книге бывает и другой. */
+    private val common = words?.reduceOrNull { a, b -> a.commonPrefixWith(b) }.orEmpty().substringBefore('\'')
     private val paras = doc.chapters.flatMap { it.paras }.filter { it.kind != ParaKind.IMAGE && it.text.isNotEmpty() }
 
     /** Уже прочитанное: до [limit] совпадений, начавшихся раньше [from], ближние первыми. */

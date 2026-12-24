@@ -244,11 +244,11 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             // раньше знали одно: ходы шахматной книги не читать; прежние версии видят это и сейчас
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
             offered = o.optBoolean("offered"),
-            editsAt = times(o.optJSONArray("editsAt"), now, 4) { ParaEdit(it.getInt(0), it.getInt(1), it.getInt(2), "", it.getString(3)) }, skipsAt = times(o.optJSONArray("skipsAt"), now, 1) { skip(it.getString(0)) },
+            editsAt = times(o.optJSONArray("editsAt"), 4) { ParaEdit(it.getInt(0), it.getInt(1), it.getInt(2), "", it.getString(3)) }, skipsAt = times(o.optJSONArray("skipsAt"), 1) { skip(it.getString(0)) },
         )
         /** Время правок: оно в строке [at]-м. Битая строка пропускается одна: книга с местом важнее. */
-        private fun <K : Any> times(a: JSONArray?, now: Long, at: Int, key: (JSONArray) -> K?): Map<K, Long> = (0 until (a?.length() ?: 0)).mapNotNull {
-            try { val r = a!!.getJSONArray(it); val t = r.getLong(at).coerceAtMost(now); if (t > 0) key(r)?.let { k -> k to t } else null } catch (e: JSONException) { null } }.toMap()
+        private fun <K : Any> times(a: JSONArray?, at: Int, key: (JSONArray) -> K?): Map<K, Long> = (0 until (a?.length() ?: 0)).mapNotNull {
+            try { val r = a!!.getJSONArray(it); val t = Fixes.time(r.getLong(at)); if (t > 0) key(r)?.let { k -> k to t } else null } catch (e: JSONException) { null } }.toMap()
         private fun text(r: SkipRule) = when (r) { is SkipRule.Line -> "=" + r.text; is SkipRule.Brackets -> if (r.square) "[" else "(" }
         /** Правило неизвестного вида (файл новой версии) - пропустить. */
         private fun skip(s: String): SkipRule? = when { s == "(" -> SkipRule.Brackets(false); s == "[" -> SkipRule.Brackets(true); s.startsWith("=") && s.drop(1).isNotBlank() -> SkipRule.Line(s.drop(1)); else -> null }

@@ -157,6 +157,21 @@ class LargeTextTest {
         if (bad.isNotEmpty()) fail("Подпись вкладки обрезана при шрифте 200 %:\n" + bad.joinToString("\n"))
     }
 
+    /** "Читать другим движком": строки на вкладке голоса и свой экран. */
+    @Test fun foreignScreens() {
+        val p = ctx.getSharedPreferences("ruvoice", 0); val saved = HashMap(p.all); val e = EnglishProxy.engines(ctx).firstOrNull()
+        org.junit.Assume.assumeTrue("нет другого движка", e != null)
+        try {
+            Prefs(ctx).run { fgEngine = e!!.pkg; fgOn = true }
+            ActivityScenario.launch(SettingsActivity::class.java).use { assertNoClippedText() }
+            ActivityScenario.launch<RulesActivity>(android.content.Intent(ctx, RulesActivity::class.java).putExtra(RulesActivity.EXTRA_FOREIGN, true)).use {
+                assertNoClippedText()
+                InstrumentationRegistry.getInstrumentation().run { waitForIdleSync(); uiAutomation.takeScreenshot()?.let { b -> java.io.File(ctx.filesDir, "probe").apply { mkdirs() }.resolve("fe-large.png").outputStream().use { o -> b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } } }
+                onView(withText(R.string.fe_own_settings)).perform(scrollTo()); assertNoClippedText()
+            }
+        } finally { restorePrefs(p, saved) }
+    }
+
     @Test fun helperScreens() {
         ActivityScenario.launch(TroubleshootActivity::class.java).use { assertNoClippedText() }
         ActivityScenario.launch(AboutActivity::class.java).use { assertNoClippedText() }

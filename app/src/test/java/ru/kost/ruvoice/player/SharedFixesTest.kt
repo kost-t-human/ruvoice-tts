@@ -24,13 +24,14 @@ class SharedFixesTest {
 
     private inner class Phone(private val on: Boolean = true) {
         val root: File = tmp.newFolder(); val store = BookStore(File(root, "books.json"))
-        var into = Dicts.MAIN
-        fun file(): String { val l = if (on) Kind.values().associateWith { OwnLines.sync(root, it, into).first } else emptyMap()
+        var into = Dicts.MAIN; var ahead = 0L; var off = ""
+        private fun sync(k: Kind, there: Fixes<String, String>? = null) = OwnLines.sync(root, k, into, there, { it != off }, System.currentTimeMillis() + ahead)
+        fun file(): String { val l = if (on) Kind.values().associateWith { sync(it).first } else emptyMap()
             return BooksFile.build(store.all().let { b -> if (on) b else b.map(BooksFile::bare) }, emptyMap<String, Any>(), emptyMap<String, Any>(), l) }
         /** Сменилось ли что нибудь. */
         fun take(file: String, open: String? = null): Boolean = BooksFile.parse(file).let { f ->
             val books = store.merge(if (on) f.books else f.books.map(BooksFile::bare), auto = true, open = open) > 0
-            if (on) f.lines.map { (k, l) -> OwnLines.sync(root, k, into, l).second }.any { it } || books else books
+            if (on) f.lines.map { (k, l) -> sync(k, l).second }.any { it } || books else books
         }
         fun edits(at: Long, change: (List<ParaEdit>) -> List<ParaEdit>) = store.update(uri, at) { it.copy(edits = change(it.edits)) }
         fun skips(at: Long, change: (List<SkipRule>) -> List<SkipRule>) = store.update(uri, at) { it.copy(skips = change(it.skips)) }
@@ -163,7 +164,36 @@ class SharedFixesTest {
     @Test fun importedListsRemoveNothing() {
         val a = phone(); val b = phone(); a.write("замок з+амок\nдом д+ом\n", now - 9000); swap(a, b)
         a.write("дом дом+а\n", now - 5000); OwnLines.forget(a.root); swap(a, b)
-        assertEquals(listOf("замок з+амок", "дом д+ом"), b.lines()); assertEquals(listOf("дом дом+а", "замок з+амок"), a.lines())
+        assertEquals("загруженное - последнее", listOf("замок з+амок", "дом дом+а"), b.lines()); assertEquals(listOf("дом дом+а", "замок з+амок"), a.lines())
+    }
+
+    /** Слово сняли на обоих, а потом загрузили файл настроек, где оно есть: снова действует на обоих. */
+    @Test fun importReturnsRemoved() {
+        val a = phone(); val b = phone(); a.write("замок з+амок\n", now - 9000); swap(a, b); b.write("", now - 5000); swap(a, b); assertEquals(emptyList<String>(), a.lines())
+        a.write("замок з+амок\n", now - 3000); OwnLines.forget(a.root); swap(a, b); for (p in listOf(a, b)) assertEquals(listOf("замок з+амок"), p.lines())
+    }
+
+    /** Часы одного телефона спешат на час: правки другого все равно действуют на обоих, и прежнее не возвращается. */
+    @Test fun clocksDiffer() {
+        val hour = 3_600_000L; val a = phone(); val b = phone(); b.ahead = hour
+        b.edits(now + hour) { it + castle }; b.skips(now + hour) { it + SkipRule.Brackets(true) }; b.write("замок з+амок\nдом д+ом\n", now + hour); swap(a, b)
+        assertEquals(setOf("з+амок"), a.said); assertEquals(listOf("замок з+амок", "дом д+ом"), a.lines())
+        a.edits(now + 1000) { listOf(castle.copy(replacement = "зам+ок")) }; a.skips(now + 1000) { emptyList() }; a.write("замок зам+ок\n", now)
+        repeat(3) { Thread.sleep(5); swap(a, b); for (p in listOf(a, b)) { assertEquals(setOf("зам+ок"), p.said); assertEquals(emptyList<SkipRule>(), p.book.skips); assertEquals(listOf("замок зам+ок"), p.lines()) } }
+    }
+
+    /** Список вырос больше предела или строка стала слишком длинной, и слово там поправили: это не удаление. */
+    @Test fun grownListIsNotRemoval() {
+        val a = phone(); val b = phone(); a.write("замок з+амок\nдом д+ом\n", now - 9000); a.write("кот = кит\n", now - 9000, kind = Kind.REPLACE); swap(a, b)
+        a.write("замок зам+ок\n" + (1..20_000).joinToString("") { "слово$it сл+ово$it\n" }, now - 3000); a.write("кот = ${"кит ".repeat(200)}\n", now - 3000, kind = Kind.REPLACE); swap(a, b)
+        assertEquals("убрали только дом", listOf("замок з+амок"), b.lines()); assertEquals("замок зам+ок", a.lines()[0]); assertEquals(listOf("кот = кит"), b.lines(kind = Kind.REPLACE))
+    }
+
+    /** Такая же строка есть в выключенном списке: новая ложится и туда, откуда ее прочтут. */
+    @Test fun sameLineInListOff() {
+        val a = phone(); val b = phone(); a.write("замок з+амок\n", now - 9000); swap(a, b)
+        a.write("", now - 8000); a.write("замок з+амок\n", now - 8000, "Копия"); a.off = "Копия"; b.write("замок зам+ок\n", now - 5000); swap(a, b)
+        assertEquals(listOf("замок зам+ок"), a.lines())
     }
 
     @Test fun removalsForgotten() {

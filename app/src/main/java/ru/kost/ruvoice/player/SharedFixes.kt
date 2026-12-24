@@ -28,6 +28,11 @@ data class Fixes<K, V>(val set: Map<K, V>, val at: Map<K, Long> = emptyMap()) {
     }
 
     fun time(k: K): Long = at[k] ?: 0
+    companion object {
+        /** Время из файла берется как есть, и из будущего тоже: обрезанное по здешним часам менялось бы при каждом чтении, и правка с телефона,
+         * чьи часы спешат, снова и снова становилась бы позже здешней. Предел только от битого файла. */
+        fun time(t: Long): Long = t.coerceIn(0, 4_102_444_800_000)   // 2100 год
+    }
     /** Снятое помнится столько же, сколько снятые закладки. */
     private fun fresh(now: Long) = if (at.all { (k, t) -> k in set || now - t < PlayerRules.GONE_MS }) this else copy(at = at.filter { (k, t) -> k in set || now - t < PlayerRules.GONE_MS })
 }
@@ -55,10 +60,10 @@ object OwnLines {
 
     fun json(f: Fixes<String, String>) = JSONArray(f.set.map { (k, l) -> JSONArray().put(f.time(k)).put(l) } + f.at.filterKeys { it !in f.set }.map { (k, t) -> JSONArray().put(t).put("").put(k) })
     /** Битое и лишнее пропускается: строка из чужого файла ложится в словарь как есть. */
-    fun parse(kind: Dicts.Kind, a: JSONArray?, now: Long = System.currentTimeMillis()): Fixes<String, String> {
+    fun parse(kind: Dicts.Kind, a: JSONArray?): Fixes<String, String> {
         val set = LinkedHashMap<String, String>(); val at = HashMap<String, Long>()
         for (i in 0 until minOf(a?.length() ?: 0, MAX_LINES)) try {
-            val r = a!!.getJSONArray(i); val t = r.getLong(0).coerceIn(0, now); val l = r.getString(1).trim()
+            val r = a!!.getJSONArray(i); val t = Fixes.time(r.getLong(0)); val l = r.getString(1).trim()
             if (l.length > MAX_LINE || l.any { it == '\n' || it == '\r' }) continue
             val k = if (l.isEmpty()) r.getString(2) else key(kind, l) ?: continue
             if (l.isNotEmpty()) set[k] = l
@@ -67,40 +72,46 @@ object OwnLines {
         return Fixes(set, at)
     }
 
-    /** Что в списках сейчас, вместе с [there] с другого телефона; новое ложится в список [into]. true - списки от этого сменились. */
-    fun sync(root: File, kind: Dicts.Kind, into: String, there: Fixes<String, String>? = null, now: Long = System.currentTimeMillis()): Pair<Fixes<String, String>, Boolean> = synchronized(Dicts.writing) {
+    /** Что в списках сейчас, вместе с [there] с другого телефона; новое ложится в список [into], [on] - включен ли список. true - списки от этого сменились. */
+    fun sync(root: File, kind: Dicts.Kind, into: String, there: Fixes<String, String>? = null, on: (String) -> Boolean = { true }, now: Long = System.currentTimeMillis()): Pair<Fixes<String, String>, Boolean> = synchronized(Dicts.writing) {
         val old = kept(root, kind); val lists = old?.lists.orEmpty() + into
         val own = Dicts.files(root, kind).filter { !Dicts.isSystem(Dicts.name(it)) }
         val texts = own.filter { Dicts.name(it) in lists && it.length() <= MAX_BYTES }.associateWith { it.readText().split('\n') }
-        val set = LinkedHashMap<String, String>()
+        val set = LinkedHashMap<String, String>(); val long = HashSet<String>()
         for (raw in texts.values.flatten()) {
             val l = raw.trim(); val k = key(kind, l) ?: continue
-            if (l.length <= MAX_LINE && !(l.startsWith(Dicts.OFF) && set[k]?.startsWith(Dicts.OFF) == false)) set[k] = l
+            if (l.length > MAX_LINE) long += k
+            else if (!(l.startsWith(Dicts.OFF) && set[k]?.startsWith(Dicts.OFF) == false)) set[k] = l
         }
         // список переименовали или он вырос больше предела: строка на месте, значит, ее не убирали
-        val lost = old?.fixes?.set.orEmpty().filterKeys { it !in set }.entries.associate { (k, l) -> l to k }
-        if (lost.isNotEmpty()) for (f in own - texts.keys) f.forEachLine { raw -> raw.trim().let { l -> lost[l]?.let { set[it] = l } } }
+        val lost = old?.fixes?.set.orEmpty().filterKeys { it !in set }; val lines = lost.entries.associate { (k, l) -> l to k }
+        if (lost.isNotEmpty()) for (f in own - texts.keys) {
+            // в выросшем слово могли и поправить: новое чтение отсюда не уходит, но и прежнее не удалено
+            val grown = Dicts.name(f) in lists
+            f.forEachLine { raw -> val l = raw.trim(); (lines[l] ?: if (grown) key(kind, l) else null)?.let { k -> lost[k]?.let { set[k] = it } } }
+        }
+        for (k in long) lost[k]?.let { if (k !in set) set[k] = it }   // то же со строкой, которая стала слишком длинной
         // удаленный список времени не хранит
         val time = if (old != null && old.lists.any { n -> own.none { Dicts.name(it) == n } }) now else texts.keys.maxOfOrNull { it.lastModified() }?.coerceAtMost(now) ?: now
         val mine = old?.fixes?.changed(set, time) ?: Fixes(set)
         val got = if (there == null) mine else mine.merge(there, now)
         val moved = (set.keys + got.set.keys).filterTo(HashSet()) { set[it] != got.set[it] }
-        if (moved.isNotEmpty()) write(root, kind, into, own, texts, moved, set, got.set)
+        if (moved.isNotEmpty()) write(root, kind, into, own, texts, moved, set, got.set, on)
         keep(root, kind, Kept(lists, got))
         got to moved.isNotEmpty()
     }
 
     /** Строки [moved] в списках: были [was], стали [new]. Место прежнее, новых - в конце [into]. */
-    private fun write(root: File, kind: Dicts.Kind, into: String, own: List<File>, texts: Map<File, List<String>>, moved: Set<String>, was: Map<String, String>, new: Map<String, String>) {
+    private fun write(root: File, kind: Dicts.Kind, into: String, own: List<File>, texts: Map<File, List<String>>, moved: Set<String>, was: Map<String, String>, new: Map<String, String>, on: (String) -> Boolean) {
         val met = HashSet<String>(); val laid = HashSet<String>()
         for (f in texts.keys + (own - texts.keys)) {
-            val mine = f in texts
+            val mine = f in texts; val live = mine || on(Dicts.name(f))   // строка в выключенном списке не действует: нужна и в [into]
             if (!mine && moved.all { it in met || it !in was }) break
             val lines = texts[f] ?: f.readText().split('\n'); var changed = false
             val out = lines.mapNotNull { raw ->
                 val l = raw.trim(); val k = key(kind, l)
                 // в чужом для правок списке трогаем только саму эту строку: на то же слово там бывает и другая
-                if (k == null || k !in moved || !mine && (l != was[k])) raw else { changed = true; met += k; new[k]?.takeIf { laid.add(k) } }
+                if (k == null || k !in moved || !mine && (l != was[k])) raw else { changed = true; met += k; new[k]?.takeIf { live && laid.add(k) || !live } }
             }
             if (changed) Dicts.replace(f, out.joinToString("\n"))
         }
@@ -115,6 +126,7 @@ object OwnLines {
     fun renamed(root: File, kind: Dicts.Kind, from: String, to: String): Unit = synchronized(Dicts.writing) {
         kept(root, kind)?.takeIf { from in it.lists }?.let { keep(root, kind, Kept(it.lists - from + to, it.fixes)) }
     }
-    /** Списки заменили из файла настроек: чего в нем нет, того человек не убирал, и с других телефонов это не снимать. */
-    fun forget(root: File): Unit = synchronized(Dicts.writing) { for (k in Dicts.Kind.values()) file(root, k).delete() }
+    /** Списки заменили из файла настроек: чего в нем нет, того человек не убирал, и с других телефонов это не снимать. А что есть - позже
+     * удаленного раньше: затем файл и загружали. */
+    fun forget(root: File): Unit = synchronized(Dicts.writing) { for (k in Dicts.Kind.values()) kept(root, k)?.let { keep(root, k, Kept(it.lists, Fixes(emptyMap()))) } }
 }

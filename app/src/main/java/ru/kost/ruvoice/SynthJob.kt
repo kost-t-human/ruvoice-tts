@@ -338,8 +338,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS)
                 return null
             }
-            // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче
-            fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, fg?.pkg, sr, pitch, askedEnglish, screenReader, t)
+            // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче, а у другого движка они уже в звуке
+            fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, fg?.let { "${it.pkg} $rate $volume" }, sr, pitch, askedEnglish, screenReader, t)
             // запрос экранного чтеца заготовку книги не трогает
             val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))?.also { it.owner = { gone() } }
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);

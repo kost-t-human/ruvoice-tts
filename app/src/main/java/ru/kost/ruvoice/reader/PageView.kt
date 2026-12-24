@@ -865,6 +865,7 @@ class PageView(ctx: Context) : View(ctx) {
     /** Свое время удержания ([ReadingPrefs.holdMs]). Сработало - остаток касания уже ничей: ни листания, ни паузы. */
     private var holds = false; private var downX = 0f; private var downY = 0f
     private val holding: Runnable = Runnable {
+        if (caught) return@Runnable   // палец только остановил свиток
         holds = true
         val t = SystemClock.uptimeMillis()
         MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, downX, downY, 0).run { gestures.onTouchEvent(this); recycle() }

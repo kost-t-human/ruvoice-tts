@@ -403,8 +403,8 @@ class Prefs(private val context: Context) {
                 Dicts.writeIfChanged(Dicts.file(context.filesDir, kind, name.trim().let { if (Dicts.portable(it)) it else Dicts.freeName(context.filesDir, kind, it) }), body)
             }
         }
-        write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace)
-        OwnLines.forget(context.filesDir)
+        // разом: обмен посреди замены принял бы то, чего нет в файле, за удаленное
+        synchronized(Dicts.writing) { write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace); OwnLines.forget(context.filesDir) }
         // системный из файла — чужой версии и со своими удалёнными: пересобрать по нашей полной копии
         for (kind in Dicts.Kind.values()) Dicts.rebuildSystem(context.filesDir, kind)
         parsed.stressOff?.let { setOff(Dicts.Kind.STRESS, it) }
