@@ -1178,6 +1178,7 @@ class PlayerService : MediaLibraryService() {
             val mine = controller.uid == Process.myUid() || isShade(controller.uid)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 // без каталога система не предложит продолжить книгу после закрытия плеера; спрашивает она это, пока он еще работает
+                // (заведенную до backCloses карточку она держит сама, пока ее не смахнут; проверено на Android 13)
                 .setAvailableSessionCommands((if (mine && !prefs.backCloses) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
         }

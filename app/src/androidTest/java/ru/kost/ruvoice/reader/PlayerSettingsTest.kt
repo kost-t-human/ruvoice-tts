@@ -666,7 +666,7 @@ class PlayerSettingsTest : BookScreen() {
     }
 
     /** Своя тема: строки цветов только у нее, образец и ползунки, предупреждение без запрета; темный фон - темный и экран. */
-    @Test fun ownThemeColors() = settings(SCREEN) {
+    @Test fun ownThemeColors() = settings(SCREEN, more = true) {
         fun note(title: Int) = main { all(row(title), TextView::class.java).last().text.toString() }
         /** Окно цвета: нажать образец [name], подвинуть [slide], [note] - что оно сказало; "Готово". */
         fun color(title: Int, name: Int, note: String, slide: Pair<Int, Float>? = null) {
