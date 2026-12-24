@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -17,6 +18,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * «Английский другим движком» на живом телефоне: движки видны (queries в манифесте), свой пакет в списке
@@ -95,6 +97,65 @@ class EnglishProxyTest {
             }
             assertEquals("файлы остались", 0, File(ctx.cacheDir, "en").list()!!.size)
         } finally { a.release(); b.release() }
+    }
+
+    /** Молчащий движок - мы сами: сервис занят запросом, который держит beforePrepare, и запросы прокси стоят за ним в очереди. */
+    private fun silent(run: (EnglishProxy, String) -> Unit) {
+        val ready = CountDownLatch(1); val reached = CountDownLatch(1); val gate = CountDownLatch(1)
+        val f = File(ctx.cacheDir, "busy.wav"); val p = EnglishProxy.create(ctx, Locale("ru", "RU"))
+        val tts = TextToSpeech(ctx, { ready.countDown() }, ctx.packageName)
+        SynthJob.beforePrepare = { reached.countDown(); gate.await(60, TimeUnit.SECONDS) }
+        try {
+            assertTrue("engine bind timeout", ready.await(60, TimeUnit.SECONDS))
+            assertEquals(TextToSpeech.SUCCESS, tts.synthesizeToFile("Проверка номер ${SystemClock.elapsedRealtime()}.", Bundle(), f, "busy"))
+            assertTrue("сервис не занят", reached.await(60, TimeUnit.SECONDS))
+            run(p, ctx.packageName)
+        } finally { SynthJob.beforePrepare = null; gate.countDown(); p.release(); tts.shutdown(); f.delete() }
+    }
+    /** Поток держит клиента прокси. */
+    private fun holding(p: EnglishProxy, call: () -> Unit) = Thread(call).apply { start() }.also { t ->
+        val till = SystemClock.elapsedRealtime() + 5000
+        while (!p.connected && t.isAlive && SystemClock.elapsedRealtime() < till) Thread.sleep(10)
+        assertTrue("клиент не занят", p.connected && t.isAlive)
+    }
+
+    /** Клиент занят долгим запросом: перебитый запрос уходит сразу, запрос чтеца - в свой срок. Срок вышел у самого движка -
+     * пауза только чтецу, книга его ждет дальше. */
+    @Test fun waitingRequestKeepsItsOwnTime() = silent { p, own ->
+        val quit = AtomicBoolean(); val sr = EnglishProxy.Timeouts(init = 700, base = 700, perChar = 0, total = true)
+        fun say(limits: EnglishProxy.Timeouts, stopped: () -> Boolean): Long {
+            val t = SystemClock.elapsedRealtime(); assertNull(p.synth("Второй.", own, "", 1f, 1f, limits, stopped = stopped)); return SystemClock.elapsedRealtime() - t
+        }
+        val first = holding(p) { p.synth("Первый запрос.", own, "", 1f, 1f, EnglishProxy.BOOKS) { quit.get() } }
+        try {
+            val cut = say(EnglishProxy.BOOKS) { true }; assertTrue("перебитый ждал $cut мс", cut < 500)
+            val late = say(sr) { false }; assertTrue("чтец ждал $late мс", late in 700..1500)
+            assertTrue("первый еще держит клиента", first.isAlive); assertFalse("до движка не дошло, паузы нет", p.down(own, true))
+        } finally { quit.set(true); first.join(5000) }
+        assertFalse("первый ушел", first.isAlive)
+        say(sr) { false }
+        assertTrue("чтецу пауза", p.down(own, true)); assertFalse("книге нет", p.down(own, false))
+    }
+
+    /** Прогрев отдает клиента пришедшему запросу, подключение остается. */
+    @Test fun warmYieldsToRequest() = silent { p, own ->
+        val quit = AtomicBoolean()
+        val warm = holding(p) { p.warm(own, "", EnglishProxy.Timeouts(init = 5_000, base = 20_000, perChar = 0)) }
+        val ask = Thread { p.synth("Первый запрос.", own, "", 1f, 1f, EnglishProxy.BOOKS) { quit.get() } }.apply { start() }
+        try {
+            warm.join(1500); assertFalse("прогрев не уступил", warm.isAlive)
+            Thread.sleep(300); assertTrue("запрос у движка", ask.isAlive); assertTrue("подключение осталось", p.connected); assertFalse("паузы нет", p.down(own, true))
+        } finally { quit.set(true); ask.join(5000) }
+    }
+
+    /** Пауза после сбоя: у чтеца своя, книгу она не трогает, а сбой книги - общий. */
+    @Test fun readerFailureIsSeparate() {
+        val p = EnglishProxy.create(ctx); val pkg = "engine"
+        fun down() = listOf(p.down(pkg, true), p.down(pkg, false))
+        p.fail(pkg, sr = true); assertEquals("сбой у чтеца", listOf(true, false), down())
+        p.fail(pkg); assertEquals("сбой у книги", listOf(true, true), down())
+        p.fail(pkg, sr = true); assertEquals("сбой чтеца паузу книги не снял", listOf(true, true), down())
+        p.fail(null); assertEquals("забыто", listOf(false, false), down())
     }
 
     @Test fun serviceReadsMixedTextAndClaimsEnglish() {
