@@ -1053,8 +1053,9 @@ object Normalizer {
     private fun yearPrepAhead(rest: String) = yearPrepAheadRe.containsMatchIn(rest) && rateAheadRe.find(rest)?.let { r ->
         val next = tailNoun(rest.substring(r.range.last + 1))
         next == null || next == 0 || Case.GEN !in listOf(false, true).flatMap { Morph.nounCases(next, it) } } != true
+    private val beforeEraRe = Regex("""^\s+(?:г\p{L}*\.?\s+)?до\s+н(?:ашей|\.)""")
     // «обошлось в 1500 с …», «оценили в 1500 в …» — цена, а не год
-    private val priceBehindRe = Regex("""(?<!\p{L})(?:обош|обход|оцен|улож|влет|вылил|бюджет|сумм|цен[аоуы]|долг|штраф)\p{L}*(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
+    private val priceBehindRe = Regex("""(?<!\p{L})(?:(?:обош|обход|улож|вылил)\p{L}*с[ья]|оценили|оценен\p{L}*|влет\p{L}*|бюджет\p{L}*|сумм(?:а|е|у|ой|ы)?|цен(?:а|е|у|ой|ы)|долг(?:а|е|у|ом|и|ов)?|штраф\p{L}*)(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
     private fun notCountedAhead(rest: String): Boolean {
         if (yearPrepAhead(rest)) return true
         if (moneyOrUnitAheadRe.containsMatchIn(rest)) return false
@@ -1117,7 +1118,7 @@ object Normalizer {
             // (было «с восьмитысячного до шесть тысяч шестисотого года»).
             if (g1.isEmpty() && g2.isEmpty() && !eraAheadRe.containsMatchIn(rest) &&
                 (listOf(y1, y2).any { it.length != 4 || it.toInt() !in 1000..2100 } || moneyOrUnitAheadRe.containsMatchIn(rest) && !yearPrepAhead(rest) ||
-                    y1.toInt() > y2.toInt() ||
+                    y1.toInt() > y2.toInt() && !beforeEraRe.containsMatchIn(rest) ||
                     countedNounAhead(rest))) return@replace m.value
             if (mid.equals("по", true)) "$prep $y1-го по $y2-й год" else "$prep $y1-го до $y2-го года"
         }
