@@ -2082,6 +2082,7 @@
     <string name="book_err_password">The file is password-protected</string>
     <string name="book_err_format">%s format is not supported</string>
     <string name="book_err_pdf">This phone cannot open %s: it needs Android 15 or a system update</string>
+    <string name="book_err_djvu">A %s file holds page images, so there is nothing to read aloud. A text recognition (OCR) program can turn it into TXT, DOCX or a PDF with text</string>
     <string name="book_err_pictures">This PDF has only images, no text</string>
     <string name="book_err_fonts">The text in this PDF cannot be read: it has no letter table</string>
     <string name="book_err_unknown">Not a book, or the format is not supported</string>
