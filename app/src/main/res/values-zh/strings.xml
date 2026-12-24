@@ -404,7 +404,6 @@
     <string name="rule_caps_note_hint">适用于图书和阅读应用：作者用全大写强调的单词或短语之后会加上说明。«Это был ОН.» 读作 «это был он, написано заглавными буквами»（以大写字母书写）。缩写（«США»）、罗马数字、整行大写的标题和剧本中的人物名不播报。读屏软件不会读出此说明。</string>
     <string name="caps_note">播报内容</string>
     <string name="caps_note_hint">留空即可恢复原来的短语。</string>
-    <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_caps_part">播报单词内的大写字母</string>
     <string name="rule_caps_part_hint">适用于图书和阅读应用：单词中只有一部分为大写时，«приРОДа» 读作 «природа, написано род заглавными буквами»（其中 «род» 以大写字母书写）。词典中没有的单词（«МакКой»）、带词尾的缩写（«СПИДа»）以及用来标注重音的单个元音（«бОльшую»）不播报。读屏软件不会读出此说明。</string>
     <string name="caps_part_hint">星号 * 表示这些字母的位置。留空即可恢复原来的短语。</string>
@@ -413,6 +412,7 @@
     <string name="quote_open">左引号</string>
     <string name="quote_close">右引号</string>
     <string name="quote_note_empty">留空则不朗读该引号。</string>
+    <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
     <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
     <string name="rule_letter_name_hint">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мягкий знак»。单个符号按名称读出：«#» 读作 «решётка»。文本中由单个字母构成的单词不受影响。</string>
@@ -1573,6 +1573,14 @@
     <string name="ps_note_both">开头和结尾</string>
     <string name="ps_note_start">仅开头</string>
     <string name="ps_note_none">不提示</string>
+    <string name="ps_note_voice">脚注语音</string>
+    <string name="ps_note_voice_same">与书籍相同</string>
+    <string name="ps_note_voice_other">%1$s。它来自另一个语音包，因此脚注使用书籍语音朗读</string>
+    <string name="ps_note_voice_hint">可选择书籍语音所在语音包中的语音</string>
+    <string name="ps_note_tempo">脚注语速</string>
+    <string name="ps_note_tempo_hint">×1 表示与书籍相同</string>
+    <string name="ps_note_pitch">脚注音调</string>
+    <string name="ps_note_play">试听脚注</string>
     <string name="ps_image_words">图片朗读</string>
     <string name="ps_image_words_hint">并非每张图片都有说明，说明由出版方编写</string>
     <string name="ps_image_all">提示词和说明</string>
@@ -1701,6 +1709,8 @@
     <string name="ps_hold_hint">在此期间，按耳机按键或通知栏按钮可立即继续。时间越长，耗电和占用内存越多。</string>
     <string name="ps_back_closes">暂停时返回即关闭播放器</string>
     <string name="ps_back_closes_hint">从图书或图书列表返回时，播放器也会从通知栏移除。正在朗读的图书会继续播放。如果通知栏里还留着之前的图书卡片，请将其滑走一次</string>
+    <string name="ps_other_closes">其他应用开始播放时关闭播放器</string>
+    <string name="ps_other_closes_hint">已暂停的图书会从通知栏移除，只留下另一个播放器的卡片。阅读位置会保留。如果通知栏里还留着之前的图书卡片，请将其滑走一次</string>
     <string name="ps_art">用插图代替封面</string>
     <string name="ps_art_hint">在通知栏和锁屏上显示朗读到的图片</string>
     <string name="ps_bar">通知栏进度条</string>
@@ -1709,8 +1719,6 @@
     <string name="ps_covers">书单中显示封面</string>
     <string name="ps_covers_hint">在书名旁显示书籍封面。关闭或没有封面时，显示书名的第一个字。</string>
     <string name="ps_words_covers">图片, 缩略图, 首字</string>
-    <string name="ps_other_closes">其他应用开始播放时关闭播放器</string>
-    <string name="ps_other_closes_hint">已暂停的图书会从通知栏移除，只留下另一个播放器的卡片。阅读位置会保留。如果通知栏里还留着之前的图书卡片，请将其滑走一次</string>
     <string name="ps_keep_books">将书单保存在内存中</string>
     <string name="ps_keep_books_hint">书籍有数百本时，书单和书签打开更快，但应用会占用更多内存。书籍不多时没有区别。</string>
     <string name="ps_keep_filter">记住书单筛选</string>
@@ -1845,6 +1853,10 @@
     <string name="ps_swipe_panel_idle">滚动方式下，向下滑动用于滚动文本</string>
     <string name="ps_panel">底部按钮</string>
     <string name="ps_panel_hint">隐藏后，可通过图书菜单恢复；分页方式下也可在页面上向上滑动</string>
+    <string name="ps_header_place">顶栏及其按钮的位置</string>
+    <string name="ps_header_top">顶部</string>
+    <string name="ps_header_above">底部，朗读按钮上方</string>
+    <string name="ps_header_below">底部，朗读按钮下方</string>
     <string name="ps_header">同时隐藏顶栏</string>
     <string name="ps_header_hint">与底部按钮一起隐藏。点按页面顶部边缘或执行返回操作即可恢复</string>
     <string name="ps_full">全屏</string>
@@ -1855,10 +1867,6 @@
     <string name="ps_back_stays">直到我关闭</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
-    <string name="ps_header_place">顶栏及其按钮的位置</string>
-    <string name="ps_header_top">顶部</string>
-    <string name="ps_header_above">底部，朗读按钮上方</string>
-    <string name="ps_header_below">底部，朗读按钮下方</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
     <string name="ps_page_notes">脚注显示在页面底部</string>
     <string name="ps_page_notes_hint">脚注文字显示在其编号所在页的下方</string>

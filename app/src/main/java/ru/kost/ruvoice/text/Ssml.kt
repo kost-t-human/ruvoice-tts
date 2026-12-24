@@ -2,7 +2,11 @@ package ru.kost.ruvoice.text
 
 /** Темп/высота <prosody> и <emphasis> живут прямо в text как маркеры Marks ({prosody:R:P}, *слово*).
  * en — английский кусок для другого движка (правило en_proxy, English.split). */
-data class Segment(val text: String, val breakMs: Int = 0, val paragraph: Boolean = false, val speech: Boolean = false, val en: Boolean = false)
+data class Segment(val text: String, val breakMs: Int = 0, val paragraph: Boolean = false, val speech: Boolean = false, val en: Boolean = false,
+                   /** сноска: у нее бывает свой голос (SynthRequest.aside) */ val aside: Boolean = false) {
+    /** [aside] видно, только когда он есть: по этой строке сверяют русский путь (RuPathSnapshotTest). */
+    override fun toString() = "Segment(text=$text, breakMs=$breakMs, paragraph=$paragraph, speech=$speech, en=$en${if (aside) ", aside=true" else ""})"
+}
 
 object Ssml {
     private val strength = mapOf("x-weak" to 25, "weak" to 75, "medium" to 150, "strong" to 300, "x-strong" to 1000)

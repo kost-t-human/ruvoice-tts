@@ -411,7 +411,6 @@
     <string name="rule_caps_note_hint">Для книг и читалок: после слова или фразы, выделенных заглавными буквами, звучит пояснение. «Это был ОН.» → «это был он, написано заглавными буквами». Не объявляются сокращения («США»), римские числа, заголовки целиком и имена перед репликами в пьесе. Экранный чтец этого не говорит.</string>
     <string name="caps_note">Что говорить</string>
     <string name="caps_note_hint">Пустое поле вернёт исходную фразу.</string>
-    <string name="rule_letter_name">Одиночная буква или знак по имени</string>
     <string name="rule_caps_part">Говорить о заглавных внутри слова</string>
     <string name="rule_caps_part_hint">Для книг и читалок, когда заглавными набрана часть слова: «приРОДа» → «природа, написано род заглавными буквами». Не объявляются слова не из словаря («МакКой»), сокращения с окончанием («СПИДа») и одна гласная, которой отмечают ударение («бОльшую»). Экранный чтец этого не говорит.</string>
     <string name="caps_part_hint">Звёздочка * — место для самих букв. Пустое поле вернёт исходную фразу.</string>
@@ -420,6 +419,7 @@
     <string name="quote_open">Открывающая кавычка</string>
     <string name="quote_close">Закрывающая кавычка</string>
     <string name="quote_note_empty">Пустое поле: об этой кавычке молчать.</string>
+    <string name="rule_letter_name">Одиночная буква или знак по имени</string>
     <string name="rule_lead_in">Тишина перед фразой</string>
     <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает. Книг в плеере правило не касается: у них своя настройка на вкладке \"Голос\".</string>
     <string name="rule_letter_name_hint">Запрос из одной буквы (TalkBack: буква под курсором, эхо ввода, клавиша) читается как имя буквы: «б» → «бэ», «ь» → «мягкий знак». Одиночный знак — по имени: «#» → «решётка». Внутри текста буквы-слова не трогаются.</string>
@@ -1669,6 +1669,15 @@
     <string name="ps_note_both">В начале и в конце</string>
     <string name="ps_note_start">Только в начале</string>
     <string name="ps_note_none">Без слов</string>
+    <string name="ps_note_voice">Голос сносок</string>
+    <string name="ps_note_voice_same">Как у книги</string>
+    <string name="ps_note_voice_other">%1$s. Он из другого пака, поэтому сноски читает голос книги</string>
+    <string name="ps_note_voice_hint">На выбор голоса из того же пака, что и голос книги</string>
+    <string name="ps_note_tempo">Темп сносок</string>
+    <string name="ps_note_tempo_hint">×1 - как у книги</string>
+    <string name="ps_note_pitch">Высота голоса сносок</string>
+    <string name="ps_note_play">Прослушать сноску</string>
+    <string name="ps_note_sample" translatable="false">Это пример сноски: так она прозвучит посреди книги.</string>
     <string name="ps_image_words">Картинки вслух</string>
     <string name="ps_image_words_hint">Подпись есть не у каждой картинки: её пишет издатель</string>
     <string name="ps_image_all">Слово и подпись</string>
@@ -1800,6 +1809,8 @@
     <string name="ps_hold_hint">Всё это время кнопка наушников и шторка продолжат её сразу. Чем дольше, тем больше уходит батареи и памяти.</string>
     <string name="ps_back_closes">Назад на паузе закрывает плеер</string>
     <string name="ps_back_closes_hint">Кнопка или жест назад из книги или списка книг убирает плеер и из шторки. Читающая книга играет дальше. Если карточка книги в шторке осталась с прошлого раза, смахните её один раз</string>
+    <string name="ps_other_closes">Закрывать плеер, когда заиграла другая программа</string>
+    <string name="ps_other_closes_hint">Книга на паузе уходит из шторки, и рядом остаётся только карточка другого плеера. Место в книге сохраняется. Если карточка книги в шторке осталась с прошлого раза, смахните её один раз</string>
     <string name="ps_art">Иллюстрация вместо обложки</string>
     <string name="ps_art_hint">В шторке и на экране блокировки картинка, до которой дошло чтение</string>
     <string name="ps_bar">Полоса в шторке</string>
@@ -1809,8 +1820,6 @@
     <string name="ps_covers_hint">Рядом с названием книги её обложка. Выключено или обложки нет: первая буква названия.</string>
     <string name="ps_words_covers">картинки, миниатюры, буква</string>
     <string name="ps_keep_books">Держать список книг в памяти</string>
-    <string name="ps_other_closes">Закрывать плеер, когда заиграла другая программа</string>
-    <string name="ps_other_closes_hint">Книга на паузе уходит из шторки, и рядом остаётся только карточка другого плеера. Место в книге сохраняется. Если карточка книги в шторке осталась с прошлого раза, смахните её один раз</string>
     <string name="ps_keep_books_hint">Когда книг сотни, список и закладки открываются быстрее, но приложение занимает больше памяти. Когда книг немного, разницы не будет.</string>
     <string name="ps_keep_filter">Помнить фильтр списка</string>
     <string name="ps_keep_filter_hint">Выбрали в списке книг, например, \"Начатые\" - в следующий раз он откроется таким же. Выключено: каждый раз показываются все книги. Порядок книг запоминается всегда.</string>
@@ -1945,6 +1954,10 @@
     <string name="ps_swipe_panel_idle">В свитке движение вниз прокручивает текст</string>
     <string name="ps_panel">Кнопки внизу</string>
     <string name="ps_panel_hint">Когда спрятаны, их возвращает меню книги, а без свитка ещё и движение по странице снизу вверх</string>
+    <string name="ps_header_place">Место шапки с кнопками</string>
+    <string name="ps_header_top">Вверху</string>
+    <string name="ps_header_above">Внизу, над кнопками чтения</string>
+    <string name="ps_header_below">Внизу, под кнопками чтения</string>
     <string name="ps_header">Прятать и шапку</string>
     <string name="ps_header_hint">Уходит вместе с кнопками внизу. Возвращает касание страницы у верхнего края или шаг назад</string>
     <string name="ps_full">Во весь экран</string>
@@ -1956,10 +1969,6 @@
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
-    <string name="ps_header_place">Место шапки с кнопками</string>
-    <string name="ps_header_top">Вверху</string>
-    <string name="ps_header_above">Внизу, над кнопками чтения</string>
-    <string name="ps_header_below">Внизу, под кнопками чтения</string>
     <string name="ps_page_notes">Сноски внизу страницы</string>
     <string name="ps_page_notes_hint">Текст сноски под страницей, на которой стоит её номер</string>
     <string name="ps_page_notes_idle">В свитке сноска открывается касанием её номера</string>

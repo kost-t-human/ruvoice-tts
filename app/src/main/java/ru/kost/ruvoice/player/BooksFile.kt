@@ -163,7 +163,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "openList" to bool, "readShared" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
             "timerTerms" to { v -> (v as? String)?.let(PlayerRules::timerTerms)?.joinToString(",") },
             "tempos" to { v -> (v as? String)?.let(PlayerRules::tempos)?.joinToString(";") }, "tempoStep" to one(PlayerRules.TEMPO_STEPS), "tempoShared" to bool,
-            "noteWords" to one(listOf(0, 1, 2)), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "signPairs" to one((0..Signs.RATIO).toList()), "signMath" to one((0..Signs.MATH_OFF).toList()), "signChess" to one((0..Signs.CHESS_OFF).toList()), "breakPauses" to one(listOf(0, 1, 2)), "chapterSound" to str, "leadIn" to own("leadIn", -1, 0),
+            "noteWords" to one(listOf(0, 1, 2)), "noteVoice" to str, "noteTempo" to num(0.5f, 2f), "notePitch" to num(0.5f, 2f), "imageWords" to one(listOf(0, 1, 2)), "skipBrackets" to one(listOf(0, 1, 2, 3)), "signPairs" to one((0..Signs.RATIO).toList()), "signMath" to one((0..Signs.MATH_OFF).toList()), "signChess" to one((0..Signs.CHESS_OFF).toList()), "breakPauses" to one(listOf(0, 1, 2)), "chapterSound" to str, "leadIn" to own("leadIn", -1, 0),
             "timerWarnSec" to own("timerWarnSec"), "timerMoreMin" to own("timerMoreMin"), "timerTouch" to one(listOf(0, 1, 2)), "timerVolume" to bool, "shakeSec" to own("shakeSec"), "timerAgain" to bool)
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
@@ -187,7 +187,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "openList" to false, "readShared" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
             "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to true, "covers" to true, "aheadMinutes" to 0, "aheadMb" to 500, "aheadDays" to 7, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
             "tempos" to PlayerRules.TEMPOS.joinToString(";"), "tempoStep" to 0.05f, "tempoShared" to false,
-            "noteWords" to 0, "imageWords" to 0, "skipBrackets" to 0, "signPairs" to 0, "signMath" to 0, "signChess" to 0, "breakPauses" to 1, "chapterSound" to "", "leadIn" to -1,
+            "noteWords" to 0, "noteVoice" to "", "noteTempo" to 1f, "notePitch" to 1f, "imageWords" to 0, "skipBrackets" to 0, "signPairs" to 0, "signMath" to 0, "signChess" to 0, "breakPauses" to 1, "chapterSound" to "", "leadIn" to -1,
             "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,

@@ -188,6 +188,21 @@ class PlayerPrefs(ctx: Context) {
     var noteWords: Int
         get() = int("noteWords")
         set(v) { p.edit().putInt("noteWords", v).apply() }
+    /** Голос сносок; пустой - голос книги. Другой только из того же пака: вторую модель на каждую сноску не загрузить. */
+    var noteVoice: String
+        get() = string("noteVoice")
+        set(v) { p.edit().putString("noteVoice", v).apply() }
+    /** Во сколько раз сноски быстрее и выше книги. */
+    var noteTempo: Float
+        get() = float("noteTempo")
+        set(v) { p.edit().putFloat("noteTempo", v).apply() }
+    var notePitch: Float
+        get() = float("notePitch")
+        set(v) { p.edit().putFloat("notePitch", v).apply() }
+    /** Голос, темп и высота сносок; null - во всем как книга. */
+    val noteSound: List<Any>? get() = listOf(noteVoice, noteTempo, notePitch).takeIf { it != listOf("", 1f, 1f) }
+    /** От чего зависит еще не посчитанный звук, кроме голоса и темпа: сменилось - считать заново. */
+    val heard: Any get() = tone to noteSound
     /** Картинка вслух: 0 слово и подпись, 1 только слово, 2 молчит. */
     var imageWords: Int
         get() = int("imageWords")

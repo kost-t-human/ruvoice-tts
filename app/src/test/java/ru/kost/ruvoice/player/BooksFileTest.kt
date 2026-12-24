@@ -497,7 +497,7 @@ class BooksFileTest {
         assertTrue(p.keepBooks); assertEquals(0, p.aheadMinutes); assertEquals(500_000_000L, p.aheadLimit); assertEquals(7, p.aheadDays); assertFalse(p.secondPress); assertEquals(10, p.secondPressSec)
         assertTrue(p.engineTone); assertEquals(0, p.timerChapterMin); assertTrue(p.pressExtends); assertFalse(p.whereAloud); assertEquals(0, p.imageStop); assertFalse(p.barChapter); assertFalse(p.faceDownPause)
         assertEquals(listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), p.tempos); assertEquals(0.05f, p.tempoStep); assertFalse(p.tempoShared); assertNull(p.sharedTempo)
-        assertEquals(0, p.noteWords); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn); assertEquals(ru.kost.ruvoice.text.Signs(), p.signs)
+        assertEquals(0, p.noteWords); assertNull(p.noteSound); assertEquals(0, p.imageWords); assertFalse(p.imagesSilent); assertEquals(emptyList<SkipRule>(), p.brackets); assertEquals(1, p.breakPauses); assertEquals(-1, p.leadIn); assertEquals(ru.kost.ruvoice.text.Signs(), p.signs)
         assertEquals(60, p.timerWarnSec); assertEquals(10, p.timerMoreMin); assertEquals(0, p.timerTouch); assertTrue(p.timerVolume); assertEquals(60, p.shakeSec); assertFalse(p.timerAgain)
         assertEquals(800, p.charsPerMin); assertEquals(LibBy.FOLDERS, p.libraryBy); assertEquals(LibSort.NAME, p.librarySort.by); assertEquals(LibSort.OPENED, p.recentSort.by); assertFalse(p.keepFilter); assertFalse(p.readShared)
     }

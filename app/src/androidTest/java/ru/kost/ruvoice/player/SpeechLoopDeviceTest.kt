@@ -1547,6 +1547,27 @@ class SpeechLoopDeviceTest {
         }
     }
 
+    /** Голос сноски сменили на ходу: место и порядок слов прежние, посчитано заново, а ключ готового звука другой только у абзаца со сноской. */
+    @Test fun noteVoiceOnTheGo() {
+        val first = "Ночь прошла спокойно. Утром он подошёл к замку[1] и постучал. Ворота открыл старик."; val next = first.length + 1
+        val d = BookDoc("", "", "ru", listOf(Chapter("", listOf(
+            Para(ParaKind.TEXT, first, emptyList(), listOf(NoteRef(first.indexOf(']') + 1, "n", "[1]")), 0),
+            Para(ParaKind.TEXT, "Во дворе лаяла собака.", emptyList(), emptyList(), next)))), mapOf("n" to listOf(Para(ParaKind.TEXT, "Замок стоял на горе.", emptyList(), emptyList(), 0))), null)
+        val p = PlayerPrefs(ctx); p.footnotes = true; p.noteVoice = ""; p.noteTempo = 1f; p.notePitch = 1f
+        val synth = BookSynth(ctx, d, Prefs(ctx), Prefs(ctx).sampleRate, { true }, { emptyList() }, { null }, LoopStats())
+        val was = listOf(synth.key(0), synth.key(1))
+        try {
+            readyTape(d) { l, r ->
+                val g = l.generation; val m = mels
+                p.notePitch = 0.8f; p.noteTempo = 1.2f
+                assertNotEquals(was[0], synth.key(0)); assertEquals("у абзаца без сносок ключ прежний", was[1], synth.key(1))
+                l.notesChanged(); r.await(); val s = r.starts()
+                assertEquals("чтение не начинали заново", g, l.generation); assertTrue("дальше посчитано заново", mels > m)
+                assertEquals("слова подряд: $s", s.sorted(), s); assertTrue("сноска прочитана", first.indexOf(']') + 1 in r.numbers); assertEquals(next + "Во дворе лаяла ".length, s.last())
+            }
+        } finally { p.noteTempo = 1f; p.notePitch = 1f }
+    }
+
     /** Свои паузы и высота вместо общих: сначала те же, что звучали; сменили на ходу - действуют со следующего предложения, чтение не
      * начинается заново, а готовый звук книги по прежним не годится. */
     @Test fun ownToneOnTheGo() {

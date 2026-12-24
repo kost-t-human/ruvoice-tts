@@ -6,8 +6,9 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.reader.Pronounce
 
-/** Текст абзаца для синтеза. map[i] - смещение в тексте абзаца для символа i текста, map[text.length] - конец. */
-class TtsText(val text: String, private val map: IntArray) {
+/** Текст абзаца для синтеза. map[i] - смещение в тексте абзаца для символа i текста, map[text.length] - конец. [notes] - где в [text]
+ * сноски вместе со словами вокруг них. */
+class TtsText(val text: String, private val map: IntArray, val notes: List<IntRange> = emptyList()) {
     fun toSource(offset: Int): Int = map[offset.coerceIn(0, text.length)]
     /** Есть ли в нем слова из куска абзаца [r]: молчат скобки, правки и правила "не читать". */
     fun says(r: IntRange): Boolean = text.indices.any { map[it] in r && text[it].isLetterOrDigit() }
@@ -38,7 +39,7 @@ object TtsTexts {
             val t = if (alt.isEmpty()) image else "${image.dropLast(1)}: $alt" + if (alt.last() in ".!?…。") "" else "."
             return TtsText(t, IntArray(t.length + 1))
         }
-        val sb = StringBuilder(); val map = ArrayList<Int>()
+        val sb = StringBuilder(); val map = ArrayList<Int>(); val spans = ArrayList<IntRange>()
         fun put(s: String, src: Int) { sb.append(s); repeat(s.length) { map.add(src) } }
         val src = para.text; val seen = if (tidy) Spaces.hide(src) else src
         val whole = edits.filter { it.whole }   // в сносках действуют только они
@@ -53,7 +54,10 @@ object TtsTexts {
         fun edge(w: String, at: Int) { if (w.isNotEmpty()) put(" $w", at) else if (sb.isNotEmpty() && sb.last().let { it.isLetterOrDigit() || it in ")]\"»”" }) put(".", at) }
         fun note(at: Int) {
             for (r in refs) if (r.at == at && !(afterNote && at == from)) {
-                edge(noteStart, at); put(" " + doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(said(it)) else said(it) }, at); edge(noteEnd, at)
+                if (noteStart.isEmpty()) edge("", at)   // точка - книге, а не сноске
+                val s = sb.length; if (noteStart.isNotEmpty()) edge(noteStart, at)
+                put(" " + doc.notes[r.id]!!.joinToString(" ") { if (tidy) Spaces.drop(said(it)) else said(it) }, at); edge(noteEnd, at)
+                spans += s until sb.length
             }
         }
         var i = from.coerceIn(0, src.length)
@@ -80,6 +84,6 @@ object TtsTexts {
         note(src.length)
         if (mute.isNotEmpty() && sb.none { it.isLetterOrDigit() }) return TtsText("", intArrayOf(src.length))
         map.add(src.length)
-        return TtsText(sb.toString(), map.toIntArray())
+        return TtsText(sb.toString(), map.toIntArray(), spans)
     }
 }

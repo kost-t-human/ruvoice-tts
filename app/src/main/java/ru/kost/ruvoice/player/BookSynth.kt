@@ -8,6 +8,7 @@ import android.content.res.Resources
 import android.os.Process
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import ru.kost.ruvoice.Aside
 import ru.kost.ruvoice.AudioClock
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Lists
@@ -90,8 +91,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
             if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
     }
+    /** Свой звук сносок абзаца [t]: абзацам без сносок и тем, чьи сноски звучат как книга, прежний ключ. */
+    private fun own(t: TtsText): List<Any> = if (t.notes.isEmpty()) emptyList() else player.noteSound.orEmpty()
+    private fun aside(t: TtsText): Aside? = if (t.notes.isEmpty() || player.noteSound == null) null else Aside(t.notes, player.noteVoice, player.noteTempo, player.notePitch)
     /** [Ahead.key] абзаца [i] по нынешним настройкам; null - он молчит. */
-    fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound) }
+    fun key(i: Int, sound: List<Any?> = sound()): String? = text(paras[i], 0).takeIf { it.text.isNotBlank() }?.let { Ahead.key(it, sound + own(it)) }
 
     /** Своя фраза (не текст книги) голосом книги с паузой после нее; null - не вышло. */
     fun say(text: String): List<Chunk>? {
@@ -134,8 +138,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     val p = paras[i]
                     val tts = text(p, off, afterNote && p.start + off == from)
                     // с середины - только с начала предложения; после пропуска и сноски считаем сами
-                    val saved = if (bad == i) null else if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound()) }
-                        else if (failed < 0 && !afterNote && sentenceStart(p.start + off) == p.start + off) (p.start + off).let { s -> ahead?.read(p.start, { at, words -> at < s && words.none { it.second >= s } }) { Ahead.key(text(p, 0), sound()) }?.let { middle(it, s) } } else null
+                    val saved = if (bad == i) null else if (off == 0) ahead?.read(p.start) { Ahead.key(tts, sound() + own(tts)) }
+                        else if (failed < 0 && !afterNote && sentenceStart(p.start + off) == p.start + off) (p.start + off).let { s -> ahead?.read(p.start, { at, words -> at < s && words.none { it.second >= s } }) { text(p, 0).let { Ahead.key(it, sound() + own(it)) } }?.let { middle(it, s) } } else null
                     if (saved != null) {
                         try { for (c in saved) { if (!alive || !queue.put(c, this)) return; first = false; row = 0 } }
                         catch (e: Ahead.Spoiled) { Log.e(SileroModels.TAG, "готовый звук", e); bad = i; off = e.at - p.start; continue }
@@ -143,7 +147,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast, if (fast) player.pace else 1f)
-                        val e = speak(tts.text, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
+                        val e = speak(tts, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
                         if (sink.spoke) row = 0
@@ -192,15 +196,15 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             return null
         }
 
-        /** Задача синтеза одного текста ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
-        private fun speak(text: String, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
+        /** Задача синтеза текста [t] ([before] - начало его абзаца); не null - сбой ([Error] и [NoVoiceException] повторять незачем). */
+        private fun speak(t: TtsText, before: String?, voice: String?, fast: Boolean, sink: PlayerSink): Throwable? {
             val j = SynthJob(app, null, pool, clock, onSegment).also { job = it }
             if (!alive) return null
             onJob()
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
-                val st = j.run(SynthRequest(text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen), sink, who = voice to null)
+                val st = j.run(SynthRequest(t.text, null, null, 100, 100, Process.myUid(), null,
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen, aside = aside(t)), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {

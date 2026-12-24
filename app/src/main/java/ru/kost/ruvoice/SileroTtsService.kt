@@ -212,6 +212,26 @@ object Pipeline {
             ?: return false
         return (last.speech && !closingQuote.containsMatchIn(last.text.trimEnd())) != dashEnd.containsMatchIn(before)
     }
+
+    /** Разбор текста [t], в котором куски [asides] (сноски) читаются отдельно от остального: своими сегментами с пометкой [Segment.aside].
+     * [plan] - разбор куска; ему - начало абзаца до куска (null - кусок сам по себе) и первый ли кусок. Знаки, что стояли за
+     * сноской, отдельно не читаются, но реплику закрывают. */
+    internal fun withAsides(t: String, asides: List<IntRange>, before: String?, plan: (String, String?, Boolean) -> List<Segment>): List<Segment> {
+        val out = ArrayList<Segment>(); val main = StringBuilder(before.orEmpty()); var at = 0
+        fun put(raw: String, note: Boolean) {
+            val s = if (note || at == 0) raw else raw.trimStart { it.isWhitespace() || it in ".,;:!?…»)”" }
+            if (!note) main.append(raw, 0, raw.length - s.length)
+            if (s.any { it.isLetterOrDigit() }) out += plan(s, main.toString().takeIf { !note && it.isNotEmpty() }, out.isEmpty()).let { l -> if (note) l.map { it.copy(aside = true) } else l }
+            if (!note) main.append(s)
+        }
+        for (r in asides) {
+            val from = r.first.coerceIn(at, t.length); val to = (r.last + 1).coerceIn(from, t.length)
+            put(t.substring(at, from), false); at = to
+            put(t.substring(from, to), true)
+        }
+        put(t.substring(at), false)
+        return out
+    }
     private val dashEnd = Regex("(?<=[,.!?…»\"“”])\\s[—–-]\\s*$")
 
     /** Первый сегмент запроса короче остальных: звук уходит читалке только после счёта всего
@@ -228,7 +248,7 @@ object Pipeline {
         val c = Splitter.cutMeasured(t, Rules.FAST_START_LEN, measure)
         if (c + 1 >= t.length) return   // запрос короче порога без запятой и пробела — резать негде
         out[i] = seg.copy(text = t.substring(c + 1).trim())
-        out.add(i, Segment(Splitter.head(t, c), speech = seg.speech, en = seg.en))
+        out.add(i, Segment(Splitter.head(t, c), speech = seg.speech, en = seg.en, aside = seg.aside))
     }
 
     /** Сегмент [i] длиннее двух коротких - головой и хвостом, без паузы между ними: голова прозвучит раньше, и отмена ждет не
@@ -238,7 +258,7 @@ object Pipeline {
         if (seg.en || t.length <= Rules.FAST_START_LEN * 2 || t.any { it == '{' || it == '*' } || Chess.marked(t)) return segments
         val c = Splitter.cut(t, Rules.FAST_START_LEN * 3 / 2).takeIf { t[it] == ',' && it >= Rules.FAST_START_LEN / 2 } ?: Splitter.cut(t, Rules.FAST_START_LEN)
         if (c + 1 >= t.length || t[c] != ' ' && t[c] != ',') return segments   // слово и ссылку не рвем
-        return segments.take(i) + Segment(Splitter.head(t, c), speech = seg.speech) + seg.copy(text = t.substring(c + 1).trim()) + segments.drop(i + 1)
+        return segments.take(i) + Segment(Splitter.head(t, c), speech = seg.speech, aside = seg.aside) + seg.copy(text = t.substring(c + 1).trim()) + segments.drop(i + 1)
     }
 
     /** Текст сегмента → слова для модели с ударениями (до Stress.forModel), тем же путём, что synthSegment. */

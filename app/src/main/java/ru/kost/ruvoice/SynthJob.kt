@@ -81,7 +81,12 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** паузы и высота вместо настроек RuVoice (свои у книги) */
                    val tone: Tone? = null,
                    /** как читать "10:10", математику и ходы партий вместо правил; null - как в правилах */
-                   val signs: Signs? = null)
+                   val signs: Signs? = null,
+                   /** сноски в [text] со своим голосом, темпом и высотой; null - как все остальное */
+                   val aside: Aside? = null)
+
+/** Куски [ranges] текста читает голос [voice] (пустой или не из пака голоса книги - ее же голос), темп и высота - множители. */
+class Aside(val ranges: List<IntRange>, val voice: String, val rate: Float, val pitch: Float)
 
 /** Когда ушёл последний звук (lead_in и pause_min): один на сервис, на все его запросы; у плеера свой. */
 class AudioClock { @Volatile var lastAudioAt = 0L }
@@ -263,7 +268,6 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             onSegment()
             if (gone()) return null
             val voice = Voices.load(context, wanted, tts, req.strictVoice)
-            val speakerId = voice.id
             val sym = voice.sym
             SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())
             // Текстовый слой — по языку пака голоса (не по сборке): ru — прежний русский путь, be — белорусский
@@ -276,9 +280,14 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val replacements = req.lists?.replacements ?: prefs.replacements(voice.lang)
             // Голос/темп/питч прямой речи — читаем один раз на запрос, как replacements.
             val quoteVoice = Speaker.resolve(prefs.quoteVoice, d, Voices.packs(context))?.takeIf { it.pack?.id == voice.pack?.id }
-            val quoteSpeakerId = quoteVoice?.id
             val quoteRate = prefs.quoteRate
             val quotePitch = prefs.quotePitch
+            val aside = req.aside
+            val asideVoice = aside?.voice?.ifEmpty { null }?.let { Speaker.resolve(it, d, Voices.packs(context)) }?.takeIf { it.pack?.id == voice.pack?.id }
+            // реплика внутри сноски - ее голосом: свой голос у сноски затем, чтобы не путать ее с книгой
+            fun voiceOf(seg: Segment) = (if (seg.aside) asideVoice else if (seg.speech) quoteVoice else null) ?: voice
+            fun rateOf(seg: Segment) = if (seg.aside) aside!!.rate else if (seg.speech) quoteRate else 1f
+            fun pitchOf(seg: Segment) = if (seg.aside) aside!!.pitch else if (seg.speech) quotePitch else 1f
             // Английские куски — другому движку, отдельно для экранного чтеца и для книг (en_proxy_sr / en_proxy_books),
             // только выбранному пользователем; нет его — читаем по-русски, как раньше
             val enOn = baseRules.on(if (screenReader) "en_proxy_sr" else "en_proxy_books")
@@ -297,10 +306,13 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val enWords = if (enEngine == null) 0 else if (askedEnglish) English.MIN_WORDS
                 else (if (screenReader) prefs.enMinWordsSr else prefs.enMinWords).coerceIn(English.MIN_WORDS, English.MAX_WORDS)
             // withMorph — до загрузки акцентора и мимо монитора моделей: первый абзац книги готовится той же таблицей, что и остальные
-            fun planOf(t: String, before: String? = null) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else tone.sentenceMs, if (noPauses) 0 else tone.paragraphMs, replacements, rules, enWords,
-                maxOf(tone.commaMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, rules, layer, sym.allowed)) }
+            fun planOf(t: String, before: String? = null, base: Rules = rules) = voice.pack.withMorph { Pipeline.plan(t, d, if (noPauses) 0 else tone.sentenceMs, if (noPauses) 0 else tone.paragraphMs, replacements, base, enWords,
+                maxOf(tone.commaMs, English.JOIN_MS), layer, sym.allowed, before != null && Pipeline.replyOpen(before, d, replacements, base, layer, sym.allowed)) }
             // в сообщении исключения бывает текст книги (Ssml: <break time="…">): плееру — своя строка журнала и error()
-            var segments = try { planOf(reqText, req.before) } catch (e: Exception) {
+            var segments = try {
+                if (aside == null) planOf(reqText, req.before)
+                else Pipeline.withAsides(reqText, aside.ranges, req.before) { t, before, first -> planOf(t, before, if (first) rules else rules.with("fast_start", false)) }
+            } catch (e: Exception) {
                 if (!req.player) throw e
                 Log.e(SileroModels.TAG, playerFailure("разбор", e, reqText, emptyList(), null))
                 if (!gone()) sink.error(TextToSpeech.ERROR_SYNTHESIS)
@@ -339,9 +351,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun proxySegment(seg: Segment, engine: EnglishProxy.Engine): SegOut.Proxied? {
                 val text = Marks.parse(seg.text, 0).text.trim()
                 if (text.isEmpty()) return null
-                val segRate = rate * enRate * (if (seg.speech) quoteRate else 1f)
+                val segRate = rate * enRate * rateOf(seg)
                 // общий ползунок высоты (и чтеца) только для Silero, у английского свой: высота приложения × enPitch (жалоба 18.12.2026)
-                val segPitch = (req.pitch / 100f * enPitch).coerceIn(0.5f, 2f) * (if (seg.speech) quotePitch else 1f)
+                val segPitch = (req.pitch / 100f * enPitch).coerceIn(0.5f, 2f) * pitchOf(seg)
                 val a = english.synth(text, engine.pkg, enVoice, segRate, segPitch, enLimits) { gone() } ?: return null
                 val audio = Pcm.toFloat(Pcm.resample(a.pcm, a.sampleRate, sr))
                 Pcm.gain(audio, Pcm.englishGain(Pcm.matchGain(if (req.player) playerLevel else sileroLevel, Pcm.voicedRms(audio, sr)), enVolume, volume), sr)
@@ -386,7 +398,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             models.ensureStress(voice.pack); stress.modelEnd(stress.apply(prepared, marks.text))
                         }
                         if (auditNames) audit.names(seg.text, accented, known)
-                        val segVoice = if (seg.speech) quoteVoice ?: voice else voice
+                        val segVoice = voiceOf(seg)
                         val spoken = stress.stretchShort(accented).let {
                             when (segVoice.base) { "aidar" -> stress.yaOnset(it); "kseniya", "eugene" -> stress.clusterOnset(it); else -> it }
                         }
@@ -398,8 +410,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         // у паков без types не на русском — в контур высоты ниже. Правило «интонация» выключено — всегда st.
                         val sentenceType = SentenceType.classify(marks.text, questions, rules)
                         val typeIds = if (voice.types) SentenceType.typeIds(prepared, sentenceType, seq.size, d) else LongArray(seq.size)
-                        val curSpeakerId = if (seg.speech) quoteSpeakerId ?: speakerId else speakerId
-                        val curPitch = pitch * (if (seg.speech) quotePitch else 1f)
+                        val curPitch = pitch * pitchOf(seg)
                         val al = Marks.align(marks.words, spoken, seq.size, sym)
                         for (i in al.pitches.indices) al.pitches[i] *= curPitch
                         val dashSingles = if (segVoice.types) stress.dashHold(spoken, al.rates, segVoice.base) else emptyList()   // мерено только на v5_5_ru
@@ -415,8 +426,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                             val fr = pauseFrames[seq[i].toInt()] ?: return@mapNotNull null
                             if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
                         }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
-                        val said = Marks.tokens(accented, sym); val segRate = rate * (if (seg.speech) quoteRate else 1f)
-                        SegOut.Model(tts.synthesize(seq, curSpeakerId, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
+                        val said = Marks.tokens(accented, sym); val segRate = rate * rateOf(seg)
+                        SegOut.Model(tts.synthesize(seq, segVoice.id, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
                             dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } },
                             live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { computed.addAndGet((it.size / segRate).toLong()); q.put(it) }) }), said)
                     } catch (e: java.util.concurrent.CancellationException) {
@@ -513,7 +524,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // нет в запросе (число, сокращение, латиница), подсветку не двигает.
             class Voiced(private val seg: Segment) {
                 var begun = false; private set
-                val segRate = rate * (if (seg.speech) quoteRate else 1f)
+                val segRate = rate * rateOf(seg)
                 private val tempo = Tempo.Stream(sr, segRate)
                 private var words = emptyList<Triple<Int, Int, Int>>()   // от начала сегмента
                 private var total = 0; private var got = 0               // сэмплов до Sonic: всего и пришло

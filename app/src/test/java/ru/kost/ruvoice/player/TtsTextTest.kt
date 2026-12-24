@@ -55,6 +55,17 @@ class TtsTextTest {
         assertEquals("Слово Сноска. Без точки. дальше.", say("Слово[1] дальше.", "Без точки", "Сноска.", ""))
     }
 
+    /** Сноска вместе со словами вокруг - свой кусок; точка, которая кончает фразу книги, остается книге. */
+    @Test fun notesMarked() {
+        val d = doc(mapOf("n" to listOf(para("Первая.")), "m" to listOf(para("Вторая"))))
+        fun cut(start: String, end: String) = TtsTexts.build(para("Слово[1] и дело[2].", listOf(NoteRef(8, "n", "[1]"), NoteRef(18, "m", "[2]"))), 0, d, true, emptyList(), start, end, "")
+            .let { t -> t.notes.map { t.text.substring(it).trim() } to t.notes.foldRight(t.text) { r, s -> s.removeRange(r) } }
+        assertEquals(listOf("Сноска. Первая. Конец сноски.", "Сноска. Вторая Конец сноски.") to "Слово и дело.", cut("Сноска.", "Конец сноски."))
+        assertEquals(listOf("Сноска. Первая.", "Сноска. Вторая.") to "Слово и дело.", cut("Сноска.", ""))
+        assertEquals(listOf("Первая.", "Вторая.") to "Слово. и дело..", cut("", ""))
+        assertEquals(emptyList<IntRange>(), build(para("Слово.")).notes)
+    }
+
     @Test fun footnotesOff() {
         val d = doc(mapOf("n1" to listOf(para("Текст сноски."))))
         val t = build(para("Слово[1] дальше.", listOf(NoteRef(8, "n1", "[1]"))), d = d, footnotes = false)

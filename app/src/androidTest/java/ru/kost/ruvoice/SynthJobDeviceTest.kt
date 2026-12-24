@@ -624,6 +624,28 @@ class SynthJobDeviceTest {
         assertFalse("fastStart не изменил звук", on.contentEquals(off))
     }
 
+    /** Сноске - свой голос, темп и высота, и реплике в ней тоже; слова книги до нее и после байт в байт прежние. */
+    @Test fun playerNoteVoice() {
+        val t = "Он подошёл к замку. Сноска. Замок стоял на горе. Конец сноски. Ворота были закрыты."
+        val note = listOf(t.indexOf("Сноска")..t.indexOf(" Ворота"))
+        val packs = Packs.installed(ctx.filesDir); val main = Voices.currentName(ctx)!!
+        val same = Speaker.names(SileroModels.speakers(ctx), packs).filter { it != main && it.substringBefore('/', "") == main.substringBefore('/', "") }
+        org.junit.Assume.assumeTrue("голос один", same.isNotEmpty())
+        fun pcm(a: Aside?) = pcmOf(SynthRequest(t, null, null, 100, 100, Process.myUid(), null, player = true, rateOverride = 1f, aside = a))
+        val base = pcm(Aside(note, "", 1f, 1f))
+        assertTrue("голос другого пака звучит", base.contentEquals(pcm(Aside(note, "нет/такого", 1f, 1f))))
+        fun loud(from: Int, to: Int) = (from until to).count { Math.abs(base[it].toInt()) > 300 }
+        val quarter = Prefs(ctx).sampleRate / 4
+        for ((what, a) in listOf("голос" to Aside(note, same[0], 1f, 1f), "темп" to Aside(note, "", 1.5f, 1f), "высота" to Aside(note, "", 1f, 0.8f))) {
+            val own = pcm(a); val n = minOf(base.size, own.size)
+            val head = (0 until n).firstOrNull { base[it] != own[it] } ?: n
+            val tail = (0 until n).firstOrNull { base[base.size - 1 - it] != own[own.size - 1 - it] } ?: n
+            assertTrue("$what: сноска прежняя", head + tail < n)
+            assertTrue("$what: слова до сноски другие", loud(0, head) > quarter); assertTrue("$what: слова после сноски другие", loud(base.size - tail, base.size) > quarter)
+            if (what == "темп") assertTrue("сноска не быстрее", own.size < base.size - quarter)
+        }
+    }
+
     /** Голос книги из пака, а реплики общими настройками отданы другому: голос из того же пака меняет только реплику, слова
      * автора байт в байт прежние. Голос другого пака не звучит. */
     @Test fun playerQuoteVoiceFromBookPack() {

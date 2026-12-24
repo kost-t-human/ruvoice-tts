@@ -74,6 +74,7 @@ import ru.kost.ruvoice.asHeading
 import ru.kost.ruvoice.asSwitchRow
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.clearActions
@@ -606,6 +607,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
             section(R.string.ps_group_inside)
             fun words(title: Int, hint: Int, names: List<Int>, get: KProperty0<Int>, visible: If = If(), set: (Int) -> Unit) = oneOf(title, hint, names.indices.toList(), { getString(names[it]) }, get, visible, set)
             words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
+            val notes = on(R.string.reader_read_notes, p::footnotes)
+            pick(R.string.ps_note_voice, ::noteVoiceName, keys("noteVoice"), notes, { getString(R.string.ps_note_voice_hint) }) { pickNoteVoice() }
+            slider(R.string.ps_note_tempo, { 0.5f }, 2f, 0.05f, { "×${number(it)}" }, p::noteTempo, R.string.ps_note_tempo_hint, notes) { p.noteTempo = Math.round(it * 100) / 100f }
+            slider(R.string.ps_note_pitch, { 0.5f }, 2f, 0.05f, { "×${number(it)}" }, p::notePitch, visible = notes) { p.notePitch = Math.round(it * 100) / 100f }
+            if (!page.dry) into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.ps_note_play); tag = R.string.ps_note_play; setOnClickListener { hearNote() }
+                syncs += { visibility = if (p.footnotes) View.VISIBLE else View.GONE }
+            })
             words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
             section(R.string.signs_title)
@@ -771,6 +780,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
             amount(R.string.ps_hold, "holdMinutes", R.string.ps_num_min, listOf(10, 30, 60, 180), ::hours, p::holdMinutes, note = { getString(R.string.ps_hold_hint) }) { p.holdMinutes = it }
             toggle(R.string.ps_back_closes, R.string.ps_back_closes_hint, p::backCloses) { p.backCloses = it }
+            toggle(R.string.ps_other_closes, R.string.ps_other_closes_hint, p::otherCloses, off(R.string.ps_music, p::withMusic)) { p.otherCloses = it }
             section(R.string.ps_group_shade)
             val shade = HeadsetAct.SHADE.map { Help.act(this, it) }
             choice(R.string.ps_shade_first, shade, { HeadsetAct.SHADE.indexOf(p.shadeFirst) }, back = keys("shadeFirst")) { p.shadeFirst = HeadsetAct.SHADE[it] }
@@ -780,7 +790,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 val take = BooleanArray(parts.size) { ShadePart.entries[it] in p.shadeLine }
                 dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_shade_line).setMultiChoiceItems(parts.toTypedArray(), take) { _, i, on -> take[i] = on }
                     .setPositiveButton(R.string.save) { _, _ -> change { p.shadeLine = ShadePart.entries.filterTo(HashSet()) { take[it.ordinal] } } }
-            toggle(R.string.ps_other_closes, R.string.ps_other_closes_hint, p::otherCloses, off(R.string.ps_music, p::withMusic)) { p.otherCloses = it }
                     .setNegativeButton(R.string.cancel, null).show()
             }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
@@ -865,6 +874,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                     .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
                     .setPositiveButton(R.string.ps_done, null).show()
             }
+            choice(R.string.ps_header_place, listOf(R.string.ps_header_top, R.string.ps_header_above, R.string.ps_header_below).map { getString(it) }, { r.headerPlace.ordinal }, back = keys("headerPlace")) { r.headerPlace = HeaderPlace.entries[it] }
             toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
             toggle(R.string.ps_header, R.string.ps_header_hint, r::hideHeader) { r.hideHeader = it }
             toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
@@ -875,7 +885,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private fun booksRows() {
-            choice(R.string.ps_header_place, listOf(R.string.ps_header_top, R.string.ps_header_above, R.string.ps_header_below).map { getString(it) }, { r.headerPlace.ordinal }, back = keys("headerPlace")) { r.headerPlace = HeaderPlace.entries[it] }
         val p = player
         section(R.string.ps_group_list)
         choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
@@ -981,6 +990,43 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (only == null) return
         dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
         only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
+    }
+
+    /** Голос, которым читается книга: его пак дает голоса и сноскам. */
+    private fun bookVoice() = PlayerService.bookVoice(this) ?: mainVoice()
+    private fun packOf(voice: String) = voice.substringBefore('/', "")
+
+    private fun noteVoiceName(): String {
+        val v = player.noteVoice.ifEmpty { return getString(R.string.ps_note_voice_same) }
+        val fits = bookVoice()?.let { packOf(it) == packOf(v) } == true && v in voices()
+        return if (fits) Speaker.label(v) else getString(R.string.ps_note_voice_other, Speaker.label(v))
+    }
+
+    private fun pickNoteVoice() {
+        val base = bookVoice() ?: run { snack(getString(R.string.reader_no_voice)); return }
+        val all = listOf("") + voices().filter { packOf(it) == packOf(base) }
+        lateinit var list: VoiceList; lateinit var t: SoundTrial
+        fun sound(row: Int) { (dialog as? AlertDialog)?.listView?.let { list.sound(it, row) } }
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sound(-1) }
+        dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_note_voice).run {
+            list = VoiceList(context, all.map { if (it.isEmpty()) getString(R.string.ps_note_voice_same) else Speaker.label(it) }.toTypedArray()) { i -> if (list.sounding == i) t.stop() else if (tryVoice(t, all[i].ifEmpty { base })) sound(i) }
+            setSingleChoiceItems(list, all.indexOf(player.noteVoice)) { d, i -> d.dismiss(); change { player.noteVoice = all[i] } }
+            setNegativeButton(R.string.cancel, null).setOnDismissListener { trial = null; t.close(); t.goOn() }.show()
+        }
+        trial = t
+    }
+
+    /** Предложение книги со сноской после него: слышно и голос книги, и голос сноски. Сноска - первая в книге, без нее своя фраза. */
+    private fun hearNote() {
+        sounding?.let { it.stop(); return }   // второе нажатие обрывает
+        lateinit var t: SoundTrial
+        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sounding = null; t.close(); t.goOn() }
+        if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
+        sounding = t
+        val book = sampleBook(); val p = book.chapters[0].paras[0]
+        val note = PlayerService.doc?.notes?.values?.firstOrNull { n -> n.any { it.text.any(Char::isLetter) } } ?: listOf(p.copy(text = getString(R.string.ps_note_sample)))
+        val doc = book.copy(chapters = listOf(Chapter("", listOf(p.copy(notes = listOf(NoteRef(p.text.length, "n", "")))))), notes = mapOf("n" to note))
+        t.play(t.reader(doc) { snack(getString(if (it is NoVoiceException) R.string.reader_no_voice else R.string.reader_trouble_failed)) })
     }
 
     /** Звук окон "Голос книги" и "Подобрать на слух". */

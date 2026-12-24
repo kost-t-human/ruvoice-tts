@@ -298,6 +298,26 @@ class PipelineTest {
         assertEquals(all, Pipeline.headFirst(all, 3))
     }
 
+    /** Сноска посреди реплики: читается отдельно, а реплика за ней остается репликой. */
+    @Test fun asides() {
+        val t = "— Я видел замок Сноска. Дом. Конец сноски. , и он горит, — сказал он. — Да. Сноска. Два. »."
+        fun at(from: String, to: String, i: Int = 0) = t.indexOf(from, i)..t.indexOf(to, i) + to.length - 1
+        val notes = listOf(at("Сноска", "Конец сноски."), at("Сноска", "Два.", t.indexOf("Да.")))
+        val firsts = ArrayList<Boolean>()
+        val all = Pipeline.withAsides(t, notes, null) { s, before, first ->
+            firsts += first; Pipeline.plan(s, d, 0, 0, replyOpen = before != null && Pipeline.replyOpen(before, d, Replacements.parse(emptyList()), Rules(), ru.kost.ruvoice.text.Layers.RU, d.allowed))
+        }
+        assertEquals("Сноска. Дом. Конец сноски. Сноска. Два.", all.filter { it.aside }.joinToString(" ") { it.text })
+        val book = all.filter { !it.aside }
+        assertEquals("и он горит, сказал он. — Да.", book.drop(1).joinToString(" ") { it.text })
+        assertEquals(listOf("— Я видел замок" to true, "и он горит," to true, "сказал он." to false, "— Да." to true), book.map { it.text to it.speech })
+        assertEquals(listOf(true, false, false, false), firsts)
+        // сноска в начале, в конце и без текста вокруг; границы за краем не роняют
+        fun parts(s: String, vararg r: IntRange) = Pipeline.withAsides(s, r.asList(), null) { x, _, _ -> listOf(Segment(x.trim())) }.map { it.text to it.aside }
+        assertEquals(listOf("Раз." to true, "Два." to false), parts("Раз. Два.", 0..3)); assertEquals(listOf("Раз." to false, "Два." to true), parts("Раз. Два.", 4..99))
+        assertEquals(listOf("Раз." to true), parts("Раз.", 0..3)); assertEquals(listOf("Раз." to false), parts("Раз."))
+    }
+
     @Test fun screenReaderFastStartByDefault() {
         // сообщение из чата без точек — у чтеца первый кусок режется по запятой, у книг по умолчанию нет
         val msg = "Иван Петров, ребята кто знает где можно купить нормальный зарядник для редми ноут тринадцать а то мой сдох вчера, 19:05"

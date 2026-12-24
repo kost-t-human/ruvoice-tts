@@ -121,7 +121,11 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_tempo_step, 2); assertEquals(0.25f, p.tempoStep)
         flip(R.string.ps_tempo_shared); assertTrue(p.tempoShared)
         pick(R.string.ps_note_words, 2); assertEquals(2, p.noteWords); assertEquals(str(R.string.ps_note_none), value(R.string.ps_note_words))
-        flip(R.string.reader_read_notes); assertFalse("сноски не читают, а слова вокруг видны", shown(R.string.ps_note_words)); flip(R.string.reader_read_notes)
+        assertEquals(str(R.string.ps_note_voice_same), value(R.string.ps_note_voice))
+        val main = Voices.currentName(ctx)!!; val near = Voices.voiceNames(ctx).filter { it.substringBefore('/', "") == main.substringBefore('/', "") }
+        pick(R.string.ps_note_voice, 1); assertEquals(near[0], p.noteVoice); assertEquals(Speaker.label(near[0]), value(R.string.ps_note_voice))
+        slide(R.string.ps_note_tempo, 1.25f); assertEquals(1.25f, p.noteTempo); slide(R.string.ps_note_pitch, 0.8f); assertEquals(0.8f, p.notePitch)
+        flip(R.string.reader_read_notes); for (t in listOf(R.string.ps_note_words, R.string.ps_note_voice, R.string.ps_note_tempo, R.string.ps_note_pitch)) assertFalse("сноски не читают, а строка о них видна", shown(t)); flip(R.string.reader_read_notes)
         pick(R.string.ps_image_words, 1); assertEquals(1, p.imageWords)
         pick(R.string.ps_brackets, 3); assertEquals(listOf(SkipRule.Brackets(false), SkipRule.Brackets(true)), p.brackets)
         assertEquals(str(R.string.signs_chess_auto), value(R.string.signs_chess))
@@ -230,8 +234,8 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
-            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
-            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
+            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
+            tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false

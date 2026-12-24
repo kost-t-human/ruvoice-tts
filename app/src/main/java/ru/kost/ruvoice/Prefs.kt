@@ -257,11 +257,11 @@ class Prefs(private val context: Context) {
             "en_sr_timeout" to enSrTimeoutMs,
             "sr_edit_markers" to srEditMarkers,
             "caps_note" to capsNote,
-            "en_volume" to enVolume.toDouble(),
-            "audit_names" to auditNames,
             "caps_part" to capsPart,
             "quote_open" to quoteOpen,
             "quote_close" to quoteClose,
+            "en_volume" to enVolume.toDouble(),
+            "audit_names" to auditNames,
             "audit_dict_names" to auditDict(Audit.Kind.NAMES),
             "audit_dict_replace" to auditReplaceDict,
         )
@@ -314,11 +314,11 @@ class Prefs(private val context: Context) {
         (prefsMap["en_min_words_sr"] as? Number)?.let { enMinWordsSr = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["sr_edit_markers"] as? String)?.let { srEditMarkers = it }
         (prefsMap["caps_note"] as? String)?.let { capsNote = it }
-        (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
-        (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["caps_part"] as? String)?.let { capsPart = it }
         (prefsMap["quote_open"] as? String)?.let { quoteOpen = it }
         (prefsMap["quote_close"] as? String)?.let { quoteClose = it }
+        (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
+        (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_pitch"] as? Number)?.let { enPitch = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_volume"] as? Number)?.let { enVolume = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["focus_level"] as? Number)?.let { focusLevel = it.toInt().coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
