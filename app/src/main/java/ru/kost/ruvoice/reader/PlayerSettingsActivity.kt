@@ -912,9 +912,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
-        toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
         rare {
             section(R.string.ps_group_look)
+            toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
             amount(R.string.ps_screen_min, "screenMinutes", R.string.ps_num_min, listOf(0, 2, 5, 10, 30), { if (it > 0) minutes(it) else getString(R.string.ps_screen_min_phone) }, r::screenMinutes,
                 off(R.string.ps_screen) { r.keepScreenOn == KeepScreenOn.ALWAYS }, { getString(R.string.ps_screen_min_hint) }) { r.screenMinutes = it }
             pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {

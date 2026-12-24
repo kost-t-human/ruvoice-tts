@@ -243,7 +243,7 @@ class PlayerSettingsTest : BookScreen() {
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
-        val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder)
+        val plain = setOf(R.string.ps_voice, R.string.fe_title, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
         try {
             settings { for (t in VOICE..BOOKS) {
@@ -327,17 +327,20 @@ class PlayerSettingsTest : BookScreen() {
     }
 
     /** Галочка "Только изменённые": без слова - все, что меняли, со словом - только среди них. */
-    @Test fun searchOnlyChanged() = settings(BOOKS) {
-        fun answer(open: AlertDialog) = main { open.findViewById<TextView>(R.id.found)!!.text.toString() }
-        main { a.findViewById<View>(R.id.settings_search).performClick() }
-        val empty = a.dialog as AlertDialog
-        main { empty.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(str(R.string.ps_find_unchanged), answer(empty)); main { empty.dismiss() }
-        flip(R.string.ps_keep_books)
-        main { a.findViewById<View>(R.id.settings_search).performClick() }
-        val d = a.dialog as AlertDialog
-        main { d.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(ctx.resources.getQuantityString(R.plurals.ps_found, 1, 1), answer(d))
-        type(str(R.string.ps_timer)); waitFor("среди изменённых таймера нет") { answer(d) == str(R.string.ps_found_none) }
-        main { d.dismiss() }
+    @Test fun searchOnlyChanged() {
+        for (n in listOf("player", "reading")) ctx.getSharedPreferences(n, android.content.Context.MODE_PRIVATE).edit().clear().commit()   // часть уже сменил setUpScreen
+        settings(BOOKS) {
+            fun answer(open: AlertDialog) = main { open.findViewById<TextView>(R.id.found)!!.text.toString() }
+            main { a.findViewById<View>(R.id.settings_search).performClick() }
+            val empty = a.dialog as AlertDialog
+            main { empty.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(main { all(empty.findViewById(R.id.hits)!!, TextView::class.java).joinToString { it.text } }, str(R.string.ps_find_unchanged), answer(empty)); main { empty.dismiss() }
+            flip(R.string.ps_keep_books)
+            main { a.findViewById<View>(R.id.settings_search).performClick() }
+            val d = a.dialog as AlertDialog
+            main { d.findViewById<View>(R.id.onlyChanged)!!.performClick() }; assertEquals(ctx.resources.getQuantityString(R.plurals.ps_found, 1, 1), answer(d))
+            type(str(R.string.ps_timer)); waitFor("среди изменённых таймера нет") { answer(d) == str(R.string.ps_found_none) }
+            main { d.dismiss() }
+        }
     }
 
     /** "Настроить" в листах темпа и таймера открывает настройки сразу на своей строке. */
