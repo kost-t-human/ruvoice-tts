@@ -105,8 +105,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // После импорта окно создаётся заново (finish + startActivity), поэтому Snackbar
-        // «Настройки импортированы» показываем здесь, а не в месте вызова.
-        val going = change
+        // «Настройки импортированы» показываем здесь, а не в месте вызова. Окно, которое ждет импорта, еще живо (это второе) - дождется само.
+        val going = change?.takeIf { it.window.isDestroyed }
         if (going != null) { going.window = this; going.wait = null; intent.putExtra(EXTRA_IMPORT_DONE, true); root.post { if (change === going && !isFinishing) going.wait = settingsWait() } }
         else if (intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) {
             intent.removeExtra(EXTRA_IMPORT_DONE)
@@ -144,11 +144,11 @@ class SettingsActivity : AppCompatActivity() {
                 R.id.about -> { startActivity(Intent(this, AboutActivity::class.java)); true }
                 R.id.export_settings -> {
                     saveAllVisiblePages()
-                    exportLauncher.launch("ruvoice-settings.json")
+                    root.picks { exportLauncher.launch("ruvoice-settings.json") }
                     true
                 }
                 R.id.import_settings -> {
-                    importLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                    root.picks { importLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
                     true
                 }
                 else -> false
@@ -177,6 +177,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); now.start(); PlayerService.recheck() }
     override fun onResume() { super.onResume(); if (!intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) profileWatch.resume() }   // посреди импорта - нет, см. replacing
     override fun onPause() { profileWatch.pause(); super.onPause() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (!hasFocus) saveFields() }
     override fun onStop() { now.stop(); PlayerService.recheck(); super.onStop() }
 
     /** После смены профиля: prefs другие целиком — окно заново, как после импорта, на той же вкладке. */
@@ -532,7 +533,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             list.addView(row)
         }
-        v.findViewById<Button>(R.id.packsInstall).setOnClickListener { packLauncher.launch(arrayOf("application/zip", "*/*")) }
+        v.findViewById<Button>(R.id.packsInstall).setOnClickListener { it.picks { packLauncher.launch(arrayOf("application/zip", "*/*")) } }
         packsDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.packs_title).setView(v)
             .setPositiveButton(R.string.close, null).show()
     }

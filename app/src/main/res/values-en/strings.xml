@@ -1289,6 +1289,7 @@
     <string name="dict_loading">Reading the list…</string>
     <string name="dict_not_saved">The edit was not saved, the phone may be out of space. It is only on the screen for now, saving will be tried again with your next edit.</string>
     <string name="dict_changed">The list was changed in another window. The new version is shown, repeat your edit.</string>
+    <string name="dict_gone">This list is gone, the line was not put back</string>
     <string name="changes_title">What will change</string>
     <string name="changes_without">What will change without it</string>
     <string name="changes_counting">Checking the chapter: %d%%. You can save without waiting.</string>

@@ -1338,6 +1338,7 @@
     <string name="dict_loading">Читаю список…</string>
     <string name="dict_not_saved">Правка не записалась: возможно, на телефоне нет места. Она пока только на экране, запись повторится со следующей правкой.</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
+    <string name="dict_gone">Этого списка уже нет, строка не возвращена</string>
     <string name="changes_title">Что изменится</string>
     <string name="changes_without">Что изменится без неё</string>
     <string name="changes_counting">Проверяю главу: %d %%. Записать можно, не дожидаясь.</string>

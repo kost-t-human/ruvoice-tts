@@ -141,6 +141,12 @@ object Dicts {
         if (l.size < n) replace(f, l.joinToString("\n"))
     }
 
+    /** Вернуть строку [line] на место [at], с которого ее убрала вкладка: самой вкладки уже нет. */
+    fun insertLine(root: File, kind: Kind, name: String, at: Int, line: String): Unit = synchronized(writing) {
+        val f = file(root, kind, name).takeIf { it.exists() } ?: return
+        replace(f, f.readLines().toMutableList().apply { add(at.coerceAtMost(size), line) }.joinToString("\n"))
+    }
+
     /** С этого начинается выключенная строка своего списка: она остается на своем месте комментарием, и прежние версии ее тоже не читают. */
     const val OFF = "#off "
 

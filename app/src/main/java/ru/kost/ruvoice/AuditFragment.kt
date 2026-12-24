@@ -1,7 +1,6 @@
 package ru.kost.ruvoice
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -9,6 +8,7 @@ import android.text.TextUtils
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.divider.MaterialDivider
 import android.view.Gravity
@@ -88,7 +88,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             accentIn = uri
             runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = getString(R.string.accent_book_file, displayName(uri).replace(AccentBatch.bookExt, ""))
-            if (prefs.accentBookTxt) accentTxtLauncher.launch("$name.txt") else accentOutLauncher.launch("$name.fb2")
+            if (!requireView().picks { if (prefs.accentBookTxt) accentTxtLauncher.launch("$name.txt") else accentOutLauncher.launch("$name.fb2") }) releaseRead(uri)
         }
     }
     private fun releaseRead(uri: Uri) = AccentBatch.giveBack(requireContext(), uri)
@@ -106,9 +106,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
     private val folderLauncher = registerForActivityResult(PickFolder()) { tree ->
         if (tree == null) AccentBatch.folderRefused(requireContext()) else { AccentBatch.start(requireContext(), tree); askNotify() }
     }
-    private fun pickFolder() = pick { folderLauncher.launch(null) }
-    /** Приложения для выбора файлов может и не быть. */
-    private fun pick(open: () -> Unit) = try { open() } catch (e: ActivityNotFoundException) { snack(requireView(), getString(R.string.books_no_picker)) }
+    private fun pickFolder() { requireView().picks { folderLauncher.launch(null) } }
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}   // размечать это не мешает
     private fun askNotify() {
         val ctx = requireContext()
@@ -182,9 +180,9 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             // «Имена» — и вкладка, и список ударений: говорим прямо, что словари не трогаем
             MaterialAlertDialogBuilder(requireContext()).setTitle(getString(R.string.audit_clear_confirm, name)).setMessage(R.string.audit_clear_note)
                 .setPositiveButton(R.string.audit_clear) { _, _ ->
-                    val before = prefs.audit.text(kind)
+                    val before = prefs.audit.text(kind); val host = requireActivity()
                     prefs.audit.clear(kind, hidden); refresh()
-                    snack(requireView(), getString(R.string.audit_cleared), 6000) { setAction(R.string.undo) { try { prefs.audit.load(kind, before) } catch (e: IOException) { snack(requireView(), resources.errorText(e)) {} }; refresh() }.patient() }
+                    snack(requireView(), getString(R.string.audit_cleared), 6000) { setAction(R.string.undo) { try { prefs.audit.load(kind, before) } catch (e: IOException) { view?.let { snack(it, resources.errorText(e)) } }; seen(host) }.patient() }
                 }
                 .setNegativeButton(R.string.cancel, null).show()
         }
@@ -200,7 +198,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 R.string.cancel to {}, R.string.audit_scan_pick to {
                     // имена ищутся по русским словарям и морфологии: голосу другого языка собирать нечем
                     if (voiceLang(requireContext()) != "ru") snack(requireView(), getString(R.string.audit_scan_not_ru))
-                    else scanLauncher.launch(arrayOf("*/*"))
+                    else v.picks { scanLauncher.launch(arrayOf("*/*")) }
                 },
                 extra = Triple(R.string.accent_book_caption, R.string.accent_book_go) { accentDialog() })
         }
@@ -340,9 +338,9 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 keep()
                 // очередь одна: пока она не кончилась, показать ее
                 val s = AccentBatch.state.value
-                if (s != null && (s.running || s.queue.next >= 0)) many(s) else pick { manyLauncher.launch(arrayOf("*/*")) }
+                if (s != null && (s.running || s.queue.next >= 0)) many(s) else requireView().picks { manyLauncher.launch(arrayOf("*/*")) }
             },
-            R.string.audit_scan_pick to { keep(); accentInLauncher.launch(arrayOf("*/*")) })
+            R.string.audit_scan_pick to { keep(); requireView().picks { accentInLauncher.launch(arrayOf("*/*")) } })
     }
 
     /**
@@ -454,6 +452,9 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         }.start()
     }
 
+    /** Вернули "Отменить": вкладку [host] за это время могли построить заново, показать на той, что есть. */
+    private fun seen(host: FragmentActivity) { (alive(host) as AuditFragment?)?.refresh() }
+
     private fun refresh() {
         val query = filterField.text?.toString()?.trim().orEmpty(); val only = only
         // "Очистить" стерло бы и имена других книг, а их здесь не видно
@@ -560,13 +561,14 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 val dict = if (replace) Dicts.Kind.REPLACE else Dicts.Kind.STRESS
                 val left = try { Dicts.appendLine(ctx.filesDir, dict, name, line); prefs.audit.remove(kind, e.word) }
                     catch (x: IOException) { snack(requireView(), ctx.errorText(x)); return@setPositiveButton } finally { val at = items.indexOf(e); refresh(); spoken(at.coerceAtLeast(0)) }
+                val host = requireActivity()
                 val shown = if (replace) line.substringAfter(" = ") else DictLines.accentDisplay(line.substringAfter(' '))
                 snack(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000) {
                     setAction(R.string.undo) {
                         // только своя строка и своя запись: словарь и список за эти секунды могли дополнить
                         try { Dicts.removeLine(ctx.filesDir, dict, name, line); left?.let { prefs.audit.restore(kind, it) } }
                         catch (x: IOException) { view?.let { snack(it, ctx.errorText(x)) } }
-                        refresh()
+                        seen(host)
                     }.patient()
                 }
             }

@@ -2,9 +2,12 @@ package ru.kost.ruvoice.reader
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Parcelable
+import android.util.SparseArray
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.CompoundButton
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
@@ -23,6 +26,7 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.material.slider.Slider
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.`is`
@@ -38,6 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
+import ru.kost.ruvoice.Audit
 import ru.kost.ruvoice.DictListFragment
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Later
@@ -191,7 +196,6 @@ class DictScreenTest : BookScreen() {
     @Test fun settingsFileWithBigList() {
         val big = (0 until 60_000).joinToString("\n") { i -> "слово" + String(CharArray(4) { k -> 'а' + i / intArrayOf(1, 20, 400, 8000)[k] % 20 }).let { "$it слов+о$it" } }
         val json = File(root, "settings.json"); val small = "кот к+от\n"; stress.writeText(big)
-        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
         try { screen(0) {
             main { a.exportTo(Uri.fromFile(json)) }; waitFor("записан", 60_000) { runCatching { SettingsJson.parse(json.readText()).stress!![Dicts.MAIN] }.getOrNull() == big }
             stress.writeText(small); main { a.importFrom(Uri.fromFile(json)) }; tapOn(withText(R.string.import_confirm_yes), isDialog())
@@ -202,7 +206,6 @@ class DictScreenTest : BookScreen() {
     /** Импорт еще пишет, а окно создали заново (сменилась тема): новое ждет его и само уступает место, прежние поля поверх не записаны. */
     @Test fun windowRecreatedDuringImport() {
         val json = File(root, "settings.json"); val p = Prefs(ctx); val rate = p.rate
-        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
         try { p.rate = 1.25f; json.writeText(p.exportJson()); p.rate = 0.75f; screen(0) { sc ->
             main { a.importFrom(Uri.fromFile(json)) }; seen(withText(R.string.import_confirm_yes), isDialog())
             val g = busy(Later.IO); tapOn(withText(R.string.import_confirm_yes), isDialog())
@@ -225,6 +228,92 @@ class DictScreenTest : BookScreen() {
             waitFor("удален") { !asked.exists() }; assertEquals("дом д+ом\n", other.readText())
         }
     }
+    private fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
+    private fun shown() = a.supportFragmentManager.fragments.first { it.isResumed }.requireView()
+    /** Удалить строку действием чтеца. */
+    private fun delete(i: Int) = main { row(i)!!.run { val x = createAccessibilityNodeInfo().actionList.first { it.label == ctx.getString(R.string.delete) || it.label == a.getString(R.string.delete) }; performAccessibilityAction(x.id, null) } }
+    /** Уйти на "Голос", а прежнюю вкладку пейджер убирает совсем, как после долгого пути по вкладкам. */
+    private fun dropTab() {
+        val was = main { a.supportFragmentManager.fragments.first { it.isResumed } }; main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(0, false) }
+        waitFor("вкладка ушла") { main { !was.isResumed } }; main { a.supportFragmentManager.beginTransaction().remove(was).commitNow() }; assertNull(main { was.view })
+    }
+
+    /** Другое окно сменило темп и паузу: это не пишет поверх свое нетронутое, а вернулись в него - показывает новое. Смененное здесь пишется. */
+    @Test fun otherWindowsValuesStay() {
+        val p = Prefs(ctx)
+        screen(0) { sc ->
+            main { p.rate = 1.5f; a.saveAllVisiblePages() }; assertEquals("нетронутое не записано", 1.5f, p.rate, 0.001f)
+            main { shown().findViewById<Slider>(R.id.pitch).value = 1.2f; a.saveAllVisiblePages() }; assertEquals(1.2f, p.pitch, 0.001f); assertEquals(1.5f, p.rate, 0.001f)
+            sc.moveToState(Lifecycle.State.STARTED); p.rate = 0.75f; sc.moveToState(Lifecycle.State.RESUMED)
+            waitFor("окно с новым темпом") { top()?.let { w -> a = w; main { w.findViewById<Slider>(R.id.rate)?.value } } == 0.75f }
+            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { shown().findViewById<View>(R.id.pauseSentence) } != null }
+            p.commaPauseMs = 555
+            // шторку опустили: паузы у окна нет, а плитка профиля сейчас унесет настройки
+            main { shown().findViewById<TextView>(R.id.pauseSentence).text = "777"; a.onWindowFocusChanged(false) }; assertEquals(777, p.sentencePauseMs)
+            main { a.saveAllVisiblePages() }; assertEquals(555, p.commaPauseMs)
+        }
+        assertEquals(0.75f, p.rate, 0.001f); assertEquals(555, p.commaPauseMs)
+    }
+
+    /** Окно построили заново, а настройки за это время сменил профиль: прежние значения полей система поверх новых не кладет. */
+    @Test fun oldFieldsAreNotRestored() = screen(0) {
+        fun back(change: (View) -> Unit) = shown().let { v -> val st = SparseArray<Parcelable>(); v.saveHierarchyState(st); change(v); v.restoreHierarchyState(st); v }
+        main { assertEquals(1.7f, back { it.findViewById<Slider>(R.id.rate).value = 1.7f }.findViewById<Slider>(R.id.rate).value, 0.001f) }
+        main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { shown().findViewById<View>(R.id.pauseSentence) } != null }
+        main { assertEquals("777", back { it.findViewById<TextView>(R.id.pauseSentence).text = "777" }.findViewById<TextView>(R.id.pauseSentence).text.toString()) }
+    }
+
+    /** То же с тумблером списка: состояние прежнего списка не включает и не выключает новый. */
+    @Test fun switchOfOldListIsNotRestored() {
+        Dicts.file(root, Dicts.Kind.STRESS, "Второй").writeText("дом д+ом\n"); val p = Prefs(ctx); p.setOff(Dicts.Kind.STRESS, setOf("Второй"))
+        screen {
+            val st = SparseArray<Parcelable>(); main { assertTrue(v<CompoundButton>(R.id.dictOn).isChecked); shown().saveHierarchyState(st) }
+            p.setCurrent(Dicts.Kind.STRESS, "Второй"); main { page()!!.onResume() }; waitFor("второй") { words() == listOf(accents("д+ом")) }
+            main { shown().restoreHierarchyState(st) }; assertEquals(setOf("Второй"), p.off(Dicts.Kind.STRESS)); assertFalse(main { v<CompoundButton>(R.id.dictOn).isChecked })
+        }
+    }
+
+    /** На второй половине экрана текущим выбрали другой список: правка и тумблер - про тот, что на экране здесь. */
+    @Test fun actsOnListOnScreen() {
+        stress.writeText("берег б+ерег\nзамок з+амок\n"); val other = Dicts.file(root, Dicts.Kind.STRESS, "Второй").apply { writeText("дом д+ом\n") }; val p = Prefs(ctx)
+        screen {
+            waitFor("строки") { words().size == 2 }; p.setCurrent(Dicts.Kind.STRESS, "Второй")
+            delete(0); waitFor("удалена") { stress.readText().trim() == "замок з+амок" }; assertEquals("дом д+ом\n", other.readText())
+            main { v<View>(R.id.dictOn).performClick() }; assertEquals(setOf(Dicts.MAIN), p.off(Dicts.Kind.STRESS))
+            waitFor("на экране он же") { words() == listOf(accents("з+амок")) }
+        }
+    }
+
+    /** "Отменить", когда вкладки уже нет: строка на прежнем месте в файле. */
+    @Test fun undoAfterTabIsGone() {
+        stress.writeText("берег б+ерег\nзамок з+амок\nмука м+ука")
+        screen {
+            waitFor("строки") { words().size == 3 }; delete(1); waitFor("удалена") { "замок" !in stress.readText() }; seen(withText(R.string.undo), RootMatchers.DEFAULT)
+            dropTab(); tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернулась") { stress.readText() == "берег б+ерег\nзамок з+амок\nмука м+ука" }
+        }
+    }
+
+    /** Список, из которого удалили строку, тем временем убрали: в чужой она не попадает, и об этом сказано. */
+    @Test fun undoWithoutList() {
+        val mine = Dicts.file(root, Dicts.Kind.STRESS, "Мой").apply { writeText("кот к+от\nдом д+ом\n") }; stress.writeText("берег б+ерег\n"); Prefs(ctx).setCurrent(Dicts.Kind.STRESS, "Мой")
+        screen {
+            waitFor("строки") { words().size == 2 }; delete(0); waitFor("удалена") { "дом" !in mine.readText() }; mine.delete()
+            tapOn(withText(R.string.undo), RootMatchers.DEFAULT); seen(withText(R.string.dict_gone), RootMatchers.DEFAULT)
+            assertFalse(mine.exists()); assertEquals("берег б+ерег\n", stress.readText())
+        }
+    }
+
+    /** То же на "Проверке": очищенные имена возвращаются и без вкладки. */
+    @Test fun undoClearAfterTabIsGone() {
+        val audit = Prefs(ctx).audit; val k = Audit.Kind.NAMES; val before = audit.text(k)
+        try { screen(0) {
+            audit.load(k, ""); audit.add(k, "Мавромихали", "Мавромих+али", "Вошел Мавромихали.", 1)
+            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(4, false) }; waitFor("проверка") { main { shown().findViewById<View>(R.id.clear)?.isShown } == true }
+            main { shown().findViewById<View>(R.id.clear).performClick() }; tapOn(withText(R.string.audit_clear), isDialog()); waitFor("очищено") { audit.entries(k).isEmpty() }
+            seen(withText(R.string.undo), RootMatchers.DEFAULT); dropTab(); tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернулось") { audit.entries(k).any { it.word == "Мавромихали" } }
+        } } finally { audit.load(k, before) }
+    }
+
     private fun page() = main { a.supportFragmentManager.fragments.firstOrNull { it is DictListFragment && it.isResumed } as DictListFragment? }
     private fun open(k: Dicts.Kind) = main { page()!!.requireView().findViewById<TextView>(R.id.dictName).text.toString() }.also { assertEquals(k, if (page() is ru.kost.ruvoice.StressFragment) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) }
     private fun lists(k: Dicts.Kind) = Dicts.dir(root, k).listFiles()!!.map { it.name }.filter { it.endsWith(".txt") }.sorted()

@@ -26,6 +26,7 @@
             app:suffixText="@string/ms_suffix">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/pauseSentence"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
@@ -40,6 +41,7 @@
             app:suffixText="@string/ms_suffix">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/pauseParagraph"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
@@ -54,6 +56,7 @@
             app:suffixText="@string/ms_suffix">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/pauseComma"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
@@ -68,6 +71,7 @@
             app:suffixText="@string/ms_suffix">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/pauseDash"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
@@ -97,6 +101,7 @@
             app:suffixText="@string/min_suffix">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/idleMinutes"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />

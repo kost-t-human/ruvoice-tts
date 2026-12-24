@@ -27,7 +27,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.descendants
 import androidx.core.view.doOnNextLayout
+import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -92,8 +94,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     protected open val sorted: Boolean = false
     protected open fun sortKey(parsed: Any): String = ""
 
-    /** Файл текущего списка. */
-    protected val file: File get() = prefs.current(kind)
+    /** Файл списка, который на экране: текущим другое окно тем временем могло выбрать не его. */
+    protected val file: File get() = opened ?: prefs.current(kind)
     /** Системный список и его удалённые: смотреть и смахивать строки можно, править и удалять — нет. */
     protected val readOnly: Boolean get() = Dicts.isSystem(Dicts.name(file))
     private val main = Handler(Looper.getMainLooper())
@@ -173,7 +175,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
 
     private fun launchExport(from: File, how: Export) {
         exporting = from to how
-        exportLauncher.launch(Dicts.name(from) + if (how == Export.REGEX) "-regex.txt" else ".txt")
+        requireView().picks { exportLauncher.launch(Dicts.name(from) + if (how == Export.REGEX) "-regex.txt" else ".txt") }
     }
 
     /** Записать список [from] в выбранный файл. В фоне: в списке бывает сто тысяч строк, а файл лежит и в облаке. */
@@ -250,7 +252,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             val name = Dicts.name(file)
             val off = prefs.off(kind)
             if ((name in off) == !checked) return@setOnCheckedChangeListener // это loadLines выставил
-            prefs.setOff(kind, if (checked) off - name else off + name)
+            prefs.setOff(kind, if (checked) off - name else off + name); prefs.setCurrent(kind, name)
             loadLines(); warm()
         }
         recycler.layoutManager = LinearLayoutManager(requireContext())
@@ -284,13 +286,14 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     @VisibleForTesting internal var repeats: RepeatsDialog? = null; private set
     /** Убрать строки [drop] списка [name], каким он был при проверке ([was]). Прежний остается рядом, выключенный. */
     private fun clean(name: String, was: String, drop: Set<Int>) {
-        val ctx = requireContext(); val root = ctx.filesDir
+        val ctx = requireContext(); val root = ctx.filesDir; val host = requireActivity()
         // копия включена хоть в одном профиле - и там она перебьет сам список
         fun off(change: (Set<String>) -> Set<String>) = Profiles(ctx).everywhere { ProfileData.off(it, kind, change) }
-        fun reload() { if (view != null) { loadLines(); warm() } }
+        fun tab() = alive(host) as DictListFragment?
+        fun reload() { tab()?.run { loadLines(); warm() } }
         fun attempt(f: () -> Boolean): Boolean {
-            val done = try { f() } catch (e: java.io.IOException) { reload(); snack(getString(R.string.err_write_file)); return false }
-            reload(); if (!done) snack(getString(R.string.dict_changed))
+            val done = try { f() } catch (e: java.io.IOException) { reload(); tab()?.run { snack(getString(R.string.err_write_file)) }; return false }
+            reload(); if (!done) tab()?.run { snack(getString(R.string.dict_changed)) }
             return done
         }
         sheet.persist()   // правку, которая еще пишется, чистка увидит и не затрет
@@ -320,12 +323,12 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     override fun save(v: View) { persist(quiet = true) }
 
     /** «Проверка» дописывает слова прямо в файл списка; правки вкладки уже записаны (onPause), так что перечитать безопасно. */
-    override fun onResume() { super.onResume(); if (view != null && !sheet.loading && !sheet.fresh(file)) loadLines() }
+    override fun onResume() { super.onResume(); if (view != null && !sheet.loading && !sheet.fresh(prefs.current(kind))) loadLines() }
     private var opened: File? = null
 
     /** Прочесть открытый список; [then] - когда он на экране. Ушли или открыли другой - не зовется. */
     private fun loadLines(then: () -> Unit = {}) {
-        val f = file; val again = opened == f; opened = f
+        val f = prefs.current(kind); val again = opened == f; opened = f
         others = ConcurrentHashMap()
         val off = prefs.off(kind)
         val names = prefs.dictFiles(kind).map { Dicts.name(it) }
@@ -439,6 +442,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
 
     /** Пересчитать видимый список после изменения строк или фильтра. */
     protected fun refresh() {
+        if (view == null) return
         find?.drop()
         val rows = sheet.rows
         val query = filterField.text?.toString()?.trim().orEmpty()
@@ -483,7 +487,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         box.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         box.findViewById<Button>(R.id.preview).setOnClickListener { btn -> text()?.let { (activity as SettingsActivity).preview(btn, it) } }
         box.findViewById<Button>(R.id.analyze).setOnClickListener { text()?.let { (activity as SettingsActivity).analyze(it) } }
-        MaterialAlertDialogBuilder(ctx).setTitle(R.string.check).setView(box).setPositiveButton(R.string.close, null).show()
+        MaterialAlertDialogBuilder(ctx).setTitle(R.string.check).setView(NestedScrollView(ctx).apply { addView(box) }).setPositiveButton(R.string.close, null).show()
     }
 
     /** TalkBack: подпись двойного тапа («Изменить» / «Открыть в своём списке») и действие смахивания
@@ -514,19 +518,28 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     private fun deleted(root: File, name: String, lineIndex: Int, removed: String) {
         moved(root, name, removed, away = true)
         if (view == null) return
+        val host = requireActivity()
         // якорь на FAB: иначе снекбар ложится под «+», и тап по «Отменить» открывает диалог
         snack(recycler, getString(when (name) { Dicts.SYSTEM -> R.string.system_disabled; Dicts.REMOVED -> R.string.system_restored; else -> R.string.deleted }),
             6000) { // LENGTH_LONG (2,75 с) не хватает, чтобы дотянуться до «Отменить»
             setAnchorView(requireView().findViewById<View>(R.id.add))
-            setAction(R.string.undo) {
-                // за 6 с могли открыть другой список — возвращаем строку туда, откуда убрали
-                if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
-                sheet.loaded()
-                sheet.edit { insert(lineIndex.coerceAtMost(lines.size), removed) }; refresh()
-                commit { moved(root, name, removed, away = false) }
-            }
+            setAction(R.string.undo) { (alive(host) as DictListFragment? ?: this@DictListFragment).putBack(host, root, name, lineIndex, removed) }
             patient()
         }
+    }
+
+    /** «Отменить» удаление строки [line]: она снова в списке [name], откуда ее убрали, хотя за это время могли открыть другой список и уйти со вкладки. */
+    private fun putBack(host: FragmentActivity, root: File, name: String, at: Int, line: String) {
+        fun say(text: Int) = snack(host.findViewById(R.id.root), host.getString(text))
+        if (!Dicts.file(root, kind, name).exists()) { say(R.string.dict_gone); return }   // переименовали или удалили
+        if (view == null) {
+            try { if (name != Dicts.SYSTEM) Dicts.insertLine(root, kind, name, at, line) } catch (e: IOException) { say(R.string.err_write_file); return }
+            return moved(root, name, line, away = false)
+        }
+        if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
+        sheet.loaded()
+        sheet.edit { insert(at.coerceAtMost(lines.size), line) }; refresh()
+        commit { moved(root, name, line, away = false) }
     }
 
     /** Вторая половина переноса между системным и удалёнными: [away] — строку [line] только что убрали
@@ -535,7 +548,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         if (name != Dicts.SYSTEM && name != Dicts.REMOVED) return
         if (name == Dicts.SYSTEM) {
             try { if (away) Dicts.addRemoved(root, kind, line) else Dicts.dropRemoved(root, kind, line) }
-            catch (e: IOException) { snack(getString(R.string.dict_not_saved)); return }
+            catch (e: IOException) { if (view != null) snack(getString(R.string.dict_not_saved)); return }
             forget(Dicts.REMOVED); refresh()
         }
         // Системный.txt — всегда полная копия минус удалённые, из строк вкладки он не пишется (см. loadLines).
@@ -620,14 +633,14 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                         .setTitle(R.string.dict_delete_title)
                         .setMessage(getString(R.string.dict_delete_confirm, requireContext().dictLabel(name), count))
                         .setPositiveButton(R.string.delete) { _, _ ->
-                            if (Dicts.name(file) == name) prefs.setCurrent(kind, Dicts.MAIN)
+                            if (Dicts.name(prefs.current(kind)) == name) prefs.setCurrent(kind, Dicts.MAIN)
                             Dicts.file(requireContext().filesDir, kind, name).delete()
                             Profiles(requireContext()).everywhere { ProfileData.off(it, kind) { l -> l - name } }
                             loadLines(); warm()
                         }
                         .setNegativeButton(R.string.cancel, null).show()
                 }
-                R.id.dict_import -> importLauncher.launch(arrayOf("text/*", "*/*"))
+                R.id.dict_import -> requireView().picks { importLauncher.launch(arrayOf("text/*", "*/*")) }
                 R.id.dict_export -> { persist(); launchExport(file, Export.PLAIN) }
                 R.id.dict_export_demagog -> { persist(); launchExport(file, Export.DEMAGOG) }
             }
