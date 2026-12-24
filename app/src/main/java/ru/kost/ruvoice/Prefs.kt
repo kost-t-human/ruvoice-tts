@@ -99,6 +99,8 @@ class Prefs(private val context: Context) {
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
     /** Справка «Как включить» показана при первом запуске. */
+    /** О том, что русских голосов нет, сказано ([Speaker.lacksRussian]); появятся - забываем. */
+    var noRussianTold: Boolean get() = p.getBoolean("no_russian_told", false); set(v) = p.edit().putBoolean("no_russian_told", v).apply()
     var setupShown: Boolean get() = p.getBoolean("setup_shown", false); set(v) = p.edit().putBoolean("setup_shown", v).apply()
     /** Множители темпа/высоты поверх того, что просит читалка; 1 — без изменений. */
     var rate: Float get() = p.getFloat("rate", 1f); set(v) = p.edit().putFloat("rate", v).apply()

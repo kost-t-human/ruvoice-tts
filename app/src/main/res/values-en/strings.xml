@@ -294,6 +294,7 @@
     <string name="packs_title">More voices</string>
     <string name="packs_hint">A voice pack is a zip file with a Silero model and its voices (80 to 95 MB). Voices from a pack appear in the list on the Voice tab. Packs with other models (for example, cis_ru) have no question or exclamation intonation and no word emphasis. In the Belarusian pack (cis_be), the app makes questions and exclamations itself by raising the pitch.\n\nPacks are on the website:\nhttps://ruvoice-tts.github.io/packs/\n\nThe same packs on GitHub, release “Паки голосов” (voice packs):\nhttps://github.com/kost-t-human/ruvoice-tts/releases/tag/packs</string>
     <string name="packs_none">No voices: this version of the app comes without a built-in model. Install the ruvoice-pack-ru.zip pack (the standard voices, about 85 MB) or any other pack.</string>
+    <string name="packs_no_russian">No Russian voices: the lite build comes without a built-in model. Install the ruvoice-pack-ru.zip pack (the standard voices, about 85 MB), or install the full build over this one. Your settings, dictionaries and books are kept.</string>
     <string name="packs_install">Install from file…</string>
     <string name="packs_installing">Installing pack…</string>
     <string name="packs_installing_hint">The voices are being copied to the phone storage, this can take up to a minute. The window will close by itself.</string>

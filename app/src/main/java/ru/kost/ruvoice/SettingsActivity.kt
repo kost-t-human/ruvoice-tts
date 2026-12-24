@@ -116,6 +116,10 @@ class SettingsActivity : AppCompatActivity() {
         // lite без пака или запрос читалки «установить данные» (INSTALL_TTS_DATA): сразу диалог паков
         if (intent.action == TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA ||
             Speaker.names(SileroModels.data(this), Packs.installed(filesDir)).isEmpty()) root.post { showPacks() }
+        else Speaker.lacksRussian(SileroModels.speakers(this), Packs.installed(filesDir)).let { lacks ->
+            if (lacks && !prefs.noRussianTold) root.post { showPacks() }
+            if (lacks != prefs.noRussianTold) prefs.noRussianTold = lacks
+        }
 
         // книгу взять сейчас: экран плеера закроется, и плеер на паузе ее отпустит
         if (savedInstanceState == null) intent.getStringExtra(EXTRA_LINE)?.let { toOpen = (if (intent.getIntExtra(EXTRA_TAB, 0) == TAB_STRESS) Dicts.Kind.STRESS else Dicts.Kind.REPLACE) to it }
@@ -485,7 +489,11 @@ class SettingsActivity : AppCompatActivity() {
         val packs = Packs.installed(filesDir)
         // подсказка всегда видна, ссылка на Releases кликабельная как в «О программе»
         v.findViewById<TextView>(R.id.packsHint).let { Linkify.addLinks(it, Linkify.WEB_URLS); it.movementMethod = LinkMovementMethod.getInstance() }
-        v.findViewById<View>(R.id.packsNone).visibility = if (Speaker.names(SileroModels.data(this), packs).isEmpty()) View.VISIBLE else View.GONE
+        val noRussian = Speaker.lacksRussian(SileroModels.speakers(this), packs)
+        v.findViewById<TextView>(R.id.packsNone).run {
+            if (noRussian) setText(R.string.packs_no_russian)
+            visibility = if (noRussian || Speaker.names(SileroModels.data(context), packs).isEmpty()) View.VISIBLE else View.GONE
+        }
         for (p in packs) {
             val row = layoutInflater.inflate(R.layout.item_pack, list, false)
             row.findViewById<TextView>(R.id.title).text = p.title

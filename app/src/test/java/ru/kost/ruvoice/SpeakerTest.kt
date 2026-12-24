@@ -57,10 +57,14 @@ class SpeakerTest {
         assertFalse(Speaker.followsProfile("cis_uk/ukr_igor", "cis_be/bel_larisa", packs))
         // вкладки «Правил»: русский, белорусский, украинский — язык один раз, хоть паков два
         assertEquals(listOf("ru", "be", "uk"), Speaker.langs(d.speakers.keys, packs))
+        assertFalse(Speaker.lacksRussian(d.speakers.keys, listOf(cisUk)))
         lite {
             // lite с cis_ru и cis_uk без пака ru, голос не выбран: русский текст — русским голосом
             assertEquals("cis_ru/ru_aigul", Speaker.currentName("", d.speakers.keys, listOf(cisUk, pack)))
             assertEquals("cis_ru/ru_aigul", Speaker.defaultName(d.speakers.keys, listOf(cisUkExt, cisUk, pack)))
+            // поверх full поставили lite, а из паков стоял украинский: сказать про пак ru; без голосов совсем - своя строка
+            assertTrue(Speaker.lacksRussian(d.speakers.keys, listOf(cisUk, cisUkExt)))
+            assertFalse(Speaker.lacksRussian(d.speakers.keys, listOf(cisUk, pack))); assertFalse(Speaker.lacksRussian(d.speakers.keys, emptyList()))
             // только украинские паки — default первого
             assertEquals("cis_uk/ukr_igor", Speaker.default(d, listOf(cisUk, cisUkExt))!!.name)
             assertEquals("cis_uk_ext/ukr_mykyta", Speaker.default(d, listOf(cisUkExt))!!.name)

@@ -70,6 +70,10 @@ class Speaker(val name: String, val pack: Pack?, val id: Int, val sym: Symbols, 
         fun langs(builtinNames: Set<String>, packs: List<Pack>): List<String> =
             names(builtinNames, packs).map { lang(it, packs) }.distinct().sortedBy { it != "ru" }
 
+        /** Голоса есть, но русского среди них нет: lite поставили поверх full, а из паков стоял только украинский (жалоба с
+         * 4pda, 24.12.2026). */
+        fun lacksRussian(builtinNames: Set<String>, packs: List<Pack>) = langs(builtinNames, packs).let { it.isNotEmpty() && "ru" !in it }
+
         /** Голоса того же движка, что [main] — для прямой речи: в памяти одна тройка моделей,
          * перегружать 90 МБ на каждую реплику нельзя. */
         fun sameEngine(main: Speaker, d: SileroData, packs: List<Pack>): List<String> =

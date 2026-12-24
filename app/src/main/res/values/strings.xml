@@ -301,6 +301,7 @@
     <string name="packs_hint">Пак — zip-файл с моделью Silero и её голосами (80–95 МБ). Голоса пака появляются в списке на вкладке «Голос». У паков с другими моделями (например, cis_ru) нет интонации вопросов и восклицаний и логического ударения. В белорусском паке (cis_be) вопрос и восклицание приложение делает само, повышением тона.\n\nПаки лежат на сайте:\nhttps://ruvoice-tts.github.io/packs/\n\nОни же на GitHub, в релизе «Паки голосов»:\nhttps://github.com/kost-t-human/ruvoice-tts/releases/tag/packs</string>
     <string name="pack_lang">язык: %1$s</string>
     <string name="packs_none">Голосов нет: в этой версии приложения модель не встроена. Установите пак ruvoice-pack-ru.zip (штатные голоса, около 85 МБ) или любой другой пак.</string>
+    <string name="packs_no_russian">Русских голосов нет: в сборку lite модель не встроена. Установите пак ruvoice-pack-ru.zip (штатные голоса, около 85 МБ) или поставьте поверх полную сборку. Настройки, словари и книги на месте.</string>
     <string name="packs_install">Установить из файла…</string>
     <string name="packs_installing">Установка пака…</string>
     <string name="packs_installing_hint">Голоса копируются в память телефона, это может занять до минуты. Окно закроется само.</string>
