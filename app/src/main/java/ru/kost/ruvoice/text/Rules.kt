@@ -41,7 +41,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
     /** Запрос чтеца о поле ввода — текст как написан (жалоба 21.12.2026): ссылка целиком, не «ссылка, сайт» и не пропуск,
      * почта тоже, служебные символы по имени, что бы ни стояло в sr_link_word, sr_symbols, «Пропускать ссылки». */
     fun editField(): Rules = with(LINK_WORD, false).with("link_domain", false).with("drop_links", false).with("drop_emails", false)
-        .with("symbol_names", true)
+        .with("symbol_names", true).with("sr_time", false)
 
     companion object {
         /** Служебный ключ, не тумблер: запрос от экранного чтеца (screenReader()). Эхо ввода и удаления
@@ -87,7 +87,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         /** Порядок списка = порядок на экране. Вверху «Чтение с экрана» (только запросы экранного чтеца),
          * за ней «Разное» — для настроек без своего раздела. */
         val KEYS = listOf(
-            "sr_fast_start", "sr_symbols", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
+            "sr_fast_start", "sr_symbols", "sr_time", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
             "symbol_names", "emoji", "emoji_off", "letter_name", "letter_echo_all", "caps_note", "caps_part", "quote_note", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
             "phones", "codes", "numbers", "arith", "arith_always", "cases", "roman", "roman_name", "dates", "day_month", "years", "times", "pair_time", "pair_score", "pair_ratio", "units",
             "degrees", "currency", "fractions", "slash_of", "chess", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
