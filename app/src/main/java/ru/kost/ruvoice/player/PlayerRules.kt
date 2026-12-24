@@ -461,7 +461,7 @@ object PlayerRules {
      * открытой в плеере: место у нее держит он. */
     class Auto(val gone: Map<String, Long>, val open: String?)
     /** Когда с книгой [e] последний раз что то делали. Открыли и не читали - не в счет: это время чужих спешащих часов обрезано по
-     * здешним ([BookStore.fromJson]) и при каждом чтении файла было бы новым. */
+     * здешним ([BookStore.fromJson]) и при каждом чтении файла было бы новым; у старых записей без readAt оно там же и сохранено. */
     fun touchedAt(e: BookEntry) = maxOf(readAt(e), maxOf(e.finishedAt, e.unfinishedAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */

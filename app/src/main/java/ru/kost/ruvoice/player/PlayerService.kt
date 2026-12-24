@@ -389,8 +389,8 @@ class PlayerService : MediaLibraryService() {
                 turn.get()
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 try {
-                    lateinit var o: PlayerRules.Opening
-                    // читать можно и без записи: место кончилось
+                    var o: PlayerRules.Opening? = null
+                    // читать можно и без записи: место кончилось. Список есть, а не прочелся - нельзя: место в книге неизвестно
                     try { io.submit {
                         // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
                         if (id != loadId) throw InterruptedException()
@@ -399,10 +399,10 @@ class PlayerService : MediaLibraryService() {
                             PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
                         }
                         written()
-                        o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
-                    }.get() } catch (e: ExecutionException) { val x = e.cause as? IOException ?: throw e.cause ?: e; Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
-                    val e = o.entry
-                    b.updated = o.updated
+                        o!!.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
+                    }.get() } catch (e: ExecutionException) { val x = (e.cause as? IOException)?.takeIf { o != null } ?: throw e.cause ?: e; Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
+                    val e = o!!.entry
+                    b.updated = o!!.updated
                     Triple(b, e, if (e.playing) exit(app, e.pausedAt).let { Killed(e.pausedAt, it?.reason ?: 0, it?.description.orEmpty()) } else null)
                 } catch (x: Throwable) { b.close(); throw x }
             }

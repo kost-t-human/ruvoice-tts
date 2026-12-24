@@ -250,7 +250,11 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
             offered = o.optBoolean("offered"),
             editsAt = times(o.optJSONArray("editsAt"), 4) { ParaEdit(it.getInt(0), it.getInt(1), it.getInt(2), "", it.getString(3)) }, skipsAt = times(o.optJSONArray("skipsAt"), 1) { skip(it.getString(0)) },
-        )
+        ).let { e ->
+            // старая запись без readAt с телефона, чьи часы спешат: обрезанное время было бы новым при каждом чтении файла
+            val at = PlayerRules.readAt(e.copy(openedAt = o.getLong("openedAt"), pausedAt = o.optLong("pausedAt", 0)))
+            if (e.readAt == 0L && at > now) e.copy(readAt = Fixes.time(at)) else e
+        }
         /** Время правок: оно в строке [at]-м. Битая строка пропускается одна: книга с местом важнее. */
         private fun <K : Any> times(a: JSONArray?, at: Int, key: (JSONArray) -> K?): Map<K, Long> = (0 until (a?.length() ?: 0)).mapNotNull {
             try { val r = a!!.getJSONArray(it); val t = Fixes.time(r.getLong(at)); if (t > 0) key(r)?.let { k -> k to t } else null } catch (e: JSONException) { null } }.toMap()

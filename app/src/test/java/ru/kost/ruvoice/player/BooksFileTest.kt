@@ -296,6 +296,12 @@ class BooksFileTest {
 
         val u = store(); val read = book("b", 1000).copy(readAt = 2000); u.put(read); u.remove(read.uri, now - 1000)
         for (e in listOf(read, book("b", 1000, 0).copy(pausedAt = 0, view = -1))) assertEquals(0, u.auto(e.copy(openedAt = now + hour)))
+
+        // запись прежней версии, без readAt: встала и только открыта
+        for (e in listOf(read.copy(readAt = 0, pausedAt = now + hour), read.copy(readAt = 0, pausedAt = 0, openedAt = now + hour))) {
+            val v = store(); v.merge(books(e)); v.remove(v.all().single().uri, now + 60_000)
+            assertEquals("убранная вернулась", 0, v.merge(listOf(BookStore.fromJson(BookStore.toJson(e), now + 120_000)), auto = true))
+        }
     }
 
     /** Книга открыта в плеере: место и темп держит он, из папки ей достаются закладки и правки. Закрыли - место прежнее, пока
