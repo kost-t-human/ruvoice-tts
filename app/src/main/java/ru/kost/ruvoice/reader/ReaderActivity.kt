@@ -1131,6 +1131,7 @@ class ReaderActivity : AppCompatActivity() {
         // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
         val top = show || hidden || !prefs.hideHeader || ScreenReaders.anyActive(this)
         header.isVisible = top; controlsBack.isEnabled = !top
+        if (Build.VERSION.SDK_INT >= 26) pv.defaultFocusHighlightEnabled = top   // с клавиатурой фокус тут больше негде показывать, а бумага от него серая
         if (show == (panel.visibility == View.VISIBLE)) return
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()

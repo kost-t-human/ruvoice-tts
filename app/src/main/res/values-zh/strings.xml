@@ -1833,6 +1833,7 @@
     <string name="ps_header">同时隐藏顶栏</string>
     <string name="ps_header_hint">与底部按钮一起隐藏。点按页面顶部边缘或执行返回操作即可恢复</string>
     <string name="ps_full">全屏</string>
+    <string name="ps_full_hint">不显示状态栏和手机导航键</string>
     <string name="ps_back_shown">返回按钮显示多久</string>
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>

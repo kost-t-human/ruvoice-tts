@@ -1872,9 +1872,10 @@ class PlayerService : MediaLibraryService() {
          * Главный поток. */
         fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { if (asleep) backAsleep(it, at) else backFrom(it, at, 0) } } ?: at
 
-        /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         /** Ушли с экрана по "Назад": на паузе закрыть, если так настроено. Не в счет пауза, которая кончится сама: от звонка, на картинке, после таймера в ожидании встряски. */
         fun leave() = onMain { self?.run { if (prefs.backCloses && !wantsPlay && !playWhenLoaded && !focusPaused && !atImage && shakeFrom == null) stop() } }
+
+        /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); val anchor = anchorAt(if (offset < 0) position else offset); write(share = true) { PlayerRules.viewed(it, offset, at, anchor) } } }
 
         fun watch(w: Watcher): () -> Unit {

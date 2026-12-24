@@ -262,7 +262,7 @@ class ReaderActivityTest : BookScreen() {
             drag(0.96f, 0.3f, 0.96f, 0.6f); assertEquals("правый выключен", 0.5f, r.brightness); assertFalse("край не как середина", shown(R.id.panel)); swipeUp()
             drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(0.7f, r.brightness, 0.06f)
             r.edgeLight = EdgeLight.RIGHT; val was = r.brightness; drag(0.04f, 0.7f, 0.04f, 0.5f); assertEquals(was, r.brightness)
-            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness); swipeUp(); assertTrue(shown(R.id.panel))
+            r.edgeLight = EdgeLight.NONE; drag(0.96f, 0.5f, 0.96f, 0.7f); assertEquals(was, r.brightness); swipeUp(); assertTrue(shown(R.id.panel)); Thread.sleep(600)   // под вернувшиеся кнопки страница верстается заново
             val first = page; drag(0.96f, 0.5f, 0.5f, 0.52f); waitFor("листает и от края") { page != first }
             r.swipePanel = false; swipeDown(); assertTrue(shown(R.id.panel))
             r.swipePanel = true; swipeDown(); assertFalse(shown(R.id.panel)); r.swipePanel = false; swipeUp(); assertTrue("вверх - всегда", shown(R.id.panel))

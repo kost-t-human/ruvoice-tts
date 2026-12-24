@@ -1862,6 +1862,7 @@
     <string name="ps_header">Hide the header too</string>
     <string name="ps_header_hint">Goes away with the buttons below. Tap the page near the top edge or go back to return it</string>
     <string name="ps_full">Full screen</string>
+    <string name="ps_full_hint">Without the status bar and the phone buttons</string>
     <string name="ps_back_shown">How long the return button stays</string>
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>

@@ -852,11 +852,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_voice_place)
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
-        choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
-        toggle(R.string.ps_full, 0, r::fullScreen) { r.fullScreen = it }
+        toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
         rare {
             section(R.string.ps_group_look)
             pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
@@ -868,6 +867,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
             toggle(R.string.ps_header, R.string.ps_header_hint, r::hideHeader) { r.hideHeader = it }
             toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
+            choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
             choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
                 { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
         }

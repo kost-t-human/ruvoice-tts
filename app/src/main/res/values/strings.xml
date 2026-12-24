@@ -1933,6 +1933,7 @@
     <string name="ps_header">Прятать и шапку</string>
     <string name="ps_header_hint">Уходит вместе с кнопками внизу. Возвращает касание страницы у верхнего края или шаг назад</string>
     <string name="ps_full">Во весь экран</string>
+    <string name="ps_full_hint">Без строки состояния и кнопок телефона</string>
     <string name="ps_back_shown">Сколько видна кнопка возврата</string>
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
