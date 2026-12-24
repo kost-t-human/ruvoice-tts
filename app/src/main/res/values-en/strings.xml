@@ -1848,6 +1848,9 @@
     <string name="ps_screen_reading">While the book is read aloud</string>
     <string name="ps_screen_always">Always while a book is open</string>
     <string name="ps_screen_never">Turn off as usual</string>
+    <string name="ps_screen_min">Screen after a touch</string>
+    <string name="ps_screen_min_phone">As long as the phone keeps it</string>
+    <string name="ps_screen_min_hint">For reading with your eyes. Every page turn or touch starts the time again, then the screen turns off as usual</string>
     <string name="ps_volume">Turn pages with volume buttons</string>
     <string name="ps_volume_hint">When the book is silent</string>
     <string name="ps_volume_aloud">Volume buttons while reading aloud</string>

@@ -241,7 +241,7 @@ class PlayerSettingsTest : BookScreen() {
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
             tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; holdText = HoldText.FIX; edgeLight = EdgeLight.NONE; swipePanel = false; panelHidden = true
-            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW }
+            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -650,7 +650,8 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness }, 1e-4f)
         flip(R.string.ps_bright_system); assertEquals(-1f, r.brightness)
         pick(R.string.ps_turn, 2); assertEquals(ScreenOrientation.LANDSCAPE, r.orientation)
-        pick(R.string.ps_screen, 1); assertEquals(KeepScreenOn.ALWAYS, r.keepScreenOn)
+        pick(R.string.ps_screen_min, 2); assertEquals(5, r.screenMinutes)
+        pick(R.string.ps_screen, 1); assertEquals(KeepScreenOn.ALWAYS, r.keepScreenOn); assertFalse("и так не гаснет", shown(R.string.ps_screen_min))
         flip(R.string.ps_dim_images); assertFalse(r.dimImagesAtNight)
         r.large = true
         pick(R.string.ps_theme, ReaderTheme.WHITE_ON_BLACK.ordinal - 1); assertEquals(ReaderTheme.WHITE_ON_BLACK, r.theme)   // прежней "Крупно" в списке нет

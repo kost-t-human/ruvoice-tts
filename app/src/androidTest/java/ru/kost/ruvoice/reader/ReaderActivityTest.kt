@@ -1005,6 +1005,19 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Экран держится столько минут после касания, сколько выбрано; без выбора - сколько держит телефон. */
+    @Test fun screenHeldAfterTouch() {
+        fun held() = main { a.pv.keepScreenOn }
+        val r = ReadingPrefs(ctx)
+        reader { swipeUp(); assertFalse("как у телефона", held()) }
+        r.screenMinutes = 5
+        reader {
+            assertTrue("открыли", held()); main { a.litMs = 1500 }
+            swipeUp(); assertTrue("коснулись", held()); Thread.sleep(800); swipeUp(); Thread.sleep(1000); assertTrue("срок заново", held())
+            waitFor("вышел") { !held() }
+        }
+    }
+
     /** Шапка внизу: над кнопками чтения или под ними, вся на экране, меню открывается, без кнопок она остается, а вверху - как было. */
     @Test fun headerLow() {
         val r = ReadingPrefs(ctx); r.panelTold = true; val finger = 48 * ctx.resources.displayMetrics.density - 1

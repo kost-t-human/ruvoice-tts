@@ -45,7 +45,7 @@ class ReadingPrefsTest {
         assertEquals(1.5f, p.redLineEm); assertEquals(16, p.marginDp); assertEquals(16, p.marginTopDp); assertEquals(16, p.marginBottomDp)
         assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightColor); assertEquals(Marking.NORMAL, p.marking); assertEquals(80, p.noteSize)
         assertEquals(-1f, p.brightness); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
-        assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages); assertEquals(VolumeAloud.VOLUME, p.volumeKeysAloud); assertFalse(p.volumeKeysWithReader)
+        assertEquals(0, p.screenMinutes); assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages); assertEquals(VolumeAloud.VOLUME, p.volumeKeysAloud); assertFalse(p.volumeKeysWithReader)
         assertFalse(p.tapZonesMirrored); assertEquals(Hyphenation.NORMAL, p.hyphenation)
         assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals(3, p.tapEdge)
         assertEquals(HoldText.MENU, p.holdText); assertEquals(EdgeLight.BOTH, p.edgeLight); assertTrue(p.swipePanel)

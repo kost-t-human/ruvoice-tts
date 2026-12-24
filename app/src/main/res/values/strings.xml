@@ -1919,6 +1919,9 @@
     <string name="ps_screen_reading">Пока книга читается вслух</string>
     <string name="ps_screen_always">Всегда, пока открыта книга</string>
     <string name="ps_screen_never">Гасить как обычно</string>
+    <string name="ps_screen_min">Экран после касания</string>
+    <string name="ps_screen_min_phone">Сколько держит телефон</string>
+    <string name="ps_screen_min_hint">Когда читаете глазами. Каждое листание и касание начинает срок заново, потом экран гаснет как обычно</string>
     <string name="ps_volume">Листать кнопками громкости</string>
     <string name="ps_volume_hint">Когда книга молчит</string>
     <string name="ps_volume_aloud">Кнопки громкости во время чтения</string>

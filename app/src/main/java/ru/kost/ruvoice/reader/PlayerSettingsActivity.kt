@@ -432,7 +432,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val terms = if (now in all) all else all.take(at) + now + all.drop(at)
             choose(title, terms.map(words), terms.indexOf(now), { set(terms[it]) }) {
                 setNeutralButton(R.string.ps_power_enter) { _, _ ->
-                    val usual = (BooksFile.PLAYER_DEFAULTS.getValue(key) as Int).takeIf { it in own.range } ?: all.first { it > 0 }
+                    val usual = ((BooksFile.PLAYER_DEFAULTS[key] ?: BooksFile.READING_DEFAULTS.getValue(key)) as Int).takeIf { it in own.range } ?: all.first { it > 0 }
                     dialog = ReaderSheets.number(context, title, own.unit, own.range.first.toFloat(), own.range.last.toFloat(), true, (now.takeIf { it in own.range } ?: usual).toFloat(), usual.toFloat()) { change { set(it.toInt()) } }
                 }
             }
@@ -868,6 +868,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
         rare {
             section(R.string.ps_group_look)
+            amount(R.string.ps_screen_min, "screenMinutes", R.string.ps_num_min, listOf(0, 2, 5, 10, 30), { if (it > 0) minutes(it) else getString(R.string.ps_screen_min_phone) }, r::screenMinutes,
+                off(R.string.ps_screen) { r.keepScreenOn == KeepScreenOn.ALWAYS }, { getString(R.string.ps_screen_min_hint) }) { r.screenMinutes = it }
             pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
                 val all = HeadPart.entries
                 dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_head)

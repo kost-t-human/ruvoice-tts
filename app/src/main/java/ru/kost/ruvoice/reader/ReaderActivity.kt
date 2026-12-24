@@ -377,7 +377,7 @@ class ReaderActivity : AppCompatActivity() {
         super.onStart()
         if (isFinishing) return
         leaving.isEnabled = player.backCloses
-        kept.pages?.screenOn = true
+        kept.pages?.screenOn = true; onUserInteraction()
         kept.inPicture = false
         pageFixes?.forget()
         trouble.check()
@@ -416,7 +416,7 @@ class ReaderActivity : AppCompatActivity() {
         unwatch?.invoke(); unwatch = null; again = true
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
-        timer.removeCallbacks(countdown)
+        timer.removeCallbacks(countdown); pv.removeCallbacks(unlit); lit = false
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
@@ -730,8 +730,22 @@ class ReaderActivity : AppCompatActivity() {
         toc?.update(::where, chapterNow())
         if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
         if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
-        val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
+        light()
+    }
+    /** Держать ли экран: по [KeepScreenOn] или еще [ReadingPrefs.screenMinutes] после последнего касания или кнопки. */
+    private fun light() {
+        val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
+    }
+    private var lit = false
+    @VisibleForTesting internal var litMs: Long? = null
+    private val unlit = Runnable { lit = false; light() }
+    override fun onUserInteraction() {
+        if (!::pv.isInitialized) return
+        val min = prefs.screenMinutes
+        pv.removeCallbacks(unlit); lit = min > 0
+        if (lit) pv.postDelayed(unlit, litMs ?: (min * 60_000L))
+        light()
     }
 
     /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */

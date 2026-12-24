@@ -147,7 +147,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         /** Границы числа, которое человек вводит сам вместо готовых вариантов. */
         internal val OWN: Map<String, IntRange> = mapOf("pauseBack" to 1..50, "duckPercent" to 5..100, "markBack" to 1..20, "holdMinutes" to 1..720, "backSeconds" to 1..600, "imageStop" to 1..600,
             "timerChapterMin" to 1..60, "timerWarnSec" to 5..600, "timerMoreMin" to 1..240, "shakeSec" to 5..3600, "secondPressSec" to 1..120, "asleepBackMin" to 1..120, "leadIn" to 1..5000,
-            "aheadMinutes" to 10..1440, "aheadMb" to 10..100_000, "aheadDays" to 1..365)
+            "aheadMinutes" to 10..1440, "aheadMb" to 10..100_000, "aheadDays" to 1..365, "screenMinutes" to 1..120)
         /** Число из [OWN] или одно из особых [other]. */
         private fun own(k: String, vararg other: Int) = { v: Any -> (v as? Number)?.toInt()?.takeIf { it in OWN.getValue(k) || it in other } }
         internal val PLAYER: Map<String, (Any) -> Any?> = mapOf(
@@ -173,7 +173,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marking" to str,
             "ownBg" to color, "ownText" to color, "ownMark" to color,
             "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
-            "orientation" to str, "keepScreenOn" to str, "volumeKeysTurnPages" to bool, "volumeKeysAloud" to str, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "sleptBar" to bool, "markNotes" to bool, "markFixes" to bool, "wordApps" to bool, "spellWord" to bool, "panelHidden" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
+            "orientation" to str, "keepScreenOn" to str, "screenMinutes" to own("screenMinutes", 0), "volumeKeysTurnPages" to bool, "volumeKeysAloud" to str, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "sleptBar" to bool, "markNotes" to bool, "markFixes" to bool, "wordApps" to bool, "spellWord" to bool, "panelHidden" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
         internal val PLAYER_DEFAULTS: Map<String, Any> = mapOf(
@@ -197,7 +197,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "marking" to Marking.NORMAL.name,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),
-            "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "volumeKeysTurnPages" to true, "volumeKeysAloud" to VolumeAloud.VOLUME.name, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "sleptBar" to true, "markNotes" to false, "markFixes" to false, "wordApps" to false, "spellWord" to false, "panelHidden" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
+            "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "screenMinutes" to 0, "volumeKeysTurnPages" to true, "volumeKeysAloud" to VolumeAloud.VOLUME.name, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "sleptBar" to true, "markNotes" to false, "markFixes" to false, "wordApps" to false, "spellWord" to false, "panelHidden" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */
         internal fun changed(key: String, v: Any?): Boolean {

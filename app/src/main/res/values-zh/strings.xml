@@ -1819,6 +1819,9 @@
     <string name="ps_screen_reading">朗读图书时</string>
     <string name="ps_screen_always">打开图书时始终常亮</string>
     <string name="ps_screen_never">照常熄屏</string>
+    <string name="ps_screen_min">触摸后屏幕常亮</string>
+    <string name="ps_screen_min_phone">按手机设置</string>
+    <string name="ps_screen_min_hint">适合用眼睛阅读时使用。每次翻页或触摸都会重新计时，之后屏幕照常熄灭</string>
     <string name="ps_volume">用音量键翻页</string>
     <string name="ps_volume_hint">图书未朗读时</string>
     <string name="ps_volume_aloud">朗读时的音量键</string>
