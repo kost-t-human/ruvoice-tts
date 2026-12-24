@@ -2013,7 +2013,7 @@ class ReaderActivityTest : BookScreen() {
             val p = page!!
             assertEquals(str(R.string.reader_from_page), said(R.id.play)); assertFalse(shown(R.id.asleep))
             press(R.id.toVoice); assertTrue(shown(R.id.asleep))
-            tap(0.95f); waitFor("та же страница") { page == p }; tap(0.5f); playing()
+            tap(0.95f); waitFor("та же страница") { page == p }; Thread.sleep(500); tap(0.5f); playing()   // сразу после листания касание чтение не запускает
             assertTrue("не с этой страницы: ${now.offset}, $p", now.offset in p.startOffset until p.endOffset)
         }
     }
