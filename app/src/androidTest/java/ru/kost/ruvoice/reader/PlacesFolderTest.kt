@@ -20,14 +20,19 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.Fixes
+import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.player.SkipRule
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -37,12 +42,14 @@ import java.util.concurrent.TimeUnit
 class PlacesFolderTest : BookScreen() {
     private val docs = Docs(ctx)
     private val setup = File(ctx.cacheDir, "test-places.json")
-    @Before fun docs() { docs.start(); PlacesFolder.resetForTest(setup, every = 50) }
-    @After fun noDocs() { PlacesFolder.resetForTest(null); docs.finish(); setup.delete() }
+    /** Свои списки словарей человека в папку теста не идут и от него не меняются. */
+    private val dicts = File(ctx.cacheDir, "test-places-dicts")
+    @Before fun docs() { docs.start(); PlacesFolder.resetForTest(setup, every = 50); dicts.deleteRecursively(); Dicts.testRoot = dicts; Prefs(ctx).run { for (k in Dicts.Kind.values()) setFixDict(k, Dicts.MAIN) } }
+    @After fun noDocs() { PlacesFolder.resetForTest(null); Dicts.testRoot = null; docs.finish(); setup.delete(); dicts.deleteRecursively() }
 
     private val other = "ruvoice-0a1b2c3d.json"
     private fun entry(content: String, at: Long, position: Int) = BookEntry("content://x/$content", "Книга $content", "", position, at, emptyList(), null, false, emptyList(), content = content, length = 5000)
-    private fun theirs(vararg e: BookEntry) = BooksFile.build(e.toList(), emptyMap<String, Any>(), emptyMap<String, Any>()).also { docs.write("Sync/$other", it) }
+    private fun theirs(vararg e: BookEntry, lines: Map<Dicts.Kind, Fixes<String, String>> = emptyMap()) = BooksFile.build(e.toList(), emptyMap<String, Any>(), emptyMap<String, Any>(), lines).also { docs.write("Sync/$other", it) }
     private fun ours() = docs.files("Sync").single { it != other && !it.startsWith("ruvoice-bbbb") }
     private fun written() = runCatching { BooksFile.parse(docs.read("Sync/${ours()}")).books.associate { it.content to it.position } }.getOrNull()
     private fun <T> wait(start: ((T) -> Unit) -> Unit): T { val l = CountDownLatch(1); var r: T? = null; start { r = it; l.countDown() }; assertTrue(l.await(10, TimeUnit.SECONDS)); return r!! }
@@ -106,6 +113,28 @@ class PlacesFolderTest : BookScreen() {
         assertTrue(pull()); assertEquals(300, now.offset); store.all().single().run { assertEquals(300, position); assertEquals(listOf(20), bookmarks.map { it.offset }) }
     }
 
+    /** Правки и "не читать" ходят в обе стороны, книга при этом читается и берет их сразу; снятое не возвращается, а выключенные правки
+     * из файла уходят. */
+    @Test fun fixesTravel() {
+        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); PlayerService.open(ctx, uri, null, true); waitFor("читает", 20_000) { states.lastOrNull()?.playing == true }
+        val e = store.all().single(); val at = System.currentTimeMillis()
+        val word = ParaEdit(ParaEdit.BOOK, 0, 0, "зам+ок", "замок"); val own = ParaEdit(ParaEdit.BOOK, 0, 0, "м+ост", "мост"); val rule = SkipRule.Brackets(true)
+        store.update(e.uri) { it.copy(edits = listOf(own)) }; share(); waitFor("своя правка в папке", 5000) { "м+ост" in docs.read("Sync/${ours()}") }
+
+        val before = main { PlayerService.revision }
+        theirs(e.copy(edits = listOf(word), editsAt = mapOf(word.key to at), skips = listOf(rule), skipsAt = mapOf(rule to at)), lines = mapOf(Dicts.Kind.STRESS to Fixes(mapOf("берег" to "берег б+ерег"), mapOf("берег" to at))))
+        assertTrue(pull()); waitFor("плеер взял правки", 5000) { main { PlayerService.revision } > before && PlayerService.mute == listOf(rule) }; assertTrue("читает дальше", now.playing)
+        assertEquals(setOf(own, word), store.get(e.uri)!!.edits.toSet()); assertEquals("берег б+ерег\n", Dicts.file(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN).readText())
+        val taken = main { PlayerService.revision }; assertFalse("нового нет", pull()); Thread.sleep(500); assertEquals("и чтение не дергается", taken, main { PlayerService.revision })
+
+        store.update(e.uri) { it.copy(edits = listOf(own), skips = emptyList()) }; PlacesFolder.push(ctx); waitFor("снятое в папке", 5000) { "зам+ок" !in docs.read("Sync/${ours()}") && "editsAt" in docs.read("Sync/${ours()}") }
+        docs.write("Sync/$other", docs.read("Sync/$other") + " "); pull(); assertEquals("файл с ними еще лежит", listOf(own) to emptyList<SkipRule>(), store.get(e.uri)!!.run { edits to skips })
+
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); docs.read("Sync/${ours()}").let { f -> for (w in listOf("ост\"", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
+        PlacesFolder.resetForTest(setup, every = 50); assertFalse("выбор помнится", PlacesFolder.edits(ctx)); assertEquals(listOf(own), store.get(e.uri)!!.edits)
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, true, it) }.getOrThrow(); assertTrue("м+ост" in docs.read("Sync/${ours()}"))
+    }
+
     /** То же из настроек книг: шаги справки, папка, выключение. */
     @Test fun shareFromSettings() {
         theirs(entry("b", 2000, 700)); val tree = docs.pickToWrite("mem:Sync", tree = true)
@@ -123,6 +152,8 @@ class PlacesFolderTest : BookScreen() {
                 seen(withText(R.string.help_two), isDialog()); tapOn(withText(R.string.close), isDialog())
                 main { row().performClick() }; tapOn(withText(R.string.places_folder_pick), isDialog())
                 waitFor("папка выбрана") { value() == "Sync" }; assertEquals(mapOf("b" to 700), written())
+                main { row().performClick() }; seen(withText(R.string.places_folder_fixes_hint), isDialog()); assertTrue(PlacesFolder.edits(ctx)); tapOn(withText(R.string.places_folder_fixes), isDialog())
+                waitFor("правки выключены") { !PlacesFolder.edits(ctx) }; tapOn(withText(R.string.close), isDialog())
                 main { row().performClick() }; tapOn(withText(R.string.places_folder_off), isDialog())
                 waitFor("выключена") { value() == ctx.getString(R.string.ps_places_off) }
             }

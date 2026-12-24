@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.OwnLines
 import ru.kost.ruvoice.player.PlayerService
 import android.content.Context
 import android.util.Log
@@ -403,6 +404,7 @@ class Prefs(private val context: Context) {
             }
         }
         write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace)
+        OwnLines.forget(context.filesDir)
         // системный из файла — чужой версии и со своими удалёнными: пересобрать по нашей полной копии
         for (kind in Dicts.Kind.values()) Dicts.rebuildSystem(context.filesDir, kind)
         parsed.stressOff?.let { setOff(Dicts.Kind.STRESS, it) }

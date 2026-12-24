@@ -853,9 +853,11 @@
     <string name="places_folder">Shared folder for places and bookmarks</string>
     <string name="ps_places_off">Off</string>
     <string name="ps_places_hint">One place, bookmarks and notes for all your phones. The files are carried between them by Syncthing or a similar app, see Help for the setup</string>
-    <string name="places_folder_ask">Places and bookmarks are saved to the folder you choose, and places from other phones are taken from it. The file has your book titles, bookmarks and pronunciation edits.\n\nSyncthing or a similar app shares the folder. The steps are in Help.</string>
+    <string name="places_folder_ask">Places and bookmarks are saved to the folder you choose, and places from other phones are taken from it. The file has your book titles, bookmarks and, unless you turn them off, pronunciation edits.\n\nSyncthing or a similar app shares the folder. The steps are in Help.</string>
     <string name="places_folder_pick">Choose folder</string>
     <string name="places_folder_on">Places and bookmarks are saved to the folder \"%1$s\" and taken from it.</string>
+    <string name="places_folder_fixes">Pronunciation edits too</string>
+    <string name="places_folder_fixes_hint">How to read words and what not to read. Edits of books and the list where you save corrections. An edit you delete is deleted on the other phones too</string>
     <string name="places_folder_other">Another folder</string>
     <string name="places_folder_off">Turn off</string>
     <string name="places_folder_set">The folder for places is now \"%1$s\"</string>
@@ -2074,7 +2076,7 @@
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
-    <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing</string>
+    <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing, pronunciation edits</string>
     <string name="ps_words_flip">page flip, effect, turning, smooth, slide, curl</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
@@ -2228,7 +2230,7 @@
     <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>
     <string name="help_two">The same books on two phones</string>
     <string name="help_two_what">What is shared</string>
-    <string name="help_two_what_text">Your place, bookmarks, notes and the finished mark. The books themselves are not in the folder: put the same file on each phone, under any name. A book from the other phone appears in the list, and you choose its file once</string>
+    <string name="help_two_what_text">Your place, bookmarks, notes, the finished mark, pronunciation edits and what you chose not to read. The books themselves are not in the folder: put the same file on each phone, under any name. A book from the other phone appears in the list, and you choose its file once</string>
     <string name="help_two_app">What you need</string>
     <string name="help_two_app_text">An app that keeps a folder the same on both phones: Syncthing, Nextcloud or a similar one. RuVoice has no internet access and sends nothing itself</string>
     <string name="help_two_make">Step 1. Create a folder</string>
@@ -2242,7 +2244,7 @@
     <string name="help_two_clock">Whose place is taken</string>
     <string name="help_two_clock_text">The one read later by the clocks of the phones. If one clock is ahead, its place wins, even if you have got further on the other phone. Turn on automatic time on both. The place that gave way stays among the recent ones</string>
     <string name="help_two_file">Word fixes and settings</string>
-    <string name="help_two_file_text">The folder does not merge them. A file can carry them over: \"%1$s\" and \"%2$s\" in the menu of the book list</string>
+    <string name="help_two_file_text">Edits from the word menu go through the folder, both for one book and for all books. Of two edits of the same word the later one stays. If you do not need them, turn them off in the shared folder window. Your other dictionaries and a very large list stay on the phone, use the settings export for them. Book settings are carried over in a file: \"%1$s\" and \"%2$s\" in the menu of the book list</string>
     <!-- Читать другим движком (ForeignUi) -->
     <string name="fe_title">Read with another engine</string>
     <string name="fe_hint">RuVoice prepares the text: numbers, abbreviations, homographs, your dictionaries and replacements. Another speech engine on the phone reads it aloud.</string>

@@ -850,9 +850,11 @@
     <string name="places_folder">阅读位置和书签的共享文件夹</string>
     <string name="ps_places_off">已关闭</string>
     <string name="ps_places_hint">您的所有手机共用阅读位置、书签和笔记。文件由 Syncthing 或类似程序在手机之间传输，设置方法见帮助</string>
-    <string name="places_folder_ask">阅读位置和书签会保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件中包含图书名称、书签和发音修正。\n\n文件夹由 Syncthing 或类似程序共享，步骤见帮助。</string>
+    <string name="places_folder_ask">阅读位置和书签会保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件中包含图书名称、书签，以及发音修正（可关闭）。\n\n文件夹由 Syncthing 或类似程序共享，步骤见帮助。</string>
     <string name="places_folder_pick">选择文件夹</string>
     <string name="places_folder_on">阅读位置和书签会保存到文件夹 \"%1$s\"，并从中读取。</string>
+    <string name="places_folder_fixes">同时共享发音修正</string>
+    <string name="places_folder_fixes_hint">词语的读法和不朗读的内容，包括图书中的修正和您保存修正的词表。删除的修正也会在其他手机上删除</string>
     <string name="places_folder_other">其他文件夹</string>
     <string name="places_folder_off">关闭</string>
     <string name="places_folder_set">阅读位置文件夹现在是 \"%1$s\"</string>
@@ -2042,7 +2044,7 @@
     <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
-    <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing</string>
+    <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing, 发音修正</string>
     <string name="ps_words_flip">翻页, 效果, 平滑, 平移, 卷页</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
@@ -2192,7 +2194,7 @@
     <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>
     <string name="help_two">在两部手机上读同一批书</string>
     <string name="help_two_what">共用的内容</string>
-    <string name="help_two_what_text">阅读位置、书签、笔记和已读完标记。文件夹中不包含图书本身：请在每部手机上放置同一个文件，文件名可以不同。另一部手机上的书会出现在列表中，只需选择一次它的文件</string>
+    <string name="help_two_what_text">阅读位置、书签、笔记、已读完标记、发音修正以及您选择不朗读的内容。文件夹中不包含图书本身：请在每部手机上放置同一个文件，文件名可以不同。另一部手机上的书会出现在列表中，只需选择一次它的文件</string>
     <string name="help_two_app">需要什么</string>
     <string name="help_two_app_text">能让两部手机上的文件夹保持一致的程序：Syncthing、Nextcloud 或类似程序。RuVoice 没有联网权限，自己不会传输任何内容</string>
     <string name="help_two_make">第 1 步：新建文件夹</string>
@@ -2206,7 +2208,7 @@
     <string name="help_two_clock">采用哪个位置</string>
     <string name="help_two_clock_text">按手机时钟，采用较晚阅读的位置。如果一部手机的时钟偏快，即使您在另一部手机上读得更远，也会采用它的位置。请在两部手机上开启自动设置时间。未采用的位置会保留在最近位置中</string>
     <string name="help_two_file">发音修正和设置</string>
-    <string name="help_two_file_text">文件夹不会合并这些内容。可以用文件转移：图书列表菜单中的“%1$s”和“%2$s”</string>
+    <string name="help_two_file_text">从词语菜单所做的修正会通过文件夹共享，包括只用于一本书的和用于所有图书的。同一个词有两处修正时，保留较晚的。如果不需要，可在共享文件夹窗口中关闭。其他自建词典和过大的词表只留在本手机上，请用设置导出来转移。图书设置可以用文件转移：图书列表菜单中的“%1$s”和“%2$s”</string>
     <!-- Читать другим движком (ForeignUi) -->
     <string name="fe_title">用其他引擎朗读</string>
     <string name="fe_hint">RuVoice 负责处理文本：数字、缩写、同形异音词、您的词典和替换。由手机上的另一个语音引擎朗读。</string>

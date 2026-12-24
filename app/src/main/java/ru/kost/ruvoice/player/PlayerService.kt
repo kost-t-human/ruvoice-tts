@@ -1146,13 +1146,19 @@ class PlayerService : MediaLibraryService() {
     /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. [done] - новое взято. */
     private fun userRefresh(done: () -> Unit = {}) {
         val b = book ?: return done()
-        awakeMark(); voiced = Prefs(this).bookStamp()
+        awakeMark(); voiced = Prefs(this).bookStamp(); PlacesFolder.push(applicationContext)
         val store = store(this)
         io.execute {
             val e = store.get(b.uri.toString())
             main.post { if (e != null && book === b) reread(e); done() }
         }
     }
+    /** Из общей папки пришли правки: то же, что [userRefresh], но человека рядом может не быть, и чтение без нужды не дергать.
+     * Сперва очередь файлов: книга могла как раз открываться, и запись она прочла прежнюю. */
+    private fun fixesCame() = io.execute { main.post { book?.let { b -> io.execute {
+        val e = store(this).get(b.uri.toString()); val v = Prefs(this).bookStamp()
+        main.post { if (e != null && book === b && (e.edits != edits || e.skips != mute || v != voiced)) { voiced = v; reread(e) } }
+    } } } }
     /** Чтение сносок включили или выключили: со следующего предложения. Выключили посреди сноски - она кончается сразу. */
     private fun userNotes() {
         val l = loop ?: return
@@ -1865,6 +1871,9 @@ class PlayerService : MediaLibraryService() {
 
         /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
         fun refresh(done: () -> Unit = {}) = onMain { self?.userRefresh(done) }
+
+        /** Общая папка сменила правки книг или свои строки словарей. */
+        fun fixesCame() = onMain { self?.fixesCame() }
 
         /** Окно настроек закрыли или сменили в нем вкладку: по новым читать, только если звук от правок другой (файлы словарей слушатель настроек не видит). */
         fun recheck() = onMain { self?.run { main.removeCallbacks(revoice); revoice.run() } }

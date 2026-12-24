@@ -13,6 +13,8 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import org.json.JSONObject
 import ru.kost.ruvoice.AccentBatch
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.UserError
@@ -26,7 +28,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** Общая папка мест и закладок: у каждого телефона в ней свой файл ([BooksFile] без настроек), чужие читаются и вливаются
+/** Общая папка мест, закладок и правок произношения: у каждого телефона в ней свой файл ([BooksFile] без настроек), чужие читаются и вливаются
  * ([PlayerRules.Auto]). Переносит файлы не приложение, а Syncthing, облако или карта. Чужие файлы только читаются. */
 object PlacesFolder {
     private const val EVERY_MS = 3 * 60_000L
@@ -34,8 +36,9 @@ object PlacesFolder {
     private const val SOON_MS = 2_000L
     private const val WAIT_MS = 2_000L
 
-    /** [id] - имя этого телефона в папке, [tree] - папка, "" - выключено, [name] - ее название, [sent] - что записано в последний раз. */
-    private class Setup(val id: String, val tree: String, val name: String, val sent: String)
+    /** [id] - имя этого телефона в папке, [tree] - папка, "" - выключено, [name] - ее название, [sent] - что записано в последний раз,
+     * [edits] - ходят ли через нее правки произношения и "не читать". */
+    private class Setup(val id: String, val tree: String, val name: String, val sent: String, val edits: Boolean = true)
 
     private val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "places") }
     private val main = Handler(Looper.getMainLooper())
@@ -57,9 +60,16 @@ object PlacesFolder {
     fun choose(ctx: Context, tree: Uri, done: (Result<Unit>) -> Unit) = job(ctx, done) { app ->
         app.contentResolver.takePersistableUriPermission(tree, RIGHTS)
         val old = setup(app)
-        save(app, Setup(old.id, "$tree", Library.name(app.contentResolver, tree), ""))
+        save(app, Setup(old.id, "$tree", Library.name(app.contentResolver, tree), "", old.edits))
         if (old.tree != "$tree") release(app, old.tree)
         exchange(app, old = true); send(app)
+    }
+
+    fun edits(ctx: Context): Boolean = setup(ctx).edits
+    /** Выключили - из своего файла правки уходят, а взятые раньше остаются. */
+    fun setEdits(ctx: Context, on: Boolean, done: (Result<Unit>) -> Unit) = job(ctx, done) { app ->
+        val old = setup(app); save(app, Setup(old.id, old.tree, old.name, old.sent, on))
+        exchange(app); send(app)
     }
 
     /** Файл в папке остается: он и на новом телефоне пригодится. */
@@ -110,25 +120,34 @@ object PlacesFolder {
         val cr = app.contentResolver; val tree = Uri.parse(s.tree)
         val docs = try { list(cr, tree).docs } catch (e: Exception) { unread = lost("чтение", e); return false }
         unread = null
-        var news = false
+        var news = false; var fixes = false
         for (d in docs.filter { foreign(it.name, file(s)) }) {
             val stamp = "${d.time} ${d.size}"
             if (d.time > 0 && (seen[d.id] == stamp || !old && System.currentTimeMillis() - d.time > PlayerRules.GONE_MS)) continue
             // файл бывает и недописан программой синхронизации: в другой раз
             val f = try { cr.openInputStream(uri(tree, d.id))?.use(BooksFile::read) } catch (e: Exception) { null } ?: continue
             val store = PlayerService.store(app); val open = PlayerService.heldUri
-            try { if (store.merge(f.books, auto = true, open = open) > 0) news = true } catch (e: IOException) { lost("слияние", e); continue }
+            try {
+                if (store.merge(if (s.edits) f.books else f.books.map(BooksFile::bare), auto = true, open = open) > 0) { news = true; fixes = true }
+                if (s.edits) for ((kind, there) in f.lines) if (lines(app, kind, there)?.second == true) fixes = true
+            } catch (e: IOException) { lost("слияние", e); continue }
             // место открытой книги не бралось: после закрытия файл нужен еще раз
             val held = open?.let(store::get)?.content
             if (held == null || f.books.none { it.content == held }) seen[d.id] = stamp
         }
+        if (fixes) PlayerService.fixesCame()
         return news
     }
+
+    /** null - тест со своей папкой, но с настоящими словарями человека, или наоборот. */
+    private fun lines(app: Context, kind: Dicts.Kind, there: Fixes<String, String>? = null) =
+        if ((fileForTest == null) != (Dicts.testRoot == null)) null else OwnLines.sync(app.filesDir, kind, Prefs(app).fixDict(kind), there)
 
     private fun send(app: Context) {
         val s = setup(app); if (s.tree.isEmpty()) return
         try {
-            val bytes = BooksFile.bytes(BooksFile.build(PlayerService.store(app).all(), emptyMap<String, Any>(), emptyMap<String, Any>()))
+            val books = PlayerService.store(app).all(); val lists = if (s.edits) Dicts.Kind.values().associateWith { lines(app, it)?.first ?: Fixes(emptyMap()) } else emptyMap()
+            val bytes = BooksFile.bytes(BooksFile.build(if (s.edits) books else books.map(BooksFile::bare), emptyMap<String, Any>(), emptyMap<String, Any>(), lists))
             val sum = BookFiles.hash(bytes); val cr = app.contentResolver; val tree = Uri.parse(s.tree)
             val all = list(cr, tree); val own = all.docs.firstOrNull { it.name == file(s) }
             // временный остался: прошлый раз сорвался на замене, основной может быть обрезан или удален, а целая копия только во временном
@@ -137,7 +156,7 @@ object PlacesFolder {
             if (all.partial) return   // облако еще не все показало: своего файла может быть просто не видно
             if (stale.isEmpty()) write(cr, tree, own, file(s), bytes)
             else { if (own != null) put(cr, uri(tree, own.id), bytes) else fresh(cr, tree, file(s), bytes); for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
-            save(app, Setup(s.id, s.tree, s.name, sum))
+            save(app, Setup(s.id, s.tree, s.name, sum, s.edits))
             sentAt = SystemClock.elapsedRealtime(); unwritten = null
         } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }
     }
@@ -206,11 +225,11 @@ object PlacesFolder {
     private fun disk(ctx: Context) = fileForTest ?: File(ctx.noBackupFilesDir, "places-folder.json")
     private fun setup(ctx: Context): Setup = if (fileForTest == null && PlayerService.storeFileForTest != null) Setup("", "", "", "")   // книги тестов в настоящую папку не попадут
         else setup ?: synchronized(this) { setup ?: read(disk(ctx)).also { setup = it } }
-    private fun read(f: File): Setup = try { JSONObject(f.readText()).run { Setup(getString("id"), getString("tree"), getString("name"), optString("sent")) } }
+    private fun read(f: File): Setup = try { JSONObject(f.readText()).run { Setup(getString("id"), getString("tree"), getString("name"), optString("sent"), optBoolean("edits", true)) } }
         catch (e: Exception) { Setup(UUID.randomUUID().toString().take(8), "", "", "") }
     private fun save(ctx: Context, s: Setup) {
         val f = disk(ctx); val tmp = File(f.path + ".tmp")
-        tmp.writeText(JSONObject().put("id", s.id).put("tree", s.tree).put("name", s.name).put("sent", s.sent).toString())
+        tmp.writeText(JSONObject().put("id", s.id).put("tree", s.tree).put("name", s.name).put("sent", s.sent).put("edits", s.edits).toString())
         if (!tmp.renameTo(f)) throw IOException("rename")
         setup = s
     }
