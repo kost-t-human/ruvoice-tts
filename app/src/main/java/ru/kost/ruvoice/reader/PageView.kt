@@ -784,6 +784,7 @@ class PageView(ctx: Context) : View(ctx) {
     private var thrown = 0f
     /** Страница сейчас едет (для теста). */
     @VisibleForTesting internal val flipping get() = flip != null
+    @VisibleForTesting internal val leaves: List<Any>? get() = flip?.leaves
 
     /** Страница [p] соседняя, и движение включено: прежняя картинкой. После новой верстки и при переходе далеко страница меняется сразу. */
     private fun flipping(p: Page?, byVoice: Boolean): Flip? {
@@ -883,6 +884,12 @@ class PageView(ctx: Context) : View(ctx) {
                 shade(canvas, back, fold - back, if (t.dark) foldDark else foldLight)
             }
         }
+    }
+
+    /** Экран погас или ушел под другой: движение кончается сразу, как если бы палец сняли, и снимки страниц не ждут возвращения. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) { release(cancelled = true); flip?.anim?.end() }
     }
 
     override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); removeCallbacks(holding); super.onDetachedFromWindow() }

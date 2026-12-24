@@ -1824,6 +1824,29 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Снимки двух страниц живут только пока страницу ведет палец: отпустили, сменили настройки, повернули, ушли с экрана - память видеокарты свободна. */
+    @Test fun leavesDropped() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.CURL; r.theme = ReaderTheme.BLACK; r.fontSizeSp = 40f
+        fun mem() = android.os.Debug.MemoryInfo().also(android.os.Debug::getMemoryInfo).getMemoryStat("summary.graphics").toInt() / 1024
+        reader { sc ->
+            fun finger(act: Int, x: Float) = main { val t = SystemClock.uptimeMillis(); MotionEvent.obtain(t, t, act, pv.width * x, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            fun check(what: String, act: () -> Unit) {
+                Thread.sleep(500); val was = mem()
+                finger(MotionEvent.ACTION_DOWN, 0.8f); for (x in listOf(0.7f, 0.6f, 0.55f)) { finger(MotionEvent.ACTION_MOVE, x); Thread.sleep(50) }
+                val leaves = main { pv.leaves }!!.map { it as android.graphics.RenderNode }; assertTrue("$what: снимков нет", main { leaves.all { it.hasDisplayList() } }); val held = mem()
+                act(); waitFor("$what: снимки остались") { main { leaves.none { it.hasDisplayList() } && pv.leaves == null } }
+                Thread.sleep(500); android.util.Log.i("PROBE", "$what: память видеокарты $was, под пальцем $held, после ${mem()} МБ")
+            }
+            check("отпустили") { finger(MotionEvent.ACTION_UP, 0.55f) }
+            val p = page; check("ушли с экрана") { sc.moveToState(Lifecycle.State.CREATED) }
+            assertEquals("недотянутая не вернулась", p, page); sc.moveToState(Lifecycle.State.RESUMED); finger(MotionEvent.ACTION_CANCEL, 0.55f)
+            check("другие настройки") { r.theme = ReaderTheme.GRAY; r.fontSizeSp = 30f; recreate(sc) }
+            check("повернули") { r.orientation = ScreenOrientation.LANDSCAPE; recreate(sc); waitFor("на боку") { main { pv.width > pv.height } } }
+            r.orientation = ScreenOrientation.PORTRAIT
+        }
+    }
+
     /** Большой epub нарезали: скольких глав нет, сказано один раз. */
     @Test fun slicedToldOnce() {
         val b = java.io.ByteArrayOutputStream(); java.util.zip.ZipOutputStream(b).use { z ->
