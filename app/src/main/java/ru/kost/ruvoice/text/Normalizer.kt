@@ -1055,7 +1055,7 @@ object Normalizer {
         next == null || next == 0 || Case.GEN !in listOf(false, true).flatMap { Morph.nounCases(next, it) } } != true
     private val beforeEraRe = Regex("""^\s+(?:г\p{L}*\.?\s+)?до\s+н(?:ашей|\.)""")
     // «обошлось в 1500 с …», «оценили в 1500 в …» — цена, а не год
-    private val priceBehindRe = Regex("""(?<!\p{L})(?:(?:обош|обход|улож|вылил)\p{L}*с[ья]|оценили|оценен\p{L}*|влет\p{L}*|бюджет\p{L}*|сумм(?:а|е|у|ой|ы)?|цен(?:а|е|у|ой|ы)|долг(?:а|е|у|ом|и|ов)?|штраф\p{L}*)(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
+    private val priceBehindRe = Regex("""(?<!\p{L})(?:(?:обош|обход|улож|вылил)\p{L}*с[ья]|оценили|оценен\p{L}*|влет\p{L}*|(?:на|за)\s+сумму|бюджетом)(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
     private fun notCountedAhead(rest: String): Boolean {
         if (yearPrepAhead(rest)) return true
         if (moneyOrUnitAheadRe.containsMatchIn(rest)) return false
@@ -4346,7 +4346,7 @@ object Normalizer {
     // заголовок с предлогом, «5 А класса точности» — ток.
     private val classForms = mapOf("класс" to Case.NOM, "класса" to Case.GEN, "классу" to Case.DAT, "классом" to Case.INS, "классе" to Case.PRE,
         "классы" to Case.NOM, "классов" to Case.GEN, "классам" to Case.DAT, "классами" to Case.INS, "классах" to Case.PRE)
-    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])(\d{1,2})[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ])*\s+(класс[а-яё]{0,3})(?!\p{L}|\s+точн))""")
+    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])(\d{1,2})[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+точн))""")
     private fun schoolClasses(text: String) = classNumRe.replace(text) { m ->
         val case = classForms[m.groupValues[3]]
         if (case == null || headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.value
