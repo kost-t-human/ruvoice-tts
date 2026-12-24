@@ -547,7 +547,7 @@ class PageViewDeviceTest {
         prefs.tapTop = TapBand.PREV; assertEquals(List(3) { Zone.PREV } + plain, high(0.2f, 0.3f))
         prefs.tapBand = 5; assertEquals("полосы ниже", plain + plain, high(0.22f, 0.78f)); prefs.tapBand = 3; assertEquals(List(3) { Zone.PREV } + List(3) { Zone.NEXT }, high(0.3f, 0.7f))
         prefs.tapBottom = TapBand.CENTER; assertEquals("бока низа - середина", List(3) { Zone.CENTER }, high(0.9f))
-        main { pv.onTop = { true } }; assertEquals("верх возвращает шапку", emptyList<Zone>(), high(0.05f)); main { pv.onTop = { false } }
+        main { pv.onTop = { true } }; Thread.sleep(500); assertEquals("верх возвращает шапку", emptyList<Zone>(), high(0.05f)); main { pv.onTop = { false } }
         prefs.tapBottom = TapBand.SAME; prefs.tapTop = TapBand.SAME; prefs.tapBand = 4
         main { pv.onTapCenter = { _, _ -> own++; true } }; assertEquals(emptyList<Zone>(), taps(0.5f)); assertEquals(1, own)
         main { pv.performClick() }; assertEquals(listOf(Zone.CENTER), zones.toList()); assertEquals(1, own)
