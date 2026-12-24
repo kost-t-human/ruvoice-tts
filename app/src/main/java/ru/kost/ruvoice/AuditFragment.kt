@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.text.TextUtils
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -183,7 +184,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 .setPositiveButton(R.string.audit_clear) { _, _ ->
                     val before = prefs.audit.text(kind)
                     prefs.audit.clear(kind, hidden); refresh()
-                    snack(requireView(), getString(R.string.audit_cleared), 6000) { setAction(R.string.undo) { prefs.audit.load(kind, before); refresh() }.patient() }
+                    snack(requireView(), getString(R.string.audit_cleared), 6000) { setAction(R.string.undo) { try { prefs.audit.load(kind, before) } catch (e: IOException) { snack(requireView(), resources.errorText(e)) {} }; refresh() }.patient() }
                 }
                 .setNegativeButton(R.string.cancel, null).show()
         }
@@ -203,6 +204,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 },
                 extra = Triple(R.string.accent_book_caption, R.string.accent_book_go) { accentDialog() })
         }
+        halfHead(v, v.findViewById(R.id.auditHead))
         filterField = v.findViewById(R.id.filter)
         filterField.doAfterTextChanged { refresh() }
         emptyView = v.findViewById(R.id.empty)
@@ -301,7 +303,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 }
                 if (ofBook) res.getString(R.string.audit_scan_book, audit.entries(kind).count { it.word in names })
                 else res.getString(R.string.audit_scan_done, audit.entries(kind).size - before)
-            } catch (e: Exception) { res.errorText(e) } finally { audit.flush(); models.releaseIfIdle() }
+            } catch (e: Throwable) { res.errorText(e) } finally { try { audit.flush() } catch (e: IOException) { }; models.releaseIfIdle() }
             activity?.runOnUiThread {
                 dialog.dismiss()
                 if (view != null) { only = names.takeIf { ofBook }; refresh(); snack(requireView(), result) }
@@ -441,7 +443,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                     ok = true
                     res.getString(R.string.accent_book_done)
                 }
-            } catch (e: Exception) { res.errorText(e) }
+            } catch (e: Throwable) { res.errorText(e) }
             if (!ok) runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, out) }
             AccentBatch.giveBack(ctx, src)
             activity?.runOnUiThread {
@@ -458,12 +460,17 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         view?.findViewById<View>(R.id.clear)?.visibility = if (only == null) View.VISIBLE else View.GONE
         items = prefs.audit.entries(kind, hidden).filter { (only == null || it.word in only) && (query.isEmpty() || it.word.contains(query, ignoreCase = true)) }
             .sortedWith(if (prefs.auditSortAlpha) compareBy(Dicts.COLLATOR) { it.word } else compareByDescending<Audit.Entry> { it.count }.thenBy(Dicts.COLLATOR) { it.word })
-        emptyView.setText(if (hidden) R.string.audit_empty_hidden else if (only != null) R.string.audit_empty_book else R.string.audit_empty)
+        val none = query.isNotEmpty() && items.isEmpty(); val say = getString(if (none) R.string.library_not_found else if (hidden) R.string.audit_empty_hidden else if (only != null) R.string.audit_empty_book else R.string.audit_empty)
+        emptyView.accessibilityLiveRegion = if (none) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
+        if (emptyView.text.toString() != say) emptyView.text = say
         emptyView.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         // пустой список прячем, как в DictFragments: иначе чтец встаёт на фокусируемый список без слов и молчит
         recycler.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         recycler.adapter?.notifyDataSetChanged()
     }
+
+    /** Строка [at] ушла из списка: фокус чтеца на ту, что встала на ее место. */
+    private fun spoken(at: Int) = if (items.isEmpty()) emptyView.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null).let {} else recycler.speakRow(at.coerceAtMost(items.size - 1))
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -485,7 +492,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
             holder.itemView.clearActions()
             holder.itemView.clickLabel(getString(R.string.audit_to_dict))
             holder.itemView.action(getString(if (hidden) R.string.audit_unhide else R.string.audit_hide)) {
-                prefs.audit.hide(kind, e.word, !hidden); refresh()
+                val at = holder.bindingAdapterPosition; prefs.audit.hide(kind, e.word, !hidden); refresh(); spoken(at)
             }
         }
     }
@@ -510,6 +517,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
         val valueField = view.findViewById<TextInputEditText>(R.id.value)
         valueField.setText(e.word)
         valueLayout.setEndIconOnClickListener { btn -> valueField.text.toString().takeIf { it.isNotBlank() }?.let { (activity as SettingsActivity).preview(btn, it) } }
+        listOf(R.id.listenModel, R.id.modeStress).forEach { (view.findViewById<View>(it).parent as LinearLayout).stackIfTight() }
         fun selectedPos() = chips.checkedChipId.takeIf { it != View.NO_ID }?.let { chips.findViewById<Chip>(it)?.tag as? Int }
         // без словаря, как в StressFragment: иначе Stress.userDictPass подменит выбранное ударение
         val nodict = Bundle().apply { putString("ruvoice.nodict", "1") }
@@ -551,7 +559,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 }
                 val dict = if (replace) Dicts.Kind.REPLACE else Dicts.Kind.STRESS
                 val left = try { Dicts.appendLine(ctx.filesDir, dict, name, line); prefs.audit.remove(kind, e.word) }
-                    catch (x: IOException) { snack(requireView(), ctx.errorText(x)); return@setPositiveButton } finally { refresh() }
+                    catch (x: IOException) { snack(requireView(), ctx.errorText(x)); return@setPositiveButton } finally { val at = items.indexOf(e); refresh(); spoken(at.coerceAtLeast(0)) }
                 val shown = if (replace) line.substringAfter(" = ") else DictLines.accentDisplay(line.substringAfter(' '))
                 snack(requireView(), getString(R.string.audit_added, shown, ctx.dictLabel(name)), 6000) {
                     setAction(R.string.undo) {

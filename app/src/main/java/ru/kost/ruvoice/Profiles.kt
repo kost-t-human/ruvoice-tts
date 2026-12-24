@@ -186,9 +186,11 @@ class Profiles(private val context: Context) {
         val cur = live.all
         val e = live.edit()
         cur.keys.filter { ProfileData.isProfileKey(it) && it !in data }.forEach { e.remove(it) }
+        val unsure = ArrayList<String>()
         for ((k, v) in data) {
             if (!ProfileData.isProfileKey(k)) continue
             val old = cur[k]
+            if (old == null) unsure += k
             if (old != null && old::class != v::class && !(old is Set<*> && v is Set<*>)) continue
             when (v) {
                 is String -> e.putString(k, v)
@@ -200,6 +202,8 @@ class Profiles(private val context: Context) {
             }
         }
         e.commit()
+        // ключ, которого в prefs не было, сверить не с чем: не читается - пробуем без таких
+        try { Prefs(context).values() } catch (x: ClassCastException) { live.edit().apply { unsure.forEach { remove(it) } }.commit() }
     }
 
     private fun notifyTile() {

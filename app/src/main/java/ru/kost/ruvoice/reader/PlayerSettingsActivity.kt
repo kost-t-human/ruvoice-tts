@@ -215,7 +215,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState); last = this
         enableEdgeToEdge()
         setContentView(R.layout.activity_player_settings)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
@@ -268,7 +268,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() { dialog?.dismiss(); pages?.close(); super.onDestroy() }
+    override fun onDestroy() { if (last === this) last = null; dialog?.dismiss(); pages?.close(); super.onDestroy() }
 
     /** Кто настраивает, тот не спит. */
     override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) PlayerService.awake(); return super.dispatchTouchEvent(e) }
@@ -697,7 +697,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         pick(R.string.ps_power, { power(POWERS, p.motionThreshold) }, strength("motionThreshold", POWERS, p::motionThreshold), shakes) {
             tryPower(R.string.ps_power, POWERS, R.string.ps_power_try, player.motionMode == 1, { PlayerRules.MAX_FORCE }, p::motionThreshold) { p.motionThreshold = it }
         }
-        toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, sensor, back = Back({ p.stirThreshold == 0f }, keys("stirThreshold").restore)) { p.stirThreshold = if (it) PlayerPrefs.STIR else 0f }
+        toggle(R.string.ps_stir, R.string.ps_stir_hint, { p.stirThreshold > 0 }, sensor, back = Back({ p.stirThreshold == 0f }, keys("stirThreshold").restore)) { if (!it) stirWas = p.stirThreshold; p.stirThreshold = if (it) stirWas else 0f }
         pick(R.string.ps_stir_power, { power(STIRS, p.stirThreshold) }, strength("stirThreshold", STIRS, p::stirThreshold), stirs) {
             // сильнее встряхивания ворочание не бывает
             tryPower(R.string.ps_stir_power, STIRS.filterIndexed { i, s -> i == 0 || !p.motion || s.second < p.motionThreshold }, R.string.ps_stir_try, false, { if (p.motion) p.motionThreshold else PlayerRules.MAX_FORCE }, p::stirThreshold) { p.stirThreshold = it }
@@ -934,7 +934,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.reader_signs, R.string.ps_spell_hint, look::spellWord) { look.spellWord = it }
         section(R.string.ps_group_ahead)
         val ahead = on(R.string.ps_ahead) { p.aheadMinutes > 0 }
-        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, ahead, back = keys("aheadMinutes")) { p.aheadMinutes = if (it) 60 else 0 }
+        toggle(R.string.ps_ahead, R.string.ps_ahead_hint, ahead, back = keys("aheadMinutes")) { if (!it) aheadWas = p.aheadMinutes; p.aheadMinutes = if (it) aheadWas else 0 }
         amount(R.string.ps_ahead_term, "aheadMinutes", R.string.ps_num_min, AHEAD, ::hours, p::aheadMinutes, ahead, back = Back({ ahead() && p.aheadMinutes != 60 }) { if (ahead()) p.aheadMinutes = 60 }) { p.aheadMinutes = it }
         amount(R.string.ps_ahead_limit, "aheadMb", R.string.ps_num_mb, listOf(100, 200, 500, 1000, 2000, 0), { if (it == 0) getString(R.string.ps_ahead_any) else getString(R.string.ps_mb, it) }, p::aheadMb, ahead) { p.aheadMb = it }
         amount(R.string.ps_ahead_days, "aheadDays", R.string.ps_num_days, listOf(3, 7, 30, 0), { if (it == 0) getString(R.string.ps_ahead_never) else resources.getQuantityString(R.plurals.ps_days, it, it) }, p::aheadDays, ahead) { p.aheadDays = it }
@@ -1099,9 +1099,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val v = rows.findViewWithTag<View>(title) ?: return   // "Отменить" нажимают и на другой вкладке
         val s = v.findViewById<View>(R.id.slider)
         v.postDelayed({
-            // чтец видит у ползунка только его бегунок, узел 0
-            if (s == null) v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
-            else ViewCompat.getAccessibilityNodeProvider(s)?.performAction(0, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            (s ?: v).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)   // у строки с ползунком чтец стоит на нем (Slider.spoken)
         }, 500)
     }
 
@@ -1208,8 +1206,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             main.post {
                 // под этим именем раньше мог быть другой шрифт; экран за время копии могли повернуть, выбор все равно не теряется
                 r.onSuccess { look.forgetTypeface(it.path); look.typeface = it.path }
-                if (isDestroyed) return@post
-                r.onSuccess { f -> change {}; snack(getString(R.string.ps_font_added, Fonts.name(f.path))) }.onFailure { snack(errorText(it)) }
+                last?.run { r.onSuccess { f -> change {}; snack(getString(R.string.ps_font_added, Fonts.name(f.path))) }.onFailure { snack(errorText(it)) } }
             }
         }.start()
     }
@@ -1242,8 +1239,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val r = runCatching { ChapterSound.add(app, sounds, uri, BookFiles.name(app, uri), player.chapterSound) }
             main.post {
                 r.onSuccess { (file) -> player.chapterSound = file; PlayerService.prefsChanged() }   // и если экран за это время ушел
-                if (isDestroyed) return@post
-                r.onSuccess { (file, cut) -> change {}; snack(getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file))) }.onFailure { snack(errorText(it)) }
+                last?.run { r.onSuccess { (file, cut) -> change {}; snack(getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file))) }.onFailure { snack(errorText(it)) } }
             }
         }.start()
     }
@@ -1313,6 +1309,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Экран, который сейчас открыт: пока копировали файл, его могли повернуть. */
+        private var last: PlayerSettingsActivity? = null
+        /** Что стояло до выключения: включат снова - вернется и подобранное на своем датчике. До конца процесса. */
+        private var stirWas = PlayerPrefs.STIR
+        private var aheadWas = 60
         /** Насколько вперед готовить звук, минут. */
         private val AHEAD = listOf(30, 60, 180, 480)
         /** Порог изменения оси, м/с2. "Обычно" как у AlReaderX, остальные две на глаз: на людях не мерили. */

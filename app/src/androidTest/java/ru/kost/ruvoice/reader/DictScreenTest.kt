@@ -139,6 +139,52 @@ class DictScreenTest : BookScreen() {
         } }
     }
 
+    /** Строку удалили действием чтеца: он на той, что встала на ее место, а не в начале экрана. */
+    @Test fun readerStaysAfterDelete() {
+        stress.writeText("арбуз арб+уз\nберег б+ерег\nворон в+орон\nгород г+ород\n")
+        asReader { screen {
+            fun spoken() = main { v<ViewGroup>(R.id.list).children.firstOrNull { r -> r.isAccessibilityFocused }?.findViewById<TextView>(R.id.word)?.text?.toString() }
+            waitFor("строки") { words().size == 4 }
+            waitFor("чтец на строке") { main { row(1)!!.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }; spoken() == accents("б+ерег") }
+            main { row(1)!!.run { val delete = createAccessibilityNodeInfo().actionList.first { it.label == ctx.getString(R.string.delete) || it.label == a.getString(R.string.delete) }; performAccessibilityAction(delete.id, null) } }
+            waitFor("удалена") { words().size == 3 }; waitFor("на соседней; сейчас ${spoken()}") { spoken() == accents("в+орон") }
+        } }
+    }
+
+    /** Одно слово дважды: действует последняя строка, ее и должна заменить правка первой. */
+    @Test fun twinsBecomeOne() {
+        stress.writeText("замок з+амок\nберег б+ерег\nзамок зам+ок\n")
+        screen {
+            waitFor("строки") { words().size == 3 }; val at = words().indexOf(accents("з+амок")); main { row(at)!!.performClick() }
+            tapOn(withText(R.string.save), isDialog()); waitFor("осталась одна") { words().size == 2 }
+            waitFor("записано") { stress.readText().trim() == "замок з+амок\nберег б+ерег" }
+        }
+    }
+
+    /** Лежа шапка не оставляла списку ни строки. */
+    @Test fun rowsVisibleLying() {
+        stress.writeText("берег б+ерег\nзамок з+амок\n")
+        screen { sc ->
+            for (tab in listOf(2, 4)) {
+                main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(tab, false) }
+                main { a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                waitFor("лежа") { main { a.window.decorView.run { width > height } } }
+                val list = { main { a.supportFragmentManager.fragments.first { it.isResumed }.requireView().findViewById<View>(R.id.list).parent as View } }
+                waitFor("вкладка $tab: списку ${main { list().height }}") { main { list().run { height * 2 >= (rootView.findViewById<View>(R.id.pager).height) - 2 } } }
+            }
+            main { a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        }
+    }
+
+    /** Ничего не нашлось - так и сказано, а не "список пуст". */
+    @Test fun nothingFoundIsSaid() {
+        stress.writeText("берег б+ерег\n")
+        screen {
+            waitFor("строка") { words().size == 1 }; main { v<TextView>(R.id.filter).text = "щщщ" }
+            waitFor("сказано") { main { v<TextView>(R.id.empty).run { isShown && text.toString() == a.getString(R.string.library_not_found) } } }
+        }
+    }
+
     /** Файл настроек с большим списком: записан, прочитан, отменен; окно после импорта новое. */
     @Test fun settingsFileWithBigList() {
         val big = (0 until 60_000).joinToString("\n") { i -> "слово" + String(CharArray(4) { k -> 'а' + i / intArrayOf(1, 20, 400, 8000)[k] % 20 }).let { "$it слов+о$it" } }

@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.AutoCompleteTextView
 import android.widget.Button
@@ -30,7 +31,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.children
-import androidx.core.view.doOnLayout
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.slider.Slider
@@ -226,10 +227,34 @@ fun Toolbar.wholeTitle() {
 
 /** Кнопки в ряд. Не влезает в свою долю даже одно слово (рвалось посередине) или подпись выше двух строк - кнопки
  * встают одна под другой во всю ширину. У скрытой кнопки (удаление основного профиля) layout нет. */
-fun LinearLayout.stackIfTight(indent: Int? = null) = doOnLayout {
-    if (children.any { b -> b is Button && b.layout != null && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
+fun LinearLayout.stackIfTight(indent: Int? = null) {
+    // проверять и после поворота: SettingsActivity при нем не пересоздается
+    fun check() { if (orientation == LinearLayout.HORIZONTAL && children.any { b -> b is Button && b.layout != null && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
+        if (orientation == LinearLayout.VERTICAL) return@post
         orientation = LinearLayout.VERTICAL
         for ((i, b) in children.withIndex()) b.layoutParams = LinearLayout.LayoutParams(if (indent == null) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { if (indent != null && i > 0) marginStart = indent }
+    } }
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> check() }
+    if (isLaidOut) check()
+}
+
+/** Фокус чтеца на строку [at], когда список встанет. */
+fun RecyclerView.speakRow(at: Int) {
+    if (at < 0) return
+    scrollToPosition(at)
+    postDelayed({ findViewHolderForAdapterPosition(at)?.itemView?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 500)
+}
+
+/** Шапка [head] в прокрутке над списком - не выше половины страницы [page]: лежа и с крупным шрифтом списку не оставалось и строки.
+ * [tall] - шапка целиком не видна. */
+fun halfHead(page: View, head: View, tall: (Boolean) -> Unit = {}) {
+    val box = head.parent as View
+    val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (page.height == 0) return@OnLayoutChangeListener
+        val over = head.height > page.height / 2; val h = if (over) page.height / 2 else ViewGroup.LayoutParams.WRAP_CONTENT
+        if (box.layoutParams.height != h) box.post { box.layoutParams = box.layoutParams.apply { height = h } }
+        tall(over)
     }
+    page.addOnLayoutChangeListener(fit); head.addOnLayoutChangeListener(fit)
 }

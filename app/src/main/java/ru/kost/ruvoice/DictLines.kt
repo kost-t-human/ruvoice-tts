@@ -9,7 +9,7 @@ import ru.kost.ruvoice.text.Replacements
  */
 object DictLines {
     // «і» — для белорусских слов в общем словаре ударений, в русских её нет
-    private const val VOWELS = "аеёиоуыэюяі"
+    private const val VOWELS = BookAccent.VOWELS
 
     /** «слово вариант» → (слово, вариант); пустые, #-строки и строки без второго слова — null.
      * Без Regex: системный словарь — 100 тыс. строк, split по «\s+» стоил секунды первой фразе после запуска.
@@ -30,6 +30,15 @@ object DictLines {
         val w = word.lowercase()
         val variant = w.substring(0, vowelIndex) + "+" + w.substring(vowelIndex)
         return "$w $variant"
+    }
+
+    /** То же для слова, которое правят в строке [was]. Ударение прежнее - и строка прежняя: в ней бывает "ё" вместо "е" слова и второе ударение,
+     * в чипах их не видно. Сменилось - "ё" остается. */
+    fun formatStress(word: String, vowelIndex: Int, was: String?): String {
+        val v = was?.let(::parseStress)?.takeIf { it.first.equals(word, ignoreCase = true) }?.second ?: return formatStress(word, vowelIndex)
+        if (v.indexOf('+') == vowelIndex) return was
+        val bare = v.replace("+", "").takeIf { it.length == word.length } ?: return formatStress(word, vowelIndex)
+        return word.lowercase() + " " + bare.substring(0, vowelIndex) + "+" + bare.substring(vowelIndex)
     }
 
     /** Позиции (индексы символов) гласных букв в слове — по ним строятся чипы диалога. */
@@ -80,9 +89,9 @@ object DictLines {
         return Triple(key, value, isRegex)
     }
 
-    /** Строка для сохранения: «~ключ = замена» при regex, иначе «ключ = замена». */
+    /** Строка для сохранения: «~ключ = замена» при regex, иначе «ключ = замена»; «#» в начале ключа удваивается, иначе это комментарий. */
     fun formatReplace(key: String, value: String, isRegex: Boolean): String {
-        val k = if (isRegex) "~$key" else key
+        val k = if (isRegex) "~$key" else if (key.startsWith("#") && !key.startsWith("##")) "#$key" else key
         return "$k = $value"
     }
 }

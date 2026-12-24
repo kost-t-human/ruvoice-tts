@@ -28,6 +28,10 @@
         android:layout_marginHorizontal="16dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
+    <!-- Длинный с крупным шрифтом вытеснял список. -->
+    <ru.kost.ruvoice.reader.LowScroll
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
     <TextView
         android:id="@+id/found"
         android:accessibilityLiveRegion="polite"
@@ -37,6 +41,7 @@
         android:textColor="?attr/colorOnSurfaceVariant"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
+    </ru.kost.ruvoice.reader.LowScroll>
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/hits"
         android:layout_width="match_parent"

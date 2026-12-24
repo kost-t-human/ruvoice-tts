@@ -3,6 +3,7 @@ package ru.kost.ruvoice
 import androidx.annotation.VisibleForTesting
 import android.util.Log
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -173,10 +174,11 @@ object Dicts {
         replace(f, was); spare.delete()
         true
     }
-    /** Через временный файл: не хватило места - прежний цел, а сразу после удачной записи его хватит и на обратную. */
-    internal fun replace(f: File, text: String) {
+    /** Через временный файл: не хватило места - прежний цел, а сразу после удачной записи его хватит и на обратную. [sync] раньше
+     * переименования: выключился телефон - под именем списка мог бы оказаться пустой файл, а общая папка унесла бы пустоту дальше. */
+    internal fun replace(f: File, text: String, sync: Boolean = true) {
         val tmp = File(f.path + ".tmp")
-        try { tmp.writeText(text); if (!tmp.renameTo(f)) throw IOException("не переименован ${tmp.path}") } finally { tmp.delete() }
+        try { FileOutputStream(tmp).use { it.write(text.toByteArray()); if (sync) it.fd.sync() }; if (!tmp.renameTo(f)) throw IOException("не переименован ${tmp.path}") } finally { tmp.delete() }
     }
 
     /** Строка системного ушла в «Системный удалённые» (дописывается в конец). */
