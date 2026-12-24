@@ -185,7 +185,7 @@ class BookFilesDeviceTest {
     @Test fun damagedAndRefused() {
         src.parentFile!!.mkdirs(); src.writeBytes(asset("krivoy.fb2"))
         val a = BookFiles.load(ctx, uri(), null); assertTrue(a.damaged); a.close()
-        assertFalse("из кэша", BookFiles.load(ctx, a.uri, a.doc.title).also { it.close() }.damaged)
+        val b = BookFiles.load(ctx, a.uri, a.doc.title); b.close(); assertFalse("из кэша", b.damaged); assertTrue("а что не вся, помнит и кэш", b.doc.torn)
         for ((bytes, res) in listOf("%PDF-1.4 ".toByteArray() to (if (BookFormats.pdf) ctx.getString(ru.kost.ruvoice.R.string.book_err_damaged) else ctx.getString(ru.kost.ruvoice.R.string.book_err_pdf, "PDF")),
             "PK\u0003\u0004мусор".toByteArray() to ctx.getString(ru.kost.ruvoice.R.string.book_err_damaged))) {
             src.writeBytes(bytes)

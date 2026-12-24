@@ -14,6 +14,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.AdtsFile
 import ru.kost.ruvoice.audio.Mp4Tags
@@ -234,7 +235,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         // по закрытой очереди, а не по stopped: задача к этому времени уже снята и голос не загрузит
         val synth = book.Run(queue, m.place, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !queue.closed) Thread.sleep(POLL_MS) },
             // движок удалили, он обновляется или его сменили: остаток другим голосом не пишем, встаем
-            onJob = { Prefs(app).let { if (reader(it) != log.head.fg || it.fgOn && EnglishProxy.reader(app, it) == null) throw NoVoiceException() } })
+            fg = log.head.fg)
         var at = m.place
         fun percent(at: Int) = ((before + at - p.from) * 100 / total).toInt().coerceAtMost(99)
         fun report(waiting: Boolean) = tell(percent(at), chapter(doc, at).second, waiting)
@@ -388,7 +389,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
     companion object {
         /** Кто читает вместо голоса RuVoice и чьим голосом; "" - никто. */
-        private fun reader(p: Prefs) = if (p.fgOn) "${p.fgEngine}|${p.fgVoice}|${p.fgQuoteVoice}" else ""
+        private fun reader(p: Prefs) = if (p.fgOn) SynthJob.who(p.fgEngine, p.fgVoice, p.fgQuoteVoice) else ""
         /** Столько свободного места - уже нисколько. */
         private const val LOW_BYTES = 1L shl 20
         private const val POLL_MS = 200L
