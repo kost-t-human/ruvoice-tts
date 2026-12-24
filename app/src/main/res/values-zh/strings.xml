@@ -1885,6 +1885,10 @@
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
     <string name="ps_back_stays">直到我关闭</string>
+    <string name="ps_two">双指轻点</string>
+    <string name="ps_two_hint">短暂轻点页面，再点一次恢复原样。使用屏幕阅读器时无效</string>
+    <string name="ps_two_controls">隐藏顶栏和底部按钮</string>
+    <string name="ps_two_both">两者都执行</string>
     <string name="ps_pinch">双指调整字号</string>
     <string name="ps_pinch_hint">在页面上双指张开放大，捏合缩小，使用屏幕阅读器时无效</string>
     <string name="ps_dim_images">深色主题下调暗图片</string>
@@ -2085,6 +2089,11 @@
     <string name="help_note_text">打开脚注内容</string>
     <string name="help_mark">点按页边的书签标记</string>
     <string name="help_mark_text">打开书签备注</string>
+    <string name="help_fingers">双指轻点</string>
+    <string name="help_fingers_full">全屏显示图书，或恢复原样</string>
+    <string name="help_fingers_controls">隐藏顶栏和底部按钮，或恢复原样。点按页面顶部边缘或执行返回操作也可恢复</string>
+    <string name="help_fingers_both">全屏只留正文，或恢复原样。点按页面顶部边缘或执行返回操作也可恢复</string>
+    <string name="help_fingers_off">目前无操作。可全屏显示图书并隐藏按钮，在图书设置中选择：\"%1$s\"、\"%2$s\"、\"%3$s\"</string>
     <string name="help_pinch">双指张开或捏合</string>
     <string name="help_pinch_text">字号</string>
     <string name="help_slept">左侧页边的竖条</string>

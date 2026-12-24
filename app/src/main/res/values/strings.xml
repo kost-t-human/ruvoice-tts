@@ -1986,6 +1986,10 @@
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
     <string name="ps_back_stays">Пока не закрою</string>
+    <string name="ps_two">Коснуться двумя пальцами</string>
+    <string name="ps_two_hint">Короткое касание страницы, ещё одно вернёт как было. С экранным чтецом не действует</string>
+    <string name="ps_two_controls">Спрятать шапку и кнопки внизу</string>
+    <string name="ps_two_both">И то и другое</string>
     <string name="ps_pinch">Размер шрифта двумя пальцами</string>
     <string name="ps_pinch_hint">Развести пальцы на странице - крупнее, свести - мельче, с экранным чтецом не действует</string>
     <string name="ps_dim_images">Приглушать картинки в тёмных темах</string>
@@ -2203,6 +2207,11 @@
     <string name="help_note_text">Открыть её текст</string>
     <string name="help_mark">Коснуться метки закладки на полях</string>
     <string name="help_mark_text">Открыть её заметку</string>
+    <string name="help_fingers">Коснуться двумя пальцами</string>
+    <string name="help_fingers_full">Развернуть книгу во весь экран или вернуть как было</string>
+    <string name="help_fingers_controls">Спрятать шапку и кнопки внизу или вернуть как было. Возвращают и касание страницы у верхнего края, и шаг назад</string>
+    <string name="help_fingers_both">Оставить один текст во весь экран или вернуть как было. Возвращают и касание страницы у верхнего края, и шаг назад</string>
+    <string name="help_fingers_off">Сейчас ничего не делает. Может разворачивать книгу во весь экран и прятать кнопки, выбрать можно в настройках книг: \"%1$s\", \"%2$s\", \"%3$s\"</string>
     <string name="help_pinch">Развести или свести два пальца</string>
     <string name="help_pinch_text">Размер шрифта</string>
     <string name="help_slept">Полоса на левом поле</string>

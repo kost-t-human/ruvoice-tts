@@ -77,6 +77,10 @@ object Help {
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, when (r.edgeThirds) { 1 -> R.string.help_edge_third; 2 -> R.string.help_edge_two; else -> R.string.help_edge_text }) },
             if (r.scroll) row(R.string.ps_panel, if (r.hideHeader && !spoken) R.string.help_panel_away else R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
+            if (spoken) null else R.string.help_fingers to when (r.twoFingers) {
+                TwoFingers.NOTHING -> ctx.getString(R.string.help_fingers_off, ctx.getString(R.string.ps_tab_control), ctx.getString(R.string.ps_more), ctx.getString(R.string.ps_two))
+                TwoFingers.FULL -> ctx.getString(R.string.help_fingers_full); TwoFingers.CONTROLS -> ctx.getString(R.string.help_fingers_controls); TwoFingers.BOTH -> ctx.getString(R.string.help_fingers_both)
+            },
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, if (r.sleptBar) row(R.string.help_slept, R.string.help_slept_text) else null, row(R.string.help_image, R.string.help_image_text),
             volume.ifEmpty { null }?.let { R.string.help_volume to it })

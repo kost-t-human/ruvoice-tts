@@ -176,6 +176,41 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Касание двумя пальцами: по умолчанию ничего; разворачивает, прячет кнопки или то и другое и возвращает как было; чтение не прерывает.
+     *  Возвращают и верх страницы, и "Назад". Развели пальцы - не касание. */
+    @Test fun twoFingersLeaveText() {
+        org.junit.Assume.assumeFalse("чтецу кнопки остаются", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val p = ReadingPrefs(ctx); p.fontSizeSp = 20f; assertEquals(TwoFingers.NOTHING, p.twoFingers)
+        fun help() = Help.parts(ctx, false).flatMap { it.rows }.first { it.first == str(R.string.help_fingers) }.second
+        assertTrue(help(), str(R.string.ps_two) in help()); assertTrue(Help.parts(ctx, true).flatMap { it.rows }.none { it.first == str(R.string.help_fingers) })
+        fun bars() = main { androidx.core.view.ViewCompat.getRootWindowInsets(pv)!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars()) }
+        fun all() = shown(R.id.panel) && shown(R.id.header) && bars()
+        fun none() = !shown(R.id.panel) && !shown(R.id.header) && !bars()
+        fun two() = pinch(0.3f, 0.3f)
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val tall = main { pv.height }
+            two(); Thread.sleep(400); assertTrue("выключен", all()); assertFalse(now.playing)
+            p.twoFingers = TwoFingers.FULL; assertEquals(str(R.string.help_fingers_full), help())
+            two(); waitFor("во весь экран") { !bars() && main { pv.height } > tall }; assertTrue("кнопки на месте", shown(R.id.panel) && shown(R.id.header)); assertTrue(p.fullScreen)
+            two(); waitFor("вернулось") { all() && main { pv.height } == tall }; assertFalse(p.fullScreen)
+            p.twoFingers = TwoFingers.CONTROLS; assertEquals(str(R.string.help_fingers_controls), help())
+            two(); waitFor("без кнопок") { !shown(R.id.panel) && !shown(R.id.header) }; Thread.sleep(300); assertTrue("строка состояния на месте", bars())
+            two(); waitFor("вернулось") { all() && main { pv.height } == tall }
+            p.twoFingers = TwoFingers.BOTH; assertEquals(str(R.string.help_fingers_both), help())
+            press(R.id.play); playing()
+            two(); waitFor("один текст") { none() && main { pv.height } > tall }; assertTrue("читает дальше", now.playing); assertFalse(p.fullScreen); assertFalse(p.panelHidden)
+            two(); waitFor("вернулось") { all() && main { pv.height } == tall }; assertTrue(now.playing)
+            press(R.id.play); waitFor("пауза") { !now.playing }
+            pinch(0.2f, 0.5f); Thread.sleep(400); assertTrue("развели", all()); assertEquals(20f, p.fontSizeSp)
+            two(); waitFor("один текст") { none() }; tap(0.5f, 0.02f); waitFor("верх вернул") { all() }; assertFalse(now.playing)
+            two(); waitFor("один текст") { none() }; androidx.test.espresso.Espresso.pressBackUnconditionally(); waitFor("назад вернул") { all() }; assertFalse(main { a.isFinishing })
+            // кнопки были спрятаны и до касания: возвращается только шапка
+            swipeDown(); waitFor("без кнопок") { !shown(R.id.panel) }
+            two(); waitFor("один текст") { none() }; two(); waitFor("как было") { shown(R.id.header) && bars() }; assertFalse(shown(R.id.panel))
+        }
+    }
+
     /** Первая книга: о жестах говорит плашка, один раз; ее кнопка и пункт меню открывают справку. Стороны и шаги в ней нынешние. */
     @Test fun helpTellsGestures() {
         ReadingPrefs(ctx).helpTold = false; PlayerPrefs(ctx).skipLong = 7

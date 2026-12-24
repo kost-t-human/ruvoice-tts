@@ -560,6 +560,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onScroll = ::scrolled
         pv.onPinch = ::resize
         pv.pinches = { prefs.pinchFont && !ScreenReaders.anyActive(this) }
+        pv.onTwoTap = ::twoFingers
+        pv.twoTaps = { prefs.twoFingers != TwoFingers.NOTHING && !ScreenReaders.anyActive(this) }
         bottom()
         pv.onExamine = { PlayerService.awake() }   // ходят по абзацам чтецом: не спят
         window.bright(prefs)
@@ -1140,11 +1142,11 @@ class ReaderActivity : AppCompatActivity() {
     /** Спрятанные кнопки после сна возвращаются, пока есть выбор, откуда читать; [declined] - здесь их спрятали снова. */
     private fun bottom() {
         if (!ReaderRules.asleep(now)) declined = null   // отказ был про этот сон, у следующего может быть тот же диапазон
-        val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
+        val show = !prefs.panelHidden && !alone() || ReaderRules.asleep(now) && now.slept != declined
         val focused = listOf(play, back, toVoice, asleep, forward, fromPage, timer).any { it.isAccessibilityFocused }
         timerPlace(show && player.panelTimer); headerPlace()
         // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
-        val top = show || hidden || !prefs.hideHeader || ScreenReaders.anyActive(this)
+        val top = show || hidden || !prefs.hideHeader && !alone() || ScreenReaders.anyActive(this)
         header.isVisible = top; controlsBack.isEnabled = !top
         if (Build.VERSION.SDK_INT >= 26) pv.defaultFocusHighlightEnabled = top   // с клавиатурой фокус тут больше негде показывать, а бумага от него серая
         if (show == (panel.visibility == View.VISIBLE)) return
@@ -1168,7 +1170,7 @@ class ReaderActivity : AppCompatActivity() {
     private val controlsBack = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = hidePanel(false) }
 
     /** Во весь экран; в половине экрана система этого не дает. */
-    private fun full() = prefs.fullScreen && !(Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode)
+    private fun full() = (prefs.fullScreen || alone() && prefs.twoFingers == TwoFingers.BOTH) && !(Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode)
     private fun fullScreen() {
         val bars = WindowInsetsCompat.Type.systemBars()
         WindowCompat.getInsetsController(window, window.decorView).run {
@@ -1197,9 +1199,23 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Спрятать или вернуть кнопки внизу: жест по странице, пункт меню. */
     private fun hidePanel(hide: Boolean) {
+        if (!hide && prefs.textOnly) { prefs.textOnly = false; fullScreen() }
         if (hide == prefs.panelHidden && hide == (panel.visibility == View.GONE)) return
         prefs.panelHidden = hide; declined = if (hide) now.slept else null
-        bottom()
+        bottom(); sayHidden(hide)
+    }
+    /** Шапки и кнопок сейчас нет из-за касания двумя пальцами; чтецу без них не обойтись. */
+    private fun alone() = prefs.textOnly && prefs.twoFingers >= TwoFingers.CONTROLS && !ScreenReaders.anyActive(this)
+    /** Касание двумя пальцами: спрятать выбранное или вернуть, как было; если и так ничего не было, показать все. */
+    private fun twoFingers() {
+        if (prefs.twoFingers == TwoFingers.FULL) { prefs.fullScreen = !prefs.fullScreen; fullScreen(); return }
+        val on = !alone()
+        if (on && controlsBack.isEnabled) return hidePanel(false)
+        prefs.textOnly = on; declined = if (on) now.slept else null
+        fullScreen(); bottom(); sayHidden(on)
+    }
+    /** Сказать, что спрятано и как вернуть. */
+    private fun sayHidden(hide: Boolean) {
         panelBar?.dismiss(); panelBar = null
         val all = controlsBack.isEnabled
         if (!hide || if (all) prefs.headerTold else prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
@@ -1399,7 +1415,7 @@ class ReaderActivity : AppCompatActivity() {
         // спрятанные кнопки возвращают и отсюда: движения по странице у чтеца нет
         if (gone) item(R.string.reader_panel_show) { hidePanel(false) }
         else if (pv.scroll || !prefs.swipePanel) item(if (prefs.hideHeader && !ScreenReaders.anyActive(this@ReaderActivity)) R.string.reader_header_hide else R.string.reader_panel_hide) { hidePanel(true) }   // движением не спрятать
-        item(if (prefs.fullScreen) R.string.reader_full_off else R.string.ps_full) { prefs.fullScreen = !prefs.fullScreen; fullScreen() }
+        if (!alone()) item(if (prefs.fullScreen) R.string.reader_full_off else R.string.ps_full) { prefs.fullScreen = !prefs.fullScreen; fullScreen() }
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
         show(); dimPopup(prefs)
@@ -1715,7 +1731,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(on: Boolean) {
         super.onWindowFocusChanged(on)
         if (!on) return
-        if (prefs.fullScreen) fullScreen()   // закрывшееся окно строку состояния за собой не прячет
+        if (full()) fullScreen()   // закрывшееся окно строку состояния за собой не прячет
         tellDone(); batteryHint()
     }
 

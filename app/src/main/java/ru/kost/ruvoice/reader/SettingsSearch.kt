@@ -87,7 +87,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
             R.string.ps_call_resume to R.string.ps_words_call, R.string.ps_pause_back to R.string.ps_words_back,
             R.string.ps_mark_back to R.string.ps_words_marks, R.string.ps_mark_vibrate to R.string.ps_words_marks, R.string.ps_hold to R.string.ps_words_hold, R.string.ps_other_closes to R.string.ps_words_hold, R.string.ps_back_shown to R.string.ps_words_back_shown,
             R.string.ps_tap_center to R.string.ps_words_touch, R.string.ps_tap_sides to R.string.ps_words_touch, R.string.ps_tap_edge to R.string.ps_words_touch, R.string.ps_hold_text to R.string.ps_words_hold_text,
-            R.string.ps_edge_light to R.string.ps_words_edges, R.string.ps_edge_high to R.string.ps_words_edges, R.string.ps_swipe_panel to R.string.ps_words_edges,
+            R.string.ps_edge_light to R.string.ps_words_edges, R.string.ps_edge_high to R.string.ps_words_edges, R.string.ps_swipe_panel to R.string.ps_words_edges, R.string.ps_two to R.string.ps_words_edges,
             R.string.ps_mirror to R.string.ps_words_touch, R.string.help_title to R.string.ps_words_touch,
             R.string.ps_headset_next to R.string.ps_words_headset, R.string.ps_headset_previous to R.string.ps_words_headset, R.string.ps_headset_stop to R.string.ps_words_headset,
             R.string.ps_headset_forward to R.string.ps_words_headset, R.string.ps_headset_rewind to R.string.ps_words_headset, R.string.ps_headset_sound to R.string.ps_words_headset,

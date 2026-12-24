@@ -1914,6 +1914,10 @@
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
     <string name="ps_back_stays">Until I close it</string>
+    <string name="ps_two">Tap with two fingers</string>
+    <string name="ps_two_hint">A short tap on the page, another one brings everything back. Does not work with a screen reader</string>
+    <string name="ps_two_controls">Hide the header and the buttons below</string>
+    <string name="ps_two_both">Both</string>
     <string name="ps_pinch">Font size with two fingers</string>
     <string name="ps_pinch_hint">Spread two fingers on the page for larger text, pinch for smaller, does not work with a screen reader</string>
     <string name="ps_dim_images">Dim pictures in dark themes</string>
@@ -2119,6 +2123,11 @@
     <string name="help_note_text">Open its text</string>
     <string name="help_mark">Tap a bookmark mark in the margin</string>
     <string name="help_mark_text">Open its note</string>
+    <string name="help_fingers">Tap with two fingers</string>
+    <string name="help_fingers_full">Show the book full screen or go back to how it was</string>
+    <string name="help_fingers_controls">Hide the header and the buttons below or bring them back. A tap near the top edge or going back returns them too</string>
+    <string name="help_fingers_both">Leave only the text, full screen, or bring everything back. A tap near the top edge or going back returns it too</string>
+    <string name="help_fingers_off">Does nothing now. Can show the book full screen and hide the buttons, choose it in the book settings: \"%1$s\", \"%2$s\", \"%3$s\"</string>
     <string name="help_pinch">Spread or pinch two fingers</string>
     <string name="help_pinch_text">Font size</string>
     <string name="help_slept">Bar in the left margin</string>

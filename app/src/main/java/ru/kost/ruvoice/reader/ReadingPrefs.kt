@@ -82,6 +82,8 @@ enum class TapCenter { PLAY, PANEL, NOTHING }
 enum class TapSides { TURN, FORWARD, NOTHING }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX }
+/** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое. */
+enum class TwoFingers { NOTHING, FULL, CONTROLS, BOTH }
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
 enum class ScrollFollow { EDGE, CENTER }
 /** Как сменяются страницы: сразу, обе едут вбок, прежняя съезжает с новой, лист загибается, новая проступает. */
@@ -241,6 +243,9 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
     /** Сколько третей края сверху слушаются яркости: ниже большой палец прокручивает текст. */
     var edgeThirds: Int get() = getI("edgeThirds", 1, 3); set(v) = putI("edgeThirds", v)
+    var twoFingers: TwoFingers get() = enumOf("twoFingers"); set(v) { sp.edit().putString("twoFingers", v.name).apply() }
+    /** Сейчас шапка и кнопки спрятаны касанием двумя пальцами, поверх остальных настроек вида. */
+    var textOnly: Boolean get() = getB("textOnly"); set(v) = putB("textOnly", v)
     /** Книга свитком: движение вверх и вниз прокручивает ее сплошь, через главы. */
     var scroll: Boolean get() = getB("scroll"); set(v) = putB("scroll", v)
     var scrollFollow: ScrollFollow get() = enumOf("scrollFollow"); set(v) { sp.edit().putString("scrollFollow", v.name).apply() }
