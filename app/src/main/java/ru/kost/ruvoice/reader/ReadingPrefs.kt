@@ -82,6 +82,8 @@ enum class TapCenter { PLAY, PANEL, NOTHING }
 enum class TapSides { TURN, FORWARD, NOTHING }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX }
+/** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
+enum class ScrollFollow { EDGE, CENTER }
 /** У какого края страницы палец меняет яркость. */
 enum class EdgeLight { BOTH, LEFT, RIGHT, NONE }
 
@@ -163,8 +165,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { pageNotes } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } +
-        listOf("notes$noteSize").filter { pageNotes && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { notesBelow } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } +
+        listOf("notes$noteSize").filter { notesBelow && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки
      *  он в каждом запуске один (у enum - разный). */
@@ -202,6 +204,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var dimImagesAtNight: Boolean get() = getB("dimImagesAtNight"); set(v) = putB("dimImagesAtNight", v)
     /** Текст сносок внизу страницы, на которой стоят их метки. Вслух они читаются или нет - PlayerPrefs.footnotes. */
     var pageNotes: Boolean get() = getB("pageNotes"); set(v) = putB("pageNotes", v)
+    /** То же, если у страницы есть низ: у свитка его нет. */
+    val notesBelow: Boolean get() = pageNotes && !scroll
     /** Их размер, % от текста. */
     var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
     /** Полоса на левом поле у куска, прозвучавшего, пока слушатель, может быть, спал. */
@@ -229,6 +233,16 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
     var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
     var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
+    /** Книга свитком: движение вверх и вниз прокручивает ее сплошь, через главы. */
+    var scroll: Boolean get() = getB("scroll"); set(v) = putB("scroll", v)
+    var scrollFollow: ScrollFollow get() = enumOf("scrollFollow"); set(v) { sp.edit().putString("scrollFollow", v.name).apply() }
+    /** Свиток доезжает до места на глазах, а не сразу. */
+    var scrollSmooth: Boolean get() = getB("scrollSmooth"); set(v) = putB("scrollSmooth", v)
+    /** Книга во весь экран: без строки состояния и кнопок телефона. */
+    var fullScreen: Boolean get() = getB("fullScreen"); set(v) = putB("fullScreen", v)
+    /** Вместе с кнопками внизу прячется и шапка; [headerTold] - как ее вернуть, уже сказано. */
+    var hideHeader: Boolean get() = getB("hideHeader"); set(v) = putB("hideHeader", v)
+    var headerTold: Boolean get() = getB("headerTold"); set(v) = putB("headerTold", v)
     /** Движение вниз посередине прячет кнопки внизу; вверх возвращает их всегда. */
     var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)
     /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */

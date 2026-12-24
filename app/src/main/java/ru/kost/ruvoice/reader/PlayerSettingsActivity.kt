@@ -724,7 +724,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         amount(R.string.ps_pause_back, "pauseBack", R.string.ps_num_sentences, listOf(PlayerRules.BACK_AUTO, PlayerRules.BACK_MORE, 0, 1, 2, 3, 5, 10),
             { if (it > 0) sentences(it.toFloat()) else if (it == 0) getString(R.string.ps_pause_back_none) else getString(R.string.ps_pause_back_auto, PlayerRules.rewind(Long.MAX_VALUE, it)) }, p::pauseBack, note = { getString(R.string.ps_pause_back_hint) }) { p.pauseBack = it }
         section(R.string.ps_group_page)
-        toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
+        val rolls = other(R.string.ps_paging, r::scroll)
+        choice(R.string.ps_paging, listOf(R.string.ps_paging_pages, R.string.ps_paging_scroll).map { getString(it) }, { if (r.scroll) 1 else 0 }, back = keys("scroll"), hint = R.string.ps_paging_hint) { r.scroll = it == 1 }
+        choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
@@ -741,6 +743,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             amount(R.string.ps_mark_back, "markBack", R.string.ps_num_sentences, listOf(0, 1, 2), { if (it == 0) getString(R.string.ps_mark_back_none) else resources.getQuantityString(R.plurals.ps_sentences_before, it, it) }, p::markBack, note = { getString(R.string.ps_mark_back_hint) }) { p.markBack = it }
             toggle(R.string.ps_mark_vibrate, R.string.ps_mark_vibrate_hint, p::markVibrate) { p.markVibrate = it }
             section(R.string.ps_group_gestures)
+            toggle(R.string.ps_volume, R.string.ps_volume_hint, r::volumeKeysTurnPages) { r.volumeKeysTurnPages = it }
             // шаг тот же, что у кнопок на экране: сколько в нем предложений, решает короткая перемотка
             val aloud = { listOf(getString(R.string.ps_volume_aloud_usual), getString(R.string.ps_volume_aloud_step, sentences(p.skipShort.toFloat())), getString(R.string.ps_volume_aloud_step, getString(R.string.ps_side_para).lowercase(uiLocale))) }
             pick(R.string.ps_volume_aloud, { aloud()[r.volumeKeysAloud.ordinal] }, keys("volumeKeysAloud"), note = { getString(R.string.ps_volume_aloud_hint) }) {
@@ -752,8 +755,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
-            choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight) { r.edgeLight = it }
-            toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel) { r.swipePanel = it }
+            toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel, idle = { if (r.scroll) R.string.ps_swipe_panel_idle else 0 }) { r.swipePanel = it }
+            choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
+            toggle(R.string.ps_smooth, R.string.ps_smooth_hint, r::scrollSmooth, rolls) { r.scrollSmooth = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
             section(R.string.ps_group_bottom)
             val steps = listOf(R.string.ps_skip_short, R.string.ps_side_para, R.string.ps_skip_long, R.string.ps_shade_chapter).map { getString(it) }   // как HeadsetAct.SIDES
@@ -766,6 +770,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_call_resume, R.string.ps_call_resume_hint, p::callResume) { p.callResume = it }
             toggle(R.string.ps_face_down, R.string.ps_face_down_hint, p::faceDownPause, sensor) { p.faceDownPause = it }
             amount(R.string.ps_hold, "holdMinutes", R.string.ps_num_min, listOf(10, 30, 60, 180), ::hours, p::holdMinutes, note = { getString(R.string.ps_hold_hint) }) { p.holdMinutes = it }
+            toggle(R.string.ps_back_closes, R.string.ps_back_closes_hint, p::backCloses) { p.backCloses = it }
             section(R.string.ps_group_shade)
             val shade = HeadsetAct.SHADE.map { Help.act(this, it) }
             choice(R.string.ps_shade_first, shade, { HeadsetAct.SHADE.indexOf(p.shadeFirst) }, back = keys("shadeFirst")) { p.shadeFirst = HeadsetAct.SHADE[it] }
@@ -804,8 +809,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_size, { if (r.large) 28f else 12f }, 64f, 1f, ::number, r::effFontSizeSp, back = keys("fontSizeSp")) { r.fontSizeSp = it }
         toggle(R.string.ps_large, R.string.ps_large_hint, r::large, back = Back(r::large) { r.large = false }) { r.large = it }
         toggle(R.string.ps_bold, 0, r::bold, off(R.string.ps_large, r::large)) { r.bold = it }
-        toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes) { r.pageNotes = it }
-        slider(R.string.ps_note_size, { 70f }, 100f, 5f, { getString(R.string.books_percent, it.toInt()) }, { r.noteSize.toFloat() }, R.string.ps_note_size_hint, on(R.string.ps_page_notes, r::pageNotes), keys("noteSize")) { r.noteSize = it.toInt() }
+        toggle(R.string.ps_page_notes, R.string.ps_page_notes_hint, r::pageNotes, idle = { if (r.scroll) R.string.ps_page_notes_idle else 0 }) { r.pageNotes = it }
+        slider(R.string.ps_note_size, { 70f }, 100f, 5f, { getString(R.string.books_percent, it.toInt()) }, { r.noteSize.toFloat() }, R.string.ps_note_size_hint, on(R.string.ps_page_notes, r::pageNotes) + other(R.string.ps_paging) { !r.scroll }, keys("noteSize")) { r.noteSize = it.toInt() }
         section(R.string.ps_group_lines)
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
@@ -851,6 +856,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_display)
         choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
+        toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
         rare {
             section(R.string.ps_group_look)
             pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
@@ -860,6 +866,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                     .setPositiveButton(R.string.ps_done, null).show()
             }
             toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
+            toggle(R.string.ps_header, R.string.ps_header_hint, r::hideHeader) { r.hideHeader = it }
             toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
             choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
                 { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }

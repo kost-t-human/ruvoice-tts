@@ -59,9 +59,10 @@ object Help {
             HeadsetAct.LONG_FORWARD -> sentences(p.skipLong)
             else -> ctx.getString(if (a == HeadsetAct.PARA_FORWARD) R.string.ps_side_para else R.string.ps_shade_chapter).lowercase(ctx.uiLocale)
         }
+        val next = if (r.scroll) R.string.help_next_scroll else R.string.help_next
         fun side(left: Boolean) = when (r.tapSides) {
-            TapSides.TURN -> if (left == r.tapZonesMirrored) R.string.help_next else R.string.help_prev
-            TapSides.FORWARD -> R.string.help_next
+            TapSides.TURN -> if (left == r.tapZonesMirrored) next else if (r.scroll) R.string.help_prev_scroll else R.string.help_prev
+            TapSides.FORWARD -> next
             TapSides.NOTHING -> R.string.help_nothing
         }
         val middle = when (if (spoken) TapCenter.PLAY else r.tapCenter) { TapCenter.PLAY -> R.string.help_play; TapCenter.PANEL -> R.string.help_panel; TapCenter.NOTHING -> R.string.help_nothing }
@@ -70,10 +71,11 @@ object Help {
             r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
         val page = part(R.string.help_page,
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
-            row(R.string.help_middle, middle), row(R.string.help_swipe, R.string.help_swipe_text),
+            row(R.string.help_middle, middle), if (r.scroll) row(R.string.help_roll, R.string.help_roll_text) else row(R.string.help_swipe, R.string.help_swipe_text),
             row(R.string.help_hold, when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix }),
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, R.string.help_edge_text) },
-            if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
+            if (r.scroll) row(R.string.ps_panel, R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
+            if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, if (r.sleptBar) row(R.string.help_slept, R.string.help_slept_text) else null, row(R.string.help_image, R.string.help_image_text),
             volume.ifEmpty { null }?.let { R.string.help_volume to it })

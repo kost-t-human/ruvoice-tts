@@ -135,7 +135,7 @@ class BooksActivity : AppCompatActivity() {
             insets
         }
         // система по "Назад" только прячет экран со значка, и значок показал бы снова список. Раньше library: там свой "Назад" по папкам
-        onBackPressedDispatcher.addCallback(this) { if (kept.picked != null) endPick() else if (tabs.selectedTabPosition == 0 && shelf.query.isNotEmpty()) shelf.clearQuery() else finish() }
+        onBackPressedDispatcher.addCallback(this) { if (kept.picked != null) endPick() else if (tabs.selectedTabPosition == 0 && shelf.query.isNotEmpty()) shelf.clearQuery() else { PlayerService.leave(); finish() } }
         // itemAnimator null: строка меняется на месте, и фокус чтеца остается на ней
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter; it.itemAnimator = null }
         findViewById<LinearLayout>(R.id.buttons).stackIfTight()

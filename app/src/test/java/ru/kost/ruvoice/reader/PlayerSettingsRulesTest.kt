@@ -110,7 +110,7 @@ class PlayerSettingsRulesTest {
         val src = File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/reader/PlayerSettingsActivity.kt").readText()
         val keys = Regex("\\b(?:p|r|look)::(\\w+)|(?:keys|strength)\\(\"(\\w+)\"(?:, \"(\\w+)\")?").findAll(src).flatMap { it.groupValues.drop(1) }.toSet()
         val special = setOf("headset", "largeText")   // свой Back
-        val none = setOf("voice", "charsPerMin", "libraryBy", "librarySort", "recentSort", "libraryFilter", "recentFilter", "dayTheme", "nightTheme", "panelTold", "helpTold",
+        val none = setOf("voice", "charsPerMin", "libraryBy", "librarySort", "recentSort", "libraryFilter", "recentFilter", "dayTheme", "nightTheme", "panelTold", "headerTold", "helpTold",
             "recordByChapter", "recordTempo")   // голос не сбрасывается, остальное не на этом экране
         assertEquals(emptySet<String>(), BooksFile.PLAYER_DEFAULTS.keys + BooksFile.READING_DEFAULTS.keys - keys - special - none)
     }

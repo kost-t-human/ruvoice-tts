@@ -16,14 +16,17 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.GestureDetector
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import android.widget.OverScroller
 import androidx.annotation.VisibleForTesting
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -51,14 +54,23 @@ enum class Zone { PREV, CENTER, NEXT }
 /** Толщина черты под читаемым ([Marking.LINE]), dp. */
 private const val SENTENCE_LINE = 1.5f
 private const val WORD_LINE = 3f
+/** По сколько строк записан текст свитка. */
+private const val BLOCK = 16
+private const val FAR = 10_000_000
 
 /**
  * Одна страница книги: текст из StaticLayout главы, под ним подсветка предложения и слова, на левом поле полоса
  * "где уснул". BookPages верстается по [textWidth] x [textHeight]. TalkBack видит абзацы страницы и метки сносок
  * и сами сноски, если они внизу страницы, отдельными виртуальными узлами, сама View подписана "Страница N из M".
+ *
+ * Свитком ([scroll]) страниц нет: строки ([segs]), узлы и подсветка построены для окна в три экрана в его координатах, и едет
+ * только холст ([drift]). [page] тогда - целиком видимые строки.
  */
 class PageView(ctx: Context) : View(ctx) {
     private val prefs = ReadingPrefs(ctx)
+
+    /** Свиток вместо страниц. Ставит хозяин до [book], вместе с [BookPages.flow]. */
+    var scroll = false
 
     /** Книга, из которой берутся layout страниц, номер и картинки. Ставится до [page]. */
     var book: BookPages? = null
@@ -78,13 +90,12 @@ class PageView(ctx: Context) : View(ctx) {
     /** Показать страницу. [byVoice]: перелистнул голос, фокус чтеца за ним не идет (стоял на тексте, которого больше нет, -
      * снимается). */
     fun turn(p: Page?, byVoice: Boolean) {
+        if (scroll) { if (p != null) reveal(p.startOffset, byVoice) else { stop(); shown = null; chapterLayout = null; refresh(moveFocus = false); describe() }; return }
         val old = shown; val oldLayout = chapterLayout
         shown = p
         val b = book
         chapterLayout = if (p != null && b != null) b.layoutFor(p) else null
-        contentDescription = p?.let { b?.number(it) }?.let { (n, t) ->
-            context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
-        } ?: context.getString(R.string.reader_page)
+        describe()
         val asked = scrolling; val focused = focusedNode ?: passing
         if (p != old) scrolling = null
         val scrolled = asked != null && !byVoice && p != null && p != old
@@ -92,6 +103,15 @@ class PageView(ctx: Context) : View(ctx) {
         // на странице одно украшение: чтецу не на что встать, и "читать далее" кончилось бы на ней
         if (scrolled) { if (nodes.isEmpty() && canTurn(asked!!)) { passing = focused; post { a11y.scroll(asked) } } else tellScrolled() }
         if (byVoice) magnify()
+    }
+
+    /** Подпись: номер страницы мог появиться или стать точным. */
+    fun describe() {
+        val b = book
+        val name = shown?.let { b?.number(it) }?.let { (n, t) ->
+            context.getString(if (b!!.estimated()) R.string.reader_page_about else R.string.reader_page_of, n, t)
+        } ?: context.getString(R.string.reader_page)
+        if (contentDescription != name) contentDescription = name
     }
 
     /** Узел, с которого чтец ушел на страницу без текста: фокус поставит следующая. */
@@ -102,8 +122,8 @@ class PageView(ctx: Context) : View(ctx) {
     var scrolledAt = 0L; private set
 
     /** Чтец листает сам и ждет этого события с новой страницей до секунды: без него "читать далее" встает. Номер страницы - только точный. */
-    private fun tellScrolled() {
-        scrolledAt = SystemClock.uptimeMillis()
+    private fun tellScrolled(at: Long = SystemClock.uptimeMillis()) {
+        scrolledAt = at
         if (!context.getSystemService(AccessibilityManager::class.java).isEnabled) return
         @Suppress("DEPRECATION") val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_SCROLLED)
         book?.takeIf { !it.estimated() }?.number(page!!)?.let { (n, all) -> e.fromIndex = n - 1; e.toIndex = n - 1; e.itemCount = all }
@@ -120,6 +140,7 @@ class PageView(ctx: Context) : View(ctx) {
      */
     fun prepare(p: Page) {
         if (width == 0) return
+        if (scroll) { theme().let { t -> eachBlock(drift - height, drift + 2 * height) { s, n -> block(s, n, t) } }; for (s in segs) s.c.image(s.para)?.let { book?.bitmap(it) }; return }
         val b = book ?: return
         val c = b.layoutIfReady(p) ?: return
         picture(c, p, theme())
@@ -133,6 +154,8 @@ class PageView(ctx: Context) : View(ctx) {
     var onZone: ((Zone) -> Unit)? = null
     /** Коснулись середины пальцем: true - хозяин сделал свое. Enter и двойной тап чтеца сюда не приходят, это всегда [performClick]. */
     var onTapCenter: () -> Boolean = { false }
+    /** Коснулись самого верха страницы: true - хозяин сделал свое. */
+    var onTop: () -> Boolean = { false }
     /** Долгое нажатие по тексту; без [onReadHere] и "Читать отсюда" у TalkBack (смещение начала абзаца на странице). */
     var onLongPress: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     /** "Читать отсюда" у TalkBack: смещение начала абзаца на странице. */
@@ -208,7 +231,7 @@ class PageView(ctx: Context) : View(ctx) {
     val textHeight: Int get() = (height - textTop - textBottom).coerceAtLeast(1)
 
     /** Строки абзаца [l0, l1) на странице: top/bottom в координатах View, origin - y верха layout абзаца. */
-    private class Seg(val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
+    private class Seg(val c: ChapterLayout, val para: Int, val l0: Int, val l1: Int, val top: Float, val bottom: Float, val origin: Float)
     /** Узел TalkBack: абзац (note == null), метка сноски или сама сноска внизу ([foot] - длина книги: такие id за концом
      *  текста). [id] от места в книге, а не от порядка на странице: иначе у первого абзаца старой и новой страницы был бы
      *  один id, и ExploreByTouchHelper не сообщил бы чтецу о переходе. */
@@ -251,8 +274,8 @@ class PageView(ctx: Context) : View(ctx) {
     private val fixPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * density; pathEffect = DashPathEffect(floatArrayOf(2 * density, 2 * density), 0f) }
     private fun dots() {
         fixPath.reset()
-        val c = chapterLayout ?: return
         for (r in fixes) for (s in segs) {
+            val c = s.c
             if (c.image(s.para) != null) continue
             val (a, b) = c.cover(s, r) ?: continue
             val l = c.layouts[s.para]
@@ -269,11 +292,11 @@ class PageView(ctx: Context) : View(ctx) {
     /** Метки страницы: закладка и место рисунка. */
     @VisibleForTesting internal var ribbons = emptyList<Pair<Int, RectF>>(); private set
     private fun ribbons() {
-        val c = chapterLayout; val right = (width - cutout.right).toFloat(); val half = 4.5f * density
+        val right = (width - cutout.right).toFloat(); val half = 4.5f * density
         // поля нет или оно уже метки: она у самого края, поверх конца строки
         val x = min(right - (textRight - cutout.right) / 2f, right - half)
-        ribbons = if (c == null) emptyList() else marks.mapNotNull { m ->
-            segs.firstNotNullOfOrNull { s -> c.cover(s, m..m)?.let { (a, _) -> s.origin + c.lineTop(s.para, c.layouts[s.para].getLineForOffset(a)) } }
+        ribbons = marks.mapNotNull { m ->
+            segs.firstNotNullOfOrNull { s -> s.c.cover(s, m..m)?.let { (a, _) -> s.origin + s.c.lineTop(s.para, s.c.layouts[s.para].getLineForOffset(a)) } }
                 ?.let { y -> m to RectF(x - half, y + 2 * density, x + half, y + 16 * density) }
         }
     }
@@ -291,12 +314,12 @@ class PageView(ctx: Context) : View(ctx) {
     }
     /** Системная лупа идет за голосом: попросить показать первую строку читаемого. Только что трогали экран - смотрят сами. */
     private fun magnify() {
-        val c = chapterLayout ?: return; val r = sentence ?: return
+        val r = sentence ?: return
         if (SystemClock.uptimeMillis() - touchedAt < 2000) return
-        val s = segs.firstOrNull { c.cover(it, r) != null } ?: return
+        val s = segs.firstOrNull { it.c.cover(it, r) != null } ?: return; val c = s.c
         val (a, b) = c.cover(s, r)!!; val line = c.layouts[s.para].getLineForOffset(a)
         val rect = RectF(c.x(s.para, line, a), c.lineTop(s.para, line).toFloat(), c.x(s.para, line, min(b, c.layouts[s.para].getLineEnd(line))), c.lineBottom(s.para, line).toFloat())
-        rect.offset(textLeft.toFloat(), s.origin)
+        rect.offset(textLeft.toFloat(), s.origin - drift)
         requestRectangleOnScreen(Rect().also(rect::roundOut))
     }
     private var touchedAt = -2000L
@@ -310,10 +333,10 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     fun offsetAt(x: Float, y: Float): Int? {
-        val c = chapterLayout ?: return null
-        val s = segs.firstOrNull { y >= it.top && y < it.bottom } ?: return null
+        val at = y + drift
+        val s = segs.firstOrNull { at >= it.top && at < it.bottom } ?: return null; val c = s.c
         val l = c.layouts[s.para]
-        val line = l.getLineForVertical((y - s.origin).toInt()).coerceIn(s.l0, s.l1 - 1)
+        val line = l.getLineForVertical((at - s.origin).toInt()).coerceIn(s.l0, s.l1 - 1)
         return c.modelOffset(s.para, c.offsetAt(s.para, line, x - textLeft))
     }
 
@@ -342,7 +365,7 @@ class PageView(ctx: Context) : View(ctx) {
             if (out.isNotEmpty() && l0 == 0) y += c.gap
             val origin = y - c.lineTop(i, l0)
             val bottom = origin + c.lineBottom(i, l1 - 1)
-            out += Seg(i, l0, l1, y, bottom, origin)
+            out += Seg(c, i, l0, l1, y, bottom, origin)
             y = bottom
         }
         return out
@@ -355,9 +378,11 @@ class PageView(ctx: Context) : View(ctx) {
         return RectF(textLeft.toFloat(), y, (width - textRight).toFloat(), y + f.layout.height)
     }
 
-    private fun node(id: Int) = nodes.firstOrNull { it.id == id }
+    private fun node(id: Int) = nodes.firstOrNull { it.id == id && seen(it) }
+    /** Узел на экране: в окне свитка их больше. */
+    private fun seen(n: Node) = !scroll || n.bounds.bottom > drift && n.bounds.top < drift + height
     /** Абзац страницы с местом [offset] (метки сносок не в счет). */
-    private fun paraNode(offset: Int): Node? = page?.takeIf { offset in it.startOffset until it.endOffset }?.let { nodes.lastOrNull { n -> n.note == null && n.offset <= offset } ?: nodes.firstOrNull() }
+    private fun paraNode(offset: Int): Node? = page?.takeIf { offset in it.startOffset until it.endOffset }?.let { nodes.lastOrNull { n -> n.note == null && n.offset <= offset && seen(n) } ?: nodes.firstOrNull(::seen) }
 
     /** Перевести фокус чтеца на абзац с местом [offset]: переход по просьбе человека. */
     fun focusAt(offset: Int) { paraNode(offset)?.let { focusTarget = it.offset; a11y.focus(it.id) } }
@@ -381,29 +406,37 @@ class PageView(ctx: Context) : View(ctx) {
     /** Куда просили перевести фокус ([focusAt]), даже если чтеца нет. */
     @VisibleForTesting internal var focusTarget: Int? = null
     /** id узлов страницы по порядку обхода. */
-    @VisibleForTesting internal val nodeIds: List<Int> get() = nodes.map { it.id }
+    @VisibleForTesting internal val nodeIds: List<Int> get() = nodes.filter(::seen).map { it.id }
 
     /** [last]: чтец листает назад, с первого абзаца он идет на последний абзац прошлой страницы. */
     private fun refresh(moveFocus: Boolean = true, last: Boolean = false) {
+        if (scroll) { build(); refocus(moveFocus, last); invalidate(); return }
         val c = chapterLayout
         val p = page
         segs = if (c == null || p == null) emptyList() else segsOf(c, p)
         feet = if (c == null || p == null) emptyList() else feetOf(c, p, segs)
-        nodes = if (c == null) emptyList() else segs.flatMap { s -> nodesOf(c, s) } + feet.map(::nodeOf)
+        nodes = segs.flatMap(::nodesOf) + feet.map(::nodeOf)
         paths(); sleptBar(); ribbons()
+        refocus(moveFocus, last)
+        invalidate()
+    }
+
+    /** Узлы сменились: фокус чтеца стоял на том, которого больше нет, - на новый, если страницу сменил человек. */
+    private fun refocus(moveFocus: Boolean, last: Boolean) {
         val focused = focusedNode ?: passing; passing = null
         a11y.invalidateRoot()
         if (moveFocus) focusMoves++
         if (focused != null && node(focused) == null) {  // узла больше нет
-            val to = if (moveFocus) paraNode(focused / 2 % (book?.length ?: 0).coerceAtLeast(1)) ?: (if (last) nodes.lastOrNull { it.note == null } else nodes.firstOrNull()) else null
+            val to = if (moveFocus) paraNode(focused / 2 % (book?.length ?: 0).coerceAtLeast(1)) ?: (if (last) nodes.lastOrNull { it.note == null && seen(it) } else nodes.firstOrNull(::seen)) else null
             if (to != null) a11y.focus(to.id) else a11y.clear(focused)
         }
-        invalidate()
     }
 
-    private fun nodesOf(c: ChapterLayout, s: Seg): List<Node> {
-        val l = c.layouts[s.para]
-        val (a, b) = c.lineRange(s)
+    /** Часть абзаца в его узле: на странице - что на ней, в свитке он целиком, иначе узел менялся бы, пока едет. */
+    private fun nodeRange(s: Seg) = if (scroll) 0 to s.c.layouts[s.para].text.length else s.c.lineRange(s)
+    private fun nodesOf(s: Seg): List<Node> {
+        val c = s.c; val l = c.layouts[s.para]
+        val (a, b) = nodeRange(s)
         val para = c.paras[s.para]
         if (para.kind == ParaKind.SCENE) return emptyList()  // "* * *" чтец прочел бы как "звездочка звездочка"
         if (c.ref(s.para)?.decorative == true) return emptyList()   // украшение и на странице молчит
@@ -443,8 +476,8 @@ class PageView(ctx: Context) : View(ctx) {
     /** Читаемое предложение, а с ним и сноска внизу, если сейчас звучит она. */
     private fun sentences() {
         fill(sentence, sentencePath, SENTENCE_LINE)
-        val at = note ?: return; val c = chapterLayout ?: return
-        val p = segs.firstOrNull { at - c.paras[it.para].start in 0..c.paras[it.para].text.length }?.let { c.paras[it.para] } ?: return
+        val at = note ?: return
+        val p = segs.map { it.c.paras[it.para] }.firstOrNull { at - it.start in 0..it.text.length } ?: return
         for (f in feet) if (p.notes.any { p.start + it.at == at && it.id == f.ref.id && it.label == f.ref.label }) {
             val r = rect(f)
             if (marking != Marking.LINE) sentencePath.addRect(r, Path.Direction.CW)
@@ -454,19 +487,19 @@ class PageView(ctx: Context) : View(ctx) {
 
     private fun mutes() {
         mutePath.reset()
-        val c = chapterLayout ?: return; val one = Path()
-        for (s in segs) for (r in SkipRules.spans(c.paras[s.para], mute)) c.paras[s.para].start.let { fill(it + r.first..it + r.last, one); mutePath.addPath(one) }
+        val one = Path()
+        for (s in segs) for (r in SkipRules.spans(s.c.paras[s.para], mute)) s.c.paras[s.para].start.let { fill(it + r.first..it + r.last, one); mutePath.addPath(one) }
     }
 
     /** Выделение диапазона только по строкам этой страницы (слово, перенесенное через край, - по куску на каждой). [line] - толщина черты,
      *  dp: ею выделяют, если так настроено; 0 - только закрасить. */
     private fun fill(r: IntRange?, out: Path, line: Float = 0f) {
         out.reset()
-        val c = chapterLayout ?: return
         if (r == null) return
-        if (line > 0 && marking == Marking.LINE) { underline(c, r, line * density, out); return }
+        if (line > 0 && marking == Marking.LINE) { underline(r, line * density, out); return }
         val tmp = Path()
         for (s in segs) {
+            val c = s.c
             val (a, b) = c.cover(s, r) ?: continue
             val box = c.image(s.para)
             if (box != null) {  // картинка: рамка шириной imagePad вокруг нее (кольцо из двух встречных прямоугольников)
@@ -482,9 +515,9 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     /** Черта толщиной [h] под буквами [r], у картинки - под ней. */
-    private fun underline(c: ChapterLayout, r: IntRange, h: Float, out: Path) {
+    private fun underline(r: IntRange, h: Float, out: Path) {
         for (s in segs) {
-            val (a, b) = c.cover(s, r) ?: continue; val l = c.layouts[s.para]
+            val c = s.c; val (a, b) = c.cover(s, r) ?: continue; val l = c.layouts[s.para]
             val box = c.image(s.para)
             if (box != null) { imageRect(c, s, box).let { out.addRect(it.left, it.bottom, it.right, it.bottom + h, Path.Direction.CW) }; continue }
             for (i in l.getLineForOffset(a)..l.getLineForOffset(b - 1)) {
@@ -497,11 +530,10 @@ class PageView(ctx: Context) : View(ctx) {
 
     private fun sleptBar() {
         sleptRect = null
-        val c = chapterLayout ?: return
         val r = sleptRange ?: return
         var top = Float.MAX_VALUE; var bottom = -1f
         for (s in segs) {
-            val l = c.layouts[s.para]
+            val c = s.c; val l = c.layouts[s.para]
             val (a, b) = c.cover(s, r) ?: continue
             top = min(top, s.origin + c.lineTop(s.para, l.getLineForOffset(a)))
             bottom = max(bottom, s.origin + c.lineBottom(s.para, l.getLineForOffset(b - 1)))
@@ -534,10 +566,10 @@ class PageView(ctx: Context) : View(ctx) {
     /** Смена системной темы (SYSTEM) и других параметров: картинки страниц записаны со старыми цветами. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        pictures.clear(); accents.fill(0); invalidate()
+        pictures.clear(); blocks.clear(); accents.fill(0); invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { pictures.clear(); refresh() }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { pictures.clear(); if (w != oldw) blocks.clear(); refresh() }
 
     /** Текст страницы, записанный один раз: смена подсвеченного слова и перелистывание на заготовленную страницу не
      *  формируют глифы заново. Ключ: layout главы (новый после relayout), страница, цвета текста и меток сносок (смена темы или цвета подсветки), размер. */
@@ -580,6 +612,31 @@ class PageView(ctx: Context) : View(ctx) {
         return pic
     }
 
+    /** То же для свитка: по [BLOCK] строк абзаца. */
+    private data class BlockKey(val c: ChapterLayout, val para: Int, val n: Int, val text: Int, val acc: Int)
+    private val blocks = LinkedHashMap<BlockKey, Picture>(64, 0.75f, true)
+    private inline fun eachBlock(lo: Int, hi: Int, f: (Seg, Int) -> Unit) {
+        for (s in segs) {
+            if (s.bottom <= lo || s.top >= hi || s.c.image(s.para) != null) continue
+            for (n in lineOf(s, lo) / BLOCK..lineOf(s, hi) / BLOCK) f(s, n)
+        }
+    }
+    /** Строка куска [s] на высоте [y] окна; выше и ниже - крайняя. */
+    private fun lineOf(s: Seg, y: Int) = s.c.lineAt(s.para, y - s.origin.toInt()).coerceIn(s.l0, s.l1 - 1)
+    private fun block(s: Seg, n: Int, t: ThemeColors): Picture {
+        val acc = mark(t); val key = BlockKey(s.c, s.para, n, t.text, acc)
+        blocks[key]?.let { return it }
+        val l = s.c.layouts[s.para]; val from = n * BLOCK; val last = min(from + BLOCK, l.lineCount) - 1; val top = l.getLineTop(from)
+        val bottom = max(l.getLineBottom(last), s.c.inkBottom(s.para, last)) - top
+        val pic = Picture(); val canvas = pic.beginRecording(width, bottom)
+        l.paint.color = t.text; l.paint.linkColor = acc
+        canvas.clipRect(0, 0, width, bottom); canvas.translate(textLeft.toFloat(), -top.toFloat()); l.draw(canvas)
+        pic.endRecording()
+        blocks[key] = pic
+        while (blocks.size > 128) blocks.remove(blocks.keys.first())
+        return pic
+    }
+
     private val rulePaint = Paint()
     private val rulePx = density.coerceAtLeast(1f)
 
@@ -596,9 +653,10 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Картинки текущей страницы; не загруженная (или не декодируемая) - рамка с подписью "Иллюстрация" того же размера,
      *  загрузка в фоне, по готовности BookPages.onImageLoaded перерисует. */
-    private fun drawImages(canvas: Canvas, c: ChapterLayout, t: ThemeColors) {
+    private fun drawImages(canvas: Canvas, t: ThemeColors) {
         for (s in segs) {
-            val box = c.image(s.para) ?: continue
+            val c = s.c; val box = c.image(s.para) ?: continue
+            if (scroll && (s.bottom <= drift || s.top >= drift + height)) continue
             val r = imageRect(c, s, box)
             val bmp = book?.bitmap(box)
             if (bmp != null) {
@@ -626,6 +684,11 @@ class PageView(ctx: Context) : View(ctx) {
         val c = chapterLayout
         val p = page
         if (c != null && p != null) {
+            canvas.save(); canvas.translate(0f, -drift.toFloat())
+            fun text() { if (!scroll) canvas.drawPicture(picture(c, p, t)) else eachBlock(drift, drift + height) { s, n ->
+                val y = s.origin + s.c.layouts[s.para].getLineTop(n * BLOCK)
+                canvas.translate(0f, y); canvas.drawPicture(block(s, n, t)); canvas.translate(0f, -y)
+            } }
             val acc = accent(t)
             fun pale() { if (!mutePath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(t.bg, 115); canvas.drawPath(mutePath, fill) } }   // 45 %: текст еще разборчив
             val m = prefs.marking; if (m != marking) { marking = m; paths() }
@@ -636,7 +699,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.strokeWidth = word * density; canvas.drawPath(wordPath, fill)
             }
             if (t.outline) {  // подсветка рамкой, без полупрозрачной заливки (серого)
-                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
+                text(); drawImages(canvas, t); pale()
                 frame(1.5f * m.thick, 3f * m.thick)
                 fill.style = Paint.Style.FILL
                 sleptRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
@@ -645,12 +708,13 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.style = Paint.Style.FILL
                 fill.color = ColorUtils.setAlphaComponent(acc, m.sentence); if (prefs.highlight) canvas.drawPath(sentencePath, fill)
                 fill.color = ColorUtils.setAlphaComponent(acc, m.word); canvas.drawPath(wordPath, fill)
-                canvas.drawPicture(picture(c, p, t)); drawImages(canvas, c, t); pale()
+                text(); drawImages(canvas, t); pale()
                 if (m == Marking.STRONG || m == Marking.LINE) { frame(1f, 2f); fill.style = Paint.Style.FILL }
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
             }
             if (!fixPath.isEmpty) { fixPaint.color = mark(t); canvas.drawPath(fixPath, fixPaint) }
             drawRibbons(canvas, t)
+            canvas.restore()
         }
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
@@ -660,10 +724,12 @@ class PageView(ctx: Context) : View(ctx) {
     private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
         n.firstOrNull { it.foot > 0 } ?: n.minByOrNull { hypot(it.bounds.centerX() - x, it.bounds.centerY() - y) } }
 
-    private fun tap(x: Float, y: Float) {
+    private fun tap(x: Float, at: Float) {
+        val y = at + drift
         val n = noteAt(x, y)
         ribbonAt(x, y)?.takeIf { (_, r) -> n == null || abs(r.centerY() - y) + abs(r.centerX() - x) < abs(n.bounds.centerY() - y) + abs(n.bounds.centerX() - x) }?.let { onMark?.invoke(listOf(it.first)); return }
         n?.let { onNote?.invoke(it.note!!.id); return }
+        if (at < max(48 * density, height * 0.1f) && onTop()) return
         val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
         if (left || x > width - edge) return when (prefs.tapSides) {
             TapSides.TURN -> onZone?.invoke(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV) ?: Unit
@@ -679,10 +745,7 @@ class PageView(ctx: Context) : View(ctx) {
     /** Есть ли куда листать: на краю книги чтецу листание не предлагается. */
     private fun canTurn(z: Zone): Boolean { val p = page ?: return false; val b = book ?: return false; return if (z == Zone.NEXT) p.endOffset < b.length else p.startOffset > 0 }
 
-    private fun imageAt(x: Float, y: Float): ImageRef? {
-        val c = chapterLayout ?: return null
-        return segs.firstNotNullOfOrNull { s -> c.image(s.para)?.takeIf { imageRect(c, s, it).contains(x, y) }?.ref }
-    }
+    private fun imageAt(x: Float, y: Float): ImageRef? = segs.firstNotNullOfOrNull { s -> s.c.image(s.para)?.takeIf { imageRect(s.c, s, it).contains(x, y) }?.ref }
 
     /** Клик по странице (касание середины, Enter, двойной тап TalkBack по самой странице) - зона CENTER. */
     override fun performClick(): Boolean {
@@ -692,27 +755,37 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        var edge = false
-        var lit = false     // яркость у этого края не выключена ([ReadingPrefs.edgeLight])
+        var lit = false     // у края, и яркость там не выключена ([ReadingPrefs.edgeLight]): иначе край - та же середина
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
         override fun onDown(e: MotionEvent): Boolean {
             // полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз
             val strip = max(width * 0.1f, min(64 * density, width * 0.2f))
             val left = e.x < strip
-            edge = left || e.x > width - strip; swiped = false
-            lit = edge && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
+            swiped = false; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
+            lit = (left || e.x > width - strip) && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
-        override fun onSingleTapUp(e: MotionEvent): Boolean { tap(e.x, e.y); return true }
+        override fun onSingleTapUp(e: MotionEvent): Boolean { if (!caught) tap(e.x, e.y); return true }
         override fun onLongPress(e: MotionEvent) { offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            if (scroll) {
+                if (e1 == null) return true
+                // первый сдвиг - то, что палец прошел до того, как это стало движением: свиток от него не прыгает
+                when (rolls) {
+                    null -> rolls = !(lit && onEdgeSwipe != null && abs(e2.y - e1.y) > abs(e2.x - e1.x)).also { if (!it) { stop(); onRoll?.invoke() } }
+                    true -> drag(dy)
+                    false -> onEdgeSwipe?.invoke(-dy)
+                }
+                return true
+            }
             // начатое ведут до конца: большой палец идет дугой, и вбок уходит больше, чем вниз
             if (lit && e1 != null && (swiped || abs(e2.y - e1.y) > abs(e2.x - e1.x))) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
-            else if (!edge && !swiped && e1 != null && (e2.y - e1.y).let { abs(it) >= 64 * density && abs(it) > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(e2.y > e1.y) }
+            else if (!lit && !swiped && e1 != null && (e2.y - e1.y).let { abs(it) >= 64 * density && abs(it) > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(e2.y > e1.y) }
             return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (scroll) { if (rolls == true) fling(-vy); return rolls == true }
             if (swiped || abs(vx) <= abs(vy)) return false
             onZone?.invoke(if (vx < 0) Zone.NEXT else Zone.PREV)
             return true
@@ -720,7 +793,13 @@ class PageView(ctx: Context) : View(ctx) {
     }).apply { setOnDoubleTapListener(null) }  // иначе второй быстрый тап (листают подряд) уходит в onDoubleTap и теряется
 
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
-    override fun onTouchEvent(e: MotionEvent): Boolean = pinch(e) || gestures.onTouchEvent(e)
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        held = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        val pinched = pinch(e)
+        if (!pinched) gestures.onTouchEvent(e)
+        if ((pinched || !held) && (rolls == true || caught) && !moving) { rolls = null; caught = false; rest(byHand = true) }
+        return true
+    }
 
     /** Между пальцами в начале щипка, px; 0 - щипка нет, -1 - палец уже сняли, ждем остальные. */
     private var apart = 0f
@@ -757,19 +836,192 @@ class PageView(ctx: Context) : View(ctx) {
         a11y.onFocusChanged(gain, direction, previous)
     }
 
+    // --- свиток ---
+
+    private var at = ScrollRules.At(0, 0)
+    /** На сколько px холст уехал с тех пор, как построено окно ([build]). */
+    private var drift = 0
+    /** Окно оборвалось у главы, которой еще нет. */
+    private var cut = false
+    private val scroller = OverScroller(ctx)
+    private var rolled = 0; private var bit = 0f
+    /** Свиток едет сам: после броска ([flung]) или к месту. */
+    var moving = false; private set
+    private var flung = false
+    /** Палец на экране. */
+    private var held = false
+    private var rolls: Boolean? = null   // движение пальца - прокрутка; false - яркость, null - еще не двигался
+    private var caught = false
+    /** Рукой начали прокручивать. */
+    var onRoll: (() -> Unit)? = null
+    /** Свиток сдвинулся: [byHand] - рукой, а не за голосом; [done] - и остановился. */
+    var onScroll: ((byHand: Boolean, done: Boolean) -> Unit)? = null
+    private var byHand = false
+    /** Не трогают и не едет: можно ехать за голосом. */
+    fun idle() = !held && !moving && SystemClock.uptimeMillis() - touchedAt > 3000
+    val touching get() = held
+
+    private val tape = object : ScrollRules.Tape {
+        override fun height(c: Int) = book?.ready(c)?.height
+        override fun next(c: Int) = book?.after(c)
+        override fun prev(c: Int) = book?.before(c)
+    }
+    private val gap get() = chapterLayout?.chapterGap ?: 0
+    /** Места, построенные в окне, целыми абзацами. */
+    val spread: IntRange? get() = if (!scroll) page?.run { startOffset until endOffset } else if (segs.isEmpty()) null
+        else segs.first().run { c.paras[para].start }..segs.last().run { c.paras[para].let { it.start + it.text.length } }
+
+    /** Строки на экран вверх и вниз от видимого. Глава верхней строки не сверстана (сменили вид) - остается что было. */
+    private fun build() {
+        val b = book; val top = b?.ready(at.chapter)
+        if (b == null || shown == null) { segs = emptyList(); nodes = emptyList(); drift = 0; cut = false; paths(); sleptBar(); ribbons(); return }
+        if (top == null || width == 0) return
+        val lo = -height; val hi = 2 * height; val space = top.chapterGap
+        var c = at.chapter; var y = textTop - at.y; cut = false
+        while (y > lo) { val prev = b.before(c) ?: break; y -= (b.ready(prev) ?: run { cut = true; null } ?: break).height + space; c = prev }
+        val out = ArrayList<Seg>()
+        while (y < hi) {
+            val l = b.ready(c) ?: run { cut = true; null } ?: break
+            for (i in l.layouts.indices) {
+                val origin = y + l.tops[i]; val lines = l.layouts[i].lineCount
+                if (origin >= hi) break
+                if (origin + l.lineBottom(i, lines - 1) <= lo) continue
+                val l0 = if (origin < lo) l.lineAt(i, lo - origin) else 0; val l1 = l.lineAt(i, hi - origin) + 1
+                out += Seg(l, i, l0, l1, (origin + l.lineTop(i, l0)).toFloat(), (origin + l.lineBottom(i, l1 - 1)).toFloat(), origin.toFloat())
+            }
+            y += l.height + space; c = b.after(c) ?: break
+        }
+        segs = out; drift = 0; feet = emptyList(); nodes = segs.flatMap(::nodesOf)
+        look(); paths(); sleptBar(); ribbons()
+    }
+
+    /** Какие строки видно между полями целиком; ни одной (картинка во весь экран) - та, что у верхнего поля. */
+    private fun look() {
+        val lo = drift + textTop - 1; val hi = drift + height - textBottom + 1
+        var a: Pair<Seg, Int>? = null; var z: Pair<Seg, Int>? = null; var near: Pair<Seg, Int>? = null
+        for (s in segs) {
+            if (s.bottom <= lo) continue
+            if (s.top >= hi) break
+            for (l in lineOf(s, lo) until s.l1) {
+                val top = s.origin + s.c.lineTop(s.para, l); val bottom = s.origin + s.c.lineBottom(s.para, l)
+                if (top >= hi) break
+                if (bottom <= lo + 1) continue
+                if (near == null) near = s to l
+                if (top >= lo && bottom <= hi) { if (a == null) a = s to l; z = s to l }
+            }
+        }
+        val from = a ?: near ?: return; val to = z ?: near!!
+        val c = from.first.c; val p = to.first.c.paras[to.first.para]; val l = to.first.c.layouts[to.first.para]
+        val end = if (p.kind.stub || to.second == l.lineCount - 1) p.start + p.text.length + 1 else p.start + l.getLineEnd(to.second)
+        first = from; last = to; chapterLayout = c
+        val start = c.modelOffset(from.first.para, c.layouts[from.first.para].getLineStart(from.second))
+        if (shown?.let { it.startOffset == start && it.endOffset == end } != true)
+            shown = Page(c.chapter, if (to.first.c === c) PageSpan(from.first.para, from.second, to.first.para, to.second + 1) else PageSpan(from.first.para, from.second, c.paras.size - 1, c.layouts.last().lineCount), start, end)
+    }
+    /** Первая и последняя видимые строки. */
+    private var first: Pair<Seg, Int>? = null
+    private var last: Pair<Seg, Int>? = null
+
+    /** Сдвинуть свиток на [dy] px; сколько вышло. */
+    private fun roll(dy: Int): Int {
+        val b = book ?: return 0
+        val (to, went) = ScrollRules.move(at, dy, tape, gap, textHeight)
+        if (to.chapter != at.chapter) b.focusOn(to.chapter)
+        at = to; if (went == 0) return 0
+        drift += went
+        if (abs(drift) > height * 3 / 4) build() else look()
+        invalidate(); onScroll?.invoke(byHand, false)
+        return went
+    }
+    private fun drag(dy: Float) { byHand = true; val d = dy + bit; bit = d - d.toInt(); if (d.toInt() != 0) roll(d.toInt()) }
+    private fun fling(vy: Float) { byHand = true; moving = true; flung = true; rolled = 0; scroller.fling(0, 0, 0, vy.toInt(), 0, 0, -FAR, FAR); postInvalidateOnAnimation() }
+    /** Доехать на [dy] px; без плавности - сразу. */
+    private fun glide(dy: Int, hand: Boolean) {
+        byHand = hand
+        if (!smooth()) { roll(dy); rest(hand); return }
+        moving = true; rolled = 0; scroller.startScroll(0, 0, 0, dy, 350); postInvalidateOnAnimation()
+    }
+    private fun smooth() = prefs.scrollSmooth && isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0
+    /** Встать, где есть. */
+    private fun stop() { if (moving) scroller.abortAnimation(); moving = false; flung = false; bit = 0f }
+
+    override fun computeScroll() {
+        if (!moving) return
+        val more = scroller.computeScrollOffset()
+        val dy = scroller.currY - rolled; rolled = scroller.currY
+        val went = if (dy == 0) 0 else roll(dy)
+        if (more && went == dy) postInvalidateOnAnimation() else { stop(); rest(byHand) }
+    }
+
+    /** Свиток остановился: узлы чтеца, подпись, фокус. */
+    private fun rest(byHand: Boolean, moveFocus: Boolean = byHand) {
+        val asked = scrolling; scrolling = null; val focused = focusedNode ?: passing
+        describe(); refocus(moveFocus = moveFocus || asked != null, last = asked == Zone.PREV)
+        // на экране одни украшения - как в [turn]
+        if (asked != null) { if (nodes.none(::seen) && canTurn(asked)) { passing = focused; post { a11y.scroll(asked) } } else tellScrolled() }
+        else if (byHand) tellScrolled(scrolledAt) else magnify()
+        onScroll?.invoke(byHand, true)
+        this.byHand = false
+    }
+
+    /** Поставить строку с местом [offset] к верхнему полю; [smooth] - близко доехать на глазах. Глава уже сверстана ([BookPages.layoutIfReady]). */
+    fun reveal(offset: Int, byVoice: Boolean, smooth: Boolean = false) {
+        val b = book ?: return; val c = b.chapterAt(offset); val l = b.ready(c) ?: return
+        stop()
+        val to = ScrollRules.At(c, l.topOf(offset))
+        if (smooth && smooth() && shown != null) ScrollRules.distance(at, to, tape, l.chapterGap, 3 * height)?.let { if (it != 0) glide(it, hand = false) else rest(byHand = false); return }
+        val old = shown
+        b.focusOn(c); at = to; chapterLayout = l; if (shown == null) shown = Page(c, PageSpan(0, 0, 0, 1), offset, offset + 1)
+        at = ScrollRules.move(at, 0, tape, gap, textHeight).first
+        build(); invalidate()
+        rest(byHand = false, moveFocus = !byVoice && old != shown)
+    }
+
+    /** На экран вперед или назад: крайняя целая строка остается на нем с другого края. false - дальше некуда или главы еще нет. */
+    fun screen(z: Zone): Boolean {
+        if (moving && !flung) { val left = scroller.finalY - rolled; stop(); roll(left) } else stop()
+        val (s, l) = (if (z == Zone.NEXT) last else first) ?: return false
+        val room = textHeight; val least = room / 3
+        var dy = if (z == Zone.NEXT) (s.origin + s.c.lineTop(s.para, l)).toInt() - drift - textTop else (s.origin + s.c.lineBottom(s.para, l)).toInt() - drift - (height - textBottom)
+        if (abs(dy) < least || dy > 0 != (z == Zone.NEXT)) dy = if (z == Zone.NEXT) room * 9 / 10 else -room * 9 / 10
+        dy = ScrollRules.move(at, dy, tape, gap, room).second
+        if (dy == 0) return false
+        glide(dy, hand = true)
+        return true
+    }
+
+    /** Строка с местом [offset] - посередине; уже там - ничего. */
+    fun center(offset: Int) {
+        val b = book ?: return; val c = b.chapterAt(offset); val l = b.ready(c) ?: return
+        val i = l.paras.indexOfLast { it.start <= offset }.coerceAtLeast(0); val line = l.layouts[i].getLineForOffset(l.layoutOffset(i, offset)); val h = l.lineBottom(i, line) - l.lineTop(i, line)
+        val d = ScrollRules.distance(at, ScrollRules.At(c, l.tops[i] + l.lineTop(i, line)), tape, gap, 3 * height) ?: return
+        val dy = ScrollRules.move(at, d + (min(h, textHeight) - textHeight) / 2, tape, gap, textHeight).second
+        if (abs(dy) > min(h, textHeight) / 2) glide(dy, hand = false)
+    }
+
+    /** Сверстана еще глава: продолжить ею оборванное окно. */
+    fun grown() { if (scroll && cut && book?.ready(at.chapter) != null) { build(); a11y.invalidateRoot(); invalidate() } }
+
+    /** Колесо мыши. */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (!scroll || e.actionMasked != MotionEvent.ACTION_SCROLL || e.source and InputDevice.SOURCE_CLASS_POINTER == 0) return super.onGenericMotionEvent(e)
+        stop(); onRoll?.invoke(); drag(-e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 64 * density); rest(byHand = true)
+        return true
+    }
+
     private fun words(n: Node): List<IntRange> {
-        val c = chapterLayout ?: return emptyList()
-        val para = c.paras[n.seg.para]
-        val (a, b) = c.lineRange(n.seg)
+        val para = n.seg.c.paras[n.seg.para]
+        val (a, b) = nodeRange(n.seg)
         return Pronounce.WORD.findAll(para.text).filter { it.range.first in a until b }
             .map { para.start + it.range.first..para.start + it.range.last }.toList()
     }
 
     /** Конец куска абзаца на странице. */
-    private fun end(n: Node): Int = chapterLayout?.let { c -> val p = c.paras[n.seg.para]; p.start + min(c.lineRange(n.seg).second, p.text.length) } ?: n.offset
+    private fun end(n: Node): Int = n.seg.c.paras[n.seg.para].let { p -> p.start + min(nodeRange(n.seg).second, p.text.length) }
 
     /** Картинка узла абзаца, если она есть в книге (иначе клик - "Читать отсюда"). */
-    private fun imageOf(n: Node): ImageRef? = if (n.note != null) null else chapterLayout?.ref(n.seg.para)?.takeIf { it.key.isNotEmpty() }
+    private fun imageOf(n: Node): ImageRef? = if (n.note != null) null else n.seg.c.ref(n.seg.para)?.takeIf { it.key.isNotEmpty() }
 
     private inner class Helper : ExploreByTouchHelper(this) {
         private val nodesOf get() = super.getAccessibilityNodeProvider(this@PageView)
@@ -795,7 +1047,7 @@ class PageView(ctx: Context) : View(ctx) {
             val at = entry ?: return id
             // к сноске или картинке обычно ведет прямой переход чтеца по кнопкам: их не подменять
             if (node(id)?.let { it.note != null && it.foot == 0 || imageOf(it) != null } != false) return id
-            val edge = id == nodes.first().id || id == nodes.last().id
+            val edge = id == nodes.first(::seen).id || id == nodes.last(::seen).id
             return if (!edge || focusedNode != null || SystemClock.uptimeMillis() - hoverAt < 1000) id else paraNode(at)?.id ?: id
         }
 
@@ -809,7 +1061,7 @@ class PageView(ctx: Context) : View(ctx) {
         fun scroll(z: Zone): Boolean {
             if (!canTurn(z)) return false
             scrolling = z; scrolledAt = SystemClock.uptimeMillis()
-            onZone?.invoke(z)
+            onZone?.invoke(z)   // у свитка дальше [rest]
             return true
         }
 
@@ -820,15 +1072,15 @@ class PageView(ctx: Context) : View(ctx) {
         }
 
         override fun getVirtualViewAt(x: Float, y: Float): Int {
-            return (noteAt(x, y) ?: nodes.firstOrNull { it.bounds.contains(x, y) })?.id ?: INVALID_ID
+            return (noteAt(x, y + drift) ?: nodes.firstOrNull { it.bounds.contains(x, y + drift) })?.id ?: INVALID_ID
         }
 
-        override fun getVisibleVirtualViews(ids: MutableList<Int>) { nodes.mapTo(ids) { it.id } }
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) { for (n in nodes) if (seen(n)) ids += n.id }
 
         override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
             val n = node(id)
             if (n == null) { node.contentDescription = ""; node.setBoundsInParent(Rect(0, 0, 1, 1)); return }
-            node.setBoundsInParent(Rect().also { n.bounds.roundOut(it) })
+            node.setBoundsInParent(Rect().also { n.bounds.roundOut(it); it.offset(0, -drift); if (scroll) it.intersect(0, 0, width, height) })
             node.isClickable = true
             if (n.note != null) {
                 node.contentDescription = n.text
@@ -838,7 +1090,7 @@ class PageView(ctx: Context) : View(ctx) {
             node.text = n.text
             node.addAction(AccessibilityActionCompat(AccessibilityNodeInfoCompat.ACTION_CLICK,
                 context.getString(if (imageOf(n) != null) R.string.reader_open_image else R.string.reader_read_from_here)))
-            val kind = chapterLayout?.paras?.get(n.seg.para)?.kind
+            val kind = n.seg.c.paras[n.seg.para].kind
             val said = ArrayList<Int>()
             if (marksOf(n).isNotEmpty()) { said += R.string.reader_mark_here; node.addAction(AccessibilityActionCompat(R.id.reader_mark_note, context.getString(R.string.reader_mark_note))) }
             if (kind != ParaKind.IMAGE) {
@@ -849,7 +1101,7 @@ class PageView(ctx: Context) : View(ctx) {
                 act(R.id.reader_copy, R.string.reader_copy, onCopy != null)
                 act(R.id.reader_signs, R.string.reader_signs, onSigns != null && prefs.spellWord)
                 act(R.id.reader_skip, R.string.reader_skip, onSkip != null && skips(n.offset, end(n)))
-                val p = chapterLayout!!.paras[n.seg.para]
+                val p = n.seg.c.paras[n.seg.para]
                 if (SkipRules.spans(p, mute).any { it.first <= n.offset - p.start && it.last >= end(n) - p.start - 1 }) said += R.string.reader_muted
             }
             else if (imageOf(n) != null) node.addAction(AccessibilityActionCompat(R.id.reader_read_here, context.getString(R.string.reader_read_from_here)))
@@ -865,9 +1117,9 @@ class PageView(ctx: Context) : View(ctx) {
                 action == AccessibilityNodeInfoCompat.ACTION_CLICK || (action == R.id.reader_read_here && n.note == null) ->
                     onReadHere?.invoke(n.offset) ?: onLongPress?.invoke(n.offset, n.bounds.centerX(), n.bounds.centerY())
                 action == R.id.reader_pronounce && n.note == null ->
-                    onPronounce?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
-                action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
-                action == R.id.reader_term && n.note == null -> onTerm?.invoke(chapterLayout?.paras?.get(n.seg.para)?.start ?: return false, words(n))
+                    onPronounce?.invoke(n.seg.c.paras[n.seg.para].start, words(n))
+                action == R.id.reader_lookup && n.note == null -> onLookup?.invoke(n.seg.c.paras[n.seg.para].start, words(n))
+                action == R.id.reader_term && n.note == null -> onTerm?.invoke(n.seg.c.paras[n.seg.para].start, words(n))
                 action == R.id.reader_copy && n.note == null -> onCopy?.invoke(n.offset, end(n))
                 action == R.id.reader_signs && n.note == null -> onSigns?.invoke(n.offset, end(n))
                 action == R.id.reader_skip && n.note == null -> onSkip?.invoke(n.offset, end(n))

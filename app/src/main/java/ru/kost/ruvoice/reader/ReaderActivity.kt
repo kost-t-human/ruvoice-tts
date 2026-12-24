@@ -30,6 +30,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -50,6 +52,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowCompat
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
@@ -235,14 +240,16 @@ class ReaderActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_reader)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            // во весь экран строка состояния и кнопки ложатся поверх: с каждым окном они возвращаются, и страница переверстывалась бы
+            val bars = insets.getInsets(if (full()) WindowInsetsCompat.Type.displayCutout() else WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
         if (kept.link == null) kept.link = PlayerLink(applicationContext)
-        pv = PageView(this)
+        pv = PageView(this); pv.scroll = prefs.scroll
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
-        paint(); wire()
+        paint(); wire(); fullScreen()
+        onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
@@ -369,6 +376,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (isFinishing) return
+        leaving.isEnabled = player.backCloses
         kept.pages?.screenOn = true
         kept.inPicture = false
         pageFixes?.forget()
@@ -547,6 +555,9 @@ class ReaderActivity : AppCompatActivity() {
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
         pv.onEdgeSwipe = ::brighten
         pv.onMiddleSwipe = { down -> if (!down || prefs.swipePanel) hidePanel(down) }
+        pv.onTop = { controlsBack.isEnabled.also { if (it) hidePanel(false) } }
+        pv.onRoll = ::byHand
+        pv.onScroll = ::scrolled
         pv.onPinch = ::resize
         pv.pinches = { prefs.pinchFont && !ScreenReaders.anyActive(this) }
         bottom()
@@ -696,7 +707,7 @@ class ReaderActivity : AppCompatActivity() {
         val note = if (player.footnotes) ReaderRules.spokenNote(doc, s) else null
         // закрыли на паузе: предложение начнется снова, а карточка в нем - нет
         kept.noteShut?.let { if (note != it && !ReaderRules.noteIn(it, s.sentence)) kept.noteShut = null }
-        noteCard(if (prefs.pageNotes || !player.footnotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut, s.sentence))
+        noteCard(if (prefs.notesBelow || !player.footnotes) null else ReaderRules.noteCard(note, s.playing, kept.note, kept.noteShut, s.sentence))
         PlayerService.tellUnsaved()?.let { bar = snack(findViewById(R.id.root), getString(it)) { low().setTextMaxLines(8).patient() } }
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
@@ -712,8 +723,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.slept(if (prefs.sleptBar) s.slept else null)
         val at = ReaderRules.place(s)
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
-        if (want == null && pv.page?.let { ReaderRules.onPage(it, s) } == true) kept.follow = true
-        else if (kept.follow) show(at, byVoice = !landing)
+        followVoice(at)
         if (headTime) number()
         land(); pill(); underline()
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
@@ -722,6 +732,15 @@ class ReaderActivity : AppCompatActivity() {
         if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> s.playing }
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
+    }
+
+    /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */
+    private fun followVoice(at: Int) {
+        if (pv.scroll && want == null && (pv.moving || pv.touching)) return
+        if (want == null && pv.page?.let { ReaderRules.onPage(it, now) } == true) {
+            kept.follow = true
+            if (pv.scroll && now.playing && prefs.scrollFollow == ScrollFollow.CENTER && pv.idle()) pv.center(at)
+        } else if (kept.follow) show(at, byVoice = !landing, smooth = true)
     }
 
     /** По чему нарисованы шапка и панель: состояние приходит на каждое слово, а меняется в них что то редко. */
@@ -872,7 +891,7 @@ class ReaderActivity : AppCompatActivity() {
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
         val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN
-        snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
+        snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.scroll) R.string.help_hint_scroll else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
     }
@@ -967,8 +986,9 @@ class ReaderActivity : AppCompatActivity() {
         val look = prefs.look(resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
         val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
         val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { kept.ready() }, PlayerService.images, known).also {
-            it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look
+            it.flow = prefs.scroll; it.anchor = if (kept.follow) ReaderRules.place(now) else kept.view!!; it.playing = now.playing; kept.pages = it; kept.look = look
         }
+        b.flow = prefs.scroll
         if (kept.look != look) { kept.look = look; b.relayout(pv.textWidth, pv.textHeight, known) }
         val fresh = pv.book !== b
         if (fresh) { pv.book = b; pv.highlight(now.sentence, null); pv.entry = ReaderRules.place(now).takeIf { !now.playing } }
@@ -976,12 +996,13 @@ class ReaderActivity : AppCompatActivity() {
         if (fresh) onState(now)   // пока страницы не было, состояние прошло мимо плашек, входа чтеца и яркости
     }
 
-    private fun show(offset: Int, byVoice: Boolean) {
+    private fun show(offset: Int, byVoice: Boolean, smooth: Boolean = false) {
         val b = kept.pages ?: return
         b.anchor = offset
         val p = b.pageAt(offset)
         if (p == null || b.layoutIfReady(p) == null) { want = byVoice; return }   // прежняя страница видна, пока новая верстается
         want = null
+        if (pv.scroll) { pv.reveal(offset, byVoice, smooth); helpHint(); return }   // остальное - [scrolled]
         pv.turn(p, byVoice)
         number(); underline()
         helpHint()
@@ -990,8 +1011,9 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun pagesReady() {
         val b = kept.pages ?: return; val v = want
+        pv.grown()
         if (v != null) { show(b.anchor, v); land(); pill() }
-        else if (!b.estimated() || pv.contentDescription == getString(R.string.reader_page)) pv.turn(pv.page, byVoice = true)   // в подписи страницы появился номер или стал точным
+        else if (!b.estimated() || pv.contentDescription == getString(R.string.reader_page)) if (pv.scroll) pv.describe() else pv.turn(pv.page, byVoice = true)   // в подписи страницы появился номер или стал точным
         number(); controls()
     }
 
@@ -1001,15 +1023,37 @@ class ReaderActivity : AppCompatActivity() {
         keepFocus()
         if (want != null) return   // предыдущая еще верстается
         if (if (z == Zone.NEXT) p.endOffset >= b.length else p.startOffset <= 0) return
-        landing = false
-        if (!now.playing && trouble.visible) {   // читают глазами: строка о сбое текст больше не закрывает
-            told = ReaderRules.trouble(now); passed = now.next; kept.killed = null; trouble.hush(); drawn = null; controls()
-        }
+        byHand()
+        if (pv.scroll && pv.screen(z)) return   // нет - соседняя глава еще верстается, она и покажется
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
         if (headTime) number()   // время - уже от этой страницы, а не от голоса
         pill()
     }
+
+    /** Листают глазами. */
+    private fun byHand() {
+        keepFocus(); want = null; landing = false
+        if (!now.playing && trouble.visible) {   // строка о сбое текст больше не закрывает
+            told = ReaderRules.trouble(now); passed = now.next; kept.killed = null; trouble.hush(); drawn = null; controls()
+        }
+    }
+
+    /** Свиток сдвинулся; [done] - остановился. Пока едет, шапка меняется не на каждой строке. */
+    private fun scrolled(byHand: Boolean, done: Boolean) {
+        val b = kept.pages ?: return; val p = pv.page ?: return
+        if (byHand || done) b.anchor = p.startOffset
+        if (byHand) {
+            val at = ReaderRules.onPage(p, now)
+            if (at != kept.follow || done) { kept.follow = at; pill() }
+        }
+        val t = SystemClock.uptimeMillis()
+        if (done || t - numbered >= 100) { numbered = t; number(); underline() }
+        if (!done) return
+        Looper.myQueue().addIdleHandler { if (kept.pages === b && pv.page === p && want == null) pv.prepare(p); false }
+        if (!byHand) { land(); pill() }
+    }
+    private var numbered = 0L
 
     private fun number() {
         val page = pv.page ?: return; val b = kept.pages ?: return
@@ -1074,9 +1118,31 @@ class ReaderActivity : AppCompatActivity() {
         val show = !prefs.panelHidden || ReaderRules.asleep(now) && now.slept != declined
         val focused = listOf(play, back, toVoice, asleep, forward, fromPage, timer).any { it.isAccessibilityFocused }
         timerPlace(show && player.panelTimer)
+        // без шапки чтецу кнопок не вернуть, а экрану с ошибкой нужно меню
+        val top = show || hidden || !prefs.hideHeader || ScreenReaders.anyActive(this)
+        header.isVisible = top; controlsBack.isEnabled = !top
         if (show == (panel.visibility == View.VISIBLE)) return
         panel.visibility = if (show) View.VISIBLE else View.GONE   // страница сменит размер и переверстается под него
         if (!show && focused) focusPlay()
+    }
+    private val header: View by lazy { findViewById(R.id.header) }
+    private val leaving = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { PlayerService.leave(); isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+    }
+    /** Спрятано все: первое "Назад" возвращает кнопки. */
+    private val controlsBack = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = hidePanel(false) }
+
+    /** Во весь экран; в половине экрана система этого не дает. */
+    private fun full() = prefs.fullScreen && !(Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode)
+    private fun fullScreen() {
+        val bars = WindowInsetsCompat.Type.systemBars()
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (full()) hide(bars) else show(bars)
+        }
+        // иначе под вырезом камеры осталась бы черная полоса, а не бумага
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (full()) LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
+        ViewCompat.requestApplyInsets(findViewById(R.id.root))
     }
     private var declined: IntRange? = null
     /** Таймер внизу, под "Читать", или в шапке после темпа; кнопки внизу спрятаны - он в шапке, иначе до него не дотянуться. */
@@ -1100,9 +1166,10 @@ class ReaderActivity : AppCompatActivity() {
         prefs.panelHidden = hide; declined = if (hide) now.slept else null
         bottom()
         panelBar?.dismiss(); panelBar = null
-        if (!hide || prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
-        prefs.panelTold = true
-        panelBar = snack(findViewById(R.id.root), getString(R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
+        val all = controlsBack.isEnabled
+        if (!hide || if (all) prefs.headerTold else prefs.panelTold) { tell(getString(if (hide) R.string.reader_panel_gone else R.string.reader_panel_here)); return }
+        if (all) prefs.headerTold = true else prefs.panelTold = true
+        panelBar = snack(findViewById(R.id.root), getString(if (all) R.string.reader_header_told else if (pv.scroll) R.string.reader_panel_told_menu else R.string.reader_panel_told)) { low().setTextMaxLines(8).patient().setAction(R.string.reader_panel_back) { hidePanel(false) } }
     }
     private var panelBar: Snackbar? = null
 
@@ -1311,6 +1378,8 @@ class ReaderActivity : AppCompatActivity() {
         if (gone && !now.playing && !kept.follow && now.uri != null) item(R.string.reader_to_voice, ::toVoice)   // без кнопок внизу больше неоткуда
         // остальное о виде и чтении - в настройках; спрятанные кнопки возвращают и отсюда: движения по странице у чтеца нет
         if (gone) item(R.string.reader_panel_show) { hidePanel(false) }
+        else if (pv.scroll || !prefs.swipePanel) item(if (prefs.hideHeader && !ScreenReaders.anyActive(this@ReaderActivity)) R.string.reader_header_hide else R.string.reader_panel_hide) { hidePanel(true) }   // движением не спрятать
+        item(if (prefs.fullScreen) R.string.reader_full_off else R.string.ps_full) { prefs.fullScreen = !prefs.fullScreen; fullScreen() }
         item(R.string.player_settings) { PlayerSettingsActivity.open(this@ReaderActivity) }
         item(R.string.reader_books) { toBooks() }
         show(); dimPopup(prefs)
@@ -1509,7 +1578,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun underline() {
         val doc = kept.doc; val uri = kept.uri; val p = pv.page
         pv.fixed(if (!prefs.markFixes || doc == null || uri == null || p == null) emptyList()
-            else (pageFixes ?: PageFixes(this, ::underline).also { pageFixes = it }).of(doc, uri, p.startOffset until p.endOffset))
+            else (pageFixes ?: PageFixes(this, ::underline).also { pageFixes = it }).of(doc, uri, pv.spread ?: p.startOffset until p.endOffset))
     }
     private var pageFixes: PageFixes? = null
 
@@ -1590,7 +1659,12 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (on) { tellDone(); batteryHint() } }
+    override fun onWindowFocusChanged(on: Boolean) {
+        super.onWindowFocusChanged(on)
+        if (!on) return
+        if (prefs.fullScreen) fullScreen()   // закрывшееся окно строку состояния за собой не прячет
+        tellDone(); batteryHint()
+    }
 
     /** Чья запись: на экране может быть уже другая книга. */
     private fun of(r: RecordRequest, text: String) = listOf(r.title, text).filter { it.isNotBlank() }.joinToString("\n")
@@ -1822,8 +1896,8 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Касание страницы или панели: человек не спит. Шапка не в счет: "+10 минут" не должно заодно завести таймер заново. */
     private fun touched(e: MotionEvent) {
-        val r = Rect(); findViewById<View>(R.id.header).getGlobalVisibleRect(r)
-        if (e.y <= r.bottom) return
+        val r = Rect(); header.getGlobalVisibleRect(r)
+        if (header.isVisible && e.y <= r.bottom) return
         timer.getGlobalVisibleRect(r)   // и внизу он как в шапке: посмотреть на срок не значит продлить его
         if (!r.contains(e.x.toInt(), e.y.toInt())) PlayerService.awake()
     }

@@ -46,6 +46,10 @@ class ChapterLayout(
     val layouts: List<StaticLayout>
     /** Отступ перед абзацем (кроме первого на странице), px. */
     val gap: Int
+    /** Глава сплошь, без страниц: верх каждого абзаца от ее верха, высота и просвет до следующей. */
+    val tops: IntArray
+    val height: Int
+    val chapterGap: Int
     val imagePad: Int = (4 * prefs.ctx.resources.displayMetrics.density).roundToInt()
     private val boxes: Array<ImageBox?>
     private val blocks: List<ParaBlock>
@@ -100,8 +104,11 @@ class ChapterLayout(
                 (keep && para.text.isEmpty() && !para.kind.stub)
             ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
         }
+        var y = 0
+        tops = IntArray(layouts.size) { i -> if (i > 0) y += gap; y.also { y += lineBottom(i, layouts[i].lineCount - 1) } }
+        height = y; chapterGap = (3 * p.textSize).toInt()
         notePaint = TextPaint(p).apply { textSize *= prefs.noteSize / 100f }
-        if (prefs.pageNotes) findNotes()
+        if (prefs.notesBelow) findNotes()
         foot = if (notes.isEmpty()) null else FootNotes(notes.map { IntArray(it.layout.lineCount, it.layout::getLineBottom) }, (p.textSize / 2).toInt(), pageHeight / 3) { i, line -> marks[i to line].orEmpty().map { it.first } }
     }
 
@@ -158,6 +165,14 @@ class ChapterLayout(
     /** Верх и низ строки абзаца от верха его layout: у картинки одна строка высотой блока. */
     fun lineTop(para: Int, line: Int): Int = if (boxes[para] != null) 0 else layouts[para].getLineTop(line)
     fun lineBottom(para: Int, line: Int): Int = boxes[para]?.let { it.h + 2 * imagePad } ?: layouts[para].getLineBottom(line)
+
+    /** Строка абзаца на высоте [y] от его верха; выше и ниже абзаца - крайняя. */
+    fun lineAt(para: Int, y: Int): Int = if (boxes[para] != null) 0 else layouts[para].getLineForVertical(y)
+    /** Место [offset] книги на высоте от верха главы: верх его строки. */
+    fun topOf(offset: Int): Int {
+        val i = paras.indexOfLast { it.start <= offset }.coerceAtLeast(0)
+        return tops[i] + lineTop(i, layouts[i].getLineForOffset(layoutOffset(i, offset)))
+    }
 
     /** Смещение в layout абзаца -> сквозное смещение. У IMAGE и SCENE весь абзац отображается на para.start. */
     fun modelOffset(para: Int, layoutOffset: Int): Int {

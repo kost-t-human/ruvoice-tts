@@ -115,6 +115,10 @@ class PlayerPrefs(ctx: Context) {
         get() = int("pauseBack")
         set(v) { p.edit().putInt("pauseBack", v).apply() }
     /** Сколько минут на паузе сервис остается на переднем плане, а цикл чтения - готовым продолжить ([PlayerService], [SpeechLoop]). */
+    /** "Назад" с экрана книги или списка на паузе закрывает плеер, и карточки в шторке не остается. */
+    var backCloses: Boolean
+        get() = bool("backCloses")
+        set(v) { p.edit().putBoolean("backCloses", v).apply() }
     var holdMinutes: Int
         get() = int("holdMinutes")
         set(v) { p.edit().putInt("holdMinutes", v).apply() }

@@ -1177,7 +1177,8 @@ class PlayerService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val mine = controller.uid == Process.myUid() || isShade(controller.uid)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands((if (mine) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
+                // без каталога система не предложит продолжить книгу после закрытия плеера; спрашивает она это, пока он еще работает
+                .setAvailableSessionCommands((if (mine && !prefs.backCloses) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
         }
 
@@ -1865,6 +1866,8 @@ class PlayerService : MediaLibraryService() {
         fun readFrom(at: Int, asleep: Boolean): Int = self?.run { loop?.let { if (asleep) backAsleep(it, at) else backFrom(it, at, 0) } } ?: at
 
         /** Книгу [uri] читают глазами, и на экране страница с места [offset] (-1 - та же, где голос). */
+        /** Ушли с экрана по "Назад": на паузе закрыть, если так настроено. Пауза от звонка и на картинке кончится сама, она не в счет. */
+        fun leave() = onMain { self?.run { if (prefs.backCloses && !wantsPlay && !playWhenLoaded && !focusPaused && !atImage) stop() } }
         fun viewed(uri: String, offset: Int) = onMain { self?.takeIf { it.book?.uri?.toString() == uri && !it.playing }?.run { val at = wall(); val anchor = anchorAt(if (offset < 0) position else offset); write(share = true) { PlayerRules.viewed(it, offset, at, anchor) } } }
 
         fun watch(w: Watcher): () -> Unit {

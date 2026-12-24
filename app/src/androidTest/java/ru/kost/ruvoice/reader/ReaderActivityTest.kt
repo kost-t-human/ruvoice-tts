@@ -283,6 +283,19 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** "Назад" на паузе закрывает плеер, если так настроено; читающий играет дальше. */
+    @Test fun backClosesPaused() {
+        val p = PlayerPrefs(ctx); val ui = InstrumentationRegistry.getInstrumentation()
+        fun shade() = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.size
+        fun back() { ui.waitForIdleSync(); androidx.test.espresso.Espresso.pressBackUnconditionally(); waitFor("ушли") { main { a.isFinishing || a.isDestroyed } } }
+        fun heard() { tap(0.5f); playing() }
+        reader { heard(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); Thread.sleep(1500); assertTrue("по умолчанию ждет", PlayerService.runningForTest); assertEquals(1, shade()) }
+        p.backCloses = true
+        reader { heard(); back(); Thread.sleep(1500); assertTrue("читает дальше", now.playing) }
+        reader { tap(0.5f); waitFor("пауза") { !now.playing }; back(); waitFor("закрыт") { !PlayerService.runningForTest }; waitFor("из шторки ушел") { shade() == 0 } }
+        assertTrue("место цело", store.all().single().position > 0)
+    }
+
     /** Справка о касаниях - по выбранному; чтецу про середину - как есть у него. */
     @Test fun helpTellsChosenTaps() {
         val r = ReadingPrefs(ctx)
@@ -294,6 +307,11 @@ class ReaderActivityTest : BookScreen() {
         assertEquals(want(R.string.help_nothing, R.string.help_nothing, R.string.help_nothing), said()); assertEquals(str(R.string.help_play), said(spoken = true)[1])
         r.tapSides = TapSides.FORWARD; r.tapZonesMirrored = true; r.tapCenter = TapCenter.PANEL
         assertEquals(want(R.string.help_next, R.string.help_panel, R.string.help_next), said())
+        r.scroll = true; r.tapSides = TapSides.TURN; r.hideHeader = true
+        assertEquals(want(R.string.help_next_scroll, R.string.help_panel, R.string.help_prev_scroll), said())
+        val rows = Help.parts(ctx, false).single { it.title == str(R.string.help_page) }.rows.map { it.first }
+        for (s in listOf(R.string.help_roll, R.string.help_top, R.string.ps_panel)) assertTrue(str(s) in rows)
+        for (s in listOf(R.string.help_swipe, R.string.help_down, R.string.help_up)) assertFalse(str(s) in rows)
     }
 
     /** После сна спрятанные кнопки видны, пока есть выбор, откуда читать. */

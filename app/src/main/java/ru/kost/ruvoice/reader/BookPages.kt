@@ -79,8 +79,22 @@ class BookPages(
     private val nonEmpty = doc.chapters.indices.filter { doc.chapters[it].paras.isNotEmpty() }
     private fun chapterOf(offset: Int) = doc.paraAt(offset).first
 
-    private fun neighbors(f: Int): List<Int> =
-        listOfNotNull(nonEmpty.lastOrNull { it < f }, f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, nonEmpty.firstOrNull { it > f })
+    /** Главы идут сплошным свитком: на экране их бывает несколько сразу. */
+    @Volatile var flow = false
+        set(v) { if (field != v) { field = v; pump() } }
+
+    /** Глава [f] первой, дальше соседи. */
+    private fun neighbors(f: Int): List<Int> {
+        val at = listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f })
+        return if (flow) at + near(nonEmpty.filter { it > f }) + near(nonEmpty.filter { it < f }.asReversed())
+            else at + listOfNotNull(nonEmpty.lastOrNull { it < f }, nonEmpty.firstOrNull { it > f })
+    }
+    /** Первые из [chapters], пока в них не наберется три страницы: столько свиток показывает и держит готовым за краем главы. */
+    private fun near(chapters: List<Int>): List<Int> {
+        val out = ArrayList<Int>(); var pages = 0
+        for (c in chapters) { out += c; pages += pagesBy[c]?.size ?: break; if (pages >= 3 || out.size == 24) break }
+        return out
+    }
 
     /** Одна единица работы: список страниц главы или недостающий layout соседа. null - делать нечего. */
     private fun nextWork(): Pair<Int, Boolean>? {  // (глава, true = только layout)
@@ -88,7 +102,7 @@ class BookPages(
         val next = nonEmpty.firstOrNull { it > f }
         // эту ждет экран, соседи - после нее
         if (pagesBy.containsKey(f) && synchronized(layoutsBy) { f !in layoutsBy }) return f to true
-        val head = listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, next)
+        val head = if (flow) neighbors(f) else listOfNotNull(f.takeIf { it in nonEmpty } ?: nonEmpty.firstOrNull { it >= f }, next)
         head.firstOrNull { !pagesBy.containsKey(it) }?.let { return it to false }
         val ln = synchronized(layoutsBy) { neighbors(f).firstOrNull { pagesBy.containsKey(it) && !layoutsBy.containsKey(it) } }
         if (ln != null) return ln to true
@@ -117,7 +131,7 @@ class BookPages(
                 if (c in neighbors(focus)) layoutsBy[c] = cl
             }
         }
-        if (ok && (pg != null || c == focus)) main.post { if (!closed) onReady() }   // верстки одной главы ждет экран, перешедший в нее
+        if (ok && (pg != null || c == focus || flow)) main.post { if (!closed) onReady() }   // верстки одной главы ждет экран, перешедший в нее
         handler.post(task)
     }
 
@@ -245,6 +259,16 @@ class BookPages(
     /** Layout главы страницы, если он уже готов; без синхронной сборки и без смены фокуса (заготовка соседней страницы). */
     fun layoutIfReady(p: Page): ChapterLayout? = synchronized(layoutsBy) { layoutsBy[p.chapter] }
 
+    // --- свиток ---
+    /** Глава [c], если она уже сверстана. */
+    fun ready(c: Int): ChapterLayout? = synchronized(layoutsBy) { layoutsBy[c] }
+    /** Глава с местом [offset]. */
+    fun chapterAt(offset: Int): Int = chapterOf(offset)
+    /** Свиток въехал в главу [c]: верстать от нее. */
+    fun focusOn(c: Int) = setFocus(c)
+    fun after(c: Int): Int? = nonEmpty.firstOrNull { it > c }
+    fun before(c: Int): Int? = nonEmpty.lastOrNull { it < c }
+
     private fun index(p: Page): Int = pagesBy[p.chapter]?.indexOfFirst { it.startOffset == p.startOffset } ?: -1
 
     fun next(p: Page): Page? {
@@ -267,8 +291,9 @@ class BookPages(
 
     fun estimated(): Boolean = !nonEmpty.all { pagesBy.containsKey(it) }
 
-    /** (номер, всего). Пока не сверстано все - оценка [PageGuess]; null - судить рано. */
-    fun number(p: Page): Pair<Int, Int>? = number(p.startOffset)
+    /** (номер, всего). Пока не сверстано все - оценка [PageGuess]; null - судить рано. Видно конец книги - последняя:
+     *  верхняя строка свитка в это время бывает и на прошлой. */
+    fun number(p: Page): Pair<Int, Int>? = number(if (p.endOffset >= doc.length) (doc.length - 1).coerceAtLeast(0) else p.startOffset)
 
     /** Номер страницы с местом [offset]; фокус верстки не меняет, в отличие от [pageAt]. */
     fun number(offset: Int): Pair<Int, Int>? {
