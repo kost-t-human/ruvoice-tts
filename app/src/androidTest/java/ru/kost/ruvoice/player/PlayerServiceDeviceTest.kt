@@ -1480,11 +1480,13 @@ class PlayerServiceDeviceTest {
         open(a); assertEquals("aidar", PlayerService.bookVoice(ctx)); own("eugene"); assertEquals("eugene", PlayerService.bookVoice(ctx))
         open(b); assertEquals("чужой голос к книге не пристал", "aidar", PlayerService.bookVoice(ctx)); own("baya")
         val (ma, mb, mc) = listOf(a, b, c).map(::read)
-        assertEquals("$ma $mb $mc", 3, setOf(ma, mb, mc).size)
+        assertTrue("$ma $mb $mc", listOf(ma to mb, mb to mc, ma to mc).all { (x, y) -> kotlin.math.abs(x - y) > 20 })
         assertEquals("голос сам не записался", mapOf("Туман" to "eugene", "Мост" to "baya", "Сад" to ""), PlayerService.store(ctx).all().associate { it.title to it.voice })
         PlayerPrefs(ctx).voice = "eugene"
-        assertEquals("книга без своего - голосом книг", ma, read(c)); assertEquals("свой важнее", mb, read(b))
-        own(""); assertEquals("свой снят", ma, read(b))
+        // мс считаются по кускам, а режут звук каждый раз по-своему: расходятся на округление
+        fun same(what: String, want: Long, was: Long) = assertEquals(what, want.toDouble(), was.toDouble(), 5.0)
+        same("книга без своего - голосом книг", ma, read(c)); same("свой важнее", mb, read(b))
+        own(""); same("свой снят", ma, read(b))
     }
 
     /** Пак своего голоса удалили: читает голос книг, сказано, настройка цела. */
