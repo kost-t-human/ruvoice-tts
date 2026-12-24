@@ -442,6 +442,10 @@ object PlayerRules {
     /** Слабее - шум датчика: он есть и у лежащего телефона. */
     const val NOISE = 0.2f
 
+    /** Тот же файл раньше прочелся целиком, а теперь нет (процесс, где разбирался PDF, умер): открыть обрезок - потерять место и закладки за
+     * его концом. В кеше обрезка нет, откроют снова - прочтется. */
+    fun torn(e: BookEntry?, content: String, length: Int, damaged: Boolean) = damaged && e != null && e.content == content && content.isNotEmpty() && length < e.length * 9L / 10
+
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место у нее держит он. */
     class Auto(val gone: Map<String, Long>, val open: String?)

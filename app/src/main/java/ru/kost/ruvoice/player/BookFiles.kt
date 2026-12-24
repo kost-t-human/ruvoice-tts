@@ -78,7 +78,7 @@ object BookFiles {
         } catch (e: Throwable) {
             if (own == null) snap.delete()
             // отменили - ее же могут открыть снова, а отданное право второй раз не берется
-            if (own == null && stays && !had && e !is InterruptedException) release(ctx, source)
+            if (own == null && stays && !had && e !is InterruptedException && !Thread.currentThread().isInterrupted) release(ctx, source)
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
                 else if (e is IOException && e !is FileNotFoundException && dir(ctx).usableSpace < 1 shl 20) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }

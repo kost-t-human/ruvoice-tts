@@ -1,7 +1,9 @@
 package ru.kost.ruvoice.book
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Страницы PDF в текст: что снимается и что обязано уцелеть. Страницы как их отдает система: строки через \r\n. */
@@ -86,7 +88,7 @@ class PdfTextTest {
         assertEquals(listOf("дом", null, ""), read(dom.size, dom, -2, 0, -1))
         assertEquals("пароль", BookError.Reason.PASSWORD, why(-3))
         for (n in listOf(-4, -5, Int.MIN_VALUE, Int.MAX_VALUE, (16 shl 20) + 1)) assertEquals("$n", BookError.Reason.DAMAGED, why(dom.size, dom, n))
-        assertEquals("оборвалась - прочитанное цело", listOf("дом", null), read(dom.size, dom)); assertEquals("ничего не прочла", BookError.Reason.DAMAGED, why(-2)); assertEquals("посреди страницы", BookError.Reason.DAMAGED, why(100, dom))
+        assertEquals("оборвалась - прочитанное цело", listOf("дом", null), read(dom.size, dom)); assertTrue("и это обрезок", read(dom.size, dom).cut); assertFalse(read(dom.size, dom, -1).cut); assertEquals("ничего не прочла", BookError.Reason.DAMAGED, why(-2)); assertEquals("посреди страницы", BookError.Reason.DAMAGED, why(100, dom))
     }
 
     /** Место в книге - смещение в тексте. */

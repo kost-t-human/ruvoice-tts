@@ -79,7 +79,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     fun play(l: SpeechLoop, at: Int = 0) {
         silence()
         if (PlayerService.testMute) l.volume = PlayerService.TEST_GAIN
-        loop = l
+        loop = l; loud = this
         l.play(at)
     }
 
@@ -97,7 +97,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     private val waiting = Any()
 
     /** Звук оборвать, фокус оставить: следующий начнется сразу. */
-    fun silence() { main.removeCallbacksAndMessages(waiting); loop?.stop(); loop = null }
+    fun silence() { main.removeCallbacksAndMessages(waiting); loop?.stop(); loop = null; if (loud === this) loud = null }
     fun free() { if (focused && (!held || gone)) abandonFocus() }
     fun stop() { silence(); free(); stopped() }
 
@@ -111,6 +111,9 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
     fun goOn() { if (held && !gone) { held = false; resume() } }
 
     companion object {
+        /** Чья проба звучит: плеер не должен принять ее за чужую музыку. */
+        @Volatile internal var loud: SoundTrial? = null; private set
+
         /** Книга из одного абзаца [text]. */
         fun one(text: String, lang: String) = BookDoc("", "", lang, listOf(Chapter("", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)
 

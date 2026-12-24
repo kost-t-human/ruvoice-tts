@@ -911,7 +911,7 @@ object BookParser {
                 notes.getOrPut(id) { ArrayList() } += splitPara(ParaKind.TEXT, text, styles, nt)
                 return
             }
-            if (kind == ParaKind.TITLE && containers == listOf("title")) curTitle += text
+            if (kind == ParaKind.TITLE && containers == listOf("title") && curTitle.sumOf { it.length } < 300) curTitle += text   // незакрытый <title> забрал бы весь раздел
             if (nt.isEmpty() && isScene(text)) { if (cur.lastOrNull()?.kind != ParaKind.SCENE) cur += SCENE; return }
             cur += splitPara(kind, text, styles.sortedBy { it.start }, nt)
         }

@@ -792,4 +792,11 @@ class PlayerRulesTest {
         assertEquals(listOf(null, 100, 100, 500, 900), listOf(99, 100, 499, 500, 5000).map { PlayerRules.lastImage(at, it) })
         assertNull(PlayerRules.lastImage(intArrayOf(), 5))
     }
+
+    /** Знакомая книга прочлась не вся, а файл тот же: открывать обрезок нельзя, место и закладки ушли бы в его конец. */
+    @Test fun tornIsNotOpened() {
+        val e = BookEntry("content://a", "Дом", "", 9000, 1, emptyList(), null, false, emptyList(), content = "h", length = 10_000)
+        assertTrue(PlayerRules.torn(e, "h", 1000, true)); assertFalse("файл другой", PlayerRules.torn(e, "x", 1000, true)); assertFalse("цела", PlayerRules.torn(e, "h", 1000, false))
+        assertFalse("обрезана и раньше", PlayerRules.torn(e.copy(length = 1000), "h", 1000, true)); assertFalse("новая", PlayerRules.torn(null, "h", 1000, true))
+    }
 }

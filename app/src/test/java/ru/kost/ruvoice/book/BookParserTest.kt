@@ -76,6 +76,7 @@ class BookParserTest {
         fun texts(body: String) = parse(fb2("<body>$body</body>")).chapters.map { c -> c.title to c.paras.filter { it.kind != ParaKind.IMAGE }.map { it.text } }
         assertEquals(listOf("" to listOf("Если x < 5, то <<Мир>> сказал.", "Дальше.")), texts("<section><p>Если x < 5, то <<Мир>> сказал.</p><p>Дальше.</p></section>"))
         assertEquals(listOf("" to listOf("До. После.")), texts("<section><p>До. <a l:href=\"#a\" title=\"Цена > 100\"></a>После.</p></section>"))
+        texts("<section><title><p>Глава 1</p>" + "<p>Шел дождь, и никто не вышел.</p>".repeat(200) + "</section>").single().let { (t, p) -> assertTrue("название ${t.length}", t.startsWith("Глава 1") && t.length < 400); assertEquals(201, p.size) }
         assertEquals("кавычка без пары", listOf("" to listOf("Он \"сказал\".")), texts("<section><p id=\"a>Он \"сказал\".</p></section>"))
         assertEquals(listOf("Первая", "Вторая"), texts("<section><title><p>Первая</p><p>А.</p></section><section><title><p>Вторая</p></title><p>Б.</p><p>В.</p></section>").map { it.first.substringBefore(" ") })
         assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT, ParaKind.TEXT), parse(fb2("<body><section><title><p>Первая</p></section><section><title><p>Вторая</p></title><p>Б.</p><p>В.</p></section></body>")).chapters.last().paras.map { it.kind })

@@ -68,6 +68,7 @@ import ru.kost.ruvoice.Tone
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.BookError
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookImages
 import ru.kost.ruvoice.book.ImageRef
@@ -81,6 +82,7 @@ import ru.kost.ruvoice.reader.Help
 import ru.kost.ruvoice.reader.ReaderActivity
 import ru.kost.ruvoice.reader.ReaderRules
 import ru.kost.ruvoice.reader.ReaderSheets
+import ru.kost.ruvoice.reader.SoundTrial
 import ru.kost.ruvoice.reader.hours
 import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.uiLocale
@@ -387,9 +389,12 @@ class PlayerService : MediaLibraryService() {
                 turn.get()
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 try {
+                    if (PlayerRules.torn(store.get(b.uri.toString()), b.content, b.doc.length, b.damaged)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
                     lateinit var o: PlayerRules.Opening
                     // читать можно и без записи: место кончилось
                     try { io.submit {
+                        // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
+                        if (id != loadId) throw InterruptedException()
                         store.edit { l -> o = PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()); o.all }
                         written()
                         o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
@@ -409,7 +414,7 @@ class PlayerService : MediaLibraryService() {
     /** Почему оборвалось чтение, которое в [at] еще шло: первая смерть после него, а не последняя - потом процесс могли поднимать и
      * закрывать не раз. Процессы PDF (book/PdfService) не в счет: они кончаются после каждой книги. */
     private fun exit(ctx: Context, at: Long): ApplicationExitInfo? = if (Build.VERSION.SDK_INT < 30) null else
-        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).filter { it.processName == ctx.packageName }.let { l -> l.lastOrNull { it.timestamp >= at } ?: l.firstOrNull() } } catch (e: RuntimeException) { null }
+        try { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0).filter { it.processName == ctx.packageName }.lastOrNull { it.timestamp >= at } } catch (e: RuntimeException) { null }
 
     /** Открытую книгу открывают снова, и не с места на ее же странице: файл по этому uri могли заменить. Файла уже нет -
      * остается то, что открыто. */
@@ -460,6 +465,7 @@ class PlayerService : MediaLibraryService() {
             if (playing) { marks = AwakeMarks.add(marks, AwakeMark(position, wall())); timer.tick() }   // проспал - вернуться к началу этого файла
             changed()
         } else if (playWhenLoaded) userPlay() else changed()
+        fixesCame()   // правки из общей папки могли влиться, пока запись шла сюда
     }
 
     private fun newLoop(doc: BookDoc): SpeechLoop {
@@ -1163,7 +1169,7 @@ class PlayerService : MediaLibraryService() {
         }
     }
     /** Из общей папки пришли правки: то же, что [userRefresh], но человека рядом может не быть, и чтение без нужды не дергать.
-     * Сперва очередь файлов: книга могла как раз открываться, и запись она прочла прежнюю. */
+     * Книга как раз открывается - спросят еще раз из [opened]. */
     private fun fixesCame() = io.execute { main.post { book?.let { b -> io.execute {
         val e = store(this).get(b.uri.toString()); val v = Prefs(this).bookStamp()
         main.post { if (e != null && book === b && (e.edits != edits || e.skips != mute || v != voiced)) { voiced = v; reread(e) } }
@@ -1384,7 +1390,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Заиграл другой плеер: уйти, если так настроено ([PlayerPrefs.otherCloses]). */
-    private fun otherPlays() { if (prefs.otherCloses && !prefs.withMusic && !telling && shakeFrom == null) release.run() }
+    private fun otherPlays() { if (prefs.otherCloses && !prefs.withMusic && !telling && SoundTrial.loud == null && shakeFrom == null) release.run() }
     /** На паузе фокуса у книги нет, и о чужой музыке говорит только список играющих. Короче двух секунд - не музыка; за это же
      * время из списка уходит и своя затихшая дорожка. Чья она, система не говорит. До Android 8 списка нет. */
     private val others: Any? = if (Build.VERSION.SDK_INT < 26) null else object : AudioManager.AudioPlaybackCallback() {
