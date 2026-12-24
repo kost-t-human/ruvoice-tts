@@ -317,9 +317,9 @@ object BookParser {
     }
     private val opfMetaRe = Regex("<(?:\\w+:)?meta\\b([^<>]*)>([^<]*)")
 
-    /** Код языка, каким его знают голоса и переносы: "uk-UA", "uk_UA" и "ukr" - это "uk". */
+    /** Код языка, каким его знают голоса и переносы: "uk-UA", "uk_UA" и "ukr" - это "uk". "und" (так пишет Calibre), "mul" и "zxx" - язык не назван. */
     internal fun langCode(s: String) = s.trim().lowercase().substringBefore('-').substringBefore('_').let { iso3[it] ?: it }
-    private val iso3 = mapOf("rus" to "ru", "bel" to "be", "ukr" to "uk", "eng" to "en")
+    private val iso3 = mapOf("rus" to "ru", "bel" to "be", "ukr" to "uk", "eng" to "en", "und" to "", "mul" to "", "zxx" to "")
 
     /** Книга чужого формата ([HtmlConverter]), [image] - байты картинки по ключу. */
     internal fun html(b: HtmlBook, image: (String, Int) -> ByteArray?, isWord: (String) -> Boolean): BookDoc {

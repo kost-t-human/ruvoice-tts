@@ -85,7 +85,7 @@ class BookParserTest {
 
     /** Язык записывают по-разному, а код нужен один, в любом формате. */
     @Test fun langCodes() {
-        for ((l, want) in listOf("ru-RU" to "ru", "uk_UA" to "uk", " RU " to "ru", "be_BY" to "be", "ukr" to "uk", "bel" to "be", "rus" to "ru", "eng-US" to "en", "de" to "de", "" to "ru")) {
+        for ((l, want) in listOf("ru-RU" to "ru", "uk_UA" to "uk", " RU " to "ru", "be_BY" to "be", "ukr" to "uk", "bel" to "be", "rus" to "ru", "eng-US" to "en", "de" to "de", "" to "ru", "und" to "ru", "mul" to "ru")) {
             assertEquals("fb2 $l", want, parse(fb2("<body><section><p>А.</p></section></body>", "<lang>$l</lang>")).lang)
             assertEquals("epub $l", want, BookParser.parse(zip("c.xhtml" to xhtml("<p>А.</p>"), "content.opf" to opf("c").replace("<metadata>", "<metadata><dc:language>$l</dc:language>")), "b.epub").lang)
             assertEquals("html $l", want, BookParser.parse("<html lang=\"$l\"><body><p>River.</p></body></html>".toByteArray(), "a.html").lang)
