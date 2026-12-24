@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Base64
 import android.view.KeyEvent
+import android.widget.AutoCompleteTextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.media3.common.Player
@@ -28,6 +29,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -39,7 +41,9 @@ import org.junit.runner.RunWith
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroTtsService
+import ru.kost.ruvoice.Speaker
 import ru.kost.ruvoice.SynthJob
 import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.library.Docs
@@ -1407,6 +1411,27 @@ class PlayerServiceDeviceTest {
         assertEquals("настройки чтеца", reader, HashMap(live.all)); assertEquals("net_paka/golos", PlayerPrefs(ctx).voice)
         PlayerPrefs(ctx).voice = "aidar"; send(PlayerService.REFRESH)
         waitFor("голос выбран заново") { now.trouble == null && now.voice == null && now.wordEnd > now.offset }
+    }
+
+    /** Голос на вкладке "Голос" сменили, окно не закрывая: книга сразу читает им, а уход с окна ее второй раз не дергает. */
+    @Test fun voiceFromSettingsAtOnce() {
+        open(); playTo()
+        val was = onMain { PlayerService.revision }
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            var label = ""
+            sc.onActivity { a ->
+                val v = a.findViewById<AutoCompleteTextView>(R.id.voice)
+                label = (0 until v.adapter.count).map { v.adapter.getItem(it).toString() }.first { it != v.text.toString() && "eugene" in it.lowercase() || it == Speaker.label("eugene") }
+                v.setText(label, false); v.onItemClickListener.onItemClick(null, v, 0, 0)
+            }
+            waitFor("голос записан", 2000) { Speaker.label(Prefs(ctx).voice) == label }
+            waitFor("книга перешла на него", 2000) { onMain { PlayerService.revision } == was + 1 }
+            waitFor("и читает") { now.playing && now.wordEnd > now.offset }
+        }
+        Thread.sleep(700)
+        assertEquals("без второго перехода", was + 1, onMain { PlayerService.revision }); assertTrue(now.playing)
+        Prefs(ctx).previewText = "Проба"; Thread.sleep(500)
+        assertEquals("не про звук книги", was + 1, onMain { PlayerService.revision })
     }
 
     private fun own(v: String) { onMain { PlayerService.setOwnVoice(v); PlayerService.refresh() }; waitFor("записан", 5000) { PlayerService.store(ctx).get(now.uri!!)!!.voice == v } }

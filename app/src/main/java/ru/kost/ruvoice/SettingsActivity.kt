@@ -172,19 +172,10 @@ class SettingsActivity : AppCompatActivity() {
 
     /** "Сейчас читается: книга" под вкладками. */
     private val now by lazy { NowReading(findViewById(R.id.nowReading)) }
-    override fun onStart() { super.onStart(); now.start(); toBook() }
+    override fun onStart() { super.onStart(); now.start(); PlayerService.recheck() }
     override fun onResume() { super.onResume(); if (!intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) profileWatch.resume() }   // посреди импорта - нет, см. replacing
     override fun onPause() { profileWatch.pause(); super.onPause() }
-    override fun onStop() { now.stop(); toBook(); super.onStop() }
-
-    /** С какими настройками открыли окно. Изменились здесь или на экранах, открытых отсюда, - книга, которая сейчас читается
-     * вслух, дальше идет уже по новым. */
-    private var voiced: List<Any>? = null
-    private fun toBook() {
-        val s = prefs.bookStamp()
-        if (voiced != null && voiced != s) PlayerService.refresh()
-        voiced = s
-    }
+    override fun onStop() { now.stop(); PlayerService.recheck(); super.onStop() }
 
     /** После смены профиля: prefs другие целиком — окно заново, как после импорта, на той же вкладке. */
     fun restartForProfile(message: String) {

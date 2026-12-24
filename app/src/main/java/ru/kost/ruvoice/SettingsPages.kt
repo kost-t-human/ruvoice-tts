@@ -59,6 +59,10 @@ abstract class PageFragment(layout: Int) : Fragment(layout) {
      * настроек, чтобы в файл попали несохранённые правки текущей (видимой) вкладки. */
     fun saveNow() { if (sameProfile()) view?.let { save(it) } }
 
+    /** Поле сменили: записать, не дожидаясь ухода с вкладки. Книга, которая сейчас читается, перейдет на новое сама (PlayerService). */
+    protected fun saveSoon(ms: Long = 300) { view?.run { removeCallbacks(late); postDelayed(late, ms) } }
+    private val late = Runnable { if (isResumed) saveNow() }
+
     protected fun EditText.str() = text.toString()
 }
 
@@ -157,11 +161,13 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             // голос прямой речи другого движка не трогаем: сервис читает реплики основным (takeIf по паку),
             // вернули движок — прямая речь снова своим голосом
             voiceKept = false; voiceView.missing(null, ""); picked?.let { voiceView.bound(it) }
+            saveSoon(0)
         }
-        v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)])
+        v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)]).setOnItemClickListener { _, _, _, _ -> saveSoon(0) }
         v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, R.string.quote_rate, to = SileroTtsService.SR_MAX_RATE)
         v.rateSlider(R.id.pitch, R.id.pitchValue, prefs.pitch, R.string.quote_pitch)
         v.rateSlider(R.id.volume, R.id.volumeValue, prefs.volume, R.string.volume, to = 3f)
+        for (id in listOf(R.id.rate, R.id.pitch, R.id.volume)) v.findViewById<Slider>(id).addOnChangeListener { _, _, _ -> saveSoon() }
         v.findViewById<Button>(R.id.sysTtsSettings).setOnClickListener { requireContext().openSysTtsSettings(v) }
         v.findViewById<TextView>(R.id.setupHelp).apply {
             paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG // иначе сливается с подписями ниже
@@ -237,6 +243,8 @@ class PausesFragment : PageFragment(R.layout.fragment_pauses) {
             minutes.visibility = if (isChecked) View.VISIBLE else View.GONE
             setOnCheckedChangeListener { _, on -> minutes.visibility = if (on) View.VISIBLE else View.GONE }
         }
+        // число набирают по цифре: пишем, когда набор кончился
+        for (id in listOf(R.id.pauseSentence, R.id.pauseParagraph, R.id.pauseComma, R.id.pauseDash)) v.findViewById<EditText>(id).doAfterTextChanged { saveSoon(1200) }
         // «Не выгружать, пока работает экранный чтец» — то же правило, что в «Чтение с экрана»: пишем сразу,
         // save() его не трогает — иначе старое значение вкладки затёрло бы правку с экрана правил
         v.findViewById<MaterialSwitch>(R.id.srKeepLoaded).apply { isChecked = Rules(prefs.rulesOff).on("sr_keep_loaded") }.setOnCheckedChangeListener { sw, on -> if (sw.tag !== SYNC) prefs.setRule("sr_keep_loaded", on) }
