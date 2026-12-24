@@ -538,8 +538,8 @@ object Normalizer {
             return@replace m.withGroupReplaced(*repl.toTypedArray())
         }
         if (tok2.isNotEmpty() && v2 == null || tok3.isNotEmpty() && v3 == null) return@replace m.value
-        // «Раздел D», «часть С ЕГЭ», «КНИГА С КАРТИНКАМИ» — буква или предлог: сотых и пятисотых томов не бывает
-        if (after.isEmpty() && tok1.length == 1 && tok1[0] in "cdlmсмCDLMСМ") return@replace m.value
+        // «Раздел D», «часть С ЕГЭ», «КНИГА С КАРТИНКАМИ» — буква или предлог: сотых и пятисотых томов не бывает, а «Глава L» есть
+        if (after.isEmpty() && tok1.length == 1 && tok1[0] in "cdmсмCDMСМ") return@replace m.value
         // «С главой 10» — предлог «с», не сотая: одиночная кириллическая буква перед «главой/книгой/томом» — не число
         if (before.isEmpty() && tok1.length == 1 && tok1[0] in "хсміХСМІ" && after.isNotEmpty() && !after.lowercase().let { it.startsWith("в") || it.startsWith("кв") || it.startsWith("стол") })
             return@replace m.value
@@ -1056,6 +1056,16 @@ object Normalizer {
     private val beforeEraRe = Regex("""^\s+(?:г\p{L}*\.?\s+)?до\s+н(?:ашей|\.)""")
     // «обошлось в 1500 с …», «оценили в 1500 в …» — цена, а не год
     private val priceBehindRe = Regex("""(?<!\p{L})(?:(?:обош|обход|улож|вылил)\p{L}*с[ья]|оценили|оценен\p{L}*|влет\p{L}*|(?:на|за)\s+сумму|бюджетом)(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
+    // «штраф в 1500 и …», «долг в 2000 и …», «отряд в 1200 и …» — сумма или число людей: круглое, и слово вплотную в единственном
+    // числе. «Штрафы в 2025 и …», «долг в 2020 и …», «цена в 1998 в …» — год
+    private val amountBehindRe = Regex("""(?<!\p{L})(?:(?:штраф|долг|аванс|взнос|залог|кредит|оклад|выигрыш|отряд|гарнизон)(?:[ауе]|ом)?|(?:сумм|преми)(?:[аыеуяию]|ой|ей)|цен(?:[аеу]|ой)|скидк(?:[аиеу]|ой))\s+$""", RegexOption.IGNORE_CASE)
+    // «в 1019 в понедельник» — номер комнаты: раньше 1100 года без «г.» перед предлогом не бывает
+    private fun yearBeforePrep(y: Int, before: String, rest: String) = !yearPrepAhead(rest) ||
+        y >= 1100 && !((y < 1900 && y % 50 == 0 || y == 2000) && amountBehindRe.containsMatchIn(before))
+    // «выросла с 1200 до 1500 в декабре», «подняли с 1500 до 2000 с января» — количество; «выросло с 1979 до 1989 в два раза» — годы
+    private val growthBehindRe = Regex("""(?<!\p{L})(?:(?:вы|воз|под)рос(?!т)|рост(?:а|у|ом|е)?(?!\p{L})|увелич|повы[сш]|подн[яи]|подскоч|подорож|подешев|сни[зж](?!у)|упа[лд]|паден|сокра[тщ]|уменьш|урез)[^.!?;,]{0,60}$""", RegexOption.IGNORE_CASE)
+    private fun growthRange(y1: Int, y2: Int, before: String, rest: String) = growthBehindRe.containsMatchIn(before) &&
+        (y1 < 1800 || y1 % 50 == 0 && y2 % 50 == 0 && yearPrepAhead(rest))
     private fun notCountedAhead(rest: String): Boolean {
         if (yearPrepAhead(rest)) return true
         if (moneyOrUnitAheadRe.containsMatchIn(rest)) return false
@@ -1093,7 +1103,11 @@ object Normalizer {
         s = yearDatRe.replace(s) { m -> "${m.groupValues[1]} ${m.groupValues[2]}-му${m.groupValues[3]}году" }
         s = yearPodRe.replace(s) { m -> "${m.groupValues[1]} ${m.groupValues[2]}-ым годом" + gDot(m, s) }
         s = yearBirthWordRe.replace(s) { m -> "${m.groupValues[1]}-го года ${m.groupValues[2]}" }
-        s = yearBareVRe.replace(s) { m -> if (notCountedAhead(s.substring(m.range.last + 1)) && !priceBehindRe.containsMatchIn(s.substring(0, m.range.first))) "${m.groupValues[1]} ${m.groupValues[2]}-ом" else m.value }
+        s = yearBareVRe.replace(s) { m ->
+            val before = s.substring(0, m.range.first)
+            val rest = s.substring(m.range.last + 1)
+            if (notCountedAhead(rest) && !priceBehindRe.containsMatchIn(before) && yearBeforePrep(m.groupValues[2].toInt(), before, rest)) "${m.groupValues[1]} ${m.groupValues[2]}-ом" else m.value
+        }
         s = yearAfterMonthRe.replace(s) { m -> if (notCountedAhead(s.substring(m.range.last + 1))) "${m.groupValues[1]} ${m.groupValues[2]}-го" else m.value }
         s = yearImprintRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + "-й" }
         s = yearLineRe.replace(s) { m -> m.groupValues[1] + "-й." }
@@ -1118,7 +1132,8 @@ object Normalizer {
             // (было «с восьмитысячного до шесть тысяч шестисотого года»).
             if (g1.isEmpty() && g2.isEmpty() && !eraAheadRe.containsMatchIn(rest) &&
                 (listOf(y1, y2).any { it.length != 4 || it.toInt() !in 1000..2100 } || moneyOrUnitAheadRe.containsMatchIn(rest) && !yearPrepAhead(rest) ||
-                    y1.toInt() > y2.toInt() && !beforeEraRe.containsMatchIn(rest) ||
+                    mid.equals("до", true) && y1.toInt() > y2.toInt() && !beforeEraRe.containsMatchIn(rest) ||
+                    growthRange(y1.toInt(), y2.toInt(), s.substring(0, m.range.first), rest) ||
                     countedNounAhead(rest))) return@replace m.value
             if (mid.equals("по", true)) "$prep $y1-го по $y2-й год" else "$prep $y1-го до $y2-го года"
         }
@@ -3019,11 +3034,18 @@ object Normalizer {
         val stem = romanNounGender.keys.first { noun.lowercase().startsWith(it) }
         "$num-${ordSuffixByCase.getValue(romanNounGender.getValue(stem))[Case.NOM.ordinal]} $noun"
     }
-    // «В книге 300 страниц», «во главе 120 егерей», «главы 11 союзных республик» — следом то, что считают, число не номер. «Глава 12
-    // Сестер» с заглавной — название, «части 2 статей 105 и 106», «раздел 2 правил», «части 308 СД» — номер.
+    // «В книге 300 страниц», «во главе 120 егерей», «главы 52 государств» — следом то, что считают, число не номер. «Глава 12
+    // Сестер» с заглавной — название, «части 2 статей 105 и 106», «раздел 7 правил», «главе 5 воспоминаний», «части 308 СД» — номер.
+    // «Главе 2 санитарных правил», «части 3 условий» — номер: после 2–4 счёт был бы «2 правила»; «разделе 5 методических …» —
+    // тоже, счёт с прилагательным только у больших чисел, после «во главе» и во множественном («главами 11 союзных республик»).
     // ponytail: «в книге 3 главы» по-прежнему «третьей»: родительный ед. не отличить от «части 3 статьи»
-    private val notCountedNounRe = Regex("""^\s+(?:[А-ЯЁ]|(?:статей|правил|\p{L}{2})(?!\p{L})|\p{L}+\s+\d)""")
-    private fun chapterCount(rest: String) = !notCountedNounRe.containsMatchIn(rest) && countedNounAhead(adjAheadRe.replaceFirst(rest, ""))
+    private val notCountedNounRe = Regex("""^\s+(?:[А-ЯЁ]|\p{L}{2}(?!\p{L})|\p{L}+\s+\d|(?:\p{L}+[ыи]х\s+)?(?:[А-ЯЁ]|(?:статей|правил|норм|условий|требований|положений|указаний|рекомендаций|инструкций|воспоминаний|мемуаров|записок)(?!\p{L})))""")
+    private val headOfRe = Regex("""(?<!\p{L})во главе$|[ая](?:х|ми?)$""", RegexOption.IGNORE_CASE)
+    private fun chapterCount(n: Int, upToNoun: String, rest: String): Boolean {
+        if (notCountedNounRe.containsMatchIn(rest)) return false
+        val noun = adjAheadRe.replaceFirst(rest, "")
+        return (n >= 50 || headOfRe.containsMatchIn(upToNoun) || noun == rest && (n % 10 !in 1..4 || n in 11..14)) && countedNounAhead(noun)
+    }
     private fun chapterOrdinals(text: String): String { val t = chapterRangeRe.replace(chapterBefore(text)) { m ->
         val (noun, a, b) = m.destructured
         val stem = romanNounGender.keys.firstOrNull { noun.lowercase().startsWith(it) } ?: return@replace m.value
@@ -3034,7 +3056,7 @@ object Normalizer {
         "$noun $prep ${ordinal(an, suf[Case.GEN.ordinal])} по ${ordinal(b.toLong(), suf[Case.ACC.ordinal])}"
     }; return chapterRe.replace(t) { m ->
         val (noun, num, conj, num2) = m.destructured
-        if (num2.isEmpty() && chapterCount(t.substring(m.range.last + 1))) return@replace m.value
+        if (num2.isEmpty() && chapterCount(num.toInt(), t.substring(0, m.range.first) + noun, t.substring(m.range.last + 1))) return@replace m.value
         val stem = romanNounGender.keys.firstOrNull { noun.lowercase().startsWith(it) } ?: return@replace m.value
         val case = romanNounCase(noun.lowercase(), plural = false) ?: return@replace m.value
         val sfx = ordSuffixByCase.getValue(romanNounGender.getValue(stem))[case.ordinal]
@@ -3996,6 +4018,7 @@ object Normalizer {
     private val codeYearRe = Regex("""(?:19|20)\d\d""")
     private val codeCountGapRe = Regex("""(?:,|(?<!\p{L})(?:на|из|в|за|до|от))\s+$""", RegexOption.IGNORE_CASE)
     private val wordAheadRe = Regex("""^\s+\p{L}""")
+    private val lowerAheadRe = Regex("""^\s+[а-яё]""")
     private val adjAheadRe = Regex("""^\s+\p{L}+[ыи]х(?=\s)""")
     private val codeBeforeWordRe = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:это\s+)?(?:ваш[аеи]?\s+)?$codeWord(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
@@ -4022,10 +4045,11 @@ object Normalizer {
         s = codeAfterWordRe.replace(t) { m ->
             val (word, gap, v) = m.destructured
             if (codeYearRe.matches(v) && codeYearGapRe.containsMatchIn(gap)) return@replace m.value
-            // «Код содержит 500 строк», «ворота с кодом и 200 долларов», «дресс-код: 300 гостей» — следом то, что считают
+            // «Код содержит 500 строк», «ворота с кодом и 200 долларов», «дресс-код: 300 гостей» — следом то, что считают;
+            // с заглавной («код 1234 Романов») — фамилия или город
             val rest = t.substring(m.range.last + 1)
             if (codeCountGapRe.containsMatchIn(gap) && wordAheadRe.containsMatchIn(rest) || scaleAheadRe.containsMatchIn(rest) ||
-                countedNounAhead(adjAheadRe.replaceFirst(rest, ""))) m.value else word + gap + spellDigits(v)
+                lowerAheadRe.containsMatchIn(rest) && countedNounAhead(adjAheadRe.replaceFirst(rest, ""))) m.value else word + gap + spellDigits(v)
         }
         s = codeBeforeWordRe.replace(s) { m -> spellDigits(m.groupValues[1]) }
         return s

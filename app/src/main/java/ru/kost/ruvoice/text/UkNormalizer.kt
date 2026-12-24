@@ -151,7 +151,7 @@ object UkNormalizer {
         val t = s
         s = CODE_AFTER_WORD_RE.replace(t) { m ->
             val rest = t.substring(m.range.last + 1)
-            if (CODE_COUNTED_RE.containsMatchIn(rest) || CODE_COUNT_GAP_RE.containsMatchIn(m.groupValues[2]) && WORD_AHEAD_RE.containsMatchIn(rest)) m.value
+            if (LOWER_AHEAD_RE.containsMatchIn(rest) && CODE_COUNTED_RE.containsMatchIn(rest) || CODE_COUNT_GAP_RE.containsMatchIn(m.groupValues[2]) && WORD_AHEAD_RE.containsMatchIn(rest)) m.value
             else m.groupValues[1] + m.groupValues[2] + spell(m.groupValues[3])
         }
         return CODE_BEFORE_WORD_RE.replace(s) { m -> spell(m.groupValues[1]) }
@@ -178,6 +178,8 @@ object UkNormalizer {
     /** Число после слова «код», а не код — количество: «код на 500 рядків», «Код містить 1500 рядків». */
     private val CODE_COUNT_GAP_RE = Regex("""(?:,|(?<!\p{L})(?:на|із|з|в|у|за|до|від))\s+$""", RegexOption.IGNORE_CASE)
     private val WORD_AHEAD_RE = Regex("""^\s+\p{L}""")
+    // с заглавной («код 79000 Львів», «код 61000 Харків») — город, а не то, что считают
+    private val LOWER_AHEAD_RE = Regex("""^\s+\p{Ll}""")
     private val CODE_COUNTED_RE = Regex("""^\s+(?:\p{L}+[иі]х\s+)?(?:\p{L}{2,}(?:ів|їв|ей)|осіб|тисяч|гривень|сторінок|штук)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val CODE_BEFORE_WORD_RE = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:це\s+)?(?:ваш[аі]?\s+)?$CODE_WORD(?!\p{L}))""",
         RegexOption.IGNORE_CASE)
