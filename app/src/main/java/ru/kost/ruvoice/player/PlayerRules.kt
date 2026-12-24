@@ -243,7 +243,7 @@ object PlayerRules {
     /** Поверх книги [uri] скопировали ее же файл, но не весь ([BookDoc.torn]), и место или закладки остались за его концом: обрезок не
      * открывать, запись с ними ждет целого файла, прежнего или нового. */
     fun shortCopy(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, content: String) = doc.torn && all.any { e ->
-        e.uri == uri && e.content != content && far(e) >= doc.length && doc.length < maxOf(e.length, far(e)) && sameBook(e, doc, file) }
+        e.uri == uri && e.content != content && far(e) >= doc.length && (e.length <= 0 || doc.length < maxOf(e.length, far(e))) && sameBook(e, doc, file) }
     /** Самое дальнее, что в книге отмечено. */
     private fun far(e: BookEntry) = maxOf(e.position, e.view, (e.places + e.bookmarks).maxOfOrNull { it.offset } ?: 0)
     /** Столько букв подряд в чужой книге не совпадут: "Глава первая" есть у многих. */
