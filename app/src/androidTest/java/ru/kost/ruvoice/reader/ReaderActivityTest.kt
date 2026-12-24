@@ -118,7 +118,7 @@ class ReaderActivityTest : BookScreen() {
             for (x in listOf(0.04f, 0.96f)) {
                 r.brightness = 0.5f
                 drag(x, 0.7f, x, 0.5f); assertEquals("вверх у $x", 0.7f, r.brightness, 0.06f)
-                assertEquals(r.brightness, main { a.window.attributes.screenBrightness }, 0.001f)
+                assertEquals(r.brightness, main { a.window.attributes.screenBrightness } / glow, 0.001f)
                 val was = r.brightness; drag(x, 0.5f, x, 0.7f); assertTrue("вниз у $x", r.brightness < was - 0.1f)
             }
             r.brightness = 0.5f; drag(0.5f, 0.7f, 0.5f, 0.6f); assertEquals(0.5f, r.brightness)

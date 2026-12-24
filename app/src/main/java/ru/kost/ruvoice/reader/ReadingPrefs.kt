@@ -15,6 +15,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BooksFile
 import java.io.File
@@ -375,9 +376,12 @@ fun AppCompatActivity.nightWithBook(base: Context = this): Boolean {
     return (delegate.localNightMode != mode).also { if (it) delegate.localNightMode = mode }
 }
 
+/** Во сколько раз темнее делать окно. Меньше 1 только у тестов: прогон ночью не должен светить на всю комнату. */
+@VisibleForTesting internal var glow = 1f
+
 /** Яркость окна из [p]; темнее минимума - все окно вместе с шапкой и кнопками. */
 fun Window.bright(p: ReadingPrefs, b: Float = p.brightness) {
-    attributes = attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b.coerceAtLeast(0.01f) }
+    attributes = attributes.apply { screenBrightness = if (b <= -1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else (b * glow).coerceAtLeast(0.01f) }
     decorView.dim(p, b)
 }
 

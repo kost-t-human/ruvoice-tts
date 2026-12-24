@@ -678,7 +678,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_color, 3); assertEquals(3, r.highlightColor)
         assertFalse(shown(R.string.ps_bright)); flip(R.string.ps_bright_system); assertTrue(shown(R.string.ps_bright))
         slide(R.string.ps_bright, -30f); assertEquals(-0.3f, r.brightness, 1e-4f)   // первым: ползунок начинает с яркости телефона, и 40 у него могло стоять уже
-        slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness }, 1e-4f)
+        slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness } / glow, 1e-4f)
         flip(R.string.ps_bright_system); assertEquals(-1f, r.brightness)
         pick(R.string.ps_turn, 2); assertEquals(ScreenOrientation.LANDSCAPE, r.orientation)
         pick(R.string.ps_screen_min, 2); assertEquals(5, r.screenMinutes)
