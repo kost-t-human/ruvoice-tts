@@ -1738,6 +1738,8 @@
     <string name="ps_covers">Covers in the list</string>
     <string name="ps_covers_hint">Shows the book cover next to its title. When off, or when a book has no cover, the first letter of the title is shown.</string>
     <string name="ps_words_covers">pictures, thumbnails, letter</string>
+    <string name="ps_other_closes">Close the player when another app starts playing</string>
+    <string name="ps_other_closes_hint">The paused book leaves the notifications, so only the other player\'s card stays there. The place in the book is kept. If a card of the book is still there from before, swipe it away once</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
     <string name="ps_keep_books_hint">With hundreds of books, the list and bookmarks open faster, but the app takes more memory. With only a few books there is no difference.</string>
     <string name="ps_keep_filter">Remember the list filter</string>

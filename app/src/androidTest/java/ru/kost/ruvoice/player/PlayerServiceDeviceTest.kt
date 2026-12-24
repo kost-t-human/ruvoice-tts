@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Base64
@@ -1304,6 +1305,35 @@ class PlayerServiceDeviceTest {
         onMain { controller.stop() }; leaveScreen()
         waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
         comeBack(); open(Uri.parse(uri)); assertEquals(0L, now.timerLeftMs)
+    }
+
+    /** Заиграл другой плеер: книга на паузе ждет, а если так настроено, уходит из шторки. */
+    @Test fun otherPlayerCloses() {
+        val p = PlayerPrefs(ctx)
+        open(); playTo();
+        focus(AudioManager.AUDIOFOCUS_LOSS); Thread.sleep(500); assertTrue("по умолчанию ждет", PlayerService.runningForTest)
+        p.otherCloses = true
+        playTo(); focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); Thread.sleep(300); assertTrue("звонок", onMain { svc.focusPaused })
+        focus(AudioManager.AUDIOFOCUS_GAIN); playTo()
+        focus(AudioManager.AUDIOFOCUS_LOSS); assertEquals(Player.STATE_IDLE, onMain { controller.playbackState })
+        leaveScreen(); waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
+        comeBack()
+    }
+
+    /** На паузе фокуса нет: о чужой музыке говорит список играющих. */
+    @Test fun otherPlayerClosesPaused() {
+        assumeTrue(Build.VERSION.SDK_INT >= 26)
+        PlayerPrefs(ctx).otherCloses = true
+        open(); playTo(); unwatch!!()
+        onMain { controller.pause() }; Thread.sleep(3500); assertEquals("своя дорожка не в счет", Player.STATE_READY, onMain { controller.playbackState })
+        val rate = 8000
+        val t = android.media.AudioTrack.Builder().setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+            .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(rate * 12).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+        try {
+            t.write(ShortArray(rate * 6), 0, rate * 6); t.play()
+            waitFor("закрыт", 5000) { onMain { controller.playbackState } == Player.STATE_IDLE }
+        } finally { t.release() }
     }
 
     /** Кнопка гарнитуры достается нам, пока чужая читалка говорит нашим голосом: книга на паузе молчит, играющая встает. */

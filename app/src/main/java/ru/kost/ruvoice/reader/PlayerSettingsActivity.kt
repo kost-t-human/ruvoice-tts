@@ -780,6 +780,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 val take = BooleanArray(parts.size) { ShadePart.entries[it] in p.shadeLine }
                 dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_shade_line).setMultiChoiceItems(parts.toTypedArray(), take) { _, i, on -> take[i] = on }
                     .setPositiveButton(R.string.save) { _, _ -> change { p.shadeLine = ShadePart.entries.filterTo(HashSet()) { take[it.ordinal] } } }
+            toggle(R.string.ps_other_closes, R.string.ps_other_closes_hint, p::otherCloses, off(R.string.ps_music, p::withMusic)) { p.otherCloses = it }
                     .setNegativeButton(R.string.cancel, null).show()
             }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }

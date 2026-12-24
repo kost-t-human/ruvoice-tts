@@ -114,11 +114,16 @@ class PlayerPrefs(ctx: Context) {
     var pauseBack: Int
         get() = int("pauseBack")
         set(v) { p.edit().putInt("pauseBack", v).apply() }
-    /** Сколько минут на паузе сервис остается на переднем плане, а цикл чтения - готовым продолжить ([PlayerService], [SpeechLoop]). */
     /** "Назад" с экрана книги или списка на паузе закрывает плеер, и карточки в шторке не остается. */
     var backCloses: Boolean
         get() = bool("backCloses")
         set(v) { p.edit().putBoolean("backCloses", v).apply() }
+    /** Заиграла другая программа - плеер закрывается, и карточки в шторке не остается: рядом с карточкой того плеера с паузы
+     * легко снять не ту (жалоба с 4pda, 24.12.2026). С чужой музыкой вместе ([withMusic]) не действует. */
+    var otherCloses: Boolean
+        get() = bool("otherCloses")
+        set(v) { p.edit().putBoolean("otherCloses", v).apply() }
+    /** Сколько минут на паузе сервис остается на переднем плане, а цикл чтения - готовым продолжить ([PlayerService], [SpeechLoop]). */
     var holdMinutes: Int
         get() = int("holdMinutes")
         set(v) { p.edit().putInt("holdMinutes", v).apply() }

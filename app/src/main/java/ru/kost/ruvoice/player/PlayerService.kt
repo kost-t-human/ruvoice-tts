@@ -20,6 +20,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
@@ -305,6 +306,7 @@ class PlayerService : MediaLibraryService() {
         registerReceiver(system, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY); addAction(VOLUME_CHANGED) })
         audio.registerAudioDeviceCallback(devices, main)
+        if (Build.VERSION.SDK_INT >= 26) audio.registerAudioPlaybackCallback(others as AudioManager.AudioPlaybackCallback, main)
         getSharedPreferences("ruvoice", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(engineRate)
         SileroTtsService.onOtherReads = { if (shakeFrom == null && watchers.isEmpty()) release.run() }
         io.execute { BookImageSource.cleanupStale(); BookFiles.cleanup(this) }
@@ -342,6 +344,7 @@ class PlayerService : MediaLibraryService() {
         val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.player(app).release() }
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
+        if (Build.VERSION.SDK_INT >= 26) audio.unregisterAudioPlaybackCallback(others as AudioManager.AudioPlaybackCallback)
         getSharedPreferences("ruvoice", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(engineRate)
         session.release(); player.release()
         self = null
@@ -1102,8 +1105,11 @@ class PlayerService : MediaLibraryService() {
         if (playing || prefs.withMusic || testMute) { l.tell(whereText(l)); return }
         val quiet = AudioManager.OnAudioFocusChangeListener { if (it < 0 && it != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) l.tell(null) }
         if (audio.requestAudioFocus(quiet, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
-        l.tell(whereText(l)) { audio.abandonAudioFocus(quiet) }
+        telling = true
+        l.tell(whereText(l)) { audio.abandonAudioFocus(quiet); telling = false }
     }
+    /** На паузе звучит своя фраза, а не другая программа. */
+    @Volatile private var telling = false
     /** Глава, процент и остаток словами на языке книги: "Глава первая. 43 процента, до конца главы 5 минут, до конца книги 3 часа 20 минут." */
     private fun whereText(l: SpeechLoop): String {
         val doc = book!!.doc; val res = l.res; val at = here(); val toc = ReaderRules.toc(doc)
@@ -1179,7 +1185,7 @@ class PlayerService : MediaLibraryService() {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 // без каталога система не предложит продолжить книгу после закрытия плеера; спрашивает она это, пока он еще работает
                 // (заведенную до backCloses карточку она держит сама, пока ее не смахнут; проверено на Android 13)
-                .setAvailableSessionCommands((if (mine && !prefs.backCloses) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
+                .setAvailableSessionCommands((if (mine && !prefs.backCloses && !prefs.otherCloses) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                     .apply { (if (mine) COMMANDS + BUTTONS else BUTTONS).forEach { add(SessionCommand(it, Bundle.EMPTY)) } }.build()).build()
         }
 
@@ -1350,11 +1356,26 @@ class PlayerService : MediaLibraryService() {
             PlayerRules.Focus.PAUSE -> { halt(byFocus = taps == 0); changed() }
             // время таймера могло выйти за время звонка, а процессор спал и тика не было
             PlayerRules.Focus.RESUME -> { timer.tick(); if (focusPaused) play(user = false) }
-            PlayerRules.Focus.STOP -> pause()
+            PlayerRules.Focus.STOP -> { pause(); if (change == AudioManager.AUDIOFOCUS_LOSS) otherPlays() }
             PlayerRules.Focus.TIMER_STOP -> timerStopped(shake = false)
             PlayerRules.Focus.NONE -> {}
         }
     }
+
+    /** Заиграл другой плеер: уйти, если так настроено ([PlayerPrefs.otherCloses]). */
+    private fun otherPlays() { if (prefs.otherCloses && !prefs.withMusic && !telling && shakeFrom == null) release.run() }
+    /** На паузе фокуса у книги нет, и о чужой музыке говорит только список играющих. Короче двух секунд - не музыка; за это же
+     * время из списка уходит и своя затихшая дорожка. Чья она, система не говорит. До Android 8 списка нет. */
+    private val others: Any? = if (Build.VERSION.SDK_INT < 26) null else object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+            val on = configs.any { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA }
+            if (on == otherSeen) return
+            otherSeen = on; main.removeCallbacks(stillOther)
+            if (on) main.postDelayed(stillOther, 2000)
+        }
+    }
+    private var otherSeen = false
+    private val stillOther = Runnable { otherPlays() }
 
     /** Приглушение снять. Не только по AUDIOFOCUS_GAIN: он приходит не всегда, и книга осталась бы тихой. */
     private fun unduck() { duck = 1f; loop?.volume = volume() }
