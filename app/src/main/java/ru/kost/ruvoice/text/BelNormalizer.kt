@@ -268,7 +268,8 @@ object BelNormalizer {
     private val CODE_BEFORE_WORD_RE = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:гэта\s+)?(?:ваш[аы]?\s+)?$CODE_WORD(?!\p{L}))""",
         RegexOption.IGNORE_CASE)
     private val CARD_RE = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
-    private val CARD_MASK_RE = Regex("""(?<![\p{L}\d])[*•·xх]{1,12}\s?(\d{4})(?!\d)""")
+    // одна «х» — «на» («1920 x 1080»), точка с пробелом — пункт списка («• 1941 год»), как у русского
+    private val CARD_MASK_RE = Regex("""(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|[*•·])(\d{4})(?!\d)""")
     private val REQUISITE_RE = Regex("""(?<![\p{L}])(УНП|АКПА|ОКПО|ІНН|ИНН|КПП|БІК|БИК)(\s*:?\s*)(\d[\d -]{2,20}\d)(?![\d.,]\d)""")
 
     /** Сноски — не число в тексте (правило footnotes, как у русского): «[1]», «{5}», номер вплотную к слову («даследчыкі2.»,
@@ -467,7 +468,7 @@ object BelNormalizer {
      * «пас.», «р.», «воз.», «мкр.», «зав.», «бул.», «ст.» (станцыя), «акад.», «праф.», «дац.», «г. п.» — «гарадскі пасёлак».
      * «з» перед месцам — родны («з в. Ракаў» → «з вёскі»), иначе творны, как у [BelNumbers.signs]. До опускания регистра:
      * назву узнаём по заглавной. Формы GrammarDB; не проверено носителем. */
-    private fun nounAbbrs(text: String): String = NOUN_ABBR_RE.replace(GP_RE.replace(text, "гарадскі пасёлак ")) { m ->
+    private fun nounAbbrs(source: String): String = GP_RE.replace(source, "гарадскі пасёлак ").let { text -> NOUN_ABBR_RE.replace(text) { m ->
         val prep = m.groupValues[1]
         val key = m.groupValues[2]
         val a = NOUN_ABBRS[key.lowercase()] ?: return@replace m.value
@@ -481,7 +482,7 @@ object BelNormalizer {
         (if (prep.isEmpty()) "" else "$prep ") + a.forms[case.ordinal] + " " +
             // «кн. II», «т. III» — номер римскими: порядковое в роде слова («кніга другая»), латиница прочла бы «і-і»
             if (roman.isEmpty()) "" else BelNumbers.ordinal(CisNumbers.romanValue(roman), case, a.gender) + " "
-    }
+    } }
     private class NounAbbr(forms: String, val digit: Boolean, val name: Boolean = false, val place: Boolean = false, val gender: Gender = Gender.M) {
         val forms = forms.split(' ')
     }
@@ -649,6 +650,7 @@ object BelNormalizer {
         step("units") { AMPERE_RE.replace(LATIN_UNIT_RE.replace(it) { m -> " " + LATIN_UNITS.getValue(m.groupValues[1]) }, "амп") }
         step("thousands", ::thousands)                // «1.000.000» — до номеров разделов «2.10.3»
         s = BelNumbers.roman(s, rules)                // «XX стагоддзе» — до Latin, иначе «экс-экс»
+        step("arith", BelNumbers::dimensions)         // «3x4» — до латиницы, иначе «x» стала бы «экс»
         step("homoglyphs", ::homoglyphs)              // «cок» латинской «c» — до Latin, иначе «кок»
         // латиницы в таблице символов модели нет вовсе — «FilmBell» раньше просто выпадало
         // «file.txt» — точка расширения словом, расширение без гласных — по буквам, как у русского fileExtRe

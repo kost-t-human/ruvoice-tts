@@ -1364,8 +1364,8 @@ object Normalizer {
             else -> " в " + (if (minus) "минус " else "") + ordinal(e, "ой") + " степени"
         }
     }
-    // «12,5 × 8 м», «2560 × 1440 пикселей» — размер, «на»; «2×3» и «4×200 метров» — умножение, как было
-    private val timesSizeRe by lazy { Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*(?:(?:$unitAltPattern)(?![\p{L}\d/])|пиксел|точ[екк]|px))""") }
+    // «12,5 × 8 м», «100*200*300 мм», «2560 × 1440 пикселей» — размер, «на»; «2×3» и «4×200 метров» — умножение, как было
+    private val timesSizeRe by lazy { Regex("""(?<=\d)\s*[×*]\s*(?=\d+(?:[.,]\d+)?(?:\s*[×*]\s*\d+(?:[.,]\d+)?)?\s*(?:(?:$unitAltPattern)(?![\p{L}\d/])|пиксел|точ[екк]|px))""") }
     // «x ≥ 5», «А ≠ Б», «p ≥ pc», «x < 10», «7<5» — сравнение словами; «<» и «>» без пробелов только между цифрами («<3» — сердце,
     // «->» — стрелка) и не парой: «<18>70-х годов» — вставка издателя
     private val compareRe = Regex("""\s*≠\s*(?=[-−]?[\p{L}\d])|\s*[≥≤]\s*(?=[-−]?\d)|\s+[≥≤]\s+(?=\p{L})|(?<=[\p{L}\d)])\s+[<>]\s+(?=[-−]?\d)|(?<=\d)(?:<(?![^<>]{1,30}>)|(?<!<[^<>]{1,30})>)(?=\d)""")
@@ -3713,7 +3713,7 @@ object Normalizer {
     private val permilleRe = Regex("""(?<=\d) ?‰""")
     private val tildeRe = Regex("""(?<![\p{L}\d])~\s*(?=\d)""")
     // «20k», «20к», «4.5к», «10К» — тысячи. Латинская заглавная «K» — нет: «4K» — разрешение.
-    private val kThousandRe = Regex("""(?<=\d)(?<!(?:р|руб)\.?\s?\d{1,2})[kкК](?![\p{L}\d])""")   // «1 р. 92к.» - копейки
+    private val kThousandRe = Regex("""(?<=\d)(?<!(?<!\p{L})(?:р|руб)\.?\s?\d{1,2})[kкК](?![\p{L}\d])""")   // «1 р. 92к.» - копейки, «гонорар 50к» - нет
     // «5 - й этаж», «20 - этажный» — суффикс/основа через дефис в пробелах (корпус ru-normalizr).
     private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?:$ordSuffixAlt)(?![а-яё\d]))""")
 
@@ -3921,11 +3921,17 @@ object Normalizer {
     private val codeWordForms = """(?:пин-?код(?:а|у|ом|е|ы|ов)?|код(?:а|у|ом|е|ы|ов)?|парол(?:ь|я|ю|ем|е|и|ей)|pin|cvc2?|cvv2?|otp|code|passcode)"""
     private val codeDigits = """\d{2,4}(?:[ -]\d{2,4}){1,2}|\d{3,8}"""
     private val codeNotAfter = """(?!\d|[.,:]\d|\s*(?:%|₽|\$|€|°|руб|р\.|г\.|год|лет|шт|мин|сек|час|раз|км|м\b|кг))"""
-    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})([^\d.!?\n(»]{0,40}?)(?<![\p{L}\d,.]|,\s)($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
+    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})((?:[^\d.!?\n(»]|\([^)\d\n]{0,40}\)|\((?=\d)){0,40}?)(?<![\p{L}\d,.])($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
+    // Число после слова «код», а не код: год выхода («Код да Винчи (2006)», «…, 2006») и количество («код на 500 строк»,
+    // «ввел пароль, 500 человек ждали»)
+    private val codeYearGapRe = Regex("""[(,]\s*$""")
+    private val codeYearRe = Regex("""(?:19|20)\d\d""")
+    private val codeCountGapRe = Regex("""(?:,|(?<!\p{L})(?:на|из|в|за|до|от))\s+$""", RegexOption.IGNORE_CASE)
+    private val wordAheadRe = Regex("""^\s+\p{L}""")
     private val codeBeforeWordRe = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:это\s+)?(?:ваш[аеи]?\s+)?$codeWord(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
-    // одна «х» - «на»: «1920 x 1080», «4 х 1000 м»
-    private val cardMaskRe = Regex("""(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|•\s?|[*·])(\d{4})(?!\d)""")
+    // одна «х» - «на»: «1920 x 1080», «4 х 1000 м»; точка с пробелом - пункт списка: «• 1941 год»
+    private val cardMaskRe = Regex("""(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|[*•·])(\d{4})(?!\d)""")
     private val digitNames = arrayOf("ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять")
 
     /** «482913» → «четыре восемь два, девять один три»; группы как написаны, сплошное число — по три
@@ -3943,7 +3949,12 @@ object Normalizer {
     private fun codes(text: String): String {
         var s = cardRe.replace(text) { m -> spellDigits(listOf(1, 3, 4, 5, 6).mapNotNull { m.groups[it]?.value }.joinToString(" ")) }
         s = cardMaskRe.replace(s) { m -> spellDigits(m.groupValues[1], whole = true) }
-        s = codeAfterWordRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + spellDigits(m.groupValues[3]) }
+        val t = s
+        s = codeAfterWordRe.replace(t) { m ->
+            val (word, gap, v) = m.destructured
+            if (codeYearRe.matches(v) && codeYearGapRe.containsMatchIn(gap) ||
+                codeCountGapRe.containsMatchIn(gap) && wordAheadRe.containsMatchIn(t.substring(m.range.last + 1))) m.value else word + gap + spellDigits(v)
+        }
         s = codeBeforeWordRe.replace(s) { m -> spellDigits(m.groupValues[1]) }
         return s
     }

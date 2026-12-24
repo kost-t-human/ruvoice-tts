@@ -881,7 +881,7 @@ object UkNumbers {
     private val EQUALS_MINUS_RE = Regex("""\s*=\s*[-−–—]\s*(?=\d)""")
     /** «5х10», «3x4x5» — размер; не «0x1F» и не латиница за числом («5800X3D»). */
     private val DIMENSION_RE = Regex("""(?<=\d)(?<!(?<![\d.,])0)\s*[xXхХ]\s*(?=\d++(?:[.,]\d++)?+(?![A-Za-z](?!\d)))""", RegexOption.IGNORE_CASE)
-    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
+    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*[×*]\s*(?=\d+(?:[.,]\d+)?(?:\s*[×*]\s*\d+(?:[.,]\d+)?)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
     private val COMPARE_WORDS = mapOf("≥" to "більше або дорівнює", "≤" to "менше або дорівнює", "≠" to "не дорівнює", "<" to "менше за",
         ">" to "більше за")
     private val SQRT_RE = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")
