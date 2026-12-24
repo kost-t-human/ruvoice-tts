@@ -211,6 +211,31 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Своя картинка: одна под шапкой, страницей, панелью и под полосами телефона, без швов; поворот, перелистывание и свиток ее не теряют. */
+    @Test fun pictureBehindAll() {
+        val dir = java.io.File(ctx.cacheDir, "papers-test").apply { deleteRecursively() }; Paper.testDir = dir; val r = ReadingPrefs(ctx); r.theme = ReaderTheme.PAPER; r.paperVeil = 50; r.fontSizeSp = 20f
+        // сверху красная, снизу синяя: видно, что кусок у страницы свой, а не картинка сначала
+        val pic = android.graphics.Bitmap.createBitmap(60, 100, android.graphics.Bitmap.Config.ARGB_8888).apply { for (y in 0 until 100) for (x in 0 until 60) setPixel(x, y, if (y < 50) 0xFFFF0000.toInt() else 0xFF0000FF.toInt()) }
+        val png = ByteArrayOutputStream().also { pic.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        fun half(c: Int) = listOf(16, 8, 0).map { ((c shr it and 255) + (ReaderTheme.PAPER.bg shr it and 255)) / 2 }
+        fun look(what: String) {
+            waitFor("$what: лист") { main { pv.sheet?.let { it.width == a.window.decorView.width && it.height == a.window.decorView.height } == true } }; Thread.sleep(700)
+            val b = ins.uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false); snap("paper-$what")
+            val top = main { IntArray(2).also(pv::getLocationOnScreen)[1] }; val low = top + main { pv.height }
+            for ((y, want) in listOf(2 to 0xFFFF0000.toInt(), top + 3 to 0xFFFF0000.toInt(), b.height * 2 / 5 to 0xFFFF0000.toInt(), b.height * 3 / 5 to 0xFF0000FF.toInt(), low - 3 to 0xFF0000FF.toInt(), b.height - 3 to 0xFF0000FF.toInt()))
+                for (x in listOf(3, b.width / 3).filter { y < 5 || y > b.height - 5 || it == 3 }) b.getPixel(x, y).let { c -> assertTrue("$what $x,$y: ${Integer.toHexString(c)}", listOf(16, 8, 0).map { c shr it and 255 }.zip(half(want)).all { (g, w) -> kotlin.math.abs(g - w) <= 8 }) }
+        }
+        try {
+            r.paperDay = Paper.add(ctx, dir, file("две.png", png), emptySet()); assertEquals("80007f", r.paperDay.take(6).let { if (it == "7f0080" || it == "7f007f" || it == "800080") "80007f" else it })
+            r.turnLook = TurnLook.CURL
+            reader { look("страница"); val p = page; tap(0.95f); waitFor("листнули") { page != p && !main { pv.flipping } }; look("после листания"); swipeDown(); look("без кнопок"); swipeUp() }
+            r.scroll = true; r.fullScreen = true; reader { look("свиток во весь экран") }; r.scroll = false; r.fullScreen = false
+            r.orientation = ScreenOrientation.LANDSCAPE
+            try { reader { waitFor("на боку") { main { pv.width > pv.height } }; look("на боку") } } finally { r.orientation = ScreenOrientation.PORTRAIT }
+            dir.deleteRecursively(); reader { Thread.sleep(500); assertNull("файла нет", main { pv.sheet }) }
+        } finally { Paper.testDir = null; dir.deleteRecursively() }
+    }
+
     /** Строка состояния и кнопки телефона того же цвета, что страница, а их значки на ней видны: у всех тем, свитком, во весь экран, на боку и
      * там, где прошивка не пускает страницу под панели. */
     @Test fun barsMatchPage() {

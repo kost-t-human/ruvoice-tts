@@ -238,7 +238,7 @@ class PlayerSettingsTest : BookScreen() {
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; justifyShort = true; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
@@ -947,6 +947,26 @@ class PlayerSettingsTest : BookScreen() {
                 assertEquals("пропал - нет", str(R.string.ps_warn_none), value(R.string.ps_chapter))
             }
         } finally { ChapterSound.testDir = null; dir.deleteRecursively() }
+    }
+
+    /** Картинка под страницей: выбрали - она на образце, строки о ней появились; не картинка - сказано, прежняя на месте; сброс и "Отменить". */
+    @Test fun pictureBehindPage() {
+        val dir = File(ctx.cacheDir, "papers-test").apply { deleteRecursively() }; Paper.testDir = dir; val r = ReadingPrefs(ctx); r.theme = ReaderTheme.PAPER
+        fun png(color: Int) = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(50, 80, android.graphics.Bitmap.Config.ARGB_8888).run { eraseColor(color); compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }.toByteArray()
+        fun told(text: String) = waitFor(text) { main { all(a.window.decorView, TextView::class.java).any { it.text == text } } }
+        fun sheet() = main { all(a.findViewById(R.id.sample), PageView::class.java).single().sheet }
+        try {
+            settings(SCREEN) {
+                assertEquals(str(R.string.ps_warn_none), value(R.string.ps_paper_day)); assertFalse(shown(R.string.ps_paper_night)); assertFalse(shown(R.string.ps_paper_veil)); assertFalse(shown(R.string.ps_paper_tile))
+                main { a.addPaper(file("синяя.png", png(0xFF2040C0.toInt())), night = false) }; waitFor("картинка") { r.paperDay != "" && sheet() != null }
+                assertEquals(str(R.string.ps_paper_own), value(R.string.ps_paper_day)); assertTrue(shown(R.string.ps_paper_veil) && shown(R.string.ps_paper_tile))
+                val first = r.paperDay
+                main { a.addPaper(file("bad.png", "это не картинка"), night = false) }; told(str(R.string.ps_paper_bad)); assertEquals(first, r.paperDay)
+                flip(R.string.ps_paper_tile); assertTrue(r.paperTile); pick(R.string.ps_paper_veil, 0); assertEquals(50, r.paperVeil)
+                pick(R.string.ps_paper_day, 0); assertEquals("", r.paperDay); waitFor("ровный фон") { sheet() == null }; r.paperDay = first
+                main { row(R.string.ps_paper_day).performLongClick() }; assertEquals("", r.paperDay); undo(); waitFor("вернулась") { r.paperDay == first && sheet() != null }
+            }
+        } finally { Paper.testDir = null; dir.deleteRecursively() }
     }
 
     /** Книга начинает фразу заново только из-за того, что слышно в ней. */

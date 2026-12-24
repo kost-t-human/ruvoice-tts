@@ -19,8 +19,8 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BooksFile
 import java.io.File
 
-/** Цвета страницы: готовой темы или своей ([ReadingPrefs.colors]). */
-class ThemeColors(val bg: Int, val text: Int, val dark: Boolean, val accent: Int = 0, val outline: Boolean = false)
+/** Цвета страницы: готовой темы или своей ([ReadingPrefs.colors]). [paper] - картинка вместо ровного фона, [bg] тогда ее цвет в среднем. */
+class ThemeColors(val bg: Int, val text: Int, val dark: Boolean, val accent: Int = 0, val outline: Boolean = false, val paper: Paper.Look? = null)
 
 /** Тема страницы. [accent] 0 - акцент берется из Material (день/ночь по [dark]). [outline]: подсветка читаемого
  *  контуром вместо заливки, без серого. */
@@ -159,18 +159,41 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var ownMark: Int get() = own("ownMark"); set(v) = putI("ownMark", v)
     private fun own(k: String) = getI(k, Int.MIN_VALUE, Int.MAX_VALUE) or (0xFF shl 24)
 
-    /** Чем рисовать: [systemNight] - что сейчас у "как в системе". Своя тема темная, если на ее фоне белое виднее черного. */
-    fun colors(systemNight: Boolean, of: ReaderTheme = theme): ThemeColors =
+    /** Картинки под страницей ([Paper]) у светлых и у темных тем, "" - нет. [paperVeil] - насколько приглушена, %. */
+    var paperDay: String get() = getS("paperDay"); set(v) = sp.edit().putString("paperDay", v).apply()
+    var paperNight: String get() = getS("paperNight"); set(v) = sp.edit().putString("paperNight", v).apply()
+    var paperTile: Boolean get() = getB("paperTile"); set(v) = putB("paperTile", v)
+    var paperVeil: Int get() = getI("paperVeil", 0, 95); set(v) = putI("paperVeil", v)
+    private fun getS(k: String) = sp.getString(k, null) ?: BooksFile.READING_DEFAULTS.getValue(k) as String
+
+    /** Чем рисовать: [systemNight] - что сейчас у "как в системе". Картинка под страницей меняет фон, а текст подгоняется, чтобы на ней
+     * читался; у тем с контуром фон всегда ровный. */
+    fun colors(systemNight: Boolean, of: ReaderTheme = theme): ThemeColors {
+        val t = plain(systemNight, of)
+        val name = if (t.dark) paperNight else paperDay; val tones = Paper.tones(name)
+        if (t.outline || tones == null) return t
+        val bg = blend(tones.mid, t.bg, paperVeil / 100f)
+        return ThemeColors(bg, readableColor(t.text, bg), darkBg(bg), t.accent, paper = Paper.Look(name, paperTile, (paperVeil * 255 / 100 shl 24) or (t.bg and 0xFFFFFF)))
+    }
+    /** Есть ли на картинке места, где буквы видно плохо. */
+    fun faint(systemNight: Boolean): Boolean {
+        val t = colors(systemNight); val p = t.paper ?: return false; val bg = plain(systemNight).bg
+        return Paper.tones(p.name)!!.run { listOf(low, high) }.any { contrast(t.text, blend(it, bg, paperVeil / 100f)) < 4.5 }
+    }
+    fun night(systemNight: Boolean) = plain(systemNight).dark
+
+    /** Цвета самой темы. Своя темная, если на ее фоне белое виднее черного. */
+    private fun plain(systemNight: Boolean, of: ReaderTheme = theme): ThemeColors =
         if (of == ReaderTheme.OWN) ownBg.let { ThemeColors(it, ownText, darkBg(it), accent = ownMark) } else of.resolve(systemNight).colors
     /** Темная ли выбранная тема; "как в системе" - нет. */
-    val dark: Boolean get() = colors(false).dark
+    val dark: Boolean get() = night(false)
 
     /** Ночь или день одной кнопкой: с дневной темы на последнюю ночную и обратно; [systemNight] - что сейчас у "как в системе". */
     fun toggleNight(systemNight: Boolean) {
-        val now = theme; val dark = colors(systemNight, now).dark
+        val now = theme; val dark = plain(systemNight, now).dark
         sp.edit().putString(if (dark) "nightTheme" else "dayTheme", now.name).apply()
         val back = enumOf<ReaderTheme>(if (dark) "dayTheme" else "nightTheme")
-        theme = if (colors(systemNight, back).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
+        theme = if (plain(systemNight, back).dark != dark) back else if (dark) ReaderTheme.PAPER else ReaderTheme.BLACK
     }
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */

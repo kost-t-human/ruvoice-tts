@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -709,10 +710,15 @@ class PageView(ctx: Context) : View(ctx) {
         onDrawn?.invoke()
     }
 
+    /** Картинка под страницей ([Paper.sheet]) размером с окно: она одна и под шапкой, и под страницей, здесь виден свой кусок. */
+    var sheet: Bitmap? = null; set(v) { field = v; invalidate() }
+    private val corner = IntArray(2)
+
     /** Страница или окно свитка как есть. */
     private fun paint(canvas: Canvas) {
         val t = theme()
         canvas.drawColor(t.bg)
+        sheet?.let { getLocationInWindow(corner); canvas.drawBitmap(it, -corner[0].toFloat(), -corner[1].toFloat(), null) }
         val c = chapterLayout
         val p = page
         if (c != null && p != null) {

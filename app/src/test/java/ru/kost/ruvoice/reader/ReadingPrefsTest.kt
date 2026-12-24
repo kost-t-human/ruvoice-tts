@@ -39,6 +39,27 @@ class FakePrefs(val m: MutableMap<String, Any?> = HashMap()) : SharedPreferences
 class ReadingPrefsTest {
     private fun prefs(m: Map<String, Any?> = emptyMap()) = ReadingPrefs(null, FakePrefs(HashMap(m)))
 
+    /** Картинка под страницей: у светлых тем своя, у темных своя; текст на ней виден, а сама тема остается какой была. */
+    @Test fun paperTintsColors() {
+        val dark = "202020-000000-404040-1.jpg"; val light = "f0e0c0-c0b090-ffffff-2.jpg"
+        val p = prefs(mapOf("paperDay" to dark, "paperNight" to light)); val was = p.theme.colors
+        p.colors(false).run {
+            assertEquals(Paper.Look(dark, false, (178 shl 24) or 0xFAF7F0), paper); assertFalse(this.dark); assertTrue(contrast(text, bg) >= 4.5)
+            assertTrue("фон между темой и картинкой", luminance(bg) < luminance(was.bg) && luminance(bg) > luminance(0xFF202020.toInt()))
+        }
+        assertFalse(p.faint(false)); p.paperVeil = 0; p.colors(false).run { assertEquals(0xFF202020.toInt(), bg); assertTrue(this.dark); assertTrue("текст посветлел", contrast(text, bg) >= 4.5) }
+        assertFalse("тема та же, светлая", p.dark || p.night(false)); p.toggleNight(false); assertEquals(ReaderTheme.BLACK, p.theme); assertEquals(light, p.colors(false).paper!!.name); p.toggleNight(false); assertEquals(ReaderTheme.PAPER, p.theme)
+        p.paperDay = "808080-000000-ffffff-3.jpg"; assertTrue("пестрая без пелены", p.faint(false)); p.paperVeil = 90; assertFalse(p.faint(false))
+        p.theme = ReaderTheme.CONTRAST; assertSame(ReaderTheme.CONTRAST.colors, p.colors(false))
+        p.theme = ReaderTheme.PAPER; for (bad in listOf("", "../x.jpg", "808080-000000-ffffff-3.jpg/..", "чужое.jpg")) { p.paperDay = bad; assertSame(was, p.colors(false)) }
+    }
+
+    /** Снимок с камеры ужимается до экрана, узор не растет, длинная полоса памяти не съедает. */
+    @Test fun paperScale() {
+        assertEquals(0.8f, Paper.scale(3000, 3000, 1080, 2400), 1e-3f); assertEquals(1f, Paper.scale(200, 300, 1080, 2400)); assertEquals(0.6f, Paper.scale(3000, 4000, 1080, 2400), 1e-3f)
+        Paper.scale(500, 40000, 1080, 2400).let { assertTrue("$it", 500 * it * 40000 * it <= 2.51f * 1080 * 2400) }
+    }
+
     @Test fun defaults() {
         val p = prefs()
         assertEquals(20f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(0.3f, p.paraSpacingEm)

@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Замер плавности листания: `-e perf 1` (еще `-e size 30`, `-e look SLIDE.CURL`), только на сборке с -Pbench (отладочная рисует в разы дольше). По каждой анимации касанием и
+/** Замер плавности листания: `-e perf 1` (еще `-e size 30`, `-e paper 1` - с картинкой под страницей), только на сборке с -Pbench (отладочная рисует в разы дольше). По каждой анимации касанием и
  *  пальцем и по свитку: кадры (мс до сдачи кадра), сколько из них позже срока, на сколько кадров картинка вставала. Метка PROBE. */
 @RunWith(AndroidJUnit4::class)
 class TurnPerfTest : BookScreen() {
@@ -55,6 +55,11 @@ class TurnPerfTest : BookScreen() {
         say("отладочная: ${ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0}")
         val r = ReadingPrefs(ctx); args.getString("size")?.let { r.fontSizeSp = it.toFloat() }
         args.getString("theme")?.let { r.theme = ReaderTheme.valueOf(it) }
+        val papers = java.io.File(ctx.cacheDir, "papers-test"); if (args.getString("paper") != null) {
+            Paper.testDir = papers; val k = java.util.Random(1)
+            val pic = android.graphics.Bitmap.createBitmap(540, 1200, android.graphics.Bitmap.Config.ARGB_8888).apply { setPixels(IntArray(540 * 1200) { val v = 170 + k.nextInt(60); (0xFF shl 24) or (v shl 16) or (v - 20 shl 8) or (v - 60) }, 0, 540, 0, 0, 540, 1200) }
+            r.paperDay = Paper.add(ctx, papers, file("узор.png", java.io.ByteArrayOutputStream().also { pic.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()), emptySet())
+        }
         val uri = file("perf.fb2", fb2("Замер", listOf(paras(400, 6), paras(100, 6))))
         val thread = HandlerThread("frames").apply { start() }
         val take = Window.OnFrameMetricsAvailableListener { _, m, _ ->
@@ -86,6 +91,6 @@ class TurnPerfTest : BookScreen() {
                 measure("свиток, бросок", rest = 1800) { drag(0.5f, 0.8f, 0.5f, 0.3f, 120) }
                 measure("свиток, касание") { tap(if (it % 2 == 0) 0.9f else 0.1f) }
             }
-        } finally { thread.quitSafely(); }
+        } finally { thread.quitSafely(); Paper.testDir = null; papers.deleteRecursively() }
     }
 }

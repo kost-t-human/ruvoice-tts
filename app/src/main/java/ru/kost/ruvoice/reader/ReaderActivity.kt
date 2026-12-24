@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -252,6 +254,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
         paint(); wire(); fullScreen(); headerPlace()
         onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
+        window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
@@ -452,11 +455,18 @@ class ReaderActivity : AppCompatActivity() {
     private fun bars() {
         val t = theme()
         // до Android 8 кнопки телефона всегда белые: на светлой странице под ними темная пелена
-        val style = if (t.dark) SystemBarStyle.dark(t.bg) else SystemBarStyle.light(t.bg, if (Build.VERSION.SDK_INT >= 26) t.bg else 0x801B1B1B.toInt())
+        val bar = if (t.paper == null) t.bg else Color.TRANSPARENT
+        val style = if (t.dark) SystemBarStyle.dark(bar) else SystemBarStyle.light(bar, if (Build.VERSION.SDK_INT >= 26) bar else 0x801B1B1B.toInt())
         enableEdgeToEdge(style, style)
         window.setBackgroundDrawable(ColorDrawable(t.bg))
         // иначе во весь экран и на боку под вырезом камеры осталась бы черная полоса, а не бумага
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
+    /** Своя картинка под страницей - фон всего окна; пока она читается с диска, на его месте ее средний цвет. */
+    private fun sheet() {
+        val d = window.decorView
+        Paper.sheet(this, theme().paper, d.width, d.height) { b -> if (b != null && !isDestroyed) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
     }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */
@@ -1451,7 +1461,7 @@ class ReaderActivity : AppCompatActivity() {
         fun item(title: Int, run: () -> Unit) = menu.add(title).also { it.setOnMenuItemClickListener { run(); true } }
         fun check(title: Int, on: Boolean, run: () -> Unit) { item(title, run).setCheckable(true).isChecked = on }
         val doc = kept.doc?.takeIf { now.uri != null }
-        check(R.string.reader_night, theme().dark) { prefs.toggleNight(systemNight()); recreate() }
+        check(R.string.reader_night, prefs.night(systemNight())) { prefs.toggleNight(systemNight()); recreate() }
         check(R.string.reader_read_notes, player.footnotes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }
         if (doc != null) {
             if (Layers.of(doc.lang) === Layers.RU) item(R.string.signs_title) {

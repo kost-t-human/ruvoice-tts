@@ -538,6 +538,14 @@ class BooksFileTest {
         for (v in listOf("нет.wav", "../books.json", "/etc/hosts")) { assertFalse(v, "chapterSound" in taken(v)); assertEquals(5, taken(v)["skipLong"]) }
     }
 
+    /** Картинка под страницей в файле только именем: нет ее на этом телефоне - остается здешняя. */
+    @Test fun paperOnlyIfHere() {
+        val dir = tmp.newFolder("papers"); val here = "101010-000000-202020-1.jpg"; File(dir, here).writeText("x"); File(dir, "чужое.jpg").writeText("x")
+        fun taken(v: String) = BooksFile.parse(BooksFile.build(emptyList(), emptyMap<String, Any>(), mapOf("paperDay" to v, "paperVeil" to 50))).look(dir, dir)
+        assertEquals(here, taken(here)["paperDay"]); assertEquals("", taken("")["paperDay"])
+        for (v in listOf("101010-000000-202020-2.jpg", "чужое.jpg", "../papers/$here")) { assertFalse(v, "paperDay" in taken(v)); assertEquals(50, taken(v)["paperVeil"]) }
+    }
+
     /** Копии книг отменили бы облачную копию целиком (больше 25 МБ), а при переносе с телефона на телефон нужны. */
     @Test fun backupRules() {
         fun excluded(xml: String, tag: String, domain: String = "file", path: String = "books"): Boolean {

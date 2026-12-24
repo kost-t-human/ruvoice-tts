@@ -205,6 +205,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
     @VisibleForTesting internal var probe: MotionListener? = null
 
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addFont(it) }
+    private val dayPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = false) }
+    private val nightPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = true) }
     private val places = PlacesDialog(this, ::snack) { sync() }
     private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addChapterSound(it) }
 
@@ -871,13 +873,26 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val paper = keys("theme")
         choice(R.string.ps_theme, themes.map { getString(it.label) }, { themes.indexOf(r.theme).coerceAtLeast(0) }, back = Back(paper.changed) { theme(paper.restore) }) { theme { r.theme = themes[it] } }
         // исходное - у темы, здесь только быстро туда и обратно
-        toggle(R.string.reader_night, R.string.ps_night_theme_hint, { r.colors(systemNight()).dark }, back = null) { theme { r.toggleNight(systemNight()) } }
+        toggle(R.string.reader_night, R.string.ps_night_theme_hint, { r.night(systemNight()) }, back = null) { theme { r.toggleNight(systemNight()) } }
         val own = other(R.string.ps_theme) { r.theme == ReaderTheme.OWN }
         fun color(part: ColorDialog.Part, key: String, get: () -> Int, note: () -> String, set: (Int) -> Unit) =
             pick(part.title, { ColorDialog.name(this, get()) }, keys(key), own, note) { dialog = ColorDialog(this, r, part) { change { set(it) } }.dialog }
         color(ColorDialog.Part.BG, "ownBg", r::ownBg, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownBg = it }
         color(ColorDialog.Part.TEXT, "ownText", r::ownText, { ColorDialog.textNote(this, r.ownText, r.ownBg) }) { r.ownText = it }
         color(ColorDialog.Part.MARK, "ownMark", r::ownMark, { ColorDialog.markNote(this, r.ownMark, r.ownBg) }) { r.ownMark = it }
+        // у тем с контуром фон ровный всегда; строка одна, той половины, что сейчас на странице
+        fun picture(title: Int, key: String, night: Boolean, get: () -> String, set: (String) -> Unit) =
+            pick(title, { getString(if (Paper.file(Paper.dir(this), get()) == null) R.string.ps_warn_none else R.string.ps_paper_own) }, keys(key),
+                other(if (r.theme.outline) R.string.ps_theme else R.string.reader_night) { !r.theme.outline && r.night(systemNight()) == night }, { getString(R.string.ps_paper_hint) }) {
+                fun find() = try { (if (night) nightPicker else dayPicker).launch(arrayOf("image/*")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
+                if (Paper.file(Paper.dir(this), get()) == null) find()
+                else choose(title, listOf(R.string.ps_warn_none, R.string.ps_paper_own).map { getString(it) }, 1, { if (it == 0) set("") }) { setNeutralButton(R.string.ps_paper_pick) { _, _ -> find() } }
+            }
+        picture(R.string.ps_paper_day, "paperDay", false, r::paperDay) { r.paperDay = it }
+        picture(R.string.ps_paper_night, "paperNight", true, r::paperNight) { r.paperNight = it }
+        val pictured = other(R.string.ps_paper_day) { r.colors(systemNight()).paper != null }
+        amount(R.string.ps_paper_veil, "paperVeil", R.string.ps_num_percent, listOf(50, 70, 85), { getString(R.string.books_percent, it) }, r::paperVeil, pictured, { getString(if (r.faint(systemNight())) R.string.ps_paper_faint else R.string.ps_paper_veil_hint) }) { r.paperVeil = it }
+        toggle(R.string.ps_paper_tile, R.string.ps_paper_tile_hint, r::paperTile, pictured) { r.paperTile = it }
         section(R.string.ps_group_light)
         // исходное - "как в системе": отметка здесь, а не у ползунка
         toggle(R.string.ps_bright_system, 0, { r.brightness <= -1f }, back = keys("brightness")) {
@@ -1220,6 +1235,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     // --- звук между главами ---
 
+    @VisibleForTesting internal fun addPaper(uri: Uri, night: Boolean) {
+        val app = applicationContext; val keep = setOf(look.paperDay, look.paperNight) + undo?.values.orEmpty().filterIsInstance<String>()
+        Thread {
+            val r = runCatching { Paper.add(app, Paper.dir(app), uri, keep) }
+            main.post {
+                r.onSuccess { if (night) look.paperNight = it else look.paperDay = it }   // и если экран за это время ушел
+                if (!isDestroyed) r.onSuccess { change {} }.onFailure { snack(errorText(it)) }
+            }
+        }.start()
+    }
+
     private val sounds by lazy { ChapterSound.dir(this) }
     private fun chapterSound() = ChapterSound.file(sounds, player.chapterSound)
 
@@ -1289,6 +1315,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (b != null) b.relayout(pv.textWidth, pv.textHeight)
         else pages = BookPages(sample, pv.textWidth, pv.textHeight, look, TextPaint(), ::shown).also { it.pageAt(0) }
         pv.invalidate()
+        val d = window.decorView; Paper.sheet(this, look.colors(systemNight()).paper, d.width, d.height) { if (!isDestroyed) pv.sheet = it }
     }
 
     private fun shown() {
