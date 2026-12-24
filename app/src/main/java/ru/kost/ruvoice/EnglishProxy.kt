@@ -79,6 +79,8 @@ class EnglishProxy private constructor(private val context: Context, private val
     @Volatile private var unanswered = 0L
     /** Когда связь с движком оборвалась и с тех пор он ничего не прочел; 0 - не обрывалась. */
     private var brokenAt = 0L
+    /** О каком движке [unanswered] и [brokenAt]. */
+    private var countedPkg = ""
 
     @androidx.annotation.VisibleForTesting internal val listener: UtteranceProgressListener = object : UtteranceProgressListener() {
         private fun of(id: String?) = pending?.takeIf { it.id == id }
@@ -121,6 +123,7 @@ class EnglishProxy private constructor(private val context: Context, private val
     /** Клиент к движку [pkg] с языком [locales]; null — движок не поднялся за [initMs], языка у него
      * нет или [stopped] оборвал ожидание. [penalize] = false — не подключился за срок, но паузы после сбоя не ставим. [sr] - запрос чтеца. */
     private fun client(pkg: String, initMs: Long, stopped: () -> Boolean = { false }, penalize: Boolean = true, sr: Boolean = false): TextToSpeech? {
+        if (pkg != countedPkg) { countedPkg = pkg; unanswered = 0; brokenAt = 0 }
         tts?.let { if (ttsPkg == pkg) return it }
         if (joining?.pkg != pkg) shutdown()
         // нет движка [pkg] (обновляется, удалили) - система молча подключила бы к движку по умолчанию, а это обычно мы сами

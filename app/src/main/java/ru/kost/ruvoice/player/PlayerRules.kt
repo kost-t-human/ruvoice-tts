@@ -451,9 +451,11 @@ object PlayerRules {
     /** Слабее - шум датчика: он есть и у лежащего телефона. */
     const val NOISE = 0.2f
 
-    /** Тот же файл раньше прочелся целиком, а теперь нет (процесс, где разбирался PDF, умер): открыть обрезок - потерять место и закладки за
-     * его концом. В кеше обрезка нет, откроют снова - прочтется. */
-    fun torn(e: BookEntry?, content: String, length: Int, damaged: Boolean) = damaged && e != null && e.content == content && content.isNotEmpty() && length < e.length * 9L / 10
+    /** Тот же файл ([content], под любым uri) раньше прочелся целиком, а теперь нет: открыть обрезок - потерять место и закладки за
+     * его концом. [cut] - процесс, где разбирался PDF, умер; в кеше обрезка нет, откроют снова - прочтется. Потеряли бы один
+     * непрочитанный конец - открываем: PDF, на котором разбор падает всегда, иначе закрыла бы и правка разбора, от которой текст стал короче. */
+    fun torn(all: List<BookEntry>, content: String, length: Int, damaged: Boolean, cut: Boolean) = content.isNotEmpty() && (damaged || cut) && all.any { e ->
+        e.content == content && length < e.length && (length < e.length * 9L / 10 || cut && maxOf(e.position, e.view, (e.places + e.bookmarks).maxOfOrNull { it.offset } ?: 0) >= length) }
 
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место у нее держит он. */

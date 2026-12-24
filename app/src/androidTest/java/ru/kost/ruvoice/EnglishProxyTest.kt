@@ -172,6 +172,12 @@ class EnglishProxyTest {
                 if (reader) assertFalse("книге паузы нет", p.down(own, false))
             } finally { p.release() }
         }
+        // между обрывами был другой движок: счет у каждого свой
+        val p = EnglishProxy.create(ctx, Locale("ru", "RU"))
+        try {
+            assertNull(p.synth(long, own, "", 1f, 1f, sr) { false }); p.warm("ru.kost.no.such", "")
+            assertNull(p.synth(long, own, "", 1f, 1f, sr) { false }); assertFalse("пауза после другого движка", p.down(own, true))
+        } finally { p.release() }
     }
 
     /** Движок на каждую фразу говорит "начал" и молчит, а чтеца перебивают раньше срока: через два срока - пауза. */

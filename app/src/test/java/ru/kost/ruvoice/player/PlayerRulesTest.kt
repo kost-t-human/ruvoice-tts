@@ -824,8 +824,11 @@ class PlayerRulesTest {
 
     /** Знакомая книга прочлась не вся, а файл тот же: открывать обрезок нельзя, место и закладки ушли бы в его конец. */
     @Test fun tornIsNotOpened() {
-        val e = BookEntry("content://a", "Дом", "", 9000, 1, emptyList(), null, false, emptyList(), content = "h", length = 10_000)
-        assertTrue(PlayerRules.torn(e, "h", 1000, true)); assertFalse("файл другой", PlayerRules.torn(e, "x", 1000, true)); assertFalse("цела", PlayerRules.torn(e, "h", 1000, false))
-        assertFalse("обрезана и раньше", PlayerRules.torn(e.copy(length = 1000), "h", 1000, true)); assertFalse("новая", PlayerRules.torn(null, "h", 1000, true))
+        val book = BookEntry("content://a", "Дом", "", 9000, 1, emptyList(), null, false, emptyList(), content = "h", length = 10_000)
+        fun torn(length: Int, damaged: Boolean = true, cut: Boolean = false, content: String = "h", e: BookEntry = book) = PlayerRules.torn(listOf(book.copy(uri = "content://b", content = "y"), e), content, length, damaged, cut)
+        assertTrue(torn(1000)); assertFalse("файл другой", torn(1000, content = "x")); assertFalse("цела", torn(1000, damaged = false))
+        assertFalse("обрезана и раньше", torn(1000, e = book.copy(position = 100, length = 1000))); assertFalse("новая", PlayerRules.torn(emptyList(), "h", 1000, true, true))
+        assertTrue("место за концом обрезка", torn(9000, cut = true)); assertFalse("потерян непрочитанный конец", torn(9500, cut = true)); assertFalse("битая, но не оборвалась", torn(9000))
+        assertTrue("закладка за концом", torn(9500, cut = true, e = book.copy(bookmarks = listOf(Place(9900, 1, "слова"))))); assertTrue("дочитана глазами", torn(9500, cut = true, e = book.copy(view = 9999)))
     }
 }

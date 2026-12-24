@@ -69,7 +69,10 @@ class PdfService : Service() {
         val supported: Boolean get() = Build.VERSION.SDK_INT >= 35 || Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13
 
         /** Текст страниц файла по порядку, null - страница не прочлась. Прерывается через Thread.interrupt. */
-        fun read(ctx: Context, file: File): Pages = once(ctx, file).let { if (it.cut) try { once(ctx, file).let { b -> if (b.size > it.size) b else it } } catch (e: BookError) { it } else it }   // умереть процесс мог и случайно, от нехватки памяти
+        fun read(ctx: Context, file: File): Pages = once(ctx, file).let { if (it.cut) try { better(it, once(ctx, file)) } catch (e: BookError) { it } else it }   // умереть процесс мог и случайно, от нехватки памяти
+
+        /** Из двух чтений одного файла: целое, а из обрезков - который длиннее. */
+        internal fun better(a: Pages, b: Pages) = if (!b.cut || a.cut && b.size > a.size) b else a
 
         /** [cut] - процесс умер, не дойдя до конца: то, что до этого, прочлось. */
         class Pages(list: List<String?>, val cut: Boolean) : List<String?> by list

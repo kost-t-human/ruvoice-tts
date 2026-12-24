@@ -389,13 +389,15 @@ class PlayerService : MediaLibraryService() {
                 turn.get()
                 val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick)
                 try {
-                    if (PlayerRules.torn(store.get(b.uri.toString()), b.content, b.doc.length, b.damaged)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
                     lateinit var o: PlayerRules.Opening
                     // читать можно и без записи: место кончилось
                     try { io.submit {
                         // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
                         if (id != loadId) throw InterruptedException()
-                        store.opened { l -> PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it } }
+                        store.opened { l ->
+                            if (PlayerRules.torn(l, b.content, b.doc.length, b.damaged, b.cut)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
+                            PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
+                        }
                         written()
                         o.gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
                     }.get() } catch (e: ExecutionException) { val x = e.cause as? IOException ?: throw e.cause ?: e; Log.e(SileroModels.TAG, "плеер: книга не записана в список", x); notWritten(app, x) }
