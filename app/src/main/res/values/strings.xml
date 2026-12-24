@@ -1207,6 +1207,8 @@
     <string name="pron_para">Только здесь</string>
     <string name="pron_book">Только в этой книге</string>
     <string name="pron_all">Во всех книгах</string>
+    <string name="pron_list">Список: %s</string>
+    <string name="pron_list_off">%s (выключен)</string>
     <string name="pron_stop">Остановить</string>
     <string name="pron_main_off">Список \"%s\" выключен, правка не будет слышна</string>
     <string name="pron_blocked">Здесь сработает другое правило: %s. Чтобы поправить, выберите \"Только здесь\"</string>
@@ -1270,6 +1272,10 @@
     <string name="fixes_all">Места в книге</string>
     <string name="fixes_done">Строка выключена, книга читает без неё. Остальные числа прежние.</string>
     <string name="fixes_again">Посчитать заново</string>
+    <string name="fixes_move">Перенести правки этой книги в словарь</string>
+    <string name="fixes_move_ok">Перенести</string>
+    <string name="fixes_move_stress">Список для ударений</string>
+    <string name="fixes_move_replace">Список для замен</string>
     <!-- Омографы главы (reader/HomosDialog) -->
     <string name="homos_title">Проверить омографы</string>
     <string name="homos_counting">Идёт проверка: %d %%</string>
@@ -1299,6 +1305,12 @@
         <item quantity="few">%d правки</item>
         <item quantity="many">%d правок</item>
         <item quantity="other">%d правки</item>
+    </plurals>
+    <plurals name="fixes_moved">
+        <item quantity="one">Перенесена %d правка</item>
+        <item quantity="few">Перенесены %d правки</item>
+        <item quantity="many">Перенесено %d правок</item>
+        <item quantity="other">Перенесено %d правки</item>
     </plurals>
     <plurals name="take_done">
         <item quantity="one">Взята %d правка</item>
@@ -1959,6 +1971,8 @@
     <string name="ps_hold_text">Удерживать слово</string>
     <string name="ps_hold_menu">Открыть меню</string>
     <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
+    <string name="ps_double">Коснуться слова дважды</string>
+    <string name="ps_double_hint">То же, что удержать его. Пуск, пауза и листание касанием страницы станут медленнее на 0,3 секунды: книга ждёт, не будет ли второго касания. С экранным чтецом не действует</string>
     <string name="ps_edge_light">Яркость пальцем по краю</string>
     <string name="ps_edge_light_hint">Движение по краю без яркости - как посередине страницы</string>
     <string name="ps_edge_both">По обоим краям</string>

@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -42,6 +43,7 @@ import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.dictLabel
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
@@ -87,8 +89,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private val homographs = HashSet<String>()
     /** Включенные списки: чье правило здесь сильнее. null - еще читаются или не прочитались. */
     private var rules: ((Pronounce) -> PronounceCheck)? = null
-    /** Включен ли "Основной", куда пойдет строка. */
-    private var mainOff = emptySet<Dicts.Kind>()
+    /** Списки, куда пойдет строка для всех книг. */
+    private var into = Dicts.Kind.values().associateWith(prefs::fixDict)
+    /** Виды, чей список выключен. */
+    private var intoOff = emptySet<Dicts.Kind>()
+    private val own by lazy { Dicts.Kind.values().associateWith(prefs::ownLists) }
+    private var choosing: AlertDialog? = null
     /** Человек уже выбрал сам: подсказка словаря его выбор не трогает. */
     private var touched = false
     /** Номер последнего изменения: ответ проверки на прежнее опоздал. */
@@ -127,7 +133,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
             .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel) { _, _ -> keep(null) }.setOnCancelListener { keep(null) }
-            .setOnDismissListener { asks++; othersOf = null; changes?.dialog?.dismiss(); forms?.dialog?.dismiss(); trial.close(); work.shutdown(); counting.shutdown(); if (!saving) goOn() }
+            .setOnDismissListener { asks++; othersOf = null; choosing?.dismiss(); changes?.dialog?.dismiss(); forms?.dialog?.dismiss(); trial.close(); work.shutdown(); counting.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
@@ -158,6 +164,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
             view.findViewById<View>(R.id.twoWays).run { if (visibility == View.VISIBLE) post { requestRectangleOnScreen(Rect(0, 0, width, height)) } }
         }
         view.findViewById<View>(R.id.changes).setOnClickListener { changes() }
+        view.findViewById<View>(R.id.list).run { clickLabel(ctx.getString(R.string.audit_target)); setOnClickListener { list() } }
         view.findViewById<View>(R.id.forms).setOnClickListener { forms() }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
@@ -327,7 +334,14 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     // --- что уже действует ---
 
     /** Прочитать списки для [rules]. Список могли удалить прямо сейчас: без подсказки, но выбрать и записать можно. */
-    private fun lists() = work.execute { hint(::load)?.let { r -> main.post { if (dialog.isShowing) { rules = r.first; mainOff = r.second; changed() } } } }
+    private fun lists() { val to = into; work.execute { hint { load(to) }?.let { r -> main.post { if (dialog.isShowing && to === into) { rules = r.first; intoOff = r.second; changed() } } } } }
+
+    /** Список, куда ляжет строка для всех книг; один на все книги. */
+    private fun list() {
+        val kind = p.line(say() ?: return).first
+        pin()
+        choosing = pickList(ctx, prefs, kind, R.string.audit_target) { into = into + (kind to it); unasked(); rules = null; lists(); changed() }
+    }
 
     /** Прежние ударения слов [q] отметить чипами. */
     private fun remember(q: Pronounce) {
@@ -372,18 +386,18 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     private fun lang() = bookLang(ctx)
 
-    /** Списки голоса книги по порядку чтения. "Основного" еще нет - его место все равно известно, строка его заведет. */
-    private fun load(): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
+    /** Списки голоса книги по порядку чтения, строка ляжет в [to]. "Основного" еще нет - его место все равно известно, строка его заведет. */
+    private fun load(to: Map<Dicts.Kind, String>): Pair<(Pronounce) -> PronounceCheck, Set<Dicts.Kind>> {
         val lang = lang()
-        val off = Dicts.Kind.values().filterTo(HashSet()) { Dicts.MAIN in prefs.off(it) }
-        fun files(k: Dicts.Kind) = (prefs.langDictFiles(k, lang) + Dicts.file(ctx.filesDir, k, Dicts.MAIN)).distinct()
+        val off = Dicts.Kind.values().filterTo(HashSet()) { to.getValue(it) in prefs.off(it) }
+        fun files(k: Dicts.Kind) = (prefs.langDictFiles(k, lang) + Dicts.file(ctx.filesDir, k, to.getValue(k))).distinct()
             .sortedWith(Dicts.ORDER)
         fun read(l: List<File>) = l.map { Dicts.name(it) to if (it.exists()) it.readLines() else emptyList() }
         val replace = prefs.langDictFiles(Dicts.Kind.REPLACE, lang); val stress = prefs.langDictFiles(Dicts.Kind.STRESS, lang)
         val words = DictCache.userWords(replace, stress); val r = read(files(Dicts.Kind.REPLACE))
-        val st = read(files(Dicts.Kind.STRESS).dropWhile { Dicts.name(it) != Dicts.MAIN }.drop(1))
+        val st = read(files(Dicts.Kind.STRESS).dropWhile { Dicts.name(it) != to[Dicts.Kind.STRESS] }.drop(1))
         var last: Pair<Pronounce, PronounceCheck>? = null   // зовут только с потока work
-        return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, known, words, r, st).also { last = q to it } } to off
+        return { q: Pronounce -> last?.takeIf { it.first === q }?.second ?: PronounceCheck(q, doc, known, words, r, st, to.getValue(Dicts.Kind.REPLACE)).also { last = q to it } } to off
     }
 
     private fun scope() = when (scopes.checkedRadioButtonId) { R.id.scopeAll -> Pronounce.Scope.ALL; R.id.scopeBook -> Pronounce.Scope.BOOK; else -> Pronounce.Scope.PARA }
@@ -438,7 +452,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     }
     private fun buttons() {
         val on = preview != null && sentence
-        view.findViewById<View>(R.id.changes).visibility = if (scope() == Pronounce.Scope.ALL && say() != null) View.VISIBLE else View.GONE
+        val kind = say()?.takeIf { scope() == Pronounce.Scope.ALL }?.let { p.line(it).first }
+        view.findViewById<View>(R.id.changes).visibility = if (kind != null) View.VISIBLE else View.GONE
+        view.findViewById<TextView>(R.id.list).run {
+            visibility = if (kind != null && own.getValue(kind).size > 1) View.VISIBLE else View.GONE
+            if (kind != null) text = ctx.getString(R.string.pron_list, ctx.dictLabel(into.getValue(kind)))
+        }
         listen.setText(if (on) R.string.pron_stop else R.string.pron_listen)
         listen.isEnabled = on || say() != null
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = say() != null
@@ -448,7 +467,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private fun changes() {
         val say = say() ?: return; val q = p; val (kind, line) = q.line(say)
         pin(); trial.stop(); trial.close()
-        changes = ChangesDialog(ctx, kind, Dicts.MAIN, R.string.save, { t -> t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + line + "\n" }, q.para.start + q.range.first,
+        changes = ChangesDialog(ctx, kind, into.getValue(kind), R.string.save, { t -> t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + line + "\n" }, q.para.start + q.range.first,
             { q.save(it, say, Pronounce.Scope.ALL) }) { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
     }
     @VisibleForTesting internal var changes: ChangesDialog? = null; private set
@@ -495,7 +514,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         val r = rules; val q = p
         if (r == null || scope() != Pronounce.Scope.ALL) { then(null); return }
         val (kind, line) = q.line(say)
-        if (kind in mainOff) { then(ctx.getString(R.string.pron_main_off, ctx.dictLabel(Dicts.MAIN))); return }
+        if (kind in intoOff) { then(ctx.getString(R.string.pron_main_off, ctx.dictLabel(into.getValue(kind)))); return }
         work.execute {
             val by = r(q).blocker(kind, line, say)
             main.post { if (dialog.isShowing) then(by?.let { if (it.isEmpty()) ctx.getString(R.string.pron_book_stress) else ctx.getString(R.string.pron_blocked, it) }) }
@@ -540,4 +559,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     /** Книга ждала закрытия окна: читать дальше. */
     fun goOn() = trial.goOn()
+}
+
+/** В какой свой список вида [kind] писать исправления из книги; выбор запоминается. */
+internal fun pickList(ctx: Context, prefs: Prefs, kind: Dicts.Kind, title: Int, then: (String) -> Unit): AlertDialog {
+    val names = prefs.ownLists(kind); val off = prefs.off(kind)
+    val shown = names.map { n -> ctx.dictLabel(n).let { if (n in off) ctx.getString(R.string.pron_list_off, it) else it } }
+    return MaterialAlertDialogBuilder(ctx).setTitle(title).setNegativeButton(R.string.cancel, null)
+        .setSingleChoiceItems(shown.toTypedArray(), names.indexOf(prefs.fixDict(kind))) { d, i -> prefs.setFixDict(kind, names[i]); d.dismiss(); then(names[i]) }.show()
 }

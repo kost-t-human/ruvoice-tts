@@ -239,6 +239,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Касание середины страницы; с экранным чтецом это всегда чтение и пауза. */
     var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }
+    /** Коснуться слова дважды - то же, что удержать его; касание текста тогда ждет второго. */
+    var doubleTap: Boolean get() = getB("doubleTap"); set(v) = putB("doubleTap", v)
     var holdText: HoldText get() = enumOf("holdText"); set(v) { sp.edit().putString("holdText", v.name).apply() }
     var edgeLight: EdgeLight get() = enumOf("edgeLight"); set(v) { sp.edit().putString("edgeLight", v.name).apply() }
     /** Сколько третей края сверху слушаются яркости: ниже большой палец прокручивает текст. */

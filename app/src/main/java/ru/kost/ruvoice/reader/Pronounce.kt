@@ -108,15 +108,16 @@ class Pronounce(val para: Para, val range: IntRange) {
 
     /** Строка в свой список: [say] - как читать, пусто - не читать. Ударение на одно слово идет в ударения, остальное -
      * в замены; слово с апострофом тоже: словарь ударений русского языка его не ищет. */
-    fun line(say: String): Pair<Dicts.Kind, String> {
-        val key = word.lowercase()
-        val stress = '+' in say && say.replace("+", "").lowercase() == key
-        // одни ударения - строчными: регистр тогда берется из текста (Replacements.stressOnly)
-        val v = if (stress) say.lowercase() else say
-        return if (stress && parts.size == 1 && '\'' !in key) Dicts.Kind.STRESS to "$key $v" else Dicts.Kind.REPLACE to DictLines.formatReplace(key, v, false)
-    }
+    fun line(say: String): Pair<Dicts.Kind, String> = line(word.lowercase(), say)
 
     companion object {
+        /** То же для слова или фразы [key] строчными. */
+        fun line(key: String, say: String): Pair<Dicts.Kind, String> {
+            val stress = '+' in say && say.replace("+", "").lowercase() == key
+            // одни ударения - строчными: регистр тогда берется из текста (Replacements.stressOnly)
+            val v = if (stress) say.lowercase() else say
+            return if (stress && ' ' !in key && '\'' !in key) Dicts.Kind.STRESS to "$key $v" else Dicts.Kind.REPLACE to DictLines.formatReplace(key, v, false)
+        }
         /** Больше слов во фразу не взять. */
         const val MAX = 6
         /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. Без буквы (одинокий перенос или ударение) - не слово. */
@@ -170,10 +171,10 @@ class Pronounce(val para: Para, val range: IntRange) {
 }
 
 /** Включенные списки так, как их сложит книга ([ru.kost.ruvoice.DictCache.replacements]), но только строки, которые могут задеть
- * абзац слова или фразы [p]: прозвучит ли здесь новая строка. [replace] - имя списка и строки по порядку чтения, "Основной" среди них;
- * [stress] - свои списки ударений после "Основного"; [user] - слова, о которых пользователь сказал сам; [edits] - правки книги. */
+ * абзац слова или фразы [p]: прозвучит ли здесь новая строка. [replace] - имя списка и строки по порядку чтения, [into] среди них;
+ * [into] - куда ляжет строка; [stress] - свои списки ударений после того, куда ляжет ударение; [user] - слова, о которых пользователь сказал сам; [edits] - правки книги. */
 class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdit>, private val user: Set<String>,
-                     replace: List<Pair<String, List<String>>>, stress: List<Pair<String, List<String>>>) {
+                     replace: List<Pair<String, List<String>>>, stress: List<Pair<String, List<String>>>, private val into: String = Dicts.MAIN) {
     private val key = p.word.lowercase()
     /** Абзац, где это слово (фраза) осталось одно: такие же рядом закрыты и ответ не путают. */
     private val text: String
@@ -200,7 +201,7 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
         val probe = if (replaces) Replacements.split(line)?.first ?: return null else key
         val all = DictCache.oneWord(probe)?.let { user + it } ?: user
         val mine = if (replaces) "$probe = $MARK" else null
-        val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == Dicts.MAIN) listOfNotNull(mine) else emptyList()) }
+        val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == into) listOfNotNull(mine) else emptyList()) }
         val rules = Replacements.parse(lines); val out = marks(rules.apply(text))
         val apart = marks(rules.apply(rest))
         fun here(w: String) = count(out, w) > count(apart, w)

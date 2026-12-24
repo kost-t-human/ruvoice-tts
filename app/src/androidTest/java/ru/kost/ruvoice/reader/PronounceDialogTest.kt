@@ -60,7 +60,7 @@ class PronounceDialogTest : BookScreen() {
             File(to, "${Dicts.MAIN}.txt").writeText("")
         }
         Dicts.testRoot = root
-        for (k in Dicts.Kind.values()) Prefs(ctx).setOff(k, emptySet())
+        for (k in Dicts.Kind.values()) Prefs(ctx).run { setOff(k, emptySet()); setFixDict(k, Dicts.MAIN) }
     }
     @After fun dropLists() { SynthJob.toModel = null; Dicts.testRoot = null; SoundTrial.testOldFocus = false; root.deleteRecursively() }
 
@@ -444,6 +444,39 @@ class PronounceDialogTest : BookScreen() {
         tapOn(withId(R.id.remove), isDialog()); closed()
         waitFor("убрана") { store.all().single().edits.isEmpty() && bar() == str(R.string.pron_removed) }
         undo(); waitFor("вернулась") { store.all().single().edits == edits }
+    }
+
+    /** Свой список для ударений: в него пишется, из него отменяется, выбор помнится; один список - выбирать не из чего. */
+    @Test fun savedToChosenList() = reader {
+        val mine = Dicts.file(root, Dicts.Kind.STRESS, "Мои").apply { writeText("дом д+ом\n") }
+        fun row() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.list)!!.let { if (it.visibility == View.VISIBLE) it.text.toString() else null } }
+        fun warn() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.warn)!!.let { if (it.visibility == View.VISIBLE) it.text.toString() else "" } }
+        fix("замок", 0); tapVowel(3); assertNull(row()); tapOn(withId(R.id.scopeAll), isDialog()); assertEquals(str(R.string.pron_list, ctx.dictLabel(Dicts.MAIN)), row())
+        tapOn(withId(R.id.list), isDialog()); tapOn(withText("Мои"), isDialog()); waitFor("выбран") { row() == str(R.string.pron_list, "Мои") }
+        save(); waitFor("записано") { mine.readText() == "дом д+ом\nзамок зам+ок\n" }; assertEquals("", stress.readText())
+        undo(); waitFor("отменено") { mine.readText() == "дом д+ом\n" }
+        Prefs(ctx).setOff(Dicts.Kind.STRESS, setOf("Мои"))
+        fix("замок", 1); tapVowel(3); tapOn(withId(R.id.scopeAll), isDialog()); assertEquals("помнит", str(R.string.pron_list, "Мои"), row())
+        waitFor("сказано, что выключен") { str(R.string.pron_main_off, "Мои") in warn() }
+        tapOn(withId(R.id.modeReplace), isDialog()); type("крепость"); waitFor("список замен один") { row() == null }
+        tapOn(withText(R.string.cancel), isDialog()); closed()
+        mine.delete(); assertEquals(Dicts.MAIN, Prefs(ctx).fixDict(Dicts.Kind.STRESS))
+    }
+
+    /** Правки книги в словари: ударение и замена каждая в свой список, правка одного места остается; отмена возвращает все. */
+    @Test fun bookFixesMoveToDict() = reader {
+        val mine = Dicts.file(root, Dicts.Kind.STRESS, "Мои").apply { writeText("") }
+        fun whole(w: String, say: String) = ru.kost.ruvoice.player.ParaEdit(ru.kost.ruvoice.player.ParaEdit.BOOK, 0, 0, say, w)
+        val place = ru.kost.ruvoice.player.ParaEdit(paras[2].start, 0, 6, "кто", "Кто-то"); val all = listOf(whole("замок", "зам+ок"), whole("древний", "старинный"), place, whole("реки", "речки"))
+        val uri = store.all().single().uri; store.update(uri) { it.copy(edits = all) }
+        fun edits() = store.get(uri)!!.edits
+        fun move() { openFixes(); tapOn(withText(R.string.fixes_move), isDialog()); seen(withText(R.string.fixes_move_ok), isDialog()) }
+        move(); tapOn(withText(containsString("реки")), isDialog()); tapOn(withText(R.string.fixes_move_ok), isDialog())
+        seen(withText(R.string.fixes_move_stress), isDialog()); tapOn(withText(R.string.cancel), isDialog()); Thread.sleep(500); assertEquals("передумали", all, edits())
+        move(); tapOn(withText(containsString("реки")), isDialog()); tapOn(withText(R.string.fixes_move_ok), isDialog()); tapOn(withText("Мои"), isDialog())
+        waitFor("перенесены") { edits() == listOf(place, all[3]) && bar() == ctx.resources.getQuantityString(R.plurals.fixes_moved, 2, 2) }
+        assertEquals("замок зам+ок\n", mine.readText()); assertEquals("древний = старинный\n", replace.readText()); assertEquals("", stress.readText())
+        undo(); waitFor("отменено") { edits().toSet() == all.toSet() }; assertEquals("", mine.readText() + replace.readText())
     }
 
     // --- остальные падежи ---

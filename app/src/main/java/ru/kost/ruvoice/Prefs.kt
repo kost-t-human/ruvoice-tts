@@ -144,6 +144,11 @@ class Prefs(private val context: Context) {
     var auditReplace: Boolean
         get() = p.getBoolean("audit_replace", false)
         set(v) = p.edit().putBoolean("audit_replace", v).apply()
+    /** Свои списки, куда можно дописать строку; "Основной" среди них всегда: строка его заведет. */
+    fun ownLists(kind: Dicts.Kind): List<String> = dictFiles(kind).map { Dicts.name(it) }.filter { !Dicts.isSystem(it) }.let { if (Dicts.MAIN in it) it else listOf(Dicts.MAIN) + it }
+    /** Список, куда идут исправления из книги; выбранного уже нет - "Основной". */
+    fun fixDict(kind: Dicts.Kind): String = p.getString("fix_dict_${kind.dir}", Dicts.MAIN)!!.takeIf { it in ownLists(kind) } ?: Dicts.MAIN
+    fun setFixDict(kind: Dicts.Kind, name: String) = p.edit().putString("fix_dict_${kind.dir}", name).apply()
     var auditReplaceDict: String
         get() = p.getString("audit_dict_replace", Dicts.MAIN)!!
         set(v) = p.edit().putString("audit_dict_replace", v).apply()
@@ -264,6 +269,8 @@ class Prefs(private val context: Context) {
             "audit_names" to auditNames,
             "audit_dict_names" to auditDict(Audit.Kind.NAMES),
             "audit_dict_replace" to auditReplaceDict,
+            "fix_dict_stress" to fixDict(Dicts.Kind.STRESS),
+            "fix_dict_replace" to fixDict(Dicts.Kind.REPLACE),
         )
         fun all(kind: Dicts.Kind) = dictFiles(kind).filter { Dicts.portable(Dicts.name(it)) }.associate { Dicts.name(it) to it.readText() }
         val auditLists = Audit.Kind.values().associate { it.name.lowercase() to audit.text(it) }.filterValues { it.isNotEmpty() }
@@ -325,6 +332,8 @@ class Prefs(private val context: Context) {
         (prefsMap["audit_names"] as? Boolean)?.let { auditNames = it }
         (prefsMap["audit_dict_names"] as? String)?.let { setAuditDict(Audit.Kind.NAMES, it) }
         (prefsMap["audit_dict_replace"] as? String)?.let { auditReplaceDict = it }
+        (prefsMap["fix_dict_stress"] as? String)?.let { setFixDict(Dicts.Kind.STRESS, it) }
+        (prefsMap["fix_dict_replace"] as? String)?.let { setFixDict(Dicts.Kind.REPLACE, it) }
         parsed.audit?.forEach { (k, text) -> Audit.Kind.values().firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { audit.load(it, text) } }
         // «Системный be» в файле — свой список из версии, где имя было свободно (наш экспорт списков паков не пишет): под свободным именем
         fun write(kind: Dicts.Kind, dicts: Map<String, String>?) = dicts?.forEach { (name, body) ->

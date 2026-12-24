@@ -1,5 +1,6 @@
 package ru.kost.ruvoice.reader
 
+import android.graphics.PointF
 import ru.kost.ruvoice.book.Spaces
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
@@ -191,6 +192,9 @@ class PageView(ctx: Context) : View(ctx) {
     /** Коротко коснулись двумя пальцами. [twoTaps] - есть ли сейчас такой жест. */
     var onTwoTap: (() -> Unit)? = null
     var twoTaps: () -> Boolean = { false }
+    /** Слова коснулись дважды. [doubleTaps] - есть ли сейчас такой жест: тогда касание текста ждет второго. */
+    var onDoubleTap: ((offset: Int, x: Float, y: Float) -> Unit)? = null
+    var doubleTaps: () -> Boolean = { false }
     /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
     /** Провели по середине страницы сверху вниз (down) или снизу вверх, раз за жест. */
@@ -837,11 +841,18 @@ class PageView(ctx: Context) : View(ctx) {
         }
     }
 
-    override fun onDetachedFromWindow() { dropFlip(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); super.onDetachedFromWindow() }
 
     /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней и на соседнюю метку: из меток ближняя. */
     private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
         n.firstOrNull { it.foot > 0 } ?: n.minByOrNull { hypot(it.bounds.centerX() - x, it.bounds.centerY() - y) } }
+
+    /** Касание, которое ждет второго; не дождалось - [alone], а легло рядом - [second]. Свой счет вместо GestureDetector:
+     * тот, когда быстро касаются в разных местах, первое касание теряет. */
+    private var tapped: PointF? = null; private var second = false
+    private val alone = Runnable { tapped?.let { tapped = null; tap(it.x, it.y) } }
+    /** Ждать ли второго касания: сноска, закладка и картинка открываются сразу. */
+    private fun waits(x: Float, y: Float) = doubleTaps() && (y + drift).let { noteAt(x, it) == null && ribbonAt(x, it) == null && imageAt(x, it) == null } && offsetAt(x, y) != null
 
     private fun tap(x: Float, at: Float) {
         val y = at + drift
@@ -881,11 +892,20 @@ class PageView(ctx: Context) : View(ctx) {
             // полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз
             val strip = max(width * 0.1f, min(64 * density, width * 0.2f))
             val left = e.x < strip
+            // ponytail: второе касание стало листанием или удержанием - первое пропало
+            second = tapped?.let { hypot(it.x - e.x, it.y - e.y) < ViewConfiguration.get(context).scaledDoubleTapSlop } == true
+            removeCallbacks(alone); if (second) tapped = null else alone.run()
             swiped = false; pulled = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
             lit = (left || e.x > width - strip) && e.y < height * prefs.edgeThirds / 3f && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
-        override fun onSingleTapUp(e: MotionEvent): Boolean { if (!caught) tap(e.x, e.y); return true }
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (caught) return true
+            if (second) offsetAt(e.x, e.y)?.let { onDoubleTap?.invoke(it, e.x, e.y) }
+            else if (waits(e.x, e.y)) { tapped = PointF(e.x, e.y); postDelayed(alone, ViewConfiguration.getDoubleTapTimeout().toLong()) }
+            else tap(e.x, e.y)
+            return true
+        }
         override fun onLongPress(e: MotionEvent) { if (!caught) offsetAt(e.x, e.y)?.let { onLongPress?.invoke(it, e.x, e.y) } }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scroll) {

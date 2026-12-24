@@ -74,6 +74,7 @@ import com.google.android.material.snackbar.Snackbar
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.App
+import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
@@ -543,6 +544,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
+        pv.onDoubleTap = ::pressed
+        pv.doubleTaps = { prefs.doubleTap && !ScreenReaders.anyActive(this) }
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onLookup = { at, words -> pickWord(at, words, lookupName()) { lookup(it.word) } }
         pv.lookupName = ::lookupName
@@ -1508,6 +1511,7 @@ class ReaderActivity : AppCompatActivity() {
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } },   // не ту, что просили открыть за это время
             draft, keep = { kept.wording = it }) { p, scope, say, forms ->
             val was = kept.wording; kept.wording = null; var failed = true
+            val to = Prefs(this).let { Dicts.Kind.values().associateWith(it::fixDict) }
             // запись и ее отмена; файлы - не на главном потоке
             // [done] - когда плеер взял новое
             fun write(work: () -> (() -> Unit), done: () -> Unit = {}, last: () -> Unit = {}, then: (() -> Unit) -> Unit) =
@@ -1525,11 +1529,11 @@ class ReaderActivity : AppCompatActivity() {
                 fun here(l: List<ParaEdit>) = Pronounce.at(p.para, was).let(p::over).here(Pronounce.at(p.para, l))
                 val written = ArrayList<Dicts.Kind>()
                 val back = {   // убрать только свое: списки и правки за это время могли поменять
-                    for (k in written) Dicts.removeLines(filesDir, k, Dicts.MAIN, lines.getValue(k))
+                    for (k in written) Dicts.removeLines(filesDir, k, to.getValue(k), lines.getValue(k))
                     store.update(uri) { if (here(it.edits) == here(new)) it.copy(edits = it.edits - (new - was.toSet()).toSet() + (was - new.toSet())) else it }
                 }
                 // места нет - не остается ничего: ни половины падежей, ни снятых ради них правок
-                try { for ((k, l) in lines) { Dicts.appendLines(filesDir, k, Dicts.MAIN, l); written += k } } catch (e: IOException) { back(); throw e }
+                try { for ((k, l) in lines) { Dicts.appendLines(filesDir, k, to.getValue(k), l); written += k } } catch (e: IOException) { back(); throw e }
                 failed = false; back
             }, done = w::goOn, last = {
                 // экран скрыт - окно откроет onState, когда вернутся
@@ -1552,10 +1556,48 @@ class ReaderActivity : AppCompatActivity() {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning(); val turn = kept.turn
         disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) {
-            if (kept.doc === doc && kept.turn == turn && unwatch != null) FixesDialog(this, doc, it, PlayerService.mute, { at -> jump(at) }, refocus).also { w -> fixing = w }.dialog.own()
+            if (kept.doc === doc && kept.turn == turn && unwatch != null) FixesDialog(this, doc, it, PlayerService.mute, { at -> jump(at) }, { moveFixes(refocus) }, refocus).also { w -> fixing = w }.dialog.own()
         }
     }
     @VisibleForTesting internal var fixing: FixesDialog? = null; private set
+
+    /** Правки "Только в этой книге" - в свои словари: их услышат все книги и "Книга с ударениями". */
+    private fun moveFixes(refocus: () -> Unit) {
+        val doc = kept.doc; val uri = kept.uri ?: return; val turn = kept.turn
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty().filter { it.movable } }) { all ->
+            if (kept.doc !== doc || kept.turn != turn || unwatch == null || all.isEmpty()) return@disk
+            var going = false
+            choose(getString(R.string.fixes_move), all.map { rowText(Dicts.Kind.REPLACE, DictLines.formatReplace(it.word, it.replacement, false)) }, R.string.fixes_move_ok, { if (!going) refocus() }) { on ->
+                if (on.isEmpty()) return@choose
+                going = true
+                val edits = on.map(all::get); val dicts = Prefs(this)
+                fun ask(left: List<Dicts.Kind>) {
+                    val k = left.firstOrNull() ?: run { moveFixes(uri, edits, dicts); refocus(); return }
+                    var next = false
+                    pickList(this, dicts, k, if (k == Dicts.Kind.STRESS) R.string.fixes_move_stress else R.string.fixes_move_replace) { next = true; ask(left.drop(1)) }.own().setOnDismissListener { if (!next) refocus() }
+                }
+                ask(edits.map { Pronounce.line(it.word, it.replacement).first }.distinct().sorted().filter { dicts.ownLists(it).size > 1 || dicts.fixDict(it) in dicts.off(it) })
+            }
+        }
+    }
+
+    /** Отмена убирает свои строки и возвращает правки, кроме слов, которые за это время поправили снова. */
+    private fun moveFixes(uri: String, edits: List<ParaEdit>, dicts: Prefs) {
+        val store = PlayerService.store(this); val fresh = { command(PlayerService.REFRESH, 0) }
+        val to = Dicts.Kind.values().associateWith(dicts::fixDict)
+        disk({
+            val lines = edits.map { Pronounce.line(it.word, it.replacement) }.groupBy({ it.first }, { it.second }); val written = ArrayList<Dicts.Kind>()
+            fun back() { for (k in written) Dicts.removeLines(filesDir, k, to.getValue(k), lines.getValue(k)) }
+            try {
+                for ((k, l) in lines) { Dicts.appendLines(filesDir, k, to.getValue(k), l); written += k }
+                store.update(uri) { it.copy(edits = it.edits - edits.toSet()) }
+            } catch (e: IOException) { back(); throw e }
+            { back(); store.update(uri) { e -> e.copy(edits = edits.filter { m -> e.edits.none { it.whole && it.word == m.word } } + e.edits) } }
+        }, fresh) { undo ->
+            findTakes()
+            bar = snack(findViewById(R.id.root), resources.getQuantityString(R.plurals.fixes_moved, edits.size, edits.size)) { low().setTextMaxLines(8).patient().setAction(R.string.undo) { disk({ undo(); Unit }, fresh) { findTakes() } } }
+        }
+    }
 
     /** Омографы главы, которая перед глазами, а если страница идет за голосом - той, что звучит. */
     private fun homos() {
@@ -1615,12 +1657,17 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun pickTakes(uri: String, from: TakeFrom, refocus: () -> Unit) {
-        val on = BooleanArray(from.picks.size) { true }
         val names = from.picks.map { p -> getString(R.string.homos_reading, rowText(Dicts.Kind.REPLACE, DictLines.formatReplace(p.edit.word, p.edit.replacement, false)), resources.getQuantityString(R.plurals.fixes_times, p.n, p.n)) }
+        choose(getString(R.string.take_menu, from.book.title), names, R.string.take_ok, refocus) { on -> take(uri, on.map { from.picks[it].edit }) }
+    }
+
+    /** Список правок с отметками, отмечены все; [then] - какие остались. */
+    private fun choose(title: String, names: List<String>, ok: Int, refocus: () -> Unit, then: (List<Int>) -> Unit) {
+        val on = BooleanArray(names.size) { true }
         lateinit var d: AlertDialog
         fun all() = d.getButton(AlertDialog.BUTTON_NEUTRAL).setText(if (on.all { it }) R.string.take_clear else R.string.take_all)
-        d = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.take_menu, from.book.title)).setMultiChoiceItems(names.toTypedArray(), on) { _, i, yes -> on[i] = yes; all() }
-            .setPositiveButton(R.string.take_ok) { _, _ -> take(uri, from.picks.filterIndexed { i, _ -> on[i] }.map { it.edit }) }
+        d = MaterialAlertDialogBuilder(this).setTitle(title).setMultiChoiceItems(names.toTypedArray(), on) { _, i, yes -> on[i] = yes; all() }
+            .setPositiveButton(ok) { _, _ -> then(on.indices.filter { on[it] }) }
             .setNegativeButton(R.string.cancel, null).setNeutralButton(R.string.take_clear, null).setOnDismissListener { refocus() }.show().own()
         // свой обработчик: от обычного окно закрылось бы
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { val yes = !on.all { it }; for (i in on.indices) { on[i] = yes; d.listView.setItemChecked(i, yes) }; all() }
@@ -1805,7 +1852,7 @@ class ReaderActivity : AppCompatActivity() {
         kept.inPicture = true; ImageActivity.open(this, doc, at)
     }
 
-    /** Долгое нажатие на текст: меню у пальца или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
+    /** Долгое нажатие на текст или двойное касание: меню у пальца или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
     private fun pressed(offset: Int, x: Float, y: Float) {
         when (prefs.holdText) {
             HoldText.MENU -> {}

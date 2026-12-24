@@ -1166,6 +1166,8 @@
     <string name="pron_para">Only here</string>
     <string name="pron_book">Only in this book</string>
     <string name="pron_all">In all books</string>
+    <string name="pron_list">List: %s</string>
+    <string name="pron_list_off">%s (off)</string>
     <string name="pron_stop">Stop</string>
     <string name="pron_main_off">The \"%s\" list is off, the fix will not be heard</string>
     <string name="pron_blocked">Another rule applies here: %s. To fix it, choose \"Only here\"</string>
@@ -1227,6 +1229,10 @@
     <string name="fixes_all">Places in the book</string>
     <string name="fixes_done">The line is off, the book reads without it. The other counts are from before.</string>
     <string name="fixes_again">Count again</string>
+    <string name="fixes_move">Move the fixes of this book to the dictionary</string>
+    <string name="fixes_move_ok">Move</string>
+    <string name="fixes_move_stress">List for stress marks</string>
+    <string name="fixes_move_replace">List for replacements</string>
     <!-- Омографы главы (reader/HomosDialog) -->
     <string name="homos_title">Check homographs</string>
     <string name="homos_counting">Checking: %d%%</string>
@@ -1254,6 +1260,10 @@
     <plurals name="take_count">
         <item quantity="one">%d fix</item>
         <item quantity="other">%d fixes</item>
+    </plurals>
+    <plurals name="fixes_moved">
+        <item quantity="one">%d fix moved</item>
+        <item quantity="other">%d fixes moved</item>
     </plurals>
     <plurals name="take_done">
         <item quantity="one">%d fix taken</item>
@@ -1887,6 +1897,8 @@
     <string name="ps_hold_text">Hold a word</string>
     <string name="ps_hold_menu">Open the menu</string>
     <string name="ps_hold_text_hint">Without the menu, copy a phrase or look up a word from the book menu, \"Current phrase\".</string>
+    <string name="ps_double">Double tap a word</string>
+    <string name="ps_double_hint">Same as holding it. Starting, pausing and turning pages by tapping the page become 0.3 seconds slower, since the book waits for a second tap. Does not work with a screen reader</string>
     <string name="ps_edge_light">Brightness by sliding along the edge</string>
     <string name="ps_edge_light_hint">Sliding along an edge without brightness works as in the middle of the page</string>
     <string name="ps_edge_both">Both edges</string>

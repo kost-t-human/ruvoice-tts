@@ -764,6 +764,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides != TapSides.NOTHING }, keys("tapEdge")) { r.tapEdge = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
+            toggle(R.string.ps_double, R.string.ps_double_hint, r::doubleTap) { r.doubleTap = it }
             choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }
             choice(R.string.ps_edge_high, listOf(R.string.ps_edge_high_third, R.string.ps_edge_high_two, R.string.ps_edge_high_all).map { getString(it) }, { r.edgeThirds - 1 }, other(R.string.ps_edge_light) { r.edgeLight != EdgeLight.NONE }, keys("edgeThirds"), R.string.ps_edge_high_hint) { r.edgeThirds = it + 1 }
             choice(R.string.ps_two, listOf(R.string.ps_headset_nothing, R.string.ps_full, R.string.ps_two_controls, R.string.ps_two_both), r::twoFingers, R.string.ps_two_hint) { r.twoFingers = it }

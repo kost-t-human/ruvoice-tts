@@ -1151,6 +1151,8 @@
     <string name="pron_para">仅此处</string>
     <string name="pron_book">仅这本书</string>
     <string name="pron_all">所有书籍</string>
+    <string name="pron_list">列表：%s</string>
+    <string name="pron_list_off">%s（已关闭）</string>
     <string name="pron_stop">停止</string>
     <string name="pron_main_off">\"%s\"列表已关闭，修正不会生效</string>
     <string name="pron_blocked">此处会使用其他规则：%s。要修正，请选择\"仅此处\"</string>
@@ -1211,6 +1213,10 @@
     <string name="fixes_all">书中的位置</string>
     <string name="fixes_done">该行已关闭，本书不再使用它。其余次数为之前的结果。</string>
     <string name="fixes_again">重新统计</string>
+    <string name="fixes_move">将本书的修正移到词典</string>
+    <string name="fixes_move_ok">移动</string>
+    <string name="fixes_move_stress">重音列表</string>
+    <string name="fixes_move_replace">替换列表</string>
     <!-- Омографы главы (reader/HomosDialog) -->
     <string name="homos_title">检查同形异读词</string>
     <string name="homos_counting">正在检查：%d%%</string>
@@ -1237,6 +1243,9 @@
     <string name="take_none">没有其他适用的修正</string>
     <plurals name="take_count">
         <item quantity="other">%d 处修正</item>
+    </plurals>
+    <plurals name="fixes_moved">
+        <item quantity="other">已移动 %d 处修正</item>
     </plurals>
     <plurals name="take_done">
         <item quantity="other">已采用 %d 处修正</item>
@@ -1858,6 +1867,8 @@
     <string name="ps_hold_text">长按词语</string>
     <string name="ps_hold_menu">打开菜单</string>
     <string name="ps_hold_text_hint">不用此菜单时，可在图书菜单的“当前语句”中复制句子或查词。</string>
+    <string name="ps_double">双击词语</string>
+    <string name="ps_double_hint">与长按词语相同。轻点页面来播放、暂停和翻页会慢 0.3 秒，因为要等待第二次点按。使用屏幕阅读器时无效</string>
     <string name="ps_edge_light">沿边缘滑动调节亮度</string>
     <string name="ps_edge_light_hint">在未用于调节亮度的边缘滑动，与在页面中间滑动相同</string>
     <string name="ps_edge_both">两侧边缘</string>

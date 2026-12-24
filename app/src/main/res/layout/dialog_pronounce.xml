@@ -180,6 +180,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </RadioGroup>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/list"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:visibility="gone"
+            android:minHeight="48dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/twoWays"
             android:visibility="gone"

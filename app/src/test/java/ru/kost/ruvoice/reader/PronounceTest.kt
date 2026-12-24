@@ -223,6 +223,23 @@ class PronounceTest {
         return PronounceCheck(p, doc(p.para), edits, user, lists, s).blocker(kind, line, full)
     }
 
+    /** Строка ляжет в другой свой список: что прочитано до него, ее не заглушит, а поздний заглушит. */
+    @Test fun blockersOfChosenList() {
+        val p = at("Щелкнет замок на двери.", "замок")
+        fun by(into: String) = PronounceCheck(p, doc(p.para), emptyList(), emptySet(), listOf(Dicts.MAIN to listOf("замок = крепость"), "Мои" to emptyList()), emptyList(), into).blocker(Dicts.Kind.REPLACE, "замок = изба", "изба")
+        assertNull(by("Мои"))
+        val q = PronounceCheck(p, doc(p.para), emptyList(), emptySet(), listOf(Dicts.MAIN to emptyList(), "Мои" to listOf("замок = крепость")), emptyList(), Dicts.MAIN)
+        assertEquals("замок", q.blocker(Dicts.Kind.REPLACE, "замок = изба", "изба"))
+    }
+
+    /** Правка всей книги становится той же строкой словаря, что и запись сразу во все книги. */
+    @Test fun lineOfBookEdit() {
+        for ((right, say) in listOf(0 to "зам+ок", 0 to "крепость", 0 to "", 1 to "Щелкнет зам+ок")) {
+            val p = at("Щелкнет замок на двери.", if (right == 0) "замок" else "Щелкнет").with(r = right); val e = p.edit(say, Pronounce.Scope.BOOK)
+            assertEquals(p.line(say), Pronounce.line(e.word, e.replacement))
+        }
+    }
+
     /** Длиннее, позже, с "~" или из самой книги: чужое правило прозвучит вместо новой строки, и ключ его назван. */
     @Test fun blockers() {
         val all = false; val pair = true; val t = "Щелкнет замок на двери."

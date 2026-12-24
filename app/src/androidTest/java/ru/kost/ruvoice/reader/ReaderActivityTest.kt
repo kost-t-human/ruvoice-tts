@@ -211,6 +211,28 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Двойное касание слова: выключено - каждое касание срабатывает сразу; включено - одно ждет второго, два открывают меню слова,
+     *  а быстрые касания в разных местах не теряются. */
+    @Test fun doubleTapOnWord() {
+        org.junit.Assume.assumeFalse("чтецу жест ни к чему", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val p = ReadingPrefs(ctx); p.tapCenter = TapCenter.PANEL; assertFalse(p.doubleTap)
+        fun help() = Help.parts(ctx, false).flatMap { it.rows }.any { it.first == str(R.string.ps_double) }
+        assertFalse(help())
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val was = shown(R.id.panel); fun toggled() = shown(R.id.panel) != was
+            tap(0.5f); waitFor("сразу") { toggled() }; tap(0.5f); waitFor("вернулась") { !toggled() }; Thread.sleep(500)
+            p.doubleTap = true; assertTrue(help())
+            tap(0.5f); assertFalse("ждет второго", toggled()); waitFor("дождалась") { toggled() }
+            tap(0.5f); waitFor("вернулась") { !toggled() }; Thread.sleep(500)
+            tap(0.5f); tap(0.5f)
+            seen(withText(R.string.reader_read_from_here), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()); assertFalse("кнопки на месте", toggled()); assertFalse(now.playing)
+            main { a.closeWindows() }; waitFor("меню закрыто") { main { a.hasWindowFocus() } }; Thread.sleep(400); assertFalse(toggled())
+            val at = main { pv.page!!.startOffset }
+            tap(0.5f); tap(0.95f); waitFor("оба касания") { toggled() && main { pv.page!!.startOffset } > at }
+        }
+    }
+
     /** Первая книга: о жестах говорит плашка, один раз; ее кнопка и пункт меню открывают справку. Стороны и шаги в ней нынешние. */
     @Test fun helpTellsGestures() {
         ReadingPrefs(ctx).helpTold = false; PlayerPrefs(ctx).skipLong = 7

@@ -70,10 +70,11 @@ object Help {
         // чтецу его громкость остается, пока не попросили иного
         val volume = if (spoken && !r.volumeKeysWithReader) "" else listOfNotNull(if (r.volumeKeysTurnPages) ctx.getString(R.string.help_volume_text) else null,
             r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
+        val hold = when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix }
         val page = part(R.string.help_page,
             row(R.string.help_left, side(left = true)), row(R.string.help_right, side(left = false)),
             row(R.string.help_middle, middle), if (r.scroll) row(R.string.help_roll, R.string.help_roll_text) else row(R.string.help_swipe, R.string.help_swipe_text),
-            row(R.string.help_hold, when (r.holdText) { HoldText.MENU -> R.string.help_hold_text; HoldText.READ -> R.string.help_hold_read; HoldText.FIX -> R.string.help_hold_fix }),
+            row(R.string.help_hold, hold), if (r.doubleTap && !spoken) row(R.string.ps_double, hold) else null,
             when (r.edgeLight) { EdgeLight.BOTH -> R.string.help_edge; EdgeLight.LEFT -> R.string.help_edge_left; EdgeLight.RIGHT -> R.string.help_edge_right; EdgeLight.NONE -> null }?.let { row(it, when (r.edgeThirds) { 1 -> R.string.help_edge_third; 2 -> R.string.help_edge_two; else -> R.string.help_edge_text }) },
             if (r.scroll) row(R.string.ps_panel, if (r.hideHeader && !spoken) R.string.help_panel_away else R.string.help_panel_text) else if (r.swipePanel) row(R.string.help_down, R.string.help_down_text) else row(R.string.help_up, R.string.help_up_text),
             if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
