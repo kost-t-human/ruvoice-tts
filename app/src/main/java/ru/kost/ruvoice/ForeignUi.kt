@@ -92,7 +92,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     private fun choose(e: EnglishProxy.Engine) {
         if (e.pkg == prefs.fgEngine) return
         prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
-        val app = ctx.applicationContext; val locale = foreignLocale(app, prefs)
+        val app = ctx.applicationContext; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
             // пишем отсюда: экран могли уже закрыть
@@ -203,7 +203,7 @@ class ForeignFragment : Fragment() {
         val e = EnglishProxy.chosen(requireContext(), prefs.fgEngine) ?: return say(getString(R.string.fe_gone))
         if (probing) return
         probing = true; b.setText(R.string.fe_checking)
-        val app = requireContext().applicationContext; val voice = prefs.fgVoice; val locale = foreignLocale(app, prefs)
+        val app = requireContext().applicationContext; val voice = prefs.fgVoice; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, voice, locale) { !isAdded } }.getOrNull()
             b.post {
@@ -247,8 +247,8 @@ class ForeignFragment : Fragment() {
     }
 }
 
-/** Язык выбранного голоса RuVoice: на нем и читает чужой движок. */
-internal fun foreignLocale(ctx: Context, prefs: Prefs): Locale = Layers.of(Speaker.lang(prefs.voice, Packs.installed(ctx.filesDir))).locale
+/** Язык действующего голоса RuVoice (выбранного может и не быть): на нем и читает чужой движок. */
+internal fun foreignLocale(ctx: Context): Locale = Layers.of(Speaker.lang(Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))).locale
 
 internal fun Fragment.stressText(prefs: Prefs): String = when (prefs.fgStress) {
     Prefs.FG_ACUTE -> getString(R.string.fe_sign_acute); Prefs.FG_OFF -> getString(R.string.fe_sign_off)
@@ -261,7 +261,7 @@ private fun voiceText(ctx: Context, name: String, usual: Int) = if (name.isEmpty
 private fun Fragment.foreignVoices(prefs: Prefs, title: Int, now: String, usual: Int, set: (String) -> Unit) {
     val ctx = requireContext(); val app = ctx.applicationContext
     val engine = EnglishProxy.chosen(app, prefs.fgEngine) ?: run { MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.fe_gone).setPositiveButton(R.string.close, null).show(); return }
-    val locale = foreignLocale(app, prefs)
+    val locale = foreignLocale(app)
     val wait = MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.en_voice_loading).setNegativeButton(R.string.cancel, null).show()
     Thread {
         // свой клиент: общий может быть занят чтением книги

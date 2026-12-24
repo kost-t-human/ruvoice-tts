@@ -144,9 +144,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     /** Загружена ли тройка синтеза (какого голоса — не важно). */
     val loaded: Boolean @Synchronized get() = mel != null
 
-    /** Читает другой движок: тройка голоса не нужна, ударения остаются. Не трогаем, пока ей пользуется чтец или только что пользовались. */
+    /** Читает другой движок: тройка голоса не нужна, ударения остаются. Не трогаем, пока ей говорит чтец или только что пользовались. */
     @Synchronized fun releaseVoice() {
-        if (mel == null || resident || android.os.SystemClock.elapsedRealtime() - lastUseAt < VOICE_IDLE_MS) return
+        if (mel == null || resident && !Prefs(context).fgSr || android.os.SystemClock.elapsedRealtime() - lastUseAt < VOICE_IDLE_MS) return
         releaseTts(); SileroTtsService.note("модель голоса выгружена: читает другой движок")
     }
 

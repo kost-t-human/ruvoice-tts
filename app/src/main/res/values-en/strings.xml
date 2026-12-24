@@ -1364,7 +1364,7 @@
     <string name="rec_done">Audio file recorded</string>
     <string name="rec_failed">Recording not finished</string>
     <string name="rec_no_space">The phone ran out of space</string>
-    <string name="rec_no_voice">The voice did not load</string>
+    <string name="rec_no_voice">The voice did not load. If another engine reads the book, check that it is still on the phone</string>
     <string name="rec_no_access">Could not save to the chosen place</string>
     <string name="rec_busy">Another app is using this file, choose a different one</string>
     <string name="rec_changed">The book or the app has changed since then, the recording cannot be continued</string>

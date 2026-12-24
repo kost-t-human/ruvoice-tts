@@ -173,6 +173,18 @@ class BookRecorderDeviceTest {
         } finally { SynthJob.toModel = null; restorePrefs(live, saved); EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true).fail(null); EnglishProxy.releasePlayer(ctx) }
     }
 
+    /** Другого движка больше нет: остаток голосом RuVoice не пишем, запись встает, и ее можно продолжить. */
+    @Test fun otherEngineGone() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE })
+        val live = ctx.getSharedPreferences("ruvoice", android.content.Context.MODE_PRIVATE); val saved = HashMap(live.all)
+        try {
+            Prefs(ctx).apply { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgOn = true }
+            // пропал на заголовке второй главы: первая уже на месте
+            SynthJob.toModel = { if ("утро" in it.lowercase().replace(BookAccent.ACUTE.toString(), "").replace("+", "")) Prefs(ctx).fgEngine = "no.such.engine" }
+            isStopped(recorder(request(newFolder(), RecordSplit.CHAPTERS)).run(), RecordError.NO_VOICE, 1)
+        } finally { SynthJob.toModel = null; restorePrefs(live, saved); EnglishProxy.releasePlayer(ctx) }
+    }
+
     /** Те же сэмплы речи, что уходят в AudioTrack при чтении, в том же порядке, и ничего кроме. */
     @Test fun samePcmAsReading() {
         val target = newFile()

@@ -230,7 +230,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val queue = AudioQueue(1, out.sampleRate)
         // синтез уступает книге перед загрузкой голоса и перед каждым предложением, дальше его не пускает и очередь. Отмену он узнает
         // по закрытой очереди, а не по stopped: задача к этому времени уже снята и голос не загрузит
-        val synth = book.Run(queue, m.place, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !queue.closed) Thread.sleep(POLL_MS) })
+        val synth = book.Run(queue, m.place, until = p.until, fast = false, strict = true, onSegment = { while (PlayerService.reading && !queue.closed) Thread.sleep(POLL_MS) },
+            // движок удалили или он обновляется: остаток другим голосом не пишем, встаем
+            onJob = { Prefs(app).let { if (it.fgOn && EnglishProxy.reader(app, it) == null) throw NoVoiceException() } })
         var at = m.place
         fun percent(at: Int) = ((before + at - p.from) * 100 / total).toInt().coerceAtMost(99)
         fun report(waiting: Boolean) = tell(percent(at), chapter(doc, at).second, waiting)

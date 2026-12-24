@@ -158,6 +158,34 @@ class EnglishProxyTest {
         p.fail(null); assertEquals("забыто", listOf(false, false), down())
     }
 
+    /** Связь рвется раз за разом (текст длиннее 4000 знаков Android движку не отдает и отвечает ошибкой сразу): книге - пауза после повторного
+     * захода, чтецу - после второй фразы подряд. Один обрыв паузы не дает. */
+    @Test fun brokenTwiceIsLeftAlone() {
+        val own = ctx.packageName; val long = "а".repeat(5000); val sr = EnglishProxy.Timeouts(init = 5_000, base = 5_000, perChar = 0, total = true)
+        for ((limits, reader) in listOf(EnglishProxy.BOOKS to false, sr to true)) {
+            val p = EnglishProxy.create(ctx, Locale("ru", "RU"))
+            fun say() = assertNull(p.synth(long, own, "", 1f, 1f, limits) { false })
+            try {
+                say()
+                if (reader) { assertFalse("один обрыв", p.down(own, true)); say() }
+                assertTrue("пауза, чтец $reader", p.down(own, reader))
+                if (reader) assertFalse("книге паузы нет", p.down(own, false))
+            } finally { p.release() }
+        }
+    }
+
+    /** Движок на каждую фразу говорит "начал" и молчит, а чтеца перебивают раньше срока: через два срока - пауза. */
+    @Test fun startWithoutSoundIsNoAnswer() = silent { p, own ->
+        assumeTrue("до Android 7 о звуке не говорят", android.os.Build.VERSION.SDK_INT >= 24)
+        assertNotNull("клиент не поднялся", p.voices(own)); var n = 0
+        val sr = EnglishProxy.Timeouts(init = 1500, base = 1500, perChar = 0, total = true)
+        while (n < 30 && !p.down(own, true)) {
+            val t = SystemClock.elapsedRealtime(); n++
+            assertNull(p.synth("Фраза $n.", own, "", 1f, 1f, sr) { p.listener.onStart(null); SystemClock.elapsedRealtime() - t > 300 })
+        }
+        assertTrue("паузы нет за $n фраз", p.down(own, true)); assertTrue("пауза уже на $n фразе", n > 3)
+    }
+
     @Test fun serviceReadsMixedTextAndClaimsEnglish() {
         val e = engine(); assumeTrue("нет другого движка", e != null)
         prefs.enEngine = e!!.pkg

@@ -1419,7 +1419,7 @@
     <string name="rec_done">Аудиофайл записан</string>
     <string name="rec_failed">Запись не закончена</string>
     <string name="rec_no_space">На телефоне не хватило места</string>
-    <string name="rec_no_voice">Голос не загрузился</string>
+    <string name="rec_no_voice">Голос не загрузился. Если книгу читает другой движок, проверьте, что он есть на телефоне</string>
     <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
     <string name="rec_busy">Файл занят другой программой, выберите другой</string>
     <string name="rec_changed">Книга или программа с тех пор изменились, дописать запись нельзя</string>

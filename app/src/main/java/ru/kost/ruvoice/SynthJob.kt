@@ -525,9 +525,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 }
                 if (fg != null) {
                     val t = System.currentTimeMillis()
+                    // запись никто не слушает: паузу после сбоя не ждем, пробуем еще раз. И не частями: обрывок остался бы в файле
+                    val out = if (req.strictVoice) null else live
                     val p = try {
-                        // запись никто не слушает: паузу после сбоя не ждем, пробуем еще раз
-                        foreignSegment(seg, fg, { gone() }, live).let { if (it === SegOut.Missed && req.strictVoice && !gone()) { foreign!!.fail(null); foreignSegment(seg, fg, { gone() }, live) } else it }
+                        foreignSegment(seg, fg, { gone() }, out).let { if (it === SegOut.Missed && req.strictVoice && !gone()) { foreign!!.fail(null); foreignSegment(seg, fg, { gone() }, out) } else it }
                     } finally { synthMs.addAndGet(System.currentTimeMillis() - t) }
                     if (p !== SegOut.Missed && p !== SegOut.Cut) return p
                     if (gone()) return null

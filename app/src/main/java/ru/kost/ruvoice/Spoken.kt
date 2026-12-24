@@ -13,7 +13,8 @@ internal class Spoken(private val text: String, private val sr: Int, private val
     private var exact = false             // движок говорит места слов, а не одно на всю фразу
     private var res: Resampler? = null
     private var hz = 0
-    private var hold = FloatArray(0)      // не отдано: хвост под спад или тишина в начале
+    private var hold = FloatArray(0)      // не отдано: хвост под спад и громкость или тишина в начале
+    private var past = FloatArray(0)      // конец отданного до громкости
     private var given = 0
     private var lead = -1                 // где началась речь
 
@@ -32,12 +33,16 @@ internal class Spoken(private val text: String, private val sr: Int, private val
     private fun flush(x: FloatArray, last: Boolean): SynthJob.SegOut.Proxied? {
         val all = if (hold.isEmpty()) x else hold + x
         if (lead < 0) all.indexOfFirst { Math.abs(it) > 0.01f }.let { if (it >= 0) lead = it }
-        val cut = if (last) all.size else if (lead < 0) 0 else if (apart) (if (all.size < sr / 3) 0 else Pcm.quietCut(all, sr).coerceAtMost(all.size - sr * FADE_MS / 1000)) else all.size - sr * FADE_MS / 1000
+        val near = sr * Pcm.GAIN_REACH_MS / 1000
+        val cut = if (last) all.size else if (lead < 0) 0 else if (apart) (if (all.size < sr / 3) 0 else Pcm.quietCut(all, sr).coerceAtMost(all.size - near)) else all.size - near
         // движок отдает и по 20 мс: мельче [PART_MS] не дробим
         if (cut <= 0 || !last && cut < sr * PART_MS / 1000) { hold = all; return null }
         val piece = all.copyOf(cut); hold = all.copyOfRange(cut, all.size)
         if (piece.size > sr / 5) Pcm.voicedRms(piece, sr).let { if (it > 0f) level(it) }
-        Pcm.gain(piece, volume, sr)
+        // громкость - вместе с соседним звуком: иначе ограничитель считал бы каждую часть порознь, и на стыках были бы ступеньки
+        val loud = past + all; Pcm.gain(loud, volume, sr)
+        val at = past.size; past = (past + piece).let { it.copyOfRange(maxOf(0, it.size - near), it.size) }
+        loud.copyInto(piece, 0, at, at + cut)
         Pcm.fadeEdges(piece, sr, FADE_MS, start = given == 0, end = last)
         val until = given + cut
         if (last && lead >= 0 && text.length >= LEARN) msPerChar = (until - lead) * 1000f / sr / text.length * rate

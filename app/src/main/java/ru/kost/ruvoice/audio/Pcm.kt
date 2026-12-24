@@ -34,6 +34,8 @@ object Pcm {
     }
     private const val CEIL = 0.97f
     private const val LIMIT_MS = 10
+    /** На сколько мс в каждую сторону пик меняет усиление соседей: столько звука вокруг нужно [gain] части, чтобы она вышла как в целом. */
+    const val GAIN_REACH_MS = LIMIT_MS * 3 / 2
 
     /** Минимум по окну [i-r, i+r], монотонная очередь — O(n). */
     private fun slidingMin(a: FloatArray, r: Int): FloatArray {

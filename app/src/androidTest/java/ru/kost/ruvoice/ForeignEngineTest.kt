@@ -126,6 +126,20 @@ class ForeignEngineTest {
         SystemClock.sleep(500); EnglishProxy.foreign(ctx, Locale("ru", "RU"), true).fail(null)
         assertFalse("ожил", read(true, Heard()).enMissed)
     }
+    /** То же в файл: оборванное предложение молча читают заново, обрывка в записи нет. */
+    @Test fun engineKilledWhileRecording() {
+        fun rec(kill: Boolean): Heard {
+            val h = Heard()
+            val sink = object : Sink by h { override fun audio(pcm: ShortArray): Boolean { if (kill && h.first == 0L) sh("am force-stop $pkg"); return h.audio(pcm) } }
+            val st = SynthJob(ctx, null, pool, AudioClock()).run(SynthRequest(List(4) { text }.joinToString(" "), null, null, 100, 100, Process.myUid(), null, player = true, strictVoice = true), sink)
+            assertEquals("ошибок", 0, h.errors); assertEquals(1, h.done); assertFalse("читал голос RuVoice", st!!.enMissed); return h
+        }
+        try {
+            val usual = rec(false); val h = rec(true)
+            Log.i("FOREIGN", "убит посреди записи: звук ${h.ms()} мс вместо ${usual.ms()}")
+            assertEquals("предложения", usual.segments, h.segments); assertEquals("звук", usual.ms().toDouble(), h.ms().toDouble(), usual.ms() * 0.1)
+        } finally { EnglishProxy.foreign(ctx, Locale("ru", "RU"), true).fail(null) }
+    }
     private fun sh(c: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(c).let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { i -> i.readBytes() } }
 
     /** Тишина на стыках предложений и абзацев (одинаковые фразы, чтобы сравнить с голосом RuVoice). */

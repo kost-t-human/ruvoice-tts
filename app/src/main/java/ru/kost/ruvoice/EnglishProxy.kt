@@ -2,6 +2,7 @@ package ru.kost.ruvoice
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
@@ -74,20 +75,23 @@ class EnglishProxy private constructor(private val context: Context, private val
     @Volatile private var failedUntil = 0L
     /** То же для чтеца: его срок короткий, и движок, который в него не уложился, книгу читать может. */
     @Volatile private var failedSrUntil = 0L
-    /** Сколько прождали запросы, которые перебили раньше срока, пока движок ничего не ответил, мс: листают быстро, а он завис. */
+    /** Сколько прождали запросы, которые перебили раньше срока, пока движок не дал звука, мс: листают быстро, а он завис. */
     @Volatile private var unanswered = 0L
+    /** Когда связь с движком оборвалась и с тех пор он ничего не прочел; 0 - не обрывалась. */
+    private var brokenAt = 0L
 
-    private val listener = object : UtteranceProgressListener() {
+    @androidx.annotation.VisibleForTesting internal val listener: UtteranceProgressListener = object : UtteranceProgressListener() {
         private fun of(id: String?) = pending?.takeIf { it.id == id }
-        override fun onStart(id: String?) { unanswered = 0 }
+        // начал - еще не ответил: бывает, что на этом и завис. До Android 7 о звуке не говорят, и верить больше нечему
+        override fun onStart(id: String?) { if (Build.VERSION.SDK_INT < 24) unanswered = 0 }
         override fun onDone(id: String?) { unanswered = 0; of(id)?.run { ok = true; done.countDown() } }
         @Deprecated("Deprecated in Java")
         override fun onError(id: String?) { of(id)?.done?.countDown() }
         override fun onError(id: String?, code: Int) { of(id)?.done?.countDown() }
         override fun onStop(id: String?, interrupted: Boolean) { of(id)?.done?.countDown() }
         // с Android 7 (места слов - с 8) система отдает звук клиенту и при записи в файл
-        override fun onBeginSynthesis(id: String?, rate: Int, format: Int, channels: Int) { unanswered = 0; of(id)?.heard?.offer(Format(rate, format, channels)) }
-        override fun onAudioAvailable(id: String?, audio: ByteArray?) { if (audio != null) of(id)?.heard?.offer(audio) }
+        override fun onBeginSynthesis(id: String?, rate: Int, format: Int, channels: Int) { of(id)?.heard?.offer(Format(rate, format, channels)) }
+        override fun onAudioAvailable(id: String?, audio: ByteArray?) { unanswered = 0; if (audio != null) of(id)?.heard?.offer(audio) }
         override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { of(id)?.heard?.offer(Range(start, end, frame)) }
     }
 
@@ -103,6 +107,15 @@ class EnglishProxy private constructor(private val context: Context, private val
         unanswered += ms
         if (unanswered <= limit * 2) return
         SileroTtsService.note("$tag: движок $pkg не отвечает, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(pkg, sr); shutdown()
+    }
+
+    /** Связь оборвалась. Один раз - движок убила система, второй подряд - он падает сам: ждать его перед каждой фразой незачем. */
+    private fun broke(pkg: String, sr: Boolean, penalize: Boolean) {
+        SileroTtsService.note("$tag: связь с движком $pkg оборвалась"); shutdown()
+        val now = SystemClock.elapsedRealtime()
+        if (!penalize) return
+        if (brokenAt == 0L || now - brokenAt > FAIL_PAUSE_MS) { brokenAt = now; return }
+        SileroTtsService.note("$tag: движок $pkg обрывается раз за разом, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(pkg, sr)
     }
 
     /** Клиент к движку [pkg] с языком [locales]; null — движок не поднялся за [initMs], языка у него
@@ -228,18 +241,18 @@ class EnglishProxy private constructor(private val context: Context, private val
                     is ByteArray -> format?.let { f -> Wav.pcm(x, f.format, f.channels)?.let { pcm -> live!!.part(pcm, f.rate); some = true; given = true } }
                 }
             }
-            if (t.synthesizeToFile(text, Bundle().apply { putString(MARK, "1") }, f, req.id) != TextToSpeech.SUCCESS) { shutdown(); lost = true; return null }
+            if (t.synthesizeToFile(text, Bundle().apply { putString(MARK, "1") }, f, req.id) != TextToSpeech.SUCCESS) { broke(pkg, sr, penalize); lost = true; return null }
             var ask = 0L; var idle = 0; val asked = SystemClock.elapsedRealtime()
             var deadline = (if (sr) start else asked) + limit
             while (!done.await(20, TimeUnit.MILLISECONDS)) {
                 if (take()) deadline = SystemClock.elapsedRealtime() + limit   // считает долго, но считает
-                if (stopped()) { runCatching { t.stop() }; if (penalize && format == null) cut(pkg, SystemClock.elapsedRealtime() - asked, limit, sr); return null }
+                if (stopped()) { runCatching { t.stop() }; if (penalize && !given) cut(pkg, SystemClock.elapsedRealtime() - asked, limit, sr); return null }
                 val now = SystemClock.elapsedRealtime()
                 // о том, что движок умер, система слушателю не говорит: молчит, а сам движок уже ничего не читает
                 if (now > ask) {
                     ask = now + 1000
                     if (t.isSpeaking) { honest = true; idle = 0 }
-                    else if (honest && ++idle > 1 && done.count > 0) { take(); SileroTtsService.note("$tag: связь с движком $pkg оборвалась"); shutdown(); lost = !given; return null }
+                    else if (honest && ++idle > 1 && done.count > 0) { take(); broke(pkg, sr, penalize); lost = !given; return null }
                 }
                 if (now > deadline) {
                     if (penalize) { SileroTtsService.note("$tag: движок $pkg не ответил за $limit мс, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(pkg, sr) }
@@ -248,6 +261,7 @@ class EnglishProxy private constructor(private val context: Context, private val
             }
             take()
             if (!req.ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg, sr); return null }
+            brokenAt = 0
             if (given) return Wav.Audio(ShortArray(0), format!!.rate)
             val a = Wav.parse(f.readBytes())
             if (a == null || a.pcm.isEmpty() && text.any { it.isLetterOrDigit() }) { SileroTtsService.note("$tag: движок $pkg ${if (a == null) "дал звук, который не разобрать" else "не дал звука"}"); return null }
@@ -277,7 +291,7 @@ class EnglishProxy private constructor(private val context: Context, private val
     /** null — забыть о сбое, для тестов. */
     @androidx.annotation.VisibleForTesting internal fun fail(pkg: String?, sr: Boolean = false) {
         if (pkg != failedPkg) failedUntil = 0
-        failedPkg = pkg; unanswered = 0; failedSrUntil = SystemClock.elapsedRealtime() + FAIL_PAUSE_MS; if (!sr) failedUntil = failedSrUntil
+        failedPkg = pkg; unanswered = 0; brokenAt = 0; failedSrUntil = SystemClock.elapsedRealtime() + FAIL_PAUSE_MS; if (!sr) failedUntil = failedSrUntil
     }
 
     fun release() = held { shutdown() }
